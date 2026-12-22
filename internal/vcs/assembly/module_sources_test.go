@@ -71,7 +71,9 @@ func (w *world) keepDefault(provider string, set port.Settings, token string) ke
 
 // TestAccModuleSourcesResolve resolves a branch, a tag and a missing ref
 // of a module's repository with the default integration read at each
-// call, and refuses a detached module.
+// call, checks a branch of a source no module holds yet, and refuses a
+// detached module. A module binds no integration of another provider,
+// and its provider's default is available.
 //
 // ref: decision 0012 § "Integrations, the default and spaces"
 func TestAccModuleSourcesResolve(t *testing.T) {
@@ -109,11 +111,27 @@ func TestAccModuleSourcesResolve(t *testing.T) {
 	if _, err := sources.Resolve(ctx, w.acct, module, "absent"); !errors.Is(err, registryapi.ErrRefNotFound) {
 		t.Errorf("Resolve(absent) = %v, want ErrRefNotFound", err)
 	}
+	if head, err := sources.Check(ctx, w.acct, src, "main"); err != nil || head != c1 {
+		t.Errorf("Check(main) of a source no module holds = %s, %v, want %s", head, err, c1)
+	}
+	if _, err := sources.Check(ctx, w.acct, src, "absent"); !errors.Is(err, registryapi.ErrRefNotFound) {
+		t.Errorf("Check(absent) = %v, want ErrRefNotFound", err)
+	}
+	if _, err := sources.Check(ctx, w.acct, gone, "main"); err == nil {
+		t.Error("Check of a detached source answered a head")
+	}
 
 	if err := w.store.Delete(ctx, w.acct, old); err != nil {
 		t.Fatal(err)
 	}
-	w.defaultIntegration(second)
+	current := w.defaultIntegration(second)
+	bind := w.domain.ModuleIntegrations()
+	if err := bind.Bindable(ctx, w.acct, w.acct.ULID, integration.GitHub, current); !errors.Is(err, registryapi.ErrNoIntegration) {
+		t.Errorf("Bindable(the GitLab default, as GitHub) = %v, want ErrNoIntegration", err)
+	}
+	if ok, err := bind.DefaultAvailable(ctx, w.acct, integration.GitLab); err != nil || !ok {
+		t.Errorf("DefaultAvailable(GitLab) = %t, %v", ok, err)
+	}
 	reads := second.fake.SourceReads()
 	before := first.fake.SourceReads()
 	if got, err := sources.Resolve(ctx, w.acct, module, "main"); err != nil || got.Hash != c1 {
