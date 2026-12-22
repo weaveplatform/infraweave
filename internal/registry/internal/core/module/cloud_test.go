@@ -11,12 +11,15 @@ import (
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 )
 
-// cloudStore is store with the module AWS and Azure attachments of cloud,
-// by whether they are Azure ones, failing CloudAttached when that method
-// is in fail.
+// cloudStore is store with the module AWS and Azure attachment rows, by
+// ID, and the module and integration pairs CloudAttached answers, by
+// whether they are Azure ones, failing AttachAws and CloudAttached when
+// that method is in fail.
 type cloudStore struct {
 	*store
 
+	aws   map[kernel.ULID]cloudapi.ModuleAwsAttachment
+	azure map[kernel.ULID]cloudapi.ModuleAzureAttachment
 	cloud map[bool][]port.Pair
 }
 
@@ -25,6 +28,186 @@ func (s *cloudStore) CloudAttached(_ context.Context, _ kernel.AccountID, azure 
 		return nil, err
 	}
 	return s.cloud[azure], nil
+}
+
+func (s *cloudStore) AttachAws(_ context.Context, a cloudapi.ModuleAwsAttachment) error {
+	if err := s.err("AttachAws"); err != nil {
+		return err
+	}
+	s.aws[a.ID] = a
+	return nil
+}
+
+func (s *cloudStore) UpdateAws(_ context.Context, _ kernel.AccountID, id kernel.ULID, read, write bool) (bool, error) {
+	a, ok := s.aws[id]
+	a.Read, a.Write = read, write
+	if ok {
+		s.aws[id] = a
+	}
+	return ok, nil
+}
+
+func (s *cloudStore) DetachAws(_ context.Context, _ kernel.AccountID, id kernel.ULID) (cloudapi.ModuleAwsAttachment, bool, error) {
+	a, ok := s.aws[id]
+	delete(s.aws, id)
+	return a, ok, nil
+}
+
+func (s *cloudStore) AwsAttachment(_ context.Context, _ kernel.AccountID, id kernel.ULID) (cloudapi.ModuleAwsAttachment, bool, error) {
+	a, ok := s.aws[id]
+	return a, ok, nil
+}
+
+func (s *cloudStore) AwsAttachments(_ context.Context, _ kernel.AccountID, integration kernel.ULID) ([]cloudapi.ModuleAwsAttachment, error) {
+	var out []cloudapi.ModuleAwsAttachment
+	for _, a := range s.aws {
+		if a.Integration == integration {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+func (s *cloudStore) ModuleAws(_ context.Context, _ kernel.AccountID, module kernel.ULID) ([]cloudapi.ModuleAwsAttachment, error) {
+	var out []cloudapi.ModuleAwsAttachment
+	for _, a := range s.aws {
+		if a.Module == module {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+func (s *cloudStore) AttachAzure(_ context.Context, a cloudapi.ModuleAzureAttachment) error {
+	s.azure[a.ID] = a
+	return nil
+}
+
+func (s *cloudStore) UpdateAzure(_ context.Context, _ kernel.AccountID, id kernel.ULID, read, write bool, sub *string) (bool, error) {
+	a, ok := s.azure[id]
+	a.Read, a.Write, a.SubscriptionID = read, write, sub
+	if ok {
+		s.azure[id] = a
+	}
+	return ok, nil
+}
+
+func (s *cloudStore) DetachAzure(_ context.Context, _ kernel.AccountID, id kernel.ULID) (cloudapi.ModuleAzureAttachment, bool, error) {
+	a, ok := s.azure[id]
+	delete(s.azure, id)
+	return a, ok, nil
+}
+
+func (s *cloudStore) AzureAttachment(_ context.Context, _ kernel.AccountID, id kernel.ULID) (cloudapi.ModuleAzureAttachment, bool, error) {
+	a, ok := s.azure[id]
+	return a, ok, nil
+}
+
+func (s *cloudStore) AzureAttachments(_ context.Context, _ kernel.AccountID, integration kernel.ULID) ([]cloudapi.ModuleAzureAttachment, error) {
+	var out []cloudapi.ModuleAzureAttachment
+	for _, a := range s.azure {
+		if a.Integration == integration {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+func (s *cloudStore) ModuleAzure(_ context.Context, _ kernel.AccountID, module kernel.ULID) ([]cloudapi.ModuleAzureAttachment, error) {
+	var out []cloudapi.ModuleAzureAttachment
+	for _, a := range s.azure {
+		if a.Module == module {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+func (s *cloudStore) IntegrationDeleted(_ context.Context, _ kernel.AccountID, integration kernel.ULID, azure bool) error {
+	for id, a := range s.aws {
+		if !azure && a.Integration == integration {
+			delete(s.aws, id)
+		}
+	}
+	for id, a := range s.azure {
+		if azure && a.Integration == integration {
+			delete(s.azure, id)
+		}
+	}
+	return nil
+}
+
+// TestUnitCloudAttachmentsKeepRows checks that the cloud domain's module
+// attachments are written to and read from the registry's store as the
+// cloud domain hands them over: an AWS and an Azure row attach, change
+// their sides and the Azure one its subscription, read by ID, by module
+// and by integration, and leave with their integration's delete, each
+// kind alone, or with a detach that answers the row as it was; a failing
+// write fails.
+func TestUnitCloudAttachmentsKeepRows(t *testing.T) {
+	t.Parallel()
+	cs := &cloudStore{aws: map[kernel.ULID]cloudapi.ModuleAwsAttachment{}, azure: map[kernel.ULID]cloudapi.ModuleAzureAttachment{}}
+	f := newFixture(t, func(d *module.Deps) { cs.store = d.Store.(*store); d.Store = cs })
+	ctx := t.Context()
+	acct := f.p.AccountID
+	m := f.create(t, "vpc", false)
+	c := f.svc.CloudAttachments()
+	integration := kernel.NewULID()
+	aws := cloudapi.ModuleAwsAttachment{Account: acct, ID: kernel.NewULID(), Module: m.ID, Integration: integration, Read: true}
+	azure := cloudapi.ModuleAzureAttachment{Account: acct, ID: kernel.NewULID(), Module: m.ID, Integration: integration, Write: true}
+	if err := c.AttachAws(ctx, aws); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.AttachAzure(ctx, azure); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := c.UpdateAws(ctx, acct, aws.ID, true, true); !ok || err != nil {
+		t.Fatalf("UpdateAws = %t, %v", ok, err)
+	}
+	sub := "11111111-2222-3333-4444-000000000002"
+	if ok, err := c.UpdateAzure(ctx, acct, azure.ID, true, true, &sub); !ok || err != nil {
+		t.Fatalf("UpdateAzure = %t, %v", ok, err)
+	}
+	if got, ok, err := c.AwsAttachment(ctx, acct, aws.ID); !ok || err != nil || !got.Write {
+		t.Errorf("AwsAttachment = %+v, %t, %v", got, ok, err)
+	}
+	if got, ok, err := c.AzureAttachment(ctx, acct, azure.ID); !ok || err != nil || !got.Read || *got.SubscriptionID != sub {
+		t.Errorf("AzureAttachment = %+v, %t, %v", got, ok, err)
+	}
+	if all, err := c.AwsAttachments(ctx, acct, integration); len(all) != 1 || err != nil {
+		t.Errorf("AwsAttachments = %+v, %v", all, err)
+	}
+	if all, err := c.ModuleAws(ctx, acct, m.ID); len(all) != 1 || err != nil {
+		t.Errorf("ModuleAws = %+v, %v", all, err)
+	}
+	if all, err := c.AzureAttachments(ctx, acct, integration); len(all) != 1 || err != nil {
+		t.Errorf("AzureAttachments = %+v, %v", all, err)
+	}
+	if all, err := c.ModuleAzure(ctx, acct, m.ID); len(all) != 1 || err != nil {
+		t.Errorf("ModuleAzure = %+v, %v", all, err)
+	}
+	if err := c.AwsIntegrationDeleted(ctx, acct, integration); err != nil || len(cs.aws) != 0 || len(cs.azure) != 1 {
+		t.Errorf("after the AWS integration's delete: %d AWS, %d Azure, %v", len(cs.aws), len(cs.azure), err)
+	}
+	if err := c.AzureIntegrationDeleted(ctx, acct, integration); err != nil || len(cs.azure) != 0 {
+		t.Errorf("after the Azure integration's delete: %d Azure, %v", len(cs.azure), err)
+	}
+	if err := c.AttachAws(ctx, aws); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.AttachAzure(ctx, azure); err != nil {
+		t.Fatal(err)
+	}
+	if gone, ok, err := c.DetachAws(ctx, acct, aws.ID); !ok || err != nil || gone.ID != aws.ID {
+		t.Errorf("DetachAws = %+v, %t, %v", gone, ok, err)
+	}
+	if gone, ok, err := c.DetachAzure(ctx, acct, azure.ID); !ok || err != nil || gone.ID != azure.ID {
+		t.Errorf("DetachAzure = %+v, %t, %v", gone, ok, err)
+	}
+	cs.fail["AttachAws"] = true
+	if err := c.AttachAws(ctx, aws); !errors.Is(err, errDown) {
+		t.Errorf("AttachAws with the store down = %v", err)
+	}
 }
 
 // TestUnitCloudAttachmentsReadModules checks that the cloud domain reads
