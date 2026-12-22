@@ -159,7 +159,7 @@ Feature: GitHub integrations
     Then it answers 200
     And the answer tracks the commit kept as "seed" at the branch head kept as "pushed"
 
-  @op:stackCreate @op:runTrigger @case:success
+  @objectstore @op:stackCreate @op:runTrigger @case:success
   Scenario: A run of a stack on a private repository downloads the source the server fetched, with no credential
     Given token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{githubHost}","appID":"{entID}","privateKey":"{entKey}","customInput":{"name":"Default App","spaceID":"acme","isDefault":true}}' through A
     And it answers 201

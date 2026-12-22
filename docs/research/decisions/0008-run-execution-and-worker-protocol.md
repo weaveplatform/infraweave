@@ -518,7 +518,7 @@ and OIDC token settings ([0006](0006-authentication-and-tokens.md)).
     bound); a larger source fails the run with a note saying so. Every
     later handover of the run signs the same archive. The transaction that
     ends the run deletes it; a run that waits for confirmation keeps it
-    beside its saved workspace.
+    beside its saved workspace, which leaves the checkout's `.git` out.
   - **A local preview's upload:** the `tar.gz` in the `uploads` store.
     `uploadLocalWorkspace` takes the
     archive's size, at most 2 GiB, and SHA-256, and signs a `PUT` bound to

@@ -251,7 +251,7 @@ func NewContext(ctx context.Context, d Deps) (*Launcher, error) {
 		d.Doer = newClient(roots)
 	}
 	if d.Sources == nil {
-		d.Sources = source.New(d.Doer, ca)
+		d.Sources = source.New(d.Doer)
 	}
 	if d.Tools == nil {
 		d.Tools = tools.New(tools.Config{

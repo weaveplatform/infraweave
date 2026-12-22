@@ -12,8 +12,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/go-git/go-git/v5/plumbing/transport"
-
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/agent/workspace"
 )
@@ -40,44 +38,35 @@ const fetchTimeout = 10 * time.Minute
 var (
 	ErrKind        = errors.New("no such source kind")
 	ErrURL         = errors.New("the source is not an http or https URL")
-	ErrCommit      = errors.New("not a commit hash")
 	ErrDownload    = errors.New("the download failed")
 	ErrArchive     = errors.New("the archive is refused")
 	ErrProjectRoot = errors.New("the project root is not a directory of the checkout")
-	// ErrRepositoryNotFound is a Git fetch the provider answered 404, as
-	// every provider answers a repository the credential cannot see. A
-	// failed Fetch wraps it, so errors.Is finds it.
-	ErrRepositoryNotFound = transport.ErrRepositoryNotFound
 )
 
 // Fetcher fetches runs' sources into their workspaces.
 type Fetcher struct {
-	doer wire.HttpRequestDoer
-	ca   []byte
-	// depth is how much history a Git fetch asks for: the commit alone.
-	depth                    int
+	doer                     wire.HttpRequestDoer
 	maxArchive, maxExtracted int64
 }
 
-// New is a Fetcher that downloads archives through doer, and fetches Git
-// over the system's roots and the PEM certificates of ca, which doer is
-// expected to trust as well.
-func New(doer wire.HttpRequestDoer, ca []byte) *Fetcher {
-	return &Fetcher{
-		doer: doer, ca: ca, depth: 1, maxArchive: maxArchive, maxExtracted: maxExtracted,
-	}
+// New is a Fetcher that downloads archives through doer.
+func New(doer wire.HttpRequestDoer) *Fetcher {
+	return &Fetcher{doer: doer, maxArchive: maxArchive, maxExtracted: maxExtracted}
 }
 
 // Fetch writes spec's source into dir/source, where dir must not exist:
-// the archive extracted whole, or the commit checked out from its Git
-// URL, which no credential goes with. Sparse paths narrow only Git
-// checkout. It then checks the project root within the checkout and
-// hands the whole workspace to the run's user.
+// the archive extracted whole, a run's commit as the server fetched it,
+// its sparse paths applied and a .git naming no remote, or a local
+// preview's workspace. It then checks the project root within the
+// checkout and hands the whole workspace to the run's user.
 //
 // ref: decision 0008 § "The run specification and its secrets"
 // ref: decision 0012 § "Source access for runs"
 func (f *Fetcher) Fetch(ctx context.Context, dir string, spec wire.RunSpec) error {
 	s := spec.Source
+	if s.Kind != wire.Archive {
+		return fmt.Errorf("%w %q", ErrKind, s.Kind)
+	}
 	u, err := url.Parse(s.Url)
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" ||
 		u.User != nil {
@@ -89,21 +78,8 @@ func (f *Fetcher) Fetch(ctx context.Context, dir string, spec wire.RunSpec) erro
 	checkout := filepath.Join(dir, Checkout)
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
-	switch s.Kind {
-	case wire.Git:
-		var paths []string
-		if s.SparsePaths != nil {
-			paths = *s.SparsePaths
-		}
-		if err := f.git(ctx, checkout, s.Url, spec.Commit.Hash, paths); err != nil {
-			return fmt.Errorf("fetch commit %s from %s: %w", spec.Commit.Hash, u.Host, err)
-		}
-	case wire.Archive:
-		if err := f.archive(ctx, checkout, s.Url); err != nil {
-			return fmt.Errorf("fetch the archive from %s: %w", u.Host, err)
-		}
-	default:
-		return fmt.Errorf("%w %q", ErrKind, s.Kind)
+	if err := f.archive(ctx, checkout, s.Url); err != nil {
+		return fmt.Errorf("fetch the archive from %s: %w", u.Host, err)
 	}
 	return ready(dir, spec)
 }

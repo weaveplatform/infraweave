@@ -17,7 +17,7 @@
 // OIDCTokenFile; and so are a link
 // that leaves the workspace, a device, a pipe and a socket, which Write
 // answers by path. A file, link or name that holds one of the run's
-// credentials the runner names, its run token, its source credential and
+// credentials the runner names, its run token and
 // its OIDC federation token, fails the save.
 // Read restores a saved workspace into a new directory, reading the
 // stream to its end so any alteration fails it, and Extract, which Read

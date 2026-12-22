@@ -287,11 +287,11 @@ components:
       properties:
         kind:
           type: string
-          enum: [git, archive]
+          enum: [archive]
           description: >-
             archive: url is a pre-signed GET of the run's source archive,
             the commit of the stack's repository with a shallow .git that
-            names no remote, or a local preview's upload. git is never sent.
+            names no remote, or a local preview's upload.
         url:
           type: string
           description: The URL the worker downloads the archive from.

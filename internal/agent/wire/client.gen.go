@@ -317,15 +317,12 @@ func (e RunSpecRunType) Valid() bool {
 // Defines values for RunSpecSourceKind.
 const (
 	Archive RunSpecSourceKind = "archive"
-	Git     RunSpecSourceKind = "git"
 )
 
 // Valid indicates whether the value is a known member of the RunSpecSourceKind enum.
 func (e RunSpecSourceKind) Valid() bool {
 	switch e {
 	case Archive:
-		return true
-	case Git:
 		return true
 	default:
 		return false
@@ -1034,7 +1031,7 @@ type RunSpecSecrets struct {
 
 // RunSpecSource Where the worker downloads the run's source, a gzipped tar that needs no credential. The server fetches the run's commit from the provider itself, so no part of the specification carries a Git credential.
 type RunSpecSource struct {
-	// Kind archive: url is a pre-signed GET of the run's source archive, the commit of the stack's repository with a shallow .git that names no remote, or a local preview's upload. git is never sent.
+	// Kind archive: url is a pre-signed GET of the run's source archive, the commit of the stack's repository with a shallow .git that names no remote, or a local preview's upload.
 	Kind RunSpecSourceKind `json:"kind"`
 
 	// SparsePaths The directories, relative to the repository's root, the archive's files were narrowed to. Absent for the whole commit. The worker extracts the archive whole.
@@ -1044,7 +1041,7 @@ type RunSpecSource struct {
 	Url string `json:"url"`
 }
 
-// RunSpecSourceKind archive: url is a pre-signed GET of the run's source archive, the commit of the stack's repository with a shallow .git that names no remote, or a local preview's upload. git is never sent.
+// RunSpecSourceKind archive: url is a pre-signed GET of the run's source archive, the commit of the stack's repository with a shallow .git that names no remote, or a local preview's upload.
 type RunSpecSourceKind string
 
 // RunSpecStack The run's stack.

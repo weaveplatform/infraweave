@@ -715,7 +715,7 @@ func (r *run) close(ctx context.Context) {
 // masker masks the run's secrets in its log: every write-only variable's
 // value and file's content, the in-run API token, the OIDC federation
 // token, the run token the state
-// backend's credentials carry, the source credential's token, every
+// backend's credentials carry, every
 // sensitive passthrough variable's value and scoped file's content,
 // whatever phase they reach, and, when the stack enables them, the
 // well-known patterns.

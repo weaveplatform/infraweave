@@ -43,6 +43,13 @@ const OIDCTokenFile = "infraweave.oidc" //nolint:gosec // a file name, not a cre
 // ref: decision 0006 § "OIDC federation token"
 const OIDCTokenNext = ".infraweave.oidc.next" //nolint:gosec // a file name, not a credential
 
+// CheckoutGit is the .git the run's source archive carries, at the top of
+// the checkout source.Checkout names, relative to the workspace. Write
+// leaves it out, so a saved workspace holds the run's files and not the
+// commit's Git metadata; a .git deeper in the checkout is the run's own
+// and is kept.
+const CheckoutGit = "source/.git"
+
 // MaxSize is the largest saved workspace, the worker API's bound on a
 // workspace upload.
 //
@@ -87,8 +94,8 @@ type Options struct {
 // to o.Pool for o.Run at o.StateVersion, so only the pool's private key
 // opens it. Directories, regular files and links that stay in dir are
 // archived; the providers of each .terraform directory are left out,
-// since init installs them again from the lock file, and so are
-// OIDCTokenFile and OIDCTokenNext, unreported, since the next container
+// since init installs them again from the lock file, CheckoutGit is, and
+// so are OIDCTokenFile and OIDCTokenNext, all unreported, since the next container
 // receives a token of its own and each holds one of o.Forbidden; as is
 // every other
 // entry, which Write answers by path: a link that leaves dir, a device,
@@ -185,7 +192,8 @@ func archive(tw *tar.Writer, dir string, banned [][]byte) ([]string, error) {
 			// directory, which the walk has already checked.
 			return fmt.Errorf("%w: the name of an entry of the directory %s", ErrSecret,
 				path.Dir(p))
-		case d.IsDir() && path.Base(p) == "providers" && path.Base(path.Dir(p)) == ".terraform":
+		case d.IsDir() && path.Base(p) == "providers" && path.Base(path.Dir(p)) == ".terraform",
+			p == CheckoutGit:
 			return fs.SkipDir
 		case (p == OIDCTokenFile || p == OIDCTokenNext) && d.IsDir():
 			return fs.SkipDir

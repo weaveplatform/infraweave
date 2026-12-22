@@ -84,6 +84,10 @@ func TestUnitWorkspaceRoundTrip(t *testing.T) {
 		"a/b/.terragrunt-cache/h1/h2/tfplan.tfplan":           "unit-plan",
 		"a/b/.terragrunt-cache/h1/h2/.terraform/providers/z":  "provider",
 		"a/b/.terragrunt-cache/h1/h2/.terraform/modules.json": "{}",
+		"source/.git/HEAD":                                    "abc",
+		"source/.git/objects/pack/p.pack":                     "pack",
+		"source/main.tf":                                      "checked out",
+		"source/infra/.git/HEAD":                              "nested",
 	})
 	if err := os.Chmod(filepath.Join(dir, "infra/scripts/run.sh"), 0o755); err != nil {
 		t.Fatal(err)
@@ -130,6 +134,8 @@ func TestUnitWorkspaceRoundTrip(t *testing.T) {
 		"a/b/.terragrunt-cache/h1/h2/tfplan.tfplan":           "unit-plan",
 		"a/b/.terragrunt-cache/h1/h2/.terraform":              "/",
 		"a/b/.terragrunt-cache/h1/h2/.terraform/modules.json": "{}",
+		"source": "/", "source/main.tf": "checked out",
+		"source/infra": "/", "source/infra/.git": "/", "source/infra/.git/HEAD": "nested",
 	}
 	got := contents(t, out)
 	for k, v := range want {

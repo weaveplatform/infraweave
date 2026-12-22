@@ -33,7 +33,7 @@ Feature: A run's specification names its source, tool and masking
     And the answer's pool token names the pool "pool" and chains to the pool CA, its serial kept as "cert"
     And the launcher "l" registers with the key of "csr" and the certificate "cert" through A
 
-  @case:success
+  @objectstore @case:success
   Scenario: A raw Git stack's run downloads the source the server fetched, with no credential, and mounts the newest listed Terraform
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}"},"manageState":false}' through B
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B

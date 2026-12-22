@@ -318,7 +318,7 @@ func TestUnitFetchSignedRefusal(t *testing.T) {
 		http.StatusBadRequest: true, http.StatusForbidden: true, http.StatusNotFound: false,
 	} {
 		u.serve(nil, status)
-		f := New(http.DefaultClient, nil)
+		f := New(http.DefaultClient)
 		for step, err := range map[string]error{
 			"fetch the archive": f.Fetch(t.Context(), filepath.Join(t.TempDir(), "ws"),
 				archiveSpec(u.url(), nil)),

@@ -43,7 +43,7 @@
 // through internal/agent/tools, each unless its download is false, and
 // writes
 // <cache_dir>/workspaces/<run> through internal/agent/source: a run
-// preparing its first phase gets its source, presenting the opened source
+// preparing its first phase downloads its source archive, which needs no
 // credential, and one that applies or replans after its plan's
 // confirmation gets the workspace its planning saved, whose pre-signed
 // URL the worker API answers as a redirect the launcher does not follow,

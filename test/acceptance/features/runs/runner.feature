@@ -13,8 +13,9 @@ Feature: The runner executes a run's phases and their hooks in one shell session
   to standard output alone. Planning saves its plan's results, and a
   tracked run's workspace sealed to the pool's key, before its report.
   Here the scenario is the launcher: it registers with the pool's key,
-  claims a run, opens its sealed specification, checks out its commit
-  from Gitea and starts this build's runner in a container of the tool's
+  claims a run, opens its sealed specification, downloads the archive of
+  its commit that the server fetched from Gitea, with a .git a hook's git
+  reads the commit from, and starts this build's runner in a container of the tool's
   runner image, {runner.terraform} or
   {runner.opentofu}, with the pinned terraform or
   tofu at /bin. The container reaches the server through the scenario's
@@ -46,7 +47,7 @@ Feature: The runner executes a run's phases and their hooks in one shell session
 
   @case:success
   Scenario Outline: A tracked run on an autodeploy stack initializes, plans and applies in one container
-    Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","autodeploy":true,"vendorConfig":<vendor>,"beforeInit":["export GREETING=hello"],"afterPlan":["echo \"after plan: $GREETING\"","echo ::add-mask sw0rdfish","echo fish sw0rdfish"],"afterRun":["echo \"after run: $TF_VAR_infraweave_final_run_state $GREETING\""]},"manageState":true}' through B
+    Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","autodeploy":true,"vendorConfig":<vendor>,"beforeInit":["export GREETING=hello","echo \"commit: $(git -c safe.directory=\\* rev-parse HEAD)\""],"afterPlan":["echo \"after plan: $GREETING\"","echo ::add-mask sw0rdfish","echo fish sw0rdfish"],"afterRun":["echo \"after run: $TF_VAR_infraweave_final_run_state $GREETING\""]},"manageState":true}' through B
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
     And the answer's id names "run"
     And token "h" eventually reads the run "run" in the state "READY" through A
@@ -55,6 +56,7 @@ Feature: The runner executes a run's phases and their hooks in one shell session
     And the worker takes over the run "run" with token "rt" and the key of "csr", checking out "infra", through A
     Then the runner executes the run "run" with <tool> and exits 0
     And the runner's output of the run "run" holds "infraweave: working on commit"
+    And the runner's output of the run "run" holds "commit: {seed}"
     And the runner's output of the run "run" holds "after plan: hello"
     And the runner's output of the run "run" holds "infraweave: saved the workspace for the plan's confirmation"
     And the runner's output of the run "run" holds "Apply complete! Resources: 1 added, 0 changed, 0 destroyed."
