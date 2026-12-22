@@ -229,7 +229,7 @@ secret to a run triggered from a fork. The maintainer accepts that for
 these test accounts: each credential below can list, read and delete and create
 nothing.
 
-Each credential is named `infraweave-reaper` and expires after one year,
+Each credential is named `infraweave-lab-resource-reaper` and expires after one year,
 or at the provider's shorter maximum, and each secret is written at the
 repository level:
 
@@ -249,7 +249,7 @@ resumed teardown of a run's `github-run-sources` root, whose
 - **What:** a fine-grained personal access token of an owner of the test
   organization: deleting a repository needs admin access to it.
 - **Select:** Settings → Developer settings → Personal access tokens →
-  Fine-grained tokens → Generate new token. Name `infraweave-reaper`;
+  Fine-grained tokens → Generate new token. Name `infraweave-lab-resource-reaper`;
   resource owner the test organization; expiration 2027-12-23; Repository
   access: All repositories; Repository permissions: Administration: Read
   and write and Metadata: Read, and nothing else. A token limited to
@@ -278,17 +278,15 @@ Owner of the subgroup is the least role that deletes it, and the test
 group's Owner role is inherited by its subgroups.
 
 - **What:** when the test group is a top-level group, a service account
-  named `infraweave-reaper` that the group's Owner creates (the group →
+  named `infraweave-lab-resource-reaper` that the group's Owner creates (the group →
   Settings → Service accounts) and invites to the test group alone with
   the Owner role; otherwise a dedicated user that is Owner of the test
   group alone. gitlab.com grants group access tokens on Premium and
   Ultimate alone.
-- **Token:** a fine-grained personal access token named
-  `infraweave-reaper`, limited to the test group, with the Group
-  permissions Read and Delete and nothing else; where the account cannot
-  hold a fine-grained token, a personal access token with the `api` scope
-  alone, since `read_api` deletes nothing. Expiry 365 days, gitlab.com's
-  maximum.
+- **Token:** a personal access token of the service account named
+  `infraweave-lab-resource-reaper` with the `api` scope alone, since
+  `read_api` deletes nothing and a service account's token page offers no
+  fine-grained permissions. Expiry 365 days, gitlab.com's maximum.
 - **Secrets:** `LAB_REAPER_GITLAB_GROUP`, the test group's full path, and
   `LAB_REAPER_GITLAB_TOKEN`.
 - **Sources:** [groups API](https://docs.gitlab.com/api/groups/),
@@ -310,7 +308,7 @@ authentication of the account's email and API token.
   token would need no person, but Bitbucket Cloud offers it on Premium
   alone, and a repository access token reaches one repository.
 - **Select:** id.atlassian.com → Security → API tokens → Create API
-  token with scopes. Name `infraweave-reaper`; expiry 365 days, the
+  token with scopes. Name `infraweave-lab-resource-reaper`; expiry 365 days, the
   maximum; app Bitbucket; scopes `read:repository:bitbucket` and
   `delete:repository:bitbucket`, and nothing else.
 - **Secrets:** `LAB_REAPER_BITBUCKET_CLOUD_WORKSPACE`,
@@ -335,7 +333,7 @@ HTTP basic authentication of a personal access token.
   could federate with GitHub instead, but takes a Basic licence and a
   bearer token, and the sweep sends a personal access token.
 - **Select:** User settings → Personal access tokens → New Token. Name
-  `infraweave-reaper`; Organization: the test organization alone, since
+  `infraweave-lab-resource-reaper`; Organization: the test organization alone, since
   Azure DevOps retires tokens for all accessible organizations;
   Expiration: Custom, one year; Scopes: Custom defined, Code: Read,
   write, & manage, and nothing else. That scope, `vso.code_manage`,
