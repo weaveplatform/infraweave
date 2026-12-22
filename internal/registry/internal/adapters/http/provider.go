@@ -136,6 +136,23 @@ func (s Server) TerraformProviderDelete(ctx context.Context, req api.TerraformPr
 	return api.TerraformProviderDelete200JSONResponse{Body: v}, nil
 }
 
+// TerraformProviderSetVisibility makes a provider public or private.
+func (s Server) TerraformProviderSetVisibility(ctx context.Context, req api.TerraformProviderSetVisibilityRequestObject) (api.TerraformProviderSetVisibilityResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tp, err := s.providers.SetVisibility(ctx, p.AccountID, req.TerraformProviderId, req.Body.Public)
+	if err != nil {
+		return nil, providerError(err)
+	}
+	v, err := s.providerView(ctx, p, tp)
+	if err != nil {
+		return nil, err
+	}
+	return api.TerraformProviderSetVisibility200JSONResponse{Body: v}, nil
+}
+
 // TerraformProviderUpdate replaces a provider's description and labels
 // and moves it to the space its body names.
 func (s Server) TerraformProviderUpdate(ctx context.Context, req api.TerraformProviderUpdateRequestObject) (api.TerraformProviderUpdateResponseObject, error) {
@@ -240,6 +257,9 @@ func providerError(err error) error {
 		p := problem.Forbidden.New(fmt.Sprintf("You may not perform %s here.", d.Action))
 		p.Action = string(d.Action)
 		return &problem.Error{Problem: p}
+	}
+	if errors.Is(err, provider.ErrAlreadyPrivate) || errors.Is(err, provider.ErrAlreadyPublic) {
+		return problem.InvalidState.Error(err.Error()) //nolint:wrapcheck // a problem, answered as it is
 	}
 	if errors.Is(err, port.ErrExists) {
 		//nolint:wrapcheck // a problem, answered as it is

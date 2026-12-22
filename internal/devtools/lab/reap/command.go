@@ -20,10 +20,12 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"run down through its run state, deletes directly what still carries the owner's\n" +
 			"label, reads every cloud back until nothing names the owner, and only then\n" +
 			"deletes the run state. It deletes the integration principals a cloud's filter\n" +
-			"admits once they are older than the longest run, which name no owner. It writes\n" +
-			"reap.json and result.json in --directory, prints one line per owner and per\n" +
-			"principal sweep, and fails when anything may remain. It runs gh, which\n" +
-			"reads GH_TOKEN and GH_REPO.",
+			"admits once they are older than the longest run, which name no owner. It deletes\n" +
+			"each hosted VCS provider's run repositories more than a day old, as a run's own\n" +
+			"sweep does, reads each back as absent, and skips a provider whose variables are\n" +
+			"unset. It writes reap.json and result.json in --directory, prints one line per\n" +
+			"owner, per principal sweep and per VCS provider, and fails when anything may\n" +
+			"remain. It runs gh, which reads GH_TOKEN and GH_REPO.",
 		Example: "  infraweave-lab reap --run-state s3://infraweave-lab-tfstate \\\n" +
 			"    --cloud-identifiers \"$cloud=$RUNNER_TEMP/$cloud.json\" --directory \"$RUNNER_TEMP/reap\"",
 		Args: cobra.NoArgs,
@@ -44,6 +46,18 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 				if p := c.Principals; p != nil {
 					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s integration principals %d deleted %d kept %d remaining\n",
 						c.Cloud, len(p.Deleted), len(p.Kept), len(p.Remaining))
+				}
+			}
+			for _, v := range report.VCSProviders {
+				switch {
+				case v.Skipped != "":
+					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s stale run repositories skipped: %s\n", v.Provider, v.Skipped)
+				case v.Error != "":
+					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s stale run repositories failed %d deleted %d remaining\n",
+						v.Provider, len(v.Deleted), len(v.Remaining))
+				default:
+					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s stale run repositories %d deleted %d remaining\n",
+						v.Provider, len(v.Deleted), len(v.Remaining))
 				}
 			}
 			if !report.Passed {
@@ -83,7 +97,8 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 	f.Duration("bound", DefaultBound, "Time one owner's teardown, direct deletes and readback may take.\n"+
 		"Values: a positive Go duration, such as 55m.\n"+
 		"When: to give a slow cloud's deletes more time; past it, what remains is reported.")
-	f.Bool("dry-run", false, "Decide on every owner and report what reap would take, changing nothing.\n"+
+	f.Bool("dry-run", false, "Decide on every owner and report what reap would take, and list what each VCS\n"+
+		"provider's sweep would delete, changing nothing.\n"+
 		"Values: true or false.\n"+
 		"Default: false.\n"+
 		"When: to see what the next scheduled reap would take.")

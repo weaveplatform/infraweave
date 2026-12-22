@@ -187,11 +187,17 @@ func Delete(ctx context.Context, h Host, url string, authorize func(*http.Reques
 }
 
 // SweepStale deletes, with remove, each of names that Stale finds more
-// than a day old at h.Now, and returns the names it deleted.
+// than a day old at h.Now, and returns the names it deleted. A nil remove
+// deletes nothing and returns the names it would delete, which is how a
+// dry run lists a sweep through the same rule.
 func SweepStale(ctx context.Context, h Host, names []string, remove func(context.Context, string) error) ([]string, error) {
 	var swept []string
 	for _, name := range names {
 		if !Stale(name, h.Now()) {
+			continue
+		}
+		if remove == nil {
+			swept = append(swept, name)
 			continue
 		}
 		if err := remove(ctx, name); err != nil {

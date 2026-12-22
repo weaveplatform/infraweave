@@ -413,6 +413,7 @@ strict JSON, schema 7:
   "owner": "iw-lab-<32 hex>",
   "capabilityProfile": "local-machine/policy-workflows",
   "services": {
+    "capabilityProfile": "local-machine/policy-workflows",
     "postgres": {"container": "<64 hex>", "dsn": "postgres://..."},
     "objectStore": {"container": "<64 hex>", "endpoint": "http://127.0.0.1:<port>"},
     "gitea": {"container": "<64 hex>", "url": "https://127.0.0.1:<port>", "caFile": "<dir>/pki/gitea-ca.pem"}
@@ -435,7 +436,7 @@ refuse any other section and any unknown key:
 
 | Section | Infrastructures | Holds |
 |---|---|---|
-| `services` | every one | the Docker services: PostgreSQL's DSN, the object store's endpoint, Gitea's URL and the file of the CA that issued its certificate (`caFile`), and for `deployed-server-journeys` Dex and Gitea's `networkUrl` |
+| `services` | every one | the Docker services: `capabilityProfile`, the capability profile they were applied for, which their containers' labels name and which differs from the envelope's in a later capability profile of a run that borrows them; PostgreSQL's DSN, the object store's endpoint, Gitea's URL and the file of the CA that issued its certificate (`caFile`), and for `deployed-server-journeys` Dex and Gitea's `networkUrl` |
 | `kubernetes` | `local-k3s-cluster` | the k3s container, API endpoint, the owned namespace and the private kubeconfig file |
 | `vcs` | `hosted-vcs-providers` | the public webhook URL, the ingress's listen address, the hook journal directory, the provider's Terraform root with its stage's data directory and variables file, and, for GitHub, the App's readiness and parked URL |
 | `workers` | `managed-cloud-platform` | each cloud's worker installation: cluster, namespace, pools, the private kubeconfig file that reaches the cluster and, when its launchers hold one, the cloud `identity` every pool declares |
@@ -1320,11 +1321,33 @@ identifier `operator_principal_id` and fails without it, and its delete
 is Graph's soft delete: an application stays in the tenant's deleted
 items for 30 days.
 
+Reap also runs each hosted VCS provider's sweep, the one a
+`vcs-provider-integration` run makes when it starts, so what a run left is
+deleted even when no later run of that provider starts: github, gitlab
+(on gitlab.com), bitbucket-cloud and azure-devops; bitbucket-data-center
+lives in a container on the runner and leaves nothing to sweep. Each
+deletes, within `--bound`, the run repositories (gitlab's run groups below
+the test group, deleted for good) whose name, `infraweave-lab-<Unix
+time>-<run>`, is more than a day old, only in the test organization,
+group, workspace or project, and reads each back as absent, deleting
+again and reporting one that still answers. A provider whose variables
+are unset is skipped and fails nothing: github reads
+`LAB_GITHUB_ORGANIZATION` and `LAB_GITHUB_ADMIN_TOKEN`; gitlab
+`LAB_GITLAB_GROUP` and `LAB_GITLAB_TOKEN`; bitbucket-cloud
+`LAB_BITBUCKET_CLOUD_WORKSPACE`, `LAB_BITBUCKET_CLOUD_EMAIL` and
+`LAB_BITBUCKET_CLOUD_API_TOKEN`; azure-devops
+`LAB_AZURE_DEVOPS_ORGANIZATION_URL`, `LAB_AZURE_DEVOPS_PROJECT` and
+`LAB_AZURE_DEVOPS_PAT`. A dry run lists what each would delete. A sweep
+sees only what its credential's listing shows: a repository the listing
+does not name is never deleted.
+
 It writes `reap.json` and `result.json` in `--directory`, with every
-cloud's identifiers redacted, prints `<owner> <decision> <n> destroyed
-<m> remaining` for each owner and `<cloud> integration principals <n>
-deleted <k> kept <m> remaining` for each principal sweep, and fails when
-the report did not pass.
+cloud's identifiers and every VCS provider's secrets redacted, prints
+`<owner> <decision> <n> destroyed <m> remaining` for each owner,
+`<cloud> integration principals <n> deleted <k> kept <m> remaining` for
+each principal sweep and `<provider> stale run repositories <n> deleted
+<m> remaining`, `... failed <n> deleted <m> remaining` or `... skipped:
+<reason>` for each VCS provider, and fails when the report did not pass.
 `reap.json` records:
 
 | Field | What |
@@ -1337,21 +1360,24 @@ the report did not pass.
 | `sweepers[]` | `{name, leftovers, error}` for each sweeper outside the clouds: how many leftovers it listed, or why it could not; a leftover appears in `owners[].deleted` and `.remaining` as `{cloud: <sweeper>, kind, id}` |
 | `clouds[]` | `{cloud, read, resources, error}` for each registered cloud, in registry order: whether its listing was read, how many resources it listed, and why it could not; a cloud whose provider cannot list is recorded with `read` false, and any cloud with `read` false fails the reap |
 | `clouds[].principals` | `{cutoff, deleted, kept, remaining, error}` for a cloud whose provider sweeps integration principals: the latest creation time a deleted principal may have, and `[{kind, id, name, createdAt, reason, deletion}]` deleted, with what the delete leaves when the cloud keeps something, kept with the filter's reason, and admitted but not deleted, by a dry run or with its delete's error; an error, or a principal remaining outside a dry run, fails the reap |
+| `vcsProviders[]` | `{provider, skipped, deleted, remaining, error}` for each hosted VCS provider's sweep, in registry order: why it was skipped, the names deleted and read back as absent, the names a dry run would delete or that still answered after their delete, and why its listing, a delete or the readback failed; an error, or a name remaining outside a dry run, fails the reap |
 | `owners[].error` | why the owner failed |
-| `passed`, `error` | whether no owner failed, every listing was read, every registered cloud included, and every principal sweep deleted what its filter admits; and the listing that was not |
+| `passed`, `error` | whether no owner failed, every listing was read, every registered cloud included, and every principal and VCS provider sweep that ran deleted what its rule admits; and the listing that was not |
 
 `result.json` is the `journal.Result` that
 [`issue`](#infraweave-lab-issue) files: capability profile
-`cloud-resource-reaper`, the checked-out revision, and one phase per
-owner the reap did not skip, failed with its error or its first
-remaining resource.
+`cloud-resource-reaper`, the checked-out revision, one phase per owner
+the reap did not skip, failed with its error or its first remaining
+resource, and one phase `vcs-provider/<provider>` per VCS provider:
+skipped with its reason, or passed or failed with a note naming what it
+deleted or a dry run would delete.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
 | `--bound` | `reap.bound` | Time one owner's teardown, direct deletes and readback may take. | a positive Go duration, such as 55m. | 55m: the longest teardown the stages' destroy bounds allow, 45 minutes, and 10 for the direct deletes and readback. | to give a slow cloud's deletes more time; past it, what remains is reported. |
 | `--cloud-identifiers` | `reap.cloud-identifiers` | Private identifiers file of each cloud reap reads and deletes in. | `<cloud>=<absolute path>`, repeated or comma separated, once for every cloud whose provider this build registers and for no other; each file a JSON object of the cloud's identifiers, readable by its owner alone. | none; a registered cloud without a file fails the command. | always, naming the files the reaper's workflow writes from its secrets. |
 | `--directory` | `reap.directory` | Directory reap writes reap.json, result.json and each resumed run's directory in. | a new or empty directory; one with anything in it is refused. | none; it is required. | always. |
-| `--dry-run` | `reap.dry-run` | Decide on every owner and report what reap would take, changing nothing. | true or false. | false. | to see what the next scheduled reap would take. |
+| `--dry-run` | `reap.dry-run` | Decide on every owner and report what reap would take, and list what each VCS provider's sweep would delete, changing nothing. | true or false. | false. | to see what the next scheduled reap would take. |
 | `--run-state` | `reap.run-state` | Run-state store whose `runs/<owner>/` prefixes name the runs to reap and hold their journals, variables and state. | `s3://<bucket>`, the state bucket; or `file:///<absolute directory>`, a directory store. | none; it is required. | always, naming the store the runs were applied with. |
 | `--run-state-region` | `reap.run-state-region` | Region of the S3 run-state store's bucket; a file:// store ignores it. | a region name. | eu-north-1. | when the state bucket lives in another region. |
 | `--run-state-role` | `reap.run-state-role` | IAM role the S3 run-state store assumes from the reaper's credentials; a file:// store ignores it. | an IAM role ARN. | none; the reaper's own credentials reach the bucket. | in CI, where only the run-state role reaches the bucket's `runs/` prefix. |

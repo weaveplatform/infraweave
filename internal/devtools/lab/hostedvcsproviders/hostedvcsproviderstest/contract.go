@@ -106,7 +106,8 @@ func (f *fixture) host(t *testing.T, cmds *Commands) hostedvcsproviders.Host {
 // a valid spec; prerequisites that fail a run unless the capability
 // profile lists the provider as optional, which skips it, reported as
 // skipped and never as passed; a sweep that deletes only run repositories
-// a day old;
+// a day old, which a hosted provider also lists for the scheduled reaper
+// without deleting and reads back as absent;
 // transient server errors retried and persistent ones failing; a readback
 // that finds, deletes and reports what a destroy left; any one call the
 // API refuses failing the sweep or readback that makes it; and a whole run,
@@ -116,6 +117,7 @@ func Run(t *testing.T, c Contract) {
 	t.Run("spec", func(t *testing.T) { c.spec(t) })
 	t.Run("fail unless optional", func(t *testing.T) { c.optional(t) })
 	t.Run("sweep", func(t *testing.T) { c.sweep(t) })
+	t.Run("reaper sweep", func(t *testing.T) { c.reaperSweep(t) })
 	t.Run("transient answers", func(t *testing.T) { c.transient(t) })
 	t.Run("readback", func(t *testing.T) { c.readback(t) })
 	t.Run("refused calls", func(t *testing.T) { c.refused(t) })
@@ -370,6 +372,76 @@ func (c Contract) sweep(t *testing.T) {
 	for _, name := range keep {
 		if !f.api.Exists(name) {
 			t.Errorf("the sweep deleted %s", name)
+		}
+	}
+}
+
+// reaperSweep holds a hosted provider to what the scheduled reaper runs:
+// its stale listing deletes nothing, its sweep reads only variables its
+// spec names, and its readback of the swept names deletes and reports one
+// that answers again. A container lives for one run, so the reaper has
+// nothing of it to sweep.
+func (c Contract) reaperSweep(t *testing.T) {
+	f := c.fixture(t)
+	h := f.host(t, NewCommands(t, f.api, f.events, false))
+	p, reapable := f.provider.(hostedvcsproviders.Reapable)
+	name := f.provider.Spec().Name
+	if _, bridged := f.provider.(hostedvcsproviders.Bridged); bridged {
+		if reapable {
+			t.Errorf("%s runs as a container on the runner, which the reaper never reaches", name)
+		}
+		return
+	}
+	if !reapable {
+		t.Fatalf("%s is hosted, and the reaper cannot sweep it", name)
+	}
+	prerequisites := map[string]bool{}
+	for _, pr := range f.provider.Spec().Prerequisites {
+		prerequisites[pr.Env] = true
+	}
+	if len(p.SweepVariables()) == 0 {
+		t.Errorf("%s's sweep reads no variable", name)
+	}
+	for _, v := range p.SweepVariables() {
+		if !prerequisites[v] {
+			t.Errorf("%s's sweep reads %s, which its spec does not name", name, v)
+		}
+	}
+	old := []string{stale(48*time.Hour, 1), stale(30*time.Hour, 2), stale(72*time.Hour, 3)}
+	keep := []string{stale(time.Hour, 4), "infraweave-lab-other", "unrelated"}
+	for _, n := range slices.Concat(old, keep) {
+		f.api.Create(n)
+	}
+	listed, err := p.Stale(t.Context(), h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(listed)
+	slices.Sort(old)
+	if !slices.Equal(listed, old) {
+		t.Errorf("the stale listing = %v; want %v", listed, old)
+	}
+	for _, n := range slices.Concat(old, keep) {
+		if !f.api.Exists(n) {
+			t.Errorf("the stale listing deleted %s", n)
+		}
+	}
+	swept, err := p.Sweep(t.Context(), h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.SweptRemaining(t.Context(), h, swept)
+	if err != nil || !got.Absent() {
+		t.Errorf("the readback of a sweep = %+v, %v", got, err)
+	}
+	f.api.Create(old[0])
+	got, err = p.SweptRemaining(t.Context(), h, swept)
+	if err != nil || !slices.Equal(got.Repositories, old[:1]) || f.api.Exists(old[0]) {
+		t.Errorf("a swept repository that answers again = %+v, %v; want it reported and deleted", got, err)
+	}
+	for _, n := range keep {
+		if !f.api.Exists(n) {
+			t.Errorf("the reaper's sweep deleted %s", n)
 		}
 	}
 }

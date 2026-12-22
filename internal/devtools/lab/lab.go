@@ -26,6 +26,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/drift"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/fipsgate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/gocache"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/issue"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
@@ -285,8 +286,16 @@ func newReap(t tools) *cobra.Command {
 	if sourcesErr == nil {
 		sweepers = []reap.Sweeper{sources}
 	}
+	// A hosted VCS provider whose variables are unset is skipped, so the
+	// reaper reads every registered provider and needs no flag. A host
+	// without a client reaches the APIs through Call's bounded one.
+	stale := vcsProviders().StaleSweeps(hostedvcsproviders.Host{Getenv: os.Getenv})
+	vcsSweeps := make([]reap.VCSSweep, 0, len(stale))
+	for _, s := range stale {
+		vcsSweeps = append(vcsSweeps, s)
+	}
 	cmd := reap.NewCommand(section(func(c *Config) reap.Settings { return c.Reap }), reap.Tools{
-		Providers: providers, Commands: t.commands, GH: "gh", Git: t.git, Getenv: os.Getenv, Now: time.Now, Sweepers: sweepers,
+		Providers: providers, Commands: t.commands, GH: "gh", Git: t.git, Getenv: os.Getenv, Now: time.Now, Sweepers: sweepers, VCSSweeps: vcsSweeps,
 		Open: func(ctx context.Context, s reap.Settings) (runstate.Store, error) {
 			return runstate.Open(ctx, s.RunState, s.RunStateRole, s.RunStateRegion, environ()) //nolint:wrapcheck // reap names the store
 		},

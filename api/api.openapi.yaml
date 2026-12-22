@@ -28169,6 +28169,39 @@ paths:
       x-infraweave-divergence:
         - rate-limit
       x-rest-style: override
+  /version:
+    get:
+      description: >-
+        The build of the server answering the request: its release version, or devel for a build without one, and the source commit and build time when the build records them. A launcher registers with a version this server accepts, so a client reads it before it signs a registration.
+      operationId: serverVersion
+      x-infraweave-feature: account-details
+      x-infraweave-action: AUTHENTICATED
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerVersion'
+          description: The server's build.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Server Version
+      tags:
+        - Account
+      x-infraweave-cost: standard
+      x-upstream: none
   /viewer:
     get:
       description: Current user, if any.
@@ -40879,6 +40912,23 @@ components:
         - owner
       type: object
       x-graphql-type: SecurityKey
+    ServerVersion:
+      description: The build of a server process.
+      properties:
+        buildDate:
+          description: The RFC 3339 time the binary was built, or empty when the build records none.
+          type: string
+        commit:
+          description: The source commit the binary was built from, or empty when the build records none.
+          type: string
+        version:
+          description: The release version the binary was built as, or devel for a build without one.
+          type: string
+      required:
+        - version
+        - commit
+        - buildDate
+      type: object
     Session:
       description: Session is one session with an infraweave account, the session behind one or more tokens.
       properties:

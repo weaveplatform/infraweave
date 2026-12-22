@@ -17,6 +17,12 @@ Feature: VCS providers usable in the account and in a space
 
   @op:providers @op:providersInSpace @case:success
   Scenario: An account lists the providers Spacelift lists for one GitHub integration
+    When token "h" sends "GET /api/v1/providers" through A
+    Then it answers 200
+    And the answer's items is '["GIT","SHOWCASE"]'
+    When token "h" sends "GET /api/v1/providers-in-space?id=acme" through B
+    Then it answers 200
+    And the answer's items is '["GIT","SHOWCASE"]'
     Given a GITHUB_ENTERPRISE integration "App" in the space "acme" as the default is kept as "app"
     When token "h" sends "GET /api/v1/providers" through A
     Then it answers 200
@@ -35,3 +41,41 @@ Feature: VCS providers usable in the account and in a space
     Then it answers a 400 problem "invalid-cursor"
     When token "h" sends "GET /api/v1/providers-in-space?id=acme&cursor=nope" through B
     Then it answers a 400 problem "invalid-cursor"
+
+  @op:providers @op:providersInSpace @case:success
+  Scenario: A space lists the providers of the integrations it and its ancestors hold
+    Given a GITLAB integration "Main" in the space "acme" is kept as "main"
+    And a GITHUB_ENTERPRISE integration "Team" in the space "{team}" is kept as "tgh"
+    And a GITHUB_ENTERPRISE integration "Secret" in the space "{secret}" is kept as "sgh"
+    When token "h" sends "GET /api/v1/providers-in-space?id={team}" through A
+    Then it answers 200
+    And the answer's items holds exactly "GIT,SHOWCASE,GITHUB_ENTERPRISE,GITLAB"
+    When token "h" sends "GET /api/v1/providers-in-space?id={secret}" through B
+    Then it answers 200
+    And the answer's items holds exactly "GIT,SHOWCASE,GITHUB_ENTERPRISE"
+    When token "h" sends "GET /api/v1/providers-in-space?id=acme" through A
+    Then it answers 200
+    And the answer's items holds exactly "GIT,SHOWCASE,GITLAB"
+    When token "h" sends "GET /api/v1/providers" through B
+    Then it answers 200
+    And the answer's items holds exactly "GIT,SHOWCASE,GITHUB_ENTERPRISE,GITLAB"
+
+  @op:providers @op:providersInSpace @case:denial
+  Scenario: A space reader lists the providers of its spaces alone
+    Given a GITLAB integration "Main" in the space "acme" is kept as "main"
+    And a GITHUB_ENTERPRISE integration "Team" in the space "{team}" is kept as "tgh"
+    And a GITHUB_ENTERPRISE integration "Secret" in the space "{secret}" is kept as "sgh"
+    When token "m" sends "GET /api/v1/providers" through A
+    Then it answers 200
+    And the answer's items holds exactly "GIT,SHOWCASE"
+    Given the noRole key is space-reader on the space "{secret}"
+    When token "m" sends "GET /api/v1/providers" through B
+    Then it answers 200
+    And the answer's items holds exactly "GIT,SHOWCASE,GITHUB_ENTERPRISE"
+    When token "m" sends "GET /api/v1/providers-in-space?id={secret}" through A
+    Then it answers 200
+    And the answer's items holds exactly "GIT,SHOWCASE,GITHUB_ENTERPRISE"
+    When token "m" sends "GET /api/v1/providers-in-space?id={team}" through B
+    Then it answers a 404 problem "not-found"
+    When token "m" sends "GET /api/v1/providers-in-space?id=acme" through A
+    Then it answers a 404 problem "not-found"

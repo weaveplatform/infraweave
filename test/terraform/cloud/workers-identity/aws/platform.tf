@@ -206,6 +206,7 @@ data "aws_iam_policy_document" "platform" {
     resources = ["${local.arn}:s3:::${local.platform}", "${local.arn}:s3:::${local.platform}/*"]
   }
 
+  # The fips check reads the server's start line with filter-log-events.
   statement {
     sid = "ManagePlatformLogGroups"
     actions = [
@@ -215,6 +216,7 @@ data "aws_iam_policy_document" "platform" {
       "logs:TagResource",
       "logs:UntagResource",
       "logs:TagLogGroup",
+      "logs:FilterLogEvents",
     ]
     resources = ["${local.arn}:logs:${local.in}:log-group:/infraweave/lab/${local.platform}"]
   }

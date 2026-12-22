@@ -127,6 +127,8 @@ type Tools struct {
 	Externals []managedcloudplatform.External
 	// Sweepers find and delete what runs own outside the clouds.
 	Sweepers []Sweeper
+	// VCSSweeps delete the hosted VCS providers' stale run repositories.
+	VCSSweeps []VCSSweep
 }
 
 func (t Tools) withDefaults() Tools {
@@ -170,9 +172,13 @@ type Report struct {
 	Clouds []CloudReport `json:"clouds"`
 	// Sweepers is what each sweeper listed, or why it could not.
 	Sweepers []SweeperReport `json:"sweepers"`
+	// VCSProviders is each hosted VCS provider's sweep, in the order of
+	// the sweeps.
+	VCSProviders []VCSProviderReport `json:"vcsProviders"`
 	// Passed is true when no owner failed, no reaped owner has anything
 	// remaining, every listing, of the clouds and of the sweepers, was read,
-	// and every principal sweep deleted what its filter admits.
+	// and every principal and VCS provider sweep that ran deleted what its
+	// rule admits.
 	Passed bool `json:"passed"`
 	// Error is why a listing of owners could not be read: a store or a
 	// cloud that did not answer hides the owners only it holds.
@@ -234,6 +240,7 @@ func Reap(ctx context.Context, s Settings, t Tools) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
+	redactVCS(t.VCSSweeps, redactor)
 	if t.Root == nil {
 		return Report{}, fmt.Errorf("%w: no repository root", ErrReap)
 	}
@@ -256,12 +263,16 @@ func Reap(ctx context.Context, s Settings, t Tools) (Report, error) {
 		s: s, t: t, store: store, ids: ids, root: root, directory: directory, now: t.Now().UTC(),
 		runs: ghRuns{commands: t.Commands, gh: t.GH, getenv: t.Getenv},
 	}
-	report := Report{Schema: ReportSchema, StartedAt: r.now, DryRun: s.DryRun, Owners: []Owner{}, Clouds: []CloudReport{}, Sweepers: []SweeperReport{}}
+	report := Report{
+		Schema: ReportSchema, StartedAt: r.now, DryRun: s.DryRun, Owners: []Owner{}, Clouds: []CloudReport{}, Sweepers: []SweeperReport{},
+		VCSProviders: []VCSProviderReport{},
+	}
 	owners, labelled, leftovers, listErr := r.candidates(ctx, &report)
 	if listErr != nil {
 		report.Error = redactor.Scrub(listErr.Error())
 	}
 	r.sweepPrincipals(ctx, &report)
+	r.sweepVCS(ctx, &report)
 	for _, owner := range owners {
 		report.Owners = append(report.Owners, r.owner(ctx, owner, labelled[owner], leftovers[owner]))
 	}
@@ -786,7 +797,7 @@ func unknown(cloud, owner string, last []found) []Resource {
 // remaining, every listing was read and every principal sweep deleted
 // what its filter admits.
 func passed(r Report) bool {
-	if r.Error != "" || !principalsPassed(r) {
+	if r.Error != "" || !principalsPassed(r) || !vcsPassed(r) {
 		return false
 	}
 	for _, s := range r.Sweepers {
@@ -827,6 +838,9 @@ func write(directory string, r Report, revision string, redactor *evidence.Redac
 			p.Directory = o.Owner
 		}
 		result.Phases = append(result.Phases, p)
+	}
+	for _, v := range r.VCSProviders {
+		result.Phases = append(result.Phases, vcsPhase(v, r.DryRun))
 	}
 	var errs []error
 	for name, value := range map[string]any{ReportFile: r, ResultFile: result} {

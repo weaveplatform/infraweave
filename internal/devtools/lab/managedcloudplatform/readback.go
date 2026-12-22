@@ -122,6 +122,9 @@ func (t *teardown) readback(ctx context.Context, pr provider.Provider, cloud str
 					present = append(present, i.Kind+" "+i.ID)
 				}
 			}
+			if s := rb.Checks[0].Unjournalled; s != "" {
+				present = append(present, s)
+			}
 			rb.Reason = "still present at the deadline"
 			t.line(cloud, "readback: still present at the deadline: "+strings.Join(present, ", "))
 			return rb
@@ -175,10 +178,25 @@ func (t *teardown) readOnce(ctx context.Context, pr provider.Provider, ids provi
 		}
 		rb.Inventory = append(rb.Inventory, InventoryOutcome{Kind: e.Kind, ID: e.ID, Owned: e.Owned, Lifecycle: e.Lifecycle, Outcome: o})
 	}
+	rb.Checks[0].Unjournalled = strings.Join(unjournalled(found, items), ", ")
 	if described > 0 {
 		rb.Checks = append(rb.Checks, Check{Check: readUnlabelled, Outcome: outcome(remaining > 0), Remaining: remaining})
 	}
 	return rb, nil
+}
+
+// unjournalled names, as kind and ID, each resource of found that no
+// entry of items names by the suffix readOnce matches entries by.
+func unjournalled(found []provider.Resource, items []stages.Entry) []string {
+	var out []string
+	for _, r := range found {
+		if !slices.ContainsFunc(items, func(e stages.Entry) bool {
+			return e.ID != "" && strings.HasSuffix(strings.ToLower(r.ID), strings.ToLower(e.ID))
+		}) {
+			out = append(out, r.Kind+" "+r.ID)
+		}
+	}
+	return out
 }
 
 func outcome(present bool) string {

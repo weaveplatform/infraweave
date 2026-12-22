@@ -474,7 +474,7 @@
         "feature": "`gpg-keys`",
         "lowestTier": "Free",
         "phase": "P17b",
-        "state": "partial"
+        "state": "implemented"
       }
     },
     {

@@ -120,4 +120,15 @@ func TestUnitGPGKeyRejectsPrivateKey(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Errorf("Parse(not a key) = %v, want %q", err, want)
 	}
+
+	// Spacelift registers the first of two public keys in one armoured
+	// block and ignores the second (observed 2026-12-21). The IDs are
+	// GnuPG's pub lines of the fixture, in its order.
+	k, err := gpg.Parse(fixture(t, "two-keys.asc"))
+	if err != nil || k.ID != "D1970D6B0941D4BF" {
+		t.Errorf("Parse(two keys) = %q, %v, want the first key D1970D6B0941D4BF", k.ID, err)
+	}
+	if k, err := gpg.Parse(fixture(t, "second-of-two.asc")); err != nil || k.ID != "F4C78E740BB9E80D" {
+		t.Errorf("Parse(the second key alone) = %q, %v, want F4C78E740BB9E80D", k.ID, err)
+	}
 }

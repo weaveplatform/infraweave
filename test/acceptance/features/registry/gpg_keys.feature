@@ -33,6 +33,16 @@ Feature: GPG keys
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"ACCOUNT_ADMIN"'
 
+  @op:gpgKeys @case:denial
+  Scenario: A caller without the right to list keys lists none
+    Given the noRole key is space-writer on the space "{top}"
+    And the GPG key fixture "primary-signs" is kept as "primary"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{primary}"}' through A
+    And it answers 201
+    When token "m" sends "GET /api/v1/gpg-keys" through B
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"ACCOUNT_ADMIN"'
+
   @op:gpgKeyCreate @op:gpgKeys @case:success
   Scenario: An account admin registers public keys and lists them newest first
     Given the GPG key fixture "subkey-signs" is kept as "subkey"

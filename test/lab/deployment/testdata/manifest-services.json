@@ -3,6 +3,7 @@
   "owner": "iw-lab-00000000000000000000000000000000",
   "capabilityProfile": "local-machine/policy-workflows",
   "services": {
+    "capabilityProfile": "local-machine/policy-workflows",
     "postgres": {
       "container": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"

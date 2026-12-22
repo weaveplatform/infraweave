@@ -94,11 +94,32 @@ func (p Provider) remove(h hostedvcsproviders.Host) func(context.Context, string
 
 // Sweep deletes the workspace's run repositories a day old.
 func (p Provider) Sweep(ctx context.Context, h hostedvcsproviders.Host) ([]string, error) {
+	return p.sweep(ctx, h, p.remove(h))
+}
+
+var _ hostedvcsproviders.Reapable = Provider{}
+
+// SweepVariables are the workspace and the account's API token: the
+// sweep lists and deletes in the workspace, whatever its project.
+func (Provider) SweepVariables() []string { return []string{EnvWorkspace, EnvEmail, EnvAPIToken} }
+
+// Stale lists the workspace's run repositories a day old, deleting none.
+func (p Provider) Stale(ctx context.Context, h hostedvcsproviders.Host) ([]string, error) {
+	return p.sweep(ctx, h, nil)
+}
+
+// SweptRemaining reads back the repositories a sweep deleted as Remaining
+// reads back a run's.
+func (p Provider) SweptRemaining(ctx context.Context, h hostedvcsproviders.Host, names []string) (hostedvcsproviders.Remaining, error) {
+	return p.Remaining(ctx, h, hostedvcsproviders.Readback{Repositories: names})
+}
+
+func (p Provider) sweep(ctx context.Context, h hostedvcsproviders.Host, remove func(context.Context, string) error) ([]string, error) {
 	names, err := p.runRepositories(ctx, h)
 	if err != nil {
 		return nil, err
 	}
-	return hostedvcsproviders.SweepStale(ctx, h, names, p.remove(h))
+	return hostedvcsproviders.SweepStale(ctx, h, names, remove)
 }
 
 // runRepositories lists the slugs of the workspace's run repositories,

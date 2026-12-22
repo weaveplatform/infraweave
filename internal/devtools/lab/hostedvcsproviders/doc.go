@@ -54,7 +54,10 @@
 //
 // Call is a provider API call that retries server errors and failed
 // connections and never quotes an answer's body; Exists, Delete,
-// SweepStale and ReadBack build a provider's sweep and readback on it.
+// SweepStale and ReadBack build a provider's sweep and readback on it. A
+// hosted provider that is Reapable also lists its sweep without deleting
+// and reads back what a sweep deleted, and Registry.StaleSweeps hands
+// those sweeps to infraweave-lab reap, which runs them outside any run.
 // RunContainer, Gateway, RemoveContainer, Poll, Bundle, Mounted and
 // Trusting serve a provider the run starts as a container.
 //

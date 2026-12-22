@@ -531,9 +531,9 @@ func (w *wholeRun) providers() []provider.Provider {
 
 // keepFresh renews every worker pool cloud's credentials now and then
 // every stages.RefreshInterval until stop is called: a capability
-// profile's go test reads the azure provider's federated token file,
-// whose token lasts minutes. A failed renewal is
-// reported and retried, as during provisioning.
+// profile's go test reads the token files the providers keep, whose
+// tokens last minutes. A failed renewal is reported and retried, as
+// during provisioning.
 func (w *wholeRun) keepFresh(ctx context.Context) (stop func()) {
 	e := &stages.Engine{Providers: w.providers(), Progress: w.l.Progress}
 	for _, pr := range e.Providers {
@@ -544,18 +544,15 @@ func (w *wholeRun) keepFresh(ctx context.Context) (stop func()) {
 	return e.KeepFresh(ctx)
 }
 
-// testEnviron is environ with AZURE_FEDERATED_TOKEN_FILE naming the token
-// file the azure provider keeps fresh, when azure is a worker pool cloud
-// of the run: a grant step signs in to Entra ID as the grant principal
-// with it. No other provider's environment reaches the go test, which
-// signs in to no other cloud through it.
+// testEnviron is environ with every worker pool cloud's provider
+// environment. The go test reaches each cluster through its kubeconfig,
+// whose credential plugin runs with the test's environment: the aws CLI
+// assumes AWS_ROLE_ARN only with the web identity token file the aws
+// provider names, and kubelogin reads the federated token file the azure
+// provider names, as a grant step does to sign in to Entra ID.
 func (w *wholeRun) testEnviron(environ []string) []string {
-	if !slices.Contains(w.env.ManagedCloudPlatform.WorkerPoolClouds, provider.CloudAzure) {
-		return environ
+	for _, pr := range w.providers() {
+		environ = pr.Environment(environ)
 	}
-	pr, err := w.p.providers().Lookup(provider.CloudAzure)
-	if err != nil {
-		return environ
-	}
-	return pr.Environment(environ)
+	return environ
 }
