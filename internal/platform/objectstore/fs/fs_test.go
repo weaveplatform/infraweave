@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -405,5 +406,47 @@ func TestUnitFSMovingTransfers(t *testing.T) {
 	}
 	if got != size {
 		t.Errorf("a slow download read %d of %d bytes", got, size)
+	}
+}
+
+// TestUnitSignedGetKeepsTheKeysName checks that a signed GET URL's path
+// ends in the last segment of its object's key, so a client that picks
+// an unpacker from the path's extension, as go-getter does for a
+// module's .tar.gz, reads it as the key names it, and that the URL serves
+// the object.
+//
+// ref: decision 0014 § "Module protocol"
+func TestUnitSignedGetKeepsTheKeysName(t *testing.T) {
+	b, _ := serve(t, keys{active: 2})
+	body := []byte("archive")
+	if _, err := b.Put(t.Context(), "a/b/c.tar.gz", bytes.NewReader(body), int64(len(body))); err != nil {
+		t.Fatal(err)
+	}
+	s, err := b.SignURL(t.Context(), http.MethodGet, "a/b/c.tar.gz", time.Minute, objectstore.Constraints{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(s.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(u.Path, "/c.tar.gz") {
+		t.Fatalf("the signed GET URL's path is %s, want one ending /c.tar.gz", u.Path)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, s.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	got, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || !bytes.Equal(got, body) {
+		t.Fatalf("the signed GET URL answered %d %q, want 200 %q", resp.StatusCode, got, body)
 	}
 }

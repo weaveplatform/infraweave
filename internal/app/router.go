@@ -49,6 +49,12 @@ const OperatorBaseURL = "/operator/v1"
 // api/worker.openapi.yaml.
 const WorkerBaseURL = "/worker/v1"
 
+// RegistryBaseURL is the prefix of the registry protocols, which
+// api/registry.openapi.yaml describes.
+//
+// ref: decision 0014 § "Routes and packages"
+const RegistryBaseURL = "/registry"
+
 // apiServer is the API's strict server. Each domain's partial embeds here
 // at depth one under its domain's name, and UnimplementedStrict at depth
 // two through unimplemented, so a domain's operation shadows its 501 and
@@ -137,7 +143,7 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 	r := Guarded(log, c, ops, g,
 		byPrefix{
 			api: d.Auth, operator: d.OperatorAuth, worker: d.WorkerAuth, state: d.StateAuth,
-			scim: d.SCIMAuth,
+			scim: d.SCIMAuth, registry: d.RegistryAuth,
 		},
 		require, gated)
 	if b.Routes != nil {
@@ -147,6 +153,8 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 	d.State.Routes(r)
 	d.VCS.Routes(r)
 	d.Policies.Routes(r)
+	d.Registry.Routes(r)
+	r.Get(DiscoveryPattern, discovery(c.PublicURL, d.Registry.Discovery()))
 	strict := api.NewStrictHandlerWithOptions(
 		apiServer{
 			AccessAPI:        d.Access.API(),
@@ -235,13 +243,16 @@ func withPollHold(ops Operations, poll time.Duration) Operations {
 
 // byPrefix authenticates a request under OperatorBaseURL with operator,
 // one under WorkerBaseURL with worker, one under stateapi.BaseURL with
-// state, one under accessapi.SCIMBaseURL with scim and every other with
-// api; a nil one refuses every credential.
+// state, one under accessapi.SCIMBaseURL with scim, one under
+// RegistryBaseURL with registry and every other with api; a nil one
+// refuses every credential. Every request under RegistryBaseURL is the
+// registry protocol's, which no credential is required for, so a path no
+// route serves there answers the router's 404 whatever it carries.
 // Every request under stateapi.BaseURL is a state route's, so a method no
 // route serves answers 405 to a run token and 401 to anything else; a
 // public route there, a state URL's, passes with no credential, as a
 // public route of api does.
-type byPrefix struct{ api, operator, worker, state, scim accessapi.Authenticator }
+type byPrefix struct{ api, operator, worker, state, scim, registry accessapi.Authenticator }
 
 func (b byPrefix) Middleware(access func(*http.Request) accessapi.Access) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -249,6 +260,7 @@ func (b byPrefix) Middleware(access func(*http.Request) accessapi.Access) func(h
 		operator := orRefuse(b.operator).Middleware(access)(next)
 		worker := orRefuse(b.worker).Middleware(access)(next)
 		scim := orRefuse(b.scim).Middleware(func(*http.Request) accessapi.Access { return accessapi.SCIM })(next)
+		registry := orRefuse(b.registry).Middleware(func(*http.Request) accessapi.Access { return accessapi.Registry })(next)
 		state := orRefuse(b.state).Middleware(func(r *http.Request) accessapi.Access {
 			if access(r) == accessapi.Public {
 				return accessapi.Public
@@ -267,6 +279,8 @@ func (b byPrefix) Middleware(access func(*http.Request) accessapi.Access) func(h
 				state.ServeHTTP(w, r)
 			case under(p, accessapi.SCIMBaseURL):
 				scim.ServeHTTP(w, r)
+			case under(p, RegistryBaseURL):
+				registry.ServeHTTP(w, r)
 			default:
 				api.ServeHTTP(w, r)
 			}

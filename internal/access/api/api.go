@@ -51,6 +51,14 @@ const (
 	// SCIM routes, the SCIM service provider's, admit a SCIM client's
 	// token alone, which every other route refuses.
 	SCIM
+	// Registry routes, the module registry protocol's, admit an API key
+	// in the registry's token form and are never challenged: a request
+	// whose credential is missing or refused passes with no principal,
+	// and the handler answers it as it answers a caller who may not read
+	// the module.
+	//
+	// ref: decision 0014 § "Authentication and authorization"
+	Registry
 )
 
 // Authenticator authenticates the API's requests.

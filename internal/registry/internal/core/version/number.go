@@ -184,3 +184,21 @@ func Free(held []Held, n Number) error {
 	}
 	return nil
 }
+
+// ErrSegment refuses a registry protocol version segment that is no
+// version number.
+var ErrSegment = errors.New("invalid module version")
+
+// ParseSegment reads a registry protocol download's version segment as
+// Parse reads a number, and refuses one that is none with an error
+// ErrSegment wraps, whose text is Spacelift's: invalid module version:
+// followed by the quoted segment.
+//
+// ref: Spacelift as observed, 2026-12-19; report 15 § 9.3
+func ParseSegment(s string) (Number, error) {
+	n, err := Parse(s)
+	if err != nil {
+		return Number{}, fmt.Errorf("%w: %q", ErrSegment, s)
+	}
+	return n, nil
+}

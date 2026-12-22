@@ -4757,6 +4757,17 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C348",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Does a download through the registry protocol move Module.lastPulledAt, which Spacelift's schema describes as when any version of the module was most recently downloaded? Observed twice on 2026-12-19: a download set the version's lastPulledAt and Module.lastPulledAt stayed null, and after a consumer stack's applied run Module.lastPulledAt stayed null while the version's was set. Observed again on 2026-12-22: a test case's download of version 0.2.0 set that version's lastPulledAt and Module.lastPulledAt stayed null; the re-read a day later is due on 2026-12-23. Draft applied until the re-read: a download moves the version's lastPulledAt and leaves the module's null",
+      "howToCapture": "read module.lastPulledAt again a day after a download of one of its versions",
+      "blocks": "the module's lastPulledAt after a download",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
     }
   ]
 }

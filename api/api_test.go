@@ -44,6 +44,26 @@ func TestUnitAPIBundleCurrent(t *testing.T) {
 	}
 }
 
+// TestUnitRegistryProtocolBundleCurrent fails when a fragment under
+// src/registry changes without `make bundle`, and when the bundled
+// registry document does not validate.
+func TestUnitRegistryProtocolBundleCurrent(t *testing.T) {
+	want, err := openapibundle.Bundle("src/registry")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(api.Registry, want) {
+		t.Error("api/registry.openapi.yaml is stale; run make bundle and commit the result")
+	}
+	doc, err := openapi3.NewLoader().LoadFromData(api.Registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.Validate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func loadServed(t *testing.T) *openapi3.T {
 	t.Helper()
 	doc, err := openapi3.NewLoader().LoadFromData(api.Served)

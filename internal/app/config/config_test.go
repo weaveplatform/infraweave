@@ -158,6 +158,34 @@ func TestUnitLoadRegistry(t *testing.T) {
 	}
 }
 
+// TestUnitLoadRegistryDownload checks that a download's signed URL lives
+// 10 minutes with no file, is set by the environment and is refused at 0
+// or below, naming its key.
+//
+// ref: decision 0014 § "Signed file URLs"
+func TestUnitLoadRegistryDownload(t *testing.T) {
+	c, err := loadArgs(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Download.URLTTL; got != 10*time.Minute {
+		t.Errorf("default download URL lifetime %s, want 10m", got)
+	}
+	t.Setenv("INFRAWEAVE_REGISTRY_DOWNLOAD_URL_TTL", "5m")
+	if c, err = loadArgs(t); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Download.URLTTL; got != 5*time.Minute {
+		t.Errorf("download URL lifetime from the environment %s, want 5m", got)
+	}
+	for _, v := range []string{"0s", "-1m"} {
+		t.Setenv("INFRAWEAVE_REGISTRY_DOWNLOAD_URL_TTL", v)
+		if _, err := loadArgs(t); err == nil || !strings.Contains(err.Error(), "registry.download.url_ttl") {
+			t.Errorf("a download URL lifetime of %s: %v", v, err)
+		}
+	}
+}
+
 func TestUnitLoadExpressions(t *testing.T) {
 	c, err := loadArgs(t)
 	if err != nil {

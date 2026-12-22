@@ -46,7 +46,7 @@ func (c commitJSON) commit() registryapi.Commit {
 // module_versions v.
 const versionColumns = `v.account_id, v.module_id, v.id, v.number, v.state, v.commit,
 	v.triggered_by, v.archive_key, v.archive_sha256, v.archive_size, v.metadata, v.notes, v.yanked_at, v.yanked_by, v.yank_note,
-	v.created_at, v.test_count, v.version_count`
+	v.created_at, v.test_count, v.version_count, v.last_pulled_at`
 
 // scanVersion reads versionColumns, then extra.
 func scanVersion(row pgx.Row, extra ...any) (version.Version, error) {
@@ -61,7 +61,7 @@ func scanVersion(row pgx.Row, extra ...any) (version.Version, error) {
 	)
 	if err := row.Scan(append([]any{
 		&v.Account, &v.Module, &v.ID, &number, &state, &commit, &by, &key, &sum, &size, &v.Metadata, &v.Notes,
-		&v.YankedAt, &yankedBy, &v.YankNote, &v.CreatedAt, &v.TestCount, &v.VersionCount,
+		&v.YankedAt, &yankedBy, &v.YankNote, &v.CreatedAt, &v.TestCount, &v.VersionCount, &v.LastPulledAt,
 	}, extra...)...); err != nil {
 		return version.Version{}, err //nolint:wrapcheck // callers name the read
 	}

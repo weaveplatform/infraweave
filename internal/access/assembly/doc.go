@@ -50,7 +50,9 @@
 // OperatorAuthenticator the one in front of the operator API,
 // WorkerAuthenticator the one in front of the worker API and
 // StateAuthenticator the one in front of the state backend, which keeps
-// the tokens of the API keys its clients send for this replica, and
+// the tokens of the API keys its clients send for this replica,
+// RegistryAuthenticator the one in front of the module registry protocol,
+// which shares those tokens and challenges no request, and
 // SCIMAuthenticator the one in front of the SCIM service provider, which
 // admits SCIM client tokens alone; Tokens
 // mints the worker protocol's tokens and each run's OIDC federation

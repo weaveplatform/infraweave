@@ -28,3 +28,9 @@ var FlowsReference []byte
 //
 //go:embed api.openapi.yaml
 var Served []byte
+
+// Registry is the bundled description of service discovery and the
+// module registry protocol, which hand-written routes serve.
+//
+//go:embed registry.openapi.yaml
+var Registry []byte

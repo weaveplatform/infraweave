@@ -43,11 +43,14 @@ type Version struct {
 	YankNote  *string
 	CreatedAt time.Time
 	// Tests are the test cases a release writes; a read leaves them out,
-	// which TestCases opens. TestCount is their number and VersionCount
-	// the number of tool versions they ask for.
+	// which TestCases opens. TestCount is their number, which VersionCount
+	// repeats as the version view answers it.
 	Tests        []testcase.Case
 	TestCount    int
 	VersionCount int
+	// LastPulledAt is when the registry protocol last answered a download
+	// of the version, nil while it never has.
+	LastPulledAt *time.Time
 }
 
 // TestRun is a version's test run: the run the runs domain created for

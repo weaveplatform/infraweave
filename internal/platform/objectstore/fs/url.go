@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"path"
 	"strconv"
 	"time"
 
@@ -47,8 +49,11 @@ func methodByte(method string) byte {
 	return 'G'
 }
 
-// SignURL returns <url>/blobs/<token>, which needs no header. A PUT URL
-// binds c.Size and, when given, c.SHA256.
+// SignURL returns <url>/blobs/<token> for a PUT and
+// <url>/blobs/<token>/<name> for a GET, where name is the key's last
+// segment, so a client that reads a download's kind from its path's
+// extension reads the key's; neither needs a header. A PUT URL binds
+// c.Size and, when given, c.SHA256.
 func (b *Bucket) SignURL(_ context.Context, method, key string, ttl time.Duration, c objectstore.Constraints) (objectstore.Signed, error) {
 	if method != http.MethodGet && method != http.MethodPut {
 		return objectstore.Signed{}, fmt.Errorf("%w: %s", objectstore.ErrMethod, method)
@@ -73,10 +78,11 @@ func (b *Bucket) SignURL(_ context.Context, method, key string, ttl time.Duratio
 	h := hmac.New(sha256.New, mac)
 	h.Write(t)
 	t = h.Sum(t)
-	return objectstore.Signed{
-		URL:    b.url + "/blobs/" + base64.RawURLEncoding.EncodeToString(t),
-		Header: http.Header{},
-	}, nil
+	u := b.url + "/blobs/" + base64.RawURLEncoding.EncodeToString(t)
+	if method == http.MethodGet {
+		u += "/" + url.PathEscape(path.Base(key))
+	}
+	return objectstore.Signed{URL: u, Header: http.Header{}}, nil
 }
 
 // verify decodes s and checks its MAC, method and expiry.
@@ -121,7 +127,14 @@ func (b *Bucket) verify(s, method string) (token, error) {
 // to bearer authentication and answer 401 to every signed URL.
 const Pattern = "/blobs/{token}"
 
-// Routes adds GET and PUT Pattern to r, the API listener's router.
+// NamedPattern is the route of a signed GET URL, Pattern with the key's
+// last segment after the token. The token names the object; a name that is
+// not its key's last segment is refused as an altered URL is, so every
+// part of a signed URL is checked. The operations table registers it as
+// public too.
+const NamedPattern = Pattern + "/{name}"
+
+// Routes adds GET and PUT Pattern and GET NamedPattern to r, the API listener's router.
 // They answer 403 for a token that does not verify, and a PUT whose
 // Content-Length is not the token's size 413 when larger and 400 when
 // smaller or missing. Once a token verifies, its transfer's deadlines move
@@ -129,11 +142,15 @@ const Pattern = "/blobs/{token}"
 // as long as it keeps moving.
 func (b *Bucket) Routes(r chi.Router) {
 	r.Get(Pattern, b.serveGet)
+	r.Get(NamedPattern, b.serveGet)
 	r.Put(Pattern, b.servePut)
 }
 
 func (b *Bucket) serveGet(w http.ResponseWriter, r *http.Request) {
 	t, err := b.verify(chi.URLParam(r, "token"), http.MethodGet)
+	if name := chi.URLParam(r, "name"); err == nil && name != "" && name != path.Base(t.key) {
+		err = fmt.Errorf("%w: issued for another name", ErrToken)
+	}
 	if err != nil {
 		problem.Write(w, problem.Forbidden.New(err.Error()))
 		return

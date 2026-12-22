@@ -28,6 +28,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/fs"
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
+	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
 )
@@ -175,14 +176,15 @@ func TestUnitAPIOperations(t *testing.T) {
 		switch {
 		case strings.HasSuffix(key, " "+accessapi.LoginPattern),
 			key == http.MethodPost+" "+vcsassembly.WebhookPattern,
-			strings.HasSuffix(key, " "+fs.Pattern), signedState[key],
+			strings.HasSuffix(key, " "+fs.Pattern), strings.HasSuffix(key, " "+fs.NamedPattern), signedState[key],
+			key == "GET "+DiscoveryPattern,
 			key == "GET "+accessapi.OAuthMetadataPattern, strings.Contains(key, " /oauth/"),
 			strings.Contains(key, " /auth/login"), strings.Contains(key, " /auth/oidc/"), strings.Contains(key, " /auth/saml/"),
 			strings.Contains(key, " /auth/link/"), key == "GET "+accessapi.GitHubCallbackPattern,
 			strings.HasSuffix(key, " "+accessapi.MFAPattern), strings.Contains(key, " /auth/mfa/"),
 			strings.HasSuffix(key, " "+accessapi.FederationDiscoveryPattern),
 			strings.HasSuffix(key, " "+accessapi.FederationJWKSPattern),
-			op.Worker, op.State, op.SCIM:
+			op.Worker, op.State, op.SCIM, op.Registry:
 			if op.Gate.Feature != "" {
 				t.Errorf("%s names %s; a route outside the API documents names none",
 					key, op.Gate.Feature)
@@ -228,7 +230,10 @@ func TestUnitAPIOperations(t *testing.T) {
 	// The fs driver's routes are mounted, so a table pattern the driver
 	// does not serve fails the walk below.
 	mux, ok := API(discard(), config.Defaults().Server, memory(config.Defaults().Server),
-		Domains{Auth: byAddress{}, Policies: policiesassembly.New(policiesassembly.Deps{})}, Platform{}, Blobs{Routes: (&fs.Bucket{}).Routes}).(*chi.Mux)
+		Domains{
+			Auth: byAddress{}, Policies: policiesassembly.New(policiesassembly.Deps{}),
+			Registry: registryassembly.New(registryassembly.Deps{Settings: registryassembly.DefaultSettings()}),
+		}, Platform{}, Blobs{Routes: (&fs.Bucket{}).Routes}).(*chi.Mux)
 	if !ok {
 		t.Fatal("API is not a chi router")
 	}

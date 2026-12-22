@@ -398,7 +398,7 @@ func (s Server) versionView(ctx context.Context, m port.Module, v version.Versio
 			Timestamp: unix(v.Commit.Timestamp.Unix()),
 		},
 		SourceURL: v.Commit.URL, TriggeredBy: by, CreatedAt: unix(v.CreatedAt.Unix()), Notes: v.Notes,
-		Yanked: v.YankedAt != nil, YankedBy: yankedBy, YankNote: v.YankNote,
+		Yanked: v.YankedAt != nil, YankedBy: yankedBy, YankNote: v.YankNote, LastPulledAt: unixOf(v.LastPulledAt),
 		Module:    api.VersionModuleInfo{Id: m.Slug, Name: m.Name, Owner: owner},
 		Consumers: []api.StackRef{}, Runs: runs,
 		VersionCount: int32(v.VersionCount), //nolint:gosec // a version's test cases name few tool versions

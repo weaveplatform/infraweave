@@ -1,0 +1,28 @@
+openapi: 3.0.3
+info:
+  title: infraweave registry protocol
+  version: 0.1.0
+  description: >-
+    Terraform's service discovery and module registry protocol, through
+    which Terraform and OpenTofu find the installation's registry and
+    install a module version. The answers are the ones Terraform and
+    OpenTofu expect, not the served API's: no answer is a problem
+    document. A request with no credential, a credential that does not
+    verify, or one that may not read a module is answered as if the
+    module did not exist; none is challenged. A module's address is
+    <host>/<account>/<name>/<provider>, where host is the installation's
+    own and account the slug of the account the module belongs to.
+servers:
+  - url: /
+    description: The installation's single listener, at its public URL.
+security:
+  - {}
+  - bearerAuth: []
+tags:
+  - name: Discovery
+    description: >-
+      The document that names where each registry protocol is served.
+  - name: Modules
+    description: >-
+      The module registry protocol: a module's versions and the download
+      of one of them.

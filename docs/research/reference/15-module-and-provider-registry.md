@@ -507,7 +507,9 @@ inputs are lost (observed 2026-12-20, C343).
 `Version.consumerCount` counts stacks in any account [G]. `Stack.moduleVersionsUsed`
 lists the Spacelift-hosted module versions the stack's latest run used [G].
 `lastPulledAt` on both `Module` and `Version` records the latest download, across all
-consumers for shared and public modules [G]. A stack becomes a tracked consumer only
+consumers for shared and public modules [G]. Observed, a download sets the version's
+`lastPulledAt` and leaves the module's null, after a consumer stack's applied run too;
+whether the module's moves later is open (observed 2026-12-19, C348). A stack becomes a tracked consumer only
 after one successful (initialized) run [D] trigger-policy.
 
 ## 7. Sharing and availability

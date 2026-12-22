@@ -71,6 +71,9 @@ type Domains struct {
 	// SCIMAuth authenticates the SCIM service provider's requests,
 	// admitting SCIM client tokens alone; nil refuses every credential.
 	SCIMAuth accessapi.Authenticator
+	// RegistryAuth authenticates the module registry protocol's requests,
+	// challenging none; nil refuses every credential.
+	RegistryAuth accessapi.Authenticator
 }
 
 // Objects are the objects the domains record in blob_objects: those runs'
@@ -319,6 +322,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		PolicyChanges:  policies.ModuleChanges(),
 		Integrations:   cloud.ModuleIntegrations(),
 		PublicURL:      c.Server.PublicURL,
+		Features:       features.Entitlements(),
 		Objects:        objects,
 		Queue:          queue.New(db.Primary()),
 		Settings:       c.Registry,
@@ -327,6 +331,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		ModuleRuns:     runs.ModuleRuns(),
 	})
 	runs.BindTestHooks(registryDomain.TestHook())
+	registryDomain.BindRuns(runs.RunAccess())
 	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())
 	access.ResolveSubjects(registryassembly.ProviderEntity, registryDomain.ProviderSpaceOf())
 	access.ResolveSubjects(AttachmentTarget, attachmentTargets(stacks.SpaceOf(), registryDomain.SpaceOf()))
@@ -427,6 +432,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		WorkerAuth:    access.WorkerAuthenticator(),
 		StateAuth:     access.StateAuthenticator(),
 		SCIMAuth:      access.SCIMAuthenticator(),
+		RegistryAuth:  access.RegistryAuthenticator(),
 	}
 	if err := subscribePurges(events, d); err != nil {
 		return Domains{}, err

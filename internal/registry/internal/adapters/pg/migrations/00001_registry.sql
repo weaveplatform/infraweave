@@ -219,8 +219,10 @@ CREATE TABLE terraform_providers (
 -- one frees it for a new record, and several versions may share a
 -- commit. commit is the commit as the module's repository resolved it.
 -- archive_key names the version's archive in the modules object store
--- once it is built, with its SHA-256 and size.
--- ref: decision 0014 § "Module versions"; Spacelift as observed, 2026-12-19
+-- once it is built, with its SHA-256 and size. last_pulled_at is when the
+-- registry protocol last answered a download of it, moved at most once a
+-- minute.
+-- ref: decision 0014 § "Module versions", § "Module protocol"; Spacelift as observed, 2026-12-19
 CREATE TABLE module_versions (
     account_id     uuid        NOT NULL,
     module_id      uuid        NOT NULL,
@@ -241,10 +243,11 @@ CREATE TABLE module_versions (
     created_at     timestamptz NOT NULL DEFAULT now(),
     -- The version's test cases as its configuration file named them,
     -- sealed to its row since a case's environment holds values; their
-    -- number, and the number of tool versions they ask for.
+    -- number, which version_count repeats as the version shows it.
     test_cases_sealed bytea,
     test_count        integer NOT NULL DEFAULT 0,
     version_count     integer NOT NULL DEFAULT 0,
+    last_pulled_at timestamptz,
     PRIMARY KEY (account_id, module_id, id),
     FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE
 );

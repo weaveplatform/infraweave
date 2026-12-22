@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
@@ -217,3 +218,12 @@ func etag(m port.Module) *string {
 // unix is seconds as the API's int32 timestamps carry them, which hold
 // every time before 2038.
 func unix(s int64) int32 { return int32(s) } //nolint:gosec // as above
+
+// unixOf is t as unix answers it; nil for a time never set.
+func unixOf(t *time.Time) *int32 {
+	if t == nil {
+		return nil
+	}
+	s := unix(t.Unix())
+	return &s
+}

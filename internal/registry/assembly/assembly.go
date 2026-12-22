@@ -7,9 +7,12 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
+	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
@@ -19,6 +22,7 @@ import (
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/protocol"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/provider"
@@ -68,6 +72,9 @@ type Deps struct {
 	PolicyChanges  policyapi.ModuleChanges
 	Integrations   cloudapi.ModuleIntegrations
 	PublicURL      string
+	// Features decides whether a caller of the module registry protocol
+	// has modules; nil admits every caller.
+	Features featuresapi.Options
 	// Objects is the object store a version's archive is kept in and
 	// Queue the job queue its archive job runs on; a release is refused
 	// as unavailable while either is nil.
@@ -84,14 +91,24 @@ type Deps struct {
 	ModuleRuns runsapi.ModuleRuns
 }
 
-// Objects is the object store a version's archive is kept in;
-// blobs.Objects is one.
-type Objects = version.Objects
+// Objects is the object store a version's archive is kept in and signed
+// for download from; blobs.Objects is one.
+type Objects interface {
+	version.Objects
+	protocol.Signer
+}
 
 // Settings are the registry's settings, under registry in the
 // configuration file.
 type Settings struct {
-	Modules ModuleSettings `mapstructure:"modules"`
+	Modules  ModuleSettings   `mapstructure:"modules"`
+	Download DownloadSettings `mapstructure:"download"`
+}
+
+// DownloadSettings are the settings of a module version's download.
+type DownloadSettings struct {
+	// URLTTL is how long the signed URL a download answers lives.
+	URLTTL time.Duration `mapstructure:"url_ttl"`
 }
 
 // ModuleSettings are the settings of module versions.
@@ -101,20 +118,28 @@ type ModuleSettings struct {
 	MaxArchiveSize int64 `mapstructure:"max_archive_size"`
 }
 
-// DefaultSettings bound a version's archive at 64 MiB.
+// DefaultSettings bound a version's archive at 64 MiB and sign a
+// download's URL for 10 minutes.
 //
-// ref: decision 0014 § "Archive"
+// ref: decision 0014 § "Archive", § "Signed file URLs"
 func DefaultSettings() Settings {
-	return Settings{Modules: ModuleSettings{MaxArchiveSize: 64 << 20}}
+	return Settings{
+		Modules:  ModuleSettings{MaxArchiveSize: 64 << 20},
+		Download: DownloadSettings{URLTTL: 10 * time.Minute},
+	}
 }
 
 // ErrConfig reports a registry setting the server could not start with.
 var ErrConfig = errors.New("invalid registry configuration")
 
-// Validate rejects a largest archive of 0 bytes or below.
+// Validate rejects a largest archive of 0 bytes or below and a download
+// URL lifetime that is not positive.
 func (s Settings) Validate() error {
 	if s.Modules.MaxArchiveSize <= 0 {
 		return fmt.Errorf("%w: registry.modules.max_archive_size %d is not above 0", ErrConfig, s.Modules.MaxArchiveSize)
+	}
+	if s.Download.URLTTL <= 0 {
+		return fmt.Errorf("%w: registry.download.url_ttl %s is not above 0", ErrConfig, s.Download.URLTTL)
 	}
 	return nil
 }
@@ -127,6 +152,8 @@ type Domain struct {
 	ver   *version.Service
 	store *pg.Store
 	api   http.Server
+	// protocol serves the module registry protocol.
+	protocol *protocol.Handler
 	// contexts and environment resolve a module's elements for its runs.
 	contexts    configapi.ModuleConfiguration
 	environment configapi.Environment
@@ -157,6 +184,10 @@ func New(d Deps) *Domain {
 	ver.BindTestRuns(td)
 	return &Domain{
 		svc: svc, keys: keys, prov: prov, ver: ver, store: store, contexts: d.Contexts, environment: d.Environment,
+		protocol: protocol.New(protocol.Deps{
+			Store: store, Accounts: d.Accounts, Authz: d.Authz, Signer: d.Objects,
+			URLTTL: d.Settings.Download.URLTTL, Features: d.Features,
+		}),
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
 			Integrations: d.Integrations,
@@ -184,6 +215,44 @@ func host(u string) string {
 		return ""
 	}
 	return parsed.Host
+}
+
+// ModulesBase is the base path of the module registry protocol.
+//
+// ref: decision 0014 § "Routes and packages"
+const ModulesBase = protocol.Base
+
+// VersionsPattern is the module registry protocol's route of a
+// module's versions.
+const VersionsPattern = protocol.VersionsPattern
+
+// DownloadPattern is the module registry protocol's route of a module
+// version's download.
+const DownloadPattern = protocol.DownloadPattern
+
+// OtherPattern is the module registry protocol's route of every other
+// path under ModulesBase.
+const OtherPattern = protocol.OtherPattern
+
+// BindRuns makes runs the reader of a run principal's run, which the
+// module registry protocol reads a module-owned run's space through.
+func (d *Domain) BindRuns(runs accessapi.Runs) { d.protocol.BindRuns(runs) }
+
+// Routes mounts the module registry protocol on r, the API listener's
+// router; a nil domain mounts nothing.
+func (d *Domain) Routes(r chi.Router) {
+	if d != nil {
+		d.protocol.Routes(r)
+	}
+}
+
+// Discovery is the domain's entries of the service discovery document,
+// each protocol's name and its path on the listener, which internal/app
+// serves under the public URL.
+//
+// ref: decision 0014 § "Host and discovery"
+func (*Domain) Discovery() map[string]string {
+	return map[string]string{"modules.v1": ModulesBase}
 }
 
 // SpaceOf is the space of a module by its ID, the lookup internal/app
