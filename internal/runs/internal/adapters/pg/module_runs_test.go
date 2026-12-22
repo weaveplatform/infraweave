@@ -16,6 +16,7 @@ import (
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
@@ -551,13 +552,21 @@ func (allFeatures) AllowAccount(context.Context, kernel.OrganizationID, kernel.A
 	return nil
 }
 
-// moduleSources answers every module's source from a fixed repository
-// directory, recording each request.
+// moduleSources answers every module's source as an archive whose root
+// is a fixed directory, recording each request.
 type moduleSources struct{ calls []string }
 
-func (s *moduleSources) Source(_ context.Context, _ kernel.AccountID, module, run kernel.ULID, commit string) (runsapi.Source, error) {
-	s.calls = append(s.calls, module.String()+" "+run.String()+" "+commit)
-	return runsapi.Source{URL: "https://git.example/terraform-aws-vpc.git", Root: "modules/vpc"}, nil
+func (s *moduleSources) Source(_ context.Context, _ kernel.AccountID, module, run kernel.ULID, req runsapi.SourceRequest) (runsapi.Source, error) {
+	s.calls = append(s.calls, module.String()+" "+run.String()+" "+req.Commit)
+	return runsapi.Source{Archive: "acct/" + run.String(), Root: "modules/vpc"}, nil
+}
+
+// sourceSigner signs a GET of any object as a URL naming its store and
+// key.
+type sourceSigner struct{}
+
+func (sourceSigner) SignGet(_ context.Context, store objectstore.Name, key string) (objectstore.Signed, error) {
+	return objectstore.Signed{URL: "https://store.test/" + string(store) + "/" + key}, nil
 }
 
 // moduleHandover is a module's run's handover and the fakes it reads.
@@ -579,7 +588,7 @@ func (w *world) moduleHandover(slugs map[kernel.ULID]string, bound bool) moduleH
 	h.service = handover.New(handover.Deps{
 		Store: w.store, Stacks: w.stacks, Spaces: handoverSpaces{slugs: slugs},
 		Accounts: handoverAccounts{}, Environment: h.environment, Tokens: h.tokens,
-		Features: allFeatures{},
+		Features: allFeatures{}, Objects: sourceSigner{}, MaxSourceArchive: 2 << 30,
 		Organization: func(context.Context, kernel.AccountID) (kernel.OrganizationID, error) {
 			return org, nil
 		},
@@ -680,8 +689,8 @@ func TestAccModuleRunHandover(t *testing.T) {
 		if !reflect.DeepEqual(spec.Stack, wantStack) {
 			t.Errorf("%s stack %+v, want %+v", typ, spec.Stack, wantStack)
 		}
-		if spec.Source.Kind != workersapi.SourceGit || spec.Source.Root != "modules/vpc" ||
-			spec.Source.URL != "https://git.example/terraform-aws-vpc.git" {
+		if spec.Source.Kind != workersapi.SourceArchive || spec.Source.Root != "modules/vpc" ||
+			spec.Source.URL != "https://store.test/sources/acct/"+run.String() {
 			t.Errorf("%s source %+v", typ, spec.Source)
 		}
 		if !reflect.DeepEqual(spec.Environment, wantEnv) || !reflect.DeepEqual(spec.Files, wantFiles) {

@@ -171,13 +171,11 @@ func TestUnitExecSaveFails(t *testing.T) {
 				"workspace: a file of the workspace holds one of the run's credentials: the file " +
 				"source/out/leak.txt.",
 		},
-		"the source token in a link": {
+		"the run token in a link": {
 			edit: func(w *world) {
-				w.h.Secrets.SourceCredential = &wire.RunSpecSourceCredential{
-					Username: "x", Token: "ghs_" + strings.Repeat("s", 36),
-				}
+				w.h.Spec.StateBackend = &wire.RunSpecStateBackend{Path: "/state/v1/stacks/infra"}
 				w.h.Spec.Hooks = map[string][]string{
-					"after_plan": {"ln -s ghs_" + strings.Repeat("s", 36) + " l"},
+					"after_plan": {`ln -s "$TF_HTTP_PASSWORD" l`},
 				}
 			},
 			want: "the link source/l.",

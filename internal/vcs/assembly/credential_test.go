@@ -64,6 +64,8 @@ type world struct {
 	keys    *crypt.Keyring
 	logged  bytes.Buffer
 	cas     [][]byte
+	// objects keep runs' source archives, none when nil.
+	objects Objects
 
 	github *githubfake.Fake
 	gitlab *gitlabfake.Fake
@@ -130,7 +132,7 @@ func (w *world) start(cloudAPI string) {
 		w.t.Fatal(err)
 	}
 	d, err := New(Deps{
-		DB: w.db, Keys: w.keys, Stacks: w.stacks, Modules: w.modules,
+		DB: w.db, Keys: w.keys, Stacks: w.stacks, Modules: w.modules, Objects: w.objects,
 		Settings: Settings{CAFile: ca, BitbucketCloud: BitbucketCloud{APIHost: cloudAPI}},
 		Log:      slog.New(slog.NewTextHandler(&w.logged, nil)),
 	})

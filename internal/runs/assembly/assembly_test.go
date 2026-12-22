@@ -53,7 +53,7 @@ func (sources) File(context.Context, kernel.AccountID, kernel.ULID, string, stri
 	return nil, false, nil
 }
 
-func (sources) Source(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID, string) (runsapi.Source, error) {
+func (sources) Source(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID, runsapi.SourceRequest) (runsapi.Source, error) {
 	return runsapi.Source{}, nil
 }
 

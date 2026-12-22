@@ -33,21 +33,20 @@ func (r Runs) File(ctx context.Context, acct kernel.AccountID, stack kernel.ULID
 	return data, true, nil
 }
 
-// Source is the URL acct's run fetches commit of stack from and the
-// credential it fetches with, as SourceURL and Credential answer them,
-// minting the run's token where the provider narrows one.
+// Source implements runsapi.RunSources: acct's run's archive of req's
+// commit of the stack's repository, which the server fetches with the
+// integration's own credential and keeps in objectstore.Sources under
+// the account and the run.
 //
 // ref: decision 0012 § "Source access for runs"
-func (r Runs) Source(ctx context.Context, acct kernel.AccountID, stack, run kernel.ULID, commit string) (runsapi.Source, error) {
-	url, err := r.SourceURL(ctx, acct, stack, commit)
+func (r Runs) Source(ctx context.Context, acct kernel.AccountID, stack, run kernel.ULID, req runsapi.SourceRequest) (runsapi.Source, error) {
+	src, repo, err := r.source(ctx, acct, stack)
 	if err != nil {
 		return runsapi.Source{}, err
 	}
-	c, err := r.Credential(ctx, acct, stack, run)
-	if err != nil || c == nil {
-		return runsapi.Source{URL: url}, err
+	key := archiveKey(acct, run)
+	if err := r.archive(ctx, src, repo, key, "run "+run.String(), req); err != nil {
+		return runsapi.Source{}, err
 	}
-	return runsapi.Source{URL: url, Credential: &runsapi.SourceCredential{
-		Username: c.Username, Token: c.Token, Narrowed: c.Narrowed,
-	}}, nil
+	return runsapi.Source{Archive: key}, nil
 }

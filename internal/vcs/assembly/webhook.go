@@ -10,6 +10,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/cron"
+	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	adapter "github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/http"
@@ -25,8 +26,13 @@ type DeliverySettings struct {
 	Retention time.Duration `mapstructure:"retention"`
 }
 
-// Objects is the platform blob lifecycle used by durable delivery bodies.
-type Objects = intake.Objects
+// Objects is the platform blob lifecycle that keeps durable delivery
+// bodies and runs' source archives.
+type Objects interface {
+	intake.Objects
+	Live(context.Context, objectstore.Name, string) (bool, error)
+	Uploaded(context.Context, objectstore.Name, string) (bool, error)
+}
 
 // DefaultSettings are the VCS retention and secret rotation defaults.
 func DefaultSettings() Settings {

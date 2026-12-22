@@ -8,9 +8,6 @@ import (
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
-	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
-
-	"github.com/weaveplatform/infraweave/internal/agent/wire"
 )
 
 // git checks commit out into dir from the repository at url. The launcher
@@ -24,7 +21,7 @@ import (
 // whose histories hold the commit of any run on one of them.
 // Sparse paths check out those directories alone; an empty list checks
 // out the whole commit.
-func (f *Fetcher) git(ctx context.Context, dir, url, commit string, paths []string, cred *wire.RunSpecSourceCredential) error {
+func (f *Fetcher) git(ctx context.Context, dir, url, commit string, paths []string) error {
 	if !plumbing.IsHash(commit) {
 		return fmt.Errorf("%w: %q", ErrCommit, commit)
 	}
@@ -38,9 +35,6 @@ func (f *Fetcher) git(ctx context.Context, dir, url, commit string, paths []stri
 		Depth:    f.depth,
 		Tags:     git.NoTags,
 		CABundle: f.ca,
-	}
-	if cred != nil {
-		opts.Auth = &githttp.BasicAuth{Username: cred.Username, Password: cred.Token}
 	}
 	err = remote.FetchContext(ctx, opts)
 	if errors.Is(err, git.ErrExactSHA1NotSupported) {

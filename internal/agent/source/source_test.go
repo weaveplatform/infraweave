@@ -3,7 +3,6 @@ package source
 import (
 	"encoding/pem"
 	"errors"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -29,7 +28,7 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// The credential the test server takes.
+// The credential a private test server takes, which a fetch never sends.
 const (
 	user  = "x-access-token"
 	token = "ghs_secretsecretsecret"
@@ -202,40 +201,20 @@ func gitSpec(url, commit string, root *string) wire.RunSpec {
 	return spec
 }
 
-// holdsNo checks that no file under dir holds secret.
-func holdsNo(t *testing.T, dir, secret string) {
-	t.Helper()
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || d.Type()&fs.ModeSymlink != 0 {
-			return err
-		}
-		b, err := repofiles.Read(t, path)
-		if err == nil && strings.Contains(string(b), secret) {
-			t.Errorf("%s holds the credential", path)
-		}
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 // TestUnitFetchGit checks that a commit other than the branch's head is
-// checked out from a private repository with the credential, which
-// reaches the server and no file of the workspace; and that a wrong
-// credential, a missing commit, an unreachable host, a bad hash and a
-// project root that is not a directory each fail with the step named and
-// no credential.
+// checked out from a public repository with no credential sent; and that
+// a private repository, a missing commit, an unreachable host, a bad hash
+// and a project root that is not a directory each fail with the step
+// named.
 func TestUnitFetchGit(t *testing.T) {
 	ctx := t.Context()
 	r := newRepo(t)
-	g := newGitServer(t, r.s, true)
+	g := newGitServer(t, r.s, false)
 	url := g.srv.URL + "/repo.git"
-	cred := &wire.RunSpecSourceCredential{Username: user, Token: token}
 	root := "infra"
 
 	dir := filepath.Join(t.TempDir(), "ws")
-	if err := fetcher().Fetch(ctx, dir, gitSpec(url, r.first, &root), cred); err != nil {
+	if err := fetcher().Fetch(ctx, dir, gitSpec(url, r.first, &root)); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"main.tf": "one\n", "infra/net.tf": "net\n"} {
@@ -247,70 +226,51 @@ func TestUnitFetchGit(t *testing.T) {
 	if err != nil || strings.TrimSpace(string(head)) != r.first {
 		t.Errorf("HEAD: %q, %v", head, err)
 	}
-	holdsNo(t, dir, token)
-	holdsNo(t, dir, g.srv.URL)
-	if auths := g.seen(); len(auths) == 0 || !strings.HasPrefix(auths[len(auths)-1], "Basic ") {
-		t.Errorf("the credential did not reach the server: %q", auths)
+	for _, a := range g.seen() {
+		if a != "" {
+			t.Errorf("the fetch sent the Authorization %q", a)
+		}
 	}
 
+	private := newGitServer(t, r.s, true)
 	host := strings.TrimPrefix(g.srv.URL, "http://")
 	for _, c := range []struct {
 		name string
 		spec wire.RunSpec
-		cred *wire.RunSpecSourceCredential
 		err  error
 		note string
 	}{
 		{
-			"a wrong credential", gitSpec(url, r.second, nil),
-			&wire.RunSpecSourceCredential{Username: user, Token: "ghs_wrong"}, transport.ErrAuthenticationRequired,
-			"fetch commit " + r.second + " from " + host + ": authentication required",
+			"a private repository", gitSpec(private.srv.URL+"/repo.git", r.second, nil),
+			transport.ErrAuthenticationRequired,
+			"fetch commit " + r.second + " from " + strings.TrimPrefix(private.srv.URL, "http://"),
 		},
 		{
-			"no credential", gitSpec(url, r.second, nil), nil, transport.ErrAuthenticationRequired,
-			"fetch commit " + r.second + " from " + host,
-		},
-		{
-			"a missing commit", gitSpec(url, strings.Repeat("ab", 20), nil), cred, nil,
+			"a missing commit", gitSpec(url, strings.Repeat("ab", 20), nil), nil,
 			"fetch commit " + strings.Repeat("ab", 20) + " from " + host,
 		},
 		{
-			"an unreachable host", gitSpec("http://127.0.0.1:1/repo.git", r.second, nil), cred, nil,
+			"an unreachable host", gitSpec("http://127.0.0.1:1/repo.git", r.second, nil), nil,
 			"fetch commit " + r.second + " from 127.0.0.1:1",
 		},
-		{"no hash", gitSpec(url, "main", nil), cred, ErrCommit, `not a commit hash: "main"`},
+		{"no hash", gitSpec(url, "main", nil), ErrCommit, `not a commit hash: "main"`},
 		{
-			"a project root that is not there", gitSpec(url, r.second, ptr("modules")), cred,
+			"a project root that is not there", gitSpec(url, r.second, ptr("modules")),
 			ErrProjectRoot, "the project root is not a directory of the checkout: modules",
 		},
+		{"a project root outside", gitSpec(url, r.second, ptr("../..")), ErrProjectRoot, "../.."},
 		{
-			"a project root outside", gitSpec(url, r.second, ptr("../..")), cred, ErrProjectRoot,
-			"../..",
-		},
-		{
-			"the checkout's name is not its project root", gitSpec(url, r.second, ptr(Checkout)), cred,
+			"the checkout's name is not its project root", gitSpec(url, r.second, ptr(Checkout)),
 			ErrProjectRoot, "the project root is not a directory of the checkout: source",
 		},
-		{
-			"a project root that is a file", gitSpec(url, r.second, ptr("main.tf")), cred,
-			ErrProjectRoot, "main.tf",
-		},
-		{"a file URL", gitSpec("file:///etc", r.second, nil), cred, ErrURL, ""},
-		{
-			"a URL with a user", gitSpec("https://u:p@example.com/r.git", r.second, nil), cred, ErrURL,
-			"",
-		},
-		{
-			"another kind",
-			wire.RunSpec{Source: wire.RunSpecSource{Kind: "svn", Url: url}},
-			cred,
-			ErrKind, `"svn"`,
-		},
+		{"a project root that is a file", gitSpec(url, r.second, ptr("main.tf")), ErrProjectRoot, "main.tf"},
+		{"a file URL", gitSpec("file:///etc", r.second, nil), ErrURL, ""},
+		{"a URL with a user", gitSpec("https://u:p@example.com/r.git", r.second, nil), ErrURL, ""},
+		{"another kind", wire.RunSpec{Source: wire.RunSpecSource{Kind: "svn", Url: url}}, ErrKind, `"svn"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			err := fetcher().Fetch(ctx, filepath.Join(t.TempDir(), "ws"), c.spec, c.cred)
-			if err == nil || c.err != nil && !errors.Is(err, c.err) ||
-				!strings.Contains(err.Error(), c.note) || strings.Contains(err.Error(), token) {
+			err := fetcher().Fetch(ctx, filepath.Join(t.TempDir(), "ws"), c.spec)
+			if err == nil || c.err != nil && !errors.Is(err, c.err) || !strings.Contains(err.Error(), c.note) {
 				t.Fatalf("got %v, want %v with %q", err, c.err, c.note)
 			}
 		})
@@ -318,6 +278,13 @@ func TestUnitFetchGit(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// failingDoer fails every request with an error that names no URL.
+type failingDoer struct{}
+
+func (failingDoer) Do(*http.Request) (*http.Response, error) {
+	return nil, errors.New("the store is down")
+}
 
 // TestUnitFetchBranches checks that a commit is checked out from a server
 // that serves no commit by its hash, from the branches it serves, and
@@ -328,14 +295,14 @@ func TestUnitFetchBranches(t *testing.T) {
 	g.byHash = false
 	url := g.srv.URL + "/repo.git"
 	dir := filepath.Join(t.TempDir(), "ws")
-	if err := fetcher().Fetch(t.Context(), dir, gitSpec(url, r.first, nil), nil); err != nil {
+	if err := fetcher().Fetch(t.Context(), dir, gitSpec(url, r.first, nil)); err != nil {
 		t.Fatal(err)
 	}
 	if b, err := repofiles.Read(t, filepath.Join(dir, Checkout, "main.tf")); err != nil || string(b) != "one\n" {
 		t.Fatalf("main.tf: %q, %v", b, err)
 	}
 	err := fetcher().Fetch(t.Context(), filepath.Join(t.TempDir(), "ws"),
-		gitSpec(url, strings.Repeat("ab", 20), nil), nil)
+		gitSpec(url, strings.Repeat("ab", 20), nil))
 	if err == nil || !strings.Contains(err.Error(), ": check out: ") {
 		t.Fatalf("a commit on no branch: %v", err)
 	}
@@ -348,7 +315,7 @@ func TestUnitFetchShallow(t *testing.T) {
 	r := newRepo(t)
 	g := newGitServer(t, r.s, false)
 	err := New(http.DefaultClient, nil).Fetch(t.Context(), filepath.Join(t.TempDir(), "ws"),
-		gitSpec(g.srv.URL+"/repo.git", r.second, nil), nil)
+		gitSpec(g.srv.URL+"/repo.git", r.second, nil))
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err == nil || len(g.depths) != 1 || g.depths[0] != packp.DepthCommits(1) {
@@ -365,27 +332,14 @@ func TestUnitFetchTrusts(t *testing.T) {
 	srv := httptest.NewTLSServer(g.srv.Config.Handler)
 	t.Cleanup(srv.Close)
 	spec := gitSpec(srv.URL+"/repo.git", r.second, nil)
-	err := fetcher().Fetch(t.Context(), filepath.Join(t.TempDir(), "ws"), spec, nil)
+	err := fetcher().Fetch(t.Context(), filepath.Join(t.TempDir(), "ws"), spec)
 	if err == nil || !strings.Contains(err.Error(), "certificate") {
 		t.Fatalf("an untrusted certificate: %v", err)
 	}
 	f := New(http.DefaultClient,
 		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}))
 	f.depth = 0
-	if err := f.Fetch(t.Context(), filepath.Join(t.TempDir(), "ws"), spec, nil); err != nil {
+	if err := f.Fetch(t.Context(), filepath.Join(t.TempDir(), "ws"), spec); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// TestUnitRedacted checks that an error that holds the credential has it
-// replaced, and still unwraps.
-func TestUnitRedacted(t *testing.T) {
-	err := redacted{
-		err:    errors.Join(ErrDownload, errors.New("token "+token+" refused")),
-		secret: token,
-	}
-	if got := err.Error(); strings.Contains(got, token) || !strings.Contains(got, "[credential]") ||
-		!errors.Is(err, ErrDownload) {
-		t.Fatalf("redacted: %s", got)
 	}
 }

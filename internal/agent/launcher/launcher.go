@@ -113,7 +113,7 @@ type GCP interface {
 // source, or the workspace it saved for its plan's confirmation, which
 // src, a pre-signed URL, answers sealed to the pool's key.
 type Sources interface {
-	Fetch(ctx context.Context, dir string, spec wire.RunSpec, cred *wire.RunSpecSourceCredential) error
+	Fetch(ctx context.Context, dir string, spec wire.RunSpec) error
 	Restore(ctx context.Context, dir, src string, pool *ecdh.PrivateKey, run string, spec wire.RunSpec) error
 }
 
@@ -136,20 +136,6 @@ const (
 	callTimeout   = 30 * time.Second
 	maxBackoff    = 30 * time.Second
 	transferRetry = 10 * time.Minute
-)
-
-// The bound on fetching again a source whose provider answers the run's
-// narrowed credential, minted for the run moments before, with "repository
-// not found". GitHub can answer so the first Git fetch with a token it has
-// just minted for the repository, though its API finds the App's
-// installation on that repository, and a later fetch passes; no provider
-// documents how long a new token takes to reach its Git service.
-// notFoundAttempts fetches, notFoundBackoff apart and doubling, wait 3.5 s
-// in all: enough to outlast a lag of a second or two, little enough that a
-// repository that is truly gone still fails the run almost at once.
-const (
-	notFoundAttempts = 4
-	notFoundBackoff  = 500 * time.Millisecond
 )
 
 // maxDetails is the longest details a report carries, the worker API's
@@ -864,7 +850,7 @@ func (l *Launcher) prepare(ctx context.Context, a wire.Assignment, out *lines) (
 	if err := l.assume(ctx, &spec, &secrets); err != nil {
 		return nil, err
 	}
-	ws, err := l.workspace(ctx, a, spec, secrets.SourceCredential)
+	ws, err := l.workspace(ctx, a, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -906,7 +892,7 @@ var errNoWorkspace = errors.New("the run saved no workspace to apply or replan f
 //
 // ref: decision 0008 § "The launcher and the runner"
 // ref: decision 0008 § "Logs and artifacts"
-func (l *Launcher) workspace(ctx context.Context, a wire.Assignment, spec wire.RunSpec, cred *wire.RunSpecSourceCredential) (string, error) {
+func (l *Launcher) workspace(ctx context.Context, a wire.Assignment, spec wire.RunSpec) (string, error) {
 	dir, err := l.workspaceDir(a.Run)
 	if err != nil {
 		return "", err
@@ -924,7 +910,7 @@ func (l *Launcher) workspace(ctx context.Context, a wire.Assignment, spec wire.R
 			return "", fmt.Errorf("the workspace: %w", err)
 		}
 		if a.State == wire.AssignmentStatePREPARING {
-			err = l.fetch(ctx, a.Run, dir, spec, cred)
+			err = l.d.Sources.Fetch(ctx, dir, spec)
 		} else {
 			err = l.restore(ctx, a, dir, spec)
 		}
@@ -951,35 +937,6 @@ func (l *Launcher) workspace(ctx context.Context, a wire.Assignment, spec wire.R
 		return "", err //nolint:wrapcheck // source names the step and the host
 	}
 	return dir, nil
-}
-
-// fetch writes spec's source into dir. A fetch with a narrowed credential
-// that the provider answers with "repository not found" is fetched again
-// into a fresh dir, notFoundBackoff later and doubling, up to
-// notFoundAttempts in all; every other answer, and a fetch with the
-// integration's own token, which no lag of a new token explains, ends it
-// at once. Each refusal is logged with the run, and the last names how many
-// attempts the run made.
-func (l *Launcher) fetch(ctx context.Context, run, dir string, spec wire.RunSpec, cred *wire.RunSpecSourceCredential) error {
-	backoff := notFoundBackoff
-	for attempt := 1; ; attempt++ {
-		err := l.d.Sources.Fetch(ctx, dir, spec, cred)
-		if !errors.Is(err, source.ErrRepositoryNotFound) || cred == nil || !spec.Source.Narrowed {
-			return err //nolint:wrapcheck // source names the step and the host
-		}
-		l.d.Log.WarnContext(ctx, "the provider found no repository for the run's narrowed credential",
-			"run", run, "attempt", attempt, "of", notFoundAttempts, "error", err)
-		if attempt == notFoundAttempts {
-			return fmt.Errorf("after %d attempts: %w", attempt, err)
-		}
-		if !sleep(ctx, backoff) {
-			return err //nolint:wrapcheck // source names the step and the host
-		}
-		if err := os.RemoveAll(dir); err != nil {
-			return fmt.Errorf("the workspace: %w", err)
-		}
-		backoff *= 2
-	}
 }
 
 // restore writes into dir the workspace a's planning saved.

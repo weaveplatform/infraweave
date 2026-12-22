@@ -213,10 +213,11 @@ func (c *catalog) Effective(_ context.Context, v vendorsapi.Vendor, constraints 
 }
 
 // sources answers every run's source with src, recording each commit it
-// is asked for, or fails with err.
+// is asked for and the last request, or fails with err.
 type sources struct {
 	src       runsapi.Source
 	asked     []string
+	req       runsapi.SourceRequest
 	err       error
 	file      []byte
 	fileErr   error
@@ -228,15 +229,16 @@ func (s *sources) File(_ context.Context, _ kernel.AccountID, _ kernel.ULID, com
 	return s.file, s.file != nil, s.fileErr
 }
 
-func (s *sources) Source(_ context.Context, _ kernel.AccountID, _, _ kernel.ULID, commit string) (runsapi.Source, error) {
-	s.asked = append(s.asked, commit)
+func (s *sources) Source(_ context.Context, _ kernel.AccountID, _, _ kernel.ULID, req runsapi.SourceRequest) (runsapi.Source, error) {
+	s.asked, s.req = append(s.asked, req.Commit), req
 	return s.src, s.err
 }
 
 func (*sources) Release(context.Context, kernel.AccountID, kernel.ULID) error { return nil }
 
-// objects signs a GET of each live key of the uploads store, answers
-// objectstore.ErrNotFound for any other, or fails with err.
+// objects signs a GET of each live key of the uploads store and of any
+// key of the sources store, answers objectstore.ErrNotFound for any
+// other, or fails with err.
 type objects struct {
 	live map[string]bool
 	err  error
@@ -246,10 +248,11 @@ func (o *objects) SignGet(_ context.Context, store objectstore.Name, key string)
 	switch {
 	case o.err != nil:
 		return objectstore.Signed{}, o.err
+	case store == objectstore.Sources:
 	case store != objectstore.Uploads || !o.live[key]:
 		return objectstore.Signed{}, objectstore.ErrNotFound
 	}
-	return objectstore.Signed{URL: "https://store.test/uploads/" + key}, nil
+	return objectstore.Signed{URL: "https://store.test/" + string(store) + "/" + key}, nil
 }
 
 // secret is an opened value.
@@ -350,12 +353,7 @@ func newWorld(t *testing.T) *world {
 		env:      &environment{},
 		tokens:   &tokens{},
 		catalog:  &catalog{versions: []string{"1.14.2", "1.13.0"}, effective: "1.9.8"},
-		sources: &sources{src: runsapi.Source{
-			URL: "https://git.example.com/acme/infra.git",
-			Credential: &runsapi.SourceCredential{
-				Username: "x-access-token", Token: []byte("narrow"), Narrowed: true,
-			},
-		}},
+		sources: &sources{src: runsapi.Source{Archive: "acct/run"}},
 		objects: &objects{live: map[string]bool{"acct/stack/upload": true}},
 		run:     run,
 		space:   space,
@@ -363,6 +361,7 @@ func newWorld(t *testing.T) *world {
 	w.svc = handover.New(handover.Deps{
 		Store: w.store, Stacks: w.stacks, Spaces: w.spaces, Accounts: w.accounts,
 		Environment: w.env, Tokens: w.tokens, Catalog: w.catalog, Objects: w.objects,
+		MaxSourceArchive: 2 << 30,
 	})
 	w.svc.BindExpressions(registry(t))
 	w.svc.BindSources(w.sources)
@@ -430,10 +429,6 @@ type sealed struct {
 	APIToken          string            `json:"apiToken"`
 	APITokenExpiresAt int64             `json:"apiTokenExpiresAt"`
 	ArtifactKey       []byte            `json:"artifactKey"`
-	SourceCredential  *struct {
-		Username string `json:"username"`
-		Token    string `json:"token"`
-	} `json:"sourceCredential"`
 
 	OIDCToken          *string `json:"oidcToken"`
 	OIDCTokenExpiresAt *int64  `json:"oidcTokenExpiresAt"`
@@ -543,15 +538,16 @@ func TestUnitHandover(t *testing.T) {
 	secrets := map[string]string{"TOKEN": "s3cret", "AUTH": "Bearer s3cret"}
 	if !maps.Equal(got.Environment, secrets) || string(got.Files["key.pem"]) != "PRIVATE" ||
 		len(got.Files) != 1 || got.APIToken != "in-run" || got.APITokenExpiresAt != 2e9 ||
-		string(got.ArtifactKey) != string(w.store.key) || got.SourceCredential == nil ||
-		got.SourceCredential.Username != "x-access-token" ||
-		got.SourceCredential.Token != "narrow" {
+		string(got.ArtifactKey) != string(w.store.key) {
 		t.Errorf("secrets = %+v", got)
 	}
-	if !reflect.DeepEqual(spec.Source, workersapi.SpecSource{
-		Kind: workersapi.SourceGit, URL: "https://git.example.com/acme/infra.git", Narrowed: true,
-	}) || !slices.Equal(w.sources.asked, []string{"abc"}) {
-		t.Errorf("source = %+v, asked for %v", spec.Source, w.sources.asked)
+	if strings.Contains(string(h.Secrets.Reveal()), "sourceCredential") {
+		t.Errorf("the secrets carry a source credential: %s", h.Secrets.Reveal())
+	}
+	if spec.Source.Kind != workersapi.SourceArchive || spec.Source.URL != "https://store.test/sources/acct/run" ||
+		!slices.Equal(w.sources.asked, []string{"abc"}) || w.sources.req.MaxSize != 2<<30 ||
+		!slices.Equal(w.sources.req.SparsePaths, spec.Source.SparsePaths) {
+		t.Errorf("source = %+v, asked for %v with %+v", spec.Source, w.sources.asked, w.sources.req)
 	}
 	if spec.Tool == nil || *spec.Tool != (workersapi.SpecTool{
 		Name: "terraform", Version: "1.9.8", Download: true,
@@ -963,6 +959,7 @@ func TestUnitHandoverLocalPreview(t *testing.T) {
 	w.svc = handover.New(handover.Deps{
 		Store: w.store, Stacks: w.stacks, Spaces: w.spaces, Accounts: w.accounts,
 		Environment: w.env, Tokens: w.tokens, Catalog: w.catalog, Objects: w.objects,
+		MaxSourceArchive: 2 << 30,
 	})
 	w.svc.BindExpressions(registry(t))
 	h, err := w.firstHandover(t, w.run.ID)
@@ -990,7 +987,7 @@ func TestUnitHandoverLocalPreview(t *testing.T) {
 // 1.11 or later.
 func TestUnitHandoverCPUProfiling(t *testing.T) {
 	w := newWorld(t)
-	w.sources.src = runsapi.Source{URL: "https://example.com/infra.git"}
+	w.sources.src = runsapi.Source{Archive: "acct/run"}
 	constraint := ">= 1.0"
 	w.stacks.settings.TerraformVersion = &constraint
 	for _, c := range []struct {
@@ -1027,7 +1024,7 @@ func TestUnitHandoverCPUProfiling(t *testing.T) {
 // apply and destroy at 1.10 or later.
 func TestUnitHandoverConcise(t *testing.T) {
 	w := newWorld(t)
-	w.sources.src = runsapi.Source{URL: "https://example.com/infra.git"}
+	w.sources.src = runsapi.Source{Archive: "acct/run"}
 	constraint := ">= 1.7"
 	w.stacks.settings.TerraformVersion = &constraint
 	for _, c := range []struct {
@@ -1066,15 +1063,14 @@ func TestUnitHandoverConcise(t *testing.T) {
 // the source's token nor the in-run API token.
 func TestUnitHandoverSourceAndTool(t *testing.T) {
 	w := newWorld(t)
-	w.sources.src = runsapi.Source{URL: "https://example.com/infra.git"}
+	w.sources.src = runsapi.Source{Archive: "acct/run"}
 	constraint := " ~> 1.9 "
 	w.stacks.settings.Vendor, w.stacks.settings.TerraformVersion = "opentofu", &constraint
 	w.stacks.settings.SkipVendorBinaryDownload = true
 	w.stacks.settings.EnableWellKnownSecretMasking = true
 	w.stacks.settings.EnableSensitiveOutputUpload = true
 	h, err := w.firstHandover(t, w.run.ID)
-	if err != nil || h.Spec.Source.Narrowed ||
-		h.Spec.Source.URL != "https://example.com/infra.git" ||
+	if err != nil || h.Spec.Source.URL != "https://store.test/sources/acct/run" ||
 		h.Spec.Tool == nil ||
 		*h.Spec.Tool != (workersapi.SpecTool{Name: "tofu", Version: "1.9.8"}) ||
 		!slices.Equal(w.catalog.asked, []string{" ~> 1.9 "}) ||
@@ -1124,6 +1120,29 @@ func TestUnitHandoverSourceAndTool(t *testing.T) {
 	}
 }
 
+// TestUnitHandoverSourceArchive checks that a source over
+// runs.source.max_archive_size refuses the handover with a note naming
+// the setting, that another failure to build it keeps its cause, and
+// that an archive the store cannot sign fails the handover.
+func TestUnitHandoverSourceArchive(t *testing.T) {
+	w := newWorld(t)
+	w.sources.err = fmt.Errorf("vcs: %w: 9 bytes", runsapi.ErrSourceTooLarge)
+	_, err := w.firstHandover(t, w.run.ID)
+	if inv, ok := errors.AsType[*kernel.Invalid](err); !ok ||
+		!strings.Contains(inv.Detail, "runs.source.max_archive_size") {
+		t.Errorf("a source over the limit = %v", err)
+	}
+	offline := errors.New("the provider is offline")
+	w.sources.err = offline
+	if _, err := w.firstHandover(t, w.run.ID); !errors.Is(err, offline) {
+		t.Errorf("a failing source = %v", err)
+	}
+	w.sources.err, w.objects.err = nil, offline
+	if _, err := w.firstHandover(t, w.run.ID); !errors.Is(err, offline) {
+		t.Errorf("an archive the store cannot sign = %v", err)
+	}
+}
+
 // TestUnitHandoverTerragrunt checks a Terragrunt stack's run: it mounts
 // the tool its tool setting drives, at the release the stack's
 // terraformVersion, else its settings' terraformVersion, allows, and
@@ -1134,7 +1153,7 @@ func TestUnitHandoverSourceAndTool(t *testing.T) {
 // no Terragrunt.
 func TestUnitHandoverTerragrunt(t *testing.T) {
 	w := newWorld(t)
-	w.sources.src = runsapi.Source{URL: "https://example.com/infra.git"}
+	w.sources.src = runsapi.Source{Archive: "acct/run"}
 	w.stacks.settings.Vendor, w.stacks.settings.TerraformVersion = "terragrunt", nil
 	w.stacks.settings.VendorConfig = json.RawMessage(`{"tool":"OPEN_TOFU",
 		"terragruntVersion":"~> 0.93.0","terraformVersion":"~> 1.10.0","useRunAll":true}`)

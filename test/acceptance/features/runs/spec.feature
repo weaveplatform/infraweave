@@ -1,10 +1,10 @@
 @postgres @vcs
 Feature: A run's specification names its source, tool and masking
   A worker of the run's private pool fetches the run's specification with
-  its run token. The clear part names where the worker fetches the run's
-  source by Git, and whether its credential reads that repository alone;
-  a raw Git repository needs no credential, so the sealed part carries
-  none. It names the tool the launcher mounts: terraform at the newest
+  its run token. The server fetches the run's commit itself, and the
+  clear part names a signed URL of the archive it built, the commit with
+  a shallow .git that names no remote; no part of the specification, its
+  sealed part included, carries a source credential. It names the tool the launcher mounts: terraform at the newest
   release the version catalogue lists that the stack's constraint allows,
   or the newest when the stack sets none, downloaded unless the stack
   runs its image's own binary; and whether the runner masks well-known
@@ -34,7 +34,7 @@ Feature: A run's specification names its source, tool and masking
     And the launcher "l" registers with the key of "csr" and the certificate "cert" through A
 
   @case:success
-  Scenario: A raw Git stack's run fetches its source with no credential and mounts the newest listed Terraform
+  Scenario: A raw Git stack's run downloads the source the server fetched, with no credential, and mounts the newest listed Terraform
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}"},"manageState":false}' through B
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
     And the answer's id names "run"
@@ -43,7 +43,7 @@ Feature: A run's specification names its source, tool and masking
     Then the answer assigns the run "run", its run token kept as "rt"
     When token "rt" sends "GET /worker/v1/runs/{run}/spec" through A
     Then it answers 200
-    And the specification fetches its source by Git from "{infra.url}", not narrowed
+    And the specification downloads its source with no credential as an archive of the commit "{seed}" holding "main.tf" and a .git that names no remote
     And the specification mounts terraform "{terraform.newest}", downloaded, and does not mask well-known secrets
     And the specification's sealed part opens with the key of "csr" to no source credential
 

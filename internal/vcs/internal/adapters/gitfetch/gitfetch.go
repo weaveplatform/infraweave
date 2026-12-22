@@ -85,61 +85,9 @@ func (s *Fetcher) Fetch(ctx context.Context, f port.Fetch) (port.Tree, error) {
 }
 
 func (s *Fetcher) fetchTree(ctx context.Context, ep *transport.Endpoint, f port.Fetch, dir string, b *budget) (port.Tree, error) {
-	repo := port.Repository{URL: f.URL}
-	var auth transport.AuthMethod
-	if f.Credential != nil {
-		auth = &githttp.BasicAuth{Username: f.Credential.Username, Password: string(f.Credential.Token)}
-	}
-	sess, err := s.git.NewUploadPackSession(ep, auth)
+	_, c, err := s.fetchCommit(ctx, ep, f, dir, b)
 	if err != nil {
-		return nil, classify(repo, err)
-	}
-	defer sess.Close() //nolint:errcheck // an HTTP session holds nothing open
-	ar, err := sess.AdvertisedReferencesContext(ctx)
-	if err != nil {
-		return nil, classify(repo, err)
-	}
-	want := plumbing.NewHash(f.Commit)
-	req := packp.NewUploadPackRequestFromCapabilities(ar.Capabilities)
-	// The pack is read as it arrives, with no side band to demultiplex
-	// and nothing held locally for a thin pack to refer to.
-	req.Capabilities.Delete(capability.Sideband)
-	req.Capabilities.Delete(capability.Sideband64k)
-	req.Capabilities.Delete(capability.ThinPack)
-	if f.WholeHistory {
-		// go-git removes multi_ack from every advertisement it reads, as
-		// it cannot negotiate haves under it; a request with no haves
-		// needs no negotiation, so it is set on this request alone.
-		//
-		// ref: ~/go/pkg/mod/github.com/go-git/go-git/v5@v5.19.5/plumbing/transport/common.go:320
-		if err := req.Capabilities.Set(capability.MultiACK); err != nil {
-			return nil, fmt.Errorf("gitfetch: multi_ack: %w", err)
-		}
-		req.Wants = heads(ar)
-	} else {
-		if ar.Capabilities.Supports(capability.Shallow) && req.Capabilities.Set(capability.Shallow) == nil {
-			req.Depth = packp.DepthCommits(1)
-		}
-		req.Wants = []plumbing.Hash{want}
-	}
-	if len(req.Wants) == 0 {
-		return nil, fmt.Errorf("%w: %s on %s: no branch", port.ErrNotFound, f.Commit, f.URL)
-	}
-	store := filesystem.NewStorage(limitedFS{Filesystem: osfs.New(path.Join(dir, "git"), osfs.WithBoundOS()), b: b},
-		cache.NewObjectLRUDefault())
-	if err := upload(ctx, sess, req, store); err != nil {
-		if b.over.Load() {
-			return nil, fmt.Errorf("%w: %s is over %d bytes", port.ErrTooLarge, f.Commit, f.Limit)
-		}
-		err = classify(repo, err)
-		if !errors.Is(err, kernel.ErrUnavailable) && ctx.Err() == nil && !tip(ar, want) {
-			return nil, fmt.Errorf("%w: %s on %s: %w", port.ErrNotFound, f.Commit, f.URL, err)
-		}
 		return nil, err
-	}
-	c, err := object.GetCommit(store, want)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %s on %s: %w", port.ErrNotFound, f.Commit, f.URL, err)
 	}
 	tree, err := c.Tree()
 	if err != nil {
@@ -170,6 +118,69 @@ func (s *Fetcher) fetchTree(ctx context.Context, ep *transport.Endpoint, f port.
 	}
 	rfs, _ := root.FS().(fs.ReadLinkFS) //nolint:errcheck // os.Root's FS implements fs.ReadLinkFS
 	return fetchedTree{ReadLinkFS: rfs, root: root, dir: dir}, nil
+}
+
+// fetchCommit fetches f's commit into an object storage at dir/git,
+// counting what it writes against b, and answers the storage and the
+// commit.
+func (s *Fetcher) fetchCommit(ctx context.Context, ep *transport.Endpoint, f port.Fetch, dir string, b *budget) (*filesystem.Storage, *object.Commit, error) {
+	repo := port.Repository{URL: f.URL}
+	var auth transport.AuthMethod
+	if f.Credential != nil {
+		auth = &githttp.BasicAuth{Username: f.Credential.Username, Password: string(f.Credential.Token)}
+	}
+	sess, err := s.git.NewUploadPackSession(ep, auth)
+	if err != nil {
+		return nil, nil, classify(repo, err)
+	}
+	defer sess.Close() //nolint:errcheck // an HTTP session holds nothing open
+	ar, err := sess.AdvertisedReferencesContext(ctx)
+	if err != nil {
+		return nil, nil, classify(repo, err)
+	}
+	want := plumbing.NewHash(f.Commit)
+	req := packp.NewUploadPackRequestFromCapabilities(ar.Capabilities)
+	// The pack is read as it arrives, with no side band to demultiplex
+	// and nothing held locally for a thin pack to refer to.
+	req.Capabilities.Delete(capability.Sideband)
+	req.Capabilities.Delete(capability.Sideband64k)
+	req.Capabilities.Delete(capability.ThinPack)
+	if f.WholeHistory {
+		// go-git removes multi_ack from every advertisement it reads, as
+		// it cannot negotiate haves under it; a request with no haves
+		// needs no negotiation, so it is set on this request alone.
+		//
+		// ref: ~/go/pkg/mod/github.com/go-git/go-git/v5@v5.19.5/plumbing/transport/common.go:320
+		if err := req.Capabilities.Set(capability.MultiACK); err != nil {
+			return nil, nil, fmt.Errorf("gitfetch: multi_ack: %w", err)
+		}
+		req.Wants = heads(ar)
+	} else {
+		if ar.Capabilities.Supports(capability.Shallow) && req.Capabilities.Set(capability.Shallow) == nil {
+			req.Depth = packp.DepthCommits(1)
+		}
+		req.Wants = []plumbing.Hash{want}
+	}
+	if len(req.Wants) == 0 {
+		return nil, nil, fmt.Errorf("%w: %s on %s: no branch", port.ErrNotFound, f.Commit, f.URL)
+	}
+	store := filesystem.NewStorage(limitedFS{Filesystem: osfs.New(path.Join(dir, "git"), osfs.WithBoundOS()), b: b},
+		cache.NewObjectLRUDefault())
+	if err := upload(ctx, sess, req, store); err != nil {
+		if b.over.Load() {
+			return nil, nil, fmt.Errorf("%w: %s is over %d bytes", port.ErrTooLarge, f.Commit, f.Limit)
+		}
+		err = classify(repo, err)
+		if !errors.Is(err, kernel.ErrUnavailable) && ctx.Err() == nil && !tip(ar, want) {
+			return nil, nil, fmt.Errorf("%w: %s on %s: %w", port.ErrNotFound, f.Commit, f.URL, err)
+		}
+		return nil, nil, err
+	}
+	c, err := object.GetCommit(store, want)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %s on %s: %w", port.ErrNotFound, f.Commit, f.URL, err)
+	}
+	return store, c, nil
 }
 
 // heads are the tips of every branch ar advertises, once each.

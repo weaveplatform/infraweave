@@ -374,8 +374,8 @@ func New(d Deps) *Lifecycle {
 	return &Lifecycle{d: d}
 }
 
-// BindSources binds the vcs domain's revocation of a run's source
-// credentials, which every run's end calls.
+// BindSources binds the vcs domain's release of a run's source
+// archive, which every run's end calls.
 func (l *Lifecycle) BindSources(s runsapi.RunSources) { l.d.Sources = s }
 
 // BindChain binds the dependency chain, which a tracked run's creation
@@ -719,7 +719,7 @@ func (l *Lifecycle) seed(ctx context.Context, run Run, n NewRun) error {
 
 // consequences are what run's entering step.State causes in its
 // transaction: on a terminal state the release of its stack run lock and
-// of its credentials, the stack's projection when the run tracks the
+// of its source archive, the stack's projection when the run tracks the
 // stack or released the lock, its event, the stack's scheduling, and the
 // announcement to its private pool when it waits for a worker.
 func (l *Lifecycle) consequences(ctx context.Context, run Run, step Step, timer runsapi.Timer) error {
@@ -731,7 +731,7 @@ func (l *Lifecycle) consequences(ctx context.Context, run Run, step Step, timer 
 		}
 		if l.d.Sources != nil {
 			if err := l.d.Sources.Release(ctx, run.Account, run.ID); err != nil {
-				return fmt.Errorf("runs: release the credentials of run %s: %w", run.ID, err)
+				return fmt.Errorf("runs: release the source of run %s: %w", run.ID, err)
 			}
 		}
 	}

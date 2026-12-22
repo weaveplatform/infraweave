@@ -80,7 +80,7 @@ func TestUnitProtocolRunSpec(t *testing.T) {
 			RunnerImage:   &image,
 			StateBackend:  &workersapi.StateBackend{Path: "/state/v1/stacks/" + run.String()},
 			Source: workersapi.SpecSource{
-				Kind: workersapi.SourceGit, URL: "https://git.example.com/a.git", Narrowed: true,
+				Kind: workersapi.SourceArchive, URL: "https://store.example.com/sources/a",
 				SparsePaths: []string{"infra", "modules"},
 			},
 			Tool: &workersapi.SpecTool{
@@ -171,7 +171,7 @@ func TestUnitProtocolRunSpec(t *testing.T) {
 		"runnerImage":   "ghcr.io/acme/runner",
 		"stateBackend":  map[string]any{"path": "/state/v1/stacks/" + run.String()},
 		"source": map[string]any{
-			"kind": "git", "url": "https://git.example.com/a.git", "narrowed": true,
+			"kind": "archive", "url": "https://store.example.com/sources/a",
 			"sparsePaths": []any{"infra", "modules"},
 		},
 		"tool": map[string]any{

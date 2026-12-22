@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -84,7 +85,7 @@ func (m Modules) Tree(ctx context.Context, acct kernel.AccountID, module kernel.
 		f.WholeHistory = wh.WholeHistory()
 	}
 	if repo.Integration != nil {
-		cred, revoke, err := m.fetchCredential(ctx, src, repo, module)
+		cred, revoke, err := m.fetchCredential(ctx, src, repo, "module "+module.String())
 		if err != nil {
 			return nil, err
 		}
@@ -101,13 +102,14 @@ func (m Modules) Tree(ctx context.Context, acct kernel.AccountID, module kernel.
 	return t, nil
 }
 
-// fetchCredential is the credential a fetch of repo reads it with, and
-// what revokes it once the fetch ends, by a context the fetch's deadline
-// does not end, so a fetch that runs out of time still revokes its token.
-// A token that fails to revoke is logged and expires alone.
-func (m Modules) fetchCredential(ctx context.Context, src port.Source, repo port.Repository, module kernel.ULID) (*port.Credential, func(), error) {
+// fetchCredential is the credential the server's fetch of repo for owner
+// reads it with, and what revokes it once the fetch ends, by a context
+// the fetch's deadline does not end, so a fetch that runs out of time
+// still revokes its token. A token that fails to revoke is logged and
+// expires alone.
+func (s *Service) fetchCredential(ctx context.Context, src port.Source, repo port.Repository, owner string) (*port.Credential, func(), error) {
 	if minter, ok := src.(port.Minter); ok {
-		c, err := minter.Mint(ctx, repo, "infraweave-module-"+module.String(), m.fetchExpiry(ctx))
+		c, err := minter.Mint(ctx, repo, "infraweave-"+strings.ReplaceAll(owner, " ", "-"), s.fetchExpiry(ctx))
 		switch {
 		case err == nil:
 			revoke := func() {
@@ -115,18 +117,18 @@ func (m Modules) fetchCredential(ctx context.Context, src port.Source, repo port
 					return
 				}
 				if err := minter.Revoke(context.WithoutCancel(ctx), repo, c.ID); err != nil {
-					m.log.WarnContext(ctx, "a module fetch's token was not revoked and expires alone",
-						slog.String("module", module.String()), slog.Any("error", err))
+					s.log.WarnContext(ctx, "a fetch's token was not revoked and expires alone",
+						slog.String("owner", owner), slog.Any("error", err))
 				}
 			}
 			return &c, revoke, nil
 		case !errors.Is(err, port.ErrCannotMint):
-			return nil, nil, fmt.Errorf("vcs: mint module %s's fetch token: %w", module, err)
+			return nil, nil, fmt.Errorf("vcs: mint %s's fetch token: %w", owner, err)
 		}
 	}
 	l, ok := src.(port.Lender)
 	if !ok {
-		return nil, nil, fmt.Errorf("%w: %s for module %s", ErrNoCredential, repo.Integration.Provider, module)
+		return nil, nil, fmt.Errorf("%w: %s for %s", ErrNoCredential, repo.Integration.Provider, owner)
 	}
 	c := l.Lend(*repo.Integration)
 	return &c, func() {}, nil
@@ -140,40 +142,37 @@ func (m Modules) fetchCredential(ctx context.Context, src port.Source, repo port
 // may outlive the deadline by is never used.
 //
 // ref: https://docs.gitlab.com/user/project/settings/project_access_tokens/ "The token expires at midnight UTC on that date."
-func (m Modules) fetchExpiry(ctx context.Context) time.Time {
+func (s *Service) fetchExpiry(ctx context.Context) time.Time {
 	end, ok := ctx.Deadline()
 	if !ok {
-		end = m.now().Add(TokenLife)
+		end = s.now().Add(TokenLife)
 	}
 	end = end.UTC()
 	return time.Date(end.Year(), end.Month(), end.Day()+1, 0, 0, 0, 0, time.UTC)
 }
 
 // ModuleRuns is Modules as the runs domain's runsapi.ModuleRunSources: a
-// module's run's source at its handover. Runs.Release releases its
-// credential, as it does a stack's run's.
+// module's run's source at its handover. Runs.Release deletes its
+// archive, as it does a stack's run's.
 type ModuleRuns struct{ Modules }
 
 var _ runsapi.ModuleRunSources = ModuleRuns{}
 
-// Source implements runsapi.ModuleRunSources: the URL the module's
-// repository serves commit at, the module's project root, and the run's
-// credential, minted and kept under the module where its provider
-// narrows one, as a stack's run's is under its stack.
+// Source implements runsapi.ModuleRunSources: the run's archive of req's
+// commit of the module's repository, as Runs.Source builds a stack's
+// run's, and the module's project root.
 //
 // ref: decision 0012 § "Source access for runs"
-func (m ModuleRuns) Source(ctx context.Context, acct kernel.AccountID, module, run kernel.ULID, commit string) (runsapi.Source, error) {
+func (m ModuleRuns) Source(ctx context.Context, acct kernel.AccountID, module, run kernel.ULID, req runsapi.SourceRequest) (runsapi.Source, error) {
 	src, repo, ms, err := m.module(ctx, acct, module)
 	if err != nil {
 		return runsapi.Source{}, err
 	}
-	out := runsapi.Source{URL: src.SourceURL(repo, commit), Root: ms.ProjectRoot}
-	c, err := m.runCredential(ctx, src, repo, Token{Account: acct, Run: run, Module: module})
-	if err != nil || c == nil {
-		return out, err
+	key := archiveKey(acct, run)
+	if err := m.archive(ctx, src, repo, key, "module "+module.String(), req); err != nil {
+		return runsapi.Source{}, err
 	}
-	out.Credential = &runsapi.SourceCredential{Username: c.Username, Token: c.Token, Narrowed: c.Narrowed}
-	return out, nil
+	return runsapi.Source{Archive: key, Root: ms.ProjectRoot}, nil
 }
 
 // moduleCommit is c as the registry reads it.

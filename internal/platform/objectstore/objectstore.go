@@ -25,6 +25,7 @@ const (
 	States           Name = "states"
 	Modules          Name = "modules"
 	PolicyInputs     Name = "policy-inputs"
+	Sources          Name = "sources"
 	Uploads          Name = "uploads"
 	Deliveries       Name = "deliveries"
 	Inbox            Name = "inbox"
@@ -36,7 +37,7 @@ const (
 func Names() []Name {
 	return []Name{
 		RunLogs, RunArtifacts, Workspaces, States, Modules, PolicyInputs,
-		Uploads, Deliveries, Inbox, RunObservability, FlowsEvents,
+		Sources, Uploads, Deliveries, Inbox, RunObservability, FlowsEvents,
 	}
 }
 

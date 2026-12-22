@@ -138,7 +138,7 @@ func (w *workerSteps) register(sc *godog.ScenarioContext) {
 		w.sealed,
 	)
 	sc.Step(
-		`^the specification fetches its source by Git from "([^"]+)", (not )?narrowed$`,
+		`^the specification downloads its source with no credential as an archive of the commit "([^"]+)" holding "([^"]+)" and a \.git that names no remote$`,
 		w.source,
 	)
 	sc.Step(
@@ -172,10 +172,6 @@ func (w *workerSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(
 		`^the specification's sealed part opens with the key of "(\w+)" to no source credential$`,
 		w.noCredential,
-	)
-	sc.Step(
-		`^the specification's sealed part opens with the key of "(\w+)" to the source credential of "([^"]+)", whose token neither the answer nor a server's log names$`,
-		w.credential,
 	)
 	sc.Step(
 		`^the specification's sealed part opens with the key of "(\w+)" to an in-run API token, kept as "(\w+)"$`,

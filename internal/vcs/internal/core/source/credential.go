@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
@@ -131,8 +132,15 @@ func (s *Service) mint(ctx context.Context, m port.Minter, owner Token, repo por
 	}, nil
 }
 
-// Release implements vcsapi.Sources.
+// Release implements vcsapi.Sources: it deletes the run's source
+// archive, which a run that never had one, such as a local preview's,
+// does not hold, and enqueues the revocation of its minted tokens.
 func (s *Service) Release(ctx context.Context, acct kernel.AccountID, run kernel.ULID) error {
+	if s.objects != nil {
+		if err := s.objects.Delete(ctx, objectstore.Sources, archiveKey(acct, run)); err != nil {
+			return err //nolint:wrapcheck // blobs names the write
+		}
+	}
 	_, err := s.jobs.EnqueueTx(ctx, Revoke, revocation{Account: acct.ULID, Run: run},
 		queue.UniqueKey(run.String()), queue.Account(acct.ULID))
 	return err //nolint:wrapcheck // the queue names the kind

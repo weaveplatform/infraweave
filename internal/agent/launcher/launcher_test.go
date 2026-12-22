@@ -10,7 +10,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -133,7 +132,6 @@ func (w *world) launcher(t *testing.T) *launcher.Launcher {
 type fakeSources struct {
 	mu       sync.Mutex
 	dirs     []string
-	creds    []*wire.RunSpecSourceCredential
 	restored []string
 	// errs fail the first fetches and restores, in order, and err every
 	// later one; block holds each fetch until its context ends.
@@ -151,14 +149,14 @@ func (f *fakeSources) next() error {
 	return f.err
 }
 
-func (f *fakeSources) Fetch(ctx context.Context, dir string, _ wire.RunSpec, cred *wire.RunSpecSourceCredential) error {
+func (f *fakeSources) Fetch(ctx context.Context, dir string, _ wire.RunSpec) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.block {
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	f.dirs, f.creds = append(f.dirs, dir), append(f.creds, cred)
+	f.dirs = append(f.dirs, dir)
 	if err := os.MkdirAll(filepath.Join(dir, source.Checkout), 0o750); err != nil {
 		return err
 	}
@@ -186,10 +184,10 @@ func (f *fakeSources) Restore(_ context.Context, dir, src string, pool *ecdh.Pri
 
 var errNoPool = errors.New("no pool key")
 
-func (f *fakeSources) fetched() ([]string, []*wire.RunSpecSourceCredential) {
+func (f *fakeSources) fetched() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return slices.Clone(f.dirs), slices.Clone(f.creds)
+	return slices.Clone(f.dirs)
 }
 
 // fakeTools answers each release's binary under /cache, or err.
@@ -902,7 +900,7 @@ func TestUnitLauncherFailsAnUnassumedRole(t *testing.T) {
 			*reports[0].Report.Details != w.cloud.err.Error() {
 			t.Fatalf("reports: %+v", reports)
 		}
-		if dirs, _ := w.sources.fetched(); len(w.exec.Jobs()) != 0 || len(dirs) != 0 {
+		if dirs := w.sources.fetched(); len(w.exec.Jobs()) != 0 || len(dirs) != 0 {
 			t.Fatal("an unassumed role prepared the run")
 		}
 		r.stop(t)
@@ -1030,7 +1028,7 @@ var errTampered = errors.New(
 )
 
 // TestUnitLauncherFetchesTheRunsSource checks that a run being prepared
-// gets its source fetched with its credential into a fresh workspace
+// gets its source fetched into a fresh workspace
 // under the cache directory, which its container mounts and which goes
 // when the container ends; that a run that applies after confirmation
 // gets the workspace its planning saved restored instead, and fails with
@@ -1042,12 +1040,10 @@ func TestUnitLauncherFetchesTheRunsSource(t *testing.T) {
 		r := w.start(t)
 		ws := filepath.Join(w.dir, "workspaces", "run-1")
 		run := newRun("run-1", wire.AssignmentStatePREPARING, "")
-		cred := &wire.RunSpecSourceCredential{Username: "x", Token: "secret"}
-		run.Secrets.SourceCredential = cred
 		w.queue(t, run)
-		dirs, creds := w.sources.fetched()
-		if len(dirs) != 1 || dirs[0] != ws || *creds[0] != *cred {
-			t.Fatalf("fetched into %v with %v", dirs, creds)
+		dirs := w.sources.fetched()
+		if len(dirs) != 1 || dirs[0] != ws {
+			t.Fatalf("fetched into %v", dirs)
 		}
 		if j := w.exec.Jobs()[0]; j.Workspace != ws {
 			t.Fatalf("the job's workspace: %q", j.Workspace)
@@ -1073,7 +1069,7 @@ func TestUnitLauncherFetchesTheRunsSource(t *testing.T) {
 		w.srv.SaveWorkspace("run-2b", 5, []byte("sealed"))
 		w.assign(t, "run-2b", wire.AssignmentStatePREPARINGREPLAN, "")
 		applied := filepath.Join(w.dir, "workspaces", "run-2b")
-		if dirs, _ := w.sources.fetched(); len(dirs) != 1 ||
+		if dirs := w.sources.fetched(); len(dirs) != 1 ||
 			w.exec.Jobs()[1].Workspace != applied || !slices.Equal(w.sources.restored, []string{
 			applied + " from " + agenttest.Endpoint + "/store/workspace/run-2b/5/workspace",
 		}) {
@@ -1120,7 +1116,7 @@ func TestUnitLauncherFetchesAgainARefusedSignature(t *testing.T) {
 		w.assign(t, "run-1", wire.AssignmentStatePREPARING, "")
 		<-time.After(3 * time.Second)
 		synctest.Wait()
-		dirs, _ := w.sources.fetched()
+		dirs := w.sources.fetched()
 		if !slices.Equal(dirs, []string{ws, ws, ws}) || len(w.exec.Jobs()) != 1 ||
 			w.exec.Jobs()[0].Workspace != ws {
 			t.Fatalf("fetched into %v, started %d jobs", dirs, len(w.exec.Jobs()))
@@ -1179,118 +1175,6 @@ func TestUnitLauncherFetchesAgainARefusedSignature(t *testing.T) {
 		if len(reps) != 2 || reps[1].Run != "run-4" || *reps[1].Report.Details !=
 			"fetch the run's specification: 409 the run is not on a worker" {
 			t.Fatalf("the specification refused on a retry: %+v", reps)
-		}
-		r.stop(t)
-	})
-}
-
-// errNotFound is a provider's answer that a repository the run's new
-// credential reads is not there.
-var errNotFound = fmt.Errorf("fetch commit abc from github.com: %w", source.ErrRepositoryNotFound)
-
-// narrowedRun is a run being prepared whose credential reads its
-// repository alone, minted for it at its handover.
-func narrowedRun(run string) agenttest.Run {
-	r := newRun(run, wire.AssignmentStatePREPARING, "")
-	r.Spec.Source.Narrowed = true
-	r.Secrets.SourceCredential = &wire.RunSpecSourceCredential{Username: "x-access-token", Token: "minted"}
-	return r
-}
-
-// TestUnitLauncherFetchesAgainARepositoryItsNewCredentialDidNotFind checks
-// that a source the provider answered as not found with the run's narrowed
-// credential is fetched again into a fresh workspace 500 ms later, logging
-// the refusal, and the run starts once the repository is found.
-func TestUnitLauncherFetchesAgainARepositoryItsNewCredentialDidNotFind(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		w := newWorld(t)
-		r := w.start(t)
-		ws := filepath.Join(w.dir, "workspaces", "run-1")
-		w.sources.errs = []error{errNotFound}
-		w.queue(t, narrowedRun("run-1"))
-		if dirs, _ := w.sources.fetched(); len(dirs) != 1 || len(w.exec.Jobs()) != 0 {
-			t.Fatalf("before the backoff: fetched %v, started %d jobs", dirs, len(w.exec.Jobs()))
-		}
-		<-time.After(500 * time.Millisecond)
-		synctest.Wait()
-		dirs, _ := w.sources.fetched()
-		if !slices.Equal(dirs, []string{ws, ws}) || len(w.exec.Jobs()) != 1 || len(w.srv.Reports()) != 0 {
-			t.Fatalf("fetched into %v, started %d jobs, reported %+v", dirs, len(w.exec.Jobs()), w.srv.Reports())
-		}
-		if !strings.Contains(w.log.String(),
-			`msg="the provider found no repository for the run's narrowed credential" run=run-1 attempt=1 of=4`) ||
-			!strings.Contains(w.log.String(), "repository not found") {
-			t.Fatalf("no warning of the refused attempt: %s", w.log.String())
-		}
-		r.stop(t)
-	})
-}
-
-// TestUnitLauncherFailsARepositoryNotFoundAfterFourAttempts checks that a
-// repository the provider never finds fails the run after 4 fetches over
-// 3.5 s, naming the attempts, with every attempt logged and no workspace
-// left.
-func TestUnitLauncherFailsARepositoryNotFoundAfterFourAttempts(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		w := newWorld(t)
-		r := w.start(t)
-		w.sources.err = errNotFound
-		w.queue(t, narrowedRun("run-1"))
-		<-time.After(3500*time.Millisecond - time.Millisecond)
-		synctest.Wait()
-		if reps := w.srv.Reports(); len(reps) != 0 {
-			t.Fatalf("gave up within 3.5 s: %+v", reps)
-		}
-		<-time.After(time.Millisecond)
-		synctest.Wait()
-		reps := w.srv.Reports()
-		if len(reps) != 1 || *reps[0].Report.Details != "after 4 attempts: "+errNotFound.Error() {
-			t.Fatalf("a repository never found: %+v", reps)
-		}
-		if dirs, _ := w.sources.fetched(); len(dirs) != 4 || len(w.exec.Jobs()) != 0 {
-			t.Fatalf("fetched %v, started %d jobs", dirs, len(w.exec.Jobs()))
-		}
-		for _, attempt := range []string{"attempt=1", "attempt=2", "attempt=3", "attempt=4"} {
-			if !strings.Contains(w.log.String(), attempt+" of=4") {
-				t.Fatalf("no log of %s: %s", attempt, w.log.String())
-			}
-		}
-		if _, err := os.Stat(filepath.Join(w.dir, "workspaces", "run-1")); !errors.Is(err, fs.ErrNotExist) {
-			t.Fatalf("a failed run's workspace: %v", err)
-		}
-		r.stop(t)
-	})
-}
-
-// TestUnitLauncherFetchesOnceAnyOtherRefusal checks that only a narrowed
-// credential's "repository not found" is fetched again: another error, or
-// the integration's own token not finding the repository, fails the run on
-// its first fetch.
-func TestUnitLauncherFetchesOnceAnyOtherRefusal(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		w := newWorld(t)
-		r := w.start(t)
-		w.sources.err = errFetch
-		w.queue(t, narrowedRun("run-1"))
-		reps := w.srv.Reports()
-		if len(reps) != 1 || *reps[0].Report.Details != errFetch.Error() {
-			t.Fatalf("another refusal: %+v", reps)
-		}
-		w.answer(wire.PollResult{})
-
-		w.sources.err = errNotFound
-		lent := narrowedRun("run-2")
-		lent.Spec.Source.Narrowed = false
-		w.queue(t, lent)
-		reps = w.srv.Reports()
-		if len(reps) != 2 || reps[1].Run != "run-2" || *reps[1].Report.Details != errNotFound.Error() {
-			t.Fatalf("the integration's own token not finding the repository: %+v", reps)
-		}
-		if dirs, _ := w.sources.fetched(); len(dirs) != 2 {
-			t.Fatalf("fetched %v", dirs)
-		}
-		if strings.Contains(w.log.String(), "narrowed credential") {
-			t.Fatalf("a refusal not fetched again was logged as one: %s", w.log.String())
 		}
 		r.stop(t)
 	})

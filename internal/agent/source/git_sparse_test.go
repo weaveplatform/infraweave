@@ -27,7 +27,7 @@ func TestUnitFetchSparseGit(t *testing.T) {
 			spec := gitSpec(server.srv.URL+"/repo.git", repo.first, new("infra"))
 			spec.Source.SparsePaths = tc.paths
 			dir := filepath.Join(t.TempDir(), "workspace")
-			if err := fetcher().Fetch(t.Context(), dir, spec, nil); err != nil {
+			if err := fetcher().Fetch(t.Context(), dir, spec); err != nil {
 				t.Fatal(err)
 			}
 			if got, err := repofiles.Read(t, filepath.Join(dir, Checkout, "infra", "net.tf")); err != nil || string(got) != "net\n" {

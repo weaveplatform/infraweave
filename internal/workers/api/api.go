@@ -250,24 +250,20 @@ type SpecStack struct {
 	EnableSensitiveOutputUpload  bool
 }
 
-// The kinds of a SpecSource: SourceGit is an HTTPS Git URL of the stack's
-// repository, from which the launcher fetches the run's commit, and
-// SourceArchive a signed GET of a local preview's uploaded tar.gz.
-const (
-	SourceGit     = "git"
-	SourceArchive = "archive"
-)
+// SourceArchive is a SpecSource's kind: a signed GET of a tar.gz, the
+// archive of the run's commit the server built or a local preview's
+// upload, which needs no credential.
+const SourceArchive = "archive"
 
-// SpecSource is where a Spec's worker fetches the run's source: Kind, and
-// URL, which needs the credential in the secrets where one is sealed.
-// Narrowed is whether that credential reads the stack's repository alone.
-// SparsePaths narrows Git checkout; archives are always extracted whole.
+// SpecSource is where a Spec's worker downloads the run's source: Kind
+// and URL, which no credential goes with. SparsePaths are the
+// directories the server narrowed the commit's archive to; the worker
+// extracts every archive whole.
 //
 // ref: decision 0008 § "The run specification and its secrets"
 type SpecSource struct {
 	Kind        string
 	URL         string
-	Narrowed    bool
 	SparsePaths []string
 	// Root is the repository directory that becomes the checkout's root,
 	// empty for the repository's own root.

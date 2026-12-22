@@ -824,7 +824,7 @@ type RunSpec struct {
 	// Sealed RunSpecSecrets as JSON, sealed to the pool's P-256 public key: the byte 0x01, an ephemeral P-256 public key (65 bytes, uncompressed), a 12-byte nonce, and the AES-256-GCM ciphertext and tag. The AES-256 key is HKDF-SHA256 of the ECDH shared secret, with an empty salt and the info infraweave/pool-envelope/v1 followed by the ephemeral and the pool public keys. The associated data is 0x01, the run ID's length (uint16, big-endian), the run ID, and run.stateVersion (uint64, big-endian), so the launcher refuses a specification issued for another run or another of its states.
 	Sealed []byte `json:"sealed"`
 
-	// Source Where the worker fetches the run's source, directly from the provider. A credential the URL needs is in sealed as sourceCredential; a repository that needs none has no credential.
+	// Source Where the worker downloads the run's source, a gzipped tar that needs no credential. The server fetches the run's commit from the provider itself, so no part of the specification carries a Git credential.
 	Source RunSpecSource `json:"source"`
 
 	// Stack The run's stack.
@@ -1030,37 +1030,22 @@ type RunSpecSecrets struct {
 
 	// OidcTokenExpiresAt When the OIDC federation token expires, in Unix seconds. Absent with oidcToken.
 	OidcTokenExpiresAt *int64 `json:"oidcTokenExpiresAt,omitempty"`
-
-	// SourceCredential The HTTPS credential that reads the run's source, which the worker presents to source.url. Absent when the repository needs none.
-	SourceCredential *RunSpecSourceCredential `json:"sourceCredential,omitempty"`
 }
 
-// RunSpecSource Where the worker fetches the run's source, directly from the provider. A credential the URL needs is in sealed as sourceCredential; a repository that needs none has no credential.
+// RunSpecSource Where the worker downloads the run's source, a gzipped tar that needs no credential. The server fetches the run's commit from the provider itself, so no part of the specification carries a Git credential.
 type RunSpecSource struct {
-	// Kind git: url is an HTTPS Git URL of the stack's repository, from which the worker fetches commit.hash. archive: url is a pre-signed GET of a local preview's tar.gz, which needs no credential.
+	// Kind archive: url is a pre-signed GET of the run's source archive, the commit of the stack's repository with a shallow .git that names no remote, or a local preview's upload. git is never sent.
 	Kind RunSpecSourceKind `json:"kind"`
 
-	// Narrowed Whether the credential reads the stack's repository alone and expires when the run ends, rather than being the integration's own token.
-	Narrowed bool `json:"narrowed"`
-
-	// SparsePaths Directories included in a Git checkout, relative to its root. Absent for a full checkout. Archives are always extracted whole.
+	// SparsePaths The directories, relative to the repository's root, the archive's files were narrowed to. Absent for the whole commit. The worker extracts the archive whole.
 	SparsePaths *[]string `json:"sparsePaths,omitempty"`
 
-	// Url The URL the worker fetches from.
+	// Url The URL the worker downloads the archive from.
 	Url string `json:"url"`
 }
 
-// RunSpecSourceKind git: url is an HTTPS Git URL of the stack's repository, from which the worker fetches commit.hash. archive: url is a pre-signed GET of a local preview's tar.gz, which needs no credential.
+// RunSpecSourceKind archive: url is a pre-signed GET of the run's source archive, the commit of the stack's repository with a shallow .git that names no remote, or a local preview's upload. git is never sent.
 type RunSpecSourceKind string
-
-// RunSpecSourceCredential The HTTPS credential that reads the run's source, which the worker presents to source.url. Absent when the repository needs none.
-type RunSpecSourceCredential struct {
-	// Token The HTTP Basic password, a token.
-	Token string `json:"token"`
-
-	// Username The HTTP Basic user name.
-	Username string `json:"username"`
-}
 
 // RunSpecStack The run's stack.
 type RunSpecStack struct {

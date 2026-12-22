@@ -2,8 +2,8 @@
 Feature: GitHub integrations
   Each account reaches GitHub through its own Apps on github.com or a
   GitHub Enterprise Server, registered by key or through the manifest flow.
-  GITHUB is the account-default App alias, and run credentials are narrowed
-  to one repository and sealed to the worker pool.
+  GITHUB is the account-default App alias. The server fetches a run's
+  source with the App's installation token, and the run holds no credential.
 
   Background:
     Given the release indexes serve the recorded fixtures
@@ -160,7 +160,7 @@ Feature: GitHub integrations
     And the answer tracks the commit kept as "seed" at the branch head kept as "pushed"
 
   @op:stackCreate @op:runTrigger @case:success
-  Scenario: A run of a stack on a private repository fetches its source by Git with a token sealed for that repository alone
+  Scenario: A run of a stack on a private repository downloads the source the server fetched, with no credential
     Given token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{githubHost}","appID":"{entID}","privateKey":"{entKey}","customInput":{"name":"Default App","spaceID":"acme","isDefault":true}}' through A
     And it answers 201
     Given token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
@@ -178,8 +178,8 @@ Feature: GitHub integrations
     Then the answer assigns the run "run", its run token kept as "rt"
     When token "rt" sends "GET /worker/v1/runs/{run}/spec" through A
     Then it answers 200
-    And the specification fetches its source by Git from "{githubHost}/acme/infra.git", narrowed
-    And the specification's sealed part opens with the key of "csr" to the source credential of "x-access-token", whose token neither the answer nor a server's log names
+    And the specification downloads its source with no credential as an archive of the commit "{seed}" holding "main.tf" and a .git that names no remote
+    And the specification's sealed part opens with the key of "csr" to no source credential
 
   @op:githubEnterpriseIntegration @op:githubEnterpriseIntegrationDelete @case:failure
   Scenario: A missing GitHub App integration cannot be read or deleted, and deletion succeeds only once

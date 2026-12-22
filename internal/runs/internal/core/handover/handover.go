@@ -110,6 +110,9 @@ type Deps struct {
 	Catalog     vendorsapi.Catalog
 	Objects     Objects
 	UnknownKeys string
+	// MaxSourceArchive is runs.source.max_archive_size: the most bytes a
+	// run's source archive holds before compression.
+	MaxSourceArchive int64
 
 	Features     featuresapi.Options
 	Organization func(context.Context, kernel.AccountID) (kernel.OrganizationID, error)
@@ -134,6 +137,8 @@ type Service struct {
 	credentials cloudapi.Credentials
 	inputs      Inputs
 	unknownKeys string
+	// maxSourceArchive bounds a run's source archive.
+	maxSourceArchive int64
 }
 
 // New returns the service over d.
@@ -142,6 +147,7 @@ func New(d Deps) *Service {
 		store: d.Store, stacks: d.Stacks, spaces: d.Spaces, accounts: d.Accounts,
 		env: d.Environment, tokens: d.Tokens, catalog: d.Catalog, objects: d.Objects,
 		unknownKeys: d.UnknownKeys, features: d.Features, org: d.Organization, inputs: d.Inputs,
+		maxSourceArchive: d.MaxSourceArchive,
 	}
 }
 
@@ -174,19 +180,11 @@ type secrets struct {
 	APIToken          string            `json:"apiToken"`
 	APITokenExpiresAt int64             `json:"apiTokenExpiresAt"`
 	ArtifactKey       []byte            `json:"artifactKey"`
-	SourceCredential  *sourceCredential `json:"sourceCredential,omitempty"`
 
 	// OIDCToken and OIDCTokenExpiresAt are absent for a run that receives
 	// no federation token.
 	OIDCToken          string `json:"oidcToken,omitempty"`
 	OIDCTokenExpiresAt int64  `json:"oidcTokenExpiresAt,omitempty"`
-}
-
-// sourceCredential is RunSpecSecrets' sourceCredential: the source's
-// credential, over git's HTTPS basic auth.
-type sourceCredential struct {
-	Username string `json:"username"`
-	Token    string `json:"token"`
 }
 
 // handed reads run id in the context's transaction, locked, while a
@@ -340,7 +338,7 @@ func (s *Service) Handover(ctx context.Context, id kernel.ULID) (workersapi.Hand
 	// The source's token is minted after every check that can refuse the
 	// handover, so one refused for its tool, its environment or its cloud
 	// credentials mints none.
-	if err := s.source(ctx, r, &spec, &sec); err != nil {
+	if err := s.source(ctx, r, &spec); err != nil {
 		return workersapi.Handover{}, err
 	}
 	tok, err := s.tokens.InRunToken(ctx, accessapi.InRunRequest{
@@ -394,12 +392,13 @@ func runtimeToolError(err error, owned bool) error {
 	return err
 }
 
-// source names r's source in spec and seals its credential in sec: a
-// local preview's uploaded archive, which a signed GET reads with no
-// credential, or the commit of the stack's repository.
+// source names r's source in spec: a signed GET, which needs no
+// credential, of a local preview's uploaded archive, or of the archive
+// of the stack's commit the vcs domain builds on the run's first
+// handover and every later handover finds again.
 //
 // ref: decision 0008 § "The run specification and its secrets"
-func (s *Service) source(ctx context.Context, r lifecycle.Run, spec *workersapi.Spec, sec *secrets) error {
+func (s *Service) source(ctx context.Context, r lifecycle.Run, spec *workersapi.Spec) error {
 	if r.LocalPreview() {
 		signed, err := s.objects.SignGet(ctx, objectstore.Uploads, r.LocalWorkspace)
 		if errors.Is(err, objectstore.ErrNotFound) {
@@ -414,16 +413,38 @@ func (s *Service) source(ctx context.Context, r lifecycle.Run, spec *workersapi.
 	if s.sources == nil {
 		return errNoSources
 	}
-	src, err := s.sources.Source(ctx, r.Account, r.Stack, r.ID, r.Commit.Hash)
+	src, err := s.sources.Source(ctx, r.Account, r.Stack, r.ID, s.sourceRequest(r, spec))
 	if err != nil {
-		return err //nolint:wrapcheck // the vcs domain names the source
+		return sourceError(err)
 	}
-	spec.Source.Kind, spec.Source.URL = workersapi.SourceGit, src.URL
-	if c := src.Credential; c != nil {
-		spec.Source.Narrowed = c.Narrowed
-		sec.SourceCredential = &sourceCredential{Username: c.Username, Token: string(c.Token)}
+	return s.signSource(ctx, src, spec)
+}
+
+// sourceRequest is the archive r's commit is packed into, narrowed by
+// spec's sparse paths and bounded by runs.source.max_archive_size.
+func (s *Service) sourceRequest(r lifecycle.Run, spec *workersapi.Spec) runsapi.SourceRequest {
+	return runsapi.SourceRequest{
+		Commit: r.Commit.Hash, SparsePaths: slices.Clone(spec.Source.SparsePaths), MaxSize: s.maxSourceArchive,
 	}
+}
+
+// signSource names src's archive in spec through a signed GET.
+func (s *Service) signSource(ctx context.Context, src runsapi.Source, spec *workersapi.Spec) error {
+	signed, err := s.objects.SignGet(ctx, objectstore.Sources, src.Archive)
+	if err != nil {
+		return err //nolint:wrapcheck // blobs names the object
+	}
+	spec.Source.Kind, spec.Source.URL, spec.Source.Root = workersapi.SourceArchive, signed.URL, src.Root
 	return nil
+}
+
+// sourceError is a failure to build a run's source archive, a source
+// over runs.source.max_archive_size as a refusal whose note names it.
+func sourceError(err error) error {
+	if errors.Is(err, runsapi.ErrSourceTooLarge) {
+		return &kernel.Invalid{Detail: "The run's source is over runs.source.max_archive_size."}
+	}
+	return err //nolint:wrapcheck // the vcs domain names the source
 }
 
 // tools are the infrastructure tool each stack vendor's runs mount: the

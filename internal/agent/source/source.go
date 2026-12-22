@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/go-git/go-git/v5/plumbing/transport"
@@ -70,24 +69,14 @@ func New(doer wire.HttpRequestDoer, ca []byte) *Fetcher {
 }
 
 // Fetch writes spec's source into dir/source, where dir must not exist:
-// the commit checked out from its Git URL, presenting cred as HTTP Basic
-// auth when there is one, or the archive extracted whole. Sparse paths
-// narrow only Git checkout; a local preview retains all its files. It
-// then checks the project root within the checkout and hands the whole
-// workspace to the run's user. cred stays in memory: it reaches the
-// provider's host alone, and no file, URL, log or error holds it.
+// the archive extracted whole, or the commit checked out from its Git
+// URL, which no credential goes with. Sparse paths narrow only Git
+// checkout. It then checks the project root within the checkout and
+// hands the whole workspace to the run's user.
 //
 // ref: decision 0008 § "The run specification and its secrets"
 // ref: decision 0012 § "Source access for runs"
-func (f *Fetcher) Fetch(ctx context.Context, dir string, spec wire.RunSpec, cred *wire.RunSpecSourceCredential) error {
-	err := f.fetch(ctx, dir, spec, cred)
-	if err != nil && cred != nil && cred.Token != "" {
-		err = redacted{err: err, secret: cred.Token}
-	}
-	return err
-}
-
-func (f *Fetcher) fetch(ctx context.Context, dir string, spec wire.RunSpec, cred *wire.RunSpecSourceCredential) error {
+func (f *Fetcher) Fetch(ctx context.Context, dir string, spec wire.RunSpec) error {
 	s := spec.Source
 	u, err := url.Parse(s.Url)
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" ||
@@ -106,7 +95,7 @@ func (f *Fetcher) fetch(ctx context.Context, dir string, spec wire.RunSpec, cred
 		if s.SparsePaths != nil {
 			paths = *s.SparsePaths
 		}
-		if err := f.git(ctx, checkout, s.Url, spec.Commit.Hash, paths, cred); err != nil {
+		if err := f.git(ctx, checkout, s.Url, spec.Commit.Hash, paths); err != nil {
 			return fmt.Errorf("fetch commit %s from %s: %w", spec.Commit.Hash, u.Host, err)
 		}
 	case wire.Archive:
@@ -169,20 +158,6 @@ func isDir(dir, name string) bool {
 	fi, err := r.Stat(filepath.FromSlash(name))
 	return err == nil && fi.IsDir()
 }
-
-// redacted is err with each occurrence of secret replaced, so a provider
-// that echoes the credential in an error cannot put it in a note or a
-// log.
-type redacted struct {
-	err    error
-	secret string
-}
-
-func (r redacted) Error() string {
-	return strings.ReplaceAll(r.err.Error(), r.secret, "[credential]")
-}
-
-func (r redacted) Unwrap() error { return r.err }
 
 // handOver gives dir to the run's user: owned by UID and GID 1983 where
 // the launcher may change owners, as root may. Elsewhere, such as a

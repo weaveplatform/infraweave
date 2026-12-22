@@ -212,9 +212,12 @@ func New(d Deps) (*Domain, error) {
 		},
 		Apps: gh, Public: d.Public, Now: d.Now, SecretOverlap: d.Settings.WebhookSecretOverlap,
 	})
+	fetcher := gitfetch.New(rawgit.Options{RootCAs: roots, Log: d.Log})
 	sources := source.New(source.Deps{
 		DB:         d.DB,
-		Fetcher:    gitfetch.New(rawgit.Options{RootCAs: roots, Log: d.Log}),
+		Fetcher:    fetcher,
+		Archiver:   fetcher,
+		Objects:    d.Objects,
 		Identities: identities,
 		Stacks:     d.Stacks,
 		Providers: map[string]port.Source{

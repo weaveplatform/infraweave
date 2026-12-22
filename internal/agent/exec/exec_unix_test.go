@@ -464,15 +464,11 @@ func TestUnitExecPausesAndResumes(t *testing.T) {
 	w.h.Spec.Environment = []wire.RunSpecVariable{{Name: exec.DisableStateLock, WriteOnly: true}}
 	w.h.Secrets.Environment = map[string]string{exec.DisableStateLock: "true"}
 	w.h.StateLockTimeout = 90 * time.Second
-	w.h.Spec.Source.Narrowed = true
-	w.h.Secrets.SourceCredential = &wire.RunSpecSourceCredential{
-		Username: "x", Token: "ghs_" + strings.Repeat("s", 36),
-	}
 	if err := w.run(); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(w.out.String(), "infraweave: working on commit abc123, read from its "+
-		"repository with a credential narrowed to the repository and the run\n") {
+		"repository with no credential\n") {
 		t.Errorf("output: %s", w.out.String())
 	}
 	equal(t, "reports", w.events(), []string{
@@ -886,7 +882,6 @@ func TestUnitExecReports(t *testing.T) {
 	}
 
 	w = newWorld(t)
-	w.h.Secrets.SourceCredential = &wire.RunSpecSourceCredential{Username: "x", Token: "y"}
 	w.w.refuse = 400
 	if err := w.run(); client.Status(err) != 400 {
 		t.Errorf("a refused report: %v", err)

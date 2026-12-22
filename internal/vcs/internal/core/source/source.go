@@ -39,6 +39,8 @@ type Service struct {
 	tokens       Tokens
 	jobs         Enqueuer
 	fetcher      port.Fetcher
+	archiver     port.Archiver
+	objects      Objects
 	now          func() time.Time
 	log          *slog.Logger
 }
@@ -50,8 +52,9 @@ var _ vcsapi.Sources = (*Service)(nil)
 // domain's api, each provider's Source keyed by its served VCSProvider
 // value, the domain's Integrations, the Tokens minted for runs, the queue
 // Release enqueues on, the Fetcher a module's tree is fetched
-// through on the server, the clock and the log a run's fallback to an
-// integration's own token is noted in.
+// through on the server, the Archiver a run's source is packed through
+// and the Objects of the sources store it is kept in, the clock and the
+// log a fetch's unrevoked token is noted in.
 type Deps struct {
 	DB           tx.Beginner
 	Identities   Identities
@@ -61,6 +64,8 @@ type Deps struct {
 	Tokens       Tokens
 	Jobs         Enqueuer
 	Fetcher      port.Fetcher
+	Archiver     port.Archiver
+	Objects      Objects
 	Now          func() time.Time
 	Log          *slog.Logger
 }
@@ -69,7 +74,8 @@ type Deps struct {
 func New(d Deps) *Service {
 	return &Service{
 		db: d.DB, identities: d.Identities, stacks: d.Stacks, providers: d.Providers, integrations: d.Integrations,
-		tokens: d.Tokens, jobs: d.Jobs, fetcher: d.Fetcher, now: d.Now, log: d.Log,
+		tokens: d.Tokens, jobs: d.Jobs, fetcher: d.Fetcher, archiver: d.Archiver, objects: d.Objects,
+		now: d.Now, log: d.Log,
 	}
 }
 
