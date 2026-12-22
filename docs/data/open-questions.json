@@ -4649,6 +4649,54 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C342",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What do a version's metadata fields hold, which the schema describes none of: an input's default and required, a directory's dependencies and providerDependencies, and empty? Observed 2026-12-20: a variable with no default answered type \"string\", default \"\" and required true; one with default \"x\" answered default \"\\\"x\\\"\" (the HCL literal, JSON-quoted) and required false; description was \"\" where none was written; a local module \"child\" { source = \"./modules/child\" } block gave dependencies []; providerDependencies was [{name random, namespace hashicorp, source hashicorp/random, version \">= 3.0\"}]; empty false. A root with a registry module block (cloudposse/label/null at 0.25.0), a Git module block and a local ./modules/x block and no test case was ACTIVE with root.dependencies [], root.providerDependencies [] and submodules [{name \"x\", path \"modules/x\", dependencies []}]: dependencies never lists a directory's module blocks",
+      "howToCapture": "versionCreate of a module whose root declares a variable with and without a default, a module block and a provider requirement, then a second whose root holds a registry, a Git and a local module block; read each version's metadata",
+      "blocks": "the values of a version's metadata",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C343",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Does a version whose source does not parse release, and with what metadata? Observed 2026-12-20: a version whose main.tf is not valid HCL and that has no test case was created ACTIVE at once with partial metadata: inputs [] (the file's contents lost), providerDependencies still listed, empty false",
+      "howToCapture": "versionCreate of a module whose main.tf is not valid HCL and that has no test case; read the version's state and metadata",
+      "blocks": "the release and the metadata of a version whose source does not parse",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C344",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which fields does Module.searchModuleVersionsSuggestions answer with no field list? Observed 2026-12-20: it is a field of Module, not a top-level query, and answers six fields (name, type, orderable, filterable): committedAt no type, orderable; createdAt no type, orderable; createdBy STRING, orderable, filterable; number no type, orderable; state ENUM, filterable; tests no type, orderable. There is no yanked field",
+      "howToCapture": "module(id).searchModuleVersionsSuggestions with no field list; record each field's name, type, orderable and filterable",
+      "blocks": "the fields of a module's version search",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C345",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which version does Module.versionFind answer for a number that only FAILED versions carry? Observed 2026-12-20: with 0.5.0 failed twice (two FAILED records; creating 0.5.0 again while the first is FAILED is allowed), versionFind(\"0.5.0\") answered the first, older record, not the most recent",
+      "howToCapture": "fail one number twice with versionCreate, then versionFind with that number; record which record answers",
+      "blocks": "moduleVersionFind of a number no version holds",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
     }
   ]
 }

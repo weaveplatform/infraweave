@@ -87,6 +87,14 @@ func (m modules) CreateVersion(ctx context.Context, nv registryapi.NewVersion) (
 	return versionOf(v), nil
 }
 
+func (m modules) DeleteVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (registryapi.Version, error) {
+	v, err := m.versions.Delete(ctx, acct, module, id)
+	if err != nil {
+		return registryapi.Version{}, err //nolint:wrapcheck // the service names the write
+	}
+	return versionOf(v), nil
+}
+
 // versionOf is v as the port answers it.
 func versionOf(v version.Version) registryapi.Version {
 	return registryapi.Version{

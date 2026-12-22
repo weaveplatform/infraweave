@@ -11,7 +11,10 @@ import (
 
 // Delete deletes p's module slug, when expect accepts its version, and
 // answers it as it was. A module protected from deletion is refused, as a
-// stack is; its versions do not hold it.
+// stack is; its versions do not hold it, and go with it, each with its
+// archive.
+//
+// ref: decision 0014 § "Storage"; Spacelift as observed, 2026-12-19
 func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect) (port.Module, error) {
 	var m port.Module
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
@@ -27,6 +30,11 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 		if m.Protected {
 			return &kernel.Invalid{Detail: "The module is protected from deletion; " +
 				"turn protectFromDeletion off first."}
+		}
+		if s.versions != nil {
+			if err := s.versions.DeleteArchives(ctx, m.Account, m.ID); err != nil {
+				return err //nolint:wrapcheck // the version service names the write
+			}
 		}
 		if err := s.store.Delete(ctx, m.Account, m.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write

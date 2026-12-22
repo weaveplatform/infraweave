@@ -51,7 +51,14 @@ type Modules interface {
 	// its repository, PENDING until its archive is built; a
 	// *kernel.Invalid for a number or a commit the rules refuse.
 	CreateVersion(ctx context.Context, nv NewVersion) (Version, error)
+	// DeleteVersion deletes acct's module's version id, with its archive,
+	// and answers it as it was; its number is free again. ErrNoVersion
+	// when the module lacks it.
+	DeleteVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Version, error)
 }
+
+// ErrNoVersion reports a version a module lacks.
+var ErrNoVersion = errors.New("registry: no such version")
 
 // NewVersion is a version's release: the module, the number, empty to
 // read it from the module's configuration file, the commit, empty for

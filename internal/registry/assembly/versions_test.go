@@ -30,15 +30,22 @@ type sources struct {
 	resolveErr error
 	treeErr    error
 	trees      int
+	// onTree runs as the tree is fetched, before the archive is stored.
+	onTree func()
 }
 
 const head = "0123456789abcdef0123456789abcdef01234567"
 
-func (s *sources) Resolve(context.Context, kernel.AccountID, kernel.ULID, string) (registryapi.Commit, error) {
+func (s *sources) Resolve(_ context.Context, _ kernel.AccountID, _ kernel.ULID, ref string) (registryapi.Commit, error) {
 	if s.resolveErr != nil {
 		return registryapi.Commit{}, s.resolveErr
 	}
-	return registryapi.Commit{Hash: head, URL: "https://git.example/commit/" + head, Timestamp: time.Now()}, nil
+	hash := head
+	if len(ref) == len(head) {
+		// A full hash names a commit whose tree is the head's.
+		hash = ref
+	}
+	return registryapi.Commit{Hash: hash, URL: "https://git.example/commit/" + hash, Timestamp: time.Now()}, nil
 }
 
 func (s *sources) File(context.Context, kernel.AccountID, kernel.ULID, string, string) ([]byte, bool, error) {
@@ -49,6 +56,9 @@ func (s *sources) Tree(_ context.Context, _ kernel.AccountID, _ kernel.ULID, _, 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.trees++
+	if s.onTree != nil {
+		s.onTree()
+	}
 	if s.treeErr != nil {
 		return nil, s.treeErr
 	}

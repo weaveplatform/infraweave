@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/strict"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
 )
 
 // createInput is a moduleCreate body as the service takes it.
@@ -119,7 +120,39 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 	if err := s.integrations(ctx, p, m, &v); err != nil {
 		return api.Module{}, err
 	}
+	if err := s.currentAndLatest(ctx, m, &v); err != nil {
+		return api.Module{}, err
+	}
 	return v, nil
+}
+
+// currentAndLatest fills v's current, m's most recently created version
+// of any state, and latest, its ACTIVE version of the highest number;
+// each is null while there is none.
+func (s Server) currentAndLatest(ctx context.Context, m port.Module, v *api.Module) error {
+	if s.versions == nil {
+		return nil
+	}
+	for _, read := range []struct {
+		into *(*api.Version)
+		read func(context.Context, kernel.AccountID, kernel.ULID) (version.Version, error)
+	}{
+		{&v.Current, s.versions.Current},
+		{&v.Latest, s.versions.Latest},
+	} {
+		got, err := read.read(ctx, m.Account, m.ID)
+		if errors.Is(err, version.ErrNotFound) {
+			continue
+		} else if err != nil {
+			return err //nolint:wrapcheck // the store names the read
+		}
+		view, err := s.versionView(ctx, m, got)
+		if err != nil {
+			return err
+		}
+		*read.into = &view
+	}
+	return nil
 }
 
 // integrations fills v's integrations and attachedAzureIntegrations with

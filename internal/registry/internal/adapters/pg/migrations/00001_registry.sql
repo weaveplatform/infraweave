@@ -233,6 +233,11 @@ CREATE TABLE module_versions (
     archive_key    text,
     archive_sha256 text,
     archive_size   bigint,
+    metadata       jsonb,
+    notes          text,
+    yanked_at      timestamptz,
+    yanked_by      text,
+    yank_note      text,
     created_at     timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (account_id, module_id, id),
     FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE

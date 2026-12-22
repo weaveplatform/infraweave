@@ -100,6 +100,27 @@ func TestUnitStoreUnavailable(t *testing.T) {
 		"HeldVersions":    func(ctx context.Context) error { return result(s.HeldVersions(ctx, acct, id)) },
 		"SetVersionState": func(ctx context.Context) error { return s.SetVersionState(ctx, acct, id, id, version.StateActive) },
 		"SetArchive":      func(ctx context.Context) error { return s.SetArchive(ctx, acct, id, id, "k", "s", 1) },
+		"SetMetadata": func(ctx context.Context) error {
+			return s.SetMetadata(ctx, acct, id, id, version.Metadata{})
+		},
+		"FindVersion":   func(ctx context.Context) error { return result(s.FindVersion(ctx, acct, id, &id, "0.1.0")) },
+		"CountVersions": func(ctx context.Context) error { return result(s.CountVersions(ctx, acct, id, version.StateActive)) },
+		"AnnotateVersion": func(ctx context.Context) error {
+			return result(s.AnnotateVersion(ctx, acct, id, id, nil))
+		},
+		"YankVersion": func(ctx context.Context) error {
+			return result(s.YankVersion(ctx, acct, id, id, time.Now(), "someone", nil))
+		},
+		"DeleteVersion":        func(ctx context.Context) error { return result(s.DeleteVersion(ctx, acct, id, id)) },
+		"ArchiveKeys":          func(ctx context.Context) error { return result(s.ArchiveKeys(ctx, acct, id)) },
+		"NewestVersion":        func(ctx context.Context) error { return result(s.NewestVersion(ctx, acct, id)) },
+		"HighestActiveVersion": func(ctx context.Context) error { return result(s.HighestActiveVersion(ctx, acct, id)) },
+		"SearchVersions": func(ctx context.Context) error {
+			return result(s.SearchVersions(ctx, acct, id, id, search.Input{}))
+		},
+		"SuggestVersions": func(ctx context.Context) error {
+			return result(s.SuggestVersions(ctx, acct, id, id, search.SuggestionsInput{}))
+		},
 		"AttachContext": func(ctx context.Context) error {
 			return s.AttachContext(ctx, configapi.ModuleContextAttachment{Account: acct, ID: id, Module: id, Context: id})
 		},

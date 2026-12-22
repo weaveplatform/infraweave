@@ -126,12 +126,6 @@ type Domain struct {
 // New constructs the domain on d.
 func New(d Deps) *Domain {
 	store := pg.New(d.DB, d.Keys)
-	svc := module.New(module.Deps{
-		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz, Pools: d.Pools,
-		PoolMetadata: d.PoolMetadata, StackIDs: d.StackIDs, Changes: changes(d),
-	})
-	keys := gpg.New(store, d.DB, nil)
-	prov := provider.New(provider.Deps{Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz})
 	vd := version.Deps{
 		Store: store, Modules: store, DB: d.DB, Objects: d.Objects,
 		MaxArchive: d.Settings.Modules.MaxArchiveSize,
@@ -140,6 +134,12 @@ func New(d Deps) *Domain {
 		vd.Jobs = d.Queue
 	}
 	ver := version.New(vd)
+	svc := module.New(module.Deps{
+		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz, Pools: d.Pools,
+		PoolMetadata: d.PoolMetadata, StackIDs: d.StackIDs, Changes: changes(d), Versions: ver,
+	})
+	keys := gpg.New(store, d.DB, nil)
+	prov := provider.New(provider.Deps{Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz})
 	return &Domain{
 		svc: svc, keys: keys, prov: prov, ver: ver, store: store, contexts: d.Contexts, environment: d.Environment,
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{

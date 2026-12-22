@@ -33,11 +33,13 @@ type archiveJob struct {
 	Version kernel.ULID `json:"version"`
 }
 
-// Objects is what the archive job needs of the object store:
-// blobs.Objects is one.
+// Objects is what the archive job and a version's deletion need of the
+// object store: blobs.Objects is one. Delete runs in the transaction
+// that deletes the version, so the archive stays live if it rolls back.
 type Objects interface {
 	Put(ctx context.Context, store objectstore.Name, key string, r io.Reader, size int64) (objectstore.Object, error)
 	Commit(ctx context.Context, store objectstore.Name, key string) error
+	Delete(ctx context.Context, store objectstore.Name, key string) error
 }
 
 // Jobs enqueues the archive job and fences its writes; queue.Queue is
@@ -89,7 +91,7 @@ func (s *Service) Archive(ctx context.Context, job queue.Job) error {
 	if v.State != StatePending || v.ArchiveKey != "" {
 		return nil
 	}
-	key, obj, err := s.build(ctx, v)
+	key, obj, md, err := s.build(ctx, v)
 	switch {
 	case unbuildable(err):
 		return s.fail(ctx, job, v, true)
@@ -105,11 +107,21 @@ func (s *Service) Archive(ctx context.Context, job queue.Job) error {
 		if err := s.jobs.HoldTx(ctx, job); err != nil {
 			return fmt.Errorf("registry: hold the archive job: %w", err)
 		}
+		// The version's row is held before its object goes live, so a
+		// version deleted while its archive was built leaves only a pending
+		// object, which the reaper removes, and a deletion that follows
+		// finds the archive's key to delete.
+		err := s.store.SetArchive(ctx, v.Account, v.Module, v.ID, key, hex.EncodeToString(obj.SHA256[:]), obj.Size)
+		if errors.Is(err, ErrNotFound) {
+			return s.jobs.CompleteTx(ctx, job) //nolint:wrapcheck // the queue names the write
+		} else if err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
 		if err := s.objects.Commit(ctx, objectstore.Modules, key); err != nil {
 			return fmt.Errorf("registry: commit the archive of version %s: %w", v.ID, err)
 		}
-		if err := s.store.SetArchive(ctx, v.Account, v.Module, v.ID, key, hex.EncodeToString(obj.SHA256[:]), obj.Size); err != nil {
-			return err //nolint:wrapcheck // the store names the write
+		if err := s.store.SetMetadata(ctx, v.Account, v.Module, v.ID, md); err != nil {
+			return err //nolint:wrapcheck // as above
 		}
 		if err := s.archived(ctx, v); err != nil {
 			return err
@@ -119,15 +131,16 @@ func (s *Service) Archive(ctx context.Context, job queue.Job) error {
 }
 
 // build fetches v's tree, writes its archive to a temporary file bounded
-// by the largest archive and puts it, pending, in the modules store.
-func (s *Service) build(ctx context.Context, v Version) (string, objectstore.Object, error) {
+// by the largest archive and puts it, pending, in the modules store, and
+// describes the same tree, so the source is fetched once.
+func (s *Service) build(ctx context.Context, v Version) (string, objectstore.Object, Metadata, error) {
 	m, err := s.modules.ByID(ctx, v.Account, v.Module)
 	if err != nil {
-		return "", objectstore.Object{}, err //nolint:wrapcheck // the store names the read
+		return "", objectstore.Object{}, Metadata{}, err //nolint:wrapcheck // the store names the read
 	}
 	src, err := s.source()
 	if err != nil {
-		return "", objectstore.Object{}, err
+		return "", objectstore.Object{}, Metadata{}, err
 	}
 	root := ""
 	if m.ProjectRoot != nil {
@@ -135,28 +148,32 @@ func (s *Service) build(ctx context.Context, v Version) (string, objectstore.Obj
 	}
 	t, err := src.Tree(ctx, v.Account, m.ID, v.Commit.Hash, root, s.maxArchive)
 	if err != nil {
-		return "", objectstore.Object{}, err //nolint:wrapcheck // the vcs domain names the fetch
+		return "", objectstore.Object{}, Metadata{}, err //nolint:wrapcheck // the vcs domain names the fetch
 	}
 	defer t.Close() //nolint:errcheck // removing the fetched tree
 	f, err := os.CreateTemp("", "module-archive-*.tar.gz")
 	if err != nil {
-		return "", objectstore.Object{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
+		return "", objectstore.Object{}, Metadata{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
 	}
 	defer os.Remove(f.Name()) //nolint:errcheck // a temporary file
 	defer f.Close()           //nolint:errcheck // as above
 	size, err := writeArchive(f, t, s.maxArchive)
 	if err != nil {
-		return "", objectstore.Object{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
+		return "", objectstore.Object{}, Metadata{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
+	}
+	md, err := Describe(t, m.Name)
+	if err != nil {
+		return "", objectstore.Object{}, Metadata{}, fmt.Errorf("registry: describe version %s: %w", v.ID, err)
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return "", objectstore.Object{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
+		return "", objectstore.Object{}, Metadata{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
 	}
 	key := ArchiveKey(v.Account, m.ID, v.ID)
 	obj, err := s.objects.Put(ctx, objectstore.Modules, key, f, size)
 	if err != nil {
-		return "", objectstore.Object{}, fmt.Errorf("registry: store the archive of version %s: %w", v.ID, err)
+		return "", objectstore.Object{}, Metadata{}, fmt.Errorf("registry: store the archive of version %s: %w", v.ID, err)
 	}
-	return key, obj, nil
+	return key, obj, md, nil
 }
 
 // unbuildable reports a failure no retry mends: a tree or an archive past

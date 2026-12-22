@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
@@ -121,6 +122,115 @@ func (s *Service) fileNumber(ctx context.Context, src registryapi.ModuleSources,
 // lacks it.
 func (s *Service) Version(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Version, error) {
 	return s.store.Version(ctx, acct, module, id) //nolint:wrapcheck // the store names the read
+}
+
+// FindVersion reads acct's module's version whose ID or number is term,
+// matched exactly: a number is not normalized, so "v0.1.0" finds no
+// 0.1.0. Of a number's versions the one that holds it answers, else the
+// first created of the failed ones. ErrNotFound when none matches.
+//
+// ref: Spacelift as observed, 2026-12-19 and 2026-12-20
+func (s *Service) FindVersion(ctx context.Context, acct kernel.AccountID, module kernel.ULID, term string) (Version, error) {
+	var id *kernel.ULID
+	if parsed, err := kernel.ParseULID(term); err == nil {
+		id = &parsed
+	}
+	return s.store.FindVersion(ctx, acct, module, id, term) //nolint:wrapcheck // the store names the read
+}
+
+// Annotate sets the notes of acct's module's version id, clearing them
+// when notes is nil, and leaves its state.
+//
+// ref: decision 0014 § "Module versions"; Spacelift as observed, 2026-12-19
+func (s *Service) Annotate(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, notes *string) (Version, error) {
+	return s.store.AnnotateVersion(ctx, acct, module, id, notes) //nolint:wrapcheck // the store names the write
+}
+
+// Yank marks acct's module's version id as bad, by the login by, with
+// note, nil for none. The version keeps its state, stays listed and
+// counted, and no call unmarks it; a later mark replaces the note.
+//
+// ref: decision 0014 § "Module versions"; report 15 § 6.5; Spacelift as observed, 2026-12-19
+func (s *Service) Yank(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, by string, note *string) (Version, error) {
+	return s.store.YankVersion(ctx, acct, module, id, s.now(), by, note) //nolint:wrapcheck // the store names the write
+}
+
+// Delete deletes acct's module's version id, in any state and yanked or
+// not, with its archive, and answers it as it was; its number is free
+// again. A PENDING version's archive job then finds no row.
+//
+// ref: decision 0014 § "Module versions", "Storage"; Spacelift as observed, 2026-12-19
+func (s *Service) Delete(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Version, error) {
+	var v Version
+	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		var err error
+		if v, err = s.store.DeleteVersion(ctx, acct, module, id); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		return s.deleteArchive(ctx, v.ArchiveKey)
+	})
+	return v, err //nolint:wrapcheck // each step in the transaction names itself
+}
+
+// DeleteArchives deletes the archive of each of acct's module's
+// versions, in the transaction that deletes the module, whose rows take
+// the versions with them. A module's versions refuse none of its
+// deletion.
+//
+// ref: decision 0014 § "Storage"; Spacelift as observed, 2026-12-19
+func (s *Service) DeleteArchives(ctx context.Context, acct kernel.AccountID, module kernel.ULID) error {
+	keys, err := s.store.ArchiveKeys(ctx, acct, module)
+	if err != nil {
+		return err //nolint:wrapcheck // the store names the read
+	}
+	for _, key := range keys {
+		if err := s.deleteArchive(ctx, key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// deleteArchive deletes the archive at key, in the context's
+// transaction; nothing when key is empty.
+func (s *Service) deleteArchive(ctx context.Context, key string) error {
+	if key == "" {
+		return nil
+	}
+	if s.objects == nil {
+		return fmt.Errorf("%w: no module object store is bound", kernel.ErrUnavailable)
+	}
+	if err := s.objects.Delete(ctx, objectstore.Modules, key); err != nil {
+		return fmt.Errorf("registry: delete the archive %s: %w", key, err)
+	}
+	return nil
+}
+
+// Current reads acct's module's most recently created version, of any
+// state, yanked or not; ErrNotFound when it has none.
+//
+// ref: Spacelift as observed, 2026-12-19
+func (s *Service) Current(ctx context.Context, acct kernel.AccountID, module kernel.ULID) (Version, error) {
+	return s.store.NewestVersion(ctx, acct, module) //nolint:wrapcheck // the store names the read
+}
+
+// Latest reads acct's module's ACTIVE version of the highest number,
+// yanked or not; ErrNotFound when it has none.
+//
+// ref: Spacelift as observed, 2026-12-19
+func (s *Service) Latest(ctx context.Context, acct kernel.AccountID, module kernel.ULID) (Version, error) {
+	return s.store.HighestActiveVersion(ctx, acct, module) //nolint:wrapcheck // the store names the read
+}
+
+// CountVersions counts acct's module's versions in state st, ACTIVE when
+// st is empty; a yanked version is still ACTIVE.
+//
+// ref: report 15 § 6.2
+func (s *Service) CountVersions(ctx context.Context, acct kernel.AccountID, module kernel.ULID, st State) (int, error) {
+	if st == "" {
+		st = StateActive
+	}
+	return s.store.CountVersions(ctx, acct, module, st) //nolint:wrapcheck // the store names the read
 }
 
 // Versions reads a page of acct's module's versions, highest number

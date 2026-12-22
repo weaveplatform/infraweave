@@ -415,6 +415,9 @@ and treats `ACTIVE` as success, `FAILED` as an error, and anything else as still
 | A push policy can set the number with `module_version`, for example from a Git tag with a `v` prefix stripped. When the module has a project root, the tagged commit must touch a file under it or the push policy is skipped. | [D] push-policy |
 | Docs suggest importing history by looping over tags with `spacectl module create-version`. | [D] module-registry |
 
+`versionFind` of a number that only `FAILED` versions carry answers the first created of
+them, not the most recent (observed 2026-12-20, C345).
+
 `versionPush(module, commitSha, commitMessage, version, tarballURL)` creates a version
 from an archive URL; the schema gives it no description and no client in the sources
 calls it *(unverified purpose)* (C131) [G].
@@ -477,6 +480,14 @@ dependencies and resources [G]. The UI builds the module's documentation page fr
 | `namespace` | `String!` | No description in the schema |
 | `source` | `String!` | No description in the schema |
 | `version` | `String!` | No description in the schema |
+
+An input with no default answers `default` `""` and `required` true, and one with a default
+answers it as its HCL literal, JSON-quoted, with `required` false; a missing description
+is `""`; `dependencies` lists none of a directory's `module` blocks, whether local, from a
+registry or from Git; `providerDependencies` lists `required_providers` with the
+namespace and source of each (observed 2026-12-20, C342). A source that does not parse
+still releases, `ACTIVE` at once without test cases, with what parsed: the broken file's
+inputs are lost (observed 2026-12-20, C343).
 
 ### 6.7 Consumers
 
@@ -974,6 +985,11 @@ and the attributes from
 | `provider revoke-version` | `--version` | `terraformProviderVersionRevoke` |
 | `provider verify-version` | `--version` | `terraformProviderVersionVerify` |
 | `provider upload-docs` | `--version`, `--docs-archive` | `terraformProviderVersionUploadDocs` |
+
+`Module.searchModuleVersionsSuggestions` answers six fields: `committedAt`, `createdAt`,
+`number` and `tests`, which order and do not filter, `createdBy`, a `STRING` that does
+both, and `state`, an `ENUM` that filters; there is no `yanked` field (observed
+2026-12-20, C344).
 
 Sources: [S] [ctl-module module.go](https://github.com/spacelift-io/spacectl/blob/6bf167cb62a6/internal/cmd/module/module.go),
 [S] [ctl-provider provider.go](https://github.com/spacelift-io/spacectl/blob/6bf167cb62a6/internal/cmd/provider/provider.go).

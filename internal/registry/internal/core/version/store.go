@@ -3,7 +3,6 @@ package version
 import (
 	"context"
 	"encoding/binary"
-	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -12,8 +11,9 @@ import (
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 )
 
-// ErrNotFound reports a version the module lacks.
-var ErrNotFound = errors.New("registry: no such version")
+// ErrNotFound reports a version the module lacks; it is the port's
+// ErrNoVersion, so other domains read it as it is.
+var ErrNotFound = registryapi.ErrNoVersion
 
 // Version is a module version as the store keeps it: its number and
 // state, the commit it was released from and who released it, and its
@@ -29,7 +29,18 @@ type Version struct {
 	ArchiveKey    string
 	ArchiveSHA256 string
 	ArchiveSize   int64
-	CreatedAt     time.Time
+	// Metadata is what the archive job read from the version's source;
+	// nil until it has.
+	Metadata *Metadata
+	// Notes are a writer's notes on the version; nil when none.
+	Notes *string
+	// YankedAt is when the version was last marked as bad, nil while it
+	// never was, YankedBy who marked it and YankNote their note, nil when
+	// they gave none.
+	YankedAt  *time.Time
+	YankedBy  string
+	YankNote  *string
+	CreatedAt time.Time
 }
 
 // Held is v as the number rule reads it.
@@ -49,12 +60,19 @@ type Page struct {
 // Store keeps a module's versions. Every method joins the transaction
 // its context carries.
 type Store interface {
+	Searcher
 	// CreateVersion writes v; an *InUseError naming the holder when a
 	// PENDING or ACTIVE version of v's module carries its number.
 	CreateVersion(ctx context.Context, v Version) error
 	// Version reads acct's module's version id; ErrNotFound when the
 	// module lacks it.
 	Version(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Version, error)
+	// FindVersion reads acct's module's version id, when id is set, or
+	// the one that holds number exactly, else the first created of
+	// those that carry it; ErrNotFound when none matches.
+	FindVersion(ctx context.Context, acct kernel.AccountID, module kernel.ULID, id *kernel.ULID, number string) (Version, error)
+	// CountVersions counts acct's module's versions in state s.
+	CountVersions(ctx context.Context, acct kernel.AccountID, module kernel.ULID, s State) (int, error)
 	// Versions reads a page of acct's module's versions by number,
 	// highest first, and among those of one number the newest first.
 	Versions(ctx context.Context, acct kernel.AccountID, module kernel.ULID, p Page) ([]Version, error)
@@ -63,8 +81,31 @@ type Store interface {
 	// SetVersionState sets the state of acct's module's version id.
 	SetVersionState(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, s State) error
 	// SetArchive records the key, SHA-256 and size of acct's module's
-	// version id's archive.
+	// PENDING version id's archive, holding its row until the transaction
+	// ends; ErrNotFound when no such version is left.
 	SetArchive(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, key, sha string, size int64) error
+	// AnnotateVersion sets the notes of acct's module's version id, nil
+	// to clear them, and answers the version; ErrNotFound when the module
+	// lacks it.
+	AnnotateVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, notes *string) (Version, error)
+	// YankVersion marks acct's module's version id as bad at at, by by,
+	// with note, and answers the version; ErrNotFound when the module
+	// lacks it.
+	YankVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, at time.Time, by string, note *string) (Version, error)
+	// DeleteVersion deletes acct's module's version id and answers it as
+	// it was; ErrNotFound when the module lacks it.
+	DeleteVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Version, error)
+	// NewestVersion reads acct's module's most recently created version,
+	// of any state; ErrNotFound when it has none.
+	NewestVersion(ctx context.Context, acct kernel.AccountID, module kernel.ULID) (Version, error)
+	// HighestActiveVersion reads acct's module's ACTIVE version of the
+	// highest number; ErrNotFound when it has none.
+	HighestActiveVersion(ctx context.Context, acct kernel.AccountID, module kernel.ULID) (Version, error)
+	// ArchiveKeys lists the archive keys of acct's module's versions.
+	ArchiveKeys(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]string, error)
+	// SetMetadata records what was read from acct's module's version
+	// id's source.
+	SetMetadata(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, md Metadata) error
 }
 
 // Order is n's bytes in semantic version precedence: two numbers' Order

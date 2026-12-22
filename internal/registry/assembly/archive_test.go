@@ -264,6 +264,31 @@ func TestAccAModuleVersionsArchiveIsBuiltOnceFromItsProjectRoot(t *testing.T) {
 // failed versions are asked for and frees its number.
 //
 // ref: decision 0014 § "Module versions" (PENDING to FAILED; no reuse)
+// TestAccAVersionDeletedWhileItsArchiveIsBuiltKeepsNoArchive checks that
+// a PENDING version deleted while its archive job fetches the tree leaves
+// no live archive once the job ends, and stays deleted.
+func TestAccAVersionDeletedWhileItsArchiveIsBuiltKeepsNoArchive(t *testing.T) {
+	h := newArchiveHarness(t, "network", fstest.MapFS{
+		"network/main.tf": {Data: []byte("terraform {}\n")},
+	}, DefaultSettings())
+	v := h.release(t, "0.1.0")
+	h.src.onTree = func() {
+		if _, err := h.d.ver.Delete(t.Context(), h.acct, h.module, v.ID); err != nil {
+			t.Errorf("Delete = %v", err)
+		}
+	}
+	r := h.archiveJob(t)
+	if err := r.Handler(t.Context(), h.claim(t, r)); err != nil {
+		t.Fatalf("the archive job = %v", err)
+	}
+	if live, err := h.objects.Live(t.Context(), objectstore.Modules, h.key(v.ID)); err != nil || live {
+		t.Errorf("Live = %t, %v; want no live archive of a deleted version", live, err)
+	}
+	if _, err := h.d.ver.Version(t.Context(), h.acct, h.module, v.ID); !errors.Is(err, version.ErrNotFound) {
+		t.Errorf("Version = %v, want ErrNotFound", err)
+	}
+}
+
 func TestAccAModuleVersionFailsWhenItsArchiveCannotBeBuilt(t *testing.T) {
 	big := bytes.Repeat([]byte("#"), 2048)
 	small := Settings{Modules: ModuleSettings{MaxArchiveSize: 1024}}
