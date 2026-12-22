@@ -771,7 +771,8 @@ request runs is the test selection's decision alone.
   from their capability profile file; the other two list it by hand. The VCS providers' run feeds `main`'s coverage
   baseline.
 - **Every second hour.** `cloud-resource-reaper.yml` runs `infraweave-lab reap`
-  against aws, azure, gcp and the test GitHub organization, at minute 17, from
+  against aws, azure, gcp, the test GitHub organization and the hosted VCS
+  providers' stale run repositories, at minute 17, from
   `main` only, in the `cloud-cleanup` environment, which has no reviewer. It
   is the second line of defence behind a run's own cleanup. A dispatch takes
   a `dry-run` input that reports and deletes nothing; a run that leaves

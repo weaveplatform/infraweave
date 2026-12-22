@@ -3,7 +3,9 @@ name: cloud-resource-reaper
 # The second line of defence behind a cloud run's own always() cleanup:
 # every second hour, from main, infraweave-lab reap reads aws, azure, gcp
 # and the test GitHub organization, and deletes what a run left past its
-# owner's TTL while its workflow run is no longer active. The job runs in
+# owner's TTL while its workflow run is no longer active. It also deletes
+# the hosted VCS providers' run repositories more than a day old, as each
+# vcs-provider-integration run's own sweep does. The job runs in
 # the cloud-cleanup environment, which admits main alone and has no
 # reviewer because nobody is awake to approve a cleanup at night; the
 # reaper identities in that environment can read and delete test resources
@@ -169,9 +171,22 @@ jobs:
           RUN_STATE_ROLE: ${{ secrets.REAPER_AWS_RUN_STATE_ROLE }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          # The sweeper of leaked per-run source repositories reads these.
+          # The sweeper of leaked per-run source repositories reads these,
+          # and so does github's sweep of its stale run repositories.
           LAB_GITHUB_ORGANIZATION: ${{ secrets.REAPER_GITHUB_ORGANIZATION }}
           LAB_GITHUB_ADMIN_TOKEN: ${{ secrets.REAPER_GITHUB_TOKEN }}
+          # Each hosted VCS provider's sweep reads its own; a provider whose
+          # secrets the environment lacks expands to empty values here and
+          # is skipped, failing nothing. They carry the names the
+          # managed-cloud-platform environment gives them.
+          LAB_GITLAB_GROUP: ${{ secrets.LAB_GITLAB_GROUP }}
+          LAB_GITLAB_TOKEN: ${{ secrets.LAB_GITLAB_TOKEN }}
+          LAB_BITBUCKET_CLOUD_WORKSPACE: ${{ secrets.LAB_BITBUCKET_CLOUD_WORKSPACE }}
+          LAB_BITBUCKET_CLOUD_EMAIL: ${{ secrets.LAB_BITBUCKET_CLOUD_EMAIL }}
+          LAB_BITBUCKET_CLOUD_API_TOKEN: ${{ secrets.LAB_BITBUCKET_CLOUD_API_TOKEN }}
+          LAB_AZURE_DEVOPS_ORGANIZATION_URL: ${{ secrets.LAB_AZURE_DEVOPS_ORGANIZATION_URL }}
+          LAB_AZURE_DEVOPS_PROJECT: ${{ secrets.LAB_AZURE_DEVOPS_PROJECT }}
+          LAB_AZURE_DEVOPS_PAT: ${{ secrets.LAB_AZURE_DEVOPS_PAT }}
         run: |
           set -euo pipefail
           flags=()

@@ -114,6 +114,29 @@ func purge(ctx context.Context, h hostedvcsproviders.Host, id string) error {
 // Sweep deletes and purges the project's run repositories a day old, and
 // purges those a day old that wait in the recycle bin.
 func (Provider) Sweep(ctx context.Context, h hostedvcsproviders.Host) ([]string, error) {
+	return sweep(ctx, h, true)
+}
+
+var _ hostedvcsproviders.Reapable = Provider{}
+
+// SweepVariables are the organization, the project and the PAT.
+func (Provider) SweepVariables() []string { return []string{EnvOrganizationURL, EnvProject, EnvPAT} }
+
+// Stale lists the project's run repositories a day old, and those a day
+// old in the recycle bin, deleting and purging none.
+func (Provider) Stale(ctx context.Context, h hostedvcsproviders.Host) ([]string, error) {
+	return sweep(ctx, h, false)
+}
+
+// SweptRemaining reads back the repositories a sweep deleted as Remaining
+// reads back a run's, purging each the recycle bin still holds.
+func (p Provider) SweptRemaining(ctx context.Context, h hostedvcsproviders.Host, names []string) (hostedvcsproviders.Remaining, error) {
+	return p.Remaining(ctx, h, hostedvcsproviders.Readback{Repositories: names})
+}
+
+// sweep lists the stale repositories of the project and its recycle bin,
+// and deletes and purges them when del is set.
+func sweep(ctx context.Context, h hostedvcsproviders.Host, del bool) ([]string, error) {
 	repos, err := list(ctx, h, git(h)+"/repositories?"+version)
 	if err != nil {
 		return nil, err
@@ -124,9 +147,9 @@ func (Provider) Sweep(ctx context.Context, h hostedvcsproviders.Host) ([]string,
 		ids[r.Name] = r.ID
 		names = append(names, r.Name)
 	}
-	swept, err := hostedvcsproviders.SweepStale(ctx, h, names, func(ctx context.Context, name string) error {
+	swept, err := hostedvcsproviders.SweepStale(ctx, h, names, removal(del, func(ctx context.Context, name string) error {
 		return remove(ctx, h, ids[name])
-	})
+	}))
 	if err != nil {
 		return swept, err
 	}
@@ -139,10 +162,19 @@ func (Provider) Sweep(ctx context.Context, h hostedvcsproviders.Host) ([]string,
 		ids[r.Name] = r.ID
 		names = append(names, r.Name)
 	}
-	purged, err := hostedvcsproviders.SweepStale(ctx, h, names, func(ctx context.Context, name string) error {
+	purged, err := hostedvcsproviders.SweepStale(ctx, h, names, removal(del, func(ctx context.Context, name string) error {
 		return purge(ctx, h, ids[name])
-	})
+	}))
 	return append(swept, purged...), err
+}
+
+// removal is remove when del is set, and otherwise nil, which SweepStale
+// reads as a listing.
+func removal(del bool, remove func(context.Context, string) error) func(context.Context, string) error {
+	if del {
+		return remove
+	}
+	return nil
 }
 
 // Remaining reads back the run's repositories, purges those the destroy

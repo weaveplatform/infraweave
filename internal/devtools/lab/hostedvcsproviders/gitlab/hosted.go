@@ -130,6 +130,38 @@ func auth(token string) func(*http.Request) {
 // It lists the lab group's own subgroups alone, so nothing outside it is
 // ever listed or deleted.
 func (p Hosted) Sweep(ctx context.Context, h hostedvcsproviders.Host) ([]string, error) {
+	return p.sweep(ctx, h, true)
+}
+
+var _ hostedvcsproviders.Reapable = Hosted{}
+
+// SweepVariables are the lab's group and its owner's token.
+func (Hosted) SweepVariables() []string { return []string{EnvGroup, EnvToken} }
+
+// Stale lists the lab group's run groups a day old, deleting none.
+func (p Hosted) Stale(ctx context.Context, h hostedvcsproviders.Host) ([]string, error) {
+	return p.sweep(ctx, h, false)
+}
+
+// SweptRemaining reads back each run group a sweep deleted below the lab
+// group by its path, which GitLab renames when it marks a group for
+// deletion, and deletes for good each that still answers.
+func (p Hosted) SweptRemaining(ctx context.Context, h hostedvcsproviders.Host, names []string) (hostedvcsproviders.Remaining, error) {
+	group, token, err := access(h)
+	if err != nil {
+		return hostedvcsproviders.Remaining{}, err
+	}
+	return hostedvcsproviders.ReadBack(ctx, h, hostedvcsproviders.Readback{Repositories: names},
+		func(ctx context.Context, name string) (bool, error) {
+			return hostedvcsproviders.Exists(ctx, h, p.api()+"/api/v4/groups/"+url.PathEscape(group+"/"+name), auth(token))
+		}, func(ctx context.Context, name string) error {
+			return removeForGood(ctx, h, p.api()+"/api/v4/groups", group+"/"+name, auth(token))
+		})
+}
+
+// sweep lists the lab group's stale run groups, and deletes each for good
+// when del is set.
+func (p Hosted) sweep(ctx context.Context, h hostedvcsproviders.Host, del bool) ([]string, error) {
 	group, token, err := access(h)
 	if err != nil {
 		return nil, err
@@ -138,9 +170,13 @@ func (p Hosted) Sweep(ctx context.Context, h hostedvcsproviders.Host) ([]string,
 	if err != nil {
 		return nil, err
 	}
-	return hostedvcsproviders.SweepStale(ctx, h, names, func(ctx context.Context, name string) error {
-		return removeForGood(ctx, h, p.api()+"/api/v4/groups", group+"/"+name, auth(token))
-	})
+	var remove func(context.Context, string) error
+	if del {
+		remove = func(ctx context.Context, name string) error {
+			return removeForGood(ctx, h, p.api()+"/api/v4/groups", group+"/"+name, auth(token))
+		}
+	}
+	return hostedvcsproviders.SweepStale(ctx, h, names, remove)
 }
 
 // runGroups lists the paths of the lab group's subgroups named as run

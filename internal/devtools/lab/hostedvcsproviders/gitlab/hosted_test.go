@@ -374,6 +374,58 @@ func TestUnitHostedGitLabSweepsOnlyLabSubgroupsOfItsGroup(t *testing.T) {
 	}
 }
 
+// The reaper lists the lab group's stale run groups without deleting any,
+// and reads back each group a sweep deleted for good: one that answers
+// again is reported and deleted again.
+func TestUnitHostedGitLabListsAndReadsBackWhatTheReaperSweeps(t *testing.T) {
+	f := newGitLabCom()
+	server := httptest.NewServer(f)
+	t.Cleanup(server.Close)
+	now := time.Now()
+	fresh, old := runGroup(now.Add(-time.Hour), "fresh"), runGroup(now.Add(-25*time.Hour), "old")
+	outside := "someone-else/" + runGroup(now.Add(-48*time.Hour), "outside")
+	for _, g := range []string{labGroup + "/" + fresh, labGroup + "/" + old, outside} {
+		f.add(g, false)
+	}
+	h := hostedHost(t, server, &docker{}, labEnv())
+	p := gitlab.Hosted{API: server.URL}
+	if !slices.Equal(p.SweepVariables(), []string{gitlab.EnvGroup, gitlab.EnvToken}) {
+		t.Errorf("the sweep reads %v", p.SweepVariables())
+	}
+	listed, err := p.Stale(t.Context(), h)
+	if err != nil || !slices.Equal(listed, []string{old}) || !f.has(labGroup+"/"+old) {
+		t.Fatalf("the stale listing = %v, %v; want %s, still there", listed, err, old)
+	}
+	swept, err := p.Sweep(t.Context(), h)
+	if err != nil || !slices.Equal(swept, []string{old}) {
+		t.Fatalf("the sweep = %v, %v", swept, err)
+	}
+	if got, err := p.SweptRemaining(t.Context(), h, swept); err != nil || !got.Absent() {
+		t.Errorf("the readback of a sweep = %+v, %v", got, err)
+	}
+	f.add(labGroup+"/"+old, false)
+	got, err := p.SweptRemaining(t.Context(), h, swept)
+	if err != nil || !slices.Equal(got.Repositories, []string{old}) || f.has(labGroup+"/"+old) {
+		t.Errorf("a swept group that answers again = %+v, %v; want it reported and deleted for good", got, err)
+	}
+	if !f.has(labGroup+"/"+fresh) || !f.has(outside) {
+		t.Error("the reaper's sweep deleted a group its rule does not admit")
+	}
+	if _, err := (gitlab.Hosted{API: server.URL}).Stale(t.Context(), hostedHost(t, server, &docker{}, map[string]string{})); !errors.Is(err, hostedvcsproviders.ErrPrerequisite) {
+		t.Errorf("a listing without the group and token = %v", err)
+	}
+	if _, err := (gitlab.Hosted{API: server.URL}).SweptRemaining(
+		t.Context(),
+		hostedHost(t, server, &docker{}, map[string]string{}),
+		swept,
+	); !errors.Is(
+		err,
+		hostedvcsproviders.ErrPrerequisite,
+	) {
+		t.Errorf("a readback without the group and token = %v", err)
+	}
+}
+
 func TestUnitHostedGitLabReadsBackTheRunsGroupAndProjects(t *testing.T) {
 	f := newGitLabCom()
 	server := httptest.NewServer(f)

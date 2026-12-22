@@ -146,6 +146,28 @@ func (p Provider) remove(h hostedvcsproviders.Host) func(context.Context, string
 
 // Sweep deletes the organization's run repositories a day old.
 func (p Provider) Sweep(ctx context.Context, h hostedvcsproviders.Host) ([]string, error) {
+	return p.sweep(ctx, h, p.remove(h))
+}
+
+var _ hostedvcsproviders.Reapable = Provider{}
+
+// SweepVariables are the organization and its administrator's token: the
+// sweep never reaches the App.
+func (Provider) SweepVariables() []string { return []string{EnvOrganization, EnvAdminToken} }
+
+// Stale lists the organization's run repositories a day old, deleting
+// none.
+func (p Provider) Stale(ctx context.Context, h hostedvcsproviders.Host) ([]string, error) {
+	return p.sweep(ctx, h, nil)
+}
+
+// SweptRemaining reads back the repositories a sweep deleted as Remaining
+// reads back a run's.
+func (p Provider) SweptRemaining(ctx context.Context, h hostedvcsproviders.Host, names []string) (hostedvcsproviders.Remaining, error) {
+	return p.Remaining(ctx, h, hostedvcsproviders.Readback{Repositories: names})
+}
+
+func (p Provider) sweep(ctx context.Context, h hostedvcsproviders.Host, remove func(context.Context, string) error) ([]string, error) {
 	var names []string
 	for page := 1; ; page++ {
 		var repos []struct {
@@ -170,7 +192,7 @@ func (p Provider) Sweep(ctx context.Context, h hostedvcsproviders.Host) ([]strin
 			break
 		}
 	}
-	return hostedvcsproviders.SweepStale(ctx, h, names, p.remove(h))
+	return hostedvcsproviders.SweepStale(ctx, h, names, remove)
 }
 
 // Remaining reads back the run's repositories. The App's hook is the

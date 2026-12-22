@@ -52,6 +52,15 @@
 // A listing or a delete that fails fails the report; a dry run lists what
 // it would delete as remaining.
 //
+// The hosted VCS providers' run repositories name no owner either, only
+// their creation time, so each VCSSweep runs once a reap, apart from the
+// owners and within the bound: it deletes what its provider's own prefix
+// and age rule admit and reads each deleted name back as absent. A sweep
+// whose variables are unset is skipped and fails nothing; a listing, a
+// delete or a readback that fails, or a name that still answers, fails
+// the report. A dry run lists what each would delete as remaining. Each
+// sweep's secrets are redacted from both records.
+//
 // # Input and output
 //
 // Reap reads the identifiers files, the run-state store's owners and
@@ -60,9 +69,10 @@
 // and GH_REPO; through a taken owner's teardown runs Terraform and the
 // readers outside the clouds, and writes the resumed run directory below
 // the owner's name; deletes through each Reaper, each PrincipalSweeper and
-// the store; and writes reap.json and result.json, redacted of every value
-// that names an account, in its new or empty directory. NewCommand prints
-// one line per owner and per principal sweep and fails with ErrRemaining
+// the store; runs each VCSSweep; and writes reap.json and result.json,
+// redacted of every value that names an account and every VCS sweep's
+// secret, in its new or empty directory. NewCommand prints one line per
+// owner, per principal sweep and per VCS sweep and fails with ErrRemaining
 // when the report did not pass.
 //
 // # Dependencies
