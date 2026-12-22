@@ -236,7 +236,9 @@ space.
   `deployment.Decode` accepts only when the capability profile targets a
   deployed server, and `vcs.publicUrl` is the deployed server's own public
   URL, `platform.publicUrl`: the provider delivers to the server, and the
-  setup starts no listener and gives the servers no settings. The live
+  setup starts no listener and gives the servers no settings and no CA:
+  the deployed server trusts what its deployment trusts, and hosted
+  gitlab.com's CA file is the system's roots. The live
   stack runs on attached pool 1 of the first worker pool cloud the
   manifest's `workers` section names, by the pool ID its WorkerPool
   resource's `status.poolID` records: the section names the resource,
