@@ -67,6 +67,8 @@ func keys() []integrity.Key {
 		policiesassembly.Keys(),
 		runsassembly.Keys(),
 		workersassembly.Keys(),
+		vcsassembly.Keys(),
+		registryassembly.Keys(),
 	)
 }
 

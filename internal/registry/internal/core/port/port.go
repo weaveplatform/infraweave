@@ -64,11 +64,14 @@ type Module struct {
 	RunnerImage       *string
 	Public            bool
 	WorkerPool        *kernel.ULID
-	VCSIntegration    *string
+	VCSIntegration    *kernel.ULID
 	VCSDetached       bool
-	Version           int64
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// TrackedCommit is the head of Branch when the module's source was
+	// last written, which the search's commit field reads.
+	TrackedCommit *string
+	Version       int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // Scope is the modules a caller may search: those in Reachable, the
@@ -134,6 +137,12 @@ type Store interface {
 	HandAttached(ctx context.Context, acct kernel.AccountID, policies bool) ([]Pair, error)
 	// InSpaces lists acct's modules in spaces, by ID.
 	InSpaces(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]Module, error)
+	// DetachVCS clears acct's modules' binding to integration and marks
+	// them detached.
+	DetachVCS(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error
+	// UsersOf lists acct's modules bound to integration and, on each of
+	// defaults, those naming no integration, by ID.
+	UsersOf(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string) ([]Module, error)
 
 	// AttachContext writes a, or the priority and kind of the attachment
 	// its context already has to its module.

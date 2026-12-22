@@ -62,15 +62,23 @@ var (
 // transport refuses a redirect from https to http, and one past its limit,
 // and follows a redirect only on the ref advertisement, so a fetch goes to
 // the host that advertised the refs.
-func New(o Options) *Source {
+func New(o Options) *Source { return &Source{git: Client(o)} }
+
+// Client is the Git transport a Source reaches repositories with: https
+// alone, trusting o's roots, each call that fails or is slow logged by
+// its smart HTTP route. The server's other Git fetches build on it, so
+// they keep the same constraints.
+func Client(o Options) transport.Transport {
 	tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the standard library's
 	tr.TLSClientConfig = &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12}
 	tr.ForceAttemptHTTP2 = true
-	return newSource(calllog.Transport{Provider: "GIT", Log: o.Log, Next: tr})
+	return client(calllog.Transport{Provider: "GIT", Log: o.Log, Next: tr})
 }
 
-func newSource(rt http.RoundTripper) *Source {
-	return &Source{git: githttp.NewClient(&http.Client{Transport: smartHTTP{next: rt}})}
+func newSource(rt http.RoundTripper) *Source { return &Source{git: client(rt)} }
+
+func client(rt http.RoundTripper) transport.Transport {
+	return githttp.NewClient(&http.Client{Transport: smartHTTP{next: rt}})
 }
 
 // smartHTTP names each request by the Git smart HTTP route it calls, with
@@ -117,18 +125,18 @@ func (s *Source) ResolveRef(ctx context.Context, repo port.Repository, ref strin
 func (s *Source) Branches(ctx context.Context, repo port.Repository) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
-	ep, err := endpoint(repo.URL)
+	ep, err := Endpoint(repo.URL)
 	if err != nil {
 		return nil, err
 	}
 	sess, err := s.git.NewUploadPackSession(ep, nil)
 	if err != nil {
-		return nil, classify(repo, err)
+		return nil, Classify(repo, err)
 	}
 	defer sess.Close() //nolint:errcheck // an HTTP session holds nothing open
 	ar, err := sess.AdvertisedReferencesContext(ctx)
 	if err != nil {
-		return nil, classify(repo, err)
+		return nil, Classify(repo, err)
 	}
 	var out []string
 	for name := range ar.References {
@@ -240,18 +248,18 @@ func (s *Source) fetch(ctx context.Context, repo port.Repository, refs ...string
 }
 
 func (s *Source) fetchWithHistory(ctx context.Context, repo port.Repository, history bool, refs ...string) (fetched, error) {
-	ep, err := endpoint(repo.URL)
+	ep, err := Endpoint(repo.URL)
 	if err != nil {
 		return fetched{}, err
 	}
 	sess, err := s.git.NewUploadPackSession(ep, nil)
 	if err != nil {
-		return fetched{}, classify(repo, err)
+		return fetched{}, Classify(repo, err)
 	}
 	defer sess.Close() //nolint:errcheck // an HTTP session holds nothing open
 	ar, err := sess.AdvertisedReferencesContext(ctx)
 	if err != nil {
-		return fetched{}, classify(repo, err)
+		return fetched{}, Classify(repo, err)
 	}
 	f := fetched{tags: make([]string, len(refs))}
 	wants := make([]plumbing.Hash, len(refs))
@@ -273,7 +281,7 @@ func (s *Source) fetchWithHistory(ctx context.Context, repo port.Repository, his
 	req.Wants = slices.Compact(slices.Clone(wants))
 	store := memory.NewStorage()
 	if err := upload(ctx, sess, req, store); err != nil {
-		err = classify(repo, err)
+		err = Classify(repo, err)
 		// A server refuses a want no ref of its reaches with an error
 		// line, which go-git reports as text alone.
 		if !errors.Is(err, kernel.ErrUnavailable) && !tips(ar, wants) {
@@ -374,9 +382,9 @@ func isHash(ref string) bool {
 	return true
 }
 
-// endpoint is the endpoint of raw, an https URL with no credential, query
+// Endpoint is the endpoint of raw, an https URL with no credential, query
 // or fragment.
-func endpoint(raw string) (*transport.Endpoint, error) {
+func Endpoint(raw string) (*transport.Endpoint, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%w: not a URL", port.ErrRepositoryURL)
@@ -393,13 +401,13 @@ func endpoint(raw string) (*transport.Endpoint, error) {
 	return ep, nil
 }
 
-// classify maps a failure to reach repo to port's errors: a repository the
+// Classify maps a failure to reach repo to port's errors: a repository the
 // server denies or lacks, as it answers for a private one, is
 // port.ErrNotFound, and a host that fails to answer, or answers with an
 // unexpected status or a redirect it refuses, is kernel.ErrUnavailable.
 // Anything else, such as an answer that is not Git's, keeps its cause
 // alone.
-func classify(repo port.Repository, err error) error {
+func Classify(repo port.Repository, err error) error {
 	if errors.Is(err, transport.ErrRepositoryNotFound) ||
 		errors.Is(err, transport.ErrAuthenticationRequired) ||
 		errors.Is(err, transport.ErrAuthorizationFailed) ||

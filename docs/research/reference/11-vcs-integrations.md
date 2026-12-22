@@ -55,7 +55,7 @@ Every provider except the built-in GitHub App and Origin shares one envelope **[
 | `provider` | `VCSProvider!` | |
 | `details` | `VCSIntegrationDetails` | Union of the provider objects; returned only to callers with admin access **[G]** |
 | `createdAt`, `updatedAt` | `Int!` | Unix seconds |
-| `searchUsers(input: SearchInput!)` | `SearchVCSIntegrationUsersOutput!` | Stacks and modules using the integration; each `VCSIntegrationUser` has `stackId`, `stackName`, `isModule`, `spaceDetails` **[G]** |
+| `searchUsers(input: SearchInput!)` | `SearchVCSIntegrationUsersOutput!` | Stacks and modules using the integration; each `VCSIntegrationUser` has `stackId`, `stackName`, `isModule`, `spaceDetails` **[G]**. Which search fields filter a module is unobserved (C340): a module answers each stack field from its own settings, and NULL or false for state, vendor, locked, autodeploy and starred |
 | `searchUsersSuggestions(input: SearchSuggestionsInput!)` | `SearchSuggestionsOutput!` | |
 
 Each provider object repeats `id`, `name`, `description`, `labels`, `isDefault`, `space` (nullable there) and adds `vcsChecks: VCSCheck!`, `vcsCheckOptions: VCSCheckOptions` and `useGitCheckout: Boolean!` **[G]**.

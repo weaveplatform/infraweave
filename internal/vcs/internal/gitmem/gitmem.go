@@ -101,6 +101,26 @@ func (r *Repo) Commit(branch, message string, files map[string]string) string {
 	return h.String()
 }
 
+// CommitLink commits a symbolic link name pointing at target on branch,
+// as Commit commits files, and returns the commit's SHA.
+func (r *Repo) CommitLink(branch, message, name, target string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	wt, err := r.git.Worktree()
+	must(err)
+	ref := plumbing.NewBranchReferenceName(branch)
+	_, missing := r.git.Reference(ref, false)
+	must(wt.Checkout(&git.CheckoutOptions{Branch: ref, Create: missing != nil, Force: true}))
+	must(wt.Filesystem.MkdirAll(path.Dir(name), 0o755))
+	must(wt.Filesystem.Symlink(target, name))
+	_, err = wt.Add(name)
+	must(err)
+	sig := r.signature()
+	h, err := wt.Commit(message, &git.CommitOptions{Author: sig, Committer: sig})
+	must(err)
+	return h.String()
+}
+
 // DefaultBranch is repository metadata, independent of the last checked-out ref.
 func (r *Repo) DefaultBranch() string {
 	r.mu.Lock()

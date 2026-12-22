@@ -114,7 +114,10 @@ func inputView(m port.Module, space string) api.ModuleUpdateV2Input {
 		Administrative: &m.Administrative, GithubActionDeploy: &m.GithubDeploy,
 		LocalPreviewEnabled: &m.LocalPreview, ProtectFromDeletion: &m.Protected,
 		SkipVendorBinaryDownload: &m.SkipVendor, WorkflowTool: &tool,
-		VcsIntegrationId: m.VCSIntegration,
+	}
+	if m.VCSIntegration != nil {
+		id := m.VCSIntegration.String()
+		v.VcsIntegrationId = &id
 	}
 	if m.SparsePaths != nil {
 		v.GitSparseCheckoutPaths = &m.SparsePaths

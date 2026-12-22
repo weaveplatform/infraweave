@@ -333,6 +333,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Spaces:           access.Spaces(),
 		Authz:            access.Authorizer(),
 		Stacks:           stacks.Stacks(),
+		Modules:          registryDomain.Modules(),
 		Histories:        runs,
 		PlanningLogs:     runs.PlanningLogs(),
 		CommitRuns:       runs.CommitRuns(),
@@ -366,7 +367,11 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	access.ResolveSubjects(vcsassembly.Entity, vcs.SpaceOf())
 	stacks.BindSources(vcs.StackSources())
 	runs.BindSources(vcs.RunSources(), vcs.StackSources())
+	runs.BindModuleSources(vcs.ModuleRunSources())
 	stacks.BindIntegrations(vcs.StackIntegrations())
+	registryDomain.BindIntegrations(vcs.ModuleIntegrations())
+	registryDomain.BindSources(vcs.ModuleSources())
+	runs.BindModuleOwners(registryDomain.ModuleOwners())
 	stacks.BindPullRequests(vcs.PullRequests())
 	schedules := schedulesassembly.New(schedulesassembly.Deps{
 		DB:      db.Primary(),

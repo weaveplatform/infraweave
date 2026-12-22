@@ -38,9 +38,17 @@ func Stream() migrate.Stream {
 	return migrate.Stream{Name: StreamName, Files: sub}
 }
 
+// Keys are how other domains' columns find the vcs domain's rows: an
+// integration by its account and ID.
+func Keys() []integrity.Key {
+	return []integrity.Key{
+		{Entity: "vcs_integration", Table: "vcs_integrations", Columns: []string{"account_id", "id"}},
+	}
+}
+
 // Held are the vcs columns that hold other domains' rows: an
 // integration's account and space, a manifest form's account, and a run
-// token's account and stack.
+// token's account and its stack or module.
 func Held() []integrity.Held {
 	return []integrity.Held{
 		{Entity: "account", Table: "vcs_check_bindings", Columns: []string{"account_id"}},
@@ -64,6 +72,11 @@ func Held() []integrity.Held {
 			Entity:  "stack",
 			Table:   "vcs_run_tokens",
 			Columns: []string{"account_id", "stack_id"},
+		},
+		{
+			Entity:  "module",
+			Table:   "vcs_run_tokens",
+			Columns: []string{"account_id", "module_id"},
 		},
 		{
 			Entity:  "space",

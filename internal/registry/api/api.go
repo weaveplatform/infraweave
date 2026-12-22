@@ -3,6 +3,9 @@ package api
 import (
 	"context"
 	"errors"
+	"io"
+	"io/fs"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
@@ -33,4 +36,136 @@ type Modules interface {
 	Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (Module, error)
 	// BySlug reads acct's module slug.
 	BySlug(ctx context.Context, acct kernel.AccountID, slug string) (Module, error)
+	// Source reads where acct's module id's source lives.
+	Source(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (ModuleSource, error)
+	// DetachVCS detaches acct's modules bound to integration, in the
+	// context's transaction: each one forgets the integration and is
+	// marked detached until a write gives it a source again. It changes
+	// neither the modules' versions nor what hears of their writes.
+	DetachVCS(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error
+	// UsersOfIntegration lists acct's modules that use integration: those
+	// bound to it, and, on each provider spelling of defaults, the
+	// integration's while it is their default, those that name none.
+	UsersOfIntegration(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string) ([]IntegrationUser, error)
+}
+
+// IntegrationUser is a module as an integration's users search reads it:
+// its ID, slug, name and space, and the settings a stack's search filters
+// by that a module also has. Description and ProjectRoot are nil when
+// unset.
+type IntegrationUser struct {
+	ID          kernel.ULID
+	Slug        string
+	Name        string
+	Space       kernel.ULID
+	Description *string
+	Labels      []string
+	Repository  string
+	Branch      string
+	ProjectRoot *string
+	Provider    string
+	Disabled    bool
+	CreatedAt   time.Time
+}
+
+// ErrNoIntegration reports a VCS integration a module may not bind: one
+// the account lacks, of another provider, or in a space the module's
+// space does not reach.
+var ErrNoIntegration = errors.New("registry: no such VCS integration")
+
+// ModuleIntegrations is what a module's write checks its VCS integration
+// with, a back edge the vcs domain implements: Bindable is nil when
+// acct's integration id is of provider and in space or a space space
+// inherits from, and ErrNoIntegration otherwise.
+//
+// ref: decisions 0004 and 0012
+type ModuleIntegrations interface {
+	Bindable(ctx context.Context, acct kernel.AccountID, space kernel.ULID, provider string, id kernel.ULID) error
+	// DefaultAvailable reports whether the account has a default
+	// integration for provider, without reading its credential.
+	DefaultAvailable(ctx context.Context, acct kernel.AccountID, provider string) (bool, error)
+}
+
+// ErrRefNotFound reports a branch, tag or commit a module's repository
+// lacks.
+var ErrRefNotFound = errors.New("registry: ref not found")
+
+// Commit is a commit of a module's repository. Message is the first line
+// of its message; Tag is the tag a ref named, empty for a branch or a
+// commit; AuthorLogin is nil when the provider knows no login for its
+// author, as raw Git never does.
+type Commit struct {
+	Hash        string
+	Tag         string
+	URL         string
+	Message     string
+	AuthorName  string
+	AuthorLogin *string
+	Timestamp   time.Time
+}
+
+// ModuleSources reads a module's repository, a back edge the vcs domain
+// implements: the registry is constructed before it. A module reaches its
+// repository through the integration it binds, or through its provider's
+// default as it is when the call is made; the credential never leaves
+// the vcs domain. A module whose integration was deleted, or that
+// reaches its repository through no integration, is a *kernel.Invalid,
+// and a provider that does not answer is kernel.ErrUnavailable.
+//
+// ref: decision 0012 § "Source access for runs"
+type ModuleSources interface {
+	// Resolve resolves ref, a branch, a tag or a full commit hash, of
+	// acct's module's repository to its commit; ErrRefNotFound when the
+	// repository lacks it.
+	Resolve(ctx context.Context, acct kernel.AccountID, module kernel.ULID, ref string) (Commit, error)
+	// Check resolves branch of src, a module's source that no module row
+	// may hold yet, to its head commit's hash; ErrRefNotFound when the
+	// repository lacks it, and kernel.ErrUnavailable when its provider
+	// does not answer.
+	Check(ctx context.Context, acct kernel.AccountID, src ModuleSource, branch string) (string, error)
+	// File reads path at commit of acct's module's repository; false,
+	// with no error, when the commit has no such file, and ErrTooLarge
+	// when it exceeds MaxFileSize.
+	File(ctx context.Context, acct kernel.AccountID, module kernel.ULID, commit, path string) ([]byte, bool, error)
+	// Tree fetches the tree of commit, a full commit hash, of acct's
+	// module's repository with Git, under root, the whole tree when
+	// empty, writing at most limit bytes, the fetched objects and the
+	// tree's files together; ErrTooLarge past it, leaving nothing on
+	// disk, and ErrRefNotFound when the repository lacks commit or root.
+	// The fetch ends by ctx's deadline. The caller closes the tree, which
+	// removes it.
+	Tree(ctx context.Context, acct kernel.AccountID, module kernel.ULID, commit, root string, limit int64) (Tree, error)
+}
+
+// Tree is a commit's tree as a fetch wrote it: its files and directories,
+// with a symbolic link kept as one and never followed, which ReadLink and
+// Lstat read. Close removes it.
+type Tree interface {
+	fs.ReadLinkFS
+	io.Closer
+}
+
+// MaxFileSize is the largest file ModuleSources.File reads, 1 MiB.
+const MaxFileSize = 1 << 20
+
+// ErrTooLarge reports a file or a tree larger than a read of a module's
+// repository returns.
+var ErrTooLarge = errors.New("registry: too large")
+
+// ModuleSource is where a module's source lives, as the vcs domain reads
+// it: the VCS provider, the repository's namespace and name, its URL,
+// which a raw Git module names and every other provider's integration
+// builds, the branch the module tracks, the project root, empty at the
+// repository's root, the module's space, the integration it binds, nil
+// for its provider's default, and whether that integration was deleted.
+type ModuleSource struct {
+	Provider    string
+	Namespace   string
+	Repository  string
+	URL         string
+	Branch      string
+	ProjectRoot string
+	Space       kernel.ULID
+	Integration *kernel.ULID
+	Detached    bool
 }

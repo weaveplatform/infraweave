@@ -11,6 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
@@ -68,6 +69,9 @@ type Domain struct {
 	prov  *provider.Service
 	store *pg.Store
 	api   http.Server
+	// contexts and environment resolve a module's elements for its runs.
+	contexts    configapi.ModuleConfiguration
+	environment configapi.Environment
 }
 
 // New constructs the domain on d.
@@ -80,7 +84,7 @@ func New(d Deps) *Domain {
 	keys := gpg.New(store, d.DB, nil)
 	prov := provider.New(provider.Deps{Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz})
 	return &Domain{
-		svc: svc, keys: keys, prov: prov, store: store,
+		svc: svc, keys: keys, prov: prov, store: store, contexts: d.Contexts, environment: d.Environment,
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
 		}, host(d.PublicURL)).WithKeys(keys).WithProviders(prov),
@@ -120,6 +124,10 @@ func (d *Domain) ProviderSpaceOf() accessapi.SpaceOf { return d.prov.SpaceOf }
 // Held are the registry's columns that hold other domains' rows, which
 // internal/app counts for orphans.
 func Held() []integrity.Held { return pg.Held() }
+
+// Keys are how other domains' columns find the registry's rows, which
+// internal/app pairs with their held columns.
+func Keys() []integrity.Key { return pg.Keys() }
 
 // PurgeBatch is how many modules, GPG keys or providers one statement of
 // Purge deletes, so no transaction holds an account's every row at once.
@@ -181,3 +189,12 @@ func (d *Domain) API() RegistryAPI {
 	}
 	return d.api
 }
+
+// BindIntegrations binds the vcs domain's check of the integration a
+// module's write names, the back edge internal/app binds once that domain
+// is constructed.
+func (d *Domain) BindIntegrations(i registryapi.ModuleIntegrations) { d.svc.BindIntegrations(i) }
+
+// BindSources binds the vcs domain's reads of a module's repository,
+// the back edge internal/app binds once that domain is constructed.
+func (d *Domain) BindSources(m registryapi.ModuleSources) { d.svc.BindSources(m) }

@@ -24819,7 +24819,7 @@ paths:
       operationId: taskCreate
       x-infraweave-feature: tasks
       x-infraweave-action: TASK_CREATE
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - description: ID of the stack for which to run the task
           in: path

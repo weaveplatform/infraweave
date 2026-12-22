@@ -10,6 +10,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
@@ -60,7 +61,12 @@ type Service struct {
 	stackIDs stacksapi.StackIDs
 	changes  []Changes
 	guards   []Guard // nil until Guard
-	now      func() time.Time
+	// integrations is nil until BindIntegrations, and refuses every
+	// integration a write names until then.
+	integrations registryapi.ModuleIntegrations
+	// sources reads a module's repository; nil until BindSources.
+	sources registryapi.ModuleSources
+	now     func() time.Time
 }
 
 // New returns the service over d.
@@ -157,27 +163,51 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in CreateInput
 	if slug == "" {
 		slug = in.Space
 	}
-	var m port.Module
-	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+	draft := func(ctx context.Context) (port.Module, error) {
 		space, err := s.space(ctx, p, slug)
 		if err != nil {
-			return err
+			return port.Module{}, err
 		}
 		if err := s.require(ctx, p, accessapi.ActionModuleCreate, space); err != nil {
-			return err
+			return port.Module{}, err
 		}
 		now := s.now()
-		m = port.Module{
+		m := port.Module{
 			Account: p.AccountID, ID: kernel.NewULID(), Slug: id.ID, Name: id.Name,
 			TerraformProvider: id.Provider, Space: space, Provider: in.Provider,
 			Namespace: in.Namespace, Repository: in.Repository, RepositoryURL: in.RepositoryURL,
-			VCSIntegration: in.VCSIntegration, WorkflowTool: DefaultWorkflowTool, GithubDeploy: true,
+			WorkflowTool: DefaultWorkflowTool, GithubDeploy: true,
 			Version: 1, CreatedAt: now, UpdatedAt: now,
 		}
 		apply(&m, in.Settings)
+		return m, nil
+	}
+	// The branch is resolved through the integration the create binds,
+	// once the caller may create in the space and bind it, so no caller
+	// reads a repository through an integration its space does not reach.
+	m, err := draft(ctx)
+	if err != nil {
+		return port.Module{}, err
+	}
+	if err := s.bindIntegration(ctx, &m, in.VCSIntegration); err != nil {
+		return port.Module{}, err
+	}
+	head, err := s.checkBranch(ctx, m, "/updateInput/branch")
+	if err != nil {
+		return port.Module{}, err
+	}
+	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		var err error
+		if m, err = draft(ctx); err != nil {
+			return err
+		}
 		if err := s.bindPool(ctx, &m, in.Settings.WorkerPool, "/updateInput/workerPool"); err != nil {
 			return err
 		}
+		if err := s.bindIntegration(ctx, &m, in.VCSIntegration); err != nil {
+			return err
+		}
+		m.TrackedCommit = head
 		if err := s.reserve(ctx, m); err != nil {
 			return err
 		}

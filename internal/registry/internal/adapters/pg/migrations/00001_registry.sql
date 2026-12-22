@@ -7,12 +7,15 @@
 -- vcs_integration_id have no foreign key because spaces, worker pools and
 -- VCS integrations belong to other domains: a module holds its space and
 -- its worker pool while it is written, and those domains ask the
--- registry's guards before a delete or a move. vcs_integration_id is kept
--- as the request gives it, since the registry is built before the VCS
--- domain. tracked_commit is the head commit of the tracked branch, which
--- the commit search field reads by its first seven characters, NULL until
--- the module's source is bound. version is raised by every write of the
--- row, and a module's ETag is derived from it.
+-- registry's guards before a delete or a move. vcs_integration_id is an
+-- integration the VCS domain found bindable when the module was written,
+-- NULL for one that uses its provider's default; the VCS domain's delete
+-- of an integration clears it and sets vcs_detached in the same
+-- transaction. tracked_commit is the head commit of the tracked branch,
+-- resolved when a create or a branch change writes the row, which the
+-- commit search field reads by its first seven characters. version is
+-- raised by every write of the row, and a module's ETag is derived from
+-- it.
 CREATE TABLE modules (
     account_id                  uuid        NOT NULL,
     id                          uuid        NOT NULL,
@@ -39,7 +42,7 @@ CREATE TABLE modules (
     runner_image                text,
     public                      boolean     NOT NULL DEFAULT false,
     worker_pool_id              uuid,
-    vcs_integration_id          text,
+    vcs_integration_id          uuid,
     vcs_detached                boolean     NOT NULL DEFAULT false,
     tracked_commit              text,
     version                     bigint      NOT NULL DEFAULT 1,

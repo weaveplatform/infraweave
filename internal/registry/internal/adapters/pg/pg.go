@@ -68,7 +68,7 @@ const columns = `m.account_id, m.id, m.slug, m.name, m.terraform_provider, m.spa
 	m.labels, m.description, m.workflow_tool, m.administrative, m.is_disabled,
 	m.local_preview_enabled, m.protect_from_deletion, m.skip_vendor_binary_download,
 	m.github_action_deploy, m.runner_image, m.public, m.worker_pool_id, m.vcs_integration_id,
-	m.vcs_detached, m.version, m.created_at, m.updated_at`
+	m.vcs_detached, m.tracked_commit, m.version, m.created_at, m.updated_at`
 
 // scan reads columns, then extra.
 func scan(row pgx.Row, extra ...any) (port.Module, error) {
@@ -78,8 +78,8 @@ func scan(row pgx.Row, extra ...any) (port.Module, error) {
 		&m.Provider, &m.Namespace, &m.Repository, &m.RepositoryURL, &m.Branch, &m.ProjectRoot,
 		&m.SparsePaths, &m.Labels, &m.Description, &m.WorkflowTool, &m.Administrative,
 		&m.Disabled, &m.LocalPreview, &m.Protected, &m.SkipVendor, &m.GithubDeploy,
-		&m.RunnerImage, &m.Public, &m.WorkerPool, &m.VCSIntegration, &m.VCSDetached, &m.Version,
-		&m.CreatedAt, &m.UpdatedAt,
+		&m.RunnerImage, &m.Public, &m.WorkerPool, &m.VCSIntegration, &m.VCSDetached, &m.TrackedCommit,
+		&m.Version, &m.CreatedAt, &m.UpdatedAt,
 	}, extra...)...)
 	return m, err //nolint:wrapcheck // callers name the read
 }
@@ -91,14 +91,14 @@ func (s *Store) Create(ctx context.Context, m port.Module) error {
 			project_root, sparse_checkout_paths, labels, description, workflow_tool, administrative,
 			is_disabled, local_preview_enabled, protect_from_deletion, skip_vendor_binary_download,
 			github_action_deploy, runner_image, public, worker_pool_id, vcs_integration_id,
-			vcs_detached, version, created_at, updated_at)
+			vcs_detached, tracked_commit, version, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-			$19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30)`,
+			$19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31)`,
 		m.Account, m.ID, m.Slug, m.Name, m.TerraformProvider, m.Space, m.Provider, m.Namespace,
 		m.Repository, m.RepositoryURL, m.Branch, m.ProjectRoot, m.SparsePaths, m.Labels,
 		m.Description, m.WorkflowTool, m.Administrative, m.Disabled, m.LocalPreview, m.Protected,
 		m.SkipVendor, m.GithubDeploy, m.RunnerImage, m.Public, m.WorkerPool, m.VCSIntegration,
-		m.VCSDetached, m.Version, m.CreatedAt, m.UpdatedAt)
+		m.VCSDetached, m.TrackedCommit, m.Version, m.CreatedAt, m.UpdatedAt)
 	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" {
 		return &port.SlugTaken{Slug: m.Slug}
 	} else if err != nil {
@@ -135,12 +135,13 @@ func (s *Store) Write(ctx context.Context, m port.Module) error {
 			administrative = $14, is_disabled = $15, local_preview_enabled = $16,
 			protect_from_deletion = $17, skip_vendor_binary_download = $18,
 			github_action_deploy = $19, runner_image = $20, public = $21, worker_pool_id = $22,
-			vcs_integration_id = $23, vcs_detached = $24, version = $25, updated_at = $26
+			vcs_integration_id = $23, vcs_detached = $24, tracked_commit = $25, version = $26,
+			updated_at = $27
 		WHERE account_id = $1 AND id = $2`,
 		m.Account, m.ID, m.Space, m.Provider, m.Namespace, m.Repository, m.RepositoryURL, m.Branch,
 		m.ProjectRoot, m.SparsePaths, m.Labels, m.Description, m.WorkflowTool, m.Administrative,
 		m.Disabled, m.LocalPreview, m.Protected, m.SkipVendor, m.GithubDeploy, m.RunnerImage,
-		m.Public, m.WorkerPool, m.VCSIntegration, m.VCSDetached, m.Version, m.UpdatedAt)
+		m.Public, m.WorkerPool, m.VCSIntegration, m.VCSDetached, m.TrackedCommit, m.Version, m.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("registry: write module %s: %w", m.Slug, sql.Unavailable(err))
 	}
@@ -166,6 +167,36 @@ func (s *Store) ByPool(ctx context.Context, acct kernel.AccountID, id kernel.ULI
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.Module, error) { return scan(row) })
 	if err != nil {
 		return nil, fmt.Errorf("registry: read the modules of pool %s: %w", id, sql.Unavailable(err))
+	}
+	return out, nil
+}
+
+// DetachVCS clears acct's modules' binding to integration and marks them
+// detached.
+func (s *Store) DetachVCS(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error {
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE modules
+		SET vcs_integration_id = NULL, vcs_detached = true
+		WHERE account_id = $1 AND vcs_integration_id = $2`, acct, integration); err != nil {
+		return fmt.Errorf("registry: detach the modules of integration %s: %w", integration,
+			sql.Unavailable(err))
+	}
+	return nil
+}
+
+// UsersOf lists acct's modules that use integration, as a stack's search
+// of an integration's users counts its stacks: those bound to it, and,
+// on each provider of defaults, those that name none.
+func (s *Store) UsersOf(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string) ([]port.Module, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+columns+` FROM modules m
+		WHERE m.account_id = $1 AND (m.vcs_integration_id = $2
+			OR (m.vcs_integration_id IS NULL AND m.provider = ANY($3::text[])))
+		ORDER BY m.id`, acct, integration, defaults)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules of integration %s: %w", integration, sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.Module, error) { return scan(row) })
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules of integration %s: %w", integration, sql.Unavailable(err))
 	}
 	return out, nil
 }

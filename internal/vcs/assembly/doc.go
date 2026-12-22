@@ -13,7 +13,10 @@
 // other domains' rows and SealedColumns its sealed secrets; SpaceGuard
 // and SpaceOf, for Entity, are its say in the access domain;
 // StackIntegrations the check of the integration a stack's write names,
-// which internal/app binds in the stacks domain; Count sets the
+// which internal/app binds in the stacks domain; ModuleIntegrations and
+// ModuleSources the same for a module's integration and repository, which
+// internal/app binds in the registry, and ModuleRunSources a module's
+// run's source, which it binds in the runs domain; Count sets the
 // account's integrationsCount of each provider; and Purge deletes a
 // deleted account's integrations. Feedback exposes VCS-owned target
 // selection and job enqueueing to the events domain.

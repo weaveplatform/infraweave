@@ -17,12 +17,12 @@ import (
 // succeed, whichever commits first.
 func TestAccRegistryHoldRace(t *testing.T) {
 	ctx := t.Context()
-	w := newHoldWorld(t)
+	w, urls := newGitRepositoriesWorld(t, "terraform-aws-vpc", "infra")
 	d, q, acct := w.d, w.q, w.acct
 	create := func(ctx context.Context) error {
 		_, err := d.Registry.API().ModuleCreate(ctx, api.ModuleCreateRequestObject{
 			Body: &api.ModuleCreateInput{
-				Provider: new(api.VCSProviderGIT), Repository: "terraform-aws-vpc",
+				Provider: new(api.VCSProviderGIT), Repository: "terraform-aws-vpc", RepositoryURL: new(urls["terraform-aws-vpc"]),
 				UpdateInput: api.ModuleUpdateInput{Branch: "main", Space: new("gone")},
 			},
 		})
@@ -68,7 +68,8 @@ func TestAccRegistryHoldRace(t *testing.T) {
 		_, err := d.Registry.API().ModuleCreate(ctx, api.ModuleCreateRequestObject{
 			Body: &api.ModuleCreateInput{
 				Provider: new(api.VCSProviderGIT), Repository: "infra", Name: new("edge"),
-				UpdateInput: api.ModuleUpdateInput{Branch: "main", Space: new("kept")},
+				RepositoryURL: new(urls["infra"]),
+				UpdateInput:   api.ModuleUpdateInput{Branch: "main", Space: new("kept")},
 			},
 		})
 		return err

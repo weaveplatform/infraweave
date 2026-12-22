@@ -19,6 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/schema"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/azuredevopsfake"
@@ -57,10 +58,12 @@ type world struct {
 	domain *Domain
 	acct   kernel.AccountID
 	stacks stackBook
-	store  *pg.Store
-	keys   *crypt.Keyring
-	logged bytes.Buffer
-	cas    [][]byte
+	// modules are the registry's modules the domain reads, none when nil.
+	modules registryapi.Modules
+	store   *pg.Store
+	keys    *crypt.Keyring
+	logged  bytes.Buffer
+	cas     [][]byte
 
 	github *githubfake.Fake
 	gitlab *gitlabfake.Fake
@@ -127,7 +130,7 @@ func (w *world) start(cloudAPI string) {
 		w.t.Fatal(err)
 	}
 	d, err := New(Deps{
-		DB: w.db, Keys: w.keys, Stacks: w.stacks,
+		DB: w.db, Keys: w.keys, Stacks: w.stacks, Modules: w.modules,
 		Settings: Settings{CAFile: ca, BitbucketCloud: BitbucketCloud{APIHost: cloudAPI}},
 		Log:      slog.New(slog.NewTextHandler(&w.logged, nil)),
 	})

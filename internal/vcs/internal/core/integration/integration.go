@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
@@ -156,6 +157,10 @@ type Deps struct {
 	PolicySpaces  accessapi.PolicySpaceReader
 	Authz         accessapi.Authorizer
 	Stacks        stacksapi.Stacks
+	// Modules are the registry's modules, which a delete detaches as it
+	// detaches stacks and a users search lists with them; nil detaches
+	// and lists none.
+	Modules       registryapi.Modules
 	Providers     []string
 	Testers       map[string]port.Tester
 	Browse        map[string]port.Brancher
@@ -176,6 +181,7 @@ type Service struct {
 	policySpaces  accessapi.PolicySpaceReader
 	authz         accessapi.Authorizer
 	stacks        stacksapi.Stacks
+	modules       registryapi.Modules
 	providers     []string
 	testers       map[string]port.Tester
 	browse        map[string]port.Brancher
@@ -198,8 +204,8 @@ func New(d Deps) *Service {
 	}
 	return &Service{
 		installations: d.Installations, store: d.Store, db: d.DB, spaces: d.Spaces, authz: d.Authz, stacks: d.Stacks,
-		policySpaces: d.PolicySpaces,
-		providers:    d.Providers, testers: d.Testers, browse: d.Browse,
+		modules: d.Modules, policySpaces: d.PolicySpaces,
+		providers: d.Providers, testers: d.Testers, browse: d.Browse,
 		apps: d.Apps, features: d.Features,
 		public: strings.TrimSuffix(d.Public, "/"), now: now, secretOverlap: overlap,
 	}
@@ -290,6 +296,13 @@ func (s *Service) Attachable(ctx context.Context, p kernel.Principal, slug, prov
 	if err != nil {
 		return search.Result[Integration]{}, err
 	}
+	return s.AttachableIn(ctx, p, space, provider, in)
+}
+
+// AttachableIn reads a page of the integrations of provider that a stack
+// or a module in space may bind and p may read, for a caller that has
+// decided p's access to space.
+func (s *Service) AttachableIn(ctx context.Context, p kernel.Principal, space kernel.ULID, provider string, in search.Input) (search.Result[Integration], error) {
 	tree, err := s.spaces.Tree(ctx, p.AccountID)
 	if err != nil {
 		return search.Result[Integration]{}, err //nolint:wrapcheck // the access domain names the read
@@ -577,6 +590,11 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, id, provider s
 		}
 		if err := s.stacks.DetachVCS(ctx, p.AccountID, out.ID); err != nil {
 			return err //nolint:wrapcheck // the stacks domain names the write
+		}
+		if s.modules != nil {
+			if err := s.modules.DetachVCS(ctx, p.AccountID, out.ID); err != nil {
+				return err //nolint:wrapcheck // the registry names the write
+			}
 		}
 		return s.store.Delete(ctx, p.AccountID, out.ID) //nolint:wrapcheck // the store names it
 	})

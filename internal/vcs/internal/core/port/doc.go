@@ -11,7 +11,9 @@
 // host refused until a reset time; Minter, which mints a run a Credential
 // that reads one repository alone and revokes it, ErrCannotMint when the
 // integration may not mint one; and Lender, which lends a run the
-// integration's own token instead. The sourcetest package is the contract
+// integration's own token instead. Fetcher fetches a commit's tree with Git on the
+// server as a Tree, and WholeHistory marks a provider whose Git server
+// serves only a fetch of every branch. The sourcetest package is the contract
 // every Source passes.
 //
 // # Input and output

@@ -67,7 +67,8 @@ func (s Server) Branches(ctx context.Context, req api.BranchesRequestObject) (ap
 	return api.Branches200JSONResponse{Body: api.BranchesPage{Items: items, NextCursor: next}}, nil
 }
 
-// VcsIntegrationSearchUsers searches the stacks that use an integration.
+// VcsIntegrationSearchUsers searches the stacks and modules that use an
+// integration.
 func (s Server) VcsIntegrationSearchUsers(ctx context.Context, req api.VcsIntegrationSearchUsersRequestObject) (api.VcsIntegrationSearchUsersResponseObject, error) {
 	p, err := principal(ctx)
 	if err != nil {
@@ -89,7 +90,7 @@ func (s Server) VcsIntegrationSearchUsers(ctx context.Context, req api.VcsIntegr
 		out.Edges = append(out.Edges, api.VCSIntegrationUserConnection{
 			Cursor: e.Cursor,
 			Node: api.VCSIntegrationUser{
-				StackId: e.Node.Slug, StackName: e.Node.Name,
+				StackId: e.Node.Slug, StackName: e.Node.Name, IsModule: e.Node.IsModule,
 				SpaceDetails: api.SpaceRef{Id: slugs[e.Node.Space]},
 			},
 		})

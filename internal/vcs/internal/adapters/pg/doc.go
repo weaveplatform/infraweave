@@ -8,7 +8,7 @@
 // that creates them; Held, the columns that name other domains' rows; and
 // SealedColumns, the three sealed secret columns. Tokens keeps the
 // provider's ID of each token minted for a run in vcs_run_tokens, never
-// the token, until the run's revocation forgets it; a purge deletes them
+// the token, under the run's stack or module, until the run's revocation forgets it; a purge deletes them
 // with the account.
 // Deliveries reads the current and valid previous webhook secrets without
 // opening access credentials. It holds the integration while inserting a

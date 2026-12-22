@@ -26,12 +26,14 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/azuredevops"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/bitbucketcloud"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/bitbucketdc"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/gitfetch"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/github"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/gitlab"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/http"
@@ -57,6 +59,10 @@ func Stream() migrate.Stream { return pg.Stream() }
 // Held are the vcs columns that hold other domains' rows, for the
 // nightly orphan count.
 func Held() []integrity.Held { return pg.Held() }
+
+// Keys are how the orphan count finds the vcs domain's rows that other
+// domains' columns hold.
+func Keys() []integrity.Key { return pg.Keys() }
 
 // SealedColumns are the vcs domain's sealed columns.
 func SealedColumns() []crypt.Column { return pg.SealedColumns() }
@@ -103,14 +109,16 @@ var ErrConfig = errors.New("invalid vcs configuration")
 // Deps are what the vcs domain needs of the platform and the domains
 // built before it: the database, the keys every integration's secrets are
 // sealed under, the spaces an integration lives in, the authorizer, the
-// stacks it reads and detaches, the policy for non-default creation, its settings, and the server's public
-// origin, which webhook and manifest URLs start with.
+// stacks it reads and detaches, the registry's modules, whose sources it
+// reads, the policy for non-default creation, its settings, and the
+// server's public origin, which webhook and manifest URLs start with.
 type Deps struct {
 	DB                  DB
 	Keys                pg.Sealer
 	Spaces              accessapi.Spaces
 	Authz               accessapi.Authorizer
 	Stacks              stacksapi.Stacks
+	Modules             registryapi.Modules
 	Histories           runsapi.RunHistories
 	PlanningLogs        runsapi.PlanningLogs
 	CommitRuns          runsapi.CommitRuns
@@ -152,6 +160,7 @@ type Domain struct {
 	ignored      *ignored.Service
 	requests     *pullrequest.Service
 	counts       *pg.Store
+	modules      registryapi.Modules
 }
 
 // New constructs the domain over d, reaching raw Git repositories, served
@@ -189,7 +198,7 @@ func New(d Deps) (*Domain, error) {
 	integrations := integration.New(integration.Deps{
 		Installations: identities,
 		Store:         pg.New(d.DB, d.Keys), DB: d.DB, Spaces: d.Spaces, Authz: d.Authz,
-		Stacks: d.Stacks, Providers: Providers, Features: d.Features,
+		Stacks: d.Stacks, Modules: d.Modules, Providers: Providers, Features: d.Features,
 		PolicySpaces: d.PolicySpaces,
 		Testers: map[string]port.Tester{
 			integration.GitHub: gh, integration.GitHubEnterprise: gh, integration.GitLab: gl,
@@ -205,6 +214,7 @@ func New(d Deps) (*Domain, error) {
 	})
 	sources := source.New(source.Deps{
 		DB:         d.DB,
+		Fetcher:    gitfetch.New(rawgit.Options{RootCAs: roots, Log: d.Log}),
 		Identities: identities,
 		Stacks:     d.Stacks,
 		Providers: map[string]port.Source{
@@ -323,7 +333,9 @@ func New(d Deps) (*Domain, error) {
 		ignored:      ignoredTriggers,
 		feedback:     checks,
 		counts:       pg.New(d.DB, d.Keys),
-		api:          http.New(integrations, d.Spaces, nil, limits).WithDeliveries(inbox).WithIgnored(ignoredTriggers),
+		modules:      d.Modules,
+		api: http.New(integrations, d.Spaces, nil, limits).WithDeliveries(inbox).WithIgnored(ignoredTriggers).
+			WithModules(d.Modules),
 	}, nil
 }
 

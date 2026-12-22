@@ -11,6 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/integration"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
@@ -40,7 +41,8 @@ func (b browser) Branches(_ context.Context, repo port.Repository) ([]string, er
 }
 
 // users answers one stack in the top space as an integration's user,
-// keeping the Use it was asked for, and fails with fail.
+// then the Use's modules, keeping the Use it was asked for, and fails
+// with fail.
 type users struct {
 	stacksapi.Stacks
 
@@ -49,11 +51,17 @@ type users struct {
 	fail error
 }
 
-func (u *users) SearchUsers(_ context.Context, _ kernel.Principal, use stacksapi.Use, _ search.Input) (search.Result[stacksapi.Stack], error) {
+func (u *users) SearchUsers(_ context.Context, _ kernel.Principal, use stacksapi.Use, _ search.Input) (search.Result[stacksapi.User], error) {
 	u.got = use
-	return search.Result[stacksapi.Stack]{Edges: []search.Edge[stacksapi.Stack]{{
-		Cursor: "c", Node: stacksapi.Stack{Slug: "infra", Name: "Infra", Space: u.top},
-	}}}, u.fail
+	out := search.Result[stacksapi.User]{Edges: []search.Edge[stacksapi.User]{{
+		Cursor: "c", Node: stacksapi.User{Slug: "infra", Name: "Infra", Space: u.top},
+	}}}
+	for _, m := range use.Modules {
+		out.Edges = append(out.Edges, search.Edge[stacksapi.User]{
+			Cursor: "m", Node: stacksapi.User{Slug: m.Slug, Name: m.Name, Space: m.Space, IsModule: true},
+		})
+	}
+	return out, u.fail
 }
 
 func (u *users) SuggestUsers(_ context.Context, _ kernel.Principal, use stacksapi.Use, _ search.SuggestionsInput) (search.Suggestions, error) {
@@ -272,17 +280,24 @@ func TestUnitSearchUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := api.VCSIntegrationUser{
-		StackId:      "infra",
-		StackName:    "Infra",
-		SpaceDetails: api.SpaceRef{Id: "acme"},
+	want := []api.VCSIntegrationUser{
+		{StackId: "infra", StackName: "Infra", SpaceDetails: api.SpaceRef{Id: "acme"}},
+		{StackId: "vpc", StackName: "vpc", IsModule: true, SpaceDetails: api.SpaceRef{Id: "acme"}},
 	}
-	if len(got.Edges) != 1 || got.Edges[0].Node != want {
+	if len(got.Edges) != 2 || got.Edges[0].Node != want[0] || got.Edges[1].Node != want[1] {
 		t.Errorf("users = %+v", got)
 	}
 	if f.users.got.Provider != "GITLAB" || f.users.got.Integration.String() != f.gitlab {
 		t.Errorf("searched as %+v", f.users.got)
 	}
+	if f.modules.defaults != nil {
+		t.Errorf("a non-default integration asked for modules on %v", f.modules.defaults)
+	}
+	f.modules.fail = errBoom
+	if _, err := search(f.ctx, f.gitlab); !errors.Is(err, errBoom) {
+		t.Errorf("search with failing modules = %v", err)
+	}
+	f.modules.fail = nil
 	if err := suggest(f.ctx, f.cloud); err != nil || f.users.got.Provider != "BITBUCKET_CLOUD" {
 		t.Errorf("suggest = %v as %+v", err, f.users.got)
 	}
@@ -310,4 +325,20 @@ func TestUnitSearchUsers(t *testing.T) {
 	if err := suggest(f.ctx, f.gitlab); !errors.Is(err, errBoom) {
 		t.Errorf("a failing suggest = %v", err)
 	}
+}
+
+// moduleUsers answers one module in the top space as each integration's
+// user, keeping the providers it was asked for as defaults, and fails
+// with fail.
+type moduleUsers struct {
+	registryapi.Modules
+
+	top      kernel.ULID
+	defaults []string
+	fail     error
+}
+
+func (m *moduleUsers) UsersOfIntegration(_ context.Context, _ kernel.AccountID, _ kernel.ULID, defaults []string) ([]registryapi.IntegrationUser, error) {
+	m.defaults = defaults
+	return []registryapi.IntegrationUser{{Slug: "vpc", Name: "vpc", Space: m.top}}, m.fail
 }

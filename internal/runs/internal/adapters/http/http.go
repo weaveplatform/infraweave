@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/changes"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/control"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/external"
@@ -358,7 +359,10 @@ func runError(err error, slug, run string) error {
 		//nolint:wrapcheck // as above
 		return problem.InvalidState.Error(
 			"The stack tracks no commit yet; name one with commitSha or sync the stack.")
-	case errors.Is(err, stacksapi.ErrNotFound):
+	case errors.Is(err, runsapi.ErrModuleNoCommit):
+		//nolint:wrapcheck // as above
+		return problem.InvalidState.Error("The module tracks no commit yet; write its branch to track its head.")
+	case errors.Is(err, stacksapi.ErrNotFound), errors.Is(err, runsapi.ErrNoModule):
 		//nolint:wrapcheck // as above
 		return problem.NotFound.Error(fmt.Sprintf("No stack %q in this account.", slug))
 	}

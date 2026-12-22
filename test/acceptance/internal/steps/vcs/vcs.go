@@ -28,6 +28,7 @@ func (v *vcsSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's tracked commit was (not )?set by infraweave$`, v.setBy)
 	sc.Step(`^the answer's nextCursor is kept as "(\w+)"$`, v.next)
 	sc.Step(`^the answer finds the stacks "([^"]*)" using it$`, v.users)
+	sc.Step(`^the answer's integration users are '([^']*)'$`, v.usersAre)
 	sc.Step(
 		`^token "(\w+)" eventually reads the stack "((?:\{prefix\})?[a-z0-9-]+)" tracking the commit kept as "(\w+)" through ([AB])$`,
 		v.eventually,
@@ -111,6 +112,37 @@ func (v *vcsSteps) users(want string) error {
 	}
 	if strings.Join(got, ", ") != want {
 		return fmt.Errorf("%w: the stacks using it are %q, not %q", harness.ErrStep, got, want)
+	}
+	return nil
+}
+
+// usersAre checks the nodes of an integration's users search, in their
+// order, against want, a JSON array whose {key}s the scenario resolves;
+// the cursors are left out, since no step can state them.
+func (v *vcsSteps) usersAre(want string) error {
+	var page struct {
+		Edges []struct {
+			Node json.RawMessage `json:"node"`
+		} `json:"edges"`
+	}
+	r := v.w.Last()
+	if json.Unmarshal(r.Body, &page) != nil {
+		return fmt.Errorf("%w: the answer is no search: %d %s", harness.ErrStep, r.Status, r.Body)
+	}
+	nodes := make([]any, len(page.Edges))
+	for i, e := range page.Edges {
+		if err := json.Unmarshal(e.Node, &nodes[i]); err != nil {
+			return fmt.Errorf("%w: node %d: %w", harness.ErrStep, i, err)
+		}
+	}
+	var expected []any
+	if err := json.Unmarshal([]byte(v.w.Resolve(want)), &expected); err != nil {
+		return fmt.Errorf("%w: the expected users: %w", harness.ErrStep, err)
+	}
+	got, _ := json.Marshal(nodes)
+	exp, _ := json.Marshal(expected)
+	if string(got) != string(exp) {
+		return fmt.Errorf("%w: the integration's users are %s, not %s", harness.ErrStep, got, exp)
 	}
 	return nil
 }

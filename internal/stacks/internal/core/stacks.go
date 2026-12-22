@@ -166,6 +166,10 @@ type Store interface {
 	// Search reads a page of acct's stacks in the scope that in keeps, by
 	// Fields; an input they cannot answer is a *search.Invalid.
 	Search(ctx context.Context, acct kernel.AccountID, in search.Input, scope Scope) (search.Result[Stack], error)
+	// SearchIntegrationUsers reads a page of acct's stacks that use
+	// scope.Use and of its Modules in the reachable spaces, by Fields, in
+	// one order.
+	SearchIntegrationUsers(ctx context.Context, acct kernel.AccountID, in search.Input, scope Scope) (search.Result[stacksapi.User], error)
 	// Suggest lists the values of Fields that acct's stacks in the scope
 	// that in keeps hold, and counts them; predicates they cannot answer
 	// are a *search.Invalid.
@@ -581,25 +585,15 @@ func (s *Service) Suggest(ctx context.Context, p kernel.Principal, in search.Sug
 }
 
 // SearchUsers reads a page of the stacks of p's account in the spaces it
-// may read that use u, as Search reads them.
-func (s *Service) SearchUsers(ctx context.Context, p kernel.Principal, u stacksapi.Use, in search.Input) (search.Result[stacksapi.Stack], error) {
+// may read that use u, and of u's Modules in those spaces, as Search
+// reads stacks.
+func (s *Service) SearchUsers(ctx context.Context, p kernel.Principal, u stacksapi.Use, in search.Input) (search.Result[stacksapi.User], error) {
 	scope, err := s.scope(ctx, p)
 	if err != nil {
-		return search.Result[stacksapi.Stack]{}, err
+		return search.Result[stacksapi.User]{}, err
 	}
 	scope.Use = &u
-	res, err := s.store.Search(ctx, p.AccountID, in, scope)
-	if err != nil {
-		return search.Result[stacksapi.Stack]{}, err //nolint:wrapcheck // as the store's
-	}
-	out := search.Result[stacksapi.Stack]{
-		Edges: make([]search.Edge[stacksapi.Stack], len(res.Edges)),
-		Start: res.Start, End: res.End, HasNext: res.HasNext, HasPrevious: res.HasPrevious,
-	}
-	for i, e := range res.Edges {
-		out.Edges[i] = search.Edge[stacksapi.Stack]{Cursor: e.Cursor, Node: e.Node.Stack}
-	}
-	return out, nil
+	return s.store.SearchIntegrationUsers(ctx, p.AccountID, in, scope) //nolint:wrapcheck // as the store's
 }
 
 // VCSRepositories is the integration-admin test's account-scoped projection.

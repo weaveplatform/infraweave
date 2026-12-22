@@ -4,7 +4,8 @@
 // branches and resolves a ref from the server's ref advertisement, fetches the commits it needs one commit deep into memory,
 // and reads files and tree differences from them; the server never
 // proxies an archive, and a run fetches its source from the repository's
-// own URL.
+// own URL. Client, Endpoint and Classify are its transport, its URL check and
+// its error mapping, which the gitfetch adapter builds on.
 //
 // ref: decision 0012
 //

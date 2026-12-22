@@ -76,10 +76,11 @@ type Provider struct {
 }
 
 var (
-	_ port.Source = (*Provider)(nil)
-	_ port.Browse = (*Provider)(nil)
-	_ port.Tester = (*Provider)(nil)
-	_ port.Lender = (*Provider)(nil)
+	_ port.Source       = (*Provider)(nil)
+	_ port.Browse       = (*Provider)(nil)
+	_ port.Tester       = (*Provider)(nil)
+	_ port.Lender       = (*Provider)(nil)
+	_ port.WholeHistory = (*Provider)(nil)
 )
 
 // PATUser is the user git authenticates a personal access token as over
@@ -468,6 +469,11 @@ func (p *Provider) AffectedFiles(ctx context.Context, repo port.Repository, base
 func (p *Provider) Lend(in port.Integration) port.Credential {
 	return port.Credential{Username: PATUser, Token: in.Credential}
 }
+
+// WholeHistory implements port.WholeHistory: Azure Repos requires
+// multi_ack, which go-git's incremental fetch cannot negotiate, so a
+// fetch asks for every branch with no haves and receives a complete pack.
+func (*Provider) WholeHistory() bool { return true }
 
 // SourceURL is repo's clone URL on its integration's user-facing host;
 // empty when the repository has no integration or a host that is not an

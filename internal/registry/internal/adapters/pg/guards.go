@@ -13,9 +13,15 @@ import (
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 )
 
+// Keys are how other domains' columns find the registry's rows: a module
+// by its account and ID.
+func Keys() []integrity.Key {
+	return []integrity.Key{{Entity: "module", Table: "modules", Columns: []string{"account_id", "id"}}}
+}
+
 // Held are the registry columns that hold other domains' rows: a
-// module's account, space and worker pool, and the context or the policy
-// each of its attachments names.
+// module's account, space, worker pool and VCS integration, and the
+// context or the policy each of its attachments names.
 func Held() []integrity.Held {
 	return []integrity.Held{
 		{Entity: "account", Table: "modules", Columns: []string{"account_id"}},
@@ -30,6 +36,10 @@ func Held() []integrity.Held {
 		{
 			Entity: "policy", Table: "module_policy_attachments",
 			Columns: []string{"account_id", "policy_id"},
+		},
+		{
+			Entity: "vcs_integration", Table: "modules",
+			Columns: []string{"account_id", "vcs_integration_id"},
 		},
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/control"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
@@ -69,6 +70,8 @@ func TestUnitTriggerErrors(t *testing.T) {
 		{lifecycle.ErrDisabled, http.StatusConflict, "invalid-state"},
 		{lifecycle.ErrDeleting, http.StatusConflict, "invalid-state"},
 		{trigger.ErrNoCommit, http.StatusConflict, "invalid-state"},
+		{runsapi.ErrModuleNoCommit, http.StatusConflict, "invalid-state"},
+		{runsapi.ErrNoModule, http.StatusNotFound, "not-found"},
 		{trigger.ErrLocalPreview, http.StatusForbidden, "forbidden"},
 		{stacksapi.ErrNotFound, http.StatusNotFound, "not-found"},
 		{read.ErrNotFound, http.StatusNotFound, "not-found"},
