@@ -247,9 +247,13 @@ func (s *Service) attached(ctx context.Context, k kind, acct kernel.AccountID, s
 }
 
 // AttachedTo are the attachments of i, stored or computed, oldest stored
-// first, then the computed ones by stack ID: a computed one exists where
-// i's autoattach labels name a stack in its reach for a side that no
-// other attachment of the stack serves first.
+// first, then the computed ones of stacks by stack ID, then those of
+// modules by module ID: a computed one exists where i's autoattach labels
+// name a stack or a module in its reach for a side that no other
+// attachment of it serves first. The computed attachments of modules are
+// what a passwordless Azure integration's application trusts beside its
+// stored ones, so a module attached by a label alone gets its federated
+// credential, or its pool's identity, as a stack does.
 func (s *Service) AttachedTo(ctx context.Context, i Integration) ([]Attachment, error) {
 	return s.attachedTo(ctx, s.aws(), i.Account, candidate{ID: i.ID, Space: i.Space, Labels: i.Labels},
 		i.Autoattach && !i.Legacy)
@@ -301,6 +305,27 @@ func (s *Service) attachedTo(ctx context.Context, k kind, acct kernel.AccountID,
 	}
 	for _, st := range stacks {
 		for _, a := range effective[st.ID] {
+			if a.Auto && a.Integration == i.ID {
+				out = append(out, a)
+			}
+		}
+	}
+	if s.modules == nil {
+		return out, nil
+	}
+	inReach, err := s.modules.InSpaces(ctx, acct, spaces)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the registry names the read
+	}
+	for _, m := range inReach {
+		if !all && !slices.ContainsFunc(m.Labels, func(l string) bool { return slices.Contains(names, l) }) {
+			continue
+		}
+		effective, err := s.moduleEffective(ctx, k, acct, m, tree)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range effective {
 			if a.Auto && a.Integration == i.ID {
 				out = append(out, a)
 			}

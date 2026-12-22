@@ -3,6 +3,7 @@ package module_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
@@ -211,7 +212,8 @@ func TestUnitCloudAttachmentsKeepRows(t *testing.T) {
 }
 
 // TestUnitCloudAttachmentsReadModules checks that the cloud domain reads
-// a module by slug and by ID with its space, labels and worker pool, an
+// a module by slug and by ID, and the modules in spaces, with their space,
+// labels and worker pool, an
 // absent one as cloudapi.ErrNoModule; that Stored answers every AWS and
 // Azure attachment with its module, reading each module once; and that a
 // failing read fails each.
@@ -238,6 +240,16 @@ func TestUnitCloudAttachmentsReadModules(t *testing.T) {
 		t.Errorf("Module of an absent module = %v", err)
 	}
 
+	in, err := c.InSpaces(ctx, f.p.AccountID, []kernel.ULID{f.team})
+	if err != nil || len(in) != 2 || !slices.ContainsFunc(in, func(t cloudapi.ModuleTarget) bool {
+		return t.ID == pooled.ID && t.WorkerPool != nil && *t.WorkerPool == f.pool
+	}) {
+		t.Fatalf("InSpaces(team) = %+v, %v", in, err)
+	}
+	if in, err := c.InSpaces(ctx, f.p.AccountID, []kernel.ULID{kernel.NewULID()}); err != nil || len(in) != 0 {
+		t.Errorf("InSpaces of a space without modules = %+v, %v", in, err)
+	}
+
 	aws, azure := kernel.NewULID(), kernel.NewULID()
 	cs.cloud[false] = []port.Pair{{Module: pooled.ID, Entity: aws}, {Module: bare.ID, Entity: aws}}
 	cs.cloud[true] = []port.Pair{{Module: pooled.ID, Entity: azure}}
@@ -254,6 +266,10 @@ func TestUnitCloudAttachmentsReadModules(t *testing.T) {
 		t.Errorf("Stored read modules %d times, want once each", reads)
 	}
 
+	f.store.fail["InSpaces"] = true
+	if _, err := c.InSpaces(ctx, f.p.AccountID, []kernel.ULID{f.team}); !errors.Is(err, errDown) {
+		t.Errorf("InSpaces with the store down = %v", err)
+	}
 	f.store.fail["ByID"] = true
 	if _, err := c.Stored(ctx, f.p.AccountID); !errors.Is(err, errDown) {
 		t.Errorf("Stored with the module read down = %v", err)

@@ -1,6 +1,7 @@
 package pg_test
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -208,6 +209,22 @@ func (m *modules) azureWhere(keep func(cloudapi.ModuleAzureAttachment) bool) ([]
 	slices.SortStableFunc(out, func(a, b cloudapi.ModuleAzureAttachment) int {
 		return cmp.Compare(a.CreatedAt.UnixNano(), b.CreatedAt.UnixNano())
 	})
+	return out, nil
+}
+
+func (m *modules) InSpaces(_ context.Context, _ kernel.AccountID, spaces []kernel.ULID) ([]cloudapi.ModuleTarget, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return nil, m.err
+	}
+	var out []cloudapi.ModuleTarget
+	for _, t := range m.all {
+		if slices.Contains(spaces, t.Space) {
+			out = append(out, t)
+		}
+	}
+	slices.SortFunc(out, func(a, b cloudapi.ModuleTarget) int { return bytes.Compare(a.ID[:], b.ID[:]) })
 	return out, nil
 }
 

@@ -113,6 +113,20 @@ func (c CloudAttachments) Stored(ctx context.Context, acct kernel.AccountID) ([]
 	return out, nil
 }
 
+// InSpaces lists acct's modules in spaces, with their labels and worker
+// pools, by ID.
+func (c CloudAttachments) InSpaces(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]cloudapi.ModuleTarget, error) {
+	ms, err := c.s.store.InSpaces(ctx, acct, spaces)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	out := make([]cloudapi.ModuleTarget, len(ms))
+	for n, m := range ms {
+		out[n] = cloudTarget(m)
+	}
+	return out, nil
+}
+
 // AttachAzure writes a.
 func (c CloudAttachments) AttachAzure(ctx context.Context, a cloudapi.ModuleAzureAttachment) error {
 	return c.s.store.AttachAzure(ctx, a) //nolint:wrapcheck // the store names the write

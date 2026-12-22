@@ -105,6 +105,9 @@ type ModuleAttachments interface {
 	// Stored lists every AWS and Azure attachment of acct's modules, each
 	// with the module it attaches to, which a space's move checks.
 	Stored(ctx context.Context, acct kernel.AccountID) ([]ModuleStoredAttachment, error)
+	// InSpaces lists acct's modules in spaces, with their labels, by ID,
+	// which an integration's autoattach labels may name.
+	InSpaces(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID) ([]ModuleTarget, error)
 
 	// AwsIntegrationDeleted deletes the module attachments of acct's AWS
 	// integration, in the transaction ctx carries, which deletes the
