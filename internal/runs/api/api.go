@@ -11,6 +11,11 @@ import (
 // SourceFileLimit bounds repository files read for a run's configuration.
 const SourceFileLimit = 1 << 20
 
+// RuntimeFilePath is the repository's runtime configuration file, which a
+// stack's runs read at the repository's root and the registry reads under
+// a module's project root.
+const RuntimeFilePath = ".infraweave/config.yml"
+
 // ErrFileTooLarge is a repository file exceeding SourceFileLimit. It is a
 // configuration refusal, rather than a provider outage.
 var ErrFileTooLarge = errors.New("runs: repository file exceeds 1 MiB")

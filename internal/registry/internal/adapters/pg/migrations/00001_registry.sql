@@ -211,3 +211,36 @@ CREATE TABLE terraform_providers (
     updated_at  timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (account_id, type)
 );
+
+-- A version of a module, released from a commit of its repository.
+-- number is the normalized semantic version and number_order its bytes in
+-- semantic version precedence, which the versions list orders by. A
+-- number is held while a PENDING or ACTIVE version carries it: a FAILED
+-- one frees it for a new record, and several versions may share a
+-- commit. commit is the commit as the module's repository resolved it.
+-- archive_key names the version's archive in the modules object store
+-- once it is built, with its SHA-256 and size.
+-- ref: decision 0014 § "Module versions"; Spacelift as observed, 2026-12-19
+CREATE TABLE module_versions (
+    account_id     uuid        NOT NULL,
+    module_id      uuid        NOT NULL,
+    id             uuid        NOT NULL,
+    number         text        NOT NULL,
+    number_order   bytea       NOT NULL,
+    state          text        NOT NULL CHECK (state IN ('PENDING', 'ACTIVE', 'FAILED')),
+    commit         jsonb       NOT NULL,
+    triggered_by   text,
+    archive_key    text,
+    archive_sha256 text,
+    archive_size   bigint,
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, module_id, id),
+    FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE
+);
+
+-- A number is held by at most one PENDING or ACTIVE version of a module.
+CREATE UNIQUE INDEX module_versions_held ON module_versions (account_id, module_id, number)
+    WHERE state IN ('PENDING', 'ACTIVE');
+
+-- The versions list pages by number, highest first.
+CREATE INDEX module_versions_order ON module_versions (account_id, module_id, number_order DESC, created_at DESC);

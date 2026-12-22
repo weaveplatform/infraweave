@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/provider"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -28,6 +29,7 @@ type Server struct {
 	svc       *module.Service
 	keys      *gpg.Service
 	providers *provider.Service
+	versions  *version.Service
 	authz     accessapi.Authorizer
 	spaces    accessapi.Spaces
 	accounts  accessapi.Accounts

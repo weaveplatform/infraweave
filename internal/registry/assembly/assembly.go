@@ -2,13 +2,17 @@ package assembly
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/url"
+	"time"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
@@ -18,6 +22,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/provider"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
@@ -62,6 +67,47 @@ type Deps struct {
 	PolicyChanges  policyapi.ModuleChanges
 	Integrations   cloudapi.ModuleIntegrations
 	PublicURL      string
+	// Objects is the object store a version's archive is kept in and
+	// Queue the job queue its archive job runs on; a release is refused
+	// as unavailable while either is nil.
+	Objects  Objects
+	Queue    *queue.Queue
+	Settings Settings
+}
+
+// Objects is the object store a version's archive is kept in;
+// blobs.Objects is one.
+type Objects = version.Objects
+
+// Settings are the registry's settings, under registry in the
+// configuration file.
+type Settings struct {
+	Modules ModuleSettings `mapstructure:"modules"`
+}
+
+// ModuleSettings are the settings of module versions.
+type ModuleSettings struct {
+	// MaxArchiveSize bounds a version's fetched tree and its archive, in
+	// bytes.
+	MaxArchiveSize int64 `mapstructure:"max_archive_size"`
+}
+
+// DefaultSettings bound a version's archive at 64 MiB.
+//
+// ref: decision 0014 § "Archive"
+func DefaultSettings() Settings {
+	return Settings{Modules: ModuleSettings{MaxArchiveSize: 64 << 20}}
+}
+
+// ErrConfig reports a registry setting the server could not start with.
+var ErrConfig = errors.New("invalid registry configuration")
+
+// Validate rejects a largest archive of 0 bytes or below.
+func (s Settings) Validate() error {
+	if s.Modules.MaxArchiveSize <= 0 {
+		return fmt.Errorf("%w: registry.modules.max_archive_size %d is not above 0", ErrConfig, s.Modules.MaxArchiveSize)
+	}
+	return nil
 }
 
 // Domain is the registry domain, constructed once per process.
@@ -69,6 +115,7 @@ type Domain struct {
 	svc   *module.Service
 	keys  *gpg.Service
 	prov  *provider.Service
+	ver   *version.Service
 	store *pg.Store
 	api   http.Server
 	// contexts and environment resolve a module's elements for its runs.
@@ -85,12 +132,20 @@ func New(d Deps) *Domain {
 	})
 	keys := gpg.New(store, d.DB, nil)
 	prov := provider.New(provider.Deps{Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz})
+	vd := version.Deps{
+		Store: store, Modules: store, DB: d.DB, Objects: d.Objects,
+		MaxArchive: d.Settings.Modules.MaxArchiveSize,
+	}
+	if d.Queue != nil {
+		vd.Jobs = d.Queue
+	}
+	ver := version.New(vd)
 	return &Domain{
-		svc: svc, keys: keys, prov: prov, store: store, contexts: d.Contexts, environment: d.Environment,
+		svc: svc, keys: keys, prov: prov, ver: ver, store: store, contexts: d.Contexts, environment: d.Environment,
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
 			Integrations: d.Integrations,
-		}, host(d.PublicURL)).WithKeys(keys).WithProviders(prov),
+		}, host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithVersions(ver),
 	}
 }
 
@@ -133,6 +188,15 @@ func Held() []integrity.Held { return pg.Held() }
 func Keys() []integrity.Key { return pg.Keys() }
 
 // PurgeBatch is how many modules, GPG keys or providers one statement of
+// Jobs are the registry's job handlers: the archive job, which runs for
+// an account whose entitlement includes modules.
+func (d *Domain) Jobs() []queue.Registration {
+	return []queue.Registration{{
+		Kind: version.ArchiveKind, Handler: d.ver.Archive,
+		Options: queue.HandlerOptions{Timeout: 10 * time.Minute, Feature: "modules"},
+	}}
+}
+
 // Purge deletes, so no transaction holds an account's every row at once.
 const PurgeBatch = 500
 
@@ -206,4 +270,7 @@ func (d *Domain) BindIntegrations(i registryapi.ModuleIntegrations) { d.svc.Bind
 
 // BindSources binds the vcs domain's reads of a module's repository,
 // the back edge internal/app binds once that domain is constructed.
-func (d *Domain) BindSources(m registryapi.ModuleSources) { d.svc.BindSources(m) }
+func (d *Domain) BindSources(m registryapi.ModuleSources) {
+	d.svc.BindSources(m)
+	d.ver.BindSources(m)
+}

@@ -1,4 +1,4 @@
-@postgres @vcs
+@postgres @vcs @objectstore
 Feature: Modules
   A module lives in a space and is created from a repository. Its ID is
   terraform-<provider>-<name>: with neither name nor provider both come
@@ -441,3 +441,266 @@ Feature: Modules
     And the problem's detail names "stack/module with this slug already exists for this account"
     When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
     Then it answers 200
+
+  @op:versionCreate @case:success
+  Scenario: A writer releases a version of the tracked branch's head
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And the head of "main" of "terraform-aws-vpc" is kept as "first"
+    And a commit to "main" of "terraform-aws-vpc" writing "variables.tf":
+      """
+      variable "cidr" {}
+      """
+    And the head of "main" of "terraform-aws-vpc" is kept as "head"
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0"}' through A
+    Then it answers 201
+    And the answer drew on the expensive budget
+    And the answer's number is '"0.1.0"'
+    And the answer's state is '"PENDING"'
+    And the answer's commit.hash is '"{head}"'
+    And the answer's triggeredBy is the login of the accountAdmin key
+    And the answer's id is kept as the version "released"
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.1","commitSha":"{first}"}' through B
+    Then it answers 201
+    And the answer's number is '"0.1.1"'
+    And the answer's commit.hash is '"{first}"'
+    And token "h" eventually reads the version "released" of "terraform-aws-vpc" as "ACTIVE" through B
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions" through A
+    Then it answers 200
+    And the answer lists the version "0.1.0" as "ACTIVE"
+
+  @op:moduleVersions @case:success
+  Scenario: A failed version is listed only when asked for
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","name":"absent","terraformProvider":"aws","updateInput":{"branch":"main","space":"{top}","projectRoot":"absent"}}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/modules/terraform-aws-absent/versions" with '{"version":"0.1.0"}' through B
+    And the answer's id is kept as the version "lost"
+    And token "h" eventually reads the version "lost" of "terraform-aws-absent" as "FAILED" through A
+    When token "h" sends "GET /api/v1/modules/terraform-aws-absent/versions" through B
+    Then it answers 200
+    And the answer lists the versions ""
+    When token "h" sends "GET /api/v1/modules/terraform-aws-absent/versions?includeFailed=true" through A
+    Then it answers 200
+    And the answer lists the version "0.1.0" as "FAILED"
+
+  @op:versionCreate @case:denial
+  Scenario: A reader cannot release a version
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "team"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{team}" through A
+    And the noRole key is space-reader on the space "{team}"
+    When token "m" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0"}' through B
+    Then it answers a 403 problem "forbidden"
+
+  @op:moduleVersion @op:moduleVersions @case:success
+  Scenario: A reader reads a version and pages through a module's versions by number
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And the head of "main" of "terraform-aws-vpc" is kept as "head"
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0"}' through A
+    And the answer's id is kept as the version "first"
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.1"}' through B
+    And the answer's id is kept as the version "second"
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.0.9"}' through A
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/version?id={first}" through B
+    Then it answers 200
+    And the answer's number is '"0.1.0"'
+    And the answer's commit.hash is '"{head}"'
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions" through A
+    Then it answers 200
+    And the answer lists the versions "0.1.1, 0.1.0, 0.0.9"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?limit=1" through B
+    Then the answer lists the versions "0.1.1"
+    And the versions' next cursor is kept as "next"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?limit=1&cursor={next}" through A
+    Then the answer lists the versions "0.1.0"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?before={second}" through B
+    Then the answer lists the versions "0.1.0, 0.0.9"
+
+  @op:moduleVersion @op:moduleVersions @case:denial
+  Scenario: A caller who cannot read a module reads none of its versions
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0"}' through A
+    And the answer's id is kept as the version "first"
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/version?id={first}" through B
+    Then it answers a 404 problem "not-found"
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/versions" through A
+    Then it answers a 404 problem "not-found"
+
+  @op:moduleVersion @op:moduleVersions @case:failure
+  Scenario: A version read needs its ID and a versions page a cursor that is one
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/version" through B
+    Then it answers a 400 problem "invalid-request"
+    And the problem refuses the field "#/query/id" as "required"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?cursor=not-a-cursor" through A
+    Then it answers a 400 problem "invalid-cursor"
+
+  @op:versionCreate @case:success
+  Scenario: A release takes its number from the module's configuration file
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And a commit to "main" of "terraform-aws-vpc" writing ".infraweave/config.yml":
+      """
+      version: 1
+      module_version: 0.1.0
+      """
+    And the head of "main" of "terraform-aws-vpc" is kept as "earlier"
+    And a commit to "main" of "terraform-aws-vpc" writing ".infraweave/config.yml":
+      """
+      version: 1
+      module_version: 0.2.0
+      """
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"commitSha":"{earlier}"}' through A
+    Then it answers 201
+    And the answer's number is '"0.1.0"'
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{}' through B
+    Then it answers 201
+    And the answer's number is '"0.2.0"'
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.1"}' through A
+    Then it answers 201
+    And the answer's number is '"0.2.1"'
+    Given a Git repository "terraform-aws-net" with the files:
+      | .infraweave/config.yml         | module_version: 9.9.0 |
+      | network/main.tf                | terraform {}          |
+      | network/.infraweave/config.yml | module_version: 1.0.0 |
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-net","repositoryURL":"{terraform-aws-net.url}","updateInput":{"branch":"main","space":"{top}","projectRoot":"network"}}' through B
+    When token "h" sends "POST /api/v1/modules/terraform-aws-net/versions" with '{}' through A
+    Then it answers 201
+    And the answer's number is '"1.0.0"'
+    Given a Git repository "terraform-aws-bare" with the files:
+      | main.tf | terraform {} |
+    And token "h" creates a module from the Git repository "terraform-aws-bare" in the space "{top}" through B
+    When token "h" sends "POST /api/v1/modules/terraform-aws-bare/versions" with '{}' through A
+    Then it answers 201
+    And the answer's number is '"0.1.0"'
+    Given a Git repository "terraform-aws-plain" with the files:
+      | main.tf                | terraform {} |
+      | .infraweave/config.yml | version: 1   |
+    And token "h" creates a module from the Git repository "terraform-aws-plain" in the space "{top}" through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-plain/versions" with '{}' through B
+    Then it answers 201
+    And the answer's number is '"0.1.0"'
+
+  @op:versionCreate @case:failure
+  Scenario: A release is refused for a configuration file that cannot be read
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And a commit to "main" of "terraform-aws-vpc" writing ".infraweave/config.yml":
+      """
+      version: 1
+        module_version: 0.1.0
+       tests: [
+      """
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "malformed module configuration yaml: yaml: "
+    Given a commit to "main" of "terraform-aws-vpc" writing ".infraweave/config.yml":
+      """
+      version: 1
+      module_version: banana
+      """
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "could not parse module version: invalid semantic version"
+    Given a commit to "main" of "terraform-aws-vpc" writing ".infraweave/config.yml":
+      """
+      version: 3
+      module_version: 0.1.0
+      """
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "'3' is not a valid module config version in terraform-aws-vpc module. Valid versions are 1 or 2."
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through B
+    Then the answer lists the versions ""
+
+  @op:versionCreate @case:failure
+  Scenario: A release is refused for a held number, a malformed number and an unknown commit
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And the head of "main" of "terraform-aws-vpc" is kept as "c1"
+    And the short hash of the commit "c1" is kept as "c1short"
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0"}' through A
+    And a commit to "main" of "terraform-aws-vpc" writing "variables.tf":
+      """
+      variable "cidr" {}
+      """
+    And the head of "main" of "terraform-aws-vpc" is kept as "c2"
+    And the short hash of the commit "c2" is kept as "c2short"
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0","commitSha":"{c1}"}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/version" as "rule"
+    And the problem's detail names 'version "0.2.0" already exists for vpc (commit: {c1short})'
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0","commitSha":"{c2}"}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names 'version "0.2.0" already exists for vpc (commit: {c2short})'
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"banana"}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/version" as "format"
+    And the problem's detail names "could not parse module version: invalid semantic version"
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"1.2.3+build"}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/version" as "format"
+    And the problem's detail names "infraweave does not support build metadata in module versions"
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.1","commitSha":"0000000000000000000000000000000000000000"}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/commitSha" as "not-found"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through A
+    Then the answer lists the versions "0.2.0"
+    Given a Git repository "terraform-aws-bare" with the files:
+      | main.tf | terraform {} |
+    And token "h" creates a module from the Git repository "terraform-aws-bare" in the space "{top}" through B
+    And the head of "main" of "terraform-aws-bare" is kept as "bare"
+    And the short hash of the commit "bare" is kept as "bareshort"
+    And token "h" sends "POST /api/v1/modules/terraform-aws-bare/versions" with '{}' through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-bare/versions" with '{}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names 'version "0.1.0" already exists for bare (commit: {bareshort})'
+    When token "h" sends "GET /api/v1/modules/terraform-aws-bare/versions?includeFailed=true" through A
+    Then the answer lists the versions "0.1.0"
+
+  @op:versionCreate @case:success
+  Scenario: A release needs no predecessor and no higher number
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And the head of "main" of "terraform-aws-vpc" is kept as "c1"
+    And a commit to "feature" of "terraform-aws-vpc" writing "variables.tf":
+      """
+      variable "cidr" {}
+      """
+    And the head of "feature" of "terraform-aws-vpc" is kept as "aside"
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0"}' through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.4.0","commitSha":"{c1}"}' through B
+    Then it answers 201
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"2.0.0","commitSha":"{c1}"}' through A
+    Then it answers 201
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.0.9","commitSha":"{c1}"}' through B
+    Then it answers 201
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"v0.2.1"}' through A
+    Then it answers 201
+    And the answer's number is '"0.2.1"'
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.5"}' through B
+    Then it answers 201
+    And the answer's number is '"0.5.0"'
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.2-rc1"}' through A
+    Then it answers 201
+    And the answer's number is '"0.2.2-rc1"'
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.6.0","commitSha":"{aside}"}' through B
+    Then it answers 201
+    And the answer's commit.hash is '"{aside}"'

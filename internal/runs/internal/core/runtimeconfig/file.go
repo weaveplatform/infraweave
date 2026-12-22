@@ -17,7 +17,7 @@ import (
 )
 
 // FilePath is read at the repository root, independent of projectRoot.
-const FilePath = ".infraweave/config.yml"
+const FilePath = runsapi.RuntimeFilePath
 
 // FileError identifies a refused key without retaining its source or value.
 type FileError struct {

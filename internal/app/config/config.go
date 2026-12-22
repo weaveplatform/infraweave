@@ -25,6 +25,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
+	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
 	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
 	stateassembly "github.com/weaveplatform/infraweave/internal/state/assembly"
 	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
@@ -83,6 +84,11 @@ type Config struct {
 	Run runsassembly.Settings `mapstructure:"run"`
 	// Runs controls repository runtime configuration validation.
 	Runs runsassembly.RuntimeSettings `mapstructure:"runs"`
+	// Registry is the registry domain's: the largest archive of a module
+	// version.
+	//
+	// ref: decision 0014
+	Registry registryassembly.Settings `mapstructure:"registry"`
 	// State is the state domain's: the largest state version a write may
 	// carry, and how long a version is kept once a newer one replaces it.
 	//
@@ -147,6 +153,7 @@ func Defaults() Config {
 		Worker:      workersassembly.DefaultSettings(),
 		Run:         runsassembly.DefaultSettings(),
 		Runs:        runsassembly.DefaultRuntimeSettings(),
+		Registry:    registryassembly.DefaultSettings(),
 		State:       stateassembly.DefaultSettings(),
 		VCS:         vcsassembly.DefaultSettings(),
 		Policy:      defaultPolicy(),
@@ -296,6 +303,7 @@ func Load(fs *pflag.FlagSet) (*Config, error) {
 		c.Worker.Validate(),
 		c.Run.Validate(),
 		c.Runs.Validate(),
+		c.Registry.Validate(),
 		c.State.Validate(),
 		c.Cloud.Validate(),
 		c.VCS.Validate(),

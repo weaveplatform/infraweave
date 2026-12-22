@@ -123,6 +123,41 @@ queue:
 
 // TestUnitLoadExpressions checks the expression limits: their defaults,
 // the file and the environment over it, and an unknown key refused.
+// TestUnitLoadRegistry checks that the largest module archive is 64 MiB
+// with no file, loads from the file, is overridden by the environment
+// and is refused at 0 or below, naming its key.
+//
+// ref: decision 0014 § "Settings"
+func TestUnitLoadRegistry(t *testing.T) {
+	c, err := loadArgs(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Modules.MaxArchiveSize; got != 67108864 {
+		t.Errorf("default largest module archive %d, want 67108864", got)
+	}
+	file := writeFile(t, "registry:\n  modules:\n    max_archive_size: 1048576\n")
+	if c, err = loadArgs(t, "--config", file); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Modules.MaxArchiveSize; got != 1048576 {
+		t.Errorf("largest module archive from the file %d, want 1048576", got)
+	}
+	t.Setenv("INFRAWEAVE_REGISTRY_MODULES_MAX_ARCHIVE_SIZE", "2097152")
+	if c, err = loadArgs(t, "--config", file); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Modules.MaxArchiveSize; got != 2097152 {
+		t.Errorf("largest module archive from the environment %d, want 2097152", got)
+	}
+	for _, v := range []string{"0", "-1"} {
+		t.Setenv("INFRAWEAVE_REGISTRY_MODULES_MAX_ARCHIVE_SIZE", v)
+		if _, err := loadArgs(t); err == nil || !strings.Contains(err.Error(), "registry.modules.max_archive_size") {
+			t.Errorf("a largest module archive of %s: %v", v, err)
+		}
+	}
+}
+
 func TestUnitLoadExpressions(t *testing.T) {
 	c, err := loadArgs(t)
 	if err != nil {

@@ -1,0 +1,199 @@
+package pg
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/sql"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
+)
+
+var _ version.Store = (*Store)(nil)
+
+// commitJSON is a version's commit as module_versions.commit keeps it.
+type commitJSON struct {
+	Hash        string    `json:"hash"`
+	Tag         string    `json:"tag,omitempty"`
+	URL         string    `json:"url"`
+	Message     string    `json:"message"`
+	AuthorName  string    `json:"authorName"`
+	AuthorLogin *string   `json:"authorLogin,omitempty"`
+	Timestamp   time.Time `json:"timestamp"`
+}
+
+func toCommitJSON(c registryapi.Commit) commitJSON {
+	return commitJSON{
+		Hash: c.Hash, Tag: c.Tag, URL: c.URL, Message: c.Message, AuthorName: c.AuthorName,
+		AuthorLogin: c.AuthorLogin, Timestamp: c.Timestamp,
+	}
+}
+
+func (c commitJSON) commit() registryapi.Commit {
+	return registryapi.Commit{
+		Hash: c.Hash, Tag: c.Tag, URL: c.URL, Message: c.Message, AuthorName: c.AuthorName,
+		AuthorLogin: c.AuthorLogin, Timestamp: c.Timestamp,
+	}
+}
+
+// versionColumns are a version's columns as scanVersion reads them, over
+// module_versions v.
+const versionColumns = `v.account_id, v.module_id, v.id, v.number, v.state, v.commit,
+	v.triggered_by, v.archive_key, v.archive_sha256, v.archive_size, v.created_at`
+
+// scanVersion reads versionColumns, then extra.
+func scanVersion(row pgx.Row, extra ...any) (version.Version, error) {
+	var (
+		v            version.Version
+		number       string
+		state        string
+		commit       commitJSON
+		by, key, sum *string
+		size         *int64
+	)
+	if err := row.Scan(append([]any{
+		&v.Account, &v.Module, &v.ID, &number, &state, &commit, &by, &key, &sum, &size, &v.CreatedAt,
+	}, extra...)...); err != nil {
+		return version.Version{}, err //nolint:wrapcheck // callers name the read
+	}
+	n, err := version.Parse(number)
+	if err != nil {
+		return version.Version{}, fmt.Errorf("registry: version %s holds number %q: %w", v.ID, number, err)
+	}
+	v.Number, v.State, v.Commit = n, version.State(state), commit.commit()
+	v.TriggeredBy, v.ArchiveKey, v.ArchiveSHA256 = deref(by), deref(key), deref(sum)
+	if size != nil {
+		v.ArchiveSize = *size
+	}
+	return v, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// CreateVersion writes v. The insert does nothing where the partial
+// unique index holds v's number, so the transaction it joins stays
+// usable and the holder is read in it.
+func (s *Store) CreateVersion(ctx context.Context, v version.Version) error {
+	by := &v.TriggeredBy
+	if v.TriggeredBy == "" {
+		by = nil
+	}
+	tag, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO module_versions (account_id, module_id, id,
+			number, number_order, state, commit, triggered_by, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		ON CONFLICT (account_id, module_id, number) WHERE state IN ('PENDING', 'ACTIVE') DO NOTHING`,
+		v.Account, v.Module, v.ID, v.Number.String(), v.Number.Order(), string(v.State),
+		toCommitJSON(v.Commit), by, v.CreatedAt)
+	if err != nil {
+		return fmt.Errorf("registry: write version %s: %w", v.Number, sql.Unavailable(err))
+	}
+	if tag.RowsAffected() == 1 {
+		return nil
+	}
+	held, err := s.holder(ctx, v.Account, v.Module, v.Number)
+	if err != nil {
+		return err
+	}
+	return &version.InUseError{Held: held}
+}
+
+// holder reads the PENDING or ACTIVE version of acct's module that
+// carries n; one that is gone by then is answered as n alone.
+func (s *Store) holder(ctx context.Context, acct kernel.AccountID, module kernel.ULID, n version.Number) (version.Held, error) {
+	v, err := scanVersion(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+versionColumns+`
+		FROM module_versions v WHERE v.account_id = $1 AND v.module_id = $2 AND v.number = $3
+			AND v.state IN ('PENDING', 'ACTIVE')`, acct, module, n.String()))
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return version.Held{Number: n, State: version.StatePending}, nil
+	case err != nil:
+		return version.Held{}, fmt.Errorf("registry: read the holder of version %s: %w", n, sql.Unavailable(err))
+	}
+	return v.Held(), nil
+}
+
+// Version reads acct's module's version id.
+func (s *Store) Version(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (version.Version, error) {
+	v, err := scanVersion(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+versionColumns+`
+		FROM module_versions v WHERE v.account_id = $1 AND v.module_id = $2 AND v.id = $3`,
+		acct, module, id))
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return version.Version{}, fmt.Errorf("%w: %s", version.ErrNotFound, id)
+	case err != nil:
+		return version.Version{}, fmt.Errorf("registry: read version %s: %w", id, sql.Unavailable(err))
+	}
+	return v, nil
+}
+
+// Versions reads a page of acct's module's versions, by number_order
+// descending, then the newest first, after the row of p.After when it is
+// set; a p.After the module no longer has answers an empty page.
+func (s *Store) Versions(ctx context.Context, acct kernel.AccountID, module kernel.ULID, p version.Page) ([]version.Version, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+versionColumns+` FROM module_versions v
+		WHERE v.account_id = $1 AND v.module_id = $2 AND ($3 OR v.state <> 'FAILED')
+			AND ($5::uuid IS NULL OR (v.number_order, v.created_at, v.id) < (
+				SELECT a.number_order, a.created_at, a.id FROM module_versions a
+				WHERE a.account_id = $1 AND a.module_id = $2 AND a.id = $5))
+		ORDER BY v.number_order DESC, v.created_at DESC, v.id DESC LIMIT $4`,
+		acct, module, p.IncludeFailed, p.Limit, p.After)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the versions of module %s: %w", module, sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (version.Version, error) {
+		return scanVersion(row)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the versions of module %s: %w", module, sql.Unavailable(err))
+	}
+	return out, nil
+}
+
+// HeldVersions reads the PENDING and ACTIVE versions of acct's module.
+func (s *Store) HeldVersions(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]version.Held, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+versionColumns+` FROM module_versions v
+		WHERE v.account_id = $1 AND v.module_id = $2 AND v.state IN ('PENDING', 'ACTIVE')`,
+		acct, module)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the held versions of module %s: %w", module, sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (version.Held, error) {
+		v, err := scanVersion(row)
+		return v.Held(), err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the held versions of module %s: %w", module, sql.Unavailable(err))
+	}
+	return out, nil
+}
+
+// SetVersionState sets the state of acct's module's version id.
+func (s *Store) SetVersionState(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, st version.State) error {
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE module_versions SET state = $4
+		WHERE account_id = $1 AND module_id = $2 AND id = $3`, acct, module, id, string(st)); err != nil {
+		return fmt.Errorf("registry: set the state of version %s: %w", id, sql.Unavailable(err))
+	}
+	return nil
+}
+
+// SetArchive records the key, SHA-256 and size of acct's module's version
+// id's archive.
+func (s *Store) SetArchive(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, key, sha string, size int64) error {
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE module_versions
+		SET archive_key = $4, archive_sha256 = $5, archive_size = $6
+		WHERE account_id = $1 AND module_id = $2 AND id = $3`, acct, module, id, key, sha, size); err != nil {
+		return fmt.Errorf("registry: record the archive of version %s: %w", id, sql.Unavailable(err))
+	}
+	return nil
+}

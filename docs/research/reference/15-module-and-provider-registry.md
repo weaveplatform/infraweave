@@ -301,6 +301,11 @@ Failure modes recorded in the docs: when the file cannot be read (missing, or na
 "version already exists" [D] module-registry. With no `tests`, a version turns green at
 once [D] module-registry.
 
+A file that is present and broken refuses `versionCreate` and records no version, not even a
+`FAILED` one: a file that is not YAML, a `module_version` that is not a version, and a
+`version` other than `1` or `2` each answer an error, and a push of such a file creates no
+version (observed 2026-12-20, C341).
+
 ## 5. Test cases and test runs
 
 ### 5.1 Execution

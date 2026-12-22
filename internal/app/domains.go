@@ -74,12 +74,14 @@ type Domains struct {
 }
 
 // Objects are the objects the domains record in blob_objects: those runs'
-// workers upload, state's versions and retained VCS bodies; blobs.Objects is one.
+// workers upload, state's versions, retained VCS bodies and module
+// versions' archives; blobs.Objects is one.
 type Objects interface {
 	runsassembly.Objects
 	stateassembly.Objects
 	vcsassembly.Objects
 	policiesassembly.Objects
+	registryassembly.Objects
 }
 
 // newDomains constructs every domain on db, sealing under keys and signing
@@ -317,6 +319,9 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		PolicyChanges:  policies.ModuleChanges(),
 		Integrations:   cloud.ModuleIntegrations(),
 		PublicURL:      c.Server.PublicURL,
+		Objects:        objects,
+		Queue:          queue.New(db.Primary()),
+		Settings:       c.Registry,
 	})
 	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())
 	access.ResolveSubjects(registryassembly.ProviderEntity, registryDomain.ProviderSpaceOf())

@@ -4637,6 +4637,18 @@
         "docs/research/reference/11-vcs-integrations.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C341",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Does versionCreate refuse, or record a FAILED version for, a commit whose module configuration file is present and broken: not YAML, a module_version that is not a version, or a version key other than 1 or 2? Observed 2026-12-20: each is refused and no version is recorded, not even FAILED: \"malformed module configuration yaml: yaml: did not find expected key\"; \"could not parse module version: invalid semantic version\"; \"'3' is not a valid module config version in <module id> module. Valid versions are 1 or 2.\"; a push to the tracked branch whose file is not YAML creates no version and surfaces no error",
+      "howToCapture": "versionCreate with commitSha on commits whose .spacelift/config.yml is not YAML, has module_version: banana, and has version: 3; then the versions list with includeFailed",
+      "blocks": "versionCreate on a commit whose module configuration file cannot be read",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
     }
   ]
 }
