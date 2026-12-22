@@ -212,7 +212,7 @@ func (a *archiver) dir(src, name string) error {
 		}
 		f, err := root.Open(p)
 		if err != nil {
-			return err
+			return fmt.Errorf("gitfetch: read the archive's %s: %w", entry, err)
 		}
 		defer f.Close() //nolint:errcheck // a file opened to read
 		info, err := f.Stat()
@@ -222,7 +222,10 @@ func (a *archiver) dir(src, name string) error {
 		if err == nil {
 			_, err = io.Copy(a.tw, f)
 		}
-		return err
+		if err != nil {
+			return fmt.Errorf("gitfetch: write the archive's %s: %w", entry, err)
+		}
+		return nil
 	})
 }
 

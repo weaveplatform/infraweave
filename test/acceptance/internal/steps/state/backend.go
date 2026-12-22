@@ -245,10 +245,18 @@ func (b *backendSteps) checkOut(ctx context.Context, repo, dir string, spec wire
 	if err := source.New(b.w.SignedClient()).Fetch(ctx, dir, spec); err != nil {
 		return fmt.Errorf("%w: the source: %w", harness.ErrStep, err)
 	}
+	checkout, err := os.OpenRoot(filepath.Join(dir, source.Checkout))
+	if err != nil {
+		return fmt.Errorf("%w: the checkout: %w", harness.ErrStep, err)
+	}
+	defer checkout.Close() //nolint:errcheck // a directory opened to read
 	for path, content := range files {
-		got, err := os.ReadFile(filepath.Join(dir, source.Checkout, filepath.FromSlash(path))) //nolint:gosec // the scenario's own workspace
-		if err != nil || string(got) != content {
-			return fmt.Errorf("%w: the checkout's %s is %q, %v; want the commit's", harness.ErrStep, path, got, err)
+		got, err := checkout.ReadFile(filepath.FromSlash(path))
+		if err != nil {
+			return fmt.Errorf("%w: the checkout's %s: %w", harness.ErrStep, path, err)
+		}
+		if string(got) != content {
+			return fmt.Errorf("%w: the checkout's %s is %q; want the commit's", harness.ErrStep, path, got)
 		}
 	}
 	return nil

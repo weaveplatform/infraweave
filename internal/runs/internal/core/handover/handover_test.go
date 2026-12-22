@@ -353,10 +353,10 @@ func newWorld(t *testing.T) *world {
 		env:      &environment{},
 		tokens:   &tokens{},
 		catalog:  &catalog{versions: []string{"1.14.2", "1.13.0"}, effective: "1.9.8"},
-		sources: &sources{src: runsapi.Source{Archive: "acct/run"}},
-		objects: &objects{live: map[string]bool{"acct/stack/upload": true}},
-		run:     run,
-		space:   space,
+		sources:  &sources{src: runsapi.Source{Archive: "acct/run"}},
+		objects:  &objects{live: map[string]bool{"acct/stack/upload": true}},
+		run:      run,
+		space:    space,
 	}
 	w.svc = handover.New(handover.Deps{
 		Store: w.store, Stacks: w.stacks, Spaces: w.spaces, Accounts: w.accounts,
