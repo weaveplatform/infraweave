@@ -455,6 +455,11 @@ func RegisterEvents(kinds *outbox.Kinds) error {
 // finish, back edges internal/app binds after it constructs them.
 func (d *Domain) BindDriftHooks(hooks ...runsapi.DriftHook) { d.reports.BindDriftHooks(hooks...) }
 
+// BindTestHooks binds the domains told how each module's test run ended,
+// in the transaction that ends it, back edges internal/app binds after it
+// constructs them.
+func (d *Domain) BindTestHooks(hooks ...runsapi.TestHook) { d.lifecycle.BindTestHooks(hooks...) }
+
 // BindSources binds the vcs domain's run sources and its resolution of a
 // stack's commits, back edges internal/app binds after it constructs that
 // domain; from then on a handover names the run's source and seals its

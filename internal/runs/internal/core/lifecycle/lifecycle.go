@@ -202,9 +202,15 @@ type Run struct {
 	LogsDeletedAt    *time.Time
 	// Workflow is the first run of the dependency chain an upstream run
 	// created this run in, nil for a run that starts its own chain.
-	Workflow  *kernel.ULID
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Workflow *kernel.ULID
+	// FailedIn is the state a test run's first failed phase was in, empty
+	// while no phase failed.
+	FailedIn kernel.RunState
+	// DestroySkipped is set on a test run whose environment skips its
+	// destroy: it passes through DESTROYING, which destroys nothing.
+	DestroySkipped bool
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // Owner is the ID of the stack or the module r belongs to.
@@ -275,6 +281,12 @@ type Step struct {
 	Username *string
 	Note     *string
 	HasLogs  bool
+	// FailedIn is the phase the transition fails, which the run keeps
+	// unless an earlier phase failed first; empty for none.
+	FailedIn kernel.RunState
+	// DestroySkipped is set by a test run's move into a DESTROYING that
+	// destroys nothing, which the run keeps.
+	DestroySkipped bool
 }
 
 // Store is the lifecycle's storage port. Each method joins the transaction
@@ -364,7 +376,10 @@ type Approvals interface {
 // Lifecycle is the one place a run is created or changes state.
 //
 // ref: decision 0008 § "One entry point"
-type Lifecycle struct{ d Deps }
+type Lifecycle struct {
+	d     Deps
+	tests []runsapi.TestHook
+}
 
 // New returns the lifecycle over d.
 func New(d Deps) *Lifecycle {
@@ -377,6 +392,12 @@ func New(d Deps) *Lifecycle {
 // BindSources binds the vcs domain's release of a run's source
 // archive, which every run's end calls.
 func (l *Lifecycle) BindSources(s runsapi.RunSources) { l.d.Sources = s }
+
+// BindTestHooks binds the domains told of each module's test run's end,
+// in its transaction. It runs during construction, before a run moves.
+func (l *Lifecycle) BindTestHooks(hooks ...runsapi.TestHook) {
+	l.tests = append(l.tests, hooks...)
+}
 
 // BindChain binds the dependency chain, which a tracked run's creation
 // follows to its dependants and whose waiting runs its end schedules.
@@ -408,6 +429,16 @@ type Request struct {
 	Until    *time.Time
 	Timer    runsapi.Timer
 	Receipts []policiesapi.Receipt
+	// FailedIn is the phase a transition that does not enter FAILED fails
+	// all the same, such as a test case's failed apply moving on to its
+	// destroy; empty for none.
+	FailedIn kernel.RunState
+	// Destroyed is set by a test case's destroy that succeeded, which its
+	// end tells the module's owner.
+	Destroyed bool
+	// DestroySkipped is set by a test case's move into a DESTROYING that
+	// destroys nothing, its environment skipping the destroy.
+	DestroySkipped bool
 }
 
 // Transition moves req's run in the transaction ctx carries, so its row,
@@ -418,7 +449,10 @@ type Request struct {
 // terminal state it releases the stack run lock the run holds and the
 // credentials minted for it, and a DESTROY run ends its stack's deletion:
 // FINISHED deletes the stack, with the run, and any other end leaves it.
-// It returns the run as moved.
+// A test run that fails keeps the state it failed in, unless an earlier
+// phase failed first, and a module's test run that ends tells the bound
+// test hooks how it ended, whose error rolls the end back. It returns the
+// run as moved.
 //
 // ref: decision 0008 § "One entry point"
 // ref: decision 0008 § "Destroy on delete"
@@ -447,13 +481,21 @@ func (l *Lifecycle) Transition(ctx context.Context, req Request) (Run, error) {
 	now := l.now()
 	step := Step{
 		Sequence: run.Version + 1, State: req.To, At: now, Until: req.Until,
-		Username: optional(req.Actor.Login), Note: optional(req.Note),
+		Username: optional(req.Actor.Login), Note: optional(req.Note), FailedIn: req.FailedIn,
+		DestroySkipped: req.DestroySkipped,
+	}
+	if run.Type == kernel.RunTypeTesting && req.To == kernel.RunStateFailed && step.FailedIn == "" {
+		step.FailedIn = run.State
 	}
 	if err := l.d.Store.Move(ctx, run, step); err != nil {
 		return Run{}, err //nolint:wrapcheck // the store names the write
 	}
 	from := run.State
 	run.State, run.Version, run.StateChangedAt, run.UpdatedAt = req.To, step.Sequence, now, now
+	if run.FailedIn == "" {
+		run.FailedIn = step.FailedIn
+	}
+	run.DestroySkipped = run.DestroySkipped || step.DestroySkipped
 	if len(req.Receipts) != 0 {
 		if l.d.Evidence == nil {
 			return Run{}, kernel.ErrUnavailable
@@ -471,6 +513,9 @@ func (l *Lifecycle) Transition(ctx context.Context, req Request) (Run, error) {
 		}
 	}
 	if err := l.consequences(ctx, run, step, req.Timer); err != nil {
+		return Run{}, err
+	}
+	if err := l.testEnded(ctx, run, req.Destroyed); err != nil {
 		return Run{}, err
 	}
 	if from.OnWorker() {
@@ -779,6 +824,25 @@ func (l *Lifecycle) policyTrigger(ctx context.Context, run Run) error {
 		PolicyTrigger{Run: run.ID, Stack: run.Stack, StateVersion: run.Version},
 		queue.Account(run.Account.ULID), queue.UniqueKey(fmt.Sprintf("run:%s:%d", run.ID, run.Version)))
 	return err //nolint:wrapcheck // the queue names the terminal work
+}
+
+// testEnded tells each bound test hook how run ended once a module's test
+// run ends: its state, the state its first failed phase was in, and
+// whether destroyed, its destroy, succeeded.
+func (l *Lifecycle) testEnded(ctx context.Context, run Run, destroyed bool) error {
+	if !run.State.Terminal() || run.Module == nil || run.Type != kernel.RunTypeTesting {
+		return nil
+	}
+	e := runsapi.TestEnded{
+		Account: run.Account, Module: run.Module.ID, Run: run.ID, State: run.State,
+		FailedIn: run.FailedIn, Destroyed: destroyed,
+	}
+	for _, h := range l.tests {
+		if err := h.Ended(ctx, e); err != nil {
+			return fmt.Errorf("runs: tell the end of test run %s: %w", run.ID, err)
+		}
+	}
+	return nil
 }
 
 // scheduleOwner enqueues the walk of run's owner when run is created or

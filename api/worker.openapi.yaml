@@ -1057,6 +1057,10 @@ components:
           minimum: 0
           description: >-
             How many chunks the worker cut the phase's log into, which a succeeded, failed or stopped report carries. Once the run has left the state, a reader of its log finds a line in place of each chunk below this number that was never indexed.
+        skipDestroying:
+          type: boolean
+          description: >-
+            Set by the end of a test run's APPLYING whose environment sets INFRAWEAVE_SKIP_DESTROYING to true: the run passes through DESTROYING, which destroys nothing of what it applied, and finishes. Absent, the destroy runs.
     RunSpec:
       description: >-
         What a claimed run needs. Every value that is not a secret is here in clear; the write-only values, the in-run API token, the run's artifact key and the credential that reads the source are in sealed, which only the pool's private key opens.

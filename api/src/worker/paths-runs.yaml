@@ -735,6 +735,13 @@ components:
             succeeded, failed or stopped report carries. Once the run has
             left the state, a reader of its log finds a line in place of
             each chunk below this number that was never indexed.
+        skipDestroying:
+          type: boolean
+          description: >-
+            Set by the end of a test run's APPLYING whose environment sets
+            INFRAWEAVE_SKIP_DESTROYING to true: the run passes through
+            DESTROYING, which destroys nothing of what it applied, and
+            finishes. Absent, the destroy runs.
     PlanDelta:
       description: >-
         What the run's plan changes, which a succeeded report of PLANNING

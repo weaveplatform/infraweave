@@ -79,6 +79,11 @@
 -- handover gave it, which decides whether a reference expression's result
 -- changed when the stack's next upstream run ends; a sensitive value has
 -- none, and the column is NULL until a handover gave the run one.
+-- failed_in is the state a test run's first failed phase was in, NULL
+-- while no phase failed; it tells the module's owner how the run ended.
+-- destroy_skipped is set on a test run whose environment sets
+-- INFRAWEAVE_SKIP_DESTROYING: it passes through DESTROYING, which destroys
+-- nothing, and finishes.
 CREATE TABLE runs (
     account_id       uuid        NOT NULL,
     id               uuid        NOT NULL,
@@ -124,7 +129,9 @@ CREATE TABLE runs (
     workflow_id      uuid,
     outputs_changed  text[],
     input_digests    jsonb,
-    created_at       timestamptz NOT NULL DEFAULT now(),
+    failed_in        text,
+    destroy_skipped  boolean     NOT NULL DEFAULT false,
+    created_at      timestamptz NOT NULL DEFAULT now(),
     updated_at       timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (account_id, id),
     CHECK (priority IN ('low', 'normal', 'high')),

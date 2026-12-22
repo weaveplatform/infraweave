@@ -302,7 +302,7 @@ func (s *Service) Report(ctx context.Context, id kernel.ULID, r workersapi.Repor
 		if err != nil {
 			return workersapi.Step{}, err
 		}
-		if to, err := target(run.Type, from, r); err == nil && to == run.State && to != from {
+		if to, err := target(run, from, r); err == nil && to == run.State && to != from {
 			return step(run), nil
 		}
 	case run.Version - 2:
@@ -328,7 +328,7 @@ func (s *Service) reportCurrent(ctx context.Context, run lifecycle.Run, r worker
 	if planned(r) && run.State == kernel.RunStatePlanning {
 		return s.decide(ctx, run, r)
 	}
-	to, err := target(run.Type, run.State, r)
+	to, err := target(run, run.State, r)
 	if err != nil {
 		return workersapi.Step{}, err
 	}
@@ -353,12 +353,30 @@ func (s *Service) reportCurrent(ctx context.Context, run lifecycle.Run, r worker
 			return workersapi.Step{}, err
 		}
 	}
-	actor, note := lifecycle.Actor{}, r.Details
-	if to == kernel.RunStateStopped {
+	actor, note, failedIn := lifecycle.Actor{}, r.Details, kernel.RunState("")
+	switch {
+	case to == kernel.RunStateStopped:
 		actor, note = run.Stop.Ends(note)
+	case r.Event == workersapi.ReportFailed && cleansUp(run.Type, run.State, to):
+		note, failedIn = cleanUpNote, run.State
 	}
-	return s.move(ctx, run, to, machine.DriverWorkerReport, actor, note)
+	skipped := r.SkipDestroying && run.Type == kernel.RunTypeTesting &&
+		run.State == kernel.RunStateApplying && to == kernel.RunStateDestroying
+	if skipped {
+		note = skippedNote
+	}
+	return s.move(ctx, run, lifecycle.Request{
+		To: to, Driver: machine.DriverWorkerReport, Actor: actor, Note: note, FailedIn: failedIn,
+		Destroyed: run.Type == kernel.RunTypeTesting && run.State == kernel.RunStateDestroying &&
+			r.Event == workersapi.ReportSucceeded && !run.DestroySkipped,
+		DestroySkipped: skipped,
+	})
 }
+
+// skippedNote is the note of a test case's move into a DESTROYING that
+// destroys nothing, its environment setting INFRAWEAVE_SKIP_DESTROYING, as
+// Spacelift writes it under its own variable's name.
+const skippedNote = "INFRAWEAVE_SKIP_DESTROYING set, step skipped"
 
 // approvalReplay recognizes only the two committed transitions produced by a
 // planning report followed immediately by its approval gate. It never evaluates
@@ -392,13 +410,11 @@ func (s *Service) approvalReplay(ctx context.Context, run lifecycle.Run, r worke
 	return ok && edge.To == run.State, nil
 }
 
-// move moves run to to, driven by driver, with actor and note as the
-// transition's, and answers the next step.
-func (s *Service) move(ctx context.Context, run lifecycle.Run, to kernel.RunState, driver machine.Driver, actor lifecycle.Actor, note string) (workersapi.Step, error) {
-	moved, err := s.d.Lifecycle.Transition(ctx, lifecycle.Request{
-		Account: run.Account, Run: run.ID, Version: run.Version, To: to, Driver: driver,
-		Actor: actor, Note: note,
-	})
+// move moves run as req asks, from the state version run is at, and
+// answers the next step.
+func (s *Service) move(ctx context.Context, run lifecycle.Run, req lifecycle.Request) (workersapi.Step, error) {
+	req.Account, req.Run, req.Version = run.Account, run.ID, run.Version
+	moved, err := s.d.Lifecycle.Transition(ctx, req)
 	if err != nil {
 		return workersapi.Step{}, err //nolint:wrapcheck // the lifecycle names the move
 	}
@@ -602,13 +618,21 @@ func decided(t kernel.RunType, state kernel.RunState) bool {
 	})
 }
 
-// target is the state a run of type t in state from enters on r: for a
+// target is the state run, in state from, enters on r: for a
 // started report of the state from leads to, its handover's edge; for a
 // started report of from itself, from; for a succeeded, failed or stopped
 // report of from, the edge a worker's report drives out of from to the
 // next phase, to FAILED or to STOPPED. A succeeded report of PLANNING has
-// no such edge: Report takes the plan decision for it.
-func target(t kernel.RunType, from kernel.RunState, r workersapi.Report) (kernel.RunState, error) {
+// no such edge: Report takes the plan decision for it. A succeeded report
+// of a test case's DESTROYING after an earlier phase failed takes T41:
+// the run fails, as any failed phase fails it; one whose destroy its
+// environment skips takes T40 whatever failed before.
+//
+// ref: report 15 § 5.1
+func target(run lifecycle.Run, from kernel.RunState, r workersapi.Report) (kernel.RunState, error) {
+	t := run.Type
+	failedBefore := t == kernel.RunTypeTesting && from == kernel.RunStateDestroying &&
+		run.FailedIn != "" && !run.DestroySkipped
 	if r.Event == workersapi.ReportStarted && r.State == from && !preparing(from) {
 		return from, nil
 	}
@@ -621,10 +645,10 @@ func target(t kernel.RunType, from kernel.RunState, r workersapi.Report) (kernel
 		case workersapi.ReportStarted:
 			ok = preparing(from) && e.To == r.State
 		case workersapi.ReportSucceeded:
-			ok = r.State == from && !preparing(from) && e.To != kernel.RunStateFailed &&
-				e.To != kernel.RunStateStopped
+			ok = r.State == from && !preparing(from) && e.To != kernel.RunStateStopped &&
+				(e.To == kernel.RunStateFailed) == failedBefore
 		case workersapi.ReportFailed:
-			ok = r.State == from && e.To == kernel.RunStateFailed
+			ok = r.State == from && (e.To == kernel.RunStateFailed || cleansUp(t, from, e.To))
 		case workersapi.ReportStopped:
 			ok = r.State == from && e.To == kernel.RunStateStopped
 		}
@@ -635,6 +659,20 @@ func target(t kernel.RunType, from kernel.RunState, r workersapi.Report) (kernel
 	return "", fmt.Errorf("%w: %s %s while %s", workersapi.ErrReportRefused, r.State, r.Event,
 		from)
 }
+
+// cleansUp reports whether a failed report moves a run of type t from
+// from to to to destroy what it applied: a test case's failed apply
+// takes T39, since a partial apply may have created resources.
+//
+// ref: report 15 § 5.1
+func cleansUp(t kernel.RunType, from, to kernel.RunState) bool {
+	return t == kernel.RunTypeTesting && from == kernel.RunStateApplying &&
+		to == kernel.RunStateDestroying
+}
+
+// cleanUpNote is the note of a test case's move into DESTROYING after its
+// apply failed, as Spacelift writes it.
+const cleanUpNote = "Applying failed, but cleaning up created resources if any"
 
 // preparing reports whether a worker prepares a run in s, before its
 // first started report.
