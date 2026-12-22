@@ -100,3 +100,22 @@ Feature: Module sources
     Then it answers 200
     And the answer leaves out "vcsIntegration"
     And the answer leaves out "apiHost"
+
+  @op:vcsIntegrationSearchUsers @case:success
+  Scenario: An integration lists the modules and stacks that use it
+    Given token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","vcsIntegrationId":"{tgl}","updateInput":{"branch":"main","space":"{team}"}}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","namespace":"acme/platform","repository":"terraform-aws-vpc","branch":"main","provider":"GITLAB","vcsIntegrationId":"{tgl}","space":"{team}"},"manageState":false}' through B
+    And it answers 201
+    When token "h" sends "GET /api/v1/vcs-integrations/{tgl}/search-users?input=%7B%7D" through A
+    Then it answers 200
+    And the answer's integration users are '[{"stackId":"infra","stackName":"Infra","isModule":false,"spaceDetails":{"id":"{team}"}},{"stackId":"terraform-aws-vpc","stackName":"vpc","isModule":true,"spaceDetails":{"id":"{team}"}}]'
+    When token "h" sends "GET /api/v1/vcs-integrations/{tgl}/search-users?input=%7B%22predicates%22%3A%5B%7B%22field%22%3A%22repository%22%2C%22constraint%22%3A%7B%22stringEquals%22%3A%5B%22terraform-aws-vpc%22%5D%7D%7D%5D%7D" through B
+    Then it answers 200
+    And the answer finds the stacks "infra, terraform-aws-vpc" using it
+    When token "h" sends "GET /api/v1/vcs-integrations/{tgl}/search-users?input=%7B%22predicates%22%3A%5B%7B%22field%22%3A%22state%22%2C%22constraint%22%3A%7B%22enumEquals%22%3A%5B%22NONE%22%5D%7D%7D%5D%7D" through A
+    Then it answers 200
+    And the answer finds the stacks "infra" using it
+    Given the noRole key is space-reader on the space "{secret}"
+    When token "m" sends "GET /api/v1/vcs-integrations/{tgl}/search-users?input=%7B%7D" through B
+    Then it answers a 404 problem "not-found"
