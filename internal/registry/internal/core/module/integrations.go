@@ -78,6 +78,16 @@ func (s *Service) checkBranch(ctx context.Context, m port.Module, pointer string
 	return &head, nil
 }
 
+// Resolve resolves ref of acct's module id's repository to its commit,
+// through the bound reads of a module's repository; kernel.ErrUnavailable
+// while none is bound.
+func (s *Service) Resolve(ctx context.Context, acct kernel.AccountID, id kernel.ULID, ref string) (registryapi.Commit, error) {
+	if s.sources == nil {
+		return registryapi.Commit{}, fmt.Errorf("%w: no vcs domain reads module sources", kernel.ErrUnavailable)
+	}
+	return s.sources.Resolve(ctx, acct, id, ref) //nolint:wrapcheck // the vcs domain names the read
+}
+
 // SourceOf is m's source as the vcs domain reads it.
 func SourceOf(m port.Module) registryapi.ModuleSource {
 	src := registryapi.ModuleSource{

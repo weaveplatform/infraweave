@@ -69,6 +69,9 @@ type Domain struct {
 	prov  *provider.Service
 	store *pg.Store
 	api   http.Server
+	// contexts and environment resolve a module's elements for its runs.
+	contexts    configapi.ModuleConfiguration
+	environment configapi.Environment
 }
 
 // New constructs the domain on d.
@@ -81,7 +84,7 @@ func New(d Deps) *Domain {
 	keys := gpg.New(store, d.DB, nil)
 	prov := provider.New(provider.Deps{Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz})
 	return &Domain{
-		svc: svc, keys: keys, prov: prov, store: store,
+		svc: svc, keys: keys, prov: prov, store: store, contexts: d.Contexts, environment: d.Environment,
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
 		}, host(d.PublicURL)).WithKeys(keys).WithProviders(prov),

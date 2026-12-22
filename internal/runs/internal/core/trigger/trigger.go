@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/policyinput"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
@@ -64,6 +65,7 @@ type Service struct {
 	d       Deps
 	mu      sync.RWMutex
 	sources stacksapi.StackSources
+	modules runsapi.ModuleOwners
 }
 
 // New returns the service over d. A named commit is unavailable until
@@ -137,7 +139,8 @@ func (s *Service) Trigger(ctx context.Context, p kernel.Principal, slug string, 
 
 // Task creates p's TASK run of t on its account's stack slug in one
 // transaction, on the stack's tracked commit, else its branch head, else
-// ErrNoCommit. Every admitted task creates a run. A command t.Check refuses is a
+// ErrNoCommit, or, when no stack has the ID slug, on the module's, as
+// taskOnModule does. Every admitted task creates a run. A command t.Check refuses is a
 // *kernel.Invalid at /command; the lifecycle refuses a disabled stack and
 // one another caller locked.
 //
@@ -146,7 +149,11 @@ func (s *Service) Task(ctx context.Context, p kernel.Principal, slug string, t k
 	if errs := t.Check("/command"); errs != nil {
 		return read.View{}, &kernel.Invalid{Detail: "The task's command is refused.", Errors: errs}
 	}
-	return s.create(ctx, p, slug, "", lifecycle.NewRun{Type: kernel.RunTypeTask, Task: &t})
+	v, err := s.create(ctx, p, slug, "", lifecycle.NewRun{Type: kernel.RunTypeTask, Task: &t})
+	if noStack(err) {
+		return s.taskOnModule(ctx, p, slug, t, err)
+	}
+	return v, err
 }
 
 // create creates n's run as p on p's account's stack slug, on the commit

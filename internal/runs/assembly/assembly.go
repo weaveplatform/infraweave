@@ -558,6 +558,11 @@ func (d *Domain) RunEnds() runsapi.RunEnds { return d.runs }
 // module's run's handover fetches its source through.
 func (d *Domain) BindModuleSources(s runsapi.ModuleRunSources) { d.handover.BindModuleSources(s) }
 
+// BindModuleOwners binds the registry's reads of the module a task names
+// by its ID, the back edge internal/app binds once that domain is
+// constructed.
+func (d *Domain) BindModuleOwners(m runsapi.ModuleOwners) { d.trigger.BindModuleOwners(m) }
+
 // ModuleRuns lists and deletes a module's runs, the forward edge
 // internal/app hands the registry, which owns modules.
 func (d *Domain) ModuleRuns() runsapi.ModuleRuns { return core.NewModuleRuns(d.store) }
