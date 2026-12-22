@@ -104,6 +104,13 @@ func TestUnitArchive(t *testing.T) {
 	if want := []string{".infraweave/config.yml", "main.tf"}; !slices.Equal(files, want) {
 		t.Errorf("the archive lists %q, want %q", files, want)
 	}
+	// git takes a directory for a repository only when it holds HEAD,
+	// objects and refs, whatever go-git opens.
+	for _, d := range []string{"objects", "refs/heads", "refs/tags"} {
+		if fi, err := os.Stat(filepath.Join(dir, ".git", d)); err != nil || !fi.IsDir() {
+			t.Errorf("the archive's .git/%s is %v, %v; want a directory", d, fi, err)
+		}
+	}
 	repo, err := git.PlainOpen(dir)
 	if err != nil {
 		t.Fatal(err)

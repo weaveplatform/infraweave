@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -260,6 +261,11 @@ func dotGit(store *filesystem.Storage, c *object.Commit, objects []plumbing.Hash
 		func() error { return out.SetReference(plumbing.NewHashReference(plumbing.HEAD, c.Hash)) },
 		func() error { return out.SetConfig(config.NewConfig()) },
 		func() error { return out.SetIndex(idx) },
+		// git takes a directory for a repository only when it holds refs,
+		// which a detached HEAD leaves empty and go-git so never makes;
+		// without it git looks further up and finds no repository.
+		func() error { return os.MkdirAll(filepath.Join(dir, "refs", "heads"), 0o750) },
+		func() error { return os.MkdirAll(filepath.Join(dir, "refs", "tags"), 0o750) },
 	} {
 		if err := write(); err != nil {
 			return fmt.Errorf("gitfetch: write the archive's .git: %w", err)
