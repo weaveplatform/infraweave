@@ -430,6 +430,12 @@ func featureConcurrency(partition string, nodeCPUs int) int {
 		// and hook routing. Their teardown must finish before the next
 		// owner starts.
 		return 1
+	case partition == "cross-cloud-workers":
+		// Each pool has one slot, and a stopped-pool scenario scales its
+		// cloud's whole worker controller, every pool of that cloud, to
+		// zero. Beside it, another scenario's run on that cloud waits
+		// past its deadline and its in-flight run Pod is killed.
+		return 1
 	case partition == kubernetesLab && nodeCPUs > 0:
 		// Every scenario's run Pods, helper Pods and attach streams share
 		// the cluster's one node. Beyond one scenario per CPU, Pod start,

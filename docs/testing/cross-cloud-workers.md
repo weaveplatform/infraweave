@@ -279,9 +279,14 @@ once readback finds nothing left. Every taggable resource carries
 ## Pass, skip and fail rules
 
 - Pass: every pool, on every cloud, executes a nonzero number of real
-  gherkin feature scenarios concurrently through the deployed server,
-  every step passes, and cleanup readback is clean. Local k3s or
-  sequential single-cloud runs never stand in.
+  gherkin feature scenarios through the deployed server, every step
+  passes, and cleanup readback is clean. Local k3s or sequential
+  single-cloud runs never stand in.
+- The suite runs the scenarios one at a time: each pool has one slot,
+  and a stopped-pool scenario scales its cloud's whole worker controller
+  to zero, which would stall every other scenario's run on that cloud.
+  Runs on all pools at once are the concurrent-runs scenario's own
+  steps.
 - Fail: a missing secret, credential or quota fails preflight; any failed
   step or cleanup fails the run.
 - Skip: none; a missing prerequisite fails.
