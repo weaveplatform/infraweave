@@ -2,9 +2,11 @@ package http
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/strict"
@@ -114,7 +116,63 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 	if err := s.configure(ctx, p, m, &v); err != nil {
 		return api.Module{}, err
 	}
+	if err := s.integrations(ctx, p, m, &v); err != nil {
+		return api.Module{}, err
+	}
 	return v, nil
+}
+
+// integrations fills v's integrations and attachedAzureIntegrations with
+// the cloud integrations that serve m, the other integrations answering
+// as a stack with none of them does. A module's view has no
+// attachedAwsIntegrations: it reaches its AWS integrations through
+// integrations.awsV2. A deleted module, which the cloud domain no longer
+// finds, answers none, since its attachments went with it.
+func (s Server) integrations(ctx context.Context, p kernel.Principal, m port.Module, v *api.Module) error {
+	if s.attached.Integrations == nil {
+		return nil
+	}
+	e, err := s.attached.Integrations.Effective(ctx, p, m.ID)
+	if errors.Is(err, cloudapi.ErrNoModule) {
+		e, err = cloudapi.ModuleEffective{}, nil
+	}
+	if err != nil {
+		return err //nolint:wrapcheck // the cloud domain names the read
+	}
+	aws := make([]api.StackAwsIntegrationAttachment, 0, len(e.Aws))
+	for _, a := range e.Aws {
+		aws = append(aws, api.StackAwsIntegrationAttachment{
+			Id: a.ID, IntegrationId: a.Integration.String(), Name: a.Name, RoleArn: a.RoleARN,
+			ExternalId: a.ExternalID, DurationSeconds: a.Duration, Labels: orEmpty(a.Labels),
+			GenerateCredentialsInWorker: a.Worker, Legacy: a.Legacy, Read: a.Read, Write: a.Write,
+			IsAutoattached: a.Auto,
+		})
+	}
+	azure := make([]api.StackAzureIntegrationAttachment, 0, len(e.Azure))
+	for _, a := range e.Azure {
+		azure = append(azure, api.StackAzureIntegrationAttachment{
+			Id: a.ID, IntegrationId: a.Integration.String(), IntegrationName: a.Name,
+			IntegrationDisplayName: a.DisplayName, Labels: orEmpty(a.Labels),
+			DefaultSubscriptionId: a.DefaultSubscriptionID, SubscriptionId: a.SubscriptionID,
+			Read: a.Read, Write: a.Write, IsAutoattached: a.Auto,
+		})
+	}
+	v.AttachedAzureIntegrations = azure
+	v.Integrations = &api.StackIntegrations{
+		AwsV2: aws, Azure: slices.Clone(azure),
+		Gcp:      api.StackIntegrationGcp{TokenScopes: []string{}},
+		Slack:    api.StackIntegrationSlack{ChannelNames: []string{}},
+		Webhooks: []api.WebhooksIntegration{},
+	}
+	return nil
+}
+
+// orEmpty is l, or an empty list for nil, which the API answers as [].
+func orEmpty(l []string) []string {
+	if l == nil {
+		return []string{}
+	}
+	return l
 }
 
 // etag is m's entity tag, which an If-Match names to change it.

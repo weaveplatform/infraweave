@@ -1065,7 +1065,7 @@ paths:
       operationId: awsIntegrationExternalIdForStack
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_READ
-      x-infraweave-subject: query:stackId:stack
+      x-infraweave-subject: query:stackId:attachment_target
       parameters:
         - description: Selects the parent object.
           in: path
@@ -1847,7 +1847,7 @@ paths:
       operationId: awsIntegrationAttach
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AWS_INTEGRATION_ATTACH
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - description: ID of the stack to attach the integration to
           in: path
@@ -2152,7 +2152,7 @@ paths:
       operationId: azureIntegrationAttach
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AZURE_INTEGRATION_ATTACH
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - description: ID of the stack to attach the integration to
           in: path

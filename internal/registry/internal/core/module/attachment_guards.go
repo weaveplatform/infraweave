@@ -12,8 +12,8 @@ import (
 )
 
 // Guard is a domain's say in a module's move: the configuration domain's
-// configapi.ModuleGuard and the policies domain's policyapi.ModuleGuard
-// are each one.
+// configapi.ModuleGuard, the policies domain's policyapi.ModuleGuard and
+// the cloud domain's cloudapi.ModuleGuard are each one.
 type Guard interface {
 	LostOnMove(ctx context.Context, acct kernel.AccountID, module, to kernel.ULID) ([]string, error)
 }

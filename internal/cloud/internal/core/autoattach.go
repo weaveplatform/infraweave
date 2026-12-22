@@ -78,19 +78,42 @@ type candidate struct {
 // names one in a refusal, stored reads the stored attachments of
 // integrations, or of stacks when byStack is set, keyed by that ID,
 // oldest first, and labelled reads the candidates in spaces that carry
-// any of labels, by name. AWS and Azure integrations attach to a stack
-// apart, each kind keeping its own read and write attachment.
+// any of labels, by name. onModule reads the stored attachments of a
+// module and onIntegration the module attachments of an integration,
+// each oldest first. AWS and Azure integrations attach to a stack apart,
+// each kind keeping its own read and write attachment.
 type kind struct {
-	noun     string
-	stored   func(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, byStack bool) (map[kernel.ULID][]Attachment, error)
-	labelled func(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]candidate, error)
+	noun          string
+	stored        func(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, byStack bool) (map[kernel.ULID][]Attachment, error)
+	labelled      func(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]candidate, error)
+	onModule      func(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]Attachment, error)
+	onIntegration func(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) ([]Attachment, error)
+}
+
+// storedOn reads the stored attachments of the stacks ids, or of the
+// modules ids when module is set, keyed by that ID.
+func (k kind) storedOn(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, module bool) (map[kernel.ULID][]Attachment, error) {
+	if !module {
+		return k.stored(ctx, acct, ids, true)
+	}
+	out := make(map[kernel.ULID][]Attachment, len(ids))
+	for _, id := range ids {
+		rows, err := k.onModule(ctx, acct, id)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = rows
+	}
+	return out, nil
 }
 
 // aws is AWS integrations as a kind.
 func (s *Service) aws() kind {
 	return kind{
-		noun:   "AWS integration",
-		stored: s.store.Attachments,
+		noun:          "AWS integration",
+		stored:        s.store.Attachments,
+		onModule:      s.moduleAws,
+		onIntegration: s.awsModules,
 		labelled: func(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]candidate, error) {
 			all, err := s.store.Labelled(ctx, acct, spaces, labels)
 			out := make([]candidate, len(all))
@@ -224,9 +247,13 @@ func (s *Service) attached(ctx context.Context, k kind, acct kernel.AccountID, s
 }
 
 // AttachedTo are the attachments of i, stored or computed, oldest stored
-// first, then the computed ones by stack ID: a computed one exists where
-// i's autoattach labels name a stack in its reach for a side that no
-// other attachment of the stack serves first.
+// first, then the computed ones of stacks by stack ID, then those of
+// modules by module ID: a computed one exists where i's autoattach labels
+// name a stack or a module in its reach for a side that no other
+// attachment of it serves first. The computed attachments of modules are
+// what a passwordless Azure integration's application trusts beside its
+// stored ones, so a module attached by a label alone gets its federated
+// credential, or its pool's identity, as a stack does.
 func (s *Service) AttachedTo(ctx context.Context, i Integration) ([]Attachment, error) {
 	return s.attachedTo(ctx, s.aws(), i.Account, candidate{ID: i.ID, Space: i.Space, Labels: i.Labels},
 		i.Autoattach && !i.Legacy)
@@ -239,7 +266,11 @@ func (s *Service) attachedTo(ctx context.Context, k kind, acct kernel.AccountID,
 	if err != nil {
 		return nil, err
 	}
-	out := stored[i.ID]
+	modules, err := k.onIntegration(ctx, acct, i.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := slices.Concat(stored[i.ID], modules)
 	names, all := autoStackLabels(i.Labels)
 	if !auto || (!all && len(names) == 0) {
 		return out, nil
@@ -274,6 +305,27 @@ func (s *Service) attachedTo(ctx context.Context, k kind, acct kernel.AccountID,
 	}
 	for _, st := range stacks {
 		for _, a := range effective[st.ID] {
+			if a.Auto && a.Integration == i.ID {
+				out = append(out, a)
+			}
+		}
+	}
+	if s.modules == nil {
+		return out, nil
+	}
+	inReach, err := s.modules.InSpaces(ctx, acct, spaces)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the registry names the read
+	}
+	for _, m := range inReach {
+		if !all && !slices.ContainsFunc(m.Labels, func(l string) bool { return slices.Contains(names, l) }) {
+			continue
+		}
+		effective, err := s.moduleEffective(ctx, k, acct, m, tree)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range effective {
 			if a.Auto && a.Integration == i.ID {
 				out = append(out, a)
 			}

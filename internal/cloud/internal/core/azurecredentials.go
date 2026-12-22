@@ -151,18 +151,32 @@ func (s *Service) wantedCredentials(ctx context.Context, i AzureIntegration) ([]
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]kernel.ULID, 0, len(attached))
-	for _, a := range attached {
-		ids = append(ids, a.Stack)
-	}
-	stacks, err := s.stacks.ByIDs(ctx, i.Account, ids)
+	targets, err := s.Targets(ctx, i.Account, attached)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the stacks domain names the read
+		return nil, err
 	}
 	var out []FederatedCredential
+	add := func(c FederatedCredential) {
+		if !slices.ContainsFunc(out, func(o FederatedCredential) bool { return o.Name == c.Name }) {
+			out = append(out, c)
+		}
+	}
 	for _, a := range attached {
-		st, ok := stacks[a.Stack]
+		st, ok := targets[a.Stack]
 		if !ok {
+			continue
+		}
+		// A module's only runs that use cloud credentials are its test
+		// runs, which take the write side in every phase, so its read
+		// side alone trusts no run.
+		if a.Module {
+			if a.Write {
+				c, err := s.credentialOf(ctx, i, accessapi.FederationModule, st, kernel.RunTypeTesting, Write)
+				if err != nil {
+					return nil, err
+				}
+				add(c)
+			}
 			continue
 		}
 		for _, side := range []Side{Read, Write} {
@@ -174,15 +188,13 @@ func (s *Service) wantedCredentials(ctx context.Context, i AzureIntegration) ([]
 				if err != nil {
 					return nil, err
 				}
-				if !slices.ContainsFunc(out, func(o FederatedCredential) bool { return o.Name == c.Name }) {
-					out = append(out, c)
-				}
+				add(c)
 			}
 		}
 	}
 	if len(out) > MaxFederatedCredentials {
 		return nil, &Conflict{Detail: fmt.Sprintf(
-			"the Azure integration's application would need %d federated credentials, one per attached stack, "+
+			"the Azure integration's application would need %d federated credentials, one per attached stack or module, "+
 				"run type and scope, and Entra lets an application hold %d", len(out), MaxFederatedCredentials)}
 	}
 	slices.SortFunc(out, func(a, b FederatedCredential) int { return strings.Compare(a.Name, b.Name) })
@@ -192,8 +204,15 @@ func (s *Service) wantedCredentials(ctx context.Context, i AzureIntegration) ([]
 // credentialFor is the federated credential that trusts the runs of type
 // t on side of st.
 func (s *Service) credentialFor(ctx context.Context, i AzureIntegration, st stacksapi.Stack, t kernel.RunType, side Side) (FederatedCredential, error) {
+	return s.credentialOf(ctx, i, accessapi.FederationStack, st, t, side)
+}
+
+// credentialOf is the federated credential that trusts the runs of type t
+// on side of the caller st of the type caller: a stack, or a module in a
+// stack's shape.
+func (s *Service) credentialOf(ctx context.Context, i AzureIntegration, caller string, st stacksapi.Stack, t kernel.RunType, side Side) (FederatedCredential, error) {
 	trust, err := s.trusts.FederationTrust(ctx, accessapi.FederationTrustRequest{
-		Account: i.Account, CallerType: accessapi.FederationStack, Caller: st.Slug, Space: st.Space,
+		Account: i.Account, CallerType: caller, Caller: st.Slug, Space: st.Space,
 		RunType: t, Scope: string(side),
 	})
 	if errors.Is(err, accessapi.ErrRunSubject) {
@@ -205,16 +224,16 @@ func (s *Service) credentialFor(ctx context.Context, i AzureIntegration, st stac
 	return FederatedCredential{
 		Name: credentialName(trust.Issuer, trust.Subject, trust.Audience), Issuer: trust.Issuer,
 		Subject: trust.Subject, Audience: trust.Audience,
-		Description: fmt.Sprintf("infraweave: the %s runs of stack %s, scope %s", t, st.Slug, side),
+		Description: fmt.Sprintf("infraweave: the %s runs of %s %s, scope %s", t, caller, st.Slug, side),
 	}, nil
 }
 
 // poolCredentials are the federated credentials a worker identity
 // integration i's application needs, read in the transaction ctx
 // carries: one for each distinct identity the private pools of its
-// attached stacks, stored and computed, declare, trusting its issuer and
-// subject with TokenExchangeAudience. A stack on the public pool, or on a
-// pool that declares no identity, needs none; its runs fail in
+// attached stacks and modules, stored and computed, declare, trusting its
+// issuer and subject with TokenExchangeAudience. A stack or a module on
+// the public pool, or on a pool that declares no identity, needs none; its runs fail in
 // preparation instead. More than MaxFederatedCredentials is a *Conflict.
 func (s *Service) poolCredentials(ctx context.Context, i AzureIntegration) ([]FederatedCredential, error) {
 	if s.pools == nil {
@@ -226,6 +245,18 @@ func (s *Service) poolCredentials(ctx context.Context, i AzureIntegration) ([]Fe
 	}
 	var pools []kernel.ULID
 	for _, a := range attached {
+		if a.Module {
+			m, err := s.modules.Module(ctx, i.Account, a.Stack)
+			if errors.Is(err, cloudapi.ErrNoModule) {
+				continue
+			} else if err != nil {
+				return nil, err //nolint:wrapcheck // the registry names the read
+			}
+			if m.WorkerPool != nil {
+				pools = append(pools, *m.WorkerPool)
+			}
+			continue
+		}
 		st, err := s.stacks.Settings(ctx, i.Account, a.Stack)
 		if errors.Is(err, stacksapi.ErrNotFound) {
 			continue
@@ -403,9 +434,9 @@ func (s *Service) dropSecret(ctx context.Context, id, key string) {
 	_ = s.apps.RemovePassword(ctx, id, key) // the caller's own error is the answer
 }
 
-// azurePhase is what a phase on side of st receives from the Azure
-// attachment, stored or computed, that serves that side, in the account's
-// tree: ARM_CLIENT_ID, ARM_TENANT_ID and, from the attachment's
+// azurePhase is what a phase on side of the stack or the module tg
+// receives from the Azure attachment, stored or computed, that serves
+// that side: ARM_CLIENT_ID, ARM_TENANT_ID and, from the attachment's
 // subscription or else the integration's default, ARM_SUBSCRIPTION_ID;
 // then the current client secret, a secret, in ARM_CLIENT_SECRET;
 // ARM_USE_OIDC and ARM_OIDC_TOKEN_FILE_PATH for a federated credential
@@ -416,26 +447,14 @@ func (s *Service) dropSecret(ctx context.Context, id, key string) {
 // without a secret is a *kernel.Invalid naming it.
 //
 // ref: report 12 § "3.1 Behaviour"
-func (s *Service) azurePhase(
-	ctx context.Context,
-	acct kernel.AccountID,
-	st stacksapi.Stack,
-	labels []string,
-	tree Tree,
-	side Side,
-) ([]cloudapi.Variable, *cloudapi.AzureExchange, error) {
-	effective, err := s.effective(ctx, s.azureKind(), acct, []stacksapi.Stack{st}, map[kernel.ULID][]string{st.ID: labels}, tree)
-	if err != nil {
-		return nil, nil, err
-	}
-	attached := effective[st.ID]
-	n := slices.IndexFunc(attached, func(a Attachment) bool {
+func (s *Service) azurePhase(ctx context.Context, acct kernel.AccountID, tg phaseTarget, side Side) ([]cloudapi.Variable, *cloudapi.AzureExchange, error) {
+	n := slices.IndexFunc(tg.azure, func(a Attachment) bool {
 		return (side == Read && a.Read) || (side == Write && a.Write)
 	})
 	if n < 0 {
 		return nil, nil, nil
 	}
-	a := attached[n]
+	a := tg.azure[n]
 	i, err := s.azure.Get(ctx, acct, a.Integration, NoLock)
 	if err != nil {
 		return nil, nil, err //nolint:wrapcheck // the store names the read
@@ -454,7 +473,7 @@ func (s *Service) azurePhase(
 			cloudapi.Variable{Name: cloudapi.ARMOIDCTokenFilePath, Value: cloudapi.OIDCTokenPath},
 		), nil, nil
 	case CredentialWorkerIdentity:
-		x, err := s.workerExchange(ctx, i, st)
+		x, err := s.workerExchange(ctx, i, tg)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -473,36 +492,41 @@ func (s *Service) azurePhase(
 	return append(out, cloudapi.Variable{Name: cloudapi.ARMClientSecret, Value: string(secret), Secret: true}), nil, nil
 }
 
-// workerExchange is the exchange the worker of a run of st makes with its
-// own identity for the worker identity integration i: the provider the
-// stack's pool declares its identity's token comes from. A stack on the
-// public pool, or on a pool that declares no identity, is a
-// *kernel.Invalid naming the pool and the integration, which fails the
-// run in preparation, since no credential of i's application trusts its
-// workers.
+// workerExchange is the exchange the worker of a run of the stack or the
+// module tg makes with its own identity for the worker identity
+// integration i: the provider the pool its runs take declares its
+// identity's token comes from. A target on the public pool, or on a pool
+// that declares no identity, is a *kernel.Invalid naming the pool and the
+// integration, which fails the run in preparation, since no credential of
+// i's application trusts its workers.
 //
 // ref: decision 0006 § "Azure integration credentials"
-func (s *Service) workerExchange(ctx context.Context, i AzureIntegration, stack stacksapi.Stack) (*cloudapi.AzureExchange, error) {
-	st, err := s.stacks.Settings(ctx, i.Account, stack.ID)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the stacks domain names the read
+func (s *Service) workerExchange(ctx context.Context, i AzureIntegration, tg phaseTarget) (*cloudapi.AzureExchange, error) {
+	noun := targetNoun(tg.module)
+	pool := tg.pool
+	if !tg.module {
+		st, err := s.stacks.Settings(ctx, i.Account, tg.st.ID)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the stacks domain names the read
+		}
+		pool = st.WorkerPool
 	}
-	if st.WorkerPool == nil {
+	if pool == nil {
 		return nil, &kernel.Invalid{Detail: fmt.Sprintf("Azure integration %s trusts the identity of the worker pool "+
-			"its stack runs on, and stack %s runs on the public worker pool, which declares none.", i.Name, st.Slug)}
+			"its %s runs on, and %s %s runs on the public worker pool, which declares none.", i.Name, noun, noun, tg.st.Slug)}
 	}
 	if s.pools == nil {
 		return nil, ErrAzureUnsupported
 	}
-	pools, err := s.pools.PoolIdentities(ctx, i.Account, []kernel.ULID{*st.WorkerPool})
+	pools, err := s.pools.PoolIdentities(ctx, i.Account, []kernel.ULID{*pool})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the workers domain names the read
 	}
-	p, ok := pools[*st.WorkerPool]
+	p, ok := pools[*pool]
 	if !ok || p.Identity == nil {
-		name := cmp.Or(p.Name, st.WorkerPool.String())
+		name := cmp.Or(p.Name, pool.String())
 		return nil, &kernel.Invalid{Detail: fmt.Sprintf("Azure integration %s trusts the identity of the worker pool "+
-			"its stack runs on, and worker pool %s declares no identity.", i.Name, name)}
+			"its %s runs on, and worker pool %s declares no identity.", i.Name, noun, name)}
 	}
 	return &cloudapi.AzureExchange{
 		Integration: i.ID, IntegrationName: i.Name, TenantID: i.TenantID, ClientID: i.ApplicationID,

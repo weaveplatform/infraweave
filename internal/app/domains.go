@@ -315,6 +315,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		ContextChanges: configuration.ModuleChanges(),
 		Policies:       policies.ModulePolicies(),
 		PolicyChanges:  policies.ModuleChanges(),
+		Integrations:   cloud.ModuleIntegrations(),
 		PublicURL:      c.Server.PublicURL,
 	})
 	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())
@@ -322,7 +323,8 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	access.ResolveSubjects(AttachmentTarget, attachmentTargets(stacks.SpaceOf(), registryDomain.SpaceOf()))
 	configuration.BindModules(registryDomain.ContextAttachments())
 	policies.BindModules(registryDomain.PolicyAttachments())
-	registryDomain.GuardModules(configuration.ModuleGuard(), policies.ModuleGuard())
+	cloud.BindModules(registryDomain.CloudAttachments())
+	registryDomain.GuardModules(configuration.ModuleGuard(), policies.ModuleGuard(), cloud.ModuleGuard())
 	access.GuardSpaces(registryDomain.SpaceGuard())
 	stacks.BindModuleIDs(registryDomain.ModuleIDs())
 	workers.GuardPools(registryDomain.PoolGuard())

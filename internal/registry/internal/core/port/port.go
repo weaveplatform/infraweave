@@ -7,6 +7,7 @@ import (
 	"time"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
@@ -173,6 +174,48 @@ type Store interface {
 	ModulePolicies(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]policyapi.ModulePolicyAttachment, error)
 	// PolicyDeleted deletes every module attachment of acct's policy.
 	PolicyDeleted(ctx context.Context, acct kernel.AccountID, policy kernel.ULID) error
+
+	// AttachAws writes a; cloudapi.ErrModuleAttached when its integration
+	// is attached to its module already.
+	AttachAws(ctx context.Context, a cloudapi.ModuleAwsAttachment) error
+	// UpdateAws sets the sides of acct's module AWS attachment id; false
+	// when acct has none.
+	UpdateAws(ctx context.Context, acct kernel.AccountID, id kernel.ULID, read, write bool) (bool, error)
+	// DetachAws deletes acct's module AWS attachment id and answers it as
+	// it was; false when acct has none.
+	DetachAws(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (cloudapi.ModuleAwsAttachment, bool, error)
+	// AwsAttachment reads acct's module AWS attachment id; false when acct
+	// has none.
+	AwsAttachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (cloudapi.ModuleAwsAttachment, bool, error)
+	// AwsAttachments lists the module attachments of acct's AWS
+	// integration, oldest first.
+	AwsAttachments(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) ([]cloudapi.ModuleAwsAttachment, error)
+	// ModuleAws lists the AWS attachments of acct's module, oldest first.
+	ModuleAws(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]cloudapi.ModuleAwsAttachment, error)
+	// AttachAzure writes a; cloudapi.ErrModuleAttached when its
+	// integration is attached to its module already.
+	AttachAzure(ctx context.Context, a cloudapi.ModuleAzureAttachment) error
+	// UpdateAzure sets the sides and the subscription of acct's module
+	// Azure attachment id; false when acct has none.
+	UpdateAzure(ctx context.Context, acct kernel.AccountID, id kernel.ULID, read, write bool, sub *string) (bool, error)
+	// DetachAzure deletes acct's module Azure attachment id and answers it
+	// as it was; false when acct has none.
+	DetachAzure(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (cloudapi.ModuleAzureAttachment, bool, error)
+	// AzureAttachment reads acct's module Azure attachment id; false when
+	// acct has none.
+	AzureAttachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (cloudapi.ModuleAzureAttachment, bool, error)
+	// AzureAttachments lists the module attachments of acct's Azure
+	// integration, oldest first.
+	AzureAttachments(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) ([]cloudapi.ModuleAzureAttachment, error)
+	// ModuleAzure lists the Azure attachments of acct's module, oldest
+	// first.
+	ModuleAzure(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]cloudapi.ModuleAzureAttachment, error)
+	// IntegrationDeleted deletes the module attachments of acct's AWS
+	// integration, or its Azure one when azure is set.
+	IntegrationDeleted(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, azure bool) error
+	// CloudAttached lists acct's module AWS attachments, or its Azure ones
+	// when azure is set, as module and integration, by module.
+	CloudAttached(ctx context.Context, acct kernel.AccountID, azure bool) ([]Pair, error)
 
 	// SetElement writes e as acct's module's element, sealing its value;
 	// a nil Value keeps the value the element has.

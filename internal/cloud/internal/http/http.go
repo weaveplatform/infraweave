@@ -156,6 +156,31 @@ func (s Server) StackAttachableAwsIntegrations(ctx context.Context, req api.Stac
 	return api.StackAttachableAwsIntegrations200JSONResponse{Body: out}, nil
 }
 
+// ModuleAttachableAwsIntegrations lists the integrations the module may
+// attach that the caller may read.
+func (s Server) ModuleAttachableAwsIntegrations(
+	ctx context.Context,
+	req api.ModuleAttachableAwsIntegrationsRequestObject,
+) (api.ModuleAttachableAwsIntegrationsResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pg, err := page(req.Params.Cursor, req.Params.Limit)
+	if err != nil {
+		return nil, err
+	}
+	all, more, err := s.svc.ModuleAttachable(ctx, p, req.ModuleId, pg)
+	if err != nil {
+		return nil, cloudError(err)
+	}
+	out, err := s.pageOf(ctx, p.AccountID, all, more)
+	if err != nil {
+		return nil, err
+	}
+	return api.ModuleAttachableAwsIntegrations200JSONResponse{Body: out}, nil
+}
+
 // AwsIntegration answers one integration of the caller's account.
 func (s Server) AwsIntegration(ctx context.Context, req api.AwsIntegrationRequestObject) (api.AwsIntegrationResponseObject, error) {
 	p, err := principal(ctx)

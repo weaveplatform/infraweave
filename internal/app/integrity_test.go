@@ -227,6 +227,62 @@ func TestAccOrphans(t *testing.T) {
 			strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 
+	// A module's AWS attachment holds the integration as a plain column,
+	// which the count sees once the integration's row is deleted outside
+	// any purge.
+	deploy := kernel.NewULID()
+	if _, err := q.Exec(ctx, `INSERT INTO aws_integrations (account_id, id, space_id, name,
+		role_arn, duration_seconds) VALUES ($1, $2, $3, 'Deploy', 'arn:aws:iam::222222222222:role/deploy', 3600)`,
+		acct, deploy, top); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec(ctx, `INSERT INTO module_aws_attachments
+		(account_id, id, module_id, integration_id, read, write)
+		SELECT $1, $2, id, $3, true, false FROM modules WHERE account_id = $1`,
+		acct, kernel.NewULID(), deploy); err != nil {
+		t.Fatal(err)
+	}
+	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("with a module's AWS integration there:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if _, err := q.Exec(ctx, `DELETE FROM aws_integrations WHERE id = $1`, deploy); err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, "aws_integration module_aws_attachments(account_id, integration_id) 1")
+	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("after a module's AWS integration is deleted outside a purge:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	// A module's Azure attachment holds its integration as the AWS one
+	// does.
+	azure := kernel.NewULID()
+	if _, err := q.Exec(ctx, `INSERT INTO azure_integrations (account_id, id, space_id, name,
+		tenant_id, application_id, object_id, display_name)
+		VALUES ($1, $2, $3, 'Azure', 'tenant', 'application', 'object', 'infraweave')`,
+		acct, azure, top); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec(ctx, `INSERT INTO module_azure_attachments
+		(account_id, id, module_id, integration_id, read, write)
+		SELECT $1, $2, id, $3, false, true FROM modules WHERE account_id = $1`,
+		acct, kernel.NewULID(), azure); err != nil {
+		t.Fatal(err)
+	}
+	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("with a module's Azure integration there:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if _, err := q.Exec(ctx, `DELETE FROM azure_integrations WHERE id = $1`, azure); err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, "azure_integration module_azure_attachments(account_id, integration_id) 1")
+	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("after a module's Azure integration is deleted outside a purge:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
 	// A module holds the VCS integration it binds the same way.
 	bound := kernel.NewULID()
 	if _, err := q.Exec(ctx, `INSERT INTO vcs_integrations (account_id, id, provider, slug,

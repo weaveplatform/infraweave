@@ -627,6 +627,84 @@ func TestAccAzureAttachments(t *testing.T) {
 	}
 }
 
+// TestAccAzureModuleAttachments checks that a federated credential
+// integration's application trusts a module's test runs once the module's
+// attachment serves the write side, and only then: none for the read side
+// alone, one for the caller type module, the run type TESTING and the
+// scope write once the write side is added, none after the detach, while
+// a stack attached to the same integration keeps its own five throughout.
+func TestAccAzureModuleAttachments(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	reg, m := f.bindModule(t, "terraform-aws-vpc", "team")
+	i := f.createAzure(t, "prod", "team", core.AzureInput{Credential: core.CredentialFederated})
+	f.attachAzure(t, i, "web", true, true, nil)
+	// The fake trusts' subject names the caller type and the caller, so a
+	// module's credential is told from a stack's by them.
+	ofModule := func() []core.FederatedCredential {
+		var out []core.FederatedCredential
+		for _, c := range f.apps.credsOf(i.ObjectID) {
+			if strings.Contains(c.Subject, ":module:terraform-aws-vpc:") {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	ofStack := func() int {
+		n := 0
+		for _, c := range f.apps.credsOf(i.ObjectID) {
+			if strings.Contains(c.Subject, ":stack:web:") {
+				n++
+			}
+		}
+		return n
+	}
+	if n := ofStack(); n != 5 {
+		t.Fatalf("the stack's credentials: %d", n)
+	}
+	a, st, err := f.svc.AttachAzure(ctx, f.admin, "terraform-aws-vpc", i.ID.String(), true, false, ptr(sub1))
+	if err != nil || !a.Module || st.Slug != "terraform-aws-vpc" || *a.Subscription != sub1 {
+		t.Fatalf("attach %+v %+v %v", a, st, err)
+	}
+	if len(reg.azure) != 1 || reg.azure[0].Module != m.ID || !reg.azure[0].Read || reg.azure[0].Write {
+		t.Fatalf("the registry holds %+v", reg.azure)
+	}
+	if got := ofModule(); len(got) != 0 {
+		t.Fatalf("a read attachment's credentials: %+v", got)
+	}
+	f.trusts.mu.Lock()
+	f.trusts.asked = nil
+	f.trusts.mu.Unlock()
+	if _, _, err := f.svc.UpdateAzureAttachment(ctx, f.admin, a.ID.String(), true, true, ptr(sub1)); err != nil {
+		t.Fatal(err)
+	}
+	if got := ofModule(); len(got) != 1 {
+		t.Fatalf("a write attachment's credentials: %+v", got)
+	}
+	want := accessapi.FederationTrustRequest{
+		Account: f.acct, CallerType: accessapi.FederationModule, Caller: "terraform-aws-vpc",
+		Space: f.sp["team"], RunType: kernel.RunTypeTesting, Scope: "write",
+	}
+	f.trusts.mu.Lock()
+	asked := slices.Clone(f.trusts.asked)
+	f.trusts.mu.Unlock()
+	if !slices.Contains(asked, want) {
+		t.Fatalf("the trusts were asked %+v, want %+v among them", asked, want)
+	}
+	if n := ofStack(); n != 5 {
+		t.Fatalf("the stack's credentials beside the module's: %d", n)
+	}
+	if _, _, err := f.svc.DetachAzure(ctx, f.admin, a.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if got := ofModule(); len(got) != 0 {
+		t.Fatalf("a detached module's credentials: %+v", got)
+	}
+	if n := ofStack(); n != 5 {
+		t.Fatalf("the stack's credentials after the module's detach: %d", n)
+	}
+}
+
 func TestAccAzureAutoattach(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()

@@ -39,7 +39,7 @@ func TestAccRegistryDomainWiring(t *testing.T) {
 		DB: db, Spaces: access, Authz: access, Pools: anyPool{},
 		ContextChanges: heard{&writes}, PolicyChanges: heard{&writes}, PublicURL: "https://infraweave.example",
 	})
-	d.GuardModules(nil, nil)
+	d.GuardModules(nil, nil, nil)
 	d.BindIntegrations(nil)
 	acct := kernel.AccountID{ULID: kernel.NewULID()}
 	url := "https://git.example/terraform-aws-vpc.git"

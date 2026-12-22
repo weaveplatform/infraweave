@@ -19,10 +19,13 @@ const (
 )
 
 // PhaseRequest names the phase a run asks credentials for: the account,
-// the stack, the run and the side of the stack's attachments.
+// the stack or, for a module's run, the Module in its place, the run and
+// the side of the attachments. A request names exactly one of Stack and
+// Module.
 type PhaseRequest struct {
 	Account kernel.AccountID
 	Stack   kernel.ULID
+	Module  *kernel.ULID
 	Run     kernel.ULID
 	Scope   Scope
 }

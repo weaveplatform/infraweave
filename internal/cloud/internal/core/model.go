@@ -38,7 +38,9 @@ type Integration struct {
 
 // Attachment is an integration serving a stack's read phases, its write
 // phases or both. An Auto attachment is computed from the labels of the
-// integration and the stack and never stored; its ID is AutoID's.
+// integration and the stack and never stored; its ID is AutoID's. A
+// Module attachment serves a module, whose ID Stack holds, since a stack
+// and a module share their IDs; the registry stores it.
 type Attachment struct {
 	Account     kernel.AccountID
 	ID          kernel.ULID
@@ -46,6 +48,7 @@ type Attachment struct {
 	Stack       kernel.ULID
 	Read, Write bool
 	Auto        bool
+	Module      bool
 	// Subscription is an Azure attachment's subscription, nil when the
 	// integration's default applies and for an AWS attachment.
 	Subscription *string

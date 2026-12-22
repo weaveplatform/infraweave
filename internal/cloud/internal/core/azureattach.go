@@ -24,6 +24,8 @@ func (s *Service) azureKind() kind {
 			}
 			return out, err //nolint:wrapcheck // the store names the read
 		},
+		onModule:      s.moduleAzure,
+		onIntegration: s.azureModules,
 	}
 }
 
@@ -71,35 +73,35 @@ func (s *Service) AttachAzure(ctx context.Context, p kernel.Principal, slug, id 
 	if err != nil {
 		return Attachment{}, stacksapi.Stack{}, err
 	}
-	st, err := s.stack(ctx, p.AccountID, slug)
+	st, module, err := s.target(ctx, p.AccountID, slug)
 	if err != nil {
 		return Attachment{}, stacksapi.Stack{}, err
 	}
 	k := s.azureKind()
-	if err := s.taken(ctx, k, p.AccountID, st, i.ID, kernel.ULID{}, read, write); err != nil {
+	if err := s.taken(ctx, k, p.AccountID, st, module, i.ID, kernel.ULID{}, read, write); err != nil {
 		return Attachment{}, stacksapi.Stack{}, err
 	}
 	a := Attachment{
 		ID: kernel.NewULID(), Account: p.AccountID, Integration: i.ID, Stack: st.ID,
-		Read: read, Write: write, Subscription: sub, CreatedAt: s.now(),
+		Read: read, Write: write, Subscription: sub, Module: module, CreatedAt: s.now(),
 	}
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		if err := s.holdAzure(ctx, i); err != nil {
 			return err
 		}
-		if err := s.holdStack(ctx, st); err != nil {
+		if err := s.holdTarget(ctx, st, module); err != nil {
 			return err
 		}
 		if err := s.reaches(ctx, k, i.Account, i.Space, i.Name, st, "/stackId"); err != nil {
 			return err
 		}
-		if err := s.azure.Attach(ctx, a); err != nil {
-			return err //nolint:wrapcheck // the store names the write
+		if err := s.storeAzure(ctx, a, st.Slug); err != nil {
+			return err
 		}
 		if err := s.trustIfPasswordless(ctx, i); err != nil {
 			return err
 		}
-		return s.auditAzure(ctx, p, AzureActionAttach, "CREATE", i, &st, attachmentBody(read, write, sub))
+		return s.auditAzureOn(ctx, p, AzureActionAttach, "CREATE", i, &st, module, attachmentBody(read, write, sub))
 	})
 	return a, st, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -141,10 +143,17 @@ func (s *Service) azureAttachment(ctx context.Context, acct kernel.AccountID, id
 		return Attachment{}, &Missing{Kind: "attachment", ID: id}
 	}
 	a, err := s.azure.Attachment(ctx, acct, uid)
-	if errors.Is(err, ErrNotFound) {
+	if !errors.Is(err, ErrNotFound) {
+		return a, err //nolint:wrapcheck // the store names the read
+	}
+	a, ok, err := s.moduleAzureAttachment(ctx, acct, uid)
+	switch {
+	case err != nil:
+		return Attachment{}, err
+	case !ok:
 		return Attachment{}, &Missing{Kind: "attachment", ID: id}
 	}
-	return a, err //nolint:wrapcheck // the store names the read
+	return a, nil
 }
 
 // AzureAttachmentSpaceOf is the space of the stack acct's Azure
@@ -175,24 +184,24 @@ func (s *Service) UpdateAzureAttachment(ctx context.Context, p kernel.Principal,
 	if err != nil {
 		return Attachment{}, stacksapi.Stack{}, err //nolint:wrapcheck // the store names the read
 	}
-	st, err := s.stacks.Get(ctx, p.AccountID, a.Stack)
+	st, err := s.targetOf(ctx, p.AccountID, a)
 	if err != nil {
-		return Attachment{}, stacksapi.Stack{}, err //nolint:wrapcheck // the stacks domain names the read
+		return Attachment{}, stacksapi.Stack{}, err
 	}
-	if err := s.taken(ctx, s.azureKind(), p.AccountID, st, kernel.ULID{}, a.ID, read, write); err != nil {
+	if err := s.taken(ctx, s.azureKind(), p.AccountID, st, a.Module, kernel.ULID{}, a.ID, read, write); err != nil {
 		return Attachment{}, stacksapi.Stack{}, err
 	}
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		if err := s.holdAzure(ctx, i); err != nil {
 			return err
 		}
-		if err := s.azure.SetAttachment(ctx, p.AccountID, a.ID, read, write, sub); err != nil {
-			return err //nolint:wrapcheck // the store names the write
+		if err := s.setAzure(ctx, a, read, write, sub); err != nil {
+			return err
 		}
 		if err := s.trustIfPasswordless(ctx, i); err != nil {
 			return err
 		}
-		return s.auditAzure(ctx, p, AzureActionAttachment, "UPDATE", i, &st, attachmentBody(read, write, sub))
+		return s.auditAzureOn(ctx, p, AzureActionAttachment, "UPDATE", i, &st, a.Module, attachmentBody(read, write, sub))
 	})
 	a.Read, a.Write, a.Subscription = read, write, sub
 	return a, st, err //nolint:wrapcheck // each step in the transaction names itself
@@ -215,16 +224,16 @@ func (s *Service) DetachAzure(ctx context.Context, p kernel.Principal, id string
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the read
 		}
-		if st, err = s.stacks.Get(ctx, p.AccountID, a.Stack); err != nil {
-			return err //nolint:wrapcheck // the stacks domain names the read
+		if st, err = s.targetOf(ctx, p.AccountID, a); err != nil {
+			return err
 		}
-		if err := s.azure.Detach(ctx, p.AccountID, a.ID); err != nil {
-			return err //nolint:wrapcheck // the store names the write
+		if err := s.detachAzure(ctx, a); err != nil {
+			return err
 		}
 		if err := s.trustIfPasswordless(ctx, i); err != nil {
 			return err
 		}
-		return s.auditAzure(ctx, p, AzureActionDetach, "DELETE", i, &st, nil)
+		return s.auditAzureOn(ctx, p, AzureActionDetach, "DELETE", i, &st, a.Module, nil)
 	})
 	if errors.Is(err, ErrNotFound) {
 		return Attachment{}, stacksapi.Stack{}, &Missing{Kind: "attachment", ID: id}

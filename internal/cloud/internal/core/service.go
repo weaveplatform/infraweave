@@ -53,6 +53,7 @@ type Deps struct {
 type Service struct {
 	store    Store
 	azure    AzureStore
+	modules  cloudapi.ModuleAttachments
 	gcpStore GCPStore
 	sas      ServiceAccounts
 	apps     Applications
@@ -367,6 +368,11 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, id string, exp
 		if err := s.store.Delete(ctx, i.Account, i.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
+		if s.modules != nil {
+			if err := s.modules.AwsIntegrationDeleted(ctx, i.Account, i.ID); err != nil {
+				return err //nolint:wrapcheck // the registry names the write
+			}
+		}
 		return s.audit(ctx, p, ActionDelete, "DELETE", i, nil, nil)
 	})
 	return i, err //nolint:wrapcheck // each step in the transaction names itself
@@ -449,11 +455,26 @@ const (
 	ActionDetach     = "aws_integration.detach"
 	ActionAttachment = "aws_integration.update_attachment"
 	resourceStack    = "STACK"
+	resourceModule   = "MODULE"
 )
+
+// auditOn is audit through related, a module when module is set.
+func (s *Service) auditOn(ctx context.Context, p kernel.Principal, action, event string, i Integration, related *stacksapi.Stack, module bool, body any) error {
+	kind := resourceStack
+	if module {
+		kind = resourceModule
+	}
+	return s.auditAs(ctx, p, action, event, i, related, kind, body)
+}
 
 // audit records p's action on i, through the stack related when it is not
 // nil, with body as the entry's body, in the caller's transaction.
 func (s *Service) audit(ctx context.Context, p kernel.Principal, action, event string, i Integration, related *stacksapi.Stack, body any) error {
+	return s.auditAs(ctx, p, action, event, i, related, resourceStack, body)
+}
+
+// auditAs is audit with related of the resource type kind.
+func (s *Service) auditAs(ctx context.Context, p kernel.Principal, action, event string, i Integration, related *stacksapi.Stack, kind string, body any) error {
 	// The metadata and every body are plain fields, so they always encode.
 	meta, _ := json.Marshal(struct {
 		Name    string `json:"name"`
@@ -473,7 +494,7 @@ func (s *Service) audit(ctx context.Context, p kernel.Principal, action, event s
 		e.Body, _ = json.Marshal(body)
 	}
 	if related != nil {
-		e.RelatedResource = &kernel.AuditResource{Type: resourceStack, ID: related.ID.String()}
+		e.RelatedResource = &kernel.AuditResource{Type: kind, ID: related.ID.String()}
 	}
 	return s.store.Audit(ctx, e) //nolint:wrapcheck // the store names the write
 }

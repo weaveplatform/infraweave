@@ -35,6 +35,16 @@ func Stream() migrate.Stream {
 	return migrate.Stream{Name: StreamName, Files: sub}
 }
 
+// Keys are the key columns of the cloud rows another domain's columns
+// hold: an AWS or an Azure integration's, which a module's attachment
+// names.
+func Keys() []integrity.Key {
+	return []integrity.Key{
+		{Entity: "aws_integration", Table: "aws_integrations", Columns: []string{"account_id", "id"}},
+		{Entity: "azure_integration", Table: "azure_integrations", Columns: []string{"account_id", "id"}},
+	}
+}
+
 // Held are the cloud columns that hold other domains' rows: an AWS or an
 // Azure integration's account and space, the stack an attachment names,
 // and a Google Cloud integration's account and stack.

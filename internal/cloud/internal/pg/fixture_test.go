@@ -395,10 +395,12 @@ type fixture struct {
 }
 
 // trusts renders a run's federation trust from its request, as the access
-// domain's default subject template does, failing with err when set.
+// domain's default subject template does, failing with err when set, and
+// records each request it renders.
 type trusts struct {
-	mu  sync.Mutex
-	err error
+	mu    sync.Mutex
+	err   error
+	asked []accessapi.FederationTrustRequest
 }
 
 func (t *trusts) FederationTrust(_ context.Context, r accessapi.FederationTrustRequest) (accessapi.FederationTrust, error) {
@@ -407,6 +409,7 @@ func (t *trusts) FederationTrust(_ context.Context, r accessapi.FederationTrustR
 	if t.err != nil {
 		return accessapi.FederationTrust{}, t.err
 	}
+	t.asked = append(t.asked, r)
 	return accessapi.FederationTrust{
 		Issuer: "https://infraweave.example", Audience: "infraweave.example/acme",
 		Subject: "space:" + r.Space.String() + ":" + r.CallerType + ":" + r.Caller +

@@ -38,8 +38,9 @@ func Scope(t kernel.RunType, s kernel.RunState, autodeploy bool) cloudapi.Scope 
 	return cloudapi.ScopeRead
 }
 
-// cloud adds the cloud credentials of r's phase on a stack that deploys
-// automatically when autodeploy is set: each computed variable that no
+// cloud adds the cloud credentials of r's phase, on its module or on its
+// stack, one that deploys automatically when autodeploy is set: each
+// computed variable that no
 // variable of spec's environment names, the secret ones by name in spec
 // and by value in sec, the roles r's worker assumes, and the Entra
 // exchange it makes with its own identity. A stack, context
@@ -53,9 +54,13 @@ func (s *Service) cloud(ctx context.Context, r lifecycle.Run, autodeploy bool, s
 	if s.credentials == nil {
 		return nil
 	}
-	phase, err := s.credentials.ForPhase(ctx, cloudapi.PhaseRequest{
-		Account: r.Account, Stack: r.Stack, Run: r.ID, Scope: Scope(r.Type, r.State, autodeploy),
-	})
+	req := cloudapi.PhaseRequest{Account: r.Account, Run: r.ID, Scope: Scope(r.Type, r.State, autodeploy)}
+	if r.Module != nil {
+		req.Module = &r.Module.ID
+	} else {
+		req.Stack = r.Stack
+	}
+	phase, err := s.credentials.ForPhase(ctx, req)
 	if err != nil {
 		return err //nolint:wrapcheck // the cloud domain names the integration
 	}

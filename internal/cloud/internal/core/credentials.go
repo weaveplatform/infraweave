@@ -14,7 +14,8 @@ import (
 )
 
 // The session tags of an integration that tags its sessions: the run's
-// ULID, the stack's slug and its space's slug. They are not transitive.
+// ULID, the slug of the stack, or of the module in its place, and its
+// space's slug. They are not transitive.
 //
 // ref: report 12 § "2.5 Session tagging"
 const (
@@ -26,24 +27,86 @@ const (
 // errScope is a phase request whose scope is neither read nor write.
 var errScope = errors.New("cloud: a phase's scope is read or write")
 
-// ForPhase answers the cloud credentials of the phase r names: those of
-// the integration whose attachment, stored or computed, serves the
-// stack's side r.Scope, assumed with the external ID of that side, or the
-// legacy external ID of a stack's legacy AWS role, and the run's session
-// name, for the integration's duration in its region, with the session
-// tags when it tags its sessions, beside the variables of the Azure
-// attachment that serves the side and the exchange its worker makes, as
-// azurePhase answers them, and the Google Cloud integration's token, or
-// the exchange its worker makes, on either side, as gcpPhase answers
-// them. An
-// integration the server assumes is
-// assumed now, once per handover, and its credentials are answered as
-// the four computed AWS variables, each a secret, and kept nowhere. An
-// integration a private worker assumes is answered as the assumption the
-// worker makes, with the integration's custom external ID when it sets
-// one. A side no attachment serves answers nothing. STS refusing or
-// failing the assumption is a *kernel.Invalid naming the integration and
-// STS's error code, never a credential.
+// errPhaseTarget is a phase request that names both a stack and a module,
+// or neither.
+var errPhaseTarget = errors.New("cloud: a phase names a stack or a module")
+
+// phaseTarget is what a phase reads of the stack or the module whose run
+// it is: the target in a stack's shape, whether it is a module, the
+// private worker pool a module's runs take, the account's tree and the
+// AWS and the Azure attachments, stored and computed, that serve it.
+type phaseTarget struct {
+	st         stacksapi.Stack
+	module     bool
+	pool       *kernel.ULID
+	tree       Tree
+	aws, azure []Attachment
+}
+
+// phaseTarget reads the stack or the module r names with the attachments
+// that serve it.
+func (s *Service) phaseTarget(ctx context.Context, r cloudapi.PhaseRequest) (phaseTarget, error) {
+	if (r.Module == nil) == r.Stack.IsZero() {
+		return phaseTarget{}, errPhaseTarget
+	}
+	nodes, err := s.spaces.Tree(ctx, r.Account)
+	if err != nil {
+		return phaseTarget{}, err //nolint:wrapcheck // the access domain names the read
+	}
+	tree := index(nodes)
+	if r.Module != nil {
+		if s.modules == nil {
+			return phaseTarget{}, cloudapi.ErrNoModule
+		}
+		m, err := s.modules.Module(ctx, r.Account, *r.Module)
+		if err != nil {
+			return phaseTarget{}, err //nolint:wrapcheck // the registry names the read
+		}
+		aws, azure, err := s.moduleAttachments(ctx, r.Account, m, tree)
+		if err != nil {
+			return phaseTarget{}, err
+		}
+		return phaseTarget{
+			st: moduleStack(r.Account, m), module: true, pool: m.WorkerPool, tree: tree, aws: aws, azure: azure,
+		}, nil
+	}
+	st, err := s.stacks.Get(ctx, r.Account, r.Stack)
+	if err != nil {
+		return phaseTarget{}, err //nolint:wrapcheck // the stacks domain names the read
+	}
+	labels, err := s.stacks.Labels(ctx, r.Account, []kernel.ULID{st.ID})
+	if err != nil {
+		return phaseTarget{}, err //nolint:wrapcheck // as above
+	}
+	aws, err := s.Effective(ctx, r.Account, st, labels[st.ID], tree)
+	if err != nil {
+		return phaseTarget{}, err
+	}
+	azure, err := s.effective(ctx, s.azureKind(), r.Account, []stacksapi.Stack{st}, map[kernel.ULID][]string{st.ID: labels[st.ID]}, tree)
+	if err != nil {
+		return phaseTarget{}, err
+	}
+	return phaseTarget{st: st, tree: tree, aws: aws, azure: azure[st.ID]}, nil
+}
+
+// ForPhase answers the cloud credentials of the phase r names, for a
+// stack's run or a module's alike, the module standing in the stack's
+// place: those of the integration whose attachment, stored or computed,
+// serves the side r.Scope, assumed with the external ID of that side, or
+// the legacy external ID of a stack's legacy AWS role, and the run's
+// session name, for the integration's duration in its region, with the
+// session tags when it tags its sessions, beside the variables of the
+// Azure attachment that serves the side and the exchange its worker
+// makes, as azurePhase answers them, and, for a stack, the Google Cloud
+// integration's token, or the exchange its worker makes, on either side,
+// as gcpPhase answers them. An integration the server assumes is assumed
+// now, once per handover, and its credentials are answered as the four
+// computed AWS variables, each a secret, and kept nowhere. An integration
+// a private worker assumes is answered as the assumption the worker
+// makes, with the integration's custom external ID when it sets one. A
+// side no attachment serves answers nothing. STS refusing or failing the
+// assumption is a *kernel.Invalid naming the integration and STS's error
+// code, never a credential.
 //
 // ref: decision 0006 "AWS external ID and session name"
 // ref: report 12 § "2.1 Behaviour"
@@ -52,39 +115,30 @@ func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (clouda
 	if side != Read && side != Write {
 		return cloudapi.Phase{}, fmt.Errorf("%w: %q", errScope, r.Scope)
 	}
-	st, err := s.stacks.Get(ctx, r.Account, r.Stack)
-	if err != nil {
-		return cloudapi.Phase{}, err //nolint:wrapcheck // the stacks domain names the read
-	}
-	labels, err := s.stacks.Labels(ctx, r.Account, []kernel.ULID{st.ID})
-	if err != nil {
-		return cloudapi.Phase{}, err //nolint:wrapcheck // as above
-	}
-	nodes, err := s.spaces.Tree(ctx, r.Account)
-	if err != nil {
-		return cloudapi.Phase{}, err //nolint:wrapcheck // the access domain names the read
-	}
-	tree := index(nodes)
-	azure, exchange, err := s.azurePhase(ctx, r.Account, st, labels[st.ID], tree, side)
+	tg, err := s.phaseTarget(ctx, r)
 	if err != nil {
 		return cloudapi.Phase{}, err
 	}
-	gcpVars, gcpX, err := s.gcpPhase(ctx, r.Account, st)
+	st := tg.st
+	azure, exchange, err := s.azurePhase(ctx, r.Account, tg, side)
 	if err != nil {
 		return cloudapi.Phase{}, err
 	}
-	azure = append(azure, gcpVars...)
-	attached, err := s.Effective(ctx, r.Account, st, labels[st.ID], tree)
-	if err != nil {
-		return cloudapi.Phase{}, err
+	var gcpX *cloudapi.GCPExchange
+	if !tg.module {
+		var gcpVars []cloudapi.Variable
+		if gcpVars, gcpX, err = s.gcpPhase(ctx, r.Account, st); err != nil {
+			return cloudapi.Phase{}, err
+		}
+		azure = append(azure, gcpVars...)
 	}
-	n := slices.IndexFunc(attached, func(a Attachment) bool {
+	n := slices.IndexFunc(tg.aws, func(a Attachment) bool {
 		return (side == Read && a.Read) || (side == Write && a.Write)
 	})
 	if n < 0 {
 		return cloudapi.Phase{Environment: azure, AzureExchange: exchange, GCPExchange: gcpX}, nil
 	}
-	i, err := s.store.Get(ctx, r.Account, attached[n].Integration, NoLock)
+	i, err := s.store.Get(ctx, r.Account, tg.aws[n].Integration, NoLock)
 	if err != nil {
 		return cloudapi.Phase{}, err //nolint:wrapcheck // the store names the read
 	}
@@ -92,7 +146,7 @@ func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (clouda
 	if err != nil {
 		return cloudapi.Phase{}, err //nolint:wrapcheck // the access domain names the read
 	}
-	a := PhaseAssumption(i, st, tree[st.Space].Slug, account, r.Run, side)
+	a := PhaseAssumption(i, st, tg.tree[st.Space].Slug, account, r.Run, side)
 	if i.Worker {
 		return cloudapi.Phase{Environment: azure, AzureExchange: exchange, GCPExchange: gcpX, WorkerAssumptions: []cloudapi.Assumption{{
 			Integration: i.ID, IntegrationName: i.Name, AssumeWith: i.AssumeWith, RoleARN: a.RoleARN,
@@ -113,7 +167,7 @@ func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (clouda
 }
 
 // PhaseAssumption is the assumption of i's role for run's phase on side
-// of the stack st, in the space whose slug is space, in the account whose
+// of the stack st, or of a module in its shape, in the space whose slug is space, in the account whose
 // slug is account: the side's external ID, or the legacy external ID of
 // a legacy integration, either replaced by a worker's integration's
 // custom external ID when it sets one; the run's session name; the
