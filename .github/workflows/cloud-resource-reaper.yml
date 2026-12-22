@@ -171,14 +171,17 @@ jobs:
           RUN_STATE_ROLE: ${{ secrets.REAPER_AWS_RUN_STATE_ROLE }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          # The sweeper of leaked per-run source repositories reads these,
-          # and so does github's sweep of its stale run repositories.
-          LAB_GITHUB_ORGANIZATION: ${{ secrets.REAPER_GITHUB_ORGANIZATION }}
-          LAB_GITHUB_ADMIN_TOKEN: ${{ secrets.REAPER_GITHUB_TOKEN }}
-          # Each hosted VCS provider's sweep reads its own; a provider whose
-          # secrets the environment lacks expands to empty values here and
-          # is skipped, failing nothing. They carry the names the
-          # managed-cloud-platform environment gives them.
+          # The hosted VCS providers' credentials are repository secrets,
+          # the one copy the cloud runs read under the same names: GitHub
+          # shares no environment's secret with another environment, and a
+          # repository secret reaches this job too. The sweeper of leaked
+          # per-run source repositories reads the GitHub pair, and so does
+          # github's sweep of its stale run repositories.
+          LAB_GITHUB_ORGANIZATION: ${{ secrets.LAB_GITHUB_ORGANIZATION }}
+          LAB_GITHUB_ADMIN_TOKEN: ${{ secrets.LAB_GITHUB_ADMIN_TOKEN }}
+          # Each other hosted VCS provider's sweep reads its own; a
+          # provider whose secrets are unset expands to empty values here
+          # and is skipped, failing nothing.
           LAB_GITLAB_GROUP: ${{ secrets.LAB_GITLAB_GROUP }}
           LAB_GITLAB_TOKEN: ${{ secrets.LAB_GITLAB_TOKEN }}
           LAB_BITBUCKET_CLOUD_WORKSPACE: ${{ secrets.LAB_BITBUCKET_CLOUD_WORKSPACE }}

@@ -773,8 +773,10 @@ request runs is the test selection's decision alone.
 - **Every second hour.** `cloud-resource-reaper.yml` runs `infraweave-lab reap`
   against aws, azure, gcp, the test GitHub organization and the hosted VCS
   providers' stale run repositories, at minute 17, from
-  `main` only, in the `cloud-cleanup` environment, which has no reviewer. It
-  is the second line of defence behind a run's own cleanup. A dispatch takes
+  `main` only, in the `cloud-cleanup` environment, which has no reviewer;
+  it reads the hosted VCS providers' test accounts from the repository
+  secrets the cloud runs read. It is the second line of defence behind a
+  run's own cleanup. A dispatch takes
   a `dry-run` input that reports and deletes nothing; a run that leaves
   anything, or cannot read a cloud, fails and opens or comments on the issue
   `cloud resource reaper left resources`. GitHub disables a schedule after 60

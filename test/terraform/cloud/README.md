@@ -182,7 +182,10 @@ the lifecycle rule clears the writer's objects.
 The `workers-identity` roots' outputs are the secrets of
 the `managed-cloud-platform` environment, which
 `infraweave-lab bootstrap` writes. A run that selects a cloud with any of
-these secrets unset fails preflight; no cloud is skipped.
+these secrets unset fails preflight; no cloud is skipped. The hosted VCS
+providers' test accounts are repository secrets instead, which
+`bootstrap.yaml` lists under `repository.manual`, so the cloud runs and
+the reaper in `cloud-cleanup` read one copy.
 
 | Root | Output | Secret |
 |---|---|---|

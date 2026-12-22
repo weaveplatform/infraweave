@@ -152,13 +152,16 @@ func TestUnitEveryMappedSecretComesFromAnOutputTheRootDeclares(t *testing.T) {
 // workflowSecret is a secret a workflow reads.
 var workflowSecret = regexp.MustCompile(`secrets\.([A-Z][A-Z0-9_]*)`)
 
-// Each job of a cloud workflow reads only the secrets the mapping gives
-// the environment it waits on, a job of no environment reads none, and
-// every environment listed has a job.
+// Each job of a cloud workflow reads only the repository secrets and the
+// secrets the mapping gives the environment it waits on, a job of no
+// environment reads repository secrets alone, and every environment
+// listed has a job.
 func TestUnitTheMappingCoversEverySecretTheCloudWorkflowsRead(t *testing.T) {
-	_, roots := repositoryMapping(t).Environments()
+	m := repositoryMapping(t)
+	_, roots := m.Environments()
 	for workflow, envs := range map[string][]string{
 		".github/workflows/cloud-hosting-environments.yml": {"managed-cloud-platform", "object-storage-drivers", "key-encryption-keys"},
+		".github/workflows/cloud-resource-reaper.yml":      {"cloud-cleanup"},
 	} {
 		raw, err := repofiles.Read(t, workflow)
 		if err != nil {
@@ -183,13 +186,13 @@ func TestUnitTheMappingCoversEverySecretTheCloudWorkflowsRead(t *testing.T) {
 				t.Fatal(err)
 			}
 			seen[job.Environment] = true
-			var expected []string
+			expected := slices.Clone(m.Repository.Manual)
 			for _, r := range roots[job.Environment] {
 				expected = append(expected, r.Expected()...)
 			}
-			for _, m := range workflowSecret.FindAllStringSubmatch(string(text), -1) {
-				if m[1] != "GITHUB_TOKEN" && !slices.Contains(expected, m[1]) {
-					t.Errorf("%s: %s reads %s, which the mapping gives no root of its environment %q", workflow, id, m[1], job.Environment)
+			for _, read := range workflowSecret.FindAllStringSubmatch(string(text), -1) {
+				if read[1] != "GITHUB_TOKEN" && !slices.Contains(expected, read[1]) {
+					t.Errorf("%s: %s reads %s, which the mapping gives neither the repository nor a root of its environment %q", workflow, id, read[1], job.Environment)
 				}
 			}
 		}
@@ -217,7 +220,11 @@ func TestUnitDecodeMappingRefusesAMappingThatDoesNotHoldTogether(t *testing.T) {
 		"e/A is kek/aws's too": state + "roots:\n  - {name: kek/aws, key: k, environment: e, secrets: {A: a}}\n" +
 			"  - {name: kek/azure, key: k2, environment: e, manual: [A]}\n",
 		`A's output "Bad.path" is not output[.key...]`: state + "roots:\n  - {name: kek/aws, key: k, environment: e, secrets: {A: Bad.path}}\n",
-		"did not find expected":                        "state: [\n",
+		`repository: "lower" is not a secret name`:     state + "repository: {manual: [lower]}\nroots:\n  - {name: kek/aws, key: k}\n",
+		"repository: A is listed twice":                state + "repository: {manual: [A, A]}\nroots:\n  - {name: kek/aws, key: k}\n",
+		"A is a repository secret, which an environment copy would shadow": state + "repository: {manual: [A]}\n" +
+			"roots:\n  - {name: kek/aws, key: k, environment: e, manual: [A]}\n",
+		"did not find expected": "state: [\n",
 	} {
 		if _, err := bootstrap.DecodeMapping([]byte(body)); !errors.Is(err, bootstrap.ErrMapping) || !strings.Contains(err.Error(), want) {
 			t.Errorf("DecodeMapping(%q) = %v, want %q", body, err, want)
@@ -240,23 +247,21 @@ func TestUnitEveryRootsBackendKeyIsItsMappingKey(t *testing.T) {
 
 // Each cloud hosting environment's workers identity lists the four
 // secrets of its own test GitHub App for bootstrap --check, the test
-// organization's login and admin token are listed once, and no root
-// lists a secret of the hosted version control providers' App.
+// organization's login and admin token are repository secrets, and no
+// root lists a secret of the hosted version control providers' App.
 func TestUnitEachCloudHostingEnvironmentHasItsOwnGitHubAppSecrets(t *testing.T) {
 	m := repositoryMapping(t)
 	shared := []string{"LAB_GITHUB_ORGANIZATION", "LAB_GITHUB_ADMIN_TOKEN"}
-	listed := map[string]int{}
+	for _, name := range shared {
+		if !slices.Contains(m.Repository.Manual, name) {
+			t.Errorf("%s is not a repository secret", name)
+		}
+	}
 	for _, r := range m.Roots {
 		for _, name := range r.Expected() {
-			listed[name]++
 			if strings.HasPrefix(name, "VCS_GITHUB_") {
 				t.Errorf("%s lists %s", r.Name, name)
 			}
-		}
-	}
-	for _, name := range shared {
-		if listed[name] != 1 {
-			t.Errorf("%s is listed %d times", name, listed[name])
 		}
 	}
 	for _, cloud := range []string{"aws", "azure", "gcp"} {

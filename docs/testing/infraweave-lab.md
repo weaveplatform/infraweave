@@ -1337,7 +1337,9 @@ are unset is skipped and fails nothing: github reads
 `LAB_BITBUCKET_CLOUD_WORKSPACE`, `LAB_BITBUCKET_CLOUD_EMAIL` and
 `LAB_BITBUCKET_CLOUD_API_TOKEN`; azure-devops
 `LAB_AZURE_DEVOPS_ORGANIZATION_URL`, `LAB_AZURE_DEVOPS_PROJECT` and
-`LAB_AZURE_DEVOPS_PAT`. A dry run lists what each would delete. A sweep
+`LAB_AZURE_DEVOPS_PAT`. The reaper workflow sets each from the
+repository secret of the same name, the one copy the cloud runs read too.
+A dry run lists what each would delete. A sweep
 sees only what its credential's listing shows: a repository the listing
 does not name is never deleted.
 
@@ -2096,9 +2098,13 @@ infraweave-lab misses rerun --results results
 the state bucket, and writes the GitHub environment secrets that
 `test/terraform/cloud/bootstrap.yaml` maps from its outputs. The mapping
 is strict YAML: the default bucket, its region, the backend profile and
-the operator user, then each root's state key, the roots it requires, its
+the operator user, then `repository.manual`, the repository-level secrets
+a maintainer writes by hand, which every job reads whatever environment it
+waits on, then each root's state key, the roots it requires, its
 environment, `secrets` (secret name to output, then a key path into the
-output's object) and `manual`, the secrets a maintainer writes by hand.
+output's object) and `manual`, the environment's secrets a maintainer
+writes by hand. No root may list a repository secret's name, since an
+environment secret of the same name wins in that environment's jobs.
 The roots' backend blocks name no bucket: `init` names it with
 `-backend-config=bucket=<bucket>`, the `--state-bucket` setting, by
 default the mapping's, which preflight and `--check` read too.
@@ -2117,10 +2123,15 @@ and written through the GitHub API as your `gh auth token`; no value is
 printed, logged or passed as an argument. The runbook is in
 [bootstrap.md](bootstrap.md).
 
-`--check [<root>/<cloud>]` applies nothing: it prints, per environment,
-the mapped secrets the environment lacks, then per root `applied` or
-`not applied` by whether its state is in the state bucket, which it reads
-as the state profile, and fails when any secret or state is missing.
+`--check [<root>/<cloud>]` applies nothing: it prints the repository
+secrets the repository lacks (`repository: missing ...`; skipped for a
+named root), then, per environment, the mapped and manual secrets the
+environment lacks and the secrets it holds under a repository secret's
+name (`<environment>: shadows the repository secrets ...`), then per root
+`applied` or `not applied` by whether its state is in the state bucket,
+which it reads as the state profile, and fails when any secret or state
+is missing or any repository secret is shadowed. It reads secret names
+only, through the repository and environment secrets APIs.
 
 The directory keeps the log, scrubbed of every output value, and
 `bootstrap.json`: the redacted plan summary, whether it applied, and the
@@ -3150,7 +3161,9 @@ stays Terraform's own check.
 logs print variables, and the values name the clouds' accounts.
 `landing-zone` and `dns` write none; `WORKERS_<CLOUD>_INPUTS` is manual,
 which `--check` checks and `bootstrap` never writes; a missing environment
-is refused, named. The token is `gh auth token`'s, captured in memory, and
+is refused, named. The hosted VCS providers' test accounts are manual
+repository secrets instead, so the cloud runs and the reaper, in two
+environments, read one copy. The token is `gh auth token`'s, captured in memory, and
 the values are `terraform output -json`'s, sealed to the environment's
 public key.
 

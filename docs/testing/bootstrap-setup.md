@@ -885,11 +885,18 @@ The repository's environments, and which of them this guide creates:
 
 | Environment | Holds | Admits | Reviewer | Created in |
 |---|---|---|---|---|
-| `managed-cloud-platform` | the `WORKERS_*` secrets and the test GitHub Apps' `LAB_GITHUB_*` secrets | `main`, `cloud-run/*` | you | 5.2 |
+| `managed-cloud-platform` | the `WORKERS_*` secrets and each test GitHub App's `LAB_GITHUB_APP_*_<CLOUD>` and `LAB_GITHUB_HOOK_*_<CLOUD>` secrets | `main`, `cloud-run/*` | you | 5.2 |
 | `object-storage-drivers` | the `OBJECTSTORE_*` secrets | `main`, `cloud-run/*` | you | 5.2 |
 | `key-encryption-keys` | the `INFRAWEAVE_TEST_*` and `KEK_*` secrets | `main`, `cloud-run/*` | you | 5.2 |
 | `cloud-cleanup` | the `REAPER_*` secrets | `main` | none | 5.3 |
 | `hosted-vcs-providers` | the `local-machine` test GitHub App (`VCS_GITHUB_*`) and the other version control providers' secrets | as [vcs-provider-integration.md](vcs-provider-integration.md) says | as that page says | not by this guide |
+
+The hosted VCS providers' test accounts, `LAB_GITHUB_ORGANIZATION`,
+`LAB_GITHUB_ADMIN_TOKEN`, `LAB_GITLAB_*`, `LAB_BITBUCKET_CLOUD_*` and
+`LAB_AZURE_DEVOPS_*`, are repository secrets, in no environment (5.4):
+the cloud runs in `managed-cloud-platform` and the reaper in
+`cloud-cleanup` read the one copy, since GitHub shares no environment's
+secret with another environment.
 
 `bootstrap` writes each root's secrets to its environment and refuses a
 root whose environment is missing. The AWS and Azure trust admits only
@@ -937,6 +944,45 @@ gh api "repos/$GITHUB_REPO/environments" --jq '.environments[] | [.name, ([.prot
 - `HTTP 404` or `403`: `gh` isn't signed in as a repository admin. See 1.5.
 - `HTTP 422` on a branch policy that already exists: it's there already.
   You can ignore it.
+
+### 5.4 The shared test account secrets
+
+- **What:** writes the hosted VCS providers' test accounts as eleven
+  repository secrets, the names `repository.manual` in `bootstrap.yaml`
+  lists.
+- **When:** once, after Phase 5's environments; the GitHub pair can wait
+  for Phase 7, which writes it.
+- **Why:** the cloud runs in `managed-cloud-platform` create run
+  repositories with them, and the reaper in `cloud-cleanup` sweeps what a
+  run left. A repository secret reaches both; an environment secret
+  reaches only its own environment's jobs.
+
+Each `gh secret set` without `--env` asks for the value and writes a
+repository secret. The values are those
+[bootstrap.md](bootstrap.md#the-shared-test-account-secrets) defines: the
+gitlab.com test group's path and its owner's `api` token, and the
+Bitbucket Cloud and Azure DevOps values of the `hosted-vcs-providers`
+environment's `VCS_*` settings of the same suffix.
+
+```sh
+for s in LAB_GITLAB_GROUP LAB_GITLAB_TOKEN \
+  LAB_BITBUCKET_CLOUD_WORKSPACE LAB_BITBUCKET_CLOUD_PROJECT_KEY LAB_BITBUCKET_CLOUD_EMAIL LAB_BITBUCKET_CLOUD_API_TOKEN \
+  LAB_AZURE_DEVOPS_ORGANIZATION_URL LAB_AZURE_DEVOPS_PROJECT LAB_AZURE_DEVOPS_PAT; do
+  gh secret set "$s" --repo "$GITHUB_REPO"
+done
+gh secret list --repo "$GITHUB_REPO"
+```
+
+**Expected:** the list shows the nine names, and after Phase 7
+`LAB_GITHUB_ORGANIZATION` and `LAB_GITHUB_ADMIN_TOKEN` too.
+
+**Common failures:**
+
+- `bootstrap --check` prints `<environment>: shadows the repository
+  secrets NAME, ...`: an environment holds a copy of that name, and GitHub
+  gives that environment's jobs its value instead of the repository's.
+  Delete the copy: `gh secret delete NAME --env <environment> --repo
+  "$GITHUB_REPO"`.
 
 ## Phase 6: Identities, stores and keys
 
@@ -1304,8 +1350,8 @@ Do the same for `WORKERS_AZURE_INPUTS` and `WORKERS_GCP_INPUTS`.
 
 - **What:** registers one test GitHub App for each cloud hosting
   environment, `aws`, `azure` and `gcp`, installs each on the test
-  organization, and writes their secrets, fourteen in all, to
-  `managed-cloud-platform`.
+  organization, and writes their twelve secrets to
+  `managed-cloud-platform` and the two shared ones to the repository.
 - **When:** once, after Phase 5. The `local-machine` App, which
   `hosted-vcs-providers` holds, stays as it is; nothing is copied from it.
 - **Why:** every cloud run clones its source repository through the test
@@ -1370,22 +1416,26 @@ export CLOUD_UPPER=AWS
    `restore --parked` points the hook at its parked URL and fails unless
    it reads it back parked.
 
-Then, once for all three, write the two shared secrets: the test
-organization's login, and the token that creates and deletes run
-repositories, which is no App's credential:
+Then, once for all three, write the two shared secrets as repository
+secrets (5.4), which the reaper reads too: the test organization's login,
+and the token that creates and deletes run repositories, which is no
+App's credential, the fine-grained token
+[bootstrap.md](bootstrap.md#the-shared-test-account-secrets) defines:
 
 ```sh
 export TEST_ORGANIZATION=example-test-org
-printf '%s' "$TEST_ORGANIZATION" | gh secret set LAB_GITHUB_ORGANIZATION --env managed-cloud-platform --repo "$GITHUB_REPO"
-gh secret set LAB_GITHUB_ADMIN_TOKEN --env managed-cloud-platform --repo "$GITHUB_REPO"
+printf '%s' "$TEST_ORGANIZATION" | gh secret set LAB_GITHUB_ORGANIZATION --repo "$GITHUB_REPO"
+gh secret set LAB_GITHUB_ADMIN_TOKEN --repo "$GITHUB_REPO"
 gh secret list --env managed-cloud-platform --repo "$GITHUB_REPO"
+gh secret list --repo "$GITHUB_REPO"
 ```
 
-The second `gh secret set` asks for the token. **Expected:** the list
-shows `LAB_GITHUB_APP_ID_`, `LAB_GITHUB_APP_PRIVATE_KEY_`,
+The second `gh secret set` asks for the token. **Expected:** the first
+list shows `LAB_GITHUB_APP_ID_`, `LAB_GITHUB_APP_PRIVATE_KEY_`,
 `LAB_GITHUB_HOOK_READY_` and `LAB_GITHUB_HOOK_PARKED_URL_` for each of
-`AWS`, `AZURE` and `GCP`, and `LAB_GITHUB_ORGANIZATION` and
-`LAB_GITHUB_ADMIN_TOKEN`: fourteen, beside the `WORKERS_*` secrets.
+`AWS`, `AZURE` and `GCP`, twelve beside the `WORKERS_*` secrets, and no
+`LAB_GITHUB_ORGANIZATION` or `LAB_GITHUB_ADMIN_TOKEN`; the second shows
+those two.
 
 Delete the private keys from the bootstrap directory once the secrets are
 written, unless you keep them in a password manager instead: GitHub
@@ -1407,8 +1457,10 @@ is leased.
 
 ### 8.1 `bootstrap --check`
 
-- **What:** lists, per environment, the secrets that are missing, and per
-  root, whether its state is in the bucket. It applies nothing.
+- **What:** lists the repository secrets that are missing, then, per
+  environment, the secrets that are missing and those that shadow a
+  repository secret, and per root, whether its state is in the bucket. It
+  applies nothing.
 - **When:** after Phase 6, and whenever you change a root.
 - **Why:** it proves that everything the cloud workflows read from the
   roots is set.
@@ -1420,22 +1472,29 @@ infraweave-lab bootstrap --check --repo "$GITHUB_REPO"
 **Expected:** exit 0, with these lines:
 
 ```text
-managed-cloud-platform: all 11 secrets present
+repository: all 11 secrets present
+managed-cloud-platform: all 23 secrets present
 cloud-cleanup: all 11 secrets present
 object-storage-drivers: all 14 secrets present
-key-encryption-keys: all 16 secrets present
+key-encryption-keys: all 17 secrets present
 landing-zone/aws: applied
 ```
 
 and one `applied` line for each of the 22 roots in `bootstrap.yaml`.
-`--check <root>/<cloud>` checks one root's environment and state alone.
-`--check` counts the mapped secrets and the `WORKERS_*_INPUTS` ones, not
-the test GitHub Apps' secrets of Phase 7.
+`--check <root>/<cloud>` checks one root's environment, its shadows
+included, and state alone. `--check` counts the mapped secrets and the
+manual ones: the `WORKERS_*_INPUTS` secrets, the test GitHub Apps'
+secrets of Phase 7 and the repository secrets of 5.4.
 
 **Common failures:**
 
+- `repository: missing NAME, ...`: write that repository secret (5.4, or
+  Phase 7 for the GitHub pair).
+- `<environment>: shadows the repository secrets NAME, ...`: delete that
+  environment's copy, as 5.4 says.
 - `<environment>: missing NAME, ...`: bootstrap the root that maps that
-  secret again. A `WORKERS_*_INPUTS` name means 6.6.
+  secret again. A `WORKERS_*_INPUTS` name means 6.6, a
+  `LAB_GITHUB_APP_*` or `LAB_GITHUB_HOOK_*` name Phase 7.
 - `<root>: not applied (no state at <key>)`: that root was never
   bootstrapped, or its state was moved aside.
 - `<environment>: no such environment`: see Phase 5.

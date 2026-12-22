@@ -40,6 +40,8 @@ type Secrets interface {
 	Environment(ctx context.Context, env string) error
 	// Names lists the names of env's secrets.
 	Names(ctx context.Context, env string) ([]string, error)
+	// RepositoryNames lists the names of the repository's own secrets.
+	RepositoryNames(ctx context.Context) ([]string, error)
 	// Put writes value as env's secret name, sealed to the environment's
 	// public key, so only GitHub can read it.
 	Put(ctx context.Context, env, name, value string) error
@@ -105,12 +107,26 @@ func (g *gitHub) Environment(ctx context.Context, env string) error {
 }
 
 func (g *gitHub) Names(ctx context.Context, env string) ([]string, error) {
+	return listNames("list "+env+" secrets", func(opts *github.ListOptions) (*github.Secrets, *github.Response, error) {
+		return g.client.Actions.ListEnvSecrets(ctx, g.owner, g.repo, env, opts)
+	})
+}
+
+func (g *gitHub) RepositoryNames(ctx context.Context) ([]string, error) {
+	return listNames("list repository secrets", func(opts *github.ListOptions) (*github.Secrets, *github.Response, error) {
+		return g.client.Actions.ListRepoSecrets(ctx, g.owner, g.repo, opts)
+	})
+}
+
+// listNames pages list and returns the secrets' names; call names the
+// listing in an error.
+func listNames(call string, list func(*github.ListOptions) (*github.Secrets, *github.Response, error)) ([]string, error) {
 	var names []string
 	opts := &github.ListOptions{PerPage: 100}
 	for {
-		page, resp, err := g.client.Actions.ListEnvSecrets(ctx, g.owner, g.repo, env, opts)
+		page, resp, err := list(opts)
 		if err != nil {
-			return nil, failed("list "+env+" secrets", resp)
+			return nil, failed(call, resp)
 		}
 		for _, s := range page.Secrets {
 			names = append(names, s.Name)

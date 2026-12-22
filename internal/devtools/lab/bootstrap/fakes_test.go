@@ -251,13 +251,16 @@ func awsFiles(t *testing.T) bootstrap.AWSOptions {
 type gitHubFake struct {
 	mu           sync.Mutex
 	environments map[string]map[string]string
-	public       *[32]byte
-	private      *[32]byte
-	publicKey    string
-	putStatus    int
-	listStatus   int
-	envStatus    int
-	unauthorized int
+	// repository is the repository's own secrets.
+	repository     map[string]string
+	repoListStatus int
+	public         *[32]byte
+	private        *[32]byte
+	publicKey      string
+	putStatus      int
+	listStatus     int
+	envStatus      int
+	unauthorized   int
 }
 
 func newGitHubFake(t *testing.T) (*gitHubFake, string) {
@@ -286,6 +289,7 @@ func newGitHubFake(t *testing.T) (*gitHubFake, string) {
 			next.ServeHTTP(w, req)
 		})
 	})
+	r.Get("/repos/weaveplatform/infraweave/actions/secrets", f.listRepository)
 	r.Route("/repos/weaveplatform/infraweave/environments/{env}", func(r chi.Router) {
 		r.Get("/", f.environment)
 		r.Get("/secrets", f.list)
@@ -318,7 +322,6 @@ func (f *gitHubFake) environment(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
-// list returns one secret per page, so paging is exercised.
 func (f *gitHubFake) list(w http.ResponseWriter, req *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -326,10 +329,23 @@ func (f *gitHubFake) list(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, `{"message":"failure"}`, f.listStatus)
 		return
 	}
-	secrets, ok := f.env(w, req)
-	if !ok {
+	if secrets, ok := f.env(w, req); ok {
+		writePage(w, req, secrets)
+	}
+}
+
+func (f *gitHubFake) listRepository(w http.ResponseWriter, req *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.repoListStatus != 0 {
+		http.Error(w, `{"message":"failure"}`, f.repoListStatus)
 		return
 	}
+	writePage(w, req, f.repository)
+}
+
+// writePage writes one of secrets' names per page, so paging is exercised.
+func writePage(w http.ResponseWriter, req *http.Request, secrets map[string]string) {
 	names := make([]string, 0, len(secrets))
 	for n := range secrets {
 		names = append(names, n)

@@ -3,10 +3,11 @@
 # roots whose state must exist first, and the GitHub environment secrets
 # written from its outputs: secret name to output, then a key path into
 # the output's object. Every value is a secret, never a variable, because
-# the public repository's logs print variables. manual names the
-# environment's secrets a maintainer writes by hand, which bootstrap
-# --check checks and bootstrap never writes. The format and the runbook
-# are in docs/testing/bootstrap.md.
+# the public repository's logs print variables. A root's manual names the
+# environment's secrets a maintainer writes by hand, and repository.manual
+# the repository-level ones; bootstrap --check checks both and bootstrap
+# never writes them. The format and the runbook are in
+# docs/testing/bootstrap.md.
 #
 # state.bucket is the state bucket's default name, and the only file that
 # names it: state/aws's bucket input defaults to it, and bootstrap
@@ -17,6 +18,29 @@ state:
   region: eu-north-1
   profile: infraweave-lab
   operator: infraweave-lab-operator
+
+# The repository's own secrets: the hosted VCS providers' credentials,
+# which every cloud run creates run repositories with and the reaper
+# sweeps them with.
+# A repository secret reaches every job, whichever environment it waits
+# on, so one copy serves the managed-cloud-platform and cloud-cleanup
+# jobs; GitHub shares no environment's secret with another environment.
+# An environment secret of the same name wins over it in that
+# environment's jobs, so no root lists one of these, and bootstrap --check
+# reports an environment that holds one.
+repository:
+  manual:
+    - LAB_GITHUB_ORGANIZATION
+    - LAB_GITHUB_ADMIN_TOKEN
+    - LAB_GITLAB_GROUP
+    - LAB_GITLAB_TOKEN
+    - LAB_BITBUCKET_CLOUD_WORKSPACE
+    - LAB_BITBUCKET_CLOUD_PROJECT_KEY
+    - LAB_BITBUCKET_CLOUD_EMAIL
+    - LAB_BITBUCKET_CLOUD_API_TOKEN
+    - LAB_AZURE_DEVOPS_ORGANIZATION_URL
+    - LAB_AZURE_DEVOPS_PROJECT
+    - LAB_AZURE_DEVOPS_PAT
 
 roots:
   - name: landing-zone/aws
@@ -44,28 +68,13 @@ roots:
       WORKERS_AWS_ROLE: role_arn
       WORKERS_AWS_REGION: region
       WORKERS_AWS_RUN_STATE_ROLE: run_state_role_arn
-    # The aws hosting environment's test GitHub App, then the test
-    # organization's login and admin token and the gitlab.com lab group and
-    # its owner's token, which every cloud run shares, then the Bitbucket
-    # Cloud and Azure DevOps accounts every cloud run of
-    # vcs-provider-integration reaches.
+    # The aws hosting environment's test GitHub App.
     manual:
       - WORKERS_AWS_INPUTS
       - LAB_GITHUB_APP_ID_AWS
       - LAB_GITHUB_APP_PRIVATE_KEY_AWS
       - LAB_GITHUB_HOOK_READY_AWS
       - LAB_GITHUB_HOOK_PARKED_URL_AWS
-      - LAB_GITHUB_ORGANIZATION
-      - LAB_GITHUB_ADMIN_TOKEN
-      - LAB_GITLAB_GROUP
-      - LAB_GITLAB_TOKEN
-      - LAB_BITBUCKET_CLOUD_WORKSPACE
-      - LAB_BITBUCKET_CLOUD_PROJECT_KEY
-      - LAB_BITBUCKET_CLOUD_EMAIL
-      - LAB_BITBUCKET_CLOUD_API_TOKEN
-      - LAB_AZURE_DEVOPS_ORGANIZATION_URL
-      - LAB_AZURE_DEVOPS_PROJECT
-      - LAB_AZURE_DEVOPS_PAT
   - name: workers-identity/azure
     key: workers-identity/azure/terraform.tfstate
     requires: [landing-zone/azure, dns/azure]
@@ -115,7 +124,6 @@ roots:
       REAPER_AWS_REGION: region
       REAPER_AWS_IDENTIFIERS: identifiers
       REAPER_AWS_RUN_STATE_ROLE: run_state_role_arn
-    manual: [REAPER_GITHUB_ORGANIZATION, REAPER_GITHUB_TOKEN]
 
   - name: objectstore/aws
     key: objectstore/aws/terraform.tfstate
