@@ -320,6 +320,7 @@ var createsRuns = map[accessapi.Action]bool{
 	accessapi.ActionRunRetry:                 true,
 	accessapi.ActionRunPromote:               true,
 	accessapi.ActionRunTargetedReplan:        true,
+	accessapi.ActionModuleTriggerVersion:     true,
 }
 
 // requiredOf reads op's action, or the list of actions any of which

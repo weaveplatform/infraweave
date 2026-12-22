@@ -243,6 +243,18 @@ The custom workflow tool reads `.spacelift/workflow.yml` and is described in rep
 | M | `versionTrigger` | `id: ID!`, `module: ID!` | `Version!` | Trigger failed Version. |
 | M | `versionYank` | `id: ID!`, `module: ID!`, `note: String` | `Version!` | Yank the version (mark it as bad). This action cannot be undone. |
 
+On a disabled module `versionCreate` answers "couldn't create version: could not create runs:
+stack is disabled" and `versionTrigger` "couldn't trigger version: can not trigger version on a
+disabled module" (observed 2026-12-19). A disabled module whose file names no test case releases:
+the version is created `ACTIVE` at once with `versionCount` 0 and no runs, and the module stays
+disabled (observed 2026-12-22, C346). `moduleDelete` while one of the module's test runs is
+`APPLYING` is refused with "could not delete stack when there are runs in progress", changing
+nothing (observed 2026-12-22, C347). `versionCount` is the number of test cases, not of distinct
+tool versions (C349). `runsInRange` takes Unix seconds as strings and answers newest first, runs of
+one second by ID descending (C350). A test case whose dependency failed never runs: its run goes
+`QUEUED` to `SKIPPED` with the note "run <id> from stack <stack>, which this stack depends on, did
+not finish successfully or was skipped", while independent cases run on (C351).
+
 RBAC actions that gate these operations, with their legacy role fallback [D] rbac. The
 mapping of action to mutation is by name [I].
 

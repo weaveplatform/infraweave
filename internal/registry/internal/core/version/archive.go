@@ -202,10 +202,27 @@ func (s *Service) fail(ctx context.Context, job queue.Job, v Version, complete b
 	})
 }
 
-// archived is the step after a version's archive is committed: the
-// version becomes ACTIVE.
+// archived is the step after a version's archive is committed, in its
+// transaction: a version with no test case becomes ACTIVE, and one with
+// test cases stays PENDING and starts the run of each case that waits
+// for no other.
+//
+// ref: decision 0014 § "Module versions"; report 15 § 4, § 5.1
 func (s *Service) archived(ctx context.Context, v Version) error {
-	return s.store.SetVersionState(ctx, v.Account, v.Module, v.ID, StateActive) //nolint:wrapcheck // the store names the write
+	cases, err := s.store.TestCases(ctx, v.Account, v.Module, v.ID)
+	if err != nil {
+		return err //nolint:wrapcheck // the store names the read
+	}
+	if len(cases) == 0 {
+		return s.store.SetVersionState(ctx, v.Account, v.Module, v.ID, StateActive) //nolint:wrapcheck // the store names the write
+	}
+	var ready []int
+	for i, c := range cases {
+		if len(c.DependsOn) == 0 {
+			ready = append(ready, i)
+		}
+	}
+	return s.startTests(ctx, v, cases, ready)
 }
 
 // Failures of an archive that no retry mends.

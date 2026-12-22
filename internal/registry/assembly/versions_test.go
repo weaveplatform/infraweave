@@ -48,8 +48,14 @@ func (s *sources) Resolve(_ context.Context, _ kernel.AccountID, _ kernel.ULID, 
 	return registryapi.Commit{Hash: hash, URL: "https://git.example/commit/" + hash, Timestamp: time.Now()}, nil
 }
 
-func (s *sources) File(context.Context, kernel.AccountID, kernel.ULID, string, string) ([]byte, bool, error) {
-	return nil, false, nil
+func (s *sources) File(_ context.Context, _ kernel.AccountID, _ kernel.ULID, _, path string) ([]byte, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, ok := s.files[path]
+	if !ok {
+		return nil, false, nil
+	}
+	return f.Data, true, nil
 }
 
 func (s *sources) Tree(_ context.Context, _ kernel.AccountID, _ kernel.ULID, _, root string, limit int64) (registryapi.Tree, error) {

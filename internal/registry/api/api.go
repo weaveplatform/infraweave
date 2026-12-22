@@ -13,6 +13,10 @@ import (
 // ErrNotFound reports a module the account lacks.
 var ErrNotFound = errors.New("registry: no such module")
 
+// ErrModuleDisabled reports a disabled module asked for a version, which
+// it would test with runs a disabled module does not create.
+var ErrModuleDisabled = errors.New("registry: module is disabled")
+
 // Module is a module as other domains read it: its ID, its immutable
 // slug, terraform-<provider>-<name>, its name and Terraform provider, the
 // space it lives in, its labels, sorted, the worker pool it names, if
@@ -55,6 +59,11 @@ type Modules interface {
 	// and answers it as it was; its number is free again. ErrNoVersion
 	// when the module lacks it.
 	DeleteVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Version, error)
+	// TriggerVersion tests acct's module's FAILED version id again, by the
+	// login triggeredBy: a new PENDING version of its number and commit,
+	// the failed one left as it is. ErrNoVersion when the module lacks a
+	// FAILED version id.
+	TriggerVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, triggeredBy string) (Version, error)
 }
 
 // ErrNoVersion reports a version a module lacks.

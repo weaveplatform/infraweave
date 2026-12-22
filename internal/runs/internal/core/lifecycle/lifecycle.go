@@ -176,7 +176,10 @@ type Run struct {
 	Module *runsapi.Module
 	// Title is the title a module's run was created with, empty for a
 	// run its commit's message titles.
-	Title          string
+	Title string
+	// ExpectFailure is whether a test run's test case is expected to
+	// fail, nil for a run that is no test case.
+	ExpectFailure  *bool
 	Type           kernel.RunType
 	State          kernel.RunState
 	Version        int64
@@ -596,6 +599,9 @@ type NewRun struct {
 	// Title is a module's run's title, empty for a run its commit's
 	// message titles.
 	Title string
+	// ExpectFailure is whether a module's test run is expected to fail,
+	// nil for a run that is no test case.
+	ExpectFailure *bool
 }
 
 // Override is a run-local environment value from a proposal or a trigger's
@@ -679,7 +685,8 @@ func (l *Lifecycle) Create(ctx context.Context, n NewRun) (Run, bool, error) {
 	run := Run{
 		Organization: organization,
 		Account:      n.Account, ID: kernel.NewULID(), Stack: n.Stack, Module: n.Module, Title: n.Title, Type: n.Type,
-		State: kernel.RunStateQueued, Version: 1, StateChangedAt: now, Commit: n.Commit,
+		ExpectFailure: n.ExpectFailure,
+		State:         kernel.RunStateQueued, Version: 1, StateChangedAt: now, Commit: n.Commit,
 		TriggeredBy: n.Actor.Login, Priority: priority, DriftDetection: n.DriftDetection,
 		RuntimeConfig: n.RuntimeConfig, ResolvedConfig: n.Resolved,
 		ForceApply: n.ForceApply, LocalWorkspace: n.LocalWorkspace,

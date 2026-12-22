@@ -8,10 +8,10 @@ import (
 )
 
 // Fields are the fields a search of a module's versions filters and
-// orders on, those Spacelift answers but tests, which orders on a
-// version's test cases: committedAt is the commit's time, createdBy who
-// released the version, "" when nobody did, and number orders by
-// semantic version. A search that names no order reads the newest first.
+// orders on, those Spacelift answers: committedAt is the commit's time, createdBy who
+// released the version, "" when nobody did, number orders by
+// semantic version, and tests by how many test cases the version's file
+// names. A search that names no order reads the newest first.
 //
 // ref: Spacelift as observed, 2026-12-20
 var Fields = []search.Field{
@@ -20,6 +20,7 @@ var Fields = []search.Field{
 	{Name: "createdBy", Type: search.String, Orderable: true},
 	{Name: "number", Type: search.Ordering, Orderable: true},
 	{Name: "state", Type: search.Enum, Values: []string{string(StateActive), string(StatePending), string(StateFailed)}},
+	{Name: "tests", Type: search.Ordering, Orderable: true},
 }
 
 // Searcher searches a module's versions; the registry's pg adapter is

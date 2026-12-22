@@ -23,6 +23,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/provider"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
@@ -73,6 +74,14 @@ type Deps struct {
 	Objects  Objects
 	Queue    *queue.Queue
 	Settings Settings
+	// Runs creates a version's test runs, each checked by RuntimeConfigs
+	// and carrying the module's elements Environment resolves; a version
+	// with test cases is refused as unavailable while either is nil.
+	Runs           runsapi.Creator
+	RuntimeConfigs runsapi.RuntimeConfigs
+	// ModuleRuns deletes a deleted module's runs and keeps a module one
+	// of whose runs is under way.
+	ModuleRuns runsapi.ModuleRuns
 }
 
 // Objects is the object store a version's archive is kept in;
@@ -136,10 +145,16 @@ func New(d Deps) *Domain {
 	ver := version.New(vd)
 	svc := module.New(module.Deps{
 		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz, Pools: d.Pools,
-		PoolMetadata: d.PoolMetadata, StackIDs: d.StackIDs, Changes: changes(d), Versions: ver,
+		PoolMetadata: d.PoolMetadata, StackIDs: d.StackIDs, Changes: changes(d), Versions: ver, Runs: d.ModuleRuns,
 	})
 	keys := gpg.New(store, d.DB, nil)
 	prov := provider.New(provider.Deps{Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz})
+	owners := moduleOwners{store: store, svc: svc, contexts: d.Contexts, environment: d.Environment}
+	td := version.TestRunDeps{Creator: d.Runs, Runtime: d.RuntimeConfigs, Elements: owners.elements}
+	if d.Runs == nil || d.RuntimeConfigs == nil {
+		td = version.TestRunDeps{}
+	}
+	ver.BindTestRuns(td)
 	return &Domain{
 		svc: svc, keys: keys, prov: prov, ver: ver, store: store, contexts: d.Contexts, environment: d.Environment,
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
@@ -211,6 +226,10 @@ func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
 	}
 	return d.prov.Purge(ctx, acct, PurgeBatch) //nolint:wrapcheck // as above
 }
+
+// TestHook judges each test case of a module version from how its run
+// ended, the back edge internal/app binds in the runs domain.
+func (d *Domain) TestHook() runsapi.TestHook { return d.ver }
 
 // SpaceGuard is the domain's say in the access domain's space deletes and
 // moves, which internal/app registers there.

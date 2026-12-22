@@ -2488,7 +2488,7 @@ paths:
         field: versionTrigger
         operation: mutation
         type: Mutation
-      x-infraweave-cost: standard
+      x-infraweave-cost: expensive
       x-infraweave-divergence:
         - idempotency-key
         - rate-limit

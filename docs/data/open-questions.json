@@ -4697,6 +4697,66 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C346",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Does Module.versionCreate refuse a disabled module whose configuration file names no test case? Observed 2026-12-22: allowed. After moduleDisable (isDisabled true), versionCreate created 0.1.0 directly ACTIVE with versionCount 0 and runs []; the module stayed disabled. The refusal \"couldn't create version: could not create runs: stack is disabled\" (observed 2026-12-19) comes only from creating test runs",
+      "howToCapture": "disable a module whose .infraweave/config.yml names no tests, call versionCreate; record whether a version is created and the answer",
+      "blocks": "versionCreate on a disabled module",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C347",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does Module.moduleDelete answer while one of the module's test runs is under way, such as APPLYING? Observed 2026-12-22: refused with the error \"could not delete stack when there are runs in progress\" and moduleDelete null; the module, its PENDING version and its APPLYING run were unchanged",
+      "howToCapture": "call moduleDelete while a test run of the module is APPLYING; record the answer and whether the module, its versions and its runs remain",
+      "blocks": "moduleDelete of a module with a test run under way",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C349",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does Version.versionCount count? Observed 2026-12-22: the number of test cases (runs), not the distinct tool versions they ask for: three test cases with terraform_version 1.5.7, 1.5.7 and 1.5.5 gave 3, one gave 1, none gave 0",
+      "howToCapture": "release versions whose config names three test cases with terraform_version 1.5.7, 1.5.7 and 1.5.5, one test case, and none; read versionCount",
+      "blocks": "Version.versionCount",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C350",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "In what order does Module.runsInRange answer, and in what form are start and end? Observed 2026-12-22: newest first, runs created in the same second ordered by id descending; start and end are Unix seconds as strings, and an ISO time is refused with \"couldn't parse start timestamp: strconv.Atoi\"",
+      "howToCapture": "runsInRange over a module with several runs, with Unix-second and ISO bounds",
+      "blocks": "moduleRunsInRange order",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C351",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What happens to a test case whose depends_on names a case that failed? Observed 2026-12-22: case a FAILED (APPLYING, then DESTROYING \"Applying failed, but cleaning up created resources if any\", then FAILED); b, depends_on [a], never ran: its history is QUEUED then SKIPPED with the note \"run <a's run id> from stack iwcmod, which this stack depends on, did not finish successfully or was skipped\"; an independent case c FINISHED; the version FAILED",
+      "howToCapture": "release a version with test cases a (failing), b depends_on [a] and c independent; read each run's history and the version's state",
+      "blocks": "dependants of a failed test case",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
     }
   ]
 }

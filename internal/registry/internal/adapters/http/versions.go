@@ -37,10 +37,14 @@ func (s Server) VersionCreate(ctx context.Context, req api.VersionCreateRequestO
 		nv.CommitSHA = *req.Body.CommitSha
 	}
 	v, err := s.versions.CreateVersion(ctx, nv)
-	if errors.Is(err, registryapi.ErrNoIntegration) {
+	switch {
+	case errors.Is(err, registryapi.ErrNoIntegration):
 		//nolint:wrapcheck // a problem, answered as it is
 		return nil, problem.InvalidState.Error("The module's VCS integration no longer reaches its repository.")
-	} else if err != nil {
+	case errors.Is(err, registryapi.ErrModuleDisabled):
+		//nolint:wrapcheck // a problem, answered as it is
+		return nil, problem.InvalidState.Error("couldn't create version: could not create runs: module is disabled")
+	case err != nil:
 		return nil, err //nolint:wrapcheck // a *kernel.Invalid is answered as it is
 	}
 	view, err := s.versionView(ctx, m, v)
@@ -362,8 +366,9 @@ func moduleMetadataView(m version.ModuleMetadata) api.ModuleMetadata {
 	return out
 }
 
-// versionView is v of m as the API answers it. The members another
-// capability fills answer their empty value until it does.
+// versionView is v of m as the API answers it, with its test runs in the
+// order they started. The members another capability fills answer their
+// empty value until it does.
 func (s Server) versionView(ctx context.Context, m port.Module, v version.Version) (api.Version, error) {
 	owner, err := s.accounts.Slug(ctx, m.Account)
 	if err != nil {
@@ -376,6 +381,14 @@ func (s Server) versionView(ctx context.Context, m port.Module, v version.Versio
 	if v.YankedAt != nil && v.YankedBy != "" {
 		yankedBy = &v.YankedBy
 	}
+	ids, err := s.versions.TestRuns(ctx, m.Account, m.ID, v.ID)
+	if err != nil {
+		return api.Version{}, err //nolint:wrapcheck // the store names the read
+	}
+	runs := make([]api.RunRef, len(ids))
+	for i, id := range ids {
+		runs[i] = api.RunRef{Id: id.String()}
+	}
 	return api.Version{
 		Metadata: metadataView(v.Metadata),
 		Id:       v.ID.String(), Number: v.Number.String(), State: api.VersionState(v.State),
@@ -387,6 +400,7 @@ func (s Server) versionView(ctx context.Context, m port.Module, v version.Versio
 		SourceURL: v.Commit.URL, TriggeredBy: by, CreatedAt: unix(v.CreatedAt.Unix()), Notes: v.Notes,
 		Yanked: v.YankedAt != nil, YankedBy: yankedBy, YankNote: v.YankNote,
 		Module:    api.VersionModuleInfo{Id: m.Slug, Name: m.Name, Owner: owner},
-		Consumers: []api.StackRef{}, Runs: []api.RunRef{},
+		Consumers: []api.StackRef{}, Runs: runs,
+		VersionCount: int32(v.VersionCount), //nolint:gosec // a version's test cases name few tool versions
 	}, nil
 }

@@ -44,7 +44,7 @@ type archiveHarness struct {
 	module  kernel.ULID
 }
 
-func newArchiveHarness(t *testing.T, root string, files fstest.MapFS, settings Settings) archiveHarness {
+func newArchiveHarness(t *testing.T, root string, files fstest.MapFS, settings Settings, opts ...func(*Deps)) archiveHarness {
 	t.Helper()
 	db, err := pgxpool.New(t.Context(), sqltest.DSN(t))
 	if err != nil {
@@ -68,10 +68,14 @@ func newArchiveHarness(t *testing.T, root string, files fstest.MapFS, settings S
 	q := queue.New(db)
 	objects := blobs.New(db, q, objectstore.WriterOnly(raw), keys, c)
 	access := oneSpace{team: kernel.NewULID()}
-	d := New(Deps{
-		DB: db, Spaces: access, Authz: access, Pools: anyPool{},
+	deps := Deps{
+		DB: db, Keys: keys, Spaces: access, Authz: access, Pools: anyPool{},
 		Objects: objects, Queue: q, Settings: settings,
-	})
+	}
+	for _, o := range opts {
+		o(&deps)
+	}
+	d := New(deps)
 	acct := kernel.AccountID{ULID: kernel.NewULID()}
 	ms := module.Settings{Branch: "main", Space: "team"}
 	if root != "" {

@@ -845,7 +845,7 @@ Feature: Modules
     And token "h" searching the versions of "terraform-aws-vpc" where '[{"field":"createdBy","constraint":{"stringEquals":["{login}"]}}]' by number descending through B in pages of 3 finds "0.10.0, 0.9.0, 0.5.0, 0.3.0" forwards and back
     When token "h" asks which fields search the versions of "terraform-aws-vpc" through A
     Then it answers 200
-    And the answer names the search fields "committedAt:orderable, createdAt:orderable, createdBy:STRING:orderable:filterable, number:orderable, state:ENUM:filterable"
+    And the answer names the search fields "committedAt:orderable, createdAt:orderable, createdBy:STRING:orderable:filterable, number:orderable, state:ENUM:filterable, tests:orderable"
     And the answer suggests the state values "ACTIVE:3, FAILED:1" of 4 versions
 
   @op:moduleSearchModuleVersions @op:moduleSearchModuleVersionsSuggestions @case:denial
@@ -1073,3 +1073,506 @@ Feature: Modules
     Given token "h" sends "DELETE /api/v1/modules/terraform-aws-vpc/versions/{v200}" through B
     When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
     Then the answer's latest.number is '"0.3.0"'
+
+  @op:versionTrigger @case:success
+  Scenario: A version whose archive could not be built is tested again from its own commit
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the head of "main" of "terraform-aws-vpc" is kept as "bare"
+    And a commit to "main" of "terraform-aws-vpc" writing "network/main.tf":
+      """
+      variable "cidr" {}
+      """
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"{top}","projectRoot":"network"}}' through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0","commitSha":"{bare}"}' through B
+    And the answer's id is kept as the version "failed"
+    And token "h" eventually reads the version "failed" of "terraform-aws-vpc" as "FAILED" through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/{failed}/trigger" through B
+    Then it answers 200
+    And the answer drew on the expensive budget
+    And the answer's id is not the version "failed"
+    And the answer's number is '"0.2.0"'
+    And the answer's state is '"PENDING"'
+    And the answer's commit.hash is '"{bare}"'
+    And the answer's triggeredBy is the login of the accountAdmin key
+    And the answer's id is kept as the version "again"
+    And token "h" eventually reads the version "again" of "terraform-aws-vpc" as "FAILED" through A
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/version?id={failed}" through B
+    Then the answer's state is '"FAILED"'
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through A
+    Then the answer lists the versions "0.2.0,0.2.0"
+
+  @op:versionTrigger @case:denial
+  Scenario: A space reader cannot test a failed version again
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "team"
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","name":"absent","terraformProvider":"aws","updateInput":{"branch":"main","space":"{team}","projectRoot":"absent"}}' through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-absent/versions" with '{"version":"0.1.0"}' through B
+    And the answer's id is kept as the version "lost"
+    And token "h" eventually reads the version "lost" of "terraform-aws-absent" as "FAILED" through A
+    And the noRole key is space-reader on the space "{team}"
+    When token "m" sends "POST /api/v1/modules/terraform-aws-absent/versions/{lost}/trigger" through B
+    Then it answers a 403 problem "forbidden"
+
+  @op:versionTrigger @case:failure
+  Scenario: A version is tested again only while it is FAILED and its number is free
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the head of "main" of "terraform-aws-vpc" is kept as "bare"
+    And a commit to "main" of "terraform-aws-vpc" writing "network/main.tf":
+      """
+      variable "cidr" {}
+      """
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"{top}","projectRoot":"network"}}' through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0","commitSha":"{bare}"}' through B
+    And the answer's id is kept as the version "failed"
+    And token "h" eventually reads the version "failed" of "terraform-aws-vpc" as "FAILED" through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0"}' through B
+    And the answer's id is kept as the version "held"
+    And token "h" eventually reads the version "held" of "terraform-aws-vpc" as "ACTIVE" through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/{failed}/trigger" through B
+    Then it answers a 409 problem "already-exists"
+    And the problem's detail names 'version already exists for this stack/module'
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/{held}/trigger" through A
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/01JBQ6Q4V2ZK5Y3W8N7M6P5R4T/trigger" through B
+    Then it answers a 404 problem "not-found"
+
+  @op:versionTrigger @case:failure
+  Scenario: A disabled module is not tested
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the head of "main" of "terraform-aws-vpc" is kept as "bare"
+    And a commit to "main" of "terraform-aws-vpc" writing "network/main.tf":
+      """
+      variable "cidr" {}
+      """
+    And the head of "main" of "terraform-aws-vpc" is kept as "untested"
+    And a commit to "main" of "terraform-aws-vpc" writing "network/.infraweave/config.yml":
+      """
+      tests:
+        - name: plain
+      """
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"{top}","projectRoot":"network"}}' through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0","commitSha":"{bare}"}' through B
+    And the answer's id is kept as the version "failed"
+    And token "h" eventually reads the version "failed" of "terraform-aws-vpc" as "FAILED" through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/disable" through B
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0"}' through A
+    Then it answers a 409 problem "invalid-state"
+    And the problem's detail names 'could not create runs: module is disabled'
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.3.0","commitSha":"{untested}"}' through B
+    Then it answers 201
+    And the answer's versionCount is '0'
+    And the answer's id is kept as the version "untested"
+    And token "h" eventually reads the version "untested" of "terraform-aws-vpc" as "ACTIVE" through A
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through B
+    Then the answer's isDisabled is 'true'
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/{failed}/trigger" through A
+    Then it answers a 409 problem "invalid-state"
+    And the problem's detail names 'can not trigger version on a disabled module'
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through B
+    Then the answer lists the versions "0.3.0, 0.1.0"
+    Given token "h" sends "POST /api/v1/modules/terraform-aws-vpc/enable" through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0"}' through B
+    Then it answers 201
+
+  @docker @tofu @op:moduleRun @case:success
+  Scenario: A module version is tested by a run that needs no confirmation
+    Given the release indexes serve the recorded fixtures
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
+    And a commit to "main" of "terraform-aws-vpc" writing "main.tf":
+      """
+      resource "terraform_data" "this" {}
+      """
+    And a commit to "main" of "terraform-aws-vpc" writing ".infraweave/config.yml":
+      """
+      test_defaults:
+        terraform_workflow_tool: OPEN_TOFU
+      tests:
+        - name: plain
+      """
+    And a commit to "main" of "infra" writing "main.tf":
+      """
+      output "answer" { value = 42 }
+      """
+    And a commit to "main" of "infra" writing ".infraweave/config.yml":
+      """
+      test_defaults:
+        terraform_workflow_tool: OPEN_TOFU
+      tests:
+        - name: outputs
+      """
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"legacy","workerPool":"{pool}"}}' through A
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"infra","repositoryURL":"{infra.url}","name":"outputs","updateInput":{"branch":"main","space":"legacy","workerPool":"{pool}"}}' through B
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0"}' through B
+    Then it answers 201
+    And the answer's state is '"PENDING"'
+    And the answer's id is kept as the version "tested"
+    And token "h" eventually reads the version "tested" of "terraform-aws-vpc" naming 1 run through A
+    And the answer's state is '"PENDING"'
+    And the answer's run 1 is kept as "plain"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/run?id={plain}" through A
+    Then it answers 200
+    And the answer's type is '"TESTING"'
+    And the answer's title is '"plain"'
+    And the answer's expectFailure is 'false'
+    And token "h" eventually reads the run "plain" of the module "terraform-aws-vpc" as "FINISHED" through B
+    And the answer's run history is "QUEUED,READY,PREPARING,INITIALIZING,PLANNING,APPLYING,DESTROYING,FINISHED"
+    And token "h" eventually reads the version "tested" of "terraform-aws-vpc" as "ACTIVE" through A
+    When token "h" sends "POST /api/v1/modules/terraform-default-outputs/versions" with '{"version":"0.1.0"}' through A
+    Then the answer's id is kept as the version "empty"
+    And token "h" eventually reads the version "empty" of "terraform-default-outputs" naming 1 run through B
+    And the answer's run 1 is kept as "outputs"
+    And token "h" eventually reads the run "outputs" of the module "terraform-default-outputs" as "FINISHED" through B
+    And token "h" eventually reads the version "empty" of "terraform-default-outputs" as "ACTIVE" through A
+
+  @op:moduleRun @case:denial
+  Scenario: A module's run in a space the caller cannot read answers as one that does not exist
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "team"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{team}" through A
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/run?id=01JBQ6Q4V2ZK5Y3W8N7M6P5R4T" through B
+    Then it answers a 404 problem "not-found"
+
+  @op:moduleRun @case:failure
+  Scenario: A stack's run is no run of a module
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","repositoryURL":"{infra.url}","branch":"main","space":"legacy"},"manageState":false}' through B
+    And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through A
+    And the answer's id names "stackrun"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/run?id={stackrun}" through B
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/run?id=01JBQ6Q4V2ZK5Y3W8N7M6P5R4T" through A
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/run?id=nope" through B
+    Then it answers a 404 problem "not-found"
+
+  @docker @tofu @op:moduleRun @case:success
+  Scenario: A negative test case is expected to fail
+    Given the release indexes serve the recorded fixtures
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
+    And a commit to "main" of "terraform-aws-vpc" writing "main.tf":
+      """
+      resource "terraform_data" "this" {}
+      """
+    And a commit to "main" of "terraform-aws-vpc" writing "examples/broken/main.tf":
+      """
+      resource "terraform_data" "broken" {
+        provisioner "local-exec" {
+          command = "exit 1"
+        }
+      }
+      """
+    And a commit to "main" of "terraform-aws-vpc" writing "examples/unparsable/main.tf":
+      """
+      resource "terraform_data" {
+      """
+    And a commit to "main" of "terraform-aws-vpc" writing ".infraweave/config.yml":
+      """
+      test_defaults:
+        terraform_workflow_tool: OPEN_TOFU
+      tests:
+        - name: broken
+          negative: true
+          project_root: examples/broken
+        - name: unparsable
+          negative: true
+          project_root: examples/unparsable
+      """
+    And the head of "main" of "terraform-aws-vpc" is kept as "negatives"
+    And a commit to "main" of "terraform-aws-vpc" writing ".infraweave/config.yml":
+      """
+      test_defaults:
+        terraform_workflow_tool: OPEN_TOFU
+      tests:
+        - name: broken
+          project_root: examples/broken
+      """
+    And the head of "main" of "terraform-aws-vpc" is kept as "plain"
+    And a commit to "main" of "terraform-aws-vpc" writing ".infraweave/config.yml":
+      """
+      test_defaults:
+        terraform_workflow_tool: OPEN_TOFU
+      tests:
+        - name: clean
+          negative: true
+      """
+    And the head of "main" of "terraform-aws-vpc" is kept as "clean"
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"legacy","workerPool":"{pool}"}}' through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0","commitSha":"{negatives}"}' through B
+    Then the answer's id is kept as the version "negatives"
+    And token "h" eventually reads the version "negatives" of "terraform-aws-vpc" naming 2 runs through A
+    And the answer's run 1 is kept as "broken"
+    And the answer's run 2 is kept as "unparsable"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/run?id={broken}" through B
+    Then the answer's expectFailure is 'true'
+    And the answer's title is '"broken"'
+    And token "h" eventually reads the run "broken" of the module "terraform-aws-vpc" as "FAILED" through A
+    And the answer's run history ends "APPLYING,DESTROYING,FAILED"
+    And token "h" eventually reads the run "unparsable" of the module "terraform-aws-vpc" as "FAILED" through B
+    And the answer's run history never names "APPLYING"
+    And the answer's run history never names "DESTROYING"
+    And token "h" eventually reads the version "negatives" of "terraform-aws-vpc" as "ACTIVE" through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0","commitSha":"{plain}"}' through A
+    Then the answer's id is kept as the version "plain"
+    And token "h" eventually reads the version "plain" of "terraform-aws-vpc" as "FAILED" through B
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.3.0","commitSha":"{clean}"}' through B
+    Then the answer's id is kept as the version "clean"
+    And token "h" eventually reads the version "clean" of "terraform-aws-vpc" naming 1 run through A
+    And the answer's run 1 is kept as "cleanrun"
+    And token "h" eventually reads the run "cleanrun" of the module "terraform-aws-vpc" as "FINISHED" through B
+    And token "h" eventually reads the version "clean" of "terraform-aws-vpc" as "FAILED" through A
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions" through B
+    Then the answer lists the versions "0.1.0"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through A
+    Then the answer lists the version "0.2.0" as "FAILED"
+    And the answer lists the version "0.3.0" as "FAILED"
+
+  @docker @tofu @op:versionTrigger @case:success
+  Scenario: A failed version is tested again as a new version
+    Given the release indexes serve the recorded fixtures
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
+    And a commit to "main" of "terraform-aws-vpc" writing "main.tf":
+      """
+      variable "fail" {}
+
+      resource "terraform_data" "this" {
+        provisioner "local-exec" {
+          command = var.fail == "true" ? "exit 1" : "true"
+        }
+      }
+      """
+    And a commit to "main" of "terraform-aws-vpc" writing ".infraweave/config.yml":
+      """
+      test_defaults:
+        terraform_workflow_tool: OPEN_TOFU
+      tests:
+        - name: plain
+      """
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"legacy","workerPool":"{pool}"}}' through A
+    And token "h" sends "POST /api/v1/stacks/terraform-aws-vpc/configs" with '{"id":"TF_VAR_fail","type":"ENVIRONMENT_VARIABLE","value":"true","writeOnly":false}' through B
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0"}' through A
+    And the answer's id is kept as the version "failed"
+    And token "h" eventually reads the version "failed" of "terraform-aws-vpc" as "FAILED" through B
+    And the answer's runs name 1 run
+    And the answer's run 1 is kept as "first"
+    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/configs/TF_VAR_fail" with '{"type":"ENVIRONMENT_VARIABLE","value":"false","writeOnly":false}' through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/{failed}/trigger" through B
+    Then it answers 200
+    And the answer drew on the expensive budget
+    And the answer's id is not the version "failed"
+    And the answer's number is '"0.2.0"'
+    And the answer's state is '"PENDING"'
+    And the answer's triggeredBy is the login of the accountAdmin key
+    And the answer's id is kept as the version "again"
+    And token "h" eventually reads the version "again" of "terraform-aws-vpc" as "ACTIVE" through A
+    And the answer's runs name 1 run
+    And the answer's id is not the version "failed"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/version?id={failed}" through B
+    Then the answer's state is '"FAILED"'
+    And the answer's runs name 1 run
+    And the answer's run 1 is kept as "still"
+    And the run "still" is the run "first"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through A
+    Then the answer lists the versions "0.2.0,0.2.0"
+
+  @docker @tofu @op:moduleRun @case:success
+  Scenario: A module in a subdirectory is tested from its own root
+    Given the release indexes serve the recorded fixtures
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
+    And a commit to "main" of "terraform-aws-vpc" writing "network/main.tf":
+      """
+      variable "cidr" { default = "10.0.0.0/16" }
+      """
+    And a commit to "main" of "terraform-aws-vpc" writing "network/examples/default/main.tf":
+      """
+      resource "terraform_data" "this" {}
+      """
+    And a commit to "main" of "terraform-aws-vpc" writing ".infraweave/config.yml":
+      """
+      module_version: 9.9.0
+      """
+    And a commit to "main" of "terraform-aws-vpc" writing "network/.infraweave/config.yml":
+      """
+      module_version: 1.0.0
+      test_defaults:
+        terraform_workflow_tool: OPEN_TOFU
+        before_init:
+          - ls ../..
+        before_plan:
+          - echo before-plan-ran
+      tests:
+        - name: default
+          project_root: examples/default
+      """
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"legacy","workerPool":"{pool}","projectRoot":"network"}}' through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{}' through B
+    Then it answers 201
+    And the answer's number is '"1.0.0"'
+    And the answer's id is kept as the version "rooted"
+    And token "h" eventually reads the version "rooted" of "terraform-aws-vpc" naming 1 run through A
+    And the answer's run 1 is kept as "default"
+    And token "h" eventually reads the run "default" of the module "terraform-aws-vpc" as "FINISHED" through B
+    And token "h" reads the run "default"'s INITIALIZING log through A, which holds "examples\nmain.tf" and not "network"
+    And token "h" reads the run "default"'s PLANNING log through B, which holds "before-plan-ran" and not "network"
+    And token "h" eventually reads the version "rooted" of "terraform-aws-vpc" as "ACTIVE" through A
+
+  @op:moduleRunsInRange @case:success
+  Scenario: A reader lists a module's runs created in a range, newest first
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And a commit to "main" of "terraform-aws-vpc" writing ".infraweave/config.yml":
+      """
+      tests:
+        - name: plain
+      """
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"legacy","workerPool":"{pool}"}}' through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0"}' through B
+    And the answer's id is kept as the version "first"
+    And token "h" eventually reads the version "first" of "terraform-aws-vpc" naming 1 run through A
+    And the answer's run 1 is kept as "older"
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0"}' through A
+    And the answer's id is kept as the version "second"
+    And token "h" eventually reads the version "second" of "terraform-aws-vpc" naming 1 run through B
+    And the answer's run 1 is kept as "newer"
+    And 1 hour passes for the run "older"
+    And token "h" sends "GET /api/v1/modules/terraform-aws-vpc/run?id={older}" through A
+    And the creation second of the run "older" is kept as "t1"
+    And token "h" sends "GET /api/v1/modules/terraform-aws-vpc/run?id={newer}" through B
+    And the creation second of the run "newer" is kept as "t2"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/runs-in-range?start={t1}&end={t2_after}" through A
+    Then it answers 200
+    And the answer lists the runs "newer,older"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/runs-in-range?start={t1}&end={t2}" through B
+    Then it answers 200
+    And the answer lists the runs "older"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/runs-in-range?start={t1}&end={t2_after}&limit=1" through A
+    Then it answers 200
+    And the answer lists the runs "newer"
+
+  @op:moduleRunsInRange @case:denial
+  Scenario: The runs of a module the caller cannot read answer as a module that does not exist
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "team"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{team}" through A
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/runs-in-range?start=1700000000&end=1700000001" through B
+    Then it answers a 404 problem "not-found"
+
+  @op:moduleRunsInRange @case:failure
+  Scenario: A range of a module's runs holds only when it ends after it starts, at most eight days later
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/runs-in-range?start=1700000000&end=1700691200" through B
+    Then it answers 200
+    And the answer's items is '[]'
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/runs-in-range?start=1700000000&end=1700691201" through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "#/query/end" as "rule"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/runs-in-range?start=1700000001&end=1700000000" through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "#/query/end" as "rule"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/runs-in-range?start=yesterday&end=1700000000" through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "#/query/start" as "format"
+
+  @op:moduleSearchModuleVersionsSuggestions @op:moduleSearchModuleVersions @case:success
+  Scenario: A version's test cases order the version search
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And the head of "main" of "terraform-aws-vpc" is kept as "untested"
+    And a commit to "main" of "terraform-aws-vpc" writing ".infraweave/config.yml":
+      """
+      tests:
+        - name: first
+        - name: second
+      """
+    And the head of "main" of "terraform-aws-vpc" is kept as "tested"
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"legacy","workerPool":"{pool}"}}' through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0","commitSha":"{tested}"}' through B
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0","commitSha":"{untested}"}' through A
+    When token "h" asks which fields search the versions of "terraform-aws-vpc" through B
+    Then it answers 200
+    And the answer names the search fields "committedAt:orderable, createdAt:orderable, createdBy:STRING:orderable:filterable, number:orderable, state:ENUM:filterable, tests:orderable"
+    When token "h" searches the versions of "terraform-aws-vpc" with '{"first":50,"orderBy":[{"field":"tests","direction":"ASC"}]}' through A
+    Then it answers 200
+    And the answer's edges are the versions "0.1.0, 0.2.0"
+    When token "h" searches the versions of "terraform-aws-vpc" with '{"first":50,"orderBy":[{"field":"tests","direction":"DESC"}]}' through B
+    Then it answers 200
+    And the answer's edges are the versions "0.2.0, 0.1.0"
+    And token "h" searching the versions of "terraform-aws-vpc" by tests through A in pages of 1 finds "0.1.0, 0.2.0" forwards and back
+
+  @op:moduleVersion @case:success
+  Scenario: A version waits for a worker and fails when none comes
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And a commit to "main" of "terraform-aws-vpc" writing ".infraweave/config.yml":
+      """
+      tests:
+        - name: plain
+      """
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"legacy","workerPool":"{pool}"}}' through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0"}' through B
+    And the answer's id is kept as the version "waiting"
+    And token "h" eventually reads the version "waiting" of "terraform-aws-vpc" naming 1 run through A
+    And the answer's state is '"PENDING"'
+    And the answer's run 1 is kept as "unpicked"
+    When 1 day passes for the run "unpicked"
+    And the "run.timers" periodic task falls due
+    Then token "h" sends "GET /api/v1/modules/terraform-aws-vpc/version?id={waiting}" through B
+    And the answer's state is '"PENDING"'
+    When 2 days pass for the run "unpicked"
+    And the "run.timers" periodic task falls due
+    Then token "h" eventually reads the run "unpicked" of the module "terraform-aws-vpc" as "CANCELED" through A
+    And the answer's last state transition's note is "not picked up within 2 days"
+    And token "h" eventually reads the version "waiting" of "terraform-aws-vpc" as "FAILED" through B

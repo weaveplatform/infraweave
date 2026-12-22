@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/provider"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -113,6 +114,10 @@ func moduleError(err error) error {
 	}
 	if _, ok := errors.AsType[*module.IDHeldByStack](err); ok {
 		return problem.AlreadyExists.Error(stacksapi.IDTaken) //nolint:wrapcheck // a problem, answered as it is
+	}
+	if errors.Is(err, runsapi.ErrModuleRunsActive) {
+		//nolint:wrapcheck // a problem, answered as it is
+		return problem.InvalidState.Error("could not delete module when there are runs in progress")
 	}
 	if t, ok := errors.AsType[*port.SlugTaken](err); ok {
 		//nolint:wrapcheck // a problem, answered as it is

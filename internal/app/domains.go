@@ -322,7 +322,11 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Objects:        objects,
 		Queue:          queue.New(db.Primary()),
 		Settings:       c.Registry,
+		Runs:           runs.Creator(),
+		RuntimeConfigs: runs.RuntimeConfigs(),
+		ModuleRuns:     runs.ModuleRuns(),
 	})
+	runs.BindTestHooks(registryDomain.TestHook())
 	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())
 	access.ResolveSubjects(registryassembly.ProviderEntity, registryDomain.ProviderSpaceOf())
 	access.ResolveSubjects(AttachmentTarget, attachmentTargets(stacks.SpaceOf(), registryDomain.SpaceOf()))

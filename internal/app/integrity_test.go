@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -306,6 +307,44 @@ func TestAccOrphans(t *testing.T) {
 	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("after a module's integration is deleted outside a purge:\n%s\nwant:\n%s",
 			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// A module version's test run holds the run the runs domain created.
+	tested, release := kernel.NewULID(), kernel.NewULID()
+	for _, s := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO modules (account_id, id, slug, name, terraform_provider, space_id, provider,
+			repository, branch, workflow_tool)
+		VALUES ($1, $2, 'terraform-aws-tested', 'tested', 'aws', $3, 'GIT', 'terraform-aws-tested',
+			'main', 'TERRAFORM_FOSS')`, []any{acct, tested, top}},
+		{`INSERT INTO module_versions (account_id, module_id, id, number, number_order, state, commit)
+		VALUES ($1, $2, $3, '0.1.0', '\x00', 'PENDING', '{}')`, []any{acct, tested, release}},
+		{`INSERT INTO module_version_test_runs (account_id, module_id, version_id, run_id, test_index,
+			test_id, name, negative)
+		VALUES ($1, $2, $3, gen_random_uuid(), 0, '', 'plain', false)`, []any{acct, tested, release}},
+	} {
+		if _, err := q.Exec(ctx, s.sql, s.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want = append(want, "run module_version_test_runs(account_id, run_id) 1")
+	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("with a version's test run whose run is gone:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// A module's run holds the module; deleting the module's row outside
+	// its deletion leaves the run.
+	if _, err := q.Exec(ctx, `INSERT INTO runs (account_id, id, module_id, module, type, state, commit, triggered_by)
+		VALUES ($1, $2, $3, '{}', 'TESTING', 'FINISHED', '{}', 'registry')`, acct, kernel.NewULID(), tested); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec(ctx, `DELETE FROM modules WHERE id = $1`, tested); err != nil {
+		t.Fatal(err)
+	}
+	if got := entities(run()); !slices.Contains(got, "module runs(account_id, module_id) 1") {
+		t.Errorf("after a module is deleted before its runs:\n%s\nwant module runs(account_id, module_id) 1 among them",
+			strings.Join(got, "\n"))
 	}
 	db.Close()
 	if err := orphansTask(q, discard()).Handler(ctx, queue.Job{}); err == nil {

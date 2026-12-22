@@ -47,6 +47,8 @@ type Service struct {
 	mu sync.RWMutex
 	// sources reads a module's repository; nil until BindSources.
 	sources registryapi.ModuleSources
+	// testRuns creates a version's test runs; unset until BindTestRuns.
+	testRuns TestRunDeps
 }
 
 // New returns the service over d.
@@ -84,38 +86,46 @@ func (s *Service) source() (registryapi.ModuleSources, error) {
 // ref: Spacelift as observed, 2026-12-19; decision 0014 § "Module versions"
 const DefaultNumber = "0.1.0"
 
-// fileNumber is the module_version of m's configuration file at commit,
-// read under m's project root, or DefaultNumber when the file is absent
-// or names none. A file that cannot be read is a *kernel.Invalid in
-// Spacelift's words, so no version is recorded.
+// readFile reads m's configuration file at commit, under m's project
+// root: its number, DefaultNumber when the file is absent or names none,
+// and its test cases. A file that cannot be read is a *kernel.Invalid in
+// Spacelift's words, so no version is recorded; when the caller names
+// the number, numbered, only refused test cases refuse the release.
 //
 // ref: Spacelift as observed, 2026-12-19 and 2026-12-20
-func (s *Service) fileNumber(ctx context.Context, src registryapi.ModuleSources, m port.Module, commit string) (string, error) {
+func (s *Service) readFile(ctx context.Context, src registryapi.ModuleSources, m port.Module, commit string, numbered bool) (string, []testcase.Case, error) {
 	root := ""
 	if m.ProjectRoot != nil {
 		root = *m.ProjectRoot
 	}
 	data, ok, err := src.File(ctx, m.Account, m.ID, commit, path.Join(root, runsapi.RuntimeFilePath))
 	if err != nil {
-		return "", err //nolint:wrapcheck // the vcs domain names the read
+		return "", nil, err //nolint:wrapcheck // the vcs domain names the read
 	}
 	if !ok {
-		return DefaultNumber, nil
+		return DefaultNumber, nil, nil
 	}
 	f, err := testcase.ParseFile(data)
-	if ve, isVersion := errors.AsType[*testcase.VersionError](err); isVersion {
-		return "", &kernel.Invalid{Detail: fmt.Sprintf(
+	if te, isTests := errors.AsType[*testcase.TestsError](err); isTests {
+		return "", nil, &kernel.Invalid{Detail: te.Error()}
+	} else if numbered && err != nil {
+		return "", nil, nil
+	} else if ve, isVersion := errors.AsType[*testcase.VersionError](err); isVersion {
+		return "", nil, &kernel.Invalid{Detail: fmt.Sprintf(
 			"'%s' is not a valid module config version in %s module. Valid versions are 1 or 2.", ve.Version, m.Slug)}
 	} else if err != nil {
-		return "", &kernel.Invalid{Detail: err.Error()}
+		return "", nil, &kernel.Invalid{Detail: err.Error()}
+	}
+	if numbered {
+		return "", f.Tests, nil
 	}
 	if f.ModuleVersion == "" {
-		return DefaultNumber, nil
+		return DefaultNumber, f.Tests, nil
 	}
 	if _, err := Parse(f.ModuleVersion); err != nil {
-		return "", &kernel.Invalid{Detail: err.Error()}
+		return "", nil, &kernel.Invalid{Detail: err.Error()}
 	}
-	return f.ModuleVersion, nil
+	return f.ModuleVersion, f.Tests, nil
 }
 
 // Version reads acct's module's version id; ErrNotFound when the module
@@ -249,7 +259,12 @@ func (s *Service) Versions(ctx context.Context, acct kernel.AccountID, module ke
 }
 
 // CreateVersion releases a PENDING version of nv's module at nv's commit,
-// the tracked branch's head when nv names none.
+// the tracked branch's head when nv names none; registryapi.ErrModuleDisabled
+// for a disabled module whose file names test cases, before any write: a
+// disabled module with none releases, since it creates no run.
+//
+// ref: Spacelift as observed, 2026-12-19: "couldn't create version: could not create runs: stack is disabled"
+// ref: Spacelift as observed, 2026-12-22 (C346): a disabled module with no tests released 0.1.0 ACTIVE, versionCount 0
 func (s *Service) CreateVersion(ctx context.Context, nv registryapi.NewVersion) (Version, error) {
 	m, err := s.modules.ByID(ctx, nv.Account, nv.Module)
 	if err != nil {
@@ -270,19 +285,83 @@ func (s *Service) CreateVersion(ctx context.Context, nv registryapi.NewVersion) 
 	} else if err != nil {
 		return Version{}, err //nolint:wrapcheck // the vcs domain names the read
 	}
-	number := nv.Number
+	v, err := s.release(ctx, m, src, commit, nv.Number, nv.TriggeredBy)
+	if _, ok := errors.AsType[*InUseError](err); ok {
+		// Spacelift names the commit the refused request resolved to, not
+		// the holder's.
+		return Version{}, invalidAt("/version", kernel.ReasonRule, fmt.Sprintf(
+			"version %q already exists for %s (commit: %s)", v.Number.String(), m.Name, short(commit.Hash)))
+	} else if err != nil {
+		return Version{}, err
+	}
+	return v, nil
+}
+
+// TriggerVersion tests acct's module's FAILED version id again, by the
+// login by: a new PENDING version of its number from its commit, with
+// new test runs, leaving the failed one as it is. A version the module
+// lacks, or one that is not FAILED, is ErrNotFound, and an *InUseError
+// answers while another version holds the number. A disabled module is
+// registryapi.ErrModuleDisabled.
+//
+// ref: decision 0014 § "Module versions"
+// ref: Spacelift as observed, 2026-12-19: a NEW version record, same number, PENDING; the old FAILED record stays FAILED
+func (s *Service) TriggerVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, by string) (Version, error) {
+	failed, err := s.store.Version(ctx, acct, module, id)
+	if err != nil {
+		return Version{}, err //nolint:wrapcheck // the store names the read
+	}
+	if failed.State != StateFailed {
+		return Version{}, fmt.Errorf("%w: version %s is %s", ErrNotFound, id, failed.State)
+	}
+	m, err := s.modules.ByID(ctx, acct, module)
+	if err != nil {
+		return Version{}, err //nolint:wrapcheck // the store names the read
+	}
+	if m.Disabled {
+		return Version{}, fmt.Errorf("%w: %s", registryapi.ErrModuleDisabled, m.ID)
+	}
+	src, err := s.source()
+	if err != nil {
+		return Version{}, err
+	}
+	return s.release(ctx, m, src, failed.Commit, failed.Number.String(), by)
+}
+
+// release records a PENDING version of m at commit, numbered number or,
+// when it is empty, by m's configuration file, with the file's test
+// cases, and enqueues its archive job. An *InUseError, with the version's
+// number, answers while another version holds the number.
+func (s *Service) release(ctx context.Context, m port.Module, src registryapi.ModuleSources,
+	commit registryapi.Commit, number, by string,
+) (Version, error) {
+	fileNumber, tests, err := s.readFile(ctx, src, m, commit.Hash, number != "")
+	if err != nil {
+		return Version{}, err
+	}
 	if number == "" {
-		if number, err = s.fileNumber(ctx, src, m, commit.Hash); err != nil {
-			return Version{}, err
-		}
+		number = fileNumber
 	}
 	n, err := Parse(number)
 	if err != nil {
 		return Version{}, invalidAt("/version", kernel.ReasonFormat, err.Error())
 	}
+	if len(tests) > 0 {
+		if m.Disabled {
+			return Version{}, fmt.Errorf("%w: %s", registryapi.ErrModuleDisabled, m.ID)
+		}
+		d, err := s.testRunDeps()
+		if err != nil {
+			return Version{}, err
+		}
+		if err := checkCases(d.Runtime, tests); err != nil {
+			return Version{}, err
+		}
+	}
 	v := Version{
-		Account: nv.Account, Module: m.ID, ID: kernel.NewULID(), Number: n, State: StatePending,
-		Commit: commit, TriggeredBy: nv.TriggeredBy, CreatedAt: s.now(),
+		Account: m.Account, Module: m.ID, ID: kernel.NewULID(), Number: n, State: StatePending,
+		Commit: commit, TriggeredBy: by, CreatedAt: s.now(),
+		Tests: tests, TestCount: len(tests), VersionCount: len(tests),
 	}
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		held, err := s.store.HeldVersions(ctx, v.Account, v.Module)
@@ -297,13 +376,10 @@ func (s *Service) CreateVersion(ctx context.Context, nv registryapi.NewVersion) 
 		}
 		return s.enqueueArchive(ctx, v)
 	})
-	if _, ok := errors.AsType[*InUseError](err); ok {
-		// Spacelift names the commit the refused request resolved to, not
-		// the holder's.
-		return Version{}, invalidAt("/version", kernel.ReasonRule, fmt.Sprintf(
-			"version %q already exists for %s (commit: %s)", n.String(), m.Name, short(commit.Hash)))
+	if err != nil {
+		return Version{Number: n}, err //nolint:wrapcheck // each step in the transaction names itself
 	}
-	return v, err //nolint:wrapcheck // each step in the transaction names itself
+	return v, nil
 }
 
 // short is the first seven characters of a commit hash.

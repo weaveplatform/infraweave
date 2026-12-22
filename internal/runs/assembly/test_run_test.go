@@ -280,7 +280,7 @@ func (w *testRuns) history(t *testing.T, run kernel.ULID, version int64) []kerne
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out []kernel.RunState
+	out := make([]kernel.RunState, 0, len(h.Transitions))
 	for _, s := range h.Transitions {
 		out = append(out, s.State)
 	}
@@ -396,6 +396,35 @@ func TestAccATestRunWithDestroyingSkippedEndsFinished(t *testing.T) {
 	}
 }
 
+// TestAccATestRunCreatedSkippedNeverRuns creates a test run with a skip
+// note: it is QUEUED then SKIPPED with that note in the creating
+// transaction.
+//
+// ref: decision 0008 § "The state machine is the authority", T6
+// ref: Spacelift as observed, 2026-12-22 (C351): the dependant's history is QUEUED>SKIPPED
+func TestAccATestRunCreatedSkippedNeverRuns(t *testing.T) {
+	w := newTestRuns(t)
+	const note = "run 01JBQ6Q4V2ZK5Y3W8N7M6P5R4T from module terraform-aws-vpc, which this module depends on, did not finish successfully or was skipped"
+	var made runsapi.CreatedRun
+	if err := w.in(t, func(ctx context.Context) error {
+		var err error
+		made, err = w.domain.Creator().Create(ctx, runsapi.CreateRequest{
+			Account: w.acct, Type: kernel.RunTypeTesting, TriggeredBy: "alice", Mode: runsapi.None,
+			Commit: runsapi.Commit{Hash: "4f1c2d3", Branch: "main", Message: "bump", AuthorName: "Alice", Timestamp: w.clock()},
+			Module: &w.module, Title: "dependant", SkipNote: note,
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := w.history(t, made.ID, 2), []kernel.RunState{kernel.RunStateQueued, kernel.RunStateSkipped}; !slices.Equal(got, want) {
+		t.Errorf("the history is %v, want %v", got, want)
+	}
+	if got := w.note(made.ID, kernel.RunStateSkipped); got != note {
+		t.Errorf("the SKIPPED note is %q, want %q", got, note)
+	}
+}
+
 // TestAccATestRunEndsFailedWhenAnyPhaseFailed ends three test runs: one
 // whose destroy succeeds after its apply failed fails, one whose every
 // phase succeeded finishes, and one whose destroy failed after a good
@@ -410,8 +439,10 @@ func TestAccATestRunEndsFailedWhenAnyPhaseFailed(t *testing.T) {
 		want         kernel.RunState
 	}{
 		{"the apply failed", workersapi.ReportFailed, workersapi.ReportSucceeded, kernel.RunStateFailed},
-		{"every phase succeeded", workersapi.ReportSucceeded, workersapi.ReportSucceeded,
-			kernel.RunStateFinished},
+		{
+			"every phase succeeded", workersapi.ReportSucceeded, workersapi.ReportSucceeded,
+			kernel.RunStateFinished,
+		},
 		{"the destroy failed", workersapi.ReportSucceeded, workersapi.ReportFailed, kernel.RunStateFailed},
 	} {
 		t.Run(c.name, func(t *testing.T) {

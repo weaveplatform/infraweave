@@ -12,13 +12,15 @@ import (
 )
 
 // versionColumn is the SQL of each of version.Fields. number orders by
-// number_order, whose bytes sort as semantic version precedence.
+// number_order, whose bytes sort as semantic version precedence, and
+// tests by test_count, the number of the version's test cases.
 var versionColumn = map[string]sqlsearch.Column{
 	"committedAt": {Expr: "(v.commit->>'timestamp')::timestamptz", Cast: "timestamptz"},
 	"createdAt":   {Expr: "v.created_at", Cast: "timestamptz"},
 	"createdBy":   {Expr: "coalesce(v.triggered_by, '')", Cast: "text"},
 	"number":      {Expr: "v.number_order", Cast: "bytea"},
 	"state":       {Expr: "v.state"},
+	"tests":       {Expr: "v.test_count", Cast: "integer"},
 }
 
 // versionSearch is the module_versions table as version.Fields search

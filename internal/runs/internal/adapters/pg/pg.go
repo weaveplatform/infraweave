@@ -36,7 +36,8 @@ func Stream() migrate.Stream {
 }
 
 // Held are the runs columns that hold other domains' rows: a run's
-// account, and the stack each run, run lock, tracked run, output, drift
+// account, the stack or the module each run belongs to, and the stack
+// each run lock, tracked run, output, drift
 // and drifted resource names.
 func Held() []integrity.Held {
 	stack := []string{"account_id", "stack_id"}
@@ -44,6 +45,7 @@ func Held() []integrity.Held {
 		{Entity: "account", Table: "runs", Columns: []string{"account_id"}},
 		{Entity: "organization", Table: "runs", Columns: []string{"organization_id"}},
 		{Entity: "stack", Table: "runs", Columns: stack},
+		{Entity: "module", Table: "runs", Columns: []string{"account_id", "module_id"}},
 		{Entity: "stack", Table: "stack_run_locks", Columns: stack},
 		{Entity: "stack", Table: "stack_run_state", Columns: stack},
 		{Entity: "stack", Table: "stack_outputs", Columns: stack},

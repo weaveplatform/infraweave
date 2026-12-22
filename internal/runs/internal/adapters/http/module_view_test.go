@@ -106,6 +106,8 @@ func TestUnitModuleRunView(t *testing.T) {
 		return r
 	}
 	named := run(vpc, kernel.RunTypeTesting, "default")
+	expected := true
+	named.ExpectFailure = &expected
 	untitled := run(vpc, kernel.RunTypeTesting, "")
 	task := run(vpc, kernel.RunTypeTask, "")
 	theirs := run(elsewhere, kernel.RunTypeTesting, "default")
@@ -131,6 +133,9 @@ func TestUnitModuleRunView(t *testing.T) {
 		var got api.Run
 		if err := json.Unmarshal(docs[i], &got); err != nil {
 			t.Fatalf("document %d is no Run: %v", i, err)
+		}
+		if got.ExpectFailure != nil != (i == 0) {
+			t.Errorf("document %d expects failure %v, want it set only on the negative test case", i, got.ExpectFailure)
 		}
 		if got.Title != want.title || got.StackId != "terraform-aws-vpc" || got.Type != want.typ ||
 			got.State != api.RunStateQUEUED {

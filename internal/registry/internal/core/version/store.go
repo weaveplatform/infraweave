@@ -9,6 +9,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/testcase"
 )
 
 // ErrNotFound reports a version the module lacks; it is the port's
@@ -40,6 +41,28 @@ type Version struct {
 	YankedAt  *time.Time
 	YankedBy  string
 	YankNote  *string
+	CreatedAt time.Time
+	// Tests are the test cases a release writes; a read leaves them out,
+	// which TestCases opens. TestCount is their number and VersionCount
+	// the number of tool versions they ask for.
+	Tests        []testcase.Case
+	TestCount    int
+	VersionCount int
+}
+
+// TestRun is a version's test run: the run the runs domain created for
+// the case at Index of the version's test cases, the case's ID, name and
+// whether it is negative, and whether it passed, nil until its run ends.
+type TestRun struct {
+	Account   kernel.AccountID
+	Module    kernel.ULID
+	Version   kernel.ULID
+	Run       kernel.ULID
+	Index     int
+	ID        string
+	Name      string
+	Negative  bool
+	Passed    *bool
 	CreatedAt time.Time
 }
 
@@ -106,6 +129,22 @@ type Store interface {
 	// SetMetadata records what was read from acct's module's version
 	// id's source.
 	SetMetadata(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, md Metadata) error
+	// TestCases opens the test cases acct's module's version id was
+	// released with; none when it has none.
+	TestCases(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) ([]testcase.Case, error)
+	// AddTestRun records r.
+	AddTestRun(ctx context.Context, r TestRun) error
+	// TestRuns reads acct's module's version id's test runs, oldest first.
+	TestRuns(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) ([]TestRun, error)
+	// TestRunOf reads acct's test run of run; ErrNotFound when no version
+	// names it.
+	TestRunOf(ctx context.Context, acct kernel.AccountID, run kernel.ULID) (TestRun, error)
+	// LockVersion reads acct's module's version id, holding its row until
+	// the transaction ends; ErrNotFound when the module lacks it.
+	LockVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Version, error)
+	// SetTestPassed records whether acct's test run of run passed, and
+	// reports whether it was unrecorded until then.
+	SetTestPassed(ctx context.Context, acct kernel.AccountID, run kernel.ULID, passed bool) (bool, error)
 }
 
 // Order is n's bytes in semantic version precedence: two numbers' Order

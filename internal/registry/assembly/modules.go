@@ -102,3 +102,11 @@ func versionOf(v version.Version) registryapi.Version {
 		Commit: v.Commit, TriggeredBy: v.TriggeredBy, CreatedAt: v.CreatedAt,
 	}
 }
+
+func (m modules) TriggerVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, triggeredBy string) (registryapi.Version, error) {
+	v, err := m.versions.TriggerVersion(ctx, acct, module, id, triggeredBy)
+	if err != nil {
+		return registryapi.Version{}, err //nolint:wrapcheck // the service names the refusal
+	}
+	return versionOf(v), nil
+}

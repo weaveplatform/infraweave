@@ -408,6 +408,20 @@ func TestUnitOperationsOf(t *testing.T) {
 			t.Errorf("a run trigger costing %q: %v", cost, err)
 		}
 	}
+	// Testing a module version again creates its test runs.
+	for _, cost := range []string{"", "standard"} {
+		ext := map[string]any{
+			"x-infraweave-action": "MODULE_TRIGGER_VERSION", "x-infraweave-subject": "path:moduleId:module",
+		}
+		if cost != "" {
+			ext["x-infraweave-cost"] = cost
+		}
+		_, err := operationsOf(doc("/modules/{moduleId}/versions/{versionId}/trigger",
+			&openapi3.Operation{Extensions: ext}), "", true)
+		if !errors.Is(err, errSpec) || !errors.Is(err, errRunCost) {
+			t.Errorf("a version trigger costing %q: %v", cost, err)
+		}
+	}
 	ops, err = operationsOf(doc("/stacks/{stackId}/runs",
 		&openapi3.Operation{Extensions: trigger("expensive")}), "", true)
 	if err != nil || ops["POST /stacks/{stackId}/runs"].Cost != ratelimit.Expensive {

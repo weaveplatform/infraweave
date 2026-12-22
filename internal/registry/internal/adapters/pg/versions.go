@@ -46,7 +46,7 @@ func (c commitJSON) commit() registryapi.Commit {
 // module_versions v.
 const versionColumns = `v.account_id, v.module_id, v.id, v.number, v.state, v.commit,
 	v.triggered_by, v.archive_key, v.archive_sha256, v.archive_size, v.metadata, v.notes, v.yanked_at, v.yanked_by, v.yank_note,
-	v.created_at`
+	v.created_at, v.test_count, v.version_count`
 
 // scanVersion reads versionColumns, then extra.
 func scanVersion(row pgx.Row, extra ...any) (version.Version, error) {
@@ -61,7 +61,7 @@ func scanVersion(row pgx.Row, extra ...any) (version.Version, error) {
 	)
 	if err := row.Scan(append([]any{
 		&v.Account, &v.Module, &v.ID, &number, &state, &commit, &by, &key, &sum, &size, &v.Metadata, &v.Notes,
-		&v.YankedAt, &yankedBy, &v.YankNote, &v.CreatedAt,
+		&v.YankedAt, &yankedBy, &v.YankNote, &v.CreatedAt, &v.TestCount, &v.VersionCount,
 	}, extra...)...); err != nil {
 		return version.Version{}, err //nolint:wrapcheck // callers name the read
 	}
@@ -93,12 +93,16 @@ func (s *Store) CreateVersion(ctx context.Context, v version.Version) error {
 	if v.TriggeredBy == "" {
 		by = nil
 	}
+	sealed, err := s.sealTestCases(ctx, v)
+	if err != nil {
+		return err
+	}
 	tag, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO module_versions (account_id, module_id, id,
-			number, number_order, state, commit, triggered_by, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			number, number_order, state, commit, triggered_by, created_at, test_cases_sealed, test_count, version_count)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		ON CONFLICT (account_id, module_id, number) WHERE state IN ('PENDING', 'ACTIVE') DO NOTHING`,
 		v.Account, v.Module, v.ID, v.Number.String(), v.Number.Order(), string(v.State),
-		toCommitJSON(v.Commit), by, v.CreatedAt)
+		toCommitJSON(v.Commit), by, v.CreatedAt, sealed, v.TestCount, v.VersionCount)
 	if err != nil {
 		return fmt.Errorf("registry: write version %s: %w", v.Number, sql.Unavailable(err))
 	}

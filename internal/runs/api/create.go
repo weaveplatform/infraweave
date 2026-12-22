@@ -101,6 +101,13 @@ type CreateRequest struct {
 	// empty, the run is titled by its commit's message, as a stack's run
 	// always is, which carries none.
 	Title string
+	// ExpectFailure is whether a module's test run is a negative test
+	// case, one expected to fail; nil for a run that is no test case.
+	ExpectFailure *bool
+	// SkipNote, set on a module's test run only, creates the run QUEUED
+	// and ends it SKIPPED with this note in the creating transaction, for
+	// a test case whose dependency did not pass: it never runs.
+	SkipNote string
 }
 
 // Module is a module as its run carries it: ID its ULID and Slug its ID

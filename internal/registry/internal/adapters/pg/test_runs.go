@@ -1,0 +1,153 @@
+package pg
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	"github.com/weaveplatform/infraweave/internal/platform/sql"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/testcase"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
+)
+
+// testCasesValue is a version's test cases, sealed to the version's row:
+// a case's environment holds values.
+//
+// ref: decision 0013
+var testCasesValue = crypt.Column{
+	Table: "module_versions",
+	Name:  "test_cases_sealed",
+	Key:   []string{"account_id", "module_id", "id"},
+}
+
+// caseJSON is a test case as test_cases_sealed keeps it.
+type caseJSON struct {
+	Name      string         `json:"name"`
+	ID        string         `json:"id,omitempty"`
+	Negative  bool           `json:"negative,omitempty"`
+	DependsOn []string       `json:"dependsOn,omitempty"`
+	Settings  map[string]any `json:"settings"`
+}
+
+// sealTestCases seals v's test cases to its row; nil when it has none.
+func (s *Store) sealTestCases(ctx context.Context, v version.Version) ([]byte, error) {
+	if len(v.Tests) == 0 {
+		return nil, nil
+	}
+	docs := make([]caseJSON, len(v.Tests))
+	for i, c := range v.Tests {
+		docs[i] = caseJSON{Name: c.Name, ID: c.ID, Negative: c.Negative, DependsOn: c.DependsOn, Settings: c.Settings}
+	}
+	doc, err := json.Marshal(docs)
+	if err != nil {
+		return nil, fmt.Errorf("registry: encode the test cases of version %s: %w", v.ID, err)
+	}
+	sealed, err := s.seal.SealColumn(ctx, testCasesValue, []string{v.Account.UUID(), v.Module.UUID(), v.ID.UUID()}, doc)
+	if err != nil {
+		return nil, fmt.Errorf("registry: seal the test cases of version %s: %w", v.ID, err)
+	}
+	return sealed, nil
+}
+
+// TestCases opens the test cases acct's module's version id was released
+// with.
+func (s *Store) TestCases(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) ([]testcase.Case, error) {
+	var sealed []byte
+	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT test_cases_sealed FROM module_versions
+		WHERE account_id = $1 AND module_id = $2 AND id = $3`, acct, module, id).Scan(&sealed)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil, fmt.Errorf("%w: %s", version.ErrNotFound, id)
+	case err != nil:
+		return nil, fmt.Errorf("registry: read the test cases of version %s: %w", id, sql.Unavailable(err))
+	case sealed == nil:
+		return nil, nil
+	}
+	v, err := s.seal.OpenColumn(ctx, testCasesValue, []string{acct.UUID(), module.UUID(), id.UUID()}, sealed)
+	if err != nil {
+		return nil, fmt.Errorf("registry: open the test cases of version %s: %w", id, err)
+	}
+	var docs []caseJSON
+	if err := json.Unmarshal(v.Reveal(), &docs); err != nil {
+		return nil, fmt.Errorf("registry: decode the test cases of version %s: %w", id, err)
+	}
+	out := make([]testcase.Case, len(docs))
+	for i, d := range docs {
+		out[i] = testcase.Case{Name: d.Name, ID: d.ID, Negative: d.Negative, DependsOn: d.DependsOn, Settings: d.Settings}
+	}
+	return out, nil
+}
+
+// testRunColumns are a test run's columns as scanTestRun reads them.
+const testRunColumns = `account_id, module_id, version_id, run_id, test_index, test_id, name, negative, passed, created_at`
+
+func scanTestRun(row pgx.Row) (version.TestRun, error) {
+	var r version.TestRun
+	err := row.Scan(&r.Account, &r.Module, &r.Version, &r.Run, &r.Index, &r.ID, &r.Name, &r.Negative, &r.Passed, &r.CreatedAt)
+	return r, err //nolint:wrapcheck // callers name the read
+}
+
+// AddTestRun records r.
+func (s *Store) AddTestRun(ctx context.Context, r version.TestRun) error {
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO module_version_test_runs (`+testRunColumns+`)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		r.Account, r.Module, r.Version, r.Run, r.Index, r.ID, r.Name, r.Negative, r.Passed, r.CreatedAt); err != nil {
+		return fmt.Errorf("registry: record the test run %s of version %s: %w", r.Run, r.Version, sql.Unavailable(err))
+	}
+	return nil
+}
+
+// TestRuns reads acct's module's version id's test runs, oldest first.
+func (s *Store) TestRuns(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) ([]version.TestRun, error) {
+	// A failed Query returns rows that carry its error to CollectRows.
+	rows, _ := tx.Q(ctx, s.db).Query(ctx, `SELECT `+testRunColumns+` FROM module_version_test_runs
+		WHERE account_id = $1 AND module_id = $2 AND version_id = $3 ORDER BY created_at, test_index`, acct, module, id)
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (version.TestRun, error) { return scanTestRun(row) })
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the test runs of version %s: %w", id, sql.Unavailable(err))
+	}
+	return out, nil
+}
+
+// TestRunOf reads acct's test run of run.
+func (s *Store) TestRunOf(ctx context.Context, acct kernel.AccountID, run kernel.ULID) (version.TestRun, error) {
+	r, err := scanTestRun(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+testRunColumns+` FROM module_version_test_runs
+		WHERE account_id = $1 AND run_id = $2`, acct, run))
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return version.TestRun{}, fmt.Errorf("%w: no version names run %s", version.ErrNotFound, run)
+	case err != nil:
+		return version.TestRun{}, fmt.Errorf("registry: read the test run %s: %w", run, sql.Unavailable(err))
+	}
+	return r, nil
+}
+
+// LockVersion reads acct's module's version id FOR UPDATE.
+func (s *Store) LockVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (version.Version, error) {
+	v, err := scanVersion(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+versionColumns+`
+		FROM module_versions v WHERE v.account_id = $1 AND v.module_id = $2 AND v.id = $3 FOR UPDATE`,
+		acct, module, id))
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return version.Version{}, fmt.Errorf("%w: %s", version.ErrNotFound, id)
+	case err != nil:
+		return version.Version{}, fmt.Errorf("registry: lock version %s: %w", id, sql.Unavailable(err))
+	}
+	return v, nil
+}
+
+// SetTestPassed records whether acct's test run of run passed, once.
+func (s *Store) SetTestPassed(ctx context.Context, acct kernel.AccountID, run kernel.ULID, passed bool) (bool, error) {
+	tag, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE module_version_test_runs SET passed = $3
+		WHERE account_id = $1 AND run_id = $2 AND passed IS NULL`, acct, run, passed)
+	if err != nil {
+		return false, fmt.Errorf("registry: record the outcome of test run %s: %w", run, sql.Unavailable(err))
+	}
+	return tag.RowsAffected() == 1, nil
+}

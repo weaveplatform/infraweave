@@ -17,6 +17,7 @@ import (
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/testcase"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
 )
 
@@ -89,6 +90,22 @@ func TestUnitStoreUnavailable(t *testing.T) {
 			return result(s.Suggest(ctx, acct, search.SuggestionsInput{}, port.Scope{}))
 		},
 		"ContextDeleted": func(ctx context.Context) error { return s.ContextDeleted(ctx, acct, id) },
+		"TestCases":      func(ctx context.Context) error { return result(s.TestCases(ctx, acct, id, id)) },
+		"AddTestRun": func(ctx context.Context) error {
+			return s.AddTestRun(ctx, version.TestRun{Account: acct, Module: id, Version: id, Run: id})
+		},
+		"TestRuns":    func(ctx context.Context) error { return result(s.TestRuns(ctx, acct, id, id)) },
+		"TestRunOf":   func(ctx context.Context) error { return result(s.TestRunOf(ctx, acct, id)) },
+		"LockVersion": func(ctx context.Context) error { return result(s.LockVersion(ctx, acct, id, id)) },
+		"SetTestPassed": func(ctx context.Context) error {
+			return result(s.SetTestPassed(ctx, acct, id, true))
+		},
+		"CreateVersion with test cases": func(ctx context.Context) error {
+			return s.CreateVersion(ctx, version.Version{
+				Account: acct, Module: id, ID: id, State: version.StatePending,
+				Tests: []testcase.Case{{Name: "plain"}},
+			})
+		},
 		"CreateVersion": func(ctx context.Context) error {
 			return s.CreateVersion(ctx, version.Version{Account: acct, Module: id, ID: id, State: version.StatePending})
 		},
