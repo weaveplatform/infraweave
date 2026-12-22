@@ -7,14 +7,17 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/cucumber/godog"
 	messages "github.com/cucumber/messages/go/v34"
 	"github.com/go-chi/chi/v5"
 
@@ -49,11 +52,13 @@ func (h *appHook) Patch(_ context.Context, config githubapp.HookConfig) error {
 
 // deployedServer models the deployed server's public API the live lab's
 // setup reaches: the integration and stack it creates and the stack's
-// tracked commit. It keeps each create's body by its path.
+// tracked commit. It keeps each create's body by its path, and refuses
+// the stack with stackProblem when that is set.
 type deployedServer struct {
-	mu      sync.Mutex
-	public  string
-	created map[string]map[string]any
+	mu           sync.Mutex
+	public       string
+	created      map[string]map[string]any
+	stackProblem string
 }
 
 func (d *deployedServer) router() http.Handler {
@@ -76,6 +81,12 @@ func (d *deployedServer) router() http.Handler {
 	})
 	r.Post("/api/v1/stacks", func(w http.ResponseWriter, r *http.Request) {
 		input, _ := keep(r)["input"].(map[string]any)
+		if d.stackProblem != "" {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = w.Write([]byte(d.stackProblem))
+			return
+		}
 		name, _ := input["name"].(string)
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(map[string]string{"id": strings.ToLower(name)})
@@ -86,7 +97,21 @@ func (d *deployedServer) router() http.Handler {
 	return r
 }
 
-func TestUnitHostedProviderStepsNeedNoIngressOnADeployedTarget(t *testing.T) {
+// deployedLab is a github live lab on a deployed target whose server is
+// api, whose App's webhook is hook, parked on parked, and whose leases
+// are journalled under journals.
+type deployedLab struct {
+	s        *liveLabSteps
+	api      *deployedServer
+	hook     *appHook
+	parked   githubapp.HookConfig
+	journals string
+}
+
+const deployedPublicURL = "https://infraweave.deployed.example.test"
+
+func newDeployedLab(t *testing.T) deployedLab {
+	t.Helper()
 	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -103,7 +128,7 @@ func TestUnitHostedProviderStepsNeedNoIngressOnADeployedTarget(t *testing.T) {
 	} {
 		t.Setenv(name, value)
 	}
-	const public = "https://infraweave.deployed.example.test"
+	public := deployedPublicURL
 	api := &deployedServer{public: public, created: map[string]map[string]any{}}
 	srv := httptest.NewServer(api.router())
 	t.Cleanup(srv.Close)
@@ -118,13 +143,16 @@ func TestUnitHostedProviderStepsNeedNoIngressOnADeployedTarget(t *testing.T) {
 			GitHub: &deployment.GitHubApp{Ready: key.Readiness, ParkedURL: parked.URL},
 		},
 		Platform: &deployment.Platform{PublicURL: public + "/"},
-		Workers:  []deployment.WorkerHosting{{Provider: "aws", Pools: []string{"01KPOOL000000000000000000A"}, Kubeconfig: "/lab/aws/kubeconfig"}},
+		Workers:  []deployment.WorkerHosting{{Provider: "aws", Pools: []string{"stable", "second"}, Kubeconfig: "/lab/aws/kubeconfig"}},
 	}
 	w := &harness.World{
 		Suite: &harness.Suite{T: t, Deployment: manifest},
 		Tags:  []string{"@vcs-provider-integration", "@version-control-provider:github"},
+		// The step `the worker pool "pool" is attached pool 1 on the worker
+		// pool cloud "aws"` keeps the WorkerPool stable's status.poolID.
 		IDs: map[string]string{
 			harness.PrefixID: "acc-0123abcd-", harness.SpaceID: "run-space", harness.TopID: "top",
+			"pool": "01MADGX7T4YY08P2ZMFZABP5ZY", "pool.kubeconfig": "/lab/aws/kubeconfig",
 		},
 		Tokens:   map[string]string{"h": "home-token"},
 		Servers:  []*harness.Server{{URL: srv.URL}, {URL: srv.URL}},
@@ -137,6 +165,12 @@ func TestUnitHostedProviderStepsNeedNoIngressOnADeployedTarget(t *testing.T) {
 		}
 		return hook, nil
 	}}
+	return deployedLab{s: s, api: api, hook: hook, parked: parked, journals: journals}
+}
+
+func TestUnitHostedProviderStepsNeedNoIngressOnADeployedTarget(t *testing.T) {
+	lab := newDeployedLab(t)
+	s, w, api, hook, parked, journals, public := lab.s, lab.s.w, lab.api, lab.hook, lab.parked, lab.journals, deployedPublicURL
 	ctx, err := s.before(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -159,8 +193,8 @@ func TestUnitHostedProviderStepsNeedNoIngressOnADeployedTarget(t *testing.T) {
 		t.Errorf("the integration's input is %v; want a prefixed, non-default integration in the run space", integration)
 	}
 	stack, _ := api.created["/api/v1/stacks"]["input"].(map[string]any)
-	if stack["name"] != "acc-0123abcd-Lab" || stack["space"] != "run-space" || stack["workerPool"] != "01KPOOL000000000000000000A" {
-		t.Errorf("the stack's input is %v; want a prefixed stack in the run space on attached pool 1", stack)
+	if stack["name"] != "acc-0123abcd-Lab" || stack["space"] != "run-space" || stack["workerPool"] != "01MADGX7T4YY08P2ZMFZABP5ZY" {
+		t.Errorf("the stack's input is %v; want a prefixed stack in the run space on attached pool 1's pool ID", stack)
 	}
 	if s.slug != "acc-0123abcd-lab" || s.tracked != strings.Repeat("a", 40) {
 		t.Errorf("the live stack is %q tracking %q", s.slug, s.tracked)
@@ -173,6 +207,35 @@ func TestUnitHostedProviderStepsNeedNoIngressOnADeployedTarget(t *testing.T) {
 	}
 	if _, err := os.Stat(leases[0]); !os.IsNotExist(err) {
 		t.Errorf("the restored lease's journal remains: %v", err)
+	}
+}
+
+func TestUnitADeployedLiveLabsWorkerPoolIsAttachedPoolOneByItsPoolID(t *testing.T) {
+	w := harness.StepWorld(t, &harness.Deployed{}, &deployment.Manifest{
+		Workers: []deployment.WorkerHosting{{Provider: "aws", Pools: []string{"stable", "second"}, Kubeconfig: "/lab/aws/kubeconfig"}},
+	})
+	got := (&liveLabSteps{w: w}).pool()
+	want := godog.Steps{`the worker pool "pool" is attached pool 1 on the worker pool cloud "aws"`}
+	if !slices.Equal(got, want) {
+		t.Errorf("the live lab's worker pool on a deployed target is readied by %q, want %q", got, want)
+	}
+}
+
+func TestUnitARefusedLiveStackNamesTheProblem(t *testing.T) {
+	lab := newDeployedLab(t)
+	const problem = `{"type":"https://infraweave.dev/problems/validation-failed","status":422,` +
+		`"errors":[{"pointer":"/input/workerPool","reason":"not-found","message":"No worker pool \"stable\" that the stack's space reaches."}]}`
+	lab.api.stackProblem = problem
+	ctx, err := lab.s.before(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = lab.s.setup(ctx, "github", "disabled")
+	if !errors.Is(err, harness.ErrStep) || !strings.Contains(err.Error(), "422") || !strings.Contains(err.Error(), problem) {
+		t.Errorf("a refused live stack: %v; want its status and problem body", err)
+	}
+	if _, err := lab.s.after(ctx, nil, nil); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -198,6 +261,16 @@ func TestUnitADeployedLiveLabNeedsItsServersPublicURLAndAnAttachedPool(t *testin
 	}
 	if err := poolless.setup(t.Context(), "gitlab", "disabled"); err == nil || !strings.Contains(err.Error(), "attached worker pool") {
 		t.Errorf("a deployed target's live lab without an attached pool: %v", err)
+	}
+	unattached := world(&deployment.Manifest{
+		VCS: &deployment.VCS{PublicURL: public}, Platform: &deployment.Platform{PublicURL: public},
+		Workers: []deployment.WorkerHosting{{Provider: "aws", Pools: []string{"stable"}}},
+	})
+	if _, err := unattached.before(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := unattached.setup(t.Context(), "gitlab", "disabled"); err == nil || !strings.Contains(err.Error(), "attached worker pool") {
+		t.Errorf("a deployed target's live lab whose pool step kept no pool ID: %v", err)
 	}
 	if err := world(nil).setup(t.Context(), "gitlab", "disabled"); err == nil || !strings.Contains(err.Error(), "vcs section") {
 		t.Errorf("a live lab without the manifest's vcs section: %v", err)

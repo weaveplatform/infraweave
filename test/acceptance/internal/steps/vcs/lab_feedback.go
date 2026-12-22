@@ -106,11 +106,19 @@ func (s *liveLabSteps) register(sc *godog.ScenarioContext) {
 
 // pool readies the worker pool the live stack runs on: on the process
 // target a pool of the scenario's own and its launcher, whose relay holds
-// the worker's reports; a deployed target's is attached pool 1, which the
-// stack's setup binds.
+// the worker's reports; a deployed target's is attached pool 1 of the
+// first worker pool cloud the manifest's workers section names, kept by
+// its pool ID. The manifest names a pool by its WorkerPool resource, and
+// the server binds a stack only to the ID that resource's status records.
+// With no workers section it readies nothing, and the stack's setup
+// fails naming the missing attached pool.
 func (s *liveLabSteps) pool() godog.Steps {
 	if s.w.Deployed() {
-		return godog.Steps{}
+		hosting, err := s.w.Suite.Deployment.WorkerHosting()
+		if err != nil {
+			return godog.Steps{}
+		}
+		return godog.Steps{`the worker pool "pool" is attached pool 1 on the worker pool cloud "` + hosting[0].Provider + `"`}
 	}
 	return godog.Steps{
 		`a certificate signing request for a P-256 key is kept as "csr"`,
@@ -159,10 +167,9 @@ func (s *liveLabSteps) before(ctx context.Context, sc *godog.Scenario) (context.
 // workers readies the pool the live stack runs on. On the process target
 // it is the pool whose launcher the scenario started, behind the relay
 // that holds its reports, and the ingress forwards to server A. On a
-// deployed target it is attached pool 1 of the first worker pool cloud
-// the manifest's workers section names, which {pool} expands to as the
-// step `the worker pool "pool" is attached pool 1 on the worker pool cloud`
-// keeps it.
+// deployed target it is the attached pool whose ID {pool} expands to, as
+// the step `the worker pool "pool" is attached pool 1 on the worker pool
+// cloud` keeps it.
 func (s *liveLabSteps) workers() error {
 	if s.vcs == nil {
 		return fmt.Errorf("%w: live lab requires the deployment manifest's vcs section", harness.ErrStep)
@@ -173,11 +180,12 @@ func (s *liveLabSteps) workers() error {
 		}
 		return s.ingress.Attach(s.w.Base("A"))
 	}
-	hosting, err := s.w.Suite.Deployment.WorkerHosting()
-	if err != nil {
+	if _, err := s.w.Suite.Deployment.WorkerHosting(); err != nil {
 		return fmt.Errorf("%w: a deployed target's live lab runs on an attached worker pool: %w", harness.ErrStep, err)
 	}
-	s.w.IDs["pool"], s.w.IDs["pool.kubeconfig"] = hosting[0].Pools[0], hosting[0].Kubeconfig
+	if s.w.IDs["pool"] == "" {
+		return fmt.Errorf("%w: a deployed target's live lab runs on an attached worker pool, which the live lab's worker pool step keeps", harness.ErrStep)
+	}
 	return nil
 }
 
@@ -232,7 +240,10 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 		Secret   string `json:"webhookSecret"`
 		Password string `json:"webhookPassword"`
 	}
-	if response.Status != 201 || json.Unmarshal(response.Body, &integration) != nil || integration.ID == "" || integration.URL == "" {
+	if response.Status != 201 {
+		return fmt.Errorf("%w: create live integration answered %d: %s", harness.ErrStep, response.Status, response.Body)
+	}
+	if json.Unmarshal(response.Body, &integration) != nil || integration.ID == "" || integration.URL == "" {
 		return fmt.Errorf("%w: live integration did not expose its admin hook configuration", harness.ErrStep)
 	}
 	secret := integration.Secret
@@ -328,8 +339,11 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 			"manageState": true,
 		},
 	)
-	if err != nil || response.Status != 201 {
-		return fmt.Errorf("%w: create live stack status%d", harness.ErrStep, response.Status)
+	if err != nil {
+		return fmt.Errorf("%w: create live stack: %w", harness.ErrStep, err)
+	}
+	if response.Status != 201 {
+		return fmt.Errorf("%w: create live stack answered %d: %s", harness.ErrStep, response.Status, response.Body)
 	}
 	var stack struct {
 		ID string `json:"id"`
