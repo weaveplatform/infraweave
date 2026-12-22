@@ -70,9 +70,9 @@ repositories.
   deployment cannot reach the runner's container, uses gitlab.com: a
   group for the lab and a user who owns it, whose personal access token,
   scope `api`, is the secret `LAB_GITLAB_TOKEN` and the group's full path
-  the secret `LAB_GITLAB_GROUP`, both repository secrets, which the cloud
-  runs in `managed-cloud-platform` and the reaper in `cloud-cleanup`
-  read, one group and token for the three cloud hosting environments.
+  the secret `LAB_GITLAB_GROUP`, both secrets of `managed-cloud-platform`,
+  which the cloud runs read, one group and token for the three cloud
+  hosting environments. The reaper sweeps the group with its own token.
   gitlab.com caps a personal access token's life at a year,
   so the maintainer renews it before it expires.
 - **Bitbucket Cloud:** a workspace with a project, and an Atlassian
@@ -277,10 +277,11 @@ through the lab App of the run's hosting environment.
 
 A cloud run reads what it needs from two places:
 
-- the repository secrets `LAB_GITHUB_ORGANIZATION`, the lab
-  organization's login, and `LAB_GITHUB_ADMIN_TOKEN`, the token this root
-  creates and destroys the repository with, which is no App's credential;
-  the reaper sweeps the organization with the same pair;
+- the secrets `LAB_GITHUB_ORGANIZATION`, the lab organization's login,
+  and `LAB_GITHUB_ADMIN_TOKEN`, the token this root creates and destroys
+  the repository with, which is no App's credential, in the environment
+  `managed-cloud-platform`; the reaper sweeps the organization with its
+  own token;
 - in the environment `managed-cloud-platform`, one App set for each cloud
   hosting environment:
   `LAB_GITHUB_APP_ID_<CLOUD>`, `LAB_GITHUB_APP_PRIVATE_KEY_<CLOUD>`,

@@ -3,9 +3,10 @@
 The Azure identity of the cloud resource reaper, `infraweave-lab-reaper`:
 a user-assigned identity in its own group, `infraweave-reaper-ci-rg`, whose
 federated credential `github-cloud-cleanup` admits only a job of this
-repository in the `cloud-cleanup` environment. That environment's
-deployment branch rule admits `main` alone, so no `cloud-run/*` branch
-reaches this identity.
+repository on `main` that waits on no environment: its subject is exactly
+`repo:…:ref:refs/heads/main`, so no `cloud-run/*` branch reaches this
+identity. The subject names no workflow file, so any workflow on `main`
+can sign in as it.
 
 | Grant | Scope | What it allows |
 |---|---|---|
@@ -107,6 +108,6 @@ Custom directory roles need the tenant to hold Microsoft Entra ID P1:
 infraweave-lab bootstrap reaper-identity/azure
 ```
 
-It writes `REAPER_AZURE_CLIENT_ID`, `REAPER_AZURE_TENANT_ID`,
-`REAPER_AZURE_SUBSCRIPTION_ID` and `REAPER_AZURE_IDENTIFIERS` as secrets
-of `cloud-cleanup`.
+It writes `LAB_REAPER_AZURE_CLIENT_ID`, `LAB_REAPER_AZURE_TENANT_ID`,
+`LAB_REAPER_AZURE_SUBSCRIPTION_ID` and `LAB_REAPER_AZURE_IDENTIFIERS` as
+repository secrets.

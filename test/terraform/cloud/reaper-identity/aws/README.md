@@ -1,12 +1,13 @@
 # reaper-identity/aws
 
 The reaper's AWS identity: `infraweave-lab-reaper`, a role in the dedicated
-AWS account that only a job of this repository in the `cloud-cleanup`
-environment can assume, through GitHub's OIDC token
-(`token.actions.githubusercontent.com:sub` equals `subject`, `aud` equals
-`sts.amazonaws.com`), for sessions of up to two hours. The environment admits
-`main` alone and has no reviewer, so the role reads the account's inventory
-and deletes, and creates, attaches, tags or puts nothing. It trusts the
+AWS account that only a job of this repository on `main`, waiting on no
+environment, can assume, through GitHub's OIDC token
+(`token.actions.githubusercontent.com:sub` equals `subject`,
+`repo:…:ref:refs/heads/main`, and `aud` equals `sts.amazonaws.com`), for
+sessions of up to two hours. The subject names the repository and the ref,
+not the workflow file, so any workflow on `main` can assume it; the reaper
+runs unattended, so the role reads the account's inventory and deletes, and creates, attaches, tags or puts nothing. It trusts the
 account's one GitHub OIDC provider, which `workers-identity/aws` owns: by
 `github_oidc_provider_arn`, or looked up by its URL when that is null.
 
@@ -26,15 +27,15 @@ account's one GitHub OIDC provider, which `workers-identity/aws` owns: by
 | `AssumeRunState` | `sts:AssumeRole` | `run_state_role_arn` alone, the run-state role that reads and deletes run state under the state bucket's `runs/` | the role holds no grant on the state bucket itself |
 | `DeleteRunPoliciesOnTheServerRole` | `iam:ListRolePolicies`, `iam:DeleteRolePolicy` | `server_role_arn` alone, `workers-identity/aws`'s server role; null grants nothing. The reaper deletes only a policy named `iw-lab-*` for a dead run's exact owner, and never the role | the role outlives every run and carries no run's tag; IAM has no condition on an inline policy's name, so the name rule is the reaper's |
 
-The outputs are the `cloud-cleanup` environment's secrets, which
+The outputs are repository secrets, which
 `infraweave-lab bootstrap reaper-identity/aws` writes:
 
 | Output | Secret |
 |---|---|
-| `role_arn` | `REAPER_AWS_ROLE` |
-| `region` | `REAPER_AWS_REGION` |
-| `identifiers`, `{"account_id", "region"}` as JSON | `REAPER_AWS_IDENTIFIERS` |
-| `run_state_role_arn`, the input passed through | `REAPER_AWS_RUN_STATE_ROLE` |
+| `role_arn` | `LAB_REAPER_AWS_ROLE` |
+| `region` | `LAB_REAPER_AWS_REGION` |
+| `identifiers`, `{"account_id", "region"}` as JSON | `LAB_REAPER_AWS_IDENTIFIERS` |
+| `run_state_role_arn`, the input passed through | `LAB_REAPER_AWS_RUN_STATE_ROLE` |
 
 Its `terraform.tfvars` sets `landing_zone_role_arn`, `lab_zone_id`
 (`dns/aws`'s `zone_id`), `run_state_role_arn` (`workers-identity/aws`'s

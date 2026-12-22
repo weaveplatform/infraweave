@@ -3,11 +3,11 @@
 The Google Cloud identity of the cloud resource reaper: a service
 account, `infraweave-lab-reaper`, that only
 `.github/workflows/cloud-resource-reaper.yml` run from `main` in this
-repository's `cloud-cleanup` environment can impersonate. The workload
-identity pool `infraweave-reaper` has one provider, `github`, whose
-condition names the repository ID, the environment and the workflow on
-`refs/heads/main`, and no `cloud-run/*` branch. The service account admits
-the pool's tokens of that environment. Renaming the workflow file takes a
+repository can impersonate. The workload identity pool
+`infraweave-reaper` has one provider, `github`, whose condition names the
+repository ID and the workflow on `refs/heads/main`, and no `cloud-run/*`
+branch. The service account admits the pool's tokens of that repository
+ID. Renaming the workflow file takes a
 re-apply of this root, since the condition names it.
 
 | Grant | Where | What it allows |
@@ -74,8 +74,8 @@ exclusion.
 | Variable | From |
 |---|---|
 | `project_id`, `project_number` | `landing-zone/gcp`'s outputs of those names |
-| `federation_project_id`, `federation_project_number` | `landing-zone/gcp`'s outputs of those names, which `REAPER_GCP_IDENTIFIERS` carries so the reaper reads and cleans that project too |
-| `integration_project_id` | `landing-zone/gcp`'s output of that name, which `REAPER_GCP_IDENTIFIERS` carries so the reaper sweeps that project's integration accounts too |
+| `federation_project_id`, `federation_project_number` | `landing-zone/gcp`'s outputs of those names, which `LAB_REAPER_GCP_IDENTIFIERS` carries so the reaper reads and cleans that project too |
+| `integration_project_id` | `landing-zone/gcp`'s output of that name, which `LAB_REAPER_GCP_IDENTIFIERS` carries so the reaper sweeps that project's integration accounts too |
 | `lab_dns_managed_zone` | `dns/gcp`'s `dns_managed_zone` |
 | `protected_bucket_names` | `[<objectstore/gcp's bucket>]` |
 
@@ -85,6 +85,6 @@ Apply it as a project owner:
 infraweave-lab bootstrap reaper-identity/gcp
 ```
 
-It writes `REAPER_GCP_WORKLOAD_IDENTITY_PROVIDER`,
-`REAPER_GCP_SERVICE_ACCOUNT` and `REAPER_GCP_IDENTIFIERS` as secrets of
-`cloud-cleanup`.
+It writes `LAB_REAPER_GCP_WORKLOAD_IDENTITY_PROVIDER`,
+`LAB_REAPER_GCP_SERVICE_ACCOUNT` and `LAB_REAPER_GCP_IDENTIFIERS` as
+repository secrets.
