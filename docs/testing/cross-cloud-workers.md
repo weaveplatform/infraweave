@@ -282,10 +282,11 @@ once readback finds nothing left. Every taggable resource carries
   gherkin feature scenarios through the deployed server, every step
   passes, and cleanup readback is clean. Local k3s or sequential
   single-cloud runs never stand in.
-- The suite runs the scenarios one at a time: each pool has one slot,
-  and a stopped-pool scenario scales its cloud's whole worker controller
-  to zero, which would stall every other scenario's run on that cloud.
-  Runs on all pools at once are the concurrent-runs scenario's own
+- The capability profile's gherkin feature scenarios run one at a time:
+  each pool has one slot, and a stopped-pool gherkin feature scenario
+  scales its cloud's whole worker controller to zero, which would stall
+  every other gherkin feature scenario's run on that cloud. Runs on all
+  pools at once are the concurrent-runs gherkin feature scenario's own
   steps.
 - Fail: a missing secret, credential or quota fails preflight; any failed
   step or cleanup fails the run.
