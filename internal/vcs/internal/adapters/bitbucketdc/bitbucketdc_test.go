@@ -219,7 +219,7 @@ func TestUnitHosts(t *testing.T) {
 // no other method, path, dot segment, query or host; and that the client
 // refuses to send a request outside it.
 func TestUnitRoutes(t *testing.T) {
-	api, tokens := bitbucketdc.API, bitbucketdc.Tokens
+	api, tokens := bitbucketdc.API, "/rest/access-tokens/1.0"
 	for _, c := range [][2]string{
 		{http.MethodGet, api + "/profile/recent/repos"},
 		{http.MethodGet, api + "/repos"},
@@ -233,8 +233,6 @@ func TestUnitRoutes(t *testing.T) {
 		{http.MethodGet, api + "/projects/ACME/repos/infra/webhooks"},
 		{http.MethodGet, api + "/projects/ACME/repos/infra/raw/modules/a%20b.tf"},
 		{http.MethodGet, api + "/projects/ACME/repos/infra/compare/changes"},
-		{http.MethodPut, tokens + "/projects/ACME/repos/infra"},
-		{http.MethodDelete, tokens + "/projects/ACME/repos/infra/123"},
 	} {
 		if !bitbucketdc.Allowed(c[0], c[1]) {
 			t.Errorf("%s %s refused", c[0], c[1])
@@ -250,6 +248,8 @@ func TestUnitRoutes(t *testing.T) {
 		{http.MethodGet, api + "/repos/"},
 		{http.MethodGet, api + "/repos?permission=REPO_ADMIN"},
 		{http.MethodGet, tokens + "/projects/ACME/repos/infra"},
+		{http.MethodPut, tokens + "/projects/ACME/repos/infra"},
+		{http.MethodDelete, tokens + "/projects/ACME/repos/infra/123"},
 		{http.MethodPut, tokens + "/users/infraweave"},
 		{http.MethodDelete, tokens + "/projects/ACME/repos/infra/1/2"},
 		{http.MethodGet, "https://evil.example" + api + "/repos"},
@@ -409,13 +409,13 @@ func TestUnitTest(t *testing.T) {
 	if !slices.Equal(passed(got), []bool{true, false}) ||
 		got[1].Reason != "The token is not admin of ACME/r00, ACME/r01, ACME/r02, ACME/r03, "+
 			"ACME/r04, ACME/r05, ACME/r06, ACME/r07, ACME/r08, ACME/r09 and 2 more, "+
-			"so it mints no run token and installs no webhook there." {
+			"so it installs no webhook there." {
 		t.Errorf("a writer = %+v", got)
 	}
 	l.fake.Grant("SOLO", "infra", "solo", bitbucketdcfake.Read)
 	solo := integrationOf(l.srv.URL, l.fake.AddToken("solo"))
 	if got, _ := l.bb.Test(ctx, solo); got[1].Reason !=
-		"The token is not admin of SOLO/infra, so it mints no run token and installs no webhook there." {
+		"The token is not admin of SOLO/infra, so it installs no webhook there." {
 		t.Errorf("a reader = %+v", got)
 	}
 

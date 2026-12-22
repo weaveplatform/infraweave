@@ -1,7 +1,6 @@
 package bitbucketdcfake_test
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -97,47 +96,5 @@ func TestUnitAuthenticatedGit(t *testing.T) {
 	}
 	if got, err := repo.File(first, "infra/main.tf"); err != nil || string(got) != "first" {
 		t.Fatal("serving mutated original graph", string(got), err)
-	}
-}
-
-func TestUnitGitRepositoryTokenScopeAndRevocation(t *testing.T) {
-	fake := bitbucketdcfake.New()
-	owner := fake.AddToken("owner")
-	fake.Grant("ACME", "infra", "owner", bitbucketdcfake.Admin)
-	fake.Repo("ACME", "infra").Commit("main", "first", map[string]string{"main.tf": "first"})
-	fake.Repo("ACME", "other").Commit("main", "other", map[string]string{"main.tf": "other"})
-	request := func(method, path, user, password, body string) *httptest.ResponseRecorder {
-		r := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
-		if user == "bearer" {
-			r.Header.Set("Authorization", "Bearer "+password)
-		} else {
-			r.SetBasicAuth(user, password)
-		}
-		w := httptest.NewRecorder()
-		fake.Handler().ServeHTTP(w, r)
-		return w
-	}
-	mint := request(http.MethodPut, "/rest/access-tokens/1.0/projects/ACME/repos/infra", "bearer", owner, `{"name":"run","permissions":["REPO_READ"],"expiryDays":1}`)
-	var token struct {
-		ID    string `json:"id"`
-		Token string `json:"token"`
-	}
-	if err := json.Unmarshal(mint.Body.Bytes(), &token); err != nil || mint.Code != 200 || token.Token == "" {
-		t.Fatal(mint.Code, err)
-	}
-	refs := "/scm/acme/infra.git/info/refs?service=git-upload-pack"
-	if got := request(http.MethodGet, refs, "x-token-auth", token.Token, "").Code; got != 200 {
-		t.Fatal("minted repository reader refused", got)
-	}
-	fake.Grant("ACME", "other", "access-token-"+token.ID, bitbucketdcfake.Read)
-	if got := request(http.MethodGet, "/scm/acme/other.git/info/refs?service=git-upload-pack", "x-token-auth", token.Token, "").Code; got != 404 {
-		t.Fatal("minted token escaped repository scope", got)
-	}
-	revoked := request(http.MethodDelete, "/rest/access-tokens/1.0/projects/ACME/repos/infra/"+token.ID, "bearer", owner, "")
-	if revoked.Code != 204 {
-		t.Fatal(revoked.Code)
-	}
-	if got := request(http.MethodGet, refs, "x-token-auth", token.Token, "").Code; got != 401 {
-		t.Fatal("revoked repository token still clones", got)
 	}
 }

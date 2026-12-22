@@ -304,11 +304,11 @@ func TestUnitTokens(t *testing.T) {
 	}
 }
 
-// TestUnitMint checks that a run's token is narrowed to its repository
-// and contents: read, reads that repository and no other the
+// TestUnitGitCredential checks that the fetch token is narrowed to its
+// repository and contents: read, reads that repository and no other the
 // installation reaches, leaves the cached installation token alone, and
 // that a repository no installation reaches is not found.
-func TestUnitMint(t *testing.T) {
+func TestUnitGitCredential(t *testing.T) {
 	l := newLab(t)
 	ctx := t.Context()
 	app := l.fake.AddApp("runs", "acme")
@@ -316,14 +316,12 @@ func TestUnitMint(t *testing.T) {
 	l.fake.Repo("acme", "web").Commit("main", "web", map[string]string{"main.tf": "w"})
 	in := integrationOf(app, l.srv.URL)
 	repo := port.Repository{Namespace: "acme", Name: "infra", Integration: &in}
-	expires := time.Now().Add(24 * time.Hour)
-	c, err := l.gh.Mint(ctx, repo, "run", expires)
+	c, err := l.gh.GitCredential(ctx, repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Username != "x-access-token" || len(c.Token) == 0 || c.ID != "" ||
-		c.ExpiresAt.IsZero() || !c.ExpiresAt.Before(expires) {
-		t.Errorf("credential = %s, %d bytes, %q, %v", c.Username, len(c.Token), c.ID, c.ExpiresAt)
+	if c.Username != "x-access-token" || len(c.Token) == 0 {
+		t.Errorf("credential = %s, %d bytes", c.Username, len(c.Token))
 	}
 	want := githubfake.TokenRequest{
 		Installation: install, Repositories: []string{"infra"},
@@ -354,7 +352,7 @@ func TestUnitMint(t *testing.T) {
 		return res.StatusCode
 	}
 	if s := status("infra"); s != http.StatusOK {
-		t.Errorf("the run's repository answers %d", s)
+		t.Errorf("the fetch's repository answers %d", s)
 	}
 	if s := status("web"); s != http.StatusNotFound {
 		t.Errorf("another repository of the installation answers %d", s)
@@ -366,30 +364,27 @@ func TestUnitMint(t *testing.T) {
 	if _, err := l.gh.ReadFile(ctx, port.Repository{
 		Namespace: "acme", Name: "web", Integration: &in,
 	}, "main", "main.tf"); err != nil {
-		t.Errorf("the installation's own token, after a mint, reads web: %v", err)
+		t.Errorf("the installation's own token, after the fetch token, reads web: %v", err)
 	}
 
 	missing := port.Repository{Namespace: "acme", Name: "nowhere", Integration: &in}
-	if _, err := l.gh.Mint(ctx, missing, "run", expires); !errors.Is(err, port.ErrNotFound) {
-		t.Errorf("Mint where no installation reaches = %v", err)
+	if _, err := l.gh.GitCredential(ctx, missing); !errors.Is(err, port.ErrNotFound) {
+		t.Errorf("GitCredential where no installation reaches = %v", err)
 	}
-	if _, err := l.gh.Mint(ctx, port.Repository{}, "run", expires); !errors.Is(
+	if _, err := l.gh.GitCredential(ctx, port.Repository{}); !errors.Is(
 		err, port.ErrNoIntegration) {
-		t.Errorf("Mint with no integration = %v", err)
+		t.Errorf("GitCredential with no integration = %v", err)
 	}
 	bad := in
 	bad.Settings.AppID = "x"
-	if _, err := l.gh.Mint(ctx, port.Repository{
+	if _, err := l.gh.GitCredential(ctx, port.Repository{
 		Namespace: "acme", Name: "infra", Integration: &bad,
-	}, "run", expires); !errors.Is(err, github.ErrCredential) {
-		t.Errorf("Mint with a bad App ID = %v", err)
+	}); !errors.Is(err, github.ErrCredential) {
+		t.Errorf("GitCredential with a bad App ID = %v", err)
 	}
 	l.fake.FailPath("/app/installations/", githubfake.ServerError, 0)
-	if _, err := l.gh.Mint(ctx, repo, "run", expires); !errors.Is(err, kernel.ErrUnavailable) {
-		t.Errorf("Mint on a failing host = %v", err)
-	}
-	if err := l.gh.Revoke(ctx, repo, ""); err != nil {
-		t.Errorf("Revoke = %v", err)
+	if _, err := l.gh.GitCredential(ctx, repo); !errors.Is(err, kernel.ErrUnavailable) {
+		t.Errorf("GitCredential on a failing host = %v", err)
 	}
 }
 

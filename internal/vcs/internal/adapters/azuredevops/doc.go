@@ -10,9 +10,9 @@
 // token reads when it names none. A Test reads the organization's
 // projects, then checks that the token lists the repositories of each
 // project the integration reaches and reads the organization's service
-// hook subscriptions, which a webhook is. Lend lends a run the
-// integration's own personal access token, as Azure DevOps mints none
-// narrower through its API.
+// hook subscriptions, which a webhook is. GitCredential is the
+// integration's own personal access token, which the server's Git
+// fetch authenticates with.
 //
 // Webhooks verifies empty-username Basic credentials against every allowed
 // password and returns a body HMAC under the matching password. It never

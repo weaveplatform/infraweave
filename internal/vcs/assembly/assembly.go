@@ -230,10 +230,7 @@ func New(d Deps) (*Domain, error) {
 			integration.AzureDevOps:      ado,
 		},
 		Integrations: integrations,
-		Tokens:       pg.NewTokens(d.DB),
-		Jobs:         queue.New(d.DB),
 		Now:          clock,
-		Log:          d.Log,
 	})
 	ignoredTriggers := ignored.New(ignored.Deps{Store: pg.New(d.DB, d.Keys), Stacks: d.Stacks, Authz: d.Authz, Now: clock})
 	checks := feedback.NewDeployments(queue.New(d.DB), func(ctx context.Context, acct kernel.AccountID) error {
@@ -467,15 +464,9 @@ func (d *Domain) StackSources() stacksapi.StackSources { return d.sources.Resolv
 // it; every replica subscribes it, and the outbox runs each event once.
 const Track = "vcs.track"
 
-// Revoke is the job that revokes a run's minted tokens once
-// vcsapi.Sources.Release enqueues it.
-var Revoke = source.Revoke
-
-// Jobs are the domain's job handlers, which the scheduler registers:
-// Revoke's.
+// Jobs are the domain's job handlers, which the scheduler registers.
 func (d *Domain) Jobs() []queue.Registration {
 	return []queue.Registration{
-		{Kind: Revoke, Handler: d.sources.Revoked},
 		d.deliveryJob(),
 		{Kind: feedback.ReportDeployment, Handler: d.feedback.Reported},
 		{Kind: feedback.ReportCheck, Handler: d.feedback.Checked},

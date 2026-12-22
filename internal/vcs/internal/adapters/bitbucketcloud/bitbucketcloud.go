@@ -86,10 +86,10 @@ type Provider struct {
 }
 
 var (
-	_ port.Source = (*Provider)(nil)
-	_ port.Browse = (*Provider)(nil)
-	_ port.Tester = (*Provider)(nil)
-	_ port.Lender = (*Provider)(nil)
+	_ port.Source         = (*Provider)(nil)
+	_ port.Browse         = (*Provider)(nil)
+	_ port.Tester         = (*Provider)(nil)
+	_ port.GitCredentials = (*Provider)(nil)
 )
 
 // APITokenUser is the user git authenticates an Atlassian API token as
@@ -422,13 +422,15 @@ func (p *Provider) AffectedFiles(ctx context.Context, repo port.Repository, base
 	return slices.Compact(out), nil
 }
 
-// Lend is in's API token as git checks out with it. Bitbucket Cloud
-// mints no token narrower than the integration's, so a run reads every
-// repository the integration does.
+// GitCredential is the integration's API token, which the server's Git
+// fetch of repo authenticates with.
 //
 // ref: decision 0012 § "Source access for runs"
-func (p *Provider) Lend(in port.Integration) port.Credential {
-	return port.Credential{Username: APITokenUser, Token: in.Credential}
+func (p *Provider) GitCredential(_ context.Context, repo port.Repository) (port.Credential, error) {
+	if repo.Integration == nil {
+		return port.Credential{}, fmt.Errorf("%w: %s/%s", ErrNoIntegration, repo.Namespace, repo.Name)
+	}
+	return port.Credential{Username: APITokenUser, Token: repo.Integration.Credential}, nil
 }
 
 // SourceURL is repo's clone URL on the user-facing host: Bitbucket serves

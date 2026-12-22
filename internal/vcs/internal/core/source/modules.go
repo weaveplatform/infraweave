@@ -4,9 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
-	"strings"
-	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
@@ -69,12 +66,9 @@ func (m Modules) File(ctx context.Context, acct kernel.AccountID, module kernel.
 	return data, true, nil
 }
 
-// Tree implements registryapi.ModuleSources: it fetches with a token
-// minted for the fetch that reads the module's repository alone, where
-// its provider is a port.Minter and the integration may mint one, and
-// revokes it once the fetch ends; otherwise with the integration's own
-// token, where its provider is a port.Lender, or with none for a
-// repository reached through no integration.
+// Tree implements registryapi.ModuleSources: it fetches with the
+// integration's credential, as its provider's port.GitCredentials gives
+// it, or with none for a repository reached through no integration.
 func (m Modules) Tree(ctx context.Context, acct kernel.AccountID, module kernel.ULID, commit, root string, limit int64) (registryapi.Tree, error) {
 	src, repo, _, err := m.module(ctx, acct, module)
 	if err != nil {
@@ -85,11 +79,10 @@ func (m Modules) Tree(ctx context.Context, acct kernel.AccountID, module kernel.
 		f.WholeHistory = wh.WholeHistory()
 	}
 	if repo.Integration != nil {
-		cred, revoke, err := m.fetchCredential(ctx, src, repo, "module "+module.String())
+		cred, err := m.fetchCredential(ctx, src, repo, "module "+module.String())
 		if err != nil {
 			return nil, err
 		}
-		defer revoke()
 		f.Credential = cred
 	}
 	t, err := m.fetcher.Fetch(ctx, f)
@@ -100,55 +93,6 @@ func (m Modules) Tree(ctx context.Context, acct kernel.AccountID, module kernel.
 		return nil, moduleError(commit, err)
 	}
 	return t, nil
-}
-
-// fetchCredential is the credential the server's fetch of repo for owner
-// reads it with, and what revokes it once the fetch ends, by a context
-// the fetch's deadline does not end, so a fetch that runs out of time
-// still revokes its token. A token that fails to revoke is logged and
-// expires alone.
-func (s *Service) fetchCredential(ctx context.Context, src port.Source, repo port.Repository, owner string) (*port.Credential, func(), error) {
-	if minter, ok := src.(port.Minter); ok {
-		c, err := minter.Mint(ctx, repo, "infraweave-"+strings.ReplaceAll(owner, " ", "-"), s.fetchExpiry(ctx))
-		switch {
-		case err == nil:
-			revoke := func() {
-				if c.ID == "" {
-					return
-				}
-				if err := minter.Revoke(context.WithoutCancel(ctx), repo, c.ID); err != nil {
-					s.log.WarnContext(ctx, "a fetch's token was not revoked and expires alone",
-						slog.String("owner", owner), slog.Any("error", err))
-				}
-			}
-			return &c, revoke, nil
-		case !errors.Is(err, port.ErrCannotMint):
-			return nil, nil, fmt.Errorf("vcs: mint %s's fetch token: %w", owner, err)
-		}
-	}
-	l, ok := src.(port.Lender)
-	if !ok {
-		return nil, nil, fmt.Errorf("%w: %s for %s", ErrNoCredential, repo.Integration.Provider, owner)
-	}
-	c := l.Lend(*repo.Integration)
-	return &c, func() {}, nil
-}
-
-// fetchExpiry is when a fetch's token expires: the UTC midnight after
-// ctx's deadline, or after a TokenLife from now for a fetch with none. A
-// provider that takes an expiry date rounds the time down to its day and
-// expires the token at that day's start, which for a deadline later today
-// has already passed; a fetch revokes its token as it ends, so the day it
-// may outlive the deadline by is never used.
-//
-// ref: https://docs.gitlab.com/user/project/settings/project_access_tokens/ "The token expires at midnight UTC on that date."
-func (s *Service) fetchExpiry(ctx context.Context) time.Time {
-	end, ok := ctx.Deadline()
-	if !ok {
-		end = s.now().Add(TokenLife)
-	}
-	end = end.UTC()
-	return time.Date(end.Year(), end.Month(), end.Day()+1, 0, 0, 0, 0, time.UTC)
 }
 
 // ModuleRuns is Modules as the runs domain's runsapi.ModuleRunSources: a

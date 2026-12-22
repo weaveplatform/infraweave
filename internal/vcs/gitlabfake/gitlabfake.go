@@ -53,10 +53,6 @@ const (
 	Owner      = 50
 )
 
-// BotRefusal is how GitLab words its refusal of a project access token
-// to a bot user, after "400 Bad request - ".
-const BotRefusal = "User does not have permission to create project access token"
-
 // Author is the name and e-mail every seeded commit carries.
 const (
 	AuthorName  = gitmem.AuthorName
@@ -67,35 +63,17 @@ const (
 // annotated tags, trees and their differences behave as Git's do.
 type Repo = gitmem.Repo
 
-// user is a user tokens act as; bot marks the bot user of a group or
-// project access token.
+// user is a user tokens act as.
 type user struct {
 	id       int64
 	username string
-	bot      bool
 }
 
-// token is an access token of a user, with its scopes; mint is the
-// record of a project access token the fake minted, nil for one AddToken
-// issued.
+// token is an access token of a user, with its scopes.
 type token struct {
 	id     int64
 	user   *user
 	scopes []string
-	mint   *Minted
-}
-
-// Minted is a project access token the fake minted, as its request named
-// it: the project's full path, the token's name, scopes, access level and
-// expiry date, and whether it has been revoked since.
-type Minted struct {
-	ID          int64
-	Project     string
-	Name        string
-	Scopes      []string
-	AccessLevel int
-	ExpiresAt   string
-	Revoked     bool
 }
 
 // project is a project in a namespace, with its members' access levels
@@ -123,7 +101,6 @@ type Fake struct {
 	users          map[string]*user
 	tokens         map[string]*token
 	projects       map[string]*project
-	minted         []*Minted
 	nextID         int64
 	fault          Fault
 	scope          string
@@ -190,20 +167,6 @@ func (f *Fake) AddToken(username string, scopes ...string) string {
 	return tok
 }
 
-// AddBotToken issues a token acting as the bot user username, created
-// the first time, holding scopes, as a group or project access token
-// does, and returns it.
-func (f *Fake) AddBotToken(username string, scopes ...string) string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.nextID++
-	tok := "glpat-" + secret()
-	u := f.userOf(username)
-	u.bot = true
-	f.tokens[tok] = &token{id: f.nextID, user: u, scopes: scopes}
-	return tok
-}
-
 // Repo returns the repository of the project name in namespace, a group
 // or a subgroup's full path such as acme/platform, created empty the
 // first time.
@@ -237,20 +200,6 @@ func (f *Fake) AddMember(namespace, name, username string, level int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	p.members[f.userOf(username).id] = level
-}
-
-// Minted lists the project access tokens the fake has minted, in the
-// order it minted them.
-func (f *Fake) Minted() []Minted {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := make([]Minted, 0, len(f.minted))
-	for _, m := range f.minted {
-		c := *m
-		c.Scopes = slices.Clone(m.Scopes)
-		out = append(out, c)
-	}
-	return out
 }
 
 // Fail answers every request with fault until it is set to None, a rate
@@ -304,8 +253,6 @@ func (f *Fake) Handler() http.Handler {
 			r.Get("/repository/files/{file}/raw", f.raw)
 			r.Get("/repository/compare", f.compare)
 			r.Get("/repository/branches", f.branches)
-			r.Post("/access_tokens", f.mint)
-			r.Delete("/access_tokens/{token}", f.revoke)
 		})
 	})
 	r.Handle("/*", http.HandlerFunc(f.gitHTTP))
@@ -547,84 +494,6 @@ func (f *Fake) branches(w http.ResponseWriter, r *http.Request) {
 		)
 	}
 	paged(w, r, out)
-}
-
-// mint mints a project access token whose bot user is a member of the
-// project alone, at the level the request names, as a token with the api
-// scope and Maintainer or above may.
-func (f *Fake) mint(w http.ResponseWriter, r *http.Request) {
-	tok := r.Context().Value(tokenKey).(*token)   //nolint:forcetypeassert // authenticated sets it
-	p := r.Context().Value(projectKey).(*project) //nolint:forcetypeassert // member sets it
-	// GitLab's field names are snake case.
-	var in struct {
-		Name        string   `json:"name"`
-		Scopes      []string `json:"scopes"`
-		AccessLevel int      `json:"access_level"` //nolint:tagliatelle // as above
-		ExpiresAt   string   `json:"expires_at"`   //nolint:tagliatelle // as above
-	}
-	bad := json.NewDecoder(r.Body).Decode(&in) != nil
-	exp, err := time.Parse(time.DateOnly, in.ExpiresAt)
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	level := p.members[tok.user.id]
-	if !slices.Contains(tok.scopes, "api") || level < Maintainer {
-		answer(w, http.StatusForbidden, message("403 Forbidden"))
-		return
-	}
-	// GitLab refuses a bot user with 400, not 403, whatever its level.
-	if tok.user.bot {
-		answer(w, http.StatusBadRequest,
-			message("400 Bad request - "+BotRefusal))
-		return
-	}
-	if bad || err != nil || in.Name == "" || len(in.Scopes) == 0 || in.AccessLevel > level ||
-		!exp.After(time.Now()) {
-		answer(w, http.StatusBadRequest, message("400 Bad request"))
-		return
-	}
-	f.nextID++
-	bot := &user{
-		id: f.nextID, username: fmt.Sprintf("project_%d_bot_%s", p.id, secret()[:8]), bot: true,
-	}
-	f.users[bot.username] = bot
-	p.members[bot.id] = in.AccessLevel
-	m := &Minted{
-		ID: f.nextID, Project: p.fullPath(), Name: in.Name, Scopes: in.Scopes,
-		AccessLevel: in.AccessLevel, ExpiresAt: in.ExpiresAt,
-	}
-	f.minted = append(f.minted, m)
-	raw := "glpat-" + secret()
-	f.tokens[raw] = &token{id: m.ID, user: bot, scopes: in.Scopes, mint: m}
-	answer(w, http.StatusCreated, map[string]any{
-		"id": m.ID, "name": m.Name, "scopes": m.Scopes, "access_level": m.AccessLevel,
-		"expires_at": m.ExpiresAt, "user_id": bot.id, "active": true, "revoked": false,
-		"token": raw,
-	})
-}
-
-// revoke revokes the project's minted token the route names, removing its
-// bot user from the project, as a token with the api scope and Maintainer
-// or above may; one the project never minted, or revoked already, is 404.
-func (f *Fake) revoke(w http.ResponseWriter, r *http.Request) {
-	tok := r.Context().Value(tokenKey).(*token)   //nolint:forcetypeassert // authenticated sets it
-	p := r.Context().Value(projectKey).(*project) //nolint:forcetypeassert // member sets it
-	id, _ := strconv.ParseInt(chi.URLParam(r, "token"), 10, 64)
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if !slices.Contains(tok.scopes, "api") || p.members[tok.user.id] < Maintainer {
-		answer(w, http.StatusForbidden, message("403 Forbidden"))
-		return
-	}
-	for raw, t := range f.tokens {
-		if t.mint != nil && t.mint.ID == id && t.mint.Project == p.fullPath() {
-			delete(f.tokens, raw)
-			delete(p.members, t.user.id)
-			t.mint.Revoked = true
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-	}
-	answer(w, http.StatusNotFound, message("404 Not found"))
 }
 
 func projectJSON(r *http.Request, p *project) map[string]any {

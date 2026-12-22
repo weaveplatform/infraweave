@@ -14,31 +14,30 @@
 // or its provider's default, which Integrations finds; a stack whose
 // integration was deleted is refused as a *kernel.Invalid.
 //
-// Credential hands a run the token it fetches its source with: one the
-// provider's Minter mints to read the repository alone for TokenLife,
-// kept in Tokens by its ID so Release can revoke it, or, where the
-// integration may not mint one or the provider mints none, the
-// integration's own token from its Lender, which the log notes without
-// the token. Release enqueues a Revoke job keyed by the run, and Revoked,
-// its handler, revokes each kept token through its integration and
-// forgets it; a token whose integration was deleted is forgotten and
-// expires alone. Runs is the Service as the runs domain's
-// runsapi.RunSources: a run's source URL with its credential, the
-// credential's release, and bounded file reads at its immutable commit.
-// File uses the stack's integration without minting a worker token;
-// a missing file is distinct from a provider failure or an oversized file.
+// Runs is the Service as the runs domain's runsapi.RunSources: a run's
+// source as an archive the server builds once per run, by fetching the
+// commit with the integration's credential, which its provider's
+// port.GitCredentials gives and which never leaves the domain, packing
+// it through the Archiver with the sparse paths and a depth-1 .git that
+// names no remote, and keeping it in the sources store under the account
+// and the run; Release deletes it in the transaction that ends the run.
+// File reads a bounded file at the run's immutable commit; a missing file
+// is distinct from a provider failure or an oversized file. Modules and
+// ModuleRuns read a module's repository the same way.
 //
 // ref: decision 0012 § "Source access for runs"
 //
 // # Input and output
 //
-// New takes Deps: the stacks domain's api, each provider's Source by its
-// served VCSProvider value, the domain's Integrations, the Tokens, the
-// queue Release enqueues on in its caller's transaction, the clock and a
-// log.
+// New takes Deps: the database, the stacks domain's api, each provider's
+// Source by its served VCSProvider value, the domain's Integrations, the
+// Fetcher and Archiver of Git fetches, the Objects of the sources store
+// and the clock.
 //
 // # Dependencies
 //
-// It imports the standard library, internal/kernel, platform/queue, the
-// runs and stacks api packages and the domain's api and port packages. The domain's assembly constructs it.
+// It imports the standard library, internal/kernel, platform/objectstore,
+// platform/queue, platform/tx, the registry, runs and stacks api packages
+// and the domain's api and port packages. The domain's assembly
+// constructs it.
 package source

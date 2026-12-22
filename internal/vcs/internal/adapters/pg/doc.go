@@ -6,10 +6,7 @@
 // it is taken once or expires, and purges a deleted account's
 // integrations and forms a batch at a time; Stream, the migration stream
 // that creates them; Held, the columns that name other domains' rows; and
-// SealedColumns, the three sealed secret columns. Tokens keeps the
-// provider's ID of each token minted for a run in vcs_run_tokens, never
-// the token, under the run's stack or module, until the run's revocation forgets it; a purge deletes them
-// with the account.
+// SealedColumns, the three sealed secret columns.
 // Deliveries reads the current and valid previous webhook secrets without
 // opening access credentials. It holds the integration while inserting a
 // verified delivery, and retains its provider for jobs after integration

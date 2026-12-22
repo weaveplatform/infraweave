@@ -12,9 +12,9 @@ import (
 )
 
 // TestE2EAzureDevOpsSourceContract runs the source contract against the
-// vcs-provider-integration job's repository on dev.azure.com, and checks that the token a run
-// borrows reads it and every other repository the integration reaches,
-// as Azure DevOps mints no narrower one.
+// vcs-provider-integration job's repository on dev.azure.com, and checks
+// that the credential the server's fetch reads with, the integration's
+// own token, reads it and every other repository the integration reaches.
 func TestE2EAzureDevOpsSourceContract(t *testing.T) {
 	lab := sourcetest.LabEnv(t, labrepo.EnvHost, labrepo.EnvToken, labrepo.EnvNamespace,
 		labrepo.EnvRepository, labrepo.EnvOther)
@@ -25,15 +25,12 @@ func TestE2EAzureDevOpsSourceContract(t *testing.T) {
 	gone.Name += "-gone"
 	sourcetest.Run(t, ado, sourcetest.Lab(repo, gone))
 
+	c, err := ado.GitCredential(t.Context(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
 	clone := func(name string) string {
 		return strings.TrimSuffix(lab.Host, "/") + "/" + lab.Namespace + "/_git/" + name
 	}
-	sourcetest.Scope(
-		t,
-		http.DefaultClient,
-		ado.Lend(in),
-		clone(lab.Repository),
-		clone(lab.Other),
-		true,
-	)
+	sourcetest.Scope(t, http.DefaultClient, c, clone(lab.Repository), clone(lab.Other), true)
 }

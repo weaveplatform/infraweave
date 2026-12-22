@@ -47,8 +47,6 @@ var Routes = []Route{
 	{http.MethodGet, API + "/projects/{projectKey}/repos/{repositorySlug}/commits"},
 	{http.MethodGet, API + "/projects/{projectKey}/repos/{repositorySlug}/raw/{path...}"},
 	{http.MethodGet, API + "/projects/{projectKey}/repos/{repositorySlug}/compare/changes"},
-	{http.MethodPut, Tokens + "/projects/{projectKey}/repos/{repositorySlug}"},
-	{http.MethodDelete, Tokens + "/projects/{projectKey}/repos/{repositorySlug}/{tokenId}"},
 }
 
 // routes matches a request against Routes.

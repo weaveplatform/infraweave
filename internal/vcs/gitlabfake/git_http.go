@@ -4,12 +4,10 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 )
 
 // gitHTTP serves the same project graph as the REST API, admitting only an
-// authenticated repository reader. A minted project token cannot cross into
-// another project, even if a fixture adds its bot as a member there.
+// authenticated repository reader.
 func (f *Fake) gitHTTP(w http.ResponseWriter, r *http.Request) {
 	projectPath := ""
 	for _, suffix := range []string{".git/info/refs", ".git/git-upload-pack"} {
@@ -25,7 +23,7 @@ func (f *Fake) gitHTTP(w http.ResponseWriter, r *http.Request) {
 	username, password, basic := r.BasicAuth()
 	f.mu.Lock()
 	tok := f.tokens[password]
-	if !basic || username == "" || tok == nil || tok.mint != nil && tok.mint.Revoked {
+	if !basic || username == "" || tok == nil {
 		f.mu.Unlock()
 		w.Header().Set("WWW-Authenticate", `Basic realm="GitLab"`)
 		http.Error(w, "401 Unauthorized", http.StatusUnauthorized)
@@ -37,14 +35,7 @@ func (f *Fake) gitHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project := f.projects[projectPath]
-	allowed := project != nil
-	if allowed {
-		allowed = project.members[tok.user.id] >= Reporter
-	}
-	if tok.mint != nil && (tok.mint.Project != projectPath ||
-		tok.mint.ExpiresAt <= time.Now().UTC().Format(time.DateOnly)) {
-		allowed = false
-	}
+	allowed := project != nil && project.members[tok.user.id] >= Reporter
 	f.mu.Unlock()
 	if !allowed {
 		http.NotFound(w, r)

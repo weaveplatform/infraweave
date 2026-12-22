@@ -53,8 +53,8 @@ type Options struct {
 }
 
 // Provider is the GitHub provider: port.Source, port.Browse, port.Tester,
-// port.Apps and port.Minter over GitHub's REST API, reached as a GitHub
-// App.
+// port.Apps and port.GitCredentials over GitHub's REST API, reached as a
+// GitHub App.
 //
 // ref: decision 0012
 type Provider struct {
@@ -65,11 +65,11 @@ type Provider struct {
 }
 
 var (
-	_ port.Source = (*Provider)(nil)
-	_ port.Browse = (*Provider)(nil)
-	_ port.Tester = (*Provider)(nil)
-	_ port.Apps   = (*Provider)(nil)
-	_ port.Minter = (*Provider)(nil)
+	_ port.Source         = (*Provider)(nil)
+	_ port.Browse         = (*Provider)(nil)
+	_ port.Tester         = (*Provider)(nil)
+	_ port.Apps           = (*Provider)(nil)
+	_ port.GitCredentials = (*Provider)(nil)
 )
 
 // New returns the provider, reaching GitHub over TLS 1.2 or later.
@@ -224,14 +224,14 @@ func (p *Provider) installationOf(ctx context.Context, repo port.Repository) (ap
 	return a, in.GetID(), nil
 }
 
-// Mint mints an installation token of repo's App that reads repo's
-// contents alone. GitHub expires it an hour after minting and takes no
-// expiry, so expires bounds nothing here and the token carries no ID to
-// revoke. The provider never caches it: the installation's own token,
-// which its other calls reuse, stays unnarrowed.
+// GitCredential mints an installation token of repo's App that reads
+// repo's contents alone, which the server's Git fetch of repo reads it
+// with. GitHub expires it an hour after minting. The provider never
+// caches it: the installation's own token, which its other calls reuse,
+// stays unnarrowed.
 //
 // ref: decision 0012 § "Source access for runs"
-func (p *Provider) Mint(ctx context.Context, repo port.Repository, _ string, _ time.Time) (port.Credential, error) {
+func (p *Provider) GitCredential(ctx context.Context, repo port.Repository) (port.Credential, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	a, id, err := p.installationOf(ctx, repo)
@@ -246,15 +246,8 @@ func (p *Provider) Mint(ctx context.Context, repo port.Repository, _ string, _ t
 	if err != nil {
 		return port.Credential{}, classify(err, "token for "+repo.Namespace+"/"+repo.Name)
 	}
-	return port.Credential{
-		Username: "x-access-token", Token: []byte(tok.GetToken()),
-		ExpiresAt: tok.GetExpiresAt().Time,
-	}, nil
+	return port.Credential{Username: "x-access-token", Token: []byte(tok.GetToken())}, nil
 }
-
-// Revoke is nil: a token Mint mints carries no ID and only expires, an
-// hour after minting.
-func (p *Provider) Revoke(context.Context, port.Repository, string) error { return nil }
 
 // ResolveRef resolves ref of repo to its commit, naming the tag when ref
 // is one.

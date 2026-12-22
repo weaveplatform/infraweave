@@ -70,11 +70,10 @@ func (s *Service) build(ctx context.Context, src port.Source, repo port.Reposito
 		f.WholeHistory = wh.WholeHistory()
 	}
 	if repo.Integration != nil {
-		cred, revoke, err := s.fetchCredential(ctx, src, repo, owner)
+		cred, err := s.fetchCredential(ctx, src, repo, owner)
 		if err != nil {
 			return err
 		}
-		defer revoke()
 		f.Credential = cred
 	}
 	tmp, err := os.CreateTemp("", "infraweave-run-source-*.tar.gz")

@@ -2,7 +2,6 @@ package bitbucketdcfake
 
 import (
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -13,8 +12,9 @@ func (f *Fake) gitRoutes(r chi.Router) {
 	r.Post("/scm/{project}/{slug}.git/git-upload-pack", f.gitHTTP)
 }
 
-// gitHTTP preserves project-key case insensitivity and repository-token scope.
-// Even a fixture granting a minted bot another membership cannot widen it.
+// gitHTTP admits the token's own user, named as the basic-auth username,
+// to a repository it holds a role on; the project key matches in any
+// case, as Bitbucket's does.
 func (f *Fake) gitHTTP(w http.ResponseWriter, r *http.Request) {
 	username, password, basic := r.BasicAuth()
 	f.mu.Lock()
@@ -32,17 +32,7 @@ func (f *Fake) gitHTTP(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	allowed := repo != nil && repo.roles[user.name] >= Read
-	if id, minted := strings.CutPrefix(user.name, "access-token-"); minted {
-		index := slices.IndexFunc(f.minted, func(m *Minted) bool { return m.ID == id })
-		allowed = allowed && username == "x-token-auth" && index >= 0
-		if allowed {
-			m := f.minted[index]
-			allowed = !m.Revoked && m.Project == repo.project && m.Slug == repo.slug && slices.Contains(m.Permissions, "REPO_READ")
-		}
-	} else {
-		allowed = allowed && username == user.name
-	}
+	allowed := repo != nil && repo.roles[user.name] >= Read && username == user.name
 	f.mu.Unlock()
 	if !allowed {
 		http.NotFound(w, r)

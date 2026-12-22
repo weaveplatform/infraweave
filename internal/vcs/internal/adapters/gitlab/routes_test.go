@@ -21,12 +21,9 @@ func TestUnitRoutes(t *testing.T) {
 			t.Errorf("allowed read refused: %s", path)
 		}
 	}
-	for _, tc := range [][2]string{{http.MethodPost, "/projects/7/access_tokens"}, {http.MethodDelete, "/projects/7/access_tokens/1"}} {
-		if !Allowed(tc[0], tc[1]) {
-			t.Fatal(tc)
-		}
-	}
 	for _, tc := range [][2]string{
+		{http.MethodPost, "/projects/7/access_tokens"},
+		{http.MethodDelete, "/projects/7/access_tokens/1"},
 		{http.MethodPost, "/projects/7/hooks"},
 		{http.MethodDelete, "/projects/7/hooks/1"},
 		{http.MethodGet, "/projects/../user"},

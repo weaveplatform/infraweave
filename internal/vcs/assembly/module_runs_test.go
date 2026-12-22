@@ -11,8 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/blobs"
@@ -94,8 +92,7 @@ func entries(t *testing.T, o *blobs.Objects, key string) map[string]string {
 // credential, the module's project root as the checkout's root, kept
 // live under the account and the run and built once; raw Git fetched
 // with no credential; an archive over the request's bound refused; a
-// detached module refused; the run's release deleting its archive; and a
-// token row naming both a stack and a module, or neither, refused.
+// detached module refused; and the run's release deleting its archive.
 //
 // ref: decision 0012 § "Source access for runs"
 func TestAccModuleRunSource(t *testing.T) {
@@ -187,17 +184,6 @@ func TestAccModuleRunSource(t *testing.T) {
 		t.Errorf("a detached module's run source = %v, want a *kernel.Invalid", err)
 	}
 
-	for name, owners := range map[string][2]any{
-		"both": {kernel.NewULID(), kernel.NewULID()}, "neither": {nil, nil},
-	} {
-		_, err := w.db.Exec(t.Context(), `INSERT INTO vcs_run_tokens (account_id, run_id, token_id,
-			stack_id, module_id, integration_id, provider, namespace, repository, expires_at)
-			VALUES ($1, $2, 't', $3, $4, $2, 'GITLAB', 'acme', 'infra', now())`,
-			w.acct, kernel.NewULID(), owners[0], owners[1])
-		if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != "23514" {
-			t.Errorf("a run token naming %s a stack and a module = %v, want a check violation", name, err)
-		}
-	}
 	if strings.Contains(w.logged.String(), h.token) {
 		t.Error("the log names the integration's token")
 	}

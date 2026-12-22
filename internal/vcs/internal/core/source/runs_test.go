@@ -87,8 +87,8 @@ func (s *store) Delete(_ context.Context, n objectstore.Name, key string) error 
 // second build; raw Git fetched with no credential; and each failure.
 func TestUnitRunsSource(t *testing.T) {
 	var repo port.Repository
-	lent := func(f *credentialFixture) port.Source {
-		return lender{minter{source: source{repo: &repo}, err: port.ErrCannotMint, revoked: &f.revoked}}
+	lent := func(*credentialFixture) port.Source {
+		return &creds{source: source{repo: &repo}}
 	}
 	f := newCredentialFixture(t, lent)
 	a, s := &archiver{body: "tar"}, newStore()
@@ -114,9 +114,6 @@ func TestUnitRunsSource(t *testing.T) {
 		t.Errorf("a pending archive = %v, %d fetches, live %v", err, len(a.fetches), s.live)
 	}
 
-	var kinds []string
-	var payload any
-	f.svc.jobs = jobs{kinds: &kinds, payload: &payload}
 	if err := f.svc.Release(t.Context(), f.acct, f.run); err != nil ||
 		!slices.Equal(s.deleted, []string{"sources/" + key}) {
 		t.Errorf("release = %v, deleted %v", err, s.deleted)
@@ -143,8 +140,8 @@ func TestUnitRunsSource(t *testing.T) {
 		"a failing recovery": {func(_ *credentialFixture, _ *archiver, s *store) { s.upErr = errOffline }, errOffline},
 		"a failing put":      {func(_ *credentialFixture, _ *archiver, s *store) { s.putErr = errOffline }, errOffline},
 		"a failing commit":   {func(_ *credentialFixture, _ *archiver, s *store) { s.commitErr = errOffline }, errOffline},
-		"a failing mint": {func(f *credentialFixture, _ *archiver, _ *store) {
-			f.svc.providers["GITLAB"] = lender{minter{source: source{repo: &repo}, err: errOffline, revoked: &f.revoked}}
+		"a failing credential": {func(f *credentialFixture, _ *archiver, _ *store) {
+			f.svc.providers["GITLAB"] = &creds{source: source{repo: &repo}, err: errOffline}
 		}, errOffline},
 		"a failing stack read": {func(f *credentialFixture, _ *archiver, _ *store) { f.svc.stacks = stacks{err: errOffline} }, errOffline},
 	} {

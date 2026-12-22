@@ -72,10 +72,10 @@ func TestAccUnavailable(t *testing.T) {
 			t.Errorf("%s on a closed pool = %v", name, err)
 		}
 	}
-	if len(pg.Held()) != 20 || !slices.ContainsFunc(pg.Held(), func(h integrity.Held) bool {
+	if len(pg.Held()) != 17 || !slices.ContainsFunc(pg.Held(), func(h integrity.Held) bool {
 		return h.Entity == "account" && h.Table == "vcs_account_settings" && slices.Equal(h.Columns, []string{"account_id"})
-	}) || !slices.ContainsFunc(pg.Held(), func(h integrity.Held) bool {
-		return h.Entity == "module" && h.Table == "vcs_run_tokens" && slices.Equal(h.Columns, []string{"account_id", "module_id"})
+	}) || slices.ContainsFunc(pg.Held(), func(h integrity.Held) bool {
+		return h.Entity == "module"
 	}) || len(pg.SealedColumns()) != 3 {
 		t.Errorf("held %v, sealed %v", pg.Held(), pg.SealedColumns())
 	}

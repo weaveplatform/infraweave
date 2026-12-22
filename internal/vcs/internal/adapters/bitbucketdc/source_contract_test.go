@@ -3,7 +3,6 @@ package bitbucketdc_test
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/bitbucketdc"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
@@ -12,9 +11,9 @@ import (
 )
 
 // TestE2EBitbucketDataCenterSourceContract runs the source contract
-// against the vcs-provider-integration job's repository on its Bitbucket Data Center container, and checks
-// that a run's repository access token reads that repository and not
-// another the integration reaches, and nothing once revoked.
+// against the vcs-provider-integration job's repository on its Bitbucket
+// Data Center container, and checks that the credential the server's
+// fetch reads with, the integration's own token, reads that repository.
 func TestE2EBitbucketDataCenterSourceContract(t *testing.T) {
 	lab := sourcetest.LabEnv(t, labrepo.EnvHost, labrepo.EnvToken, labrepo.EnvNamespace,
 		labrepo.EnvRepository, labrepo.EnvOther, labrepo.EnvCAFile)
@@ -26,7 +25,7 @@ func TestE2EBitbucketDataCenterSourceContract(t *testing.T) {
 	gone.Name += "-gone"
 	sourcetest.Run(t, dc, sourcetest.Lab(repo, gone))
 
-	c, err := dc.Mint(t.Context(), repo, "infraweave-run-lab", time.Now().Add(24*time.Hour))
+	c, err := dc.GitCredential(t.Context(), repo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,17 +33,5 @@ func TestE2EBitbucketDataCenterSourceContract(t *testing.T) {
 		return strings.TrimSuffix(lab.Host, "/") + "/scm/" + strings.ToLower(lab.Namespace) +
 			"/" + name + ".git"
 	}
-	sourcetest.Scope(t, client, c, clone(lab.Repository), clone(lab.Other), false)
-	if err := dc.Revoke(t.Context(), repo, c.ID); err != nil {
-		t.Fatal(err)
-	}
-	if ok, err := sourcetest.Reads(
-		t.Context(),
-		client,
-		clone(lab.Repository),
-		c,
-	); ok ||
-		err != nil {
-		t.Errorf("a revoked token reads = %t, %v", ok, err)
-	}
+	sourcetest.Scope(t, client, c, clone(lab.Repository), clone(lab.Other), true)
 }
