@@ -45,6 +45,9 @@ type Secrets interface {
 	// Put writes value as env's secret name, sealed to the environment's
 	// public key, so only GitHub can read it.
 	Put(ctx context.Context, env, name, value string) error
+	// PutRepository writes value as the repository's own secret name,
+	// sealed to the repository's public key.
+	PutRepository(ctx context.Context, name, value string) error
 }
 
 // Token returns the maintainer's GitHub token from gh auth token, captured
@@ -152,6 +155,24 @@ func (g *gitHub) Put(ctx context.Context, env, name, value string) error {
 	})
 	if err != nil {
 		return failed("write "+env+" secret "+name, resp)
+	}
+	return nil
+}
+
+func (g *gitHub) PutRepository(ctx context.Context, name, value string) error {
+	key, resp, err := g.client.Actions.GetRepoPublicKey(ctx, g.owner, g.repo)
+	if err != nil {
+		return failed("read the repository's public key", resp)
+	}
+	sealed, err := seal(key.GetKey(), value)
+	if err != nil {
+		return fmt.Errorf("%w: seal %s: %w", ErrGitHub, name, err)
+	}
+	resp, err = g.client.Actions.CreateOrUpdateRepoSecret(ctx, g.owner, g.repo, name, github.SecretRequest{
+		KeyID: key.GetKeyID(), EncryptedValue: sealed,
+	})
+	if err != nil {
+		return failed("write repository secret "+name, resp)
 	}
 	return nil
 }

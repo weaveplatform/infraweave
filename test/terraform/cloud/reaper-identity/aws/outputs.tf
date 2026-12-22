@@ -1,5 +1,4 @@
-# The values the reaper's workflow reads as the cloud-cleanup
-# environment's secrets.
+# The values the reaper's workflow reads as repository secrets.
 
 output "role_arn" {
   value = aws_iam_role.reaper.arn
@@ -9,7 +8,7 @@ output "region" {
   value = var.region
 }
 
-# The input passed through, so the environment holds the run-state role
+# The input passed through, so the repository holds the run-state role
 # the reaper assumes.
 output "run_state_role_arn" {
   value = var.run_state_role_arn

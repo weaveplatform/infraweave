@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -104,5 +105,105 @@ func TestUnitCheckRefusesARepositoryWhoseSecretsItCannotList(t *testing.T) {
 	}
 	if h.stdout.String() != "" {
 		t.Errorf("stdout = %q, want nothing before the failure", h.stdout.String())
+	}
+}
+
+// withRepositoryRoot makes the harness mapping's fixture root write its
+// secrets to the repository instead of an environment, with
+// FIXTURE_INPUTS as a repository secret it lists, which the repository
+// holds.
+func withRepositoryRoot(t *testing.T, h *harness) {
+	t.Helper()
+	raw, err := repofiles.Read(t, path.Join("internal/devtools/lab/bootstrap/testdata/repo", bootstrap.MappingFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Replace(string(raw), "    environment: "+fixtureEnv+"\n", "    repository: true\n", 1)
+	if text == string(raw) {
+		t.Fatal("the fixture mapping names no environment to replace")
+	}
+	if err := os.WriteFile(filepath.Join(h.repository, bootstrap.MappingFile), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.github.repository = map[string]string{"FIXTURE_INPUTS": "set by hand"}
+}
+
+func TestUnitBootstrapWritesARepositoryRootsSecretsToTheRepository(t *testing.T) {
+	h := newHarness(t)
+	withRepositoryRoot(t, h)
+	delete(h.github.environments, fixtureEnv)
+	if err := h.run(t, fixtureRoot+"\n", fixtureRoot); err != nil {
+		t.Fatalf("bootstrap: %v\n%s", err, h.stderr.String())
+	}
+	for name, want := range map[string]string{"FIXTURE_BUCKET": bucketValue, "FIXTURE_WRITER_ROLE": writerValue} {
+		if got := h.github.repositorySecret(name); got != want {
+			t.Errorf("repository secret %s = %q, want %q", name, got, want)
+		}
+	}
+	if !strings.Contains(h.stdout.String(), "Wrote 2 secrets to the repository: FIXTURE_BUCKET, FIXTURE_WRITER_ROLE") {
+		t.Errorf("stdout lacks the repository write:\n%s", h.stdout.String())
+	}
+	if r := h.record(t); !r.Repository || r.Environment != "" || !slices.Equal(r.Secrets, []string{"FIXTURE_BUCKET", "FIXTURE_WRITER_ROLE"}) {
+		t.Errorf("record = %+v, want the two secrets written to the repository", r)
+	}
+	if found := leaks(h.everything(t)); len(found) > 0 {
+		t.Errorf("output, log, record or argv carry %q", found)
+	}
+}
+
+func TestUnitCheckListsARepositoryRootsSecretsUnderTheRepository(t *testing.T) {
+	h := newHarness(t)
+	withRepositoryRoot(t, h)
+	err := h.run(t, "", "--check")
+	if !errors.Is(err, bootstrap.ErrMissing) || !strings.Contains(err.Error(), "secrets or states missing: 2") {
+		t.Fatalf("check = %v, want 2 missing", err)
+	}
+	want := "repository: missing FIXTURE_BUCKET, FIXTURE_WRITER_ROLE\nbase/aws: applied\nfixture/aws: applied\n"
+	if h.stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", h.stdout.String(), want)
+	}
+	h.runner.outputs, h.runner.changes = h.runner.applied, nil
+	if err := h.run(t, "", fixtureRoot); err != nil {
+		t.Fatal(err)
+	}
+	for args, want := range map[string]string{
+		"--check":                "repository: all 3 secrets present\nbase/aws: applied\nfixture/aws: applied\n",
+		"--check " + fixtureRoot: "repository: all 3 secrets present\nfixture/aws: applied\n",
+	} {
+		if err := h.run(t, "", strings.Fields(args)...); err != nil || h.stdout.String() != want {
+			t.Errorf("%s = %v, %q, want %q", args, err, h.stdout.String(), want)
+		}
+	}
+}
+
+func TestUnitBootstrapRefusesARepositoryRootWhoseSecretItCannotWrite(t *testing.T) {
+	h := newHarness(t)
+	withRepositoryRoot(t, h)
+	h.github.putStatus = http.StatusForbidden
+	err := h.run(t, fixtureRoot+"\n", fixtureRoot)
+	if !errors.Is(err, bootstrap.ErrGitHub) || !strings.Contains(err.Error(), "write repository secret FIXTURE_BUCKET: HTTP 403") {
+		t.Errorf("bootstrap with a refused write = %v", err)
+	}
+	h.github.putStatus, h.github.repoKeyStatus = 0, http.StatusForbidden
+	err = h.run(t, fixtureRoot+"\n", fixtureRoot)
+	if !errors.Is(err, bootstrap.ErrGitHub) || !strings.Contains(err.Error(), "read the repository's public key: HTTP 403") {
+		t.Errorf("bootstrap with an unreadable public key = %v", err)
+	}
+}
+
+func TestUnitTheRepositorySecretsAreTheManualAndTheRepositoryRootsSecrets(t *testing.T) {
+	const body = "state:\n  bucket: bkt\n  region: r\n  profile: p\n  operator: o\n" +
+		"repository: {manual: [C]}\n" +
+		"roots:\n  - {name: kek/aws, key: k, repository: true, secrets: {B: b}, manual: [A]}\n" +
+		"  - {name: kek/gcp, key: k2, environment: e, secrets: {D: d}}\n"
+	m, err := bootstrap.DecodeMapping([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.RepositorySecrets(); !slices.Equal(got, []string{"A", "B", "C"}) {
+		t.Errorf("RepositorySecrets = %q, want A, B, C", got)
+	}
+	if order, roots := m.Environments(); !slices.Equal(order, []string{"e"}) || len(roots["e"]) != 1 {
+		t.Errorf("Environments = %q, %v; a repository root is in none", order, roots)
 	}
 }

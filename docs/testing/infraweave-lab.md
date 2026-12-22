@@ -1338,7 +1338,10 @@ are unset is skipped and fails nothing: github reads
 `LAB_BITBUCKET_CLOUD_API_TOKEN`; azure-devops
 `LAB_AZURE_DEVOPS_ORGANIZATION_URL`, `LAB_AZURE_DEVOPS_PROJECT` and
 `LAB_AZURE_DEVOPS_PAT`. The reaper workflow sets each from the
-repository secret of the same name, the one copy the cloud runs read too.
+reaper's own repository secret, the variable's name with `LAB_REAPER_`
+in place of `LAB_`, and `LAB_GITHUB_ADMIN_TOKEN` from
+`LAB_REAPER_GITHUB_TOKEN`: a dedicated credential that can list, read
+and delete, never one of the cloud runs'.
 A dry run lists what each would delete. A sweep
 sees only what its credential's listing shows: a repository the listing
 does not name is never deleted.
@@ -2095,16 +2098,18 @@ infraweave-lab misses rerun --results results
 
 `bootstrap <root>/<cloud>` applies one of the one-time roots under
 `test/terraform/cloud`, such as `landing-zone/aws`, whose state lives in
-the state bucket, and writes the GitHub environment secrets that
-`test/terraform/cloud/bootstrap.yaml` maps from its outputs. The mapping
+the state bucket, and writes the GitHub environment or repository
+secrets that `test/terraform/cloud/bootstrap.yaml` maps from its outputs. The mapping
 is strict YAML: the default bucket, its region, the backend profile and
 the operator user, then `repository.manual`, the repository-level secrets
-a maintainer writes by hand, which every job reads whatever environment it
-waits on, then each root's state key, the roots it requires, its
-environment, `secrets` (secret name to output, then a key path into the
-output's object) and `manual`, the environment's secrets a maintainer
-writes by hand. No root may list a repository secret's name, since an
-environment secret of the same name wins in that environment's jobs.
+a maintainer writes by hand that no root owns, which every job reads
+whatever environment it waits on, then each root's state key, the roots
+it requires, its `environment` or `repository: true` for the repository
+itself, `secrets` (secret name to output, then a key path into the
+output's object) and `manual`, the secrets there a maintainer writes by
+hand. A repository secret's name is listed once, and no environment root
+may list one, since an environment secret of the same name wins in that
+environment's jobs.
 The roots' backend blocks name no bucket: `init` names it with
 `-backend-config=bucket=<bucket>`, the `--state-bucket` setting, by
 default the mapping's, which preflight and `--check` read too.
@@ -2114,18 +2119,19 @@ fails naming the check: `inputs` (the root's `terraform.tfvars` sets every
 variable without a default), `operator identity` (the `infraweave-lab`
 AWS profile signs in as `user/infraweave-lab-operator`), `state bucket`,
 `prerequisite <root>` (that root's state is in the bucket) and
-`GitHub environment <name>`. It prints the plan's summary, redacted, and
+`GitHub environment <name>`, or `GitHub sign-in` for a repository root. It prints the plan's summary, redacted, and
 applies that saved plan only after you type the root's name at
 `Type <root>/<cloud> to apply this plan:`; anything else, or the end of
 the input, applies nothing. There is no `--yes`. An empty plan skips the
-prompt. Each mapped output is then sealed to the environment's public key
-and written through the GitHub API as your `gh auth token`; no value is
+prompt. Each mapped output is then sealed to the environment's or the
+repository's public key and written through the GitHub API as your `gh auth token`; no value is
 printed, logged or passed as an argument. The runbook is in
 [bootstrap.md](bootstrap.md).
 
 `--check [<root>/<cloud>]` applies nothing: it prints the repository
-secrets the repository lacks (`repository: missing ...`; skipped for a
-named root), then, per environment, the mapped and manual secrets the
+secrets the repository lacks, `repository.manual`'s and the repository
+roots' (`repository: missing ...`; for a named environment root
+skipped, for a named repository root that root's alone), then, per environment, the mapped and manual secrets the
 environment lacks and the secrets it holds under a repository secret's
 name (`<environment>: shadows the repository secrets ...`), then per root
 `applied` or `not applied` by whether its state is in the state bucket,
@@ -3034,7 +3040,7 @@ covers changed since its last pass; a dispatched run always runs.
   vcs-provider-integration --version-control-provider <provider>`, whose
   coverage then replaces `local-machine/vcs-provider-integration`'s entry
   of `main`'s baseline; a failed provider files an `issue`.
-- Every second hour, from `main` in `cloud-cleanup`: `reap` on aws, azure, gcp
+- Every second hour, from `main`, in no environment: `reap` on aws, azure, gcp
   and the test GitHub organization (`cloud-resource-reaper.yml`); a failed
   reap files an `issue`.
 - Weekly and on dispatch, with no approval: `run --stress` on the
@@ -3157,15 +3163,15 @@ holds the roots' state.
 `HeadObject` on each prerequisite's state key. The provider's account
 stays Terraform's own check.
 
-**Every mapped value is an environment secret.** The public repository's
+**Every mapped value is a secret.** The public repository's
 logs print variables, and the values name the clouds' accounts.
 `landing-zone` and `dns` write none; `WORKERS_<CLOUD>_INPUTS` is manual,
 which `--check` checks and `bootstrap` never writes; a missing environment
-is refused, named. The hosted VCS providers' test accounts are manual
-repository secrets instead, so the cloud runs and the reaper, in two
-environments, read one copy. The token is `gh auth token`'s, captured in memory, and
-the values are `terraform output -json`'s, sealed to the environment's
-public key.
+is refused, named. The `reaper-identity` roots write repository secrets,
+since the reaper's job waits on no environment. The token is
+`gh auth token`'s, captured in memory, and the values are
+`terraform output -json`'s, sealed to the environment's or the
+repository's public key.
 
 ## Keeping this file current
 

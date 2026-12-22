@@ -1,5 +1,4 @@
-# The values the reaper's workflow reads as secrets of the cloud-cleanup
-# environment.
+# The values the reaper's workflow reads as repository secrets.
 
 output "client_id" {
   value = azurerm_user_assigned_identity.reaper.client_id

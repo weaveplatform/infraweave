@@ -37,12 +37,6 @@ variable "workflow" {
   default     = ".github/workflows/cloud-resource-reaper.yml"
 }
 
-variable "environment" {
-  description = "The GitHub environment the reaper's job runs in, whose deployment branch rule admits main alone."
-  type        = string
-  default     = "cloud-cleanup"
-}
-
 variable "lab_dns_managed_zone" {
   description = "dns/gcp's dns_managed_zone, whose record sets the reaper may delete."
   type        = string

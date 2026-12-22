@@ -254,6 +254,7 @@ type gitHubFake struct {
 	// repository is the repository's own secrets.
 	repository     map[string]string
 	repoListStatus int
+	repoKeyStatus  int
 	public         *[32]byte
 	private        *[32]byte
 	publicKey      string
@@ -290,6 +291,8 @@ func newGitHubFake(t *testing.T) (*gitHubFake, string) {
 		})
 	})
 	r.Get("/repos/weaveplatform/infraweave/actions/secrets", f.listRepository)
+	r.Get("/repos/weaveplatform/infraweave/actions/secrets/public-key", f.repositoryKey)
+	r.Put("/repos/weaveplatform/infraweave/actions/secrets/{name}", f.putRepository)
 	r.Route("/repos/weaveplatform/infraweave/environments/{env}", func(r chi.Router) {
 		r.Get("/", f.environment)
 		r.Get("/secrets", f.list)
@@ -375,6 +378,16 @@ func (f *gitHubFake) key(w http.ResponseWriter, req *http.Request) {
 	}
 }
 
+func (f *gitHubFake) repositoryKey(w http.ResponseWriter, _ *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.repoKeyStatus != 0 {
+		http.Error(w, `{"message":"failure"}`, f.repoKeyStatus)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"key_id": "fixture-key", "key": f.publicKey})
+}
+
 func (f *gitHubFake) put(w http.ResponseWriter, req *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -382,10 +395,27 @@ func (f *gitHubFake) put(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, `{"message":"failure"}`, f.putStatus)
 		return
 	}
-	secrets, ok := f.env(w, req)
-	if !ok {
+	if secrets, ok := f.env(w, req); ok {
+		f.open(w, req, secrets)
+	}
+}
+
+func (f *gitHubFake) putRepository(w http.ResponseWriter, req *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.putStatus != 0 {
+		http.Error(w, `{"message":"failure"}`, f.putStatus)
 		return
 	}
+	if f.repository == nil {
+		f.repository = map[string]string{}
+	}
+	f.open(w, req, f.repository)
+}
+
+// open decrypts the request's sealed secret into secrets under the name
+// the path gives it.
+func (f *gitHubFake) open(w http.ResponseWriter, req *http.Request, secrets map[string]string) {
 	var body struct {
 		KeyID          string `json:"key_id"`          //nolint:tagliatelle // GitHub's key
 		EncryptedValue string `json:"encrypted_value"` //nolint:tagliatelle // GitHub's key
@@ -413,6 +443,14 @@ func (f *gitHubFake) secret(env, name string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.environments[env][name]
+}
+
+// repositorySecret returns the value GitHub holds for the repository's
+// secret name.
+func (f *gitHubFake) repositorySecret(name string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.repository[name]
 }
 
 // fixtureRepository copies testdata/repo to a new directory and writes the

@@ -1,7 +1,6 @@
 # The Google Cloud identity of the cloud resource reaper: one service
-# account that only the cloud-resource-reaper workflow, run from main in the
-# repository's cloud-cleanup environment, can impersonate, through GitHub's
-# OIDC token. It reads the lab project's inventory and may get, list and
+# account that only the cloud-resource-reaper workflow, run from main, can
+# impersonate, through GitHub's OIDC token. It reads the lab project's inventory and may get, list and
 # delete only the resource types a cloud run creates, and in the
 # integration project only service accounts. IAM conditions cannot
 # test a resource's labels, so the dedicated project, the permission list
@@ -54,12 +53,10 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   attribute_mapping = {
     "google.subject"          = "assertion.sub"
     "attribute.repository_id" = "assertion.repository_id"
-    "attribute.environment"   = "assertion.environment"
     "attribute.workflow_ref"  = "assertion.workflow_ref"
   }
   attribute_condition = join(" && ", [
     "assertion.repository_id == '${var.repository_id}'",
-    "assertion.environment == '${var.environment}'",
     "assertion.workflow_ref == '${local.workflow_on_main}'",
   ])
 
@@ -76,11 +73,11 @@ resource "google_service_account" "reaper" {
 }
 
 # The provider's condition already limits the repository, the workflow
-# file and the ref to main, so the member names the environment alone.
+# file and the ref to main, so the member names the repository alone.
 resource "google_service_account_iam_member" "federation" {
   service_account_id = google_service_account.reaper.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.reaper.name}/attribute.environment/${var.environment}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.reaper.name}/attribute.repository_id/${var.repository_id}"
 }
 
 # The owner search is gcloud asset search-all-resources; browser reads the

@@ -949,15 +949,15 @@ store's journal and `no-state` objects and the providers' token files.
   says how each App is created. Preflight proves the lease free when the
   run starts; it cannot reserve it.
 - **The test organization's login and admin token**,
-  `LAB_GITHUB_ORGANIZATION` and `LAB_GITHUB_ADMIN_TOKEN`, repository
-  secrets, one pair for every cloud hosting environment and the reaper:
+  `LAB_GITHUB_ORGANIZATION` and `LAB_GITHUB_ADMIN_TOKEN`, secrets of
+  `managed-cloud-platform`, one pair for every cloud hosting environment:
   the `run-sources` stage creates and
   destroys the run's repository with the token, the gherkin feature scenarios push to it
   with it, and teardown reads the repository back with it, since GitHub
   answers 404 for a private repository a caller cannot see. No App's
   credential is the token.
 - **The gitlab.com token**, `LAB_GITLAB_TOKEN` for the group
-  `LAB_GITLAB_GROUP`, repository secrets too, where a selected capability
+  `LAB_GITLAB_GROUP`, secrets of `managed-cloud-platform` too, where a selected capability
   profile uses it; its
   `environment.yaml` names `gitlab-token` among the prerequisites of the
   profiles that do.

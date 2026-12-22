@@ -1,8 +1,10 @@
-# The AWS identity of the reaper: one role that only a job in the
-# repository's cloud-cleanup environment can assume, through GitHub's OIDC
-# token. The environment admits main alone and has no reviewer, because the
-# reaper runs unattended, so the role can read the account's inventory and
-# delete, and nothing else: every delete needs the owner tag on the
+# The AWS identity of the reaper: one role that only a job of the
+# repository running from main, and waiting on no environment, can
+# assume, through GitHub's OIDC token. The token's subject names the
+# repository and the ref, not the workflow file, so the trust admits any
+# workflow on main. The reaper runs unattended, so the role can read the
+# account's inventory and delete, and nothing else: every delete needs
+# the owner tag on the
 # resource, except the few actions AWS authorizes without one, each scoped
 # by region, name or zone instead. Run state is reached only through the
 # run-state role, which the role assumes; it holds no grant on the state

@@ -12,11 +12,11 @@ committed roots, and feed their secrets. The one-time roots under
 | `landing-zone/<cloud>` | the dedicated AWS account in the Organization, Azure subscription or Google project | every other root's account input |
 | `dns/<cloud>` | the DNS zones under `infraweave-lab.weaveplatform.run` | the cloud deployments' zone inputs |
 | `workers-identity/<cloud>` | the CI identity the `managed-cloud-platform` environment federates to, the hosting environment's server identity, the worker pool cloud's launcher identity and, on AWS, the run-state role | the `WORKERS_*` secrets |
-| `reaper-identity/<cloud>` | the reaper's identity, which reads the dedicated account's inventory and deletes only owner-tagged resources, and on AWS assumes the run-state role | the `REAPER_*` secrets of `cloud-cleanup` |
+| `reaper-identity/<cloud>` | the reaper's identity, which reads the dedicated account's inventory and deletes only owner-tagged resources, and on AWS assumes the run-state role | the `LAB_REAPER_AWS_*`, `LAB_REAPER_AZURE_*` and `LAB_REAPER_GCP_*` repository secrets |
 | `objectstore/<cloud>` | the bucket and the writer and deleter identities | the `OBJECTSTORE_*` secrets of `object-storage-drivers` |
 | `kek/<cloud>` | the KEK and signing keys, and the CI identity the `key-encryption-keys` environment federates to, with rights on those keys alone | the `key-encryption-keys` environment's `INFRAWEAVE_TEST_*` secrets and `KEK_AWS_ROLE`, `KEK_AWS_REGION`, `KEK_AZURE_CLIENT_ID`, `KEK_AZURE_TENANT_ID`, `KEK_AZURE_SUBSCRIPTION_ID`, `KEK_GCP_WORKLOAD_IDENTITY_PROVIDER` and `KEK_GCP_SERVICE_ACCOUNT` |
-| `reaper-identity/azure` | the reaper's identity, trusted only by `cloud-cleanup`: Reader on the subscription, deletes only in the run resource groups and the A, CNAME and TXT record sets of the zone | the `REAPER_AZURE_*` secrets of `cloud-cleanup` |
-| `reaper-identity/gcp` | the reaper's identity, trusted only by `cloud-resource-reaper.yml` on `main` in `cloud-cleanup`: project reads, deletes of the resource types a run creates except `kek/gcp`'s key ring and the `objectstore/gcp` bucket, and record set deletes in the zone, and service account deletes in the integration project | the `REAPER_GCP_*` secrets of `cloud-cleanup` |
+| `reaper-identity/azure` | the reaper's identity, trusted only by a job of the repository on `main`: Reader on the subscription, deletes only in the run resource groups and the A, CNAME and TXT record sets of the zone | the `LAB_REAPER_AZURE_*` repository secrets |
+| `reaper-identity/gcp` | the reaper's identity, trusted only by `cloud-resource-reaper.yml` on `main`: project reads, deletes of the resource types a run creates except `kek/gcp`'s key ring and the `objectstore/gcp` bucket, and record set deletes in the zone, and service account deletes in the integration project | the `LAB_REAPER_GCP_*` repository secrets |
 | `budget-alerts/<cloud>` | budgets that alert the maintainer on the dedicated account's spend | nothing reads it |
 
 ## Trigger and cadence
@@ -107,8 +107,8 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   `state/aws`'s.
 - **GitHub.** The maintainer's `gh` login, with the right to write the
   repository's secrets and its environment secrets, and the environments
-  `managed-cloud-platform`, `object-storage-drivers`,
-  `key-encryption-keys` and `cloud-cleanup`.
+  `managed-cloud-platform`, `object-storage-drivers` and
+  `key-encryption-keys`.
 
 ## Entry point
 
@@ -122,19 +122,20 @@ preflight names the check that fails: the root's `terraform.tfvars` sets
 every variable without a default, the `infraweave-lab` profile signs in
 as `user/infraweave-lab-operator` (STS `GetCallerIdentity`), the state
 bucket answers `HeadBucket`, each prerequisite's state key answers
-`HeadObject`, and the root's GitHub environment exists. Terraform
+`HeadObject`, and the root's GitHub environment exists, or, for a
+root whose secrets are the repository's, the `gh` login signs in. Terraform
 initializes without changing the lock file and writes a saved plan;
 `bootstrap` prints its redacted summary and applies it only after the
 maintainer types the root's name at `Type <root>/<cloud> to apply this
 plan:`. Anything else, or the end of the input, applies nothing, and no
 flag skips the prompt. An empty plan skips the prompt. Then each output
 `bootstrap.yaml` maps is read from `terraform output -json`, sealed to
-the environment's public key and written through the GitHub API with the
-token of `gh auth token`; no value is printed, logged or passed as an
-argument.
+the environment's or the repository's public key and written through the
+GitHub API with the token of `gh auth token`; no value is printed, logged
+or passed as an argument.
 
-`bootstrap.yaml` maps every value to an environment secret, never a
-variable, because the public repository's logs print variables and the
+`bootstrap.yaml` maps every value to an environment or repository
+secret, never a variable, because the public repository's logs print variables and the
 values name the dedicated cloud accounts. `landing-zone` and `dns` write no
 secret; their outputs are the next roots' `terraform.tfvars`, read with
 `terraform output` by hand. `WORKERS_<CLOUD>_INPUTS` is assembled by
@@ -143,11 +144,14 @@ hand from `workers-identity`'s bounds, in the format
 gives: `--check` checks it, and `bootstrap` never writes it.
 
 `--check` applies nothing. It lists the repository secrets the
-repository lacks, then, per environment, the mapped and manual secrets
-the environment lacks and the secrets it holds under a repository
-secret's name, and exits 1 when any is missing or shadowed. `--check
-<root>/<cloud>` checks that root's environment, its shadows included,
-and skips the repository's own list.
+repository lacks, both `repository.manual`'s and those the repository
+roots write, then, per environment, the mapped and manual secrets the
+environment lacks and the secrets it holds under a repository secret's
+name, and exits 1 when any is missing or shadowed. `--check
+<root>/<cloud>` of an environment root checks that root's environment,
+its shadows included, and skips the repository's own list; of a
+repository root, such as `reaper-identity/aws`, it checks the repository
+for that root's secrets alone.
 
 ### The mapping
 
@@ -158,36 +162,35 @@ nothing is refused.
   profile every backend signs in with, and the operator user that profile
   must be.
 - `repository.manual` names the repository-level secrets a maintainer
-  writes by hand. `--check` lists them through the repository secrets API,
-  names only, and `bootstrap` never writes them. A repository secret
-  reaches every job of every workflow, whatever environment the job waits
-  on, so one copy serves jobs of several environments; GitHub shares no
-  environment's secret with another environment. No root may list a
-  repository secret's name: an environment secret of the same name wins
-  in that environment's jobs, so a leftover environment copy silently
-  replaces the repository's value, and `--check` reports one.
+  writes by hand that no root owns. `--check` lists them through the
+  repository secrets API, names only, and `bootstrap` never writes them.
+  A repository secret reaches every job of every workflow, whatever
+  environment the job waits on, and is the only kind a job of no
+  environment reads.
 - `roots` lists the roots in the order they apply. Each names its state
-  `key`, the roots it `requires`, its `environment`, the `secrets`
-  `bootstrap` writes there (secret name to output, then a key path into
-  the output's object) and the `manual` secrets of that environment a
-  maintainer writes by hand.
+  `key`, the roots it `requires`, where its secrets go, either its
+  `environment` or `repository: true` for the repository itself, never
+  both, the `secrets` `bootstrap` writes there (secret name to output,
+  then a key path into the output's object) and the `manual` secrets
+  there a maintainer writes by hand.
+- A repository secret's name is listed once, in `repository.manual` or by
+  one repository root. No environment root may list one: an environment
+  secret of the same name wins in that environment's jobs, so an
+  environment copy silently replaces the repository's value, and
+  `--check` reports one.
 
 ### The shared test account secrets
 
-The hosted VCS providers' test accounts are eleven manual repository
-secrets, the one copy the cloud runs of `cloud-hosting-environments.yml`
-in `managed-cloud-platform` and the reaper in `cloud-cleanup` read, under
-the same names:
+The hosted VCS providers' test accounts are eleven manual secrets of the
+`managed-cloud-platform` environment, which `workers-identity/aws`
+declares and the cloud runs of `cloud-hosting-environments.yml` read:
 
 - `LAB_GITHUB_ORGANIZATION`, the test organization's login, and
   `LAB_GITHUB_ADMIN_TOKEN`, a fine-grained personal access token whose
   resource owner is that organization, for all its repositories, with the
   repository permissions Administration: read and write, Contents: read
   and write and Metadata: read, as the runbook's
-  [test GitHub Apps](#runbook) step defines it. A token that cannot see
-  the organization's private repositories gets an empty listing, which
-  looks like a clean organization, so the reaper workflow's by-hand run
-  is what proves the token's reach.
+  [test GitHub Apps](#runbook) step defines it.
 - `LAB_GITLAB_GROUP`, the full path of the test group on gitlab.com, and
   `LAB_GITLAB_TOKEN`, the personal access token, scope `api`, of a user
   who owns that group (gitlab.com grants group access tokens on paid
@@ -204,10 +207,145 @@ the same names:
   environment's `VCS_*` setting of the same suffix.
 
 `--check` reports each missing until a maintainer writes it, and a cloud
-run's preflight names each one it lacks. A repository secret is readable
-by every workflow job of the repository, `pull_request` runs from its own
-branches included; GitHub passes no secret to a run triggered from a
-fork.
+run's preflight names each one it lacks. The reaper reads none of them:
+it has [its own credentials](#the-reapers-credentials).
+
+### The reaper's credentials
+
+The scheduled reaper, `cloud-resource-reaper.yml`, waits on no
+environment and reads only repository secrets named `LAB_REAPER_*`, each
+a dedicated identity of its own, never a copy of a cloud run's
+credential: the `LAB_REAPER_AWS_*`, `LAB_REAPER_AZURE_*` and
+`LAB_REAPER_GCP_*` secrets the `reaper-identity/<cloud>` roots write, and
+ten manual ones, listed under `repository.manual`, for the hosted VCS
+providers. The workflow passes each provider's under the variable names
+the sweeps read, such as `LAB_GITHUB_ORGANIZATION` and
+`LAB_GITHUB_ADMIN_TOKEN`. A provider whose secrets are unset is skipped
+and fails nothing.
+
+A repository secret is readable by every workflow job of the repository,
+`pull_request` runs from its own branches included; GitHub passes no
+secret to a run triggered from a fork. The maintainer accepts that for
+these test accounts: each credential below can list, read and delete and create
+nothing.
+
+Each credential is named `infraweave-reaper` and expires after one year,
+or at the provider's shorter maximum, and each secret is written at the
+repository level:
+
+```sh
+gh secret set <NAME> --repo weaveplatform/infraweave
+```
+
+#### GitHub
+
+The sweeps list the test organization's repositories
+(`GET /orgs/{org}/repos`), read one back (`GET /repos/{owner}/{repo}`) and
+delete one (`DELETE /repos/{owner}/{repo}`). The same token serves a
+resumed teardown of a run's `github-run-sources` root, whose
+`terraform destroy` also reads `GET /orgs/{org}` and
+`GET /repos/{owner}/{repo}/vulnerability-alerts`.
+
+- **What:** a fine-grained personal access token of an owner of the test
+  organization: deleting a repository needs admin access to it.
+- **Select:** Settings → Developer settings → Personal access tokens →
+  Fine-grained tokens → Generate new token. Name `infraweave-reaper`;
+  resource owner the test organization; expiration 2027-12-23; Repository
+  access: All repositories; Repository permissions: Administration: Read
+  and write and Metadata: Read, and nothing else. A token limited to
+  selected repositories never sees a run repository created after it.
+- **Approval:** an organization that requires approval of fine-grained
+  tokens holds the token pending until an owner approves it, unless an
+  owner created it.
+- **Secrets:** `LAB_REAPER_GITHUB_ORGANIZATION`, the test organization's login, and
+  `LAB_REAPER_GITHUB_TOKEN`. The token in place has exactly these
+  permissions and expires on 2027-12-23.
+- **Sources:**
+  [repositories REST API](https://docs.github.com/en/rest/repos/repos),
+  [personal access token policy](https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/setting-a-personal-access-token-policy-for-your-organization).
+
+A token that cannot see the organization's private repositories gets an
+empty listing, which looks like a clean organization, so the reaper
+workflow's by-hand run is what proves the token's reach.
+
+#### GitLab.com
+
+The sweep lists the test group's subgroups
+(`GET /groups/:id/subgroups`), reads one by path and by id
+(`GET /groups/:id`), marks it for deletion (`DELETE /groups/:id`) and
+deletes it for good (`DELETE /groups/:id?permanently_remove=true&full_path=…`).
+Owner of the subgroup is the least role that deletes it, and the test
+group's Owner role is inherited by its subgroups.
+
+- **What:** when the test group is a top-level group, a service account
+  named `infraweave-reaper` that the group's Owner creates (the group →
+  Settings → Service accounts) and invites to the test group alone with
+  the Owner role; otherwise a dedicated user that is Owner of the test
+  group alone. gitlab.com grants group access tokens on Premium and
+  Ultimate alone.
+- **Token:** a fine-grained personal access token named
+  `infraweave-reaper`, limited to the test group, with the Group
+  permissions Read and Delete and nothing else; where the account cannot
+  hold a fine-grained token, a personal access token with the `api` scope
+  alone, since `read_api` deletes nothing. Expiry 365 days, gitlab.com's
+  maximum.
+- **Secrets:** `LAB_REAPER_GITLAB_GROUP`, the test group's full path, and
+  `LAB_REAPER_GITLAB_TOKEN`.
+- **Sources:** [groups API](https://docs.gitlab.com/api/groups/),
+  [service accounts](https://docs.gitlab.com/user/profile/service_accounts/),
+  [fine-grained tokens' REST permissions](https://docs.gitlab.com/auth/tokens/fine_grained_access_tokens_rest/),
+  [token scopes](https://docs.gitlab.com/security/tokens/access_token_scopes/).
+
+#### Bitbucket Cloud
+
+The sweep lists the workspace's repositories
+(`GET /2.0/repositories/{workspace}`), reads one back
+(`GET /2.0/repositories/{workspace}/{repo_slug}`) and deletes one
+(`DELETE /2.0/repositories/{workspace}/{repo_slug}`), with HTTP basic
+authentication of the account's email and API token.
+
+- **What:** an Atlassian account that is an administrator of the test
+  workspace: deleting a repository needs admin access to it, which a
+  workspace administrator holds on every repository. A workspace access
+  token would need no person, but Bitbucket Cloud offers it on Premium
+  alone, and a repository access token reaches one repository.
+- **Select:** id.atlassian.com → Security → API tokens → Create API
+  token with scopes. Name `infraweave-reaper`; expiry 365 days, the
+  maximum; app Bitbucket; scopes `read:repository:bitbucket` and
+  `delete:repository:bitbucket`, and nothing else.
+- **Secrets:** `LAB_REAPER_BITBUCKET_CLOUD_WORKSPACE`,
+  `LAB_REAPER_BITBUCKET_CLOUD_EMAIL`, the account's email, and
+  `LAB_REAPER_BITBUCKET_CLOUD_API_TOKEN`.
+- **Sources:**
+  [repositories REST API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-repositories/),
+  [API tokens](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/).
+
+#### Azure DevOps
+
+The sweep lists the project's repositories and its recycle bin
+(`GET {organization}/{project}/_apis/git/repositories` and
+`…/_apis/git/recycleBin/repositories`), reads one back by name, deletes
+one (`DELETE …/_apis/git/repositories/{id}`) and purges it from the
+recycle bin (`DELETE …/_apis/git/recycleBin/repositories/{id}`), with
+HTTP basic authentication of a personal access token.
+
+- **What:** a user of the test organization allowed Read and Delete
+  repository on the test project's Git repositories (Project settings →
+  Repositories → Security). A service principal or managed identity
+  could federate with GitHub instead, but takes a Basic licence and a
+  bearer token, and the sweep sends a personal access token.
+- **Select:** User settings → Personal access tokens → New Token. Name
+  `infraweave-reaper`; Organization: the test organization alone, since
+  Azure DevOps retires tokens for all accessible organizations;
+  Expiration: Custom, one year; Scopes: Custom defined, Code: Read,
+  write, & manage, and nothing else. That scope, `vso.code_manage`,
+  covers the delete and the purge; Code: Full is not needed.
+- **Secrets:** `LAB_REAPER_AZURE_DEVOPS_ORGANIZATION_URL`
+  (`https://dev.azure.com/<organization>`),
+  `LAB_REAPER_AZURE_DEVOPS_PROJECT` and `LAB_REAPER_AZURE_DEVOPS_PAT`.
+- **Sources:**
+  [repositories REST API](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/repositories/delete?view=azure-devops-rest-7.1),
+  [personal access tokens](https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate).
 
 ### Runbook
 
@@ -309,16 +447,9 @@ for b in main 'cloud-run/*'; do
 done
 ```
 
-`cloud-cleanup`, the reaper's environment, admits `main` alone and has no
-reviewer, because the reaper runs unattended, which is why its identities
-can only delete:
-
-```sh
-gh api -X PUT repos/weaveplatform/infraweave/environments/cloud-cleanup \
-  -F 'deployment_branch_policy[protected_branches]=false' \
-  -F 'deployment_branch_policy[custom_branch_policies]=true'
-gh api -X POST repos/weaveplatform/infraweave/environments/cloud-cleanup/deployment-branch-policies -f name=main -f type=branch
-```
+The reaper waits on no environment and no reviewer, because it runs
+unattended: each cloud's trust admits its job from `main` alone, which is
+why its identities can only read and delete.
 
 **5. Applying and writing the secrets.** For each root, in order, with
 its credentials above:
@@ -471,9 +602,9 @@ managed-cloud-platform < inputs.json`: the secrets are `manual:`, so the
 bootstrap never writes them.
 
 `reaper-identity/azure` follows `dns/azure` and `workers-identity/azure`
-and needs the `cloud-cleanup` environment. Its `terraform.tfvars` takes
-`subscription_id`; `run_resource_group_names`, `workers-identity/azure`'s
-`resource_group_name` and `platform_resource_group_name`;
+and writes repository secrets, so it needs no environment. Its
+`terraform.tfvars` takes `subscription_id`; `run_resource_group_names`,
+`workers-identity/azure`'s `resource_group_name` and `platform_resource_group_name`;
 `lab_dns_zone_id`, the resource ID of `dns/azure`'s zone
 (`az network dns zone show -g <resource group> -n <zone> --query id -o tsv`
 with `dns/azure`'s `dns_zone`); `workers_resource_group_name` and
@@ -486,7 +617,7 @@ creates role definitions and assignments:
 ```sh
 infraweave-lab bootstrap reaper-identity/azure --directory ~/infraweave-lab-bootstrap/reaper-identity-azure
 infraweave-lab bootstrap --check reaper-identity/azure
-az role assignment list --assignee <REAPER_AZURE_CLIENT_ID> --all --query '[].{role:roleDefinitionName,scope:scope}' -o tsv
+az role assignment list --assignee <LAB_REAPER_AZURE_CLIENT_ID> --all --query '[].{role:roleDefinitionName,scope:scope}' -o tsv
 ```
 
 The last command lists `Reader` at the subscription, the delete role at
@@ -508,7 +639,7 @@ infraweave-lab bootstrap reaper-identity/gcp --directory ~/infraweave-lab-bootst
 infraweave-lab bootstrap --check reaper-identity/gcp
 gcloud policy-intelligence troubleshoot-policy iam \
   //cloudkms.googleapis.com/projects/<project>/locations/global/keyRings/infraweave-ci/cryptoKeys/signing \
-  --principal-email=<REAPER_GCP_SERVICE_ACCOUNT> \
+  --principal-email=<LAB_REAPER_GCP_SERVICE_ACCOUNT> \
   --permission=cloudkms.cryptoKeyVersions.destroy
 ```
 
@@ -553,10 +684,9 @@ For each of the three:
    `infraweave-lab app check` exits 0 and that
    `infraweave-lab app restore --parked` reads the hook back as parked.
 
-Once, for all three, write the two shared secrets as repository secrets,
-which the reaper's `cloud-cleanup` jobs read too. All are secrets, never
-variables; `<CLOUD>` is `AWS`, `AZURE` or `GCP`, twelve per-cloud
-environment secrets and two repository secrets:
+Once, for all three, write the two shared secrets. All are secrets of
+`managed-cloud-platform`, never variables; `<CLOUD>` is `AWS`, `AZURE` or
+`GCP`, twelve per-cloud secrets and fourteen in all:
 
 | Secret | Where | Holds | The run reads it as |
 |---|---|---|---|
@@ -564,12 +694,12 @@ environment secrets and two repository secrets:
 | `LAB_GITHUB_APP_PRIVATE_KEY_<CLOUD>` | `managed-cloud-platform` | the App's private key | `LAB_GITHUB_APP_PRIVATE_KEY` |
 | `LAB_GITHUB_HOOK_READY_<CLOUD>` | `managed-cloud-platform` | the readiness value `app secret` printed | `LAB_GITHUB_HOOK_READY` |
 | `LAB_GITHUB_HOOK_PARKED_URL_<CLOUD>` | `managed-cloud-platform` | the App's parked webhook URL | `LAB_GITHUB_HOOK_PARKED_URL` |
-| `LAB_GITHUB_ORGANIZATION` | the repository | the test organization's login, shared by the four Apps | `LAB_GITHUB_ORGANIZATION` |
-| `LAB_GITHUB_ADMIN_TOKEN` | the repository | the token that creates and deletes run repositories, which is no App's credential | `LAB_GITHUB_ADMIN_TOKEN` |
+| `LAB_GITHUB_ORGANIZATION` | `managed-cloud-platform` | the test organization's login, shared by the four Apps | `LAB_GITHUB_ORGANIZATION` |
+| `LAB_GITHUB_ADMIN_TOKEN` | `managed-cloud-platform` | the token that creates and deletes run repositories, which is no App's credential | `LAB_GITHUB_ADMIN_TOKEN` |
 
 `test/terraform/cloud/bootstrap.yaml` lists each cloud's four App secrets
 as manual secrets of `workers-identity/<cloud>`, and the two shared ones
-under `repository.manual`, so `infraweave-lab bootstrap --check` reports
+of `workers-identity/aws`, so `infraweave-lab bootstrap --check` reports
 each one missing until it is written. The admin token is a fine-grained
 personal access token whose resource owner is the test organization, for
 all its repositories, with the repository permissions Administration:
@@ -718,8 +848,8 @@ step, naming the rule. A branch run posts no commit status, publishes no
 `-cover` image and writes no coverage baseline or selection map: those
 steps and jobs run on `main` alone.
 Anyone with write access can create such a branch, so the approval is
-the control. The reaper's environment, `cloud-cleanup`, runs from
-`main` only.
+the control. The reaper waits on no environment, and each cloud's trust
+admits its job from `main` alone.
 
 ## System under test
 

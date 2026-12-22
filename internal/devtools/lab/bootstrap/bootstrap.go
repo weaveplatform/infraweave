@@ -112,6 +112,7 @@ type Record struct {
 	Plan        terraform.Summary `json:"plan"`
 	Applied     bool              `json:"applied"`
 	Environment string            `json:"environment,omitempty"`
+	Repository  bool              `json:"repository,omitempty"`
 	Secrets     []string          `json:"secrets"`
 	Error       string            `json:"error,omitempty"`
 }
@@ -331,9 +332,14 @@ func (s *session) bootstrap(ctx context.Context, name string) (err error) {
 		return err
 	}
 	var secrets Secrets
-	if root.Environment != "" {
+	switch {
+	case root.Environment != "":
 		if secrets, err = s.environment(ctx, root); err != nil {
 			return err
+		}
+	case root.Repository:
+		if secrets, err = s.github(ctx); err != nil {
+			return preflight("GitHub sign-in", err)
 		}
 	}
 	dir, err := s.directory()
@@ -345,7 +351,7 @@ func (s *session) bootstrap(ctx context.Context, name string) (err error) {
 		Directory: dir, Root: rootDir, Terraform: s.settings.Terraform, Name: root.Name, Where: "bootstrap",
 		Backend: []string{"bucket=" + s.mapping.State.Bucket}, Runner: s.tools.Runner, Progress: evidence.NewProgress(s.stderr, s.redactor), Redactor: s.redactor,
 	}
-	record := Record{Root: root.Name, Environment: root.Environment, Secrets: []string{}}
+	record := Record{Root: root.Name, Environment: root.Environment, Repository: root.Repository, Secrets: []string{}}
 	defer func() {
 		_ = os.Remove(filepath.Join(dir, terraform.PlanFile))
 		err = errors.Join(err, s.scrubLog(filepath.Join(dir, terraform.LogFile)), s.writeRecord(filepath.Join(dir, RecordFile), record, err))
@@ -381,7 +387,7 @@ func (s *session) bootstrap(ctx context.Context, name string) (err error) {
 		}
 		s.redactOutputs(outputs)
 	}
-	if root.Environment == "" {
+	if secrets == nil {
 		return nil
 	}
 	return s.writeSecrets(ctx, root, outputs, secrets, &record)
@@ -415,13 +421,19 @@ func (s *session) writeSecrets(ctx context.Context, root Root, outputs map[strin
 		s.redact(v, "[redacted "+name+"]")
 		values[i] = v
 	}
+	where := root.Environment
+	put := func(name, value string) error { return secrets.Put(ctx, root.Environment, name, value) }
+	if root.Repository {
+		where = "the repository"
+		put = func(name, value string) error { return secrets.PutRepository(ctx, name, value) }
+	}
 	for i, name := range names {
-		if err := secrets.Put(ctx, root.Environment, name, values[i]); err != nil {
+		if err := put(name, values[i]); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		record.Secrets = append(record.Secrets, name)
 	}
-	_, _ = fmt.Fprintf(s.stdout, "Wrote %d secrets to %s: %s\n", len(names), root.Environment, strings.Join(names, ", "))
+	_, _ = fmt.Fprintf(s.stdout, "Wrote %d secrets to %s: %s\n", len(names), where, strings.Join(names, ", "))
 	return nil
 }
 
@@ -486,8 +498,9 @@ func (s *session) writeRecord(path string, record Record, failure error) error {
 // expects that the environment lacks and those it holds under a
 // repository secret's name, then, per root, whether its state is in the
 // state bucket, for the root named name or, when name is empty, every
-// root and the repository. A named root's check skips the repository's
-// secrets but still reports its environment's shadows. It returns
+// root and the repository. A named environment root's check skips the
+// repository's secrets but still reports its environment's shadows; a
+// named repository root's checks the repository for its own. It returns
 // ErrMissing when a secret or a state is missing and ErrShadowed when an
 // environment shadows a repository secret. It reads the bucket as the
 // state profile, so it needs that profile even for a root whose
@@ -495,20 +508,23 @@ func (s *session) writeRecord(path string, record Record, failure error) error {
 func (s *session) check(ctx context.Context, name string) error {
 	order, roots := s.mapping.Environments()
 	checked := s.mapping.Roots
-	shared := s.mapping.Repository.Manual
-	repository := len(shared) > 0
+	shared := s.mapping.RepositorySecrets()
+	expectedShared := shared
 	if name != "" {
-		repository = false
 		root, err := s.mapping.Lookup(name)
 		if err != nil {
 			return err
 		}
 		checked = []Root{root}
-		order, roots = nil, map[string][]Root{}
-		if root.Environment != "" {
+		order, roots, expectedShared = nil, map[string][]Root{}, nil
+		switch {
+		case root.Environment != "":
 			order, roots = []string{root.Environment}, map[string][]Root{root.Environment: {root}}
+		case root.Repository:
+			expectedShared = root.Expected()
 		}
 	}
+	repository := len(expectedShared) > 0
 	missingTotal, shadowedTotal := 0, 0
 	var secrets Secrets
 	if len(order) > 0 || repository {
@@ -522,7 +538,7 @@ func (s *session) check(ctx context.Context, name string) error {
 		if err != nil {
 			return fmt.Errorf("check the repository: %w", err)
 		}
-		expected := slices.Sorted(slices.Values(shared))
+		expected := slices.Sorted(slices.Values(expectedShared))
 		missing := absent(expected, have)
 		missingTotal += len(missing)
 		s.report("repository", expected, missing)
