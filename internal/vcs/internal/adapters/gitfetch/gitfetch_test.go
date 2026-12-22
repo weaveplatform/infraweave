@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -214,11 +215,20 @@ func TestUnitFetchTree(t *testing.T) {
 	if target, err := fs.ReadLink(link, "link"); err != nil || target != "main.tf" {
 		t.Errorf("link points at %q, %v", target, err)
 	}
-	if info, err := fs.Stat(link, "run.sh"); err != nil || info.Mode().Perm() != 0o755 {
-		t.Errorf("run.sh = %v, %v, want mode 0755", info, err)
+	// Windows keeps no permission bits: a file's mode there reports only
+	// its read-only attribute, 0666 for a writable file, so the
+	// executable bit is not observable.
+	//
+	// ref: $GOROOT/src/os/types_windows.go:177-181
+	exec, plain := fs.FileMode(0o755), fs.FileMode(0o644)
+	if runtime.GOOS == "windows" {
+		exec, plain = 0o666, 0o666
 	}
-	if info, err := fs.Stat(link, "main.tf"); err != nil || info.Mode().Perm() != 0o644 {
-		t.Errorf("main.tf = %v, %v, want mode 0644", info, err)
+	if info, err := fs.Stat(link, "run.sh"); err != nil || info.Mode().Perm() != exec {
+		t.Errorf("run.sh = %v, %v, want mode %v", info, err, exec)
+	}
+	if info, err := fs.Stat(link, "main.tf"); err != nil || info.Mode().Perm() != plain {
+		t.Errorf("main.tf = %v, %v, want mode %v", info, err, plain)
 	}
 
 	for _, tr := range []port.Tree{whole, sub, link} {
