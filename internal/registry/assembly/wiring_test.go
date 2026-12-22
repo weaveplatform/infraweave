@@ -70,6 +70,14 @@ func TestAccRegistryDomainWiring(t *testing.T) {
 	if _, err := d.Modules().Source(ctx, acct, kernel.NewULID()); !errors.Is(err, registryapi.ErrNotFound) {
 		t.Errorf("Source of no module = %v", err)
 	}
+	if users, err := d.Modules().UsersOfIntegration(ctx, acct, kernel.NewULID(), nil); err != nil || len(users) != 0 {
+		t.Errorf("UsersOfIntegration of another integration = %+v, %v", users, err)
+	}
+	users, err := d.Modules().UsersOfIntegration(ctx, acct, kernel.NewULID(), []string{"GIT"})
+	if err != nil || len(users) != 1 || users[0].Slug != "terraform-aws-vpc" || users[0].Space != access.team ||
+		users[0].Repository != "terraform-aws-vpc" || users[0].Branch != "main" || users[0].Provider != "GIT" {
+		t.Errorf("UsersOfIntegration of GIT's default = %+v, %v", users, err)
+	}
 	if err := d.Modules().DetachVCS(ctx, acct, kernel.NewULID()); err != nil {
 		t.Errorf("DetachVCS = %v", err)
 	}

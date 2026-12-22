@@ -52,6 +52,25 @@ func (m modules) Source(ctx context.Context, acct kernel.AccountID, id kernel.UL
 	return module.SourceOf(mod), nil
 }
 
+func (m modules) UsersOfIntegration(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string) ([]registryapi.IntegrationUser, error) {
+	if defaults == nil {
+		defaults = []string{}
+	}
+	ms, err := m.store.UsersOf(ctx, acct, integration, defaults)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	out := make([]registryapi.IntegrationUser, len(ms))
+	for i, mod := range ms {
+		out[i] = registryapi.IntegrationUser{
+			ID: mod.ID, Slug: mod.Slug, Name: mod.Name, Space: mod.Space, Description: mod.Description,
+			Labels: slices.Clone(mod.Labels), Repository: mod.Repository, Branch: mod.Branch,
+			ProjectRoot: mod.ProjectRoot, Provider: mod.Provider, Disabled: mod.Disabled, CreatedAt: mod.CreatedAt,
+		}
+	}
+	return out, nil
+}
+
 func (m modules) DetachVCS(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error {
 	return m.store.DetachVCS(ctx, acct, integration) //nolint:wrapcheck // the store names the write
 }

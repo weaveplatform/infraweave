@@ -43,6 +43,29 @@ type Modules interface {
 	// marked detached until a write gives it a source again. It changes
 	// neither the modules' versions nor what hears of their writes.
 	DetachVCS(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error
+	// UsersOfIntegration lists acct's modules that use integration: those
+	// bound to it, and, on each provider spelling of defaults, the
+	// integration's while it is their default, those that name none.
+	UsersOfIntegration(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string) ([]IntegrationUser, error)
+}
+
+// IntegrationUser is a module as an integration's users search reads it:
+// its ID, slug, name and space, and the settings a stack's search filters
+// by that a module also has. Description and ProjectRoot are nil when
+// unset.
+type IntegrationUser struct {
+	ID          kernel.ULID
+	Slug        string
+	Name        string
+	Space       kernel.ULID
+	Description *string
+	Labels      []string
+	Repository  string
+	Branch      string
+	ProjectRoot *string
+	Provider    string
+	Disabled    bool
+	CreatedAt   time.Time
 }
 
 // ErrNoIntegration reports a VCS integration a module may not bind: one

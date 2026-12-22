@@ -183,6 +183,24 @@ func (s *Store) DetachVCS(ctx context.Context, acct kernel.AccountID, integratio
 	return nil
 }
 
+// UsersOf lists acct's modules that use integration, as a stack's search
+// of an integration's users counts its stacks: those bound to it, and,
+// on each provider of defaults, those that name none.
+func (s *Store) UsersOf(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string) ([]port.Module, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+columns+` FROM modules m
+		WHERE m.account_id = $1 AND (m.vcs_integration_id = $2
+			OR (m.vcs_integration_id IS NULL AND m.provider = ANY($3::text[])))
+		ORDER BY m.id`, acct, integration, defaults)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules of integration %s: %w", integration, sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.Module, error) { return scan(row) })
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules of integration %s: %w", integration, sql.Unavailable(err))
+	}
+	return out, nil
+}
+
 // ByID reads acct's module id.
 func (s *Store) ByID(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (port.Module, error) {
 	m, err := scan(tx.Q(ctx, s.db).QueryRow(ctx,

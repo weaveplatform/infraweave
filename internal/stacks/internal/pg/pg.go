@@ -705,6 +705,120 @@ func (s *Store) Search(ctx context.Context, acct kernel.AccountID, in search.Inp
 	return out, nil
 }
 
+// integrationUsers is the stacks that use an integration and the modules the
+// scope hands in, as core.Fields search them in one order, so one cursor
+// pages through both. The modules arrive as $7, a JSON array, because
+// their rows belong to the registry, which this domain does not read; a
+// module answers NULL for state and vendor and false for autodeploy,
+// locked and starred, which it lacks. $1 to $6 are integrationUsersScope's.
+// Stack and module slugs are unique only within their kind, so the
+// tie-breaker marks a module's.
+var integrationUsers = func() sqlsearch.Entity {
+	e := sqlsearch.Entity{
+		List: "integration-users",
+		From: `(SELECT s.slug, s.name, s.space_id, false AS is_module, s.description,
+				ARRAY(SELECT l.label FROM stack_labels l
+					WHERE l.account_id = s.account_id AND l.stack_id = s.id) AS labels,
+				s.repository, s.branch, s.project_root, s.provider, s.vendor, s.autodeploy,
+				s.disabled, (s.locked_at IS NOT NULL) AS locked,
+				(star.stack_id IS NOT NULL) AS starred, s.created_at, s.state
+			FROM stacks s LEFT JOIN stack_stars star ON star.account_id = s.account_id
+				AND star.stack_id = s.id AND star.actor_kind = $2 AND star.actor_id = $3
+			WHERE s.account_id = $1 AND (s.vcs_integration_id = $4 OR ($5 AND
+				s.vcs_integration_id IS NULL AND s.provider = ANY($6::text[])))
+			UNION ALL
+			SELECT m.slug, m.name, m."spaceId", true, m.description, m.labels,
+				m.repository, m.branch, m."projectRoot", m.provider, NULL::text, false,
+				m.disabled, false, false, m."createdAt", NULL::text
+			FROM jsonb_to_recordset($7::jsonb) AS m(slug text, name text, "spaceId" uuid,
+				description text, labels text[], repository text, branch text,
+				"projectRoot" text, provider text, disabled boolean, "createdAt" timestamptz)
+		) u`,
+		Select: "u.slug, u.name, u.space_id, u.is_module", Space: "u.space_id",
+		ID:    "(u.slug || CASE WHEN u.is_module THEN ' module' ELSE '' END)",
+		Order: []search.Order{{Field: "id"}},
+	}
+	for _, f := range core.Fields {
+		c := stackColumn[f.Name]
+		c.Expr, c.Field = "u."+integrationUserColumn[f.Name], f
+		e.Columns = append(e.Columns, c)
+	}
+	return e
+}()
+
+// integrationUserColumn is integrationUsers's column of each of core.Fields.
+var integrationUserColumn = map[string]string{
+	"id": "slug", "name": "name", "description": "description", "label": "labels",
+	"space": "space_id", "repository": "repository", "branch": "branch",
+	"projectRoot": "project_root", "provider": "provider", "vendor": "vendor",
+	"autodeploy": "autodeploy", "disabled": "disabled", "locked": "locked",
+	"starred": "starred", "createdAt": "created_at", "state": "state",
+}
+
+// moduleRow is a stacksapi.ModuleUser as integrationUsers's $7 reads it.
+type moduleRow struct {
+	Slug        string    `json:"slug"`
+	Name        string    `json:"name"`
+	Space       string    `json:"spaceId"`
+	Description *string   `json:"description"`
+	Labels      []string  `json:"labels"`
+	Repository  string    `json:"repository"`
+	Branch      string    `json:"branch"`
+	ProjectRoot *string   `json:"projectRoot"`
+	Provider    string    `json:"provider"`
+	Disabled    bool      `json:"disabled"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
+// integrationUsersScope is scope as integrationUsers reads it: $1 to $3 as searchScope's,
+// $4 to $6 the integration, whether it is its providers' default and
+// those providers, and $7 the modules.
+func integrationUsersScope(acct kernel.AccountID, scope core.Scope) (sqlsearch.Scope, error) {
+	out := searchScope(acct, core.Scope{
+		Reachable: scope.Reachable, Spaces: scope.Spaces, Actor: scope.Actor,
+	})
+	u := scope.Use
+	rows := make([]moduleRow, len(u.Modules))
+	for i, m := range u.Modules {
+		rows[i] = moduleRow{
+			Slug: m.Slug, Name: m.Name, Space: m.Space.UUID(), Description: m.Description,
+			Labels: m.Labels, Repository: m.Repository, Branch: m.Branch,
+			ProjectRoot: m.ProjectRoot, Provider: m.Provider, Disabled: m.Disabled,
+			CreatedAt: m.CreatedAt,
+		}
+		if rows[i].Labels == nil {
+			rows[i].Labels = []string{}
+		}
+	}
+	modules, err := json.Marshal(rows)
+	if err != nil {
+		return sqlsearch.Scope{}, fmt.Errorf("stacks: encode the integration's modules: %w", err)
+	}
+	out.Where = ""
+	out.Args = append(out.Args, u.Integration, u.Default,
+		append([]string{u.Provider}, u.Aliases...), string(modules))
+	return out, nil
+}
+
+// SearchIntegrationUsers reads a page of acct's stacks that use scope.Use, and of
+// its modules, in the scope's reachable spaces.
+func (s *Store) SearchIntegrationUsers(ctx context.Context, acct kernel.AccountID, in search.Input, scope core.Scope) (search.Result[stacksapi.User], error) {
+	sc, err := integrationUsersScope(acct, scope)
+	if err != nil {
+		return search.Result[stacksapi.User]{}, err
+	}
+	out, err := sqlsearch.Find(ctx, tx.Q(ctx, s.db), integrationUsers, sc, in,
+		func(row pgx.Row, extra ...any) (stacksapi.User, error) {
+			u := stacksapi.User{}
+			err := row.Scan(append([]any{&u.Slug, &u.Name, &u.Space, &u.IsModule}, extra...)...)
+			return u, err //nolint:wrapcheck // Find names the read
+		})
+	if err != nil {
+		return out, fmt.Errorf("stacks: %w", err)
+	}
+	return out, nil
+}
+
 // Suggest lists the values acct's stacks in the scope that in keeps hold.
 func (s *Store) Suggest(ctx context.Context, acct kernel.AccountID, in search.SuggestionsInput, scope core.Scope) (search.Suggestions, error) {
 	out, err := sqlsearch.Suggest(ctx, tx.Q(ctx, s.db), stackSearch, searchScope(acct, scope), in)

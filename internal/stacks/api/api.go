@@ -269,10 +269,10 @@ type Stacks interface {
 	// again. It changes neither the stacks' versions nor their events.
 	DetachVCS(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error
 	// SearchUsers reads a page of the stacks of p's account in the spaces
-	// p may read that use u, which the query leaves the others out of; an
-	// input the stacks' search fields cannot answer is a
-	// *search.Invalid.
-	SearchUsers(ctx context.Context, p kernel.Principal, u Use, in search.Input) (search.Result[Stack], error)
+	// p may read that use u, which the query leaves the others out of, and
+	// of u's Modules in those spaces, in one order; an input the stacks'
+	// search fields cannot answer is a *search.Invalid.
+	SearchUsers(ctx context.Context, p kernel.Principal, u Use, in search.Input) (search.Result[User], error)
 	// SuggestUsers lists the values those stacks hold under in's
 	// predicates, and counts them.
 	SuggestUsers(ctx context.Context, p kernel.Principal, u Use, in search.SuggestionsInput) (search.Suggestions, error)
@@ -296,6 +296,36 @@ type Use struct {
 	Provider    string
 	Aliases     []string
 	Default     bool
+	// Modules are the modules that use the integration, which SearchUsers
+	// lists with the stacks; the other reads of a Use leave them out.
+	Modules []ModuleUser
+}
+
+// ModuleUser is a module that uses an integration, with the settings a
+// stack's search filters by that a module also has. A module has no
+// state, vendor, lock, autodeploy or star, so SearchUsers reads it as
+// a stack with NULL state and vendor and those flags false: a predicate
+// that asks for a state, a vendor or one of the flags set leaves it out.
+type ModuleUser struct {
+	Slug        string
+	Name        string
+	Space       kernel.ULID
+	Description *string
+	Labels      []string
+	Repository  string
+	Branch      string
+	ProjectRoot *string
+	Provider    string
+	Disabled    bool
+	CreatedAt   time.Time
+}
+
+// User is a stack or a module that uses an integration, as SearchUsers
+// reads it.
+type User struct {
+	Slug, Name string
+	Space      kernel.ULID
+	IsModule   bool
 }
 
 // ErrNoIntegration reports a VCS integration a stack may not bind: one

@@ -199,8 +199,8 @@ func (*stacks) DetachVCS(context.Context, kernel.AccountID, kernel.ULID) error {
 
 // SearchUsers is never reached: the configuration domain searches no VCS
 // integration's stacks.
-func (*stacks) SearchUsers(context.Context, kernel.Principal, stacksapi.Use, search.Input) (search.Result[stacksapi.Stack], error) {
-	return search.Result[stacksapi.Stack]{}, nil
+func (*stacks) SearchUsers(context.Context, kernel.Principal, stacksapi.Use, search.Input) (search.Result[stacksapi.User], error) {
+	return search.Result[stacksapi.User]{}, nil
 }
 
 // SuggestUsers is never reached, as SearchUsers is not.

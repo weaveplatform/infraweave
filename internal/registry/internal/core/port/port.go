@@ -140,6 +140,9 @@ type Store interface {
 	// DetachVCS clears acct's modules' binding to integration and marks
 	// them detached.
 	DetachVCS(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error
+	// UsersOf lists acct's modules bound to integration and, on each of
+	// defaults, those naming no integration, by ID.
+	UsersOf(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string) ([]Module, error)
 
 	// AttachContext writes a, or the priority and kind of the attachment
 	// its context already has to its module.

@@ -75,13 +75,32 @@ func (s *Service) branches(ctx context.Context, provider string, repo port.Repos
 	return b.Branches(ctx, repo) //nolint:wrapcheck // the provider names the read
 }
 
-// SearchUsers reads a page of the stacks in the spaces p may read that
-// use integration id: those naming it, and, while it is its provider's
-// default, those of its provider naming none.
-func (s *Service) SearchUsers(ctx context.Context, p kernel.Principal, id string, in search.Input) (search.Result[stacksapi.Stack], error) {
+// SearchUsers reads a page of the stacks and modules in the spaces p may
+// read that use integration id: those naming it, and, while it is its
+// provider's default, those of its provider naming none.
+func (s *Service) SearchUsers(ctx context.Context, p kernel.Principal, id string, in search.Input) (search.Result[stacksapi.User], error) {
 	u, err := s.users(ctx, p, id)
 	if err != nil {
-		return search.Result[stacksapi.Stack]{}, err
+		return search.Result[stacksapi.User]{}, err
+	}
+	if s.modules != nil {
+		var defaults []string
+		if u.Default {
+			defaults = append([]string{u.Provider}, u.Aliases...)
+		}
+		ms, err := s.modules.UsersOfIntegration(ctx, p.AccountID, u.Integration, defaults)
+		if err != nil {
+			return search.Result[stacksapi.User]{}, err //nolint:wrapcheck // the registry names the read
+		}
+		u.Modules = make([]stacksapi.ModuleUser, len(ms))
+		for i, m := range ms {
+			u.Modules[i] = stacksapi.ModuleUser{
+				Slug: m.Slug, Name: m.Name, Space: m.Space, Description: m.Description,
+				Labels: m.Labels, Repository: m.Repository, Branch: m.Branch,
+				ProjectRoot: m.ProjectRoot, Provider: m.Provider, Disabled: m.Disabled,
+				CreatedAt: m.CreatedAt,
+			}
+		}
 	}
 	//nolint:wrapcheck // the stacks domain names the read
 	return s.stacks.SearchUsers(ctx, p, u, in)

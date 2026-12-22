@@ -4505,6 +4505,18 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C340",
+      "kind": "capture",
+      "area": "VCS integrations (report 11)",
+      "question": "Which fields does a VCS integration's searchUsers filter a module by, and what does a module answer for a stack's field it lacks? Unobtainable on this account (2026-12-21): it holds only built-in integrations, and vcsIntegration(id) answers null for each, so no users search can be observed; fallback applied by maintainer decision 2026-12-21: the stack search's fields, a module answering each from its own settings and NULL or false for state, vendor, locked, autodeploy and starred, with isModule true",
+      "howToCapture": "searchUsers on a VCS integration that a stack and a module both use, filtered on a stack-only field such as state",
+      "blocks": "the module rows of a VCS integration's users search",
+      "reports": [
+        "docs/research/reference/11-vcs-integrations.md"
+      ],
+      "status": "resolved"
     }
   ]
 }

@@ -131,6 +131,7 @@ type fixture struct {
 	store                           *store
 	spaces                          *spaces
 	users                           *users
+	modules                         *moduleUsers
 	ctx                             context.Context
 	acct                            kernel.AccountID
 	gitlab, cloud, dc, azure, other string
@@ -167,11 +168,13 @@ func newFixture(t *testing.T) fixture {
 	}}
 	sp := &spaces{top: acct.ULID}
 	us := &users{}
+	ms := &moduleUsers{top: acct.ULID}
 	svc := integration.New(integration.Deps{
-		Store:  st,
-		Spaces: sp,
-		Authz:  authz{top: acct.ULID},
-		Stacks: us,
+		Store:   st,
+		Spaces:  sp,
+		Authz:   authz{top: acct.ULID},
+		Stacks:  us,
+		Modules: ms,
 		Providers: []string{
 			"GITHUB_ENTERPRISE",
 			"GITLAB",
@@ -200,7 +203,7 @@ func newFixture(t *testing.T) fixture {
 	}, nil)
 	ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{AccountID: acct})
 	return fixture{
-		srv: srv, store: st, spaces: sp, users: us, ctx: ctx, acct: acct,
+		srv: srv, store: st, spaces: sp, users: us, modules: ms, ctx: ctx, acct: acct,
 		gitlab: gitlab.String(), cloud: cloud.String(),
 		dc: dc.String(), azure: azure.String(), other: other.String(),
 	}

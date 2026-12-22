@@ -158,7 +158,8 @@ type Deps struct {
 	Authz         accessapi.Authorizer
 	Stacks        stacksapi.Stacks
 	// Modules are the registry's modules, which a delete detaches as it
-	// detaches stacks; nil detaches none.
+	// detaches stacks and a users search lists with them; nil detaches
+	// and lists none.
 	Modules       registryapi.Modules
 	Providers     []string
 	Testers       map[string]port.Tester

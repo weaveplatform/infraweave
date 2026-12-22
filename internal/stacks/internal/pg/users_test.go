@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -59,7 +60,7 @@ func TestAccServiceSearchUsers(t *testing.T) {
 		}
 		out := make([]string, len(res.Edges))
 		for i, e := range res.Edges {
-			if e.Node.Account != f.admin.AccountID || e.Cursor == "" {
+			if e.Node.IsModule || e.Cursor == "" {
 				t.Errorf("edge %+v", e)
 			}
 			out[i] = e.Node.Slug
@@ -141,5 +142,82 @@ func TestUnitSearchScopeUse(t *testing.T) {
 	if s.Where != want || len(s.Args) != 7 || s.Args[4] != id || s.Args[5] != true ||
 		!slices.Equal(s.Args[6].([]string), []string{"GITLAB"}) {
 		t.Errorf("scope = %q, %v", s.Where, s.Args)
+	}
+}
+
+// TestAccServiceSearchUsersModules searches a GITLAB integration's users
+// with modules handed in: bound, a module whose slug a stack also holds;
+// net, a labelled module; and hidden, a module in the space the admin
+// cannot read. The stack and the module named bound both answer, the
+// stack first, and pages of one walk all three in that order.
+func TestAccServiceSearchUsersModules(t *testing.T) {
+	ctx := t.Context()
+	f := newFixture(t)
+	bound := kernel.NewULID()
+	in := input("Bound")
+	in.Provider, in.VCSIntegration = new("GITLAB"), new(bound.String())
+	f.svc.BindIntegrations(integrations{bound: bound})
+	if _, err := f.svc.Create(ctx, f.admin, "", false, "", in); err != nil {
+		t.Fatal(err)
+	}
+	created := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	u := stacksapi.Use{Integration: bound, Provider: "GITLAB", Modules: []stacksapi.ModuleUser{
+		{
+			Slug: "bound", Name: "bound", Space: f.team, Repository: "vpc", Branch: "main",
+			Provider: "GITLAB", CreatedAt: created,
+		},
+		{
+			Slug: "net", Name: "net", Space: f.team, Labels: []string{"network"}, Repository: "net",
+			Branch: "main", Provider: "GITLAB", Description: new("Network"), CreatedAt: created,
+		},
+		{
+			Slug: "hidden", Name: "hidden", Space: f.hidden, Repository: "vpc", Branch: "main",
+			Provider: "GITLAB", CreatedAt: created,
+		},
+	}}
+	users := func(in search.Input) []string {
+		t.Helper()
+		res, err := f.svc.SearchUsers(ctx, f.admin, u, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]string, len(res.Edges))
+		for i, e := range res.Edges {
+			out[i] = e.Node.Slug
+			if e.Node.IsModule {
+				out[i] += " module"
+			}
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		in   search.Input
+		want []string
+	}{
+		"all":        {search.Input{}, []string{"bound", "bound module", "net module"}},
+		"by label":   {search.Input{Predicates: []search.Predicate{{Field: "label", Constraint: search.Constraint{StringMatches: []string{"network"}}}}}, []string{"net module"}},
+		"by state":   {search.Input{Predicates: []search.Predicate{{Field: "state", Constraint: search.Constraint{EnumEquals: []string{"NONE"}}}}}, []string{"bound"}},
+		"by text":    {search.Input{FullText: "netw"}, []string{"net module"}},
+		"not locked": {search.Input{Predicates: []search.Predicate{{Field: "locked", Constraint: search.Constraint{BooleanEquals: []bool{false}}}}}, []string{"bound", "bound module", "net module"}},
+	} {
+		if got := users(c.in); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+	var walked []string
+	page := search.Input{First: new(int32(1))}
+	for range 4 {
+		res, err := f.svc.SearchUsers(ctx, f.admin, u, page)
+		if err != nil || len(res.Edges) != 1 {
+			t.Fatalf("page after %v: %+v, %v", walked, res, err)
+		}
+		walked = append(walked, res.Edges[0].Node.Slug)
+		if !res.HasNext {
+			break
+		}
+		page.After = res.End
+	}
+	if !slices.Equal(walked, []string{"bound", "bound", "net"}) {
+		t.Errorf("pages %v", walked)
 	}
 }
