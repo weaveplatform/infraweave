@@ -39,6 +39,8 @@ var Routes = []Route{
 	{http.MethodGet, "/user"},
 	{http.MethodGet, "/users/{user}"},
 	{http.MethodGet, "/personal_access_tokens/self"},
+	{http.MethodGet, "/metadata"},
+	{http.MethodGet, "/namespaces/{namespace}"},
 	{http.MethodGet, "/projects"},
 	{http.MethodGet, "/projects/{project}"},
 	{http.MethodGet, "/projects/{project}/hooks"},

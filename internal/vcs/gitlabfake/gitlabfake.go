@@ -124,6 +124,7 @@ type Fake struct {
 	tokens         map[string]*token
 	projects       map[string]*project
 	minted         []*Minted
+	plans          map[string]string
 	nextID         int64
 	fault          Fault
 	scope          string
@@ -287,6 +288,8 @@ func (f *Fake) Handler() http.Handler {
 		r.Get("/users/{user}", f.requestAuthor)
 		r.Get("/personal_access_tokens/self", f.self)
 		r.Get("/projects", f.list)
+		r.Get("/metadata", f.metadata)
+		r.Get("/namespaces/{id}", f.namespace)
 		r.Route("/projects/{id}", func(r chi.Router) {
 			r.Use(f.member)
 			f.deploymentRoutes(r)
@@ -571,8 +574,9 @@ func (f *Fake) mint(w http.ResponseWriter, r *http.Request) {
 		answer(w, http.StatusForbidden, message("403 Forbidden"))
 		return
 	}
-	// GitLab refuses a bot user with 400, not 403, whatever its level.
-	if tok.user.bot {
+	// GitLab refuses a bot user, and on GitLab.com a project under a
+	// namespace on free, with 400, not 403, whatever the level.
+	if tok.user.bot || f.freeTier(p.fullPath()) {
 		answer(w, http.StatusBadRequest,
 			message("400 Bad request - "+BotRefusal))
 		return

@@ -43,6 +43,15 @@ var (
 	// a group or project access token, whose bot user may mint none.
 	ErrCannotMint = fmt.Errorf("gitlab: the token may not mint a project access token: %w",
 		port.ErrCannotMint)
+	// ErrFreeTier is a project under a GitLab.com namespace on the Free
+	// plan, where GitLab.com grants no project access token whatever the
+	// token's role, so the run is lent the integration's own token. It is
+	// port.ErrCannotMint but not ErrCannotMint, which is a refusal on a
+	// tier that mints.
+	//
+	// ref: https://docs.gitlab.com/user/project/settings/project_access_tokens/ "On GitLab.com, project access tokens require a Premium or Ultimate subscription."
+	ErrFreeTier = fmt.Errorf("gitlab: GitLab.com's Free plan grants no project access token: %w",
+		port.ErrCannotMint)
 )
 
 // botRefusal is the words of GitLab's 400 to a bot user's mint, which
@@ -369,6 +378,12 @@ func (p *Provider) Mint(ctx context.Context, repo port.Repository, name string, 
 	c, _, pid, err := p.repo(repo)
 	if err != nil {
 		return port.Credential{}, err
+	}
+	switch free, err := freeTier(ctx, c, repo.Namespace); {
+	case err != nil:
+		return port.Credential{}, err
+	case free:
+		return port.Credential{}, fmt.Errorf("%w: %s", ErrFreeTier, pid)
 	}
 	day := time.Date(expires.UTC().Year(), expires.UTC().Month(), expires.UTC().Day(),
 		0, 0, 0, 0, time.UTC)
