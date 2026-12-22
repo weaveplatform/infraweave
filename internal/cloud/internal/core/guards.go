@@ -141,9 +141,7 @@ func (g SpaceGuard) SpaceChanging(ctx context.Context, ch accessapi.SpaceChange)
 // module whose space in admits that the account's tree, changed by
 // change, would no longer reach, sorted by the stack's or the module's
 // slug and then the entity.
-func (s *Service) reachLost(
-	ctx context.Context, acct kernel.AccountID, in func(space kernel.ULID) bool, change func(after Tree),
-) ([]accessapi.LostReach, error) {
+func (s *Service) reachLost(ctx context.Context, acct kernel.AccountID, in func(space kernel.ULID) bool, change func(after Tree)) ([]accessapi.LostReach, error) {
 	aws, err := s.store.AttachedStacks(ctx, acct)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read
