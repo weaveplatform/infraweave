@@ -49,7 +49,7 @@ const (
 	ImageAzurite = "mcr.microsoft.com/azure-storage/azurite:3.38.0@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec"
 	// ImageVault is the Vault whose Transit engine the vault KEK
 	// provider's suite, the vault start and @vault run against.
-	ImageVault = "hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6"
+	ImageVault = "hashicorp/vault:2.2.3@sha256:df86384e9c87a4b5fdabfd7440a2f00ca5689cbc78742278d53900dec781bf0f"
 	// ImageGitea serves @vcs: a Git host with real repositories, webhooks
 	// and commit statuses, in place of hosted VCS providers.
 	//
