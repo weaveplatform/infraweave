@@ -33,12 +33,17 @@ type Mapping struct {
 }
 
 // Repository is the repository's own secrets, which every job reads,
-// whatever environment it waits on.
+// whatever environment it waits on, that no root writes.
 type Repository struct {
 	// Manual names the repository secrets a maintainer writes by hand;
 	// check checks them and bootstrap never writes them.
 	Manual []string `yaml:"manual"`
 }
+
+// repositoryScope keys a repository secret where an environment's name
+// keys an environment secret; no environment can be named with a slash
+// inside a key, so the two never collide.
+const repositoryScope = "repository"
 
 // State is the state bucket and how the backends reach it.
 type State struct {
@@ -63,6 +68,9 @@ type Root struct {
 	Requires []string `yaml:"requires"`
 	// Environment is the GitHub environment Secrets and Manual belong to.
 	Environment string `yaml:"environment"`
+	// Repository sets Secrets and Manual as the repository's own secrets,
+	// for a root whose credentials a job of no environment reads.
+	Repository bool `yaml:"repository"`
 	// Secrets maps each secret bootstrap writes to the output it comes
 	// from: an output's name, then a key path into its object, such as
 	// roles.writer.
@@ -82,8 +90,8 @@ func (r Root) SecretNames() []string {
 	return names
 }
 
-// Expected are every secret the root's environment must hold: the
-// written and the manual ones, sorted.
+// Expected are every secret the root's environment, or the repository,
+// must hold: the written and the manual ones, sorted.
 func (r Root) Expected() []string {
 	names := append(r.SecretNames(), r.Manual...)
 	slices.Sort(names)
@@ -138,18 +146,32 @@ func (m *Mapping) validate() error {
 	if len(m.Roots) == 0 {
 		return fmt.Errorf("%w: no roots", ErrMapping)
 	}
-	shared := map[string]bool{}
+	seen := map[string]bool{}
+	written := map[string]string{}
 	for _, name := range m.Repository.Manual {
 		if !secretName.MatchString(name) {
 			return fmt.Errorf("%w: repository: %q is not a secret name", ErrMapping, name)
 		}
-		if shared[name] {
+		key := repositoryScope + "/" + name
+		if _, ok := written[key]; ok {
 			return fmt.Errorf("%w: repository: %s is listed twice", ErrMapping, name)
 		}
-		shared[name] = true
+		written[key] = "repository.manual"
 	}
-	seen := map[string]bool{}
-	written := map[string]string{}
+	// Every repository secret is known before any environment's is
+	// checked against them, whichever order the roots come in.
+	for _, r := range m.Roots {
+		if !r.Repository || r.Environment != "" {
+			continue
+		}
+		for _, name := range r.Expected() {
+			key := repositoryScope + "/" + name
+			if other, ok := written[key]; ok {
+				return fmt.Errorf("%w: root %s: %s is %s's too", ErrMapping, r.Name, key, other)
+			}
+			written[key] = r.Name
+		}
+	}
 	for _, r := range m.Roots {
 		if !rootName.MatchString(r.Name) {
 			return fmt.Errorf("%w: root %q is not <root>/<aws|azure|gcp>", ErrMapping, r.Name)
@@ -166,16 +188,26 @@ func (m *Mapping) validate() error {
 				return fmt.Errorf("%w: root %s requires %s, which no root before it is", ErrMapping, r.Name, req)
 			}
 		}
-		if (len(r.Secrets) > 0 || len(r.Manual) > 0) != (r.Environment != "") {
-			return fmt.Errorf("%w: root %s has an environment without secrets, or secrets without one", ErrMapping, r.Name)
+		if r.Environment != "" && r.Repository {
+			return fmt.Errorf("%w: root %s names both an environment and the repository", ErrMapping, r.Name)
+		}
+		hasSecrets, scoped := len(r.Secrets) > 0 || len(r.Manual) > 0, r.Environment != "" || r.Repository
+		if hasSecrets && !scoped {
+			return fmt.Errorf("%w: root %s has secrets without an environment or the repository", ErrMapping, r.Name)
+		}
+		if scoped && !hasSecrets {
+			return fmt.Errorf("%w: root %s has an environment or the repository without secrets", ErrMapping, r.Name)
 		}
 		for _, name := range r.Expected() {
 			if !secretName.MatchString(name) {
 				return fmt.Errorf("%w: root %s: %q is not a secret name", ErrMapping, r.Name, name)
 			}
+			if r.Repository {
+				continue
+			}
 			// An environment secret of a repository secret's name wins
 			// over it in that environment's jobs.
-			if shared[name] {
+			if _, ok := written[repositoryScope+"/"+name]; ok {
 				return fmt.Errorf("%w: root %s: %s is a repository secret, which an environment copy would shadow", ErrMapping, r.Name, name)
 			}
 			key := r.Environment + "/" + name
@@ -205,8 +237,22 @@ func (m *Mapping) Lookup(name string) (Root, error) {
 	return Root{}, fmt.Errorf("%w: no root %q; the roots are %s", ErrMapping, name, strings.Join(names, ", "))
 }
 
-// Environments are the roots that write secrets, grouped by environment,
-// in the order the mapping first names each environment.
+// RepositorySecrets are every secret the repository itself must hold:
+// the repository's manual ones and those of every repository root,
+// sorted.
+func (m *Mapping) RepositorySecrets() []string {
+	names := slices.Clone(m.Repository.Manual)
+	for _, r := range m.Roots {
+		if r.Repository {
+			names = append(names, r.Expected()...)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// Environments are the roots that write environment secrets, grouped by
+// environment, in the order the mapping first names each environment.
 func (m *Mapping) Environments() ([]string, map[string][]Root) {
 	var order []string
 	roots := map[string][]Root{}
