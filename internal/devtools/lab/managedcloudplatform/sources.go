@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
@@ -20,15 +18,6 @@ import (
 // ErrSources is returned when the run's sources repository cannot be
 // created, or its stage reports a repository other than the run's.
 var ErrSources = errors.New("the run's sources repository")
-
-// The push credentials a cloud run's gherkin feature scenarios write their source files
-// with: GitHub takes an owner's token as the password of the user
-// x-access-token.
-const (
-	envSeedUser  = "SEED_USER"
-	envSeedToken = "SEED_TOKEN" //nolint:gosec // a variable's name
-	seedUser     = "x-access-token"
-)
 
 // sourcesVariables are the run-sources root's variables file: the run's
 // ownership alone. The owner token and the organization reach the root as
@@ -114,33 +103,6 @@ func checkSources(raw json.RawMessage, organization, owner string) (deployment.S
 		return s, fmt.Errorf("%w: %w", ErrSources, err)
 	}
 	return s, nil
-}
-
-// sourcesTestEnv is what a cloud run's Go test process adds to its
-// environment: the hosting environment's test GitHub App, which the
-// gherkin feature scenarios' integration authenticates as, the organization and the
-// run's repository as the hosted github provider's test environment names
-// them, and the owner token the gherkin feature scenarios push their source files with.
-// The run has one repository, so it is also the one the provider's
-// environment calls the other.
-func (p *Platform) sourcesTestEnv(owner string) ([]string, error) {
-	getenv := p.getenv()
-	name := journal.SourcesRepository(owner)
-	env, err := github.Provider{}.TestEnv(hostedvcsproviders.Host{Getenv: getenv}, map[string]string{
-		"namespace": getenv(github.EnvOrganization), "repository": name, "other": name,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("%w: the tests' environment: %w", ErrSources, err)
-	}
-	if getenv(github.EnvAdminToken) == "" {
-		return nil, fmt.Errorf("%w: the tests' environment: %s is not set", ErrSources, github.EnvAdminToken)
-	}
-	env[envSeedUser], env[envSeedToken] = seedUser, getenv(github.EnvAdminToken)
-	out := make([]string, 0, len(env))
-	for _, k := range slices.Sorted(maps.Keys(env)) {
-		out = append(out, k+"="+env[k])
-	}
-	return out, nil
 }
 
 // restoreAppHooks parks the hosting environment's test GitHub App

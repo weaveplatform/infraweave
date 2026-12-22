@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"io"
@@ -114,12 +115,8 @@ func TestUnitGitHubSourcesBuildTheStackMembersOfTheAppIntegration(t *testing.T) 
 	)
 	name := "infraweave-lab-iw-lab-0123-sources"
 	key := testAppKey(t)
-	t.Setenv(sourcelab.EnvUser, "4242")
-	t.Setenv(sourcelab.EnvToken, key)
-	t.Setenv(sourcelab.EnvNamespace, organization)
-	t.Setenv(sourcelab.EnvRepository, name)
-	t.Setenv(envSeedUser, "x-access-token")
-	t.Setenv(envSeedToken, token)
+	t.Setenv(githubapp.EnvAppID, "4242")
+	t.Setenv(githubapp.EnvAppKey, key)
 	origin := newGitStandIn(t, organization, name)
 	w := &harness.World{
 		Suite: &harness.Suite{T: t}, Dir: t.TempDir(),
@@ -127,11 +124,11 @@ func TestUnitGitHubSourcesBuildTheStackMembersOfTheAppIntegration(t *testing.T) 
 	}
 	sources := deployment.Sources{Provider: "github", Organization: organization, Name: name, URL: deployment.SourcesURL(organization, name)}
 
-	other := sources
-	other.Name = "infraweave-lab-iw-lab-9999-sources"
-	if _, err := newGitHubSources(w, other); err == nil {
-		t.Error("sources of another repository than the test environment's were accepted")
+	t.Setenv("LAB_GITHUB_ADMIN_TOKEN", "")
+	if _, err := newGitHubSources(w, sources); err == nil || !strings.Contains(err.Error(), "LAB_GITHUB_ADMIN_TOKEN") {
+		t.Errorf("sources without the organization's admin token: %v", err)
 	}
+	t.Setenv("LAB_GITHUB_ADMIN_TOKEN", token)
 
 	g, err := newGitHubSources(w, sources)
 	if err != nil {
@@ -262,6 +259,69 @@ func TestUnitGitHubSourcesBuildTheStackMembersOfTheAppIntegration(t *testing.T) 
 	})
 	if g.native.String() != "[native lab client]" {
 		t.Error("the lab client formats its configuration")
+	}
+}
+
+// In a vcs provider phase the provider's test environment replaces
+// INFRAWEAVE_TEST_VCS_* and SEED_* with its own lab's: here Bitbucket
+// Cloud's, as the run's bitbucket-cloud phase names them. The sources
+// host still reaches the manifest's GitHub repository, as the hosting
+// environment's test GitHub App, and pushes with the organization's admin
+// token.
+func TestUnitGitHubSourcesInAProviderPhaseReachTheManifestsRepository(t *testing.T) {
+	const (
+		organization = "lab-org"
+		admin        = "ghs-admin-token-of-the-organization"
+		prefix       = "acc-0123abcd-"
+	)
+	name := "iw-lab-69c099a21537b82702538dce4f468476-sources"
+	key := testAppKey(t)
+	for variable, value := range map[string]string{
+		sourcelab.EnvUser: "lab@example.test", sourcelab.EnvToken: "bitbucket-api-token",
+		sourcelab.EnvNamespace: "lab-workspace", sourcelab.EnvRepository: "infraweave-lab-1797898542-69c099a21537",
+		"SEED_USER": "x-bitbucket-api-token-auth", "SEED_TOKEN": "bitbucket-api-token",
+		githubapp.EnvAppID: "4242", githubapp.EnvAppKey: key, "LAB_GITHUB_ADMIN_TOKEN": admin,
+	} {
+		t.Setenv(variable, value)
+	}
+	origin := newGitStandIn(t, organization, name)
+	w := &harness.World{
+		Suite: &harness.Suite{T: t}, Dir: t.TempDir(),
+		IDs: map[string]string{harness.PrefixID: prefix, harness.SpaceID: "01JRUNSPACE0000000000000000"},
+	}
+	sources := deployment.Sources{Provider: "github", Organization: organization, Name: name, URL: deployment.SourcesURL(organization, name)}
+	g, err := newGitHubSources(w, sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.native.GitOrigin = origin.URL
+	api := &apiStandIn{}
+	g.api = api.do
+	if err := g.Repository(t.Context(), "infra", map[string]string{"main.tf": "terraform {}\n"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, found := origin.branch(t, prefix+"infra"); !found {
+		t.Fatalf("the manifest's repository %s/%s holds no branch %s", organization, name, prefix+"infra")
+	}
+	body, _ := api.bodies[0].(map[string]any)
+	if body["appID"] != "4242" || body["privateKey"] != key {
+		t.Errorf("the sources integration is App %v, not the hosting environment's test GitHub App", body["appID"])
+	}
+	push := "Basic " + base64.StdEncoding.EncodeToString([]byte("x-access-token:"+admin))
+	for _, r := range origin.received() {
+		if r.Authorization != push {
+			t.Errorf("a Git request to the sources repository carries %q, not the organization's admin token", r.Authorization)
+		}
+	}
+	source, err := g.Source("infra")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(source, `"namespace":"`+organization+`"`) || !strings.Contains(source, `"repository":"`+name+`"`) {
+		t.Errorf("the stack members %s do not name the manifest's repository", source)
+	}
+	if err := g.cleanup(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 }
 

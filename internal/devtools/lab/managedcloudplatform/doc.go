@@ -18,9 +18,9 @@
 // capability profiles its managed cloud platform lists, or those the run
 // selects, in file order, after one Preflight, Up and Attach, each in
 // profiles/<name>/ through acceptancerun's Lab.Profile, its go test given
-// the hosted github provider's test environment for the sources
-// repository and SEED_USER and SEED_TOKEN, the admin token, which the
-// gherkin feature scenarios push with, and, when azure is a worker pool
+// the run's environment, whose LAB_GITHUB_APP_ID,
+// LAB_GITHUB_APP_PRIVATE_KEY and LAB_GITHUB_ADMIN_TOKEN reach the sources
+// repository the manifest names, and, when azure is a worker pool
 // cloud, the azure provider's AZURE_FEDERATED_TOKEN_FILE, which a grant
 // step signs in to Entra ID with; every worker pool cloud's credentials
 // are renewed while the capability profiles run. Then one Down. Each capability profile reads the
