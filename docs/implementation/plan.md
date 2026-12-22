@@ -3348,7 +3348,11 @@ repositories Spacelift hosts, an Enterprise feature
 2. `internal/kernel/vcsroutes`, each provider's API route table, which
    `vcs` and the agent share; `internal/agent/vcsagent` and
    `infraweave vcs-agent` with the allowlist compiled from it,
-   `--validation` and `--allowed-projects` (C78). Test:
+   `--validation` and `--allowed-projects` (C78). The agent also carries
+   the server's Git smart-HTTP requests (`GET .../info/refs?service=git-upload-pack`
+   and `POST .../git-upload-pack`), since the server, not a worker,
+   fetches each run's source and each module version's commit
+   ([0012](../research/decisions/0012-vcs-integration-model.md#source-access-for-runs)). Test:
    `allowlist_test.go`. Feature: `vcs/agent.feature` (`@vcs`): a
    Bitbucket Data Center fake reachable only from the agent's network
    serves a stack's source through the pool. Records DV-045, DV-046.

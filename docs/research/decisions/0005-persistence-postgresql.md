@@ -292,6 +292,7 @@ sees the same keys, buckets and switches.
   | `states` | State versions, sealed | State backend | none, not settable | [0010](0010-state-backend.md) |
   | `modules` | Module and provider archives | Registry | none, not settable | decision 0014 |
   | `policy-inputs` | Sampled policy inputs, sealed | Policy engine | 7 days | [0009](0009-policy-engine-opa.md) |
+  | `sources` | Each run's source archive, which the server fetches and packs on the run's first handover | VCS | none, not settable: deleted when the run ends | [0012](0012-vcs-integration-model.md#source-access-for-runs) |
   | `uploads` | Client uploads, such as a state file at stack creation or a local-preview workspace | API clients, through pre-signed `PUT` | 1 day | the owning family |
   | `deliveries` | Outbound webhook request and response bodies | Event delivery | `events.deliveries.retention` | [0015](0015-events-notifications-webhooks-audit.md) |
   | `inbox` | Inbound webhook bodies above the inline limit, and queue payloads above 64 KiB | VCS intake, queue | 2 days | [0012](0012-vcs-integration-model.md), [0011](0011-persistent-work-queue.md) |

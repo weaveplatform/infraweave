@@ -47,7 +47,7 @@ not provider names.
 | Interface | Methods (summary) | Providers |
 |---|---|---|
 | `Webhooks` | `Verify(req, body, secrets)`, `DeliveryID(req, body)`, `Parse(req, body) ([]Event, error)` | all but raw Git |
-| `Source` | `ResolveRef`, `AffectedFiles(base, head)`, `ReadFile(ref, path)` (for `.infraweave/config.yml`), `SourceCredential(run)` | all |
+| `Source` | `ResolveRef`, `AffectedFiles(base, head)`, `ReadFile(ref, path)` (for `.infraweave/config.yml`), `SourceURL(repo, commit)` for the server's Git fetch | all |
 | `Browse` | `Repositories`, `Branches` | all |
 | `Checks` | `SetIndividual`, `SetAggregated` | all but raw Git |
 | `Comments` | `Upsert(pr, dedupKey, body)` | all but raw Git |
@@ -158,7 +158,6 @@ GitHub has a capability, the others gain its equivalent:
 
 | GitHub capability | Equivalent on the other providers | Where none exists |
 |---|---|---|
-| An installation token per run, limited to one repository | GitLab: a project access token with `read_repository`; Bitbucket Data Center: a repository access token with `REPO_READ`; each revoked when the run ends (below) | Bitbucket Cloud and Azure DevOps mint no repository token through their APIs, so their runs receive the integration's token |
 | Preview and Deploy check-run actions, while the stack allows run promotion | | None: comment events reach P13's push policies on every provider |
 | Renames followed through the `repository` event | Renames followed by the stable repository or project ID every event carries; an event whose path differs from the stack's under the same ID updates the stack | |
 | Deployments | GitLab environments | Bitbucket and Azure DevOps: commit statuses only |
@@ -654,48 +653,60 @@ ref: [0015](0015-events-notifications-webhooks-audit.md), [0016](0016-testing-an
 
 ### Source access for runs
 
-Workers fetch a run's source directly, and the server proxies no archive to them. Every
-provider's source is the repository's HTTPS Git clone URL on its
-user-facing host, from which the worker fetches the run's commit with Git,
-so one fetch serves every provider, Bitbucket's included, which serves no
-archive to an API token. The run spec
-([0008](0008-run-execution-and-worker-protocol.md)) carries a source
-credential, which Git presents as HTTP Basic auth and which is part of the
-run's sealed secret material:
+A run holds no Git credential. A run executes code nobody reviews
+(providers, `local-exec`, hooks), and that code could read any credential
+the run held, so the server fetches each run's source inside `vcs` and the
+worker downloads it as an archive through a short-lived signed URL
+([0008](0008-run-execution-and-worker-protocol.md)). Every provider's source
+is the repository's HTTPS Git clone URL on its user-facing host, from which
+the server fetches the run's commit with Git, so one fetch serves every
+provider, Bitbucket's included, which serves no archive to an API token. The
+fetch presents the integration's own credential as HTTP Basic auth, and the
+credential never leaves `vcs`:
 
-| Provider | Credential |
+| Provider | The credential of the server's fetch |
 |---|---|
-| GitHub, GitHub Enterprise | An installation token minted for the run, limited to that repository and `contents: read`, expiring after one hour |
-| GitLab | A project access token minted for the run with `read_repository`, expiring the next day and revoked when the run reaches a terminal state; where the integration's token cannot create one (it needs the Maintainer role on the project, and GitLab refuses one to the bot user of a group or project access token), the integration's token, and the run's log says so |
-| Bitbucket Data Center | A repository access token minted for the run with `REPO_READ`, expiring the next day and revoked when the run reaches a terminal state; where the integration's token cannot create one (it needs repository admin), the integration's token, and the run's log says so |
-| Bitbucket Cloud, Azure DevOps | The integration's token, which these providers cannot narrow through their APIs |
+| GitHub, GitHub Enterprise | The App installation's token, which its API calls use too |
+| GitLab, Bitbucket Data Center, Bitbucket Cloud, Azure DevOps | The integration's token |
 | Raw Git | None; public HTTPS URLs only |
 
-infraweave keeps only a minted token's ID, never the token, in
-`vcs_run_tokens`. The transaction that ends a run enqueues one `vcs.revoke`
-job, keyed by the run; it revokes each of the run's tokens through the
-integration that minted it, treats a token already gone as revoked, and
-leaves a token whose integration was deleted to expire.
+The fetch has the module fetch's bounds below: an `os.Root` checkout,
+submodules skipped, symbolic links kept, `https` alone and a ten-minute
+limit. It applies the stack's sparse paths, and the archive carries a
+shallow (depth 1) `.git` with the commit checked out, an index and no
+remote. It is built once per run, on the run's first handover, and stored
+in the `sources` store under `<account>/<run>`, bounded by
+`runs.source.max_archive_size`; the transaction that ends the run deletes
+it. Nothing is shared across runs or accounts.
 
-**The server's fetch of a module's source.** The server fetches one kind of
-source itself: a module version's commit, to build the version's archive once
+This is stricter than Spacelift, whose workers download the source from the
+VCS themselves: "your source code is downloaded directly by Spacelift
+workers" ([VCS Agent Pools](https://docs.spacelift.io/concepts/vcs-agent-pools)).
+Observed on 2026-12-22 on GitLab Free, a Spacelift run's `git remote -v`
+shows the clone URL with no credential, and Spacelift creates no project
+token; which credential its workers fetch with is undocumented (DV-148).
+
+**The server's fetch of a module's source.** The server also fetches a
+module version's commit, to build the version's archive once
 ([0014](0014-module-and-provider-registry.md#module-protocol)). `registry`
 reads a module's repository through `registryapi.ModuleSources`, which `vcs`
 implements: it resolves a ref, reads one file, and fetches the tree of one
-commit with Git over the same HTTPS URL. The credential stays inside `vcs`:
-`registry` receives the tree and never the credential. The caller bounds the
-fetch in size and time.
+commit with Git over the same HTTPS URL, with the same credential. The
+credential stays inside `vcs`: `registry` receives the tree and never the
+credential. The caller bounds the fetch in size and time.
 
-A run behind a VCS agent pool needs a private worker that can reach the VCS;
-the launcher's mapping of pool names to endpoints is 0008's.
+A VCS that only private workers reach needs a VCS agent pool, since the
+server, not a worker, fetches the source: the agent carries the server's
+Git smart-HTTP requests (`info/refs` and `git-upload-pack`) as it carries
+API calls (P19b).
 
 **Checkout preference (D23).** `feature:enable_git_checkout` is ignored and
 cannot change the integration's `useGitCheckout` setting; the integration
-owns that preference. P12b adds no alternate archive transport: runs retain
-the all-provider HTTPS Git clone and source/workspace contract. P19b owns
-additional source providers and private-source reach.
+owns that preference. Every provider's run source is the server-built
+archive above. P19b owns additional source providers and private-source
+reach.
 
-ref: [plan, P19b](../../implementation/plan.md#p19b-vcs-agent-pools-and-other-source-providers), [0008](0008-run-execution-and-worker-protocol.md), DV-135, C72.
+ref: [plan, P19b](../../implementation/plan.md#p19b-vcs-agent-pools-and-other-source-providers), [0008](0008-run-execution-and-worker-protocol.md), DV-135, DV-148, C72.
 
 ### VCS agent pools
 
@@ -795,8 +806,8 @@ those future consumers exist.
   window and Azure DevOps rotation; delivery listing and reverified replay;
   checks updated in place; full push diff; pull request events creating no
   run; label-only plan comments; the run ceiling; installation state without
-  accounts; the ignored Git checkout label; per-run repository tokens on
-  GitLab and Bitbucket Data Center; repository-ID renames; and the HTTP
+  accounts; the ignored Git checkout label; run sources fetched by the
+  server, so no run holds a Git credential; repository-ID renames; and the HTTP
   long-poll agent and strict allowlist.
 
 ## Constraints
@@ -805,11 +816,9 @@ those future consumers exist.
   follow each provider's own documentation; report 11 marks them **[I]** for
   Spacelift. Check names and the absence of automatic PR-event runs are
   recorded as observed 2026-11-17; branch protection uses the renamed prefix.
-- **Provider-wide tokens.** Bitbucket Cloud and Azure DevOps runs, and
-  GitLab and Bitbucket Data Center runs whose integration cannot mint a
-  repository token, receive a token with the integration's full scope, sealed to the worker pool's key and
-  masked in logs; a narrower credential needs provider support that does not
-  exist.
+- **The server reaches every VCS.** The server fetches each run's source,
+  so a VCS the server cannot reach needs a VCS agent pool even where the
+  run's worker could reach it.
 - **Spacelift's VCS agent does not connect** to infraweave, nor does
   infraweave's agent connect to Spacelift.
 - **GitHub does not retry** failed deliveries on its own. A delivery answered

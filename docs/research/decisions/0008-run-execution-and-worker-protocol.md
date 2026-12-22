@@ -343,9 +343,8 @@ queue lease ([27 section 10](../reference/27-reference-materials.md#10-work-queu
 
 `GET .../spec` returns what the run needs, in one document: run, stack and commit
 metadata, where the run names its account, the start of each of its objects'
-keys; the source, as a git URL with a short-lived credential or as a
-pre-signed archive URL ([0012](0012-vcs-integration-model.md) says which per
-provider); the runtime configuration and hooks; tool versions and the runner image;
+keys; the source, as a pre-signed archive URL that needs no credential
+([0012](0012-vcs-integration-model.md#source-access-for-runs)); the runtime configuration and hooks; tool versions and the runner image;
 timeouts; environment variables and mounted files; the managed state backend's
 address and credentials ([0010](0010-state-backend.md)); and the in-run API token
 and OIDC token settings ([0006](0006-authentication-and-tokens.md)).
@@ -361,7 +360,7 @@ and OIDC token settings ([0006](0006-authentication-and-tokens.md)).
   uses this record even when the stack, its contexts or the catalogue
   change. Variables and mounted files are resolved and rendered at each
   handover, so a rotated secret reaches the apply; neither their values
-  nor source credentials or authorization are snapshotted.
+  nor authorization are snapshotted.
 
   The column is an internal envelope: `configuration` is the served
   `RuntimeConfig` shape, with all eleven hook lists, the resolved releases,
@@ -458,9 +457,8 @@ and OIDC token settings ([0006](0006-authentication-and-tokens.md)).
   write-only variable or file appears by name alone, with `writeOnly: true`,
   and so does a variable whose `${{ … }}` template reads a write-only one
   ([0024](0024-expression-language.md)). `sealed` holds
-  `{environment, files, apiToken, apiTokenExpiresAt, artifactKey,
-  sourceCredential}`: those values by name and path, the in-run API token,
-  the artifact key and the source's credential. The
+  `{environment, files, apiToken, apiTokenExpiresAt, artifactKey}`: those values by name and path, the
+  in-run API token and the artifact key. The
   server renders templates in the request's transaction, against the
   variables the stack resolves to, the stack and the run, with `now` fixed at
   the run's last transition. A template that does not render answers `422`
@@ -502,17 +500,27 @@ and OIDC token settings ([0006](0006-authentication-and-tokens.md)).
 - **The runner image** is the run's runtime configuration's, else the
   stack's, else the account's default for private pools, else the
   launcher's default for the stack's vendor (see "Runner images").
-- **The source.** The clear part's `source` names `kind`, `url` and
-  `narrowed`, and the launcher fetches it before the container starts:
-  - **`git`:** an HTTPS Git URL of the stack's repository, from which the
-    launcher fetches the run's commit. The handover asks `vcs` for it
-    through the `runsapi.RunSources` back edge, with the credential the
-    sealed part carries as `sourceCredential` (`username`, `token`),
-    absent for raw Git. `narrowed` says whether the credential reads that
-    repository alone, and the run's log says which
-    ([0012](0012-vcs-integration-model.md#source-access-for-runs)).
-  - **`archive`:** a pre-signed `GET` of a local preview's `tar.gz` in the
-    `uploads` store, with no credential. `uploadLocalWorkspace` takes the
+- **The source.** The clear part's `source` names `kind`, always
+  `archive`, and `url`, a pre-signed `GET` of a `tar.gz` that needs no
+  credential, and the launcher fetches it before the container starts. No
+  part of the specification, the launcher or the runner holds a Git
+  credential, since a run executes code nobody reviews (providers,
+  `local-exec`, hooks), which could read any credential the run held:
+  - **A commit of the stack's repository.** On the first handover the
+    server fetches the run's commit inside `vcs`, through the
+    `runsapi.RunSources` back edge, with the integration's own credential,
+    which never leaves that domain
+    ([0012](0012-vcs-integration-model.md#source-access-for-runs)). It
+    applies the stack's sparse paths, adds a shallow (depth 1) `.git` with
+    the commit checked out, an index and no remote, and writes the
+    `tar.gz` to the `sources` store under `<account>/<run>`, at most
+    `runs.source.max_archive_size` (default 2 GiB, the launcher's download
+    bound); a larger source fails the run with a note saying so. Every
+    later handover of the run signs the same archive. The transaction that
+    ends the run deletes it; a run that waits for confirmation keeps it
+    beside its saved workspace.
+  - **A local preview's upload:** the `tar.gz` in the `uploads` store.
+    `uploadLocalWorkspace` takes the
     archive's size, at most 2 GiB, and SHA-256, and signs a `PUT` bound to
     them (DV-118), on a stack with `localPreviewEnabled`.
     `runProposeLocalWorkspace` commits the upload in the run's transaction
@@ -523,19 +531,16 @@ and OIDC token settings ([0006](0006-authentication-and-tokens.md)).
     that fails with a note saying so.
 
   The launcher writes the source to `<cache_dir>/workspaces/<run>` and removes
-  it when the run ends. Every HTTPS call the launcher makes, to the server, a
-  Git provider, the archive store or a tool mirror, trusts the system's roots
-  and those of `launcher.ca_file`, as the server's `vcs.ca_file` does for its
-  providers. It fetches Git in process with go-git, so the host needs no
-  `git`, the credential travels only in the request's `Authorization` header
-  and is written to no file, and its SHA-1 is not the `crypto/sha1` that
-  `fips140=only` refuses. It asks for the commit alone, without history; a
-  server that does not serve a commit by its hash gets a fetch of every branch
-  instead. An archive downloads up to 2 GiB, the bound of a saved workspace,
-  and extracts to at most 8 GiB through an `os.Root`: an entry or a link that
-  leaves the workspace, and a device or pipe, fail the run. No error names the
-  archive's URL, whose signature reads it, and the credential is replaced in
-  any error that echoes it. The project root must then be a directory of the
+  it when the run ends. Every HTTPS call the launcher makes, to the server,
+  the archive store or a tool mirror, trusts the system's roots and those of
+  `launcher.ca_file`. An archive downloads up to 2 GiB, the bound of a saved
+  workspace, and extracts to at most 8 GiB through an `os.Root`: an entry or
+  a link that leaves the workspace, and a device or pipe, fail the run. No
+  error names the archive's URL, whose signature reads it. The server's
+  fetch uses go-git in process, so the server's host needs no `git`, and its
+  SHA-1 is not the `crypto/sha1` that `fips140=only` refuses; it asks for the
+  commit alone, and a server that does not serve a commit by its hash gets a
+  fetch of every branch instead. The project root must then be a directory of the
   workspace. The workspace is owned by UID and GID 1983 when the launcher may
   change owners; otherwise every user may read and write it, and the
   runner, before it exits, makes every directory the run made writable by
@@ -697,8 +702,7 @@ and OIDC token settings ([0006](0006-authentication-and-tokens.md)).
   leaves the workspace, a device, a pipe or a socket. It leaves out
   `infraweave.oidc` and `.infraweave.oidc.next` at the workspace's root
   too, unlogged, so a restored workspace never carries an earlier phase's
-  federation token. A file, link or name that holds the run token, the
-  source credential or a federation token the phase held fails the
+  federation token. A file, link or name that holds the run token or a federation token the phase held fails the
   planning,
   naming the path but never the value, as does a sealed workspace over
   2 GiB. The runner uploads it to `workspaces` before it reports the plan,
