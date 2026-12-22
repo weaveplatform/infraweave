@@ -964,7 +964,7 @@ others, and after Phase 7 `LAB_GITHUB_ORGANIZATION` and
 ### 5.4 The reaper's credentials
 
 - **What:** creates the reaper's four hosted VCS credentials, each a
-  dedicated identity named `infraweave-reaper` that can list, read and
+  dedicated identity named `infraweave-lab-resource-reaper` that can list, read and
   delete repositories and nothing else, and writes them as the ten
   repository secrets `repository.manual` in `bootstrap.yaml` lists.
 - **When:** once, any time before the reaper's first run; a provider
