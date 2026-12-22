@@ -37,7 +37,7 @@ Feature: A launcher admits only the server-signed run token of its assignment
     And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
     And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
 
-  @op:workerRunTokenKeys @op:runTrigger @case:success
+  @objectstore @op:workerRunTokenKeys @op:runTrigger @case:success
   Scenario: The server-signed run token of the assignment is admitted, and a worker session reads only public keys
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
     And the answer's id names "run"
@@ -121,7 +121,7 @@ Feature: A launcher admits only the server-signed run token of its assignment
     And the relay passed no "GET /worker/v1/runs/{run}/spec"
     And token "x" eventually reads the run "frun" in the state "PREPARING" through B
 
-  @op:runTrigger @case:success
+  @objectstore @op:runTrigger @case:success
   Scenario: A run token signed by a rotated key is admitted once the launcher reads the keys again
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
     And the answer's id names "first"

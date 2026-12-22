@@ -373,7 +373,7 @@ Feature: Drift detection fires proposed drift runs on a schedule and reconciles 
     Then the answer's edges are the DRIFT changes "local_file.marker ADD"
     And the answer's change of "local_file.marker" drifted at the time kept as "since"
 
-  @docker @op:stackIntegrationDriftDetectionCreate @op:workerPoolUpdate @case:success
+  @objectstore @docker @op:stackIntegrationDriftDetectionCreate @op:workerPoolUpdate @case:success
   Scenario: A pool at its drift detection run limit holds a further drift run until the first ends
     Given token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And a Git repository "infra" with the files:
