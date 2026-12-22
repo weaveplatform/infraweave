@@ -91,7 +91,7 @@ func TestUnitTheReaperDirectoryRoleOnlyReadsAndDeletesApplications(t *testing.T)
 }
 
 // The role's one assignment names the reaper's identity, the one GitHub's
-// cloud-cleanup credential signs in as, at the tenant scope; nothing else
+// federated credential signs in as, at the tenant scope; nothing else
 // in the root is assigned a directory role.
 func TestUnitTheReaperDirectoryRoleIsAssignedToTheReaperAlone(t *testing.T) {
 	files := parseRoot(t, reaperAzure)

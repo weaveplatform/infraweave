@@ -26,7 +26,8 @@ type trustRefs int
 const (
 	// subjectOnly is AWS's and Azure's trust: the token subject names the
 	// environment and no ref, so the environment's deployment branch rule
-	// alone decides which branches may sign in.
+	// alone decides which branches may sign in. A row of no environment
+	// is a job that waits on none, whose subject names main instead.
 	subjectOnly trustRefs = iota
 	// mainAndCloudRun admits the workflow on main or on a branch under
 	// cloud-run/.
@@ -39,7 +40,8 @@ const (
 )
 
 // cloudTrust is every root under test/terraform/cloud that trusts GitHub's
-// OIDC issuer, the environment its trust admits and the refs it admits.
+// OIDC issuer, the environment its trust admits, empty for a job of no
+// environment, and the refs it admits.
 // A root that trusts the issuer and has no row fails the check, so a new
 // trust states its expectation here.
 var cloudTrust = []trustRow{
@@ -52,9 +54,9 @@ var cloudTrust = []trustRow{
 	{"workers-identity/aws", "managed-cloud-platform", subjectOnly},
 	{"workers-identity/azure", "managed-cloud-platform", subjectOnly},
 	{"workers-identity/gcp", "managed-cloud-platform", mainAndCloudRun},
-	{"reaper-identity/azure", "cloud-cleanup", subjectOnly},
-	{"reaper-identity/gcp", "cloud-cleanup", mainOnly},
-	{"reaper-identity/aws", "cloud-cleanup", subjectOnly},
+	{"reaper-identity/azure", "", subjectOnly},
+	{"reaper-identity/gcp", "", mainOnly},
+	{"reaper-identity/aws", "", subjectOnly},
 }
 
 type trustRow struct {
@@ -183,9 +185,9 @@ func (s trustSource) conditionClauses(row trustRow) ([]string, error) {
 	if !ok {
 		return nil, fmt.Errorf("%s has no repository_id default", row.root)
 	}
-	want := []string{
-		"assertion.repository_id == '" + repositoryID + "'",
-		"assertion.environment == '" + row.environment + "'",
+	want := []string{"assertion.repository_id == '" + repositoryID + "'"}
+	if row.environment != "" {
+		want = append(want, "assertion.environment == '"+row.environment+"'")
 	}
 	if row.refs == noWorkflowRef {
 		return want, nil
@@ -211,10 +213,16 @@ func trustProblems(row trustRow, env string, src trustSource) []string {
 	if env != row.environment {
 		add("%s gives it environment %q, want %q", bootstrap.MappingFile, env, row.environment)
 	}
+	// A job of no environment has the ref in its subject in place of the
+	// environment; the only such trust admits main.
+	context := ":environment:" + row.environment
+	if row.environment == "" {
+		context = ":ref:refs/heads/main"
+	}
 	subject, hasSubject := src.stringVariable("subject")
 	switch {
-	case hasSubject && (!strings.HasPrefix(subject, "repo:") || !strings.HasSuffix(subject, ":environment:"+row.environment)):
-		add("subject default %q is not repo:…:environment:%s", subject, row.environment)
+	case hasSubject && (!strings.HasPrefix(subject, "repo:") || !strings.HasSuffix(subject, context)):
+		add("subject default %q is not repo:…%s", subject, context)
 	case hasSubject && strings.ContainsAny(subject, "*?"):
 		add("subject default %q holds a wildcard", subject)
 	case !hasSubject && row.refs == subjectOnly:
@@ -416,6 +424,42 @@ func TestUnitCloudTrustCheckRefusesAMainOnlyTrustThatAdmitsMore(t *testing.T) {
 		{"one exact ref", strings.Replace(mainOnlyFixture, "attribute.environment/${var.environment}", "attribute.workflow_ref/${local.workflow_on_main}", 1), "attribute.workflow_ref"},
 	} {
 		if c.src == mainOnlyFixture {
+			t.Fatalf("%s: the edit changes nothing", c.name)
+		}
+		if got := check(c.src); !strings.Contains(strings.Join(got, "\n"), c.want) {
+			t.Errorf("%s: problems %q, want one naming %q", c.name, got, c.want)
+		}
+	}
+}
+
+// A trust of a job that waits on no environment holds no environment
+// clause, and its subject names main.
+func TestUnitCloudTrustCheckRefusesANoEnvironmentTrustThatAdmitsMore(t *testing.T) {
+	row := trustRow{"fixture/gcp", "", mainOnly}
+	check := func(src string) []string {
+		t.Helper()
+		parsed, err := readTrust(map[string][]byte{"main.tf": []byte(src)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return trustProblems(row, "", parsed)
+	}
+	const both = "(assertion.workflow_ref == '${local.workflow_on_main}' || assertion.workflow_ref.startsWith('${local.workflow_on_run_branches}'))"
+	fixture := strings.Replace(trustFixture, both, "assertion.workflow_ref == '${local.workflow_on_main}'", 1)
+	fixture = strings.Replace(fixture, "    \"assertion.environment == '${var.environment}'\",\n", "", 1)
+	fixture = strings.Replace(fixture, "repo:o/r:environment:e", "repo:o/r:ref:refs/heads/main", 1)
+	fixture = strings.Replace(fixture, "attribute.environment/${var.environment}", "attribute.repository_id/${var.repository_id}", 1)
+	if got := check(fixture); len(got) != 0 {
+		t.Fatalf("the no-environment fixture itself fails: %q", got)
+	}
+	for _, c := range []struct{ name, src, want string }{
+		{"no ref", strings.Replace(fixture, "    \"assertion.workflow_ref == '${local.workflow_on_main}'\",\n", "", 1), "clauses"},
+		{"an environment clause", strings.Replace(fixture, "  attribute_condition = join(\" && \", [\n",
+			"  attribute_condition = join(\" && \", [\n    \"assertion.environment == '${var.environment}'\",\n", 1), "clauses"},
+		{"an environment subject", strings.Replace(fixture, "repo:o/r:ref:refs/heads/main", "repo:o/r:environment:e", 1), "is not repo:…:ref:refs/heads/main"},
+		{"another branch", strings.Replace(fixture, "repo:o/r:ref:refs/heads/main", "repo:o/r:ref:refs/heads/other", 1), "is not repo:…:ref:refs/heads/main"},
+	} {
+		if c.src == fixture {
 			t.Fatalf("%s: the edit changes nothing", c.name)
 		}
 		if got := check(c.src); !strings.Contains(strings.Join(got, "\n"), c.want) {

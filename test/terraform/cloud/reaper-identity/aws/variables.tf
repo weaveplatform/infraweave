@@ -27,9 +27,9 @@ variable "github_oidc_provider_arn" {
 }
 
 variable "subject" {
-  description = "The token subject that may assume the role: the repository's immutable prefix (owner and repository IDs) and the cloud-cleanup environment, whose deployment branch rule admits main alone."
+  description = "The token subject that may assume the role: the repository's immutable prefix (owner and repository IDs) and the main branch: the reaper's job waits on no environment, so its token names the ref it ran from."
   type        = string
-  default     = "repo:weaveplatform@336817058/infraweave@1436683462:environment:cloud-cleanup"
+  default     = "repo:weaveplatform@336817058/infraweave@1436683462:ref:refs/heads/main"
 }
 
 variable "lab_zone_id" {

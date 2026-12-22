@@ -1,6 +1,8 @@
 # The Azure identity of the cloud resource reaper: one user-assigned
-# identity that only a job in the repository's cloud-cleanup environment
-# can sign in as, through GitHub's OIDC token. It reads the whole lab
+# identity that only a job of the repository running from main, and
+# waiting on no environment, can sign in as, through GitHub's OIDC token;
+# a federated credential matches the token's subject exactly, which names
+# the repository and the ref but not the workflow file. It reads the whole lab
 # subscription, deletes only inside the resource groups that hold cloud
 # runs' resources, and deletes only the A, CNAME and TXT record sets of the
 # lab zone and the runs' federated identity credentials on the launchers'

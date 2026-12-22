@@ -154,14 +154,15 @@ var workflowSecret = regexp.MustCompile(`secrets\.([A-Z][A-Z0-9_]*)`)
 
 // Each job of a cloud workflow reads only the repository secrets and the
 // secrets the mapping gives the environment it waits on, a job of no
-// environment reads repository secrets alone, and every environment
-// listed has a job.
+// environment reads repository secrets alone, every environment a job
+// waits on is listed, and every environment listed has a job. The
+// reaper's one job, listed under no environment, waits on none.
 func TestUnitTheMappingCoversEverySecretTheCloudWorkflowsRead(t *testing.T) {
 	m := repositoryMapping(t)
 	_, roots := m.Environments()
 	for workflow, envs := range map[string][]string{
 		".github/workflows/cloud-hosting-environments.yml": {"managed-cloud-platform", "object-storage-drivers", "key-encryption-keys"},
-		".github/workflows/cloud-resource-reaper.yml":      {"cloud-cleanup"},
+		".github/workflows/cloud-resource-reaper.yml":      {""},
 	} {
 		raw, err := repofiles.Read(t, workflow)
 		if err != nil {
@@ -186,7 +187,10 @@ func TestUnitTheMappingCoversEverySecretTheCloudWorkflowsRead(t *testing.T) {
 				t.Fatal(err)
 			}
 			seen[job.Environment] = true
-			expected := slices.Clone(m.Repository.Manual)
+			if job.Environment != "" && !slices.Contains(envs, job.Environment) {
+				t.Errorf("%s: %s waits on the environment %q, which is not listed for it", workflow, id, job.Environment)
+			}
+			expected := m.RepositorySecrets()
 			for _, r := range roots[job.Environment] {
 				expected = append(expected, r.Expected()...)
 			}
@@ -198,7 +202,7 @@ func TestUnitTheMappingCoversEverySecretTheCloudWorkflowsRead(t *testing.T) {
 		}
 		for _, env := range envs {
 			if !seen[env] {
-				t.Errorf("%s has no job that waits on the environment %s", workflow, env)
+				t.Errorf("%s has no job that waits on the environment %q", workflow, env)
 			}
 		}
 	}
@@ -210,13 +214,24 @@ func TestUnitDecodeMappingRefusesAMappingThatDoesNotHoldTogether(t *testing.T) {
 		"field unknown not found": state + "unknown: 1\n",
 		"state.operator is empty": "state:\n  bucket: bkt\n  region: r\n  profile: p\n",
 		"no roots":                state,
-		`state.bucket "Lab_State" is not an S3 bucket name`: "state:\n  bucket: Lab_State\n  region: r\n  profile: p\n  operator: o\n",
-		`"kek" is not <root>/<aws|azure|gcp>`:               state + "roots:\n  - {name: kek, key: k}\n",
-		"kek/aws is listed twice":                           state + "roots:\n  - {name: kek/aws, key: k}\n  - {name: kek/aws, key: k}\n",
-		"kek/aws has no key":                                state + "roots:\n  - {name: kek/aws}\n",
-		"requires dns/aws, which no root before it is":      state + "roots:\n  - {name: kek/aws, key: k, requires: [dns/aws]}\n",
-		"environment without secrets":                       state + "roots:\n  - {name: kek/aws, key: k, environment: e}\n",
-		`"lower" is not a secret name`:                      state + "roots:\n  - {name: kek/aws, key: k, environment: e, manual: [lower]}\n",
+		`state.bucket "Lab_State" is not an S3 bucket name`:            "state:\n  bucket: Lab_State\n  region: r\n  profile: p\n  operator: o\n",
+		`"kek" is not <root>/<aws|azure|gcp>`:                          state + "roots:\n  - {name: kek, key: k}\n",
+		"kek/aws is listed twice":                                      state + "roots:\n  - {name: kek/aws, key: k}\n  - {name: kek/aws, key: k}\n",
+		"kek/aws has no key":                                           state + "roots:\n  - {name: kek/aws}\n",
+		"requires dns/aws, which no root before it is":                 state + "roots:\n  - {name: kek/aws, key: k, requires: [dns/aws]}\n",
+		"kek/aws has an environment or the repository without secrets": state + "roots:\n  - {name: kek/aws, key: k, environment: e}\n",
+		"kek/gcp has an environment or the repository without secrets": state + "roots:\n  - {name: kek/gcp, key: k, repository: true}\n",
+		"kek/aws has secrets without an environment or the repository": state + "roots:\n  - {name: kek/aws, key: k, secrets: {A: a}}\n",
+		"kek/aws names both an environment and the repository": state +
+			"roots:\n  - {name: kek/aws, key: k, environment: e, repository: true, secrets: {A: a}}\n",
+		"repository/A is repository.manual's too": state + "repository: {manual: [A]}\n" +
+			"roots:\n  - {name: kek/aws, key: k, repository: true, secrets: {A: a}}\n",
+		"repository/A is kek/aws's too": state + "roots:\n  - {name: kek/aws, key: k, repository: true, secrets: {A: a}}\n" +
+			"  - {name: kek/gcp, key: k2, repository: true, manual: [A]}\n",
+		"root kek/aws: A is a repository secret, which an environment copy would shadow": state +
+			"roots:\n  - {name: kek/aws, key: k, environment: e, secrets: {A: a}}\n" +
+			"  - {name: kek/gcp, key: k2, repository: true, secrets: {A: a}}\n",
+		`"lower" is not a secret name`: state + "roots:\n  - {name: kek/aws, key: k, environment: e, manual: [lower]}\n",
 		"e/A is kek/aws's too": state + "roots:\n  - {name: kek/aws, key: k, environment: e, secrets: {A: a}}\n" +
 			"  - {name: kek/azure, key: k2, environment: e, manual: [A]}\n",
 		`A's output "Bad.path" is not output[.key...]`: state + "roots:\n  - {name: kek/aws, key: k, environment: e, secrets: {A: Bad.path}}\n",
@@ -245,23 +260,66 @@ func TestUnitEveryRootsBackendKeyIsItsMappingKey(t *testing.T) {
 	}
 }
 
-// Each cloud hosting environment's workers identity lists the four
-// secrets of its own test GitHub App for bootstrap --check, the test
-// organization's login and admin token are repository secrets, and no
-// root lists a secret of the hosted version control providers' App.
-func TestUnitEachCloudHostingEnvironmentHasItsOwnGitHubAppSecrets(t *testing.T) {
+// The reaper reads its own credentials alone, each a repository secret
+// under the LAB_REAPER_ prefix, so no credential of the cloud runs is a
+// second name of one of the reaper's.
+func TestUnitTheReaperReadsOnlyItsOwnRepositorySecrets(t *testing.T) {
 	m := repositoryMapping(t)
-	shared := []string{"LAB_GITHUB_ORGANIZATION", "LAB_GITHUB_ADMIN_TOKEN"}
-	for _, name := range shared {
-		if !slices.Contains(m.Repository.Manual, name) {
-			t.Errorf("%s is not a repository secret", name)
+	raw, err := repofiles.Read(t, ".github/workflows/cloud-resource-reaper.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := 0
+	for _, s := range workflowSecret.FindAllStringSubmatch(string(raw), -1) {
+		if s[1] == "GITHUB_TOKEN" {
+			continue
+		}
+		read++
+		if !strings.HasPrefix(s[1], "LAB_REAPER_") || !slices.Contains(m.RepositorySecrets(), s[1]) {
+			t.Errorf("the reaper reads %s, which is not a LAB_REAPER_ repository secret", s[1])
+		}
+	}
+	if read == 0 {
+		t.Error("the reaper reads no secret")
+	}
+	for _, name := range m.RepositorySecrets() {
+		if strings.HasPrefix(name, "LAB_REAPER_") && !strings.Contains(string(raw), "secrets."+name+" ") {
+			t.Errorf("%s lists %s, which the reaper never reads", bootstrap.MappingFile, name)
 		}
 	}
 	for _, r := range m.Roots {
 		for _, name := range r.Expected() {
+			if strings.HasPrefix(name, "LAB_REAPER_") != (r.Repository && strings.HasPrefix(r.Name, "reaper-identity/")) {
+				t.Errorf("%s lists %s", r.Name, name)
+			}
+		}
+	}
+}
+
+// Each cloud hosting environment's workers identity lists the four
+// secrets of its own test GitHub App for bootstrap --check, the test
+// organization's login and admin token are listed once, and no root
+// lists a secret of the hosted version control providers' App.
+func TestUnitEachCloudHostingEnvironmentHasItsOwnGitHubAppSecrets(t *testing.T) {
+	m := repositoryMapping(t)
+	shared := []string{"LAB_GITHUB_ORGANIZATION", "LAB_GITHUB_ADMIN_TOKEN"}
+	listed := map[string]int{}
+	for _, name := range m.RepositorySecrets() {
+		listed[name]++
+	}
+	for _, r := range m.Roots {
+		for _, name := range r.Expected() {
+			if !r.Repository {
+				listed[name]++
+			}
 			if strings.HasPrefix(name, "VCS_GITHUB_") {
 				t.Errorf("%s lists %s", r.Name, name)
 			}
+		}
+	}
+	for _, name := range shared {
+		if listed[name] != 1 {
+			t.Errorf("%s is listed %d times", name, listed[name])
 		}
 	}
 	for _, cloud := range []string{"aws", "azure", "gcp"} {

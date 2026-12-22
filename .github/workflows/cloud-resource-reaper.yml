@@ -5,12 +5,14 @@ name: cloud-resource-reaper
 # and the test GitHub organization, and deletes what a run left past its
 # owner's TTL while its workflow run is no longer active. It also deletes
 # the hosted VCS providers' run repositories more than a day old, as each
-# vcs-provider-integration run's own sweep does. The job runs in
-# the cloud-cleanup environment, which admits main alone and has no
-# reviewer because nobody is awake to approve a cleanup at night; the
-# reaper identities in that environment can read and delete test resources
-# and create nothing, so an unattended run cannot add cost. A run that
-# leaves anything, or cannot read a cloud, fails and files one issue.
+# vcs-provider-integration run's own sweep does. The job waits on no
+# environment, so no reviewer stands between a nightly run and its
+# cleanup, and reads only repository secrets: the reaper's own
+# credentials, which can read and delete test resources and create
+# nothing, so an unattended run cannot add cost. Each cloud trusts the
+# job's OIDC token from main alone, and Google Cloud this workflow file
+# alone. A run that leaves anything, or cannot read a cloud, fails and
+# files one issue.
 # GitHub disables a schedule after 60 days without repository activity.
 on:
   schedule:
@@ -41,7 +43,6 @@ jobs:
     # each other, and longer than one owner's 55-minute default --bound,
     # so the longest teardown is never killed with the job.
     timeout-minutes: 110
-    environment: cloud-cleanup
     permissions:
       contents: read
       id-token: write
@@ -92,16 +93,16 @@ jobs:
       - name: AWS credentials
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: ${{ secrets.REAPER_AWS_ROLE }}
-          aws-region: ${{ secrets.REAPER_AWS_REGION }}
+          role-to-assume: ${{ secrets.LAB_REAPER_AWS_ROLE }}
+          aws-region: ${{ secrets.LAB_REAPER_AWS_REGION }}
           role-duration-seconds: 7200
 
       - name: Azure sign-in
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
-          client-id: ${{ secrets.REAPER_AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.REAPER_AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.REAPER_AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ secrets.LAB_REAPER_AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.LAB_REAPER_AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.LAB_REAPER_AZURE_SUBSCRIPTION_ID }}
 
       # Terraform teardowns of AKS-backed runs reach the cluster with Entra
       # ID tokens kubelogin mints. The Azure CLI's sign-in rests on one
@@ -114,8 +115,8 @@ jobs:
       # ref: https://azure.github.io/kubelogin/concepts/login-modes/workloadidentity.html
       - name: Install kubelogin
         env:
-          AZURE_CLIENT: ${{ secrets.REAPER_AZURE_CLIENT_ID }}
-          AZURE_TENANT: ${{ secrets.REAPER_AZURE_TENANT_ID }}
+          AZURE_CLIENT: ${{ secrets.LAB_REAPER_AZURE_CLIENT_ID }}
+          AZURE_TENANT: ${{ secrets.LAB_REAPER_AZURE_TENANT_ID }}
         run: |
           set -euo pipefail
           read -r version sum < .github/kubelogin-version
@@ -137,8 +138,8 @@ jobs:
       - name: Google credentials
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          workload_identity_provider: ${{ secrets.REAPER_GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ secrets.REAPER_GCP_SERVICE_ACCOUNT }}
+          workload_identity_provider: ${{ secrets.LAB_REAPER_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.LAB_REAPER_GCP_SERVICE_ACCOUNT }}
 
       - name: Set up the GKE credential plugin
         uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
@@ -149,9 +150,9 @@ jobs:
       # private to the runner's user and removed after the run.
       - name: Write the private cloud identifiers
         env:
-          AWS: ${{ secrets.REAPER_AWS_IDENTIFIERS }}
-          AZURE: ${{ secrets.REAPER_AZURE_IDENTIFIERS }}
-          GCP: ${{ secrets.REAPER_GCP_IDENTIFIERS }}
+          AWS: ${{ secrets.LAB_REAPER_AWS_IDENTIFIERS }}
+          AZURE: ${{ secrets.LAB_REAPER_AZURE_IDENTIFIERS }}
+          GCP: ${{ secrets.LAB_REAPER_GCP_IDENTIFIERS }}
         run: |
           set -euo pipefail
           umask 077
@@ -168,28 +169,28 @@ jobs:
       - name: Reap
         env:
           DRY_RUN: ${{ inputs.dry-run }}
-          RUN_STATE_ROLE: ${{ secrets.REAPER_AWS_RUN_STATE_ROLE }}
+          RUN_STATE_ROLE: ${{ secrets.LAB_REAPER_AWS_RUN_STATE_ROLE }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          # The hosted VCS providers' credentials are repository secrets,
-          # the one copy the cloud runs read under the same names: GitHub
-          # shares no environment's secret with another environment, and a
-          # repository secret reaches this job too. The sweeper of leaked
-          # per-run source repositories reads the GitHub pair, and so does
+          # The reaper's own hosted VCS credentials, which can list, read
+          # and delete repositories and nothing else, reach the sweeps
+          # under the variable names the cloud runs' credentials do. The
+          # sweeper of leaked per-run source repositories and the resumed
+          # teardown of a run's sources read the GitHub pair, and so does
           # github's sweep of its stale run repositories.
-          LAB_GITHUB_ORGANIZATION: ${{ secrets.LAB_GITHUB_ORGANIZATION }}
-          LAB_GITHUB_ADMIN_TOKEN: ${{ secrets.LAB_GITHUB_ADMIN_TOKEN }}
+          LAB_GITHUB_ORGANIZATION: ${{ secrets.LAB_REAPER_GITHUB_ORGANIZATION }}
+          LAB_GITHUB_ADMIN_TOKEN: ${{ secrets.LAB_REAPER_GITHUB_TOKEN }}
           # Each other hosted VCS provider's sweep reads its own; a
           # provider whose secrets are unset expands to empty values here
           # and is skipped, failing nothing.
-          LAB_GITLAB_GROUP: ${{ secrets.LAB_GITLAB_GROUP }}
-          LAB_GITLAB_TOKEN: ${{ secrets.LAB_GITLAB_TOKEN }}
-          LAB_BITBUCKET_CLOUD_WORKSPACE: ${{ secrets.LAB_BITBUCKET_CLOUD_WORKSPACE }}
-          LAB_BITBUCKET_CLOUD_EMAIL: ${{ secrets.LAB_BITBUCKET_CLOUD_EMAIL }}
-          LAB_BITBUCKET_CLOUD_API_TOKEN: ${{ secrets.LAB_BITBUCKET_CLOUD_API_TOKEN }}
-          LAB_AZURE_DEVOPS_ORGANIZATION_URL: ${{ secrets.LAB_AZURE_DEVOPS_ORGANIZATION_URL }}
-          LAB_AZURE_DEVOPS_PROJECT: ${{ secrets.LAB_AZURE_DEVOPS_PROJECT }}
-          LAB_AZURE_DEVOPS_PAT: ${{ secrets.LAB_AZURE_DEVOPS_PAT }}
+          LAB_GITLAB_GROUP: ${{ secrets.LAB_REAPER_GITLAB_GROUP }}
+          LAB_GITLAB_TOKEN: ${{ secrets.LAB_REAPER_GITLAB_TOKEN }}
+          LAB_BITBUCKET_CLOUD_WORKSPACE: ${{ secrets.LAB_REAPER_BITBUCKET_CLOUD_WORKSPACE }}
+          LAB_BITBUCKET_CLOUD_EMAIL: ${{ secrets.LAB_REAPER_BITBUCKET_CLOUD_EMAIL }}
+          LAB_BITBUCKET_CLOUD_API_TOKEN: ${{ secrets.LAB_REAPER_BITBUCKET_CLOUD_API_TOKEN }}
+          LAB_AZURE_DEVOPS_ORGANIZATION_URL: ${{ secrets.LAB_REAPER_AZURE_DEVOPS_ORGANIZATION_URL }}
+          LAB_AZURE_DEVOPS_PROJECT: ${{ secrets.LAB_REAPER_AZURE_DEVOPS_PROJECT }}
+          LAB_AZURE_DEVOPS_PAT: ${{ secrets.LAB_REAPER_AZURE_DEVOPS_PAT }}
         run: |
           set -euo pipefail
           flags=()

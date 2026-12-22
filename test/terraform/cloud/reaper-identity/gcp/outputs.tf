@@ -1,5 +1,4 @@
-# The values the reaper's workflow reads as secrets of the cloud-cleanup
-# environment.
+# The values the reaper's workflow reads as repository secrets.
 
 output "workload_identity_provider" {
   value = google_iam_workload_identity_pool_provider.github.name
