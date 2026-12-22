@@ -1,6 +1,7 @@
 package gitlab_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -12,9 +13,13 @@ import (
 )
 
 // TestE2EGitLabSourceContract runs the source contract against the
-// vcs-provider-integration job's project on its GitLab container, and checks that a run's project access token
-// reads that project and not another the integration reaches, and
-// nothing once revoked.
+// vcs-provider-integration job's project, on its GitLab container or the
+// lab's group on gitlab.com, and checks the run's credential each grants.
+// The container is self-managed and mints a project access token, which
+// reads that project and not another the integration reaches, and nothing
+// once revoked. The lab's gitlab.com group is on GitLab Free, which grants
+// no project access token, so Mint is ErrFreeTier and the run is lent the
+// integration's own token, which reads both projects.
 func TestE2EGitLabSourceContract(t *testing.T) {
 	lab := sourcetest.LabEnv(t, labrepo.EnvHost, labrepo.EnvToken, labrepo.EnvNamespace,
 		labrepo.EnvRepository, labrepo.EnvOther, labrepo.EnvCAFile)
@@ -26,12 +31,19 @@ func TestE2EGitLabSourceContract(t *testing.T) {
 	gone.Name += "-gone"
 	sourcetest.Run(t, gl, sourcetest.Lab(repo, gone))
 
-	c, err := gl.Mint(t.Context(), repo, "infraweave-run-lab", time.Now().Add(24*time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
 	clone := func(name string) string {
 		return strings.TrimSuffix(lab.Host, "/") + "/" + lab.Namespace + "/" + name + ".git"
+	}
+	c, err := gl.Mint(t.Context(), repo, "infraweave-run-lab", time.Now().Add(24*time.Hour))
+	if strings.TrimSuffix(lab.Host, "/") == "https://gitlab.com" {
+		if !errors.Is(err, gitlab.ErrFreeTier) {
+			t.Fatalf("minting on the lab's gitlab.com group = %+v, %v; want ErrFreeTier", c, err)
+		}
+		sourcetest.Scope(t, client, gl.Lend(in), clone(lab.Repository), clone(lab.Other), true)
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
 	}
 	sourcetest.Scope(t, client, c, clone(lab.Repository), clone(lab.Other), false)
 	if err := gl.Revoke(t.Context(), repo, c.ID); err != nil {
