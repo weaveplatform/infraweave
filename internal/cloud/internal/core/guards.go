@@ -54,8 +54,8 @@ func Reached(t Tree, space kernel.ULID) []kernel.ULID {
 
 func byID(a, b kernel.ULID) int { return bytes.Compare(a[:], b[:]) }
 
-// SpaceGuard is the domain's say in the access domain's space deletes and
-// moves.
+// SpaceGuard is the domain's say in the access domain's space deletes,
+// moves and changes of inheritance.
 type SpaceGuard struct{ s *Service }
 
 // StackGuard is the domain's say in the stacks domain's stack deletes and
@@ -63,8 +63,9 @@ type SpaceGuard struct{ s *Service }
 type StackGuard struct{ s *Service }
 
 var (
-	_ accessapi.SpaceGuard = SpaceGuard{}
-	_ stacksapi.StackGuard = StackGuard{}
+	_ accessapi.SpaceGuard       = SpaceGuard{}
+	_ accessapi.SpaceChangeGuard = SpaceGuard{}
+	_ stacksapi.StackGuard       = StackGuard{}
 )
 
 // SpaceGuard is the service as an accessapi.SpaceGuard.
@@ -89,54 +90,103 @@ func (g SpaceGuard) SpaceInUse(ctx context.Context, acct kernel.AccountID, space
 // stack or a module in one of them can lose an integration. A legacy
 // integration is bound to its stack, not reached through its space.
 func (g SpaceGuard) LostOnMove(ctx context.Context, m accessapi.SpaceMove) ([]accessapi.LostReach, error) {
-	s := g.s
-	aws, err := s.store.AttachedStacks(ctx, m.Account)
+	moved := append([]kernel.ULID{m.Space}, m.Subtree...)
+	return g.s.reachLost(ctx, m.Account, func(space kernel.ULID) bool { return slices.Contains(moved, space) },
+		func(after Tree) {
+			if n, ok := after[m.Space]; ok && len(m.To) > 0 {
+				n.Parent = m.To[0]
+				after[m.Space] = n
+			}
+		})
+}
+
+// SpaceChanging refuses a change of a space's inheritance that would cut
+// a stack or a module off from an integration stored as attached to it,
+// naming each as "stack <slug> would no longer reach aws integration
+// <name>", or "module <slug>", joined by "; ", in a *kernel.Invalid, as
+// the policies domain's guard refuses one. A change that keeps the
+// space's inheritance is a move alone, which LostOnMove decides; one
+// that changes both is decided here, on the tree with both applied. An
+// automatic attachment follows the change instead.
+//
+// ref: internal/policies/internal/core/guards.go:22 SpaceChanging, its refusal at :67
+func (g SpaceGuard) SpaceChanging(ctx context.Context, ch accessapi.SpaceChange) error {
+	nodes, err := g.s.spaces.Tree(ctx, ch.Account)
+	if err != nil {
+		return err //nolint:wrapcheck // the access domain names the read
+	}
+	if n, ok := index(nodes)[ch.Space]; !ok || n.Inherit == ch.Inherit {
+		return nil
+	}
+	lost, err := g.s.reachLost(ctx, ch.Account, func(kernel.ULID) bool { return true }, func(after Tree) {
+		n := after[ch.Space]
+		n.Parent, n.Inherit = ch.Parent, ch.Inherit
+		after[ch.Space] = n
+	})
+	if err != nil || len(lost) == 0 {
+		return err
+	}
+	reasons := make([]string, len(lost))
+	for n, l := range lost {
+		kind := "stack"
+		if l.Module {
+			kind = "module"
+		}
+		reasons[n] = fmt.Sprintf("%s %s would no longer reach %s", kind, l.Stack, l.Entity)
+	}
+	return &kernel.Invalid{Detail: strings.Join(reasons, "; ")}
+}
+
+// reachLost lists each integration stored as attached to a stack or a
+// module whose space in admits that the account's tree, changed by
+// change, would no longer reach, sorted by the stack's or the module's
+// slug and then the entity.
+func (s *Service) reachLost(
+	ctx context.Context, acct kernel.AccountID, in func(space kernel.ULID) bool, change func(after Tree),
+) ([]accessapi.LostReach, error) {
+	aws, err := s.store.AttachedStacks(ctx, acct)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read
 	}
-	azure, err := s.azure.AttachedStacks(ctx, m.Account)
+	azure, err := s.azure.AttachedStacks(ctx, acct)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read
 	}
 	var stored []cloudapi.ModuleStoredAttachment
 	if s.modules != nil {
-		if stored, err = s.modules.Stored(ctx, m.Account); err != nil {
+		if stored, err = s.modules.Stored(ctx, acct); err != nil {
 			return nil, err //nolint:wrapcheck // the registry names the read
 		}
 	}
 	if len(aws)+len(azure)+len(stored) == 0 {
 		return nil, nil
 	}
-	stacks, err := s.stacks.ByIDs(ctx, m.Account, append(aws, azure...))
+	stacks, err := s.stacks.ByIDs(ctx, acct, append(aws, azure...))
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the stacks domain names the read
 	}
-	moved := append([]kernel.ULID{m.Space}, m.Subtree...)
 	homes := map[kernel.ULID]stacksapi.Stack{}
 	for id, st := range stacks {
-		if slices.Contains(moved, st.Space) {
+		if in(st.Space) {
 			homes[id] = st
 		}
 	}
 	modules := map[kernel.ULID]stacksapi.Stack{}
 	for _, a := range stored {
-		if slices.Contains(moved, a.Module.Space) {
-			modules[a.Module.ID] = moduleStack(m.Account, a.Module)
+		if in(a.Module.Space) {
+			modules[a.Module.ID] = moduleStack(acct, a.Module)
 		}
 	}
 	if len(homes)+len(modules) == 0 {
 		return nil, nil
 	}
-	nodes, err := s.spaces.Tree(ctx, m.Account)
+	nodes, err := s.spaces.Tree(ctx, acct)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the access domain names the read
 	}
 	before := index(nodes)
 	after := maps.Clone(before)
-	if n, ok := after[m.Space]; ok && len(m.To) > 0 {
-		n.Parent = m.To[0]
-		after[m.Space] = n
-	}
+	change(after)
 	var lost []accessapi.LostReach
 	for _, set := range []struct {
 		homes  map[kernel.ULID]stacksapi.Stack
@@ -145,7 +195,7 @@ func (g SpaceGuard) LostOnMove(ctx context.Context, m accessapi.SpaceMove) ([]ac
 		if len(set.homes) == 0 {
 			continue
 		}
-		err := s.lost(ctx, m.Account, slices.Collect(maps.Keys(set.homes)), set.module, func(id, space kernel.ULID) bool {
+		err := s.lost(ctx, acct, slices.Collect(maps.Keys(set.homes)), set.module, func(id, space kernel.ULID) bool {
 			home := set.homes[id].Space
 			return slices.Contains(Reach(before, home), space) && !slices.Contains(Reach(after, home), space)
 		}, func(id kernel.ULID, entity string) {

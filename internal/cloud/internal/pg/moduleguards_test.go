@@ -71,6 +71,50 @@ func TestAccModuleGuards(t *testing.T) {
 	}
 }
 
+// TestAccSpaceInheritanceGuard checks that turning a space's inheritance
+// off is refused while a stack or a module below it reaches an
+// integration stored as attached to it only through the space's parent,
+// naming each as the policies domain's guard names a lost policy; that a
+// change keeping the inheritance, of a space the tree lacks, or that cuts
+// nothing passes; and that a tree that cannot be read fails the check.
+func TestAccSpaceInheritanceGuard(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	f.bindModule(t, "terraform-aws-vpc", "app")
+	guard := f.svc.SpaceGuard()
+	off := accessapi.SpaceChange{Account: f.acct, Space: f.sp["team"], Parent: f.acct.ULID, Inherit: false}
+	if err := guard.SpaceChanging(ctx, off); err != nil {
+		t.Fatalf("with nothing attached: %v", err)
+	}
+	top := f.create(t, "top", "acme", core.Input{Worker: true})
+	f.attach(t, top, "terraform-aws-vpc", true, false)
+	f.attach(t, top, "web", true, false)
+	err := guard.SpaceChanging(ctx, off)
+	inv, ok := errors.AsType[*kernel.Invalid](err)
+	want := "module terraform-aws-vpc would no longer reach aws integration top; " +
+		"stack web would no longer reach aws integration top"
+	if !ok || inv.Detail != want {
+		t.Fatalf("turning team's inheritance off: %v, want %q", err, want)
+	}
+	on := off
+	on.Inherit = true
+	if err := guard.SpaceChanging(ctx, on); err != nil {
+		t.Errorf("keeping team's inheritance: %v", err)
+	}
+	if err := guard.SpaceChanging(ctx, accessapi.SpaceChange{Account: f.acct, Space: kernel.NewULID()}); err != nil {
+		t.Errorf("a space the tree lacks: %v", err)
+	}
+	if err := guard.SpaceChanging(ctx, accessapi.SpaceChange{
+		Account: f.acct, Space: f.sp["hidden"], Parent: f.acct.ULID, Inherit: true,
+	}); err != nil {
+		t.Errorf("turning hidden's inheritance on, which cuts nothing: %v", err)
+	}
+	f.spaces.err = errBroken
+	if err := guard.SpaceChanging(ctx, off); !errors.Is(err, errBroken) {
+		t.Errorf("the tree down: %v", err)
+	}
+}
+
 // TestAccModuleRegistryDown checks that a registry that fails is never
 // read as a module that does not exist: every module attachment's read
 // and write, and every check that reads a module's attachments, fails

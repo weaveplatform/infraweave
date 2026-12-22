@@ -9,9 +9,12 @@ Feature: A module's cloud integrations
   role with the module's external ID of each side it serves. Account
   admins attach and detach them; a space reader reads them, and the
   module's view leaves out an integration in a space the reader cannot
-  read, as a stack's view does. The servers
-  hold AWS credentials of account 111111111111, which a fake AWS STS
-  knows, and a fake Entra ID and Graph serve the operator's tenant. Team
+  read, as a stack's view does; since a reader of a module's space also
+  reads every space the module reaches, and a space keeps inheriting
+  while a stack or a module below it reaches a stored integration only
+  through it, a reader sees every integration of a module it may read.
+  The servers hold AWS credentials of account 111111111111, which a fake
+  AWS STS knows, and a fake Entra ID and Graph serve the operator's tenant. Team
   inherits from acme, and the module terraform-aws-vpc, the AWS
   integration Deploy and the Azure integration Azure live in team.
 
@@ -177,29 +180,6 @@ Feature: A module's cloud integrations
     When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
     Then the module's integrations.awsV2 are "Deploy:r"
 
-  @op:module @case:denial
-  Scenario: A module's view hides the integrations of a space its reader cannot read
-    Given token "h" sends "POST /api/v1/aws-integrations" with '{"name":"Top","space":"acme","roleArn":"arn:aws:iam::222222222222:role/top","generateCredentialsInWorker":true,"labels":[]}' through A
-    And the answer's id names "top"
-    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/aws-integrations/{top}" with '{"read":true,"write":false}' through B
-    And it answers 200
-    And token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Above","space":"acme","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through A
-    And the answer's id names "above"
-    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/azure-integrations/{above}" with '{"read":true,"write":false}' through B
-    And it answers 200
-    And token "h" sends "PUT /api/v1/spaces/{team}" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
-    And it answers 200
-    And the noRole key is space-reader on the space "{team}"
-    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc" through B
-    Then it answers 200
-    And the module's integrations.awsV2 are ""
-    And the module's attachedAzureIntegrations are ""
-    And the module's integrations.azure are ""
-    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
-    Then it answers 200
-    And the module's integrations.awsV2 are "Top:r"
-    And the module's attachedAzureIntegrations are "Above:r"
-
   @op:awsIntegrationDelete @case:success
   Scenario: An AWS integration attached to a module is deleted as one attached to a stack is
     Given the AWS role "arn:aws:iam::222222222222:role/deploy" trusts the installation with the external ID "acme@{deploy}@terraform-aws-vpc@*"
@@ -252,6 +232,31 @@ Feature: A module's cloud integrations
     When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","space":"{child}","labels":["net"]}' through A
     Then it answers 200
     When token "h" sends "PUT /api/v1/spaces/{child}" with '{"name":"Child","description":"","inheritEntities":true,"parentSpace":"legacy"}' through B
+    Then it answers 200
+
+  @op:spaceUpdate @case:failure
+  Scenario: A space keeps inheriting while a module in it reaches an integration only through its parent
+    Given token "h" sends "POST /api/v1/aws-integrations" with '{"name":"Top","space":"acme","roleArn":"arn:aws:iam::222222222222:role/top","generateCredentialsInWorker":true,"labels":[]}' through A
+    And the answer's id names "top"
+    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/aws-integrations/{top}" with '{"read":true,"write":false}' through B
+    And it answers 200
+    And the answer's id names "aws"
+    And token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Above","space":"acme","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through A
+    And the answer's id names "above"
+    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/azure-integrations/{above}" with '{"read":true,"write":false}' through B
+    And it answers 200
+    And the answer's id names "az"
+    When token "h" sends "PUT /api/v1/spaces/{team}" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "module terraform-aws-vpc would no longer reach aws integration Top"
+    And the problem's detail names "module terraform-aws-vpc would no longer reach azure integration Above"
+    When token "h" sends "DELETE /api/v1/aws-integration-attachments/{aws}" through B
+    Then it answers 200
+    When token "h" sends "DELETE /api/v1/azure-integration-attachments/{az}" through A
+    Then it answers 200
+    Given token "h" sends "POST /api/v1/aws-integrations" with '{"name":"Net","space":"acme","roleArn":"arn:aws:iam::222222222222:role/net","generateCredentialsInWorker":true,"labels":["autoattach:*"],"autoattachEnabled":true}' through A
+    And it answers 201
+    When token "h" sends "PUT /api/v1/spaces/{team}" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"acme"}' through B
     Then it answers 200
 
   @op:moduleAttachableAzureIntegrations @case:failure
