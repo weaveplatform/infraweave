@@ -43,7 +43,7 @@ stack body tracks it with `{<name>.source}`, the members that name it:
 | Hosting environment | Where the files go | How the deployment clones them |
 |---|---|---|
 | `local-machine` | a Gitea repository of the gherkin feature scenario's own, on `main` | `repositoryURL`, the Gitea clone URL |
-| `aws`, `azure`, `gcp` | an orphan branch `<prefix><name>` of the run's private repository `infraweave-lab-<owner>-sources` in the test organization, pushed with the organization's admin token | the hosting environment's test GitHub App, created once per gherkin feature scenario as a version control integration of its space; the worker clones with the installation token the product mints, narrowed to the repository |
+| `aws`, `azure`, `gcp` | an orphan branch `<prefix><name>` of the run's private repository `infraweave-lab-<owner>-sources` in the test organization, pushed with the organization's admin token | the hosting environment's test GitHub App, created once per gherkin feature scenario as a version control integration of its space; the server fetches each run's commit with an installation token narrowed to the repository, and the worker downloads the archive with no credential |
 
 On a cloud, every branch name a step gives maps to the branch of the
 gherkin feature scenario, and after it the integration and every branch it

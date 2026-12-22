@@ -105,9 +105,9 @@ func Reads(ctx context.Context, client *http.Client, cloneURL string, c port.Cre
 }
 
 // Scope fails t unless c reads the repository at own, and reads the one
-// at other exactly when c is wide: a run's minted token reaches its own
-// repository alone, and the token an integration lends reaches every
-// repository the integration does.
+// at other exactly when c is wide: a GitHub installation token narrowed
+// to a repository reaches it alone, and an integration's own token
+// reaches every repository the integration does.
 func Scope(t *testing.T, client *http.Client, c port.Credential, own, other string, wide bool) {
 	t.Helper()
 	for _, r := range []struct {
