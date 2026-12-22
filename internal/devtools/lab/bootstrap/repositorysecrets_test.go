@@ -118,8 +118,10 @@ func withRepositoryRoot(t *testing.T, h *harness) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := strings.Replace(string(raw), "    environment: "+fixtureEnv+"\n", "    repository: true\n", 1)
-	if text == string(raw) {
+	// A Windows checkout ends the fixture's lines with CRLF.
+	lf := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	text := strings.Replace(lf, "    environment: "+fixtureEnv+"\n", "    repository: true\n", 1)
+	if text == lf {
 		t.Fatal("the fixture mapping names no environment to replace")
 	}
 	if err := os.WriteFile(filepath.Join(h.repository, bootstrap.MappingFile), []byte(text), 0o600); err != nil {
