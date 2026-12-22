@@ -146,32 +146,11 @@ func (m *Mapping) validate() error {
 	if len(m.Roots) == 0 {
 		return fmt.Errorf("%w: no roots", ErrMapping)
 	}
+	written, err := m.repositoryOwners()
+	if err != nil {
+		return err
+	}
 	seen := map[string]bool{}
-	written := map[string]string{}
-	for _, name := range m.Repository.Manual {
-		if !secretName.MatchString(name) {
-			return fmt.Errorf("%w: repository: %q is not a secret name", ErrMapping, name)
-		}
-		key := repositoryScope + "/" + name
-		if _, ok := written[key]; ok {
-			return fmt.Errorf("%w: repository: %s is listed twice", ErrMapping, name)
-		}
-		written[key] = "repository.manual"
-	}
-	// Every repository secret is known before any environment's is
-	// checked against them, whichever order the roots come in.
-	for _, r := range m.Roots {
-		if !r.Repository || r.Environment != "" {
-			continue
-		}
-		for _, name := range r.Expected() {
-			key := repositoryScope + "/" + name
-			if other, ok := written[key]; ok {
-				return fmt.Errorf("%w: root %s: %s is %s's too", ErrMapping, r.Name, key, other)
-			}
-			written[key] = r.Name
-		}
-	}
 	for _, r := range m.Roots {
 		if !rootName.MatchString(r.Name) {
 			return fmt.Errorf("%w: root %q is not <root>/<aws|azure|gcp>", ErrMapping, r.Name)
@@ -188,15 +167,8 @@ func (m *Mapping) validate() error {
 				return fmt.Errorf("%w: root %s requires %s, which no root before it is", ErrMapping, r.Name, req)
 			}
 		}
-		if r.Environment != "" && r.Repository {
-			return fmt.Errorf("%w: root %s names both an environment and the repository", ErrMapping, r.Name)
-		}
-		hasSecrets, scoped := len(r.Secrets) > 0 || len(r.Manual) > 0, r.Environment != "" || r.Repository
-		if hasSecrets && !scoped {
-			return fmt.Errorf("%w: root %s has secrets without an environment or the repository", ErrMapping, r.Name)
-		}
-		if scoped && !hasSecrets {
-			return fmt.Errorf("%w: root %s has an environment or the repository without secrets", ErrMapping, r.Name)
+		if err := r.validateScope(); err != nil {
+			return err
 		}
 		for _, name := range r.Expected() {
 			if !secretName.MatchString(name) {
@@ -221,6 +193,53 @@ func (m *Mapping) validate() error {
 				return fmt.Errorf("%w: root %s: %s's output %q is not output[.key...]", ErrMapping, r.Name, name, path)
 			}
 		}
+	}
+	return nil
+}
+
+// repositoryOwners maps each repository secret, keyed under
+// repositoryScope, to repository.manual or the root that lists it, so
+// every repository secret is known before any environment's is checked
+// against them, whichever order the roots come in.
+func (m *Mapping) repositoryOwners() (map[string]string, error) {
+	owners := map[string]string{}
+	for _, name := range m.Repository.Manual {
+		if !secretName.MatchString(name) {
+			return nil, fmt.Errorf("%w: repository: %q is not a secret name", ErrMapping, name)
+		}
+		key := repositoryScope + "/" + name
+		if _, ok := owners[key]; ok {
+			return nil, fmt.Errorf("%w: repository: %s is listed twice", ErrMapping, name)
+		}
+		owners[key] = "repository.manual"
+	}
+	for _, r := range m.Roots {
+		if !r.Repository || r.Environment != "" {
+			continue
+		}
+		for _, name := range r.Expected() {
+			key := repositoryScope + "/" + name
+			if other, ok := owners[key]; ok {
+				return nil, fmt.Errorf("%w: root %s: %s is %s's too", ErrMapping, r.Name, key, other)
+			}
+			owners[key] = r.Name
+		}
+	}
+	return owners, nil
+}
+
+// validateScope refuses a root that names both an environment and the
+// repository, secrets without either, or either without secrets.
+func (r Root) validateScope() error {
+	if r.Environment != "" && r.Repository {
+		return fmt.Errorf("%w: root %s names both an environment and the repository", ErrMapping, r.Name)
+	}
+	hasSecrets, scoped := len(r.Secrets) > 0 || len(r.Manual) > 0, r.Environment != "" || r.Repository
+	if hasSecrets && !scoped {
+		return fmt.Errorf("%w: root %s has secrets without an environment or the repository", ErrMapping, r.Name)
+	}
+	if scoped && !hasSecrets {
+		return fmt.Errorf("%w: root %s has an environment or the repository without secrets", ErrMapping, r.Name)
 	}
 	return nil
 }
