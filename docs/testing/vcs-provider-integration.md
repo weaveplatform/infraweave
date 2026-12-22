@@ -79,9 +79,16 @@ alone. On gitlab.com no container starts and no token is minted: the
 root makes the run's group, named as a run repository is, as a subgroup
 of `LAB_GITLAB_GROUP`, and its two projects in it, and hands on
 `LAB_GITLAB_TOKEN`, the personal access token, scope `api`, of a user who
-owns the test group. GitLab.com grants group access tokens on paid tiers
-alone, and a free user may make subgroups of a group they own, never a
-top-level group. The three cloud hosting environments share the group,
+owns the test group. The test group is on GitLab Free (its Billing page
+reads "Your group is on GitLab Free"). GitLab.com grants group and project
+access tokens on Premium and Ultimate alone, so on gitlab.com
+`TestE2EGitLabSourceContract` exercises the lent-token path: `Mint` is
+`ErrFreeTier` and the run is lent `LAB_GITLAB_TOKEN`, which reads both of
+the run's projects. The container is self-managed, which mints on any
+licence, so on `local-machine` the test exercises minting: the run's
+project access token reads its project alone, and nothing once revoked.
+A free user may make subgroups of a group they own, never a top-level
+group. The three cloud hosting environments share the group,
 so the sweep deletes only its own subgroups named as run repositories
 that are more than a day old, reading the age from the name. The
 readback reads the run's projects and its group by path; GitLab renames

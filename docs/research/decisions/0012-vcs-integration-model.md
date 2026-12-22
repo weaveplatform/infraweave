@@ -666,7 +666,7 @@ run's sealed secret material:
 | Provider | Credential |
 |---|---|
 | GitHub, GitHub Enterprise | An installation token minted for the run, limited to that repository and `contents: read`, expiring after one hour |
-| GitLab | A project access token minted for the run with `read_repository`, expiring the next day and revoked when the run reaches a terminal state; where the integration's token cannot create one (it needs the Maintainer role on the project, and GitLab refuses one to the bot user of a group or project access token), the integration's token, and the run's log says so |
+| GitLab | A project access token minted for the run with `read_repository`, expiring the next day and revoked when the run reaches a terminal state, on every self-managed instance, whatever its licence, and on a GitLab.com namespace on Premium or Ultimate; on a GitLab.com namespace on Free, which grants no project access token ([GitLab](https://docs.gitlab.com/user/project/settings/project_access_tokens/)), the integration's token, with no mint attempted. The provider tells them apart by the instance's [metadata](https://docs.gitlab.com/api/metadata/) `plan`, which GitLab.com leaves null because its subscriptions belong to namespaces, and there by the top-level [namespace's](https://docs.gitlab.com/api/namespaces/) `plan`. Where a tier that mints refuses the integration's token one (it needs the Maintainer role on the project, GitLab refuses one to the bot user of a group or project access token, and a top-level group may restrict them), the integration's token too; the run's log says so in both cases |
 | Bitbucket Data Center | A repository access token minted for the run with `REPO_READ`, expiring the next day and revoked when the run reaches a terminal state; where the integration's token cannot create one (it needs repository admin), the integration's token, and the run's log says so |
 | Bitbucket Cloud, Azure DevOps | The integration's token, which these providers cannot narrow through their APIs |
 | Raw Git | None; public HTTPS URLs only |
@@ -805,9 +805,9 @@ those future consumers exist.
   follow each provider's own documentation; report 11 marks them **[I]** for
   Spacelift. Check names and the absence of automatic PR-event runs are
   recorded as observed 2026-11-17; branch protection uses the renamed prefix.
-- **Provider-wide tokens.** Bitbucket Cloud and Azure DevOps runs, and
-  GitLab and Bitbucket Data Center runs whose integration cannot mint a
-  repository token, receive a token with the integration's full scope, sealed to the worker pool's key and
+- **Provider-wide tokens.** Bitbucket Cloud and Azure DevOps runs, GitLab
+  runs on a GitLab.com namespace on Free, and GitLab and Bitbucket Data
+  Center runs whose integration cannot mint a repository token, receive a token with the integration's full scope, sealed to the worker pool's key and
   masked in logs; a narrower credential needs provider support that does not
   exist.
 - **Spacelift's VCS agent does not connect** to infraweave, nor does

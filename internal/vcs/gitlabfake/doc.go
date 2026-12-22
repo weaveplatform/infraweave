@@ -9,7 +9,12 @@
 // Maintainer's token with the api scope mints and revokes project access
 // tokens, each acting as a bot user that is a member of its project
 // alone; a bot user's token, as AddBotToken issues, may mint none, which
-// GitLab answers with a 400 rather than a 403. Minted lists what each mint asked for and whether it has
+// GitLab answers with a 400 rather than a 403. It is a self-managed
+// instance with no licence, whose metadata plan is free and whose
+// namespaces' plan is default, until Subscribe makes it GitLab.com, where
+// the metadata names no plan, each top-level namespace has its own, and
+// a project under one on free is refused a project access token with
+// GitLab's 400. Minted lists what each mint asked for and whether it has
 // been revoked. Fail and FailPath make it answer with a rate limit, a
 // server error or no answer at all, so the provider's handling of each is
 // tested without the real service, which the scheduled

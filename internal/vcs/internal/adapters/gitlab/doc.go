@@ -7,8 +7,13 @@
 // Maintainer role on every project the token reaches, which mints a run's
 // project access token. Mint mints that token on the run's project,
 // read_repository alone at Reporter, expiring at the start of the
-// expiry's day in UTC; Revoke revokes it; and Lend lends a run the
-// integration's own token, each authenticating to git as Username.
+// expiry's day in UTC, on every self-managed instance and on a GitLab.com
+// namespace on a paid plan; on a GitLab.com namespace on Free, which
+// grants none, it mints nothing and is ErrFreeTier. It tells the two
+// apart by the instance's metadata plan, which GitLab.com leaves null,
+// and the top-level namespace's plan. Revoke revokes a minted token; and
+// Lend lends a run the integration's own token, each authenticating to
+// git as Username.
 //
 // ref: decision 0012
 //
@@ -21,7 +26,9 @@
 // *port.RateLimited carrying its reset time; a missing or refused token
 // is ErrCredential; a host that fails or does not answer is
 // kernel.ErrUnavailable; a token GitLab refuses a project access token to
-// is ErrCannotMint; a revoke of a token GitLab no longer finds is nil;
+// is ErrCannotMint, and a project under a GitLab.com namespace on Free is
+// ErrFreeTier, both port.ErrCannotMint, for which the run is lent the
+// integration's token; a revoke of a token GitLab no longer finds is nil;
 // and a file over port.MaxFileSize is port.ErrTooLarge, read no further
 // than the byte past the limit. A Test turns a host's failure into a
 // failed check rather than an error.
