@@ -24,10 +24,20 @@ const RootsDirectory = "test/terraform/cloud"
 var ErrMapping = errors.New("bootstrap mapping")
 
 // Mapping is bootstrap.yaml: the state bucket every one-time root's
-// backend names, and each root's backend key, prerequisites and secrets.
+// backend names, the repository-level secrets, and each root's backend
+// key, prerequisites and secrets.
 type Mapping struct {
-	State State  `yaml:"state"`
-	Roots []Root `yaml:"roots"`
+	State      State      `yaml:"state"`
+	Repository Repository `yaml:"repository"`
+	Roots      []Root     `yaml:"roots"`
+}
+
+// Repository is the repository's own secrets, which every job reads,
+// whatever environment it waits on.
+type Repository struct {
+	// Manual names the repository secrets a maintainer writes by hand;
+	// check checks them and bootstrap never writes them.
+	Manual []string `yaml:"manual"`
 }
 
 // State is the state bucket and how the backends reach it.
@@ -128,6 +138,16 @@ func (m *Mapping) validate() error {
 	if len(m.Roots) == 0 {
 		return fmt.Errorf("%w: no roots", ErrMapping)
 	}
+	shared := map[string]bool{}
+	for _, name := range m.Repository.Manual {
+		if !secretName.MatchString(name) {
+			return fmt.Errorf("%w: repository: %q is not a secret name", ErrMapping, name)
+		}
+		if shared[name] {
+			return fmt.Errorf("%w: repository: %s is listed twice", ErrMapping, name)
+		}
+		shared[name] = true
+	}
 	seen := map[string]bool{}
 	written := map[string]string{}
 	for _, r := range m.Roots {
@@ -152,6 +172,11 @@ func (m *Mapping) validate() error {
 		for _, name := range r.Expected() {
 			if !secretName.MatchString(name) {
 				return fmt.Errorf("%w: root %s: %q is not a secret name", ErrMapping, r.Name, name)
+			}
+			// An environment secret of a repository secret's name wins
+			// over it in that environment's jobs.
+			if shared[name] {
+				return fmt.Errorf("%w: root %s: %s is a repository secret, which an environment copy would shadow", ErrMapping, r.Name, name)
 			}
 			key := r.Environment + "/" + name
 			if other, ok := written[key]; ok {

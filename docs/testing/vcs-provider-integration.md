@@ -93,9 +93,9 @@ provisions anything.
 Preflight names every `LAB_*` variable a provider lacks, so a run that
 cannot reach a provider fails before it provisions anything. Every
 cloud run reads the two gitlab.com and the seven Bitbucket Cloud and
-Azure DevOps secrets of the `managed-cloud-platform` environment that
-[bootstrap](bootstrap.md) lists, beside the GitHub ones it already
-reads. `--version-control-provider <provider>` with
+Azure DevOps repository secrets that
+[bootstrap](bootstrap.md#the-shared-test-account-secrets) lists, beside
+the GitHub ones it already reads; the reaper reads the same copies. `--version-control-provider <provider>` with
 `--capability-profile vcs-provider-integration` narrows the run to one
 provider; a value the file does not declare is refused before anything
 is provisioned:

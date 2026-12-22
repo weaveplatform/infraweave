@@ -106,7 +106,7 @@ changes. The weekly and pre-release cloud capability profiles depend on it.
   `workers-identity/aws`), and its `run_state_role_arn` into
   `state/aws`'s.
 - **GitHub.** The maintainer's `gh` login, with the right to write the
-  repository's environment secrets, and the environments
+  repository's secrets and its environment secrets, and the environments
   `managed-cloud-platform`, `object-storage-drivers`,
   `key-encryption-keys` and `cloud-cleanup`.
 
@@ -142,39 +142,72 @@ hand from `workers-identity`'s bounds, in the format
 [provisioned-test-infrastructure.md](provisioned-test-infrastructure.md#inputs)
 gives: `--check` checks it, and `bootstrap` never writes it.
 
-`--check` applies nothing. It lists, per environment, the mapped and
-manual secrets the environment lacks, and exits 1 when any is missing.
+`--check` applies nothing. It lists the repository secrets the
+repository lacks, then, per environment, the mapped and manual secrets
+the environment lacks and the secrets it holds under a repository
+secret's name, and exits 1 when any is missing or shadowed. `--check
+<root>/<cloud>` checks that root's environment, its shadows included,
+and skips the repository's own list.
 
-The reaper's two manual secrets, `REAPER_GITHUB_ORGANIZATION` and
-`REAPER_GITHUB_TOKEN`, belong to the `cloud-cleanup` environment, which
-`reaper-identity/aws` declares. The first is the test organization's login.
-The second is a fine-grained personal access token whose resource owner is
-that organization, for all its repositories, with the repository
-permissions Administration: read and write and Metadata: read, and nothing
-else; the reaper workflow passes them as `LAB_GITHUB_ORGANIZATION` and
-`LAB_GITHUB_ADMIN_TOKEN`. `--check` reports both missing until a maintainer
-writes them. A token that cannot see the organization's private repositories
-gets an empty listing, which looks like a clean organization, so the
-reaper workflow's by-hand run is what proves the token's reach.
+### The mapping
 
-Every cloud run of
-[`vcs-provider-integration`](vcs-provider-integration.md#on-a-cloud-hosting-environment)
-reaches Bitbucket Cloud and Azure DevOps with seven manual secrets of the
-`managed-cloud-platform` environment, which `workers-identity/aws`
-declares: `LAB_BITBUCKET_CLOUD_WORKSPACE`, `LAB_BITBUCKET_CLOUD_PROJECT_KEY`,
-`LAB_BITBUCKET_CLOUD_EMAIL`, `LAB_BITBUCKET_CLOUD_API_TOKEN`,
-`LAB_AZURE_DEVOPS_ORGANIZATION_URL`, `LAB_AZURE_DEVOPS_PROJECT` and
-`LAB_AZURE_DEVOPS_PAT`. Each holds the value of the
-`hosted-vcs-providers` environment's `VCS_*` setting of the same suffix.
-It reaches gitlab.com with two more, which `workers-identity/aws`
-declares beside the shared GitHub secrets: `LAB_GITLAB_GROUP`, the full
-path of the test group on gitlab.com, and `LAB_GITLAB_TOKEN`, the
-personal access token, scope `api`, of a user who owns that group
-(gitlab.com grants group access tokens on paid tiers alone). One group
-and token serve the three cloud hosting environments; gitlab.com caps the
-token's life at a year, so the maintainer renews it before it expires.
+`test/terraform/cloud/bootstrap.yaml` decodes strictly: a key that names
+nothing is refused.
+
+- `state` names the state bucket's default name and region, the AWS
+  profile every backend signs in with, and the operator user that profile
+  must be.
+- `repository.manual` names the repository-level secrets a maintainer
+  writes by hand. `--check` lists them through the repository secrets API,
+  names only, and `bootstrap` never writes them. A repository secret
+  reaches every job of every workflow, whatever environment the job waits
+  on, so one copy serves jobs of several environments; GitHub shares no
+  environment's secret with another environment. No root may list a
+  repository secret's name: an environment secret of the same name wins
+  in that environment's jobs, so a leftover environment copy silently
+  replaces the repository's value, and `--check` reports one.
+- `roots` lists the roots in the order they apply. Each names its state
+  `key`, the roots it `requires`, its `environment`, the `secrets`
+  `bootstrap` writes there (secret name to output, then a key path into
+  the output's object) and the `manual` secrets of that environment a
+  maintainer writes by hand.
+
+### The shared test account secrets
+
+The hosted VCS providers' test accounts are eleven manual repository
+secrets, the one copy the cloud runs of `cloud-hosting-environments.yml`
+in `managed-cloud-platform` and the reaper in `cloud-cleanup` read, under
+the same names:
+
+- `LAB_GITHUB_ORGANIZATION`, the test organization's login, and
+  `LAB_GITHUB_ADMIN_TOKEN`, a fine-grained personal access token whose
+  resource owner is that organization, for all its repositories, with the
+  repository permissions Administration: read and write, Contents: read
+  and write and Metadata: read, as the runbook's
+  [test GitHub Apps](#runbook) step defines it. A token that cannot see
+  the organization's private repositories gets an empty listing, which
+  looks like a clean organization, so the reaper workflow's by-hand run
+  is what proves the token's reach.
+- `LAB_GITLAB_GROUP`, the full path of the test group on gitlab.com, and
+  `LAB_GITLAB_TOKEN`, the personal access token, scope `api`, of a user
+  who owns that group (gitlab.com grants group access tokens on paid
+  tiers alone). One group and token serve the three cloud hosting
+  environments; gitlab.com caps the token's life at a year, so the
+  maintainer renews it before it expires.
+- `LAB_BITBUCKET_CLOUD_WORKSPACE`, `LAB_BITBUCKET_CLOUD_PROJECT_KEY`,
+  `LAB_BITBUCKET_CLOUD_EMAIL`, `LAB_BITBUCKET_CLOUD_API_TOKEN`,
+  `LAB_AZURE_DEVOPS_ORGANIZATION_URL`, `LAB_AZURE_DEVOPS_PROJECT` and
+  `LAB_AZURE_DEVOPS_PAT`, the Bitbucket Cloud and Azure DevOps accounts
+  every cloud run of
+  [`vcs-provider-integration`](vcs-provider-integration.md#on-a-cloud-hosting-environment)
+  reaches. Each holds the value of the `hosted-vcs-providers`
+  environment's `VCS_*` setting of the same suffix.
+
 `--check` reports each missing until a maintainer writes it, and a cloud
-run's preflight names each one it lacks.
+run's preflight names each one it lacks. A repository secret is readable
+by every workflow job of the repository, `pull_request` runs from its own
+branches included; GitHub passes no secret to a run triggered from a
+fork.
 
 ### Runbook
 
@@ -520,22 +553,23 @@ For each of the three:
    `infraweave-lab app check` exits 0 and that
    `infraweave-lab app restore --parked` reads the hook back as parked.
 
-Once, for all three, write the two shared secrets. All are secrets, never
-variables; `<CLOUD>` is `AWS`, `AZURE` or `GCP`, twelve per-cloud secrets
-and fourteen in all:
+Once, for all three, write the two shared secrets as repository secrets,
+which the reaper's `cloud-cleanup` jobs read too. All are secrets, never
+variables; `<CLOUD>` is `AWS`, `AZURE` or `GCP`, twelve per-cloud
+environment secrets and two repository secrets:
 
-| Secret in `managed-cloud-platform` | Holds | The run reads it as |
-|---|---|---|
-| `LAB_GITHUB_APP_ID_<CLOUD>` | the App's ID | `LAB_GITHUB_APP_ID` |
-| `LAB_GITHUB_APP_PRIVATE_KEY_<CLOUD>` | the App's private key | `LAB_GITHUB_APP_PRIVATE_KEY` |
-| `LAB_GITHUB_HOOK_READY_<CLOUD>` | the readiness value `app secret` printed | `LAB_GITHUB_HOOK_READY` |
-| `LAB_GITHUB_HOOK_PARKED_URL_<CLOUD>` | the App's parked webhook URL | `LAB_GITHUB_HOOK_PARKED_URL` |
-| `LAB_GITHUB_ORGANIZATION` | the test organization's login, shared by the four Apps | `LAB_GITHUB_ORGANIZATION` |
-| `LAB_GITHUB_ADMIN_TOKEN` | the token that creates and deletes run repositories, which is no App's credential | `LAB_GITHUB_ADMIN_TOKEN` |
+| Secret | Where | Holds | The run reads it as |
+|---|---|---|---|
+| `LAB_GITHUB_APP_ID_<CLOUD>` | `managed-cloud-platform` | the App's ID | `LAB_GITHUB_APP_ID` |
+| `LAB_GITHUB_APP_PRIVATE_KEY_<CLOUD>` | `managed-cloud-platform` | the App's private key | `LAB_GITHUB_APP_PRIVATE_KEY` |
+| `LAB_GITHUB_HOOK_READY_<CLOUD>` | `managed-cloud-platform` | the readiness value `app secret` printed | `LAB_GITHUB_HOOK_READY` |
+| `LAB_GITHUB_HOOK_PARKED_URL_<CLOUD>` | `managed-cloud-platform` | the App's parked webhook URL | `LAB_GITHUB_HOOK_PARKED_URL` |
+| `LAB_GITHUB_ORGANIZATION` | the repository | the test organization's login, shared by the four Apps | `LAB_GITHUB_ORGANIZATION` |
+| `LAB_GITHUB_ADMIN_TOKEN` | the repository | the token that creates and deletes run repositories, which is no App's credential | `LAB_GITHUB_ADMIN_TOKEN` |
 
 `test/terraform/cloud/bootstrap.yaml` lists each cloud's four App secrets
 as manual secrets of `workers-identity/<cloud>`, and the two shared ones
-of `workers-identity/aws`, so `infraweave-lab bootstrap --check` reports
+under `repository.manual`, so `infraweave-lab bootstrap --check` reports
 each one missing until it is written. The admin token is a fine-grained
 personal access token whose resource owner is the test organization, for
 all its repositories, with the repository permissions Administration:

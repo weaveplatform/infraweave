@@ -70,9 +70,10 @@ repositories.
   deployment cannot reach the runner's container, uses gitlab.com: a
   group for the lab and a user who owns it, whose personal access token,
   scope `api`, is the secret `LAB_GITLAB_TOKEN` and the group's full path
-  the secret `LAB_GITLAB_GROUP`, both in the `managed-cloud-platform`
-  environment, one group and token for the three cloud hosting
-  environments. gitlab.com caps a personal access token's life at a year,
+  the secret `LAB_GITLAB_GROUP`, both repository secrets, which the cloud
+  runs in `managed-cloud-platform` and the reaper in `cloud-cleanup`
+  read, one group and token for the three cloud hosting environments.
+  gitlab.com caps a personal access token's life at a year,
   so the maintainer renews it before it expires.
 - **Bitbucket Cloud:** a workspace with a project, and an Atlassian
   account's API token with repository admin/delete/read/write and pull request
@@ -274,12 +275,14 @@ derive it, and is always private. The gherkin feature scenarios push
 their files to it as branches of their own, and the deployment clones it
 through the lab App of the run's hosting environment.
 
-A cloud run's environment `managed-cloud-platform` holds what it needs:
+A cloud run reads what it needs from two places:
 
-- the shared `LAB_GITHUB_ORGANIZATION`, the lab organization's login, and
-  `LAB_GITHUB_ADMIN_TOKEN`, the token this root creates and destroys the
-  repository with, which is no App's credential;
-- one App set for each cloud hosting environment:
+- the repository secrets `LAB_GITHUB_ORGANIZATION`, the lab
+  organization's login, and `LAB_GITHUB_ADMIN_TOKEN`, the token this root
+  creates and destroys the repository with, which is no App's credential;
+  the reaper sweeps the organization with the same pair;
+- in the environment `managed-cloud-platform`, one App set for each cloud
+  hosting environment:
   `LAB_GITHUB_APP_ID_<CLOUD>`, `LAB_GITHUB_APP_PRIVATE_KEY_<CLOUD>`,
   `LAB_GITHUB_HOOK_READY_<CLOUD>` and `LAB_GITHUB_HOOK_PARKED_URL_<CLOUD>`,
   with `<CLOUD>` `AWS`, `AZURE` or `GCP`.

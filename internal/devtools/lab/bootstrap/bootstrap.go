@@ -48,6 +48,11 @@ var (
 	// ErrMissing is returned by check when an environment lacks a secret or a
 	// root has no state.
 	ErrMissing = errors.New("secrets or states missing")
+	// ErrShadowed is returned by check when an environment holds a secret
+	// of a repository secret's name: GitHub gives the environment's value
+	// to every job that waits on it, so the repository's never reaches
+	// them.
+	ErrShadowed = errors.New("environment secrets shadow repository secrets")
 	// ErrStateBucket is returned for a state bucket setting that is not an
 	// S3 bucket name.
 	ErrStateBucket = errors.New("state bucket")
@@ -476,16 +481,24 @@ func (s *session) writeRecord(path string, record Record, failure error) error {
 	return nil
 }
 
-// check prints, per environment, the secrets the mapping expects that the
-// environment lacks, then, per root, whether its state is in the state
-// bucket, for the root named name or, when name is empty, every root. It
-// returns ErrMissing when a secret or a state is missing. It reads the
-// bucket as the state profile, so it needs that profile even for a root
-// whose environment has no secrets to write.
+// check prints the repository secrets the mapping expects that the
+// repository lacks, then, per environment, the secrets the mapping
+// expects that the environment lacks and those it holds under a
+// repository secret's name, then, per root, whether its state is in the
+// state bucket, for the root named name or, when name is empty, every
+// root and the repository. A named root's check skips the repository's
+// secrets but still reports its environment's shadows. It returns
+// ErrMissing when a secret or a state is missing and ErrShadowed when an
+// environment shadows a repository secret. It reads the bucket as the
+// state profile, so it needs that profile even for a root whose
+// environment has no secrets to write.
 func (s *session) check(ctx context.Context, name string) error {
 	order, roots := s.mapping.Environments()
 	checked := s.mapping.Roots
+	shared := s.mapping.Repository.Manual
+	repository := len(shared) > 0
 	if name != "" {
+		repository = false
 		root, err := s.mapping.Lookup(name)
 		if err != nil {
 			return err
@@ -496,13 +509,23 @@ func (s *session) check(ctx context.Context, name string) error {
 			order, roots = []string{root.Environment}, map[string][]Root{root.Environment: {root}}
 		}
 	}
-	missingTotal := 0
+	missingTotal, shadowedTotal := 0, 0
 	var secrets Secrets
-	if len(order) > 0 {
+	if len(order) > 0 || repository {
 		var err error
 		if secrets, err = s.github(ctx); err != nil {
 			return err
 		}
+	}
+	if repository {
+		have, err := secrets.RepositoryNames(ctx)
+		if err != nil {
+			return fmt.Errorf("check the repository: %w", err)
+		}
+		expected := slices.Sorted(slices.Values(shared))
+		missing := absent(expected, have)
+		missingTotal += len(missing)
+		s.report("repository", expected, missing)
 	}
 	for _, env := range order {
 		var expected []string
@@ -523,17 +546,18 @@ func (s *session) check(ctx context.Context, name string) error {
 		case err != nil:
 			return fmt.Errorf("check %s: %w", env, err)
 		}
-		var missing []string
-		for _, n := range expected {
-			if !slices.Contains(have, n) {
-				missing = append(missing, n)
+		missing := absent(expected, have)
+		missingTotal += len(missing)
+		s.report(env, expected, missing)
+		var shadowed []string
+		for _, n := range slices.Sorted(slices.Values(have)) {
+			if slices.Contains(shared, n) {
+				shadowed = append(shadowed, n)
 			}
 		}
-		missingTotal += len(missing)
-		if len(missing) == 0 {
-			_, _ = fmt.Fprintf(s.stdout, "%s: all %d secrets present\n", env, len(expected))
-		} else {
-			_, _ = fmt.Fprintf(s.stdout, "%s: missing %s\n", env, strings.Join(missing, ", "))
+		if len(shadowed) > 0 {
+			shadowedTotal += len(shadowed)
+			_, _ = fmt.Fprintf(s.stdout, "%s: shadows the repository secrets %s; delete the environment's copies\n", env, strings.Join(shadowed, ", "))
 		}
 	}
 	state := s.mapping.State
@@ -553,8 +577,34 @@ func (s *session) check(ctx context.Context, name string) error {
 		_, _ = fmt.Fprintf(s.stdout, "%s: not applied (no state at %s)\n", r.Name, r.Key)
 		missingTotal++
 	}
+	var errs []error
 	if missingTotal > 0 {
-		return fmt.Errorf("%w: %d", ErrMissing, missingTotal)
+		errs = append(errs, fmt.Errorf("%w: %d", ErrMissing, missingTotal))
 	}
-	return nil
+	if shadowedTotal > 0 {
+		errs = append(errs, fmt.Errorf("%w: %d", ErrShadowed, shadowedTotal))
+	}
+	return errors.Join(errs...)
+}
+
+// absent returns each name of expected that have lacks, in expected's
+// order.
+func absent(expected, have []string) []string {
+	var missing []string
+	for _, n := range expected {
+		if !slices.Contains(have, n) {
+			missing = append(missing, n)
+		}
+	}
+	return missing
+}
+
+// report prints scope's line of check: every expected secret present, or
+// the missing ones.
+func (s *session) report(scope string, expected, missing []string) {
+	if len(missing) == 0 {
+		_, _ = fmt.Fprintf(s.stdout, "%s: all %d secrets present\n", scope, len(expected))
+		return
+	}
+	_, _ = fmt.Fprintf(s.stdout, "%s: missing %s\n", scope, strings.Join(missing, ", "))
 }

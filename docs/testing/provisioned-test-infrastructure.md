@@ -899,9 +899,9 @@ run groups below the test group for good, azure-devops' purged from the
 recycle bin too) and read back until it is absent; nothing outside the
 test organization, group, workspace or project is listed. github's sweep
 reads the organization and token the source repository sweeper reads; the
-reaper workflow maps the other providers' variables from `cloud-cleanup`
-secrets of the same names as the `managed-cloud-platform` environment's; a provider
-whose secrets are absent is skipped and fails nothing. A sweep finds only
+reaper workflow maps every provider's variables from the repository
+secrets of the same names, the copy the cloud runs read; a provider whose
+secrets are absent is skipped and fails nothing. A sweep finds only
 what its credential's listing names, so a repository the credential cannot
 see is not deleted, and stays until a person deletes it.
 
@@ -949,14 +949,16 @@ store's journal and `no-state` objects and the providers' token files.
   says how each App is created. Preflight proves the lease free when the
   run starts; it cannot reserve it.
 - **The test organization's login and admin token**,
-  `LAB_GITHUB_ORGANIZATION` and `LAB_GITHUB_ADMIN_TOKEN`, one pair for
-  every cloud hosting environment: the `run-sources` stage creates and
+  `LAB_GITHUB_ORGANIZATION` and `LAB_GITHUB_ADMIN_TOKEN`, repository
+  secrets, one pair for every cloud hosting environment and the reaper:
+  the `run-sources` stage creates and
   destroys the run's repository with the token, the gherkin feature scenarios push to it
   with it, and teardown reads the repository back with it, since GitHub
   answers 404 for a private repository a caller cannot see. No App's
   credential is the token.
 - **The gitlab.com token**, `LAB_GITLAB_TOKEN` for the group
-  `LAB_GITLAB_GROUP`, where a selected capability profile uses it; its
+  `LAB_GITLAB_GROUP`, repository secrets too, where a selected capability
+  profile uses it; its
   `environment.yaml` names `gitlab-token` among the prerequisites of the
   profiles that do.
 

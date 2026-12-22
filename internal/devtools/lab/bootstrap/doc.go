@@ -5,7 +5,8 @@
 //
 // The mapping, test/terraform/cloud/bootstrap.yaml, decoded strictly,
 // names the default state bucket, the AWS profile every backend signs in
-// with and the operator user that profile must be, and each root's state key,
+// with and the operator user that profile must be, the repository-level
+// secrets a maintainer writes by hand, and each root's state key,
 // prerequisite roots, environment, the secrets written from its outputs
 // and the secrets a maintainer writes by hand. A bootstrap refuses to run
 // in CI, then runs preflight, naming the check that fails: the root's
@@ -17,9 +18,11 @@
 // writes each mapped output to its secret. The backend blocks name no
 // bucket: init takes it as -backend-config=bucket=, from the state-bucket
 // setting or else the mapping, so a fork's test infrastructure with its own
-// bucket bootstraps from the same checkout. check lists the mapped secrets
-// each environment lacks, then reports per root whether its state is in
-// the state bucket, which needs the state profile.
+// bucket bootstraps from the same checkout. check lists the repository
+// secrets the repository lacks, the mapped secrets each environment lacks
+// and the environment secrets that shadow a repository secret of the same
+// name, then reports per root whether its state is in the state bucket,
+// which needs the state profile.
 //
 // # Input and output
 //
