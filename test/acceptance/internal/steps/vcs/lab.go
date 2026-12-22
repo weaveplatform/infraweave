@@ -57,8 +57,15 @@ func (l *labSteps) repository() error {
 }
 
 // VCS returns the settings and certificates a @vcs-provider-integration
-// scenario's servers need to reach its lab.
+// scenario's servers need to reach its lab. A deployed server trusts only
+// what its deployment trusts, so on the deployed target the lab gives it
+// nothing; a deployed server refuses any CA a fake returns. Hosted
+// gitlab.com's CA file is the system's roots, which the deployed server
+// trusts already.
 func (*labSteps) VCS(_ context.Context, w *harness.World) (map[string]any, []byte, error) {
+	if w.Deployed() {
+		return nil, nil, nil
+	}
 	vcs := map[string]any{}
 	ca, err := labVCS(w.Suite.T, w.Tags, vcs)
 	return vcs, ca, err

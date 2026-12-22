@@ -133,6 +133,41 @@ func TestUnitOwnedReadsBackWhatTheTagSearchStillLists(t *testing.T) {
 	})
 }
 
+// The ECS API reference for DescribeTasks says "stopped tasks appear in
+// the returned results for at least one hour" and that "If you have tasks
+// with tags, and then delete the cluster, the tagged tasks are returned in
+// the response", so the tag search lists a platform task that has
+// stopped: it is absent once DescribeTasks answers it STOPPED or MISSING.
+func TestUnitAnOwnedECSTaskIsAbsentOnceItStops(t *testing.T) {
+	task := arn("ecs", "task/iwlab-ebeba3888b/a513ee8f2d304f9b873e9e651ad17c4b")
+	described := func(lastStatus string) providertest.Rule {
+		return answer("ecs describe-tasks", map[string]any{"tasks": []any{map[string]string{"taskArn": task, "lastStatus": lastStatus}}, "failures": []any{}})
+	}
+	for name, c := range map[string]struct {
+		rule    providertest.Rule
+		present bool
+	}{
+		"STOPPED":                  {described("STOPPED"), false},
+		"DELETED":                  {described("DELETED"), false},
+		"MISSING":                  {answer("ecs describe-tasks", map[string]any{"tasks": []any{}, "failures": []any{map[string]string{"arn": task, "reason": "MISSING"}}}), false},
+		"ClusterNotFoundException": {refuse("ecs describe-tasks", "An error occurred (ClusterNotFoundException) when calling the DescribeTasks operation: Cluster not found."), false},
+		"RUNNING":                  {described("RUNNING"), true},
+		"DEPROVISIONING":           {described("DEPROVISIONING"), true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, rec := adapter(t, tagSearch(task), c.rule)
+			got, err := p.Owned(t.Context(), ids, taggedOwner)
+			if err != nil || c.present != (len(got) == 1) {
+				t.Errorf("Owned with the task answered %s = %v, %v; want present %v", name, got, err, c.present)
+			}
+			want := "aws ecs describe-tasks --cluster iwlab-ebeba3888b --tasks " + task + " --region eu-west-1 --output json"
+			if !slices.Contains(rec.Commands(), want) {
+				t.Errorf("commands = %q, want %q among them", rec.Commands(), want)
+			}
+		})
+	}
+}
+
 // A refused readback names the cloud's answer, so a cleanup that ends
 // unknown says whether the credentials, a permission or the service
 // refused it.

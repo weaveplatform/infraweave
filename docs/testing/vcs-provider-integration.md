@@ -236,9 +236,14 @@ space.
   `deployment.Decode` accepts only when the capability profile targets a
   deployed server, and `vcs.publicUrl` is the deployed server's own public
   URL, `platform.publicUrl`: the provider delivers to the server, and the
-  setup starts no listener and gives the servers no settings. The live
+  setup starts no listener and gives the servers no settings and no CA:
+  the deployed server trusts what its deployment trusts, and hosted
+  gitlab.com's CA file is the system's roots. The live
   stack runs on attached pool 1 of the first worker pool cloud the
-  manifest's `workers` section names. The live integration is the
+  manifest's `workers` section names, by the pool ID its WorkerPool
+  resource's `status.poolID` records: the section names the resource,
+  and the server binds a stack only to a pool ID. A refused integration
+  or stack fails the step with the server's answer. The live integration is the
   account's default only in the top space, where a default lives, so in a
   deployed run space it is a further integration. The GitHub App's
   webhook lease is the same on both targets: the setup leases the App's

@@ -16,7 +16,6 @@ import (
 
 	"github.com/cucumber/godog"
 
-	sourcelab "github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
@@ -279,13 +278,17 @@ func jsonMembers(pairs ...string) string {
 	return strings.Join(members, ",")
 }
 
-// The environment the cloud run gives its go test for the sources
-// repository: the organization's admin credential the scenarios push
-// with, which never reaches the deployment, whose worker clones with
-// the installation token the product mints through the App.
+// The variables the cloud run's job sets for the sources repository, which
+// no vcs provider phase replaces: a phase's test environment names its own
+// provider's lab in INFRAWEAVE_TEST_VCS_* and SEED_*. The organization's
+// admin token, which the scenarios push with as user sourcesPushUser,
+// never reaches the deployment, whose worker clones with the installation
+// token the product mints through the hosting environment's test GitHub
+// App, githubapp.EnvAppID and githubapp.EnvAppKey.
 const (
-	envSeedUser  = "SEED_USER"
-	envSeedToken = "SEED_TOKEN"
+	// envAdminToken is the hosted github provider's EnvAdminToken.
+	envAdminToken   = "LAB_GITHUB_ADMIN_TOKEN" //nolint:gosec // a variable's name
+	sourcesPushUser = "x-access-token"
 )
 
 // The hosts the test GitHub App's integration names.
@@ -310,8 +313,9 @@ type githubSources struct {
 	// credential is the organization's admin token, which the pushes
 	// send as their Authorization header alone.
 	credential lab.GitCredentials
-	app        sourcelab.Lab
-	api        sourcesAPI
+	// appID and appKey are the test GitHub App's ID and private key.
+	appID, appKey string
+	api           sourcesAPI
 
 	mu sync.Mutex
 	// integration is the ID of the scenario's App integration.
@@ -321,17 +325,11 @@ type githubSources struct {
 }
 
 func newGitHubSources(w *harness.World, sources deployment.Sources) (*githubSources, error) {
-	app, err := sourcelab.FromEnv(sourcelab.EnvUser, sourcelab.EnvToken, sourcelab.EnvNamespace, sourcelab.EnvRepository)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // names each unset variable
-	}
-	if app.Namespace != sources.Organization || app.Repository != sources.Name {
-		return nil, fmt.Errorf("%w: the test environment names %s/%s, the manifest %s/%s",
-			ErrSourceStep, app.Namespace, app.Repository, sources.Organization, sources.Name)
-	}
-	credential := lab.GitCredentials{User: os.Getenv(envSeedUser), Token: os.Getenv(envSeedToken)}
-	if credential.User == "" || credential.Token == "" {
-		return nil, fmt.Errorf("%w: %s and %s must name the organization's admin credential", ErrSourceStep, envSeedUser, envSeedToken)
+	appID, appKey := os.Getenv(githubapp.EnvAppID), os.Getenv(githubapp.EnvAppKey)
+	credential := lab.GitCredentials{User: sourcesPushUser, Token: os.Getenv(envAdminToken)}
+	if appID == "" || appKey == "" || credential.Token == "" {
+		return nil, fmt.Errorf("%w: %s, %s and %s must name the test GitHub App and the organization's admin token",
+			ErrSourceStep, githubapp.EnvAppID, githubapp.EnvAppKey, envAdminToken)
 	}
 	native, err := lab.NewNative(w.Suite.T, lab.NativeConfig{
 		Provider: "github", Namespace: sources.Organization, Repository: sources.Name, User: credential.User, Token: credential.Token,
@@ -342,7 +340,7 @@ func newGitHubSources(w *harness.World, sources deployment.Sources) (*githubSour
 	api := func(ctx context.Context, method, path string, body any) (harness.Response, error) {
 		return w.Do(ctx, "A", "h", method, path, body)
 	}
-	return &githubSources{w: w, sources: sources, native: native, credential: credential, app: app, api: api, branches: map[string]string{}}, nil
+	return &githubSources{w: w, sources: sources, native: native, credential: credential, appID: appID, appKey: appKey, api: api, branches: map[string]string{}}, nil
 }
 
 // Repository pushes name's files as the first commit of an orphan branch,
@@ -376,7 +374,7 @@ func (g *githubSources) integrate(ctx context.Context) error {
 	if g.integration != "" {
 		return nil
 	}
-	key, err := githubapp.DeriveAppKey(g.app.User, []byte(g.app.Token))
+	key, err := githubapp.DeriveAppKey(g.appID, []byte(g.appKey))
 	if err != nil {
 		return err //nolint:wrapcheck // the App's key names itself
 	}
@@ -385,7 +383,7 @@ func (g *githubSources) integrate(ctx context.Context) error {
 			"name": g.w.IDs[harness.PrefixID] + "sources", "spaceID": g.w.IDs[harness.SpaceID], "isDefault": false, "vcsChecks": "INDIVIDUAL",
 		},
 		"apiHost": gitHubAPIHost, "userFacingHost": gitHubUserFacingHost,
-		"appID": g.app.User, "privateKey": g.app.Token, "webhookSecret": key.Secret(),
+		"appID": g.appID, "privateKey": g.appKey, "webhookSecret": key.Secret(),
 	}
 	response, err := g.api(ctx, http.MethodPost, "/api/v1/github-enterprise-integrations", body)
 	if err != nil {

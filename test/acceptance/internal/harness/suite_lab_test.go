@@ -118,6 +118,14 @@ func TestUnitKubernetesLabScenariosRunAtMostOnePerNodeCPU(t *testing.T) {
 	}
 }
 
+func TestUnitCrossCloudWorkersScenariosRunOneAtATime(t *testing.T) {
+	previous := runtime.GOMAXPROCS(4)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+	if got := featureConcurrency("cross-cloud-workers", 0); got != 1 {
+		t.Errorf(`featureConcurrency("cross-cloud-workers", 0) = %d, want 1`, got)
+	}
+}
+
 func TestUnitLabNodeCPUsRoundUpItsDockerLimit(t *testing.T) {
 	for nano, want := range map[string]int{"2000000000\n": 2, "1500000000": 2, "0": 0} {
 		if got, err := nodeCPUs(nano); err != nil || got != want {

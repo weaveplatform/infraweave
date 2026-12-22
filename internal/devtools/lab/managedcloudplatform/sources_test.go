@@ -270,39 +270,6 @@ func TestUnitTheRunSourcesOutputIsHeldToTheRunsRepository(t *testing.T) {
 	}
 }
 
-// A cloud run's go test gets the App, the organization and the run's
-// repository as the hosted github provider names them, and the admin
-// token to push with; a run missing any of them starts no test.
-func TestUnitTheTestsGetTheRunsRepositoryTheAppAndThePushCredential(t *testing.T) {
-	const owner = "iw-lab-0123456789abcdef0123456789abcdef"
-	vars := map[string]string{
-		githubapp.EnvAppID: "4242", githubapp.EnvAppKey: "the App's key",
-		github.EnvOrganization: labOrganization, github.EnvAdminToken: "the admin token",
-	}
-	p := &Platform{Getenv: func(name string) string { return vars[name] }}
-	env, err := p.sourcesTestEnv(owner)
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := journal.SourcesRepository(owner)
-	want := []string{
-		"INFRAWEAVE_TEST_VCS_NAMESPACE=" + labOrganization, "INFRAWEAVE_TEST_VCS_OTHER=" + name,
-		"INFRAWEAVE_TEST_VCS_REPOSITORY=" + name, "INFRAWEAVE_TEST_VCS_TOKEN=the App's key",
-		"INFRAWEAVE_TEST_VCS_USER=4242", "SEED_TOKEN=the admin token", "SEED_USER=x-access-token",
-	}
-	if !slices.Equal(env, want) {
-		t.Errorf("the tests' environment is %v", env)
-	}
-	for _, unset := range []string{githubapp.EnvAppID, github.EnvOrganization, github.EnvAdminToken} {
-		kept := vars[unset]
-		vars[unset] = ""
-		if _, err := p.sourcesTestEnv(owner); !errors.Is(err, ErrSources) {
-			t.Errorf("without %s: %v", unset, err)
-		}
-		vars[unset] = kept
-	}
-}
-
 // An Up whose run-sources stage fails returns the journal with the stage
 // applying, so its teardown destroys what the apply left, and applies no
 // worker pool cloud.

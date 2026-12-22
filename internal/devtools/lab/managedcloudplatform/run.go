@@ -277,8 +277,8 @@ func (w *wholeRun) profilesOn(ctx context.Context, j journal.Deployment, manifes
 }
 
 // profile runs one capability profile into its own directory, its Go
-// test started with the sources repository's test environment beside
-// the run's, against the manifest under the capability profile's own
+// test started with the run's environment, against the manifest under
+// the capability profile's own
 // name, and ending at lastStart; on a coverage run, collects the
 // deployment's coverage once the test ends, whatever its outcome, which
 // fails the capability profile when it cannot be collected; on a
@@ -292,10 +292,6 @@ func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabili
 		Narrowed: w.o.Narrowed(),
 	}
 	err := os.MkdirAll(directory, 0o700)
-	var sources []string
-	if err == nil {
-		sources, err = w.p.sourcesTestEnv(w.r.Owner)
-	}
 	own := manifest
 	if err == nil {
 		own, err = w.profileManifest(manifest, d, directory)
@@ -303,7 +299,7 @@ func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabili
 	if err == nil {
 		o := w.o
 		o.Suite, o.Platform, o.Directory, o.Manifest = d, capabilityprofile.InfrastructureManagedCloudPlatform, directory, own
-		o.Environ = w.testEnviron(append(slices.Clone(w.o.Environ), sources...))
+		o.Environ = w.testEnviron(slices.Clone(w.o.Environ))
 		federation := d.Name == FederationProfile
 		if federation {
 			o.Environ = append(o.Environ, EnvFederationEvidence+"="+directory)

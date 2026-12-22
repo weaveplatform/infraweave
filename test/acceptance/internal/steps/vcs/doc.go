@@ -21,10 +21,12 @@
 // It sends requests to the scenario's servers through pkg/sdk, creates
 // repositories and commits on Gitea and the fakes, and seeds and reads the
 // servers' database through SQL. The lab steps read the provider and
-// repositories the vcs-provider-integration job names in labrepo's variables,
-// and the GitHub sources read the run's repository and App there too, and
-// push with SEED_USER and SEED_TOKEN, the organization's admin credential,
-// sent as a Git request's Authorization header alone.
+// repositories the vcs-provider-integration job names in labrepo's variables.
+// The GitHub sources read the run's repository from the deployment
+// manifest's sources section and the App from LAB_GITHUB_APP_ID and
+// LAB_GITHUB_APP_PRIVATE_KEY, and push as x-access-token with
+// LAB_GITHUB_ADMIN_TOKEN, the organization's admin token, sent as a Git
+// request's Authorization header alone.
 //
 // # Dependencies
 //

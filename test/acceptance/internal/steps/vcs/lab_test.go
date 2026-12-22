@@ -2,6 +2,8 @@ package vcs
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"regexp"
 	"testing"
 
@@ -9,6 +11,7 @@ import (
 	messages "github.com/cucumber/messages/go/v34"
 
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
+	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
@@ -82,5 +85,22 @@ func TestUnitLiveLabIgnoresInheritedFakeTags(t *testing.T) {
 				t.Fatalf("live lab inherited fake configuration: settings=%v CA bytes=%d error=%v", settings, len(ca), err)
 			}
 		})
+	}
+}
+
+func TestUnitALiveLabsCAFileReachesOnlyTheProcessTargetsServers(t *testing.T) {
+	const roots = "-----BEGIN CERTIFICATE-----\nc3lzdGVtIHJvb3Rz\n-----END CERTIFICATE-----\n"
+	file := filepath.Join(t.TempDir(), "roots.pem")
+	if err := os.WriteFile(file, []byte(roots), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(labrepo.EnvCAFile, file)
+	for target, want := range map[harness.Target]string{harness.Process: roots, &harness.Deployed{}: ""} {
+		w := harness.StepWorld(t, target, nil)
+		w.Tags = []string{"@vcs-provider-integration", "@version-control-provider:gitlab"}
+		settings, ca, err := (&labSteps{w: w}).VCS(t.Context(), w)
+		if err != nil || len(settings) != 0 || string(ca) != want {
+			t.Errorf("on the %s target the lab's servers get settings %v and CA %q (%v), want CA %q", target.Name(), settings, ca, err, want)
+		}
 	}
 }

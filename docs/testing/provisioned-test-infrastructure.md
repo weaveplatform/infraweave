@@ -459,10 +459,13 @@ repository in eight steps:
    in its environment, never in its variables file. Its `sources` output,
    held to that name, is journalled with its inventory under the hosting
    environment and becomes the manifest's `sources` section. Each
-   capability profile's go test gets the repository and the App in the
-   `INFRAWEAVE_TEST_VCS_*` variables and the admin token as
-   `SEED_USER=x-access-token` and `SEED_TOKEN`, which push the files of the
-   gherkin feature scenarios; the deployment clones through the App with the installation
+   capability profile's go test reads the repository from the manifest's
+   `sources` section, the App from `LAB_GITHUB_APP_ID` and
+   `LAB_GITHUB_APP_PRIVATE_KEY`, and pushes as `x-access-token` with
+   `LAB_GITHUB_ADMIN_TOKEN`, none of which a version control provider's
+   phase replaces: its `INFRAWEAVE_TEST_VCS_*`, `SEED_USER` and
+   `SEED_TOKEN` name the provider's own repositories and credential.
+   The deployment clones through the App with the installation
    token it mints, narrowed to the repository, and never sees the admin
    token.
 
@@ -1049,6 +1052,7 @@ service:
 |---|---|---|---|
 | ECS cluster | `aws ecs describe-clusters --clusters <arn>` | none | every cluster is `INACTIVE` |
 | ECS service | `aws ecs describe-services --cluster <cluster> --services <arn>` | `ClusterNotFoundException` | every service is `INACTIVE` and every failure is `MISSING` |
+| ECS task | `aws ecs describe-tasks --cluster <cluster> --tasks <arn>` | `ClusterNotFoundException` | every task's `lastStatus` is `STOPPED` or `DELETED` and every failure is `MISSING`; ECS describes a stopped task for at least an hour, even after its cluster is deleted |
 | ECS task definition | `aws ecs describe-task-definition --task-definition <arn>` | `Unable to describe task definition` | `INACTIVE` or `DELETE_IN_PROGRESS` |
 | KMS key | `aws kms describe-key --key-id <arn>` | `NotFoundException` | `PendingDeletion` or `PendingReplicaDeletion` |
 | EC2 NAT gateway | `aws ec2 describe-nat-gateways --nat-gateway-ids <id>` | `NatGatewayNotFound` | every gateway is `deleted` |
