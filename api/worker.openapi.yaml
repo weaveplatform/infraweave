@@ -1394,44 +1394,26 @@ components:
           format: byte
           description: >-
             The run's 256-bit artifact key, the same on every fetch of the run's specification, which the runner seals the run's artifacts with.
-        sourceCredential:
-          $ref: '#/components/schemas/RunSpecSourceCredential'
     RunSpecSource:
       description: >-
-        Where the worker fetches the run's source, directly from the provider. A credential the URL needs is in sealed as sourceCredential; a repository that needs none has no credential.
+        Where the worker downloads the run's source, a gzipped tar that needs no credential. The server fetches the run's commit from the provider itself, so no part of the specification carries a Git credential.
       type: object
-      required: [kind, url, narrowed]
+      required: [kind, url]
       properties:
         kind:
           type: string
-          enum: [git, archive]
+          enum: [archive]
           description: >-
-            git: url is an HTTPS Git URL of the stack's repository, from which the worker fetches commit.hash. archive: url is a pre-signed GET of a local preview's tar.gz, which needs no credential.
+            archive: url is a pre-signed GET of the run's source archive, the commit of the stack's repository with a shallow .git that names no remote, or a local preview's upload.
         url:
           type: string
-          description: The URL the worker fetches from.
-        narrowed:
-          type: boolean
-          description: >-
-            Whether the credential reads the stack's repository alone and expires when the run ends, rather than being the integration's own token.
+          description: The URL the worker downloads the archive from.
         sparsePaths:
           type: array
           items:
             type: string
           description: >-
-            Directories included in a Git checkout, relative to its root. Absent for a full checkout. Archives are always extracted whole.
-    RunSpecSourceCredential:
-      description: >-
-        The HTTPS credential that reads the run's source, which the worker presents to source.url. Absent when the repository needs none.
-      type: object
-      required: [username, token]
-      properties:
-        username:
-          type: string
-          description: The HTTP Basic user name.
-        token:
-          type: string
-          description: The HTTP Basic password, a token.
+            The directories, relative to the repository's root, the archive's files were narrowed to. Absent for the whole commit. The worker extracts the archive whole.
     RunSpecStack:
       description: The run's stack.
       type: object

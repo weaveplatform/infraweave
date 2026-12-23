@@ -465,9 +465,9 @@ repository in eight steps:
    `LAB_GITHUB_ADMIN_TOKEN`, none of which a version control provider's
    phase replaces: its `INFRAWEAVE_TEST_VCS_*`, `SEED_USER` and
    `SEED_TOKEN` name the provider's own repositories and credential.
-   The deployment clones through the App with the installation
-   token it mints, narrowed to the repository, and never sees the admin
-   token.
+   The deployment's server fetches each run's commit through the App
+   with an installation token narrowed to the repository, which no run
+   receives, and never sees the admin token.
 
 ### Worker pools
 

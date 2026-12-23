@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"log/slog"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
@@ -23,59 +21,50 @@ type RunSources interface {
 	// File reads path at commit from acct's stack's repository. False means
 	// no such file; ErrFileTooLarge means it exceeds SourceFileLimit.
 	File(ctx context.Context, acct kernel.AccountID, stack kernel.ULID, commit, path string) ([]byte, bool, error)
-	// Source is where acct's run fetches commit of stack from, with the
-	// credential it fetches with, minted for the run alone where the
-	// provider narrows one. It joins the transaction ctx carries, so a
-	// handover that fails keeps no record of a minted token.
-	Source(ctx context.Context, acct kernel.AccountID, stack, run kernel.ULID, commit string) (Source, error)
-	// Release revokes the credentials minted for acct's run, in a job the
-	// transaction ctx carries enqueues once per run.
+	// Source is acct's run's source archive: the server fetches req's
+	// commit of stack with the integration's own credential, which never
+	// leaves the vcs domain, and writes the archive to
+	// objectstore.Sources once per run, so a later call answers the same
+	// archive. It joins the transaction ctx carries, which makes the
+	// archive live; ErrSourceTooLarge when the archive would be over
+	// req.MaxSize.
+	Source(ctx context.Context, acct kernel.AccountID, stack, run kernel.ULID, req SourceRequest) (Source, error)
+	// Release deletes acct's run's source archive, in the transaction ctx
+	// carries, which ends the run.
 	Release(ctx context.Context, acct kernel.AccountID, run kernel.ULID) error
 }
 
-// ModuleRunSources is where a module's run fetches its source from, a
-// back edge internal/app binds after it constructs the vcs domain.
+// ModuleRunSources is a module's run's source, a back edge internal/app
+// binds after it constructs the vcs domain.
 type ModuleRunSources interface {
-	// Source is where acct's run fetches commit of module from, with the
-	// credential it fetches with, and the module's project root as Root.
-	// It joins the transaction ctx carries, as RunSources.Source does.
-	Source(ctx context.Context, acct kernel.AccountID, module, run kernel.ULID, commit string) (Source, error)
+	// Source is acct's run's source archive of req's commit of module,
+	// built and kept as RunSources.Source builds a stack's run's, with
+	// the module's project root as Root. RunSources.Release deletes it.
+	Source(ctx context.Context, acct kernel.AccountID, module, run kernel.ULID, req SourceRequest) (Source, error)
 }
 
-// Source is a run's source: the HTTPS Git URL its worker fetches the
-// run's commit from, and the credential it fetches with, nil for a
-// repository reached with none, as raw Git's is.
+// ErrSourceTooLarge is a run's source whose archive is over its
+// SourceRequest's MaxSize, a refusal of the run rather than a provider
+// outage.
+var ErrSourceTooLarge = errors.New("runs: the run's source is over runs.source.max_archive_size")
+
+// SourceRequest is what a run's source archive holds: the commit, the
+// directories a sparse checkout includes, the whole tree when empty, and
+// the most bytes the archive may hold before compression.
+type SourceRequest struct {
+	Commit      string
+	SparsePaths []string
+	MaxSize     int64
+}
+
+// Source is a run's source: Archive, the key of its gzipped tar in
+// objectstore.Sources, which needs no credential to read through a
+// signed URL.
 type Source struct {
-	URL        string
-	Credential *SourceCredential
+	Archive string
 	// Root is the repository directory that becomes the checkout's root:
 	// a module's project root, empty for a stack's run.
 	Root string
-}
-
-// SourceCredential is the token a run's worker fetches its source with,
-// over git's HTTPS basic auth as Username. Narrowed is true for a token
-// minted to read the run's repository alone. It is secret material: the
-// handover seals it, and its String, GoString and LogValue leave the
-// token out, so a log, an error or an event that formats it never
-// carries the token.
-type SourceCredential struct {
-	Username string
-	Token    []byte
-	Narrowed bool
-}
-
-// String is c without its token.
-func (c SourceCredential) String() string {
-	return fmt.Sprintf("source credential of %s (narrowed %t)", c.Username, c.Narrowed)
-}
-
-// GoString is c without its token.
-func (c SourceCredential) GoString() string { return c.String() }
-
-// LogValue is c without its token.
-func (c SourceCredential) LogValue() slog.Value {
-	return slog.GroupValue(slog.String("username", c.Username), slog.Bool("narrowed", c.Narrowed))
 }
 
 // StateLock is the lock on its stack's state that a run may take.

@@ -7,8 +7,8 @@
 // and the repositories an account reaches are those of the workspaces it
 // belongs to. A Test reads the account and checks that it is admin of
 // every repository it is a member of, the permission that installs a
-// repository's webhook. Lend lends a run the integration's own API
-// token, as Bitbucket Cloud mints none narrower through its API.
+// repository's webhook. GitCredential is the integration's own API
+// token, which the server's Git fetch authenticates with.
 //
 // ref: decision 0012
 //

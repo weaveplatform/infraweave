@@ -189,8 +189,8 @@ func TestUnitWriterOnly(t *testing.T) {
 }
 
 func TestUnitStores(t *testing.T) {
-	if len(objectstore.Names()) != 11 {
-		t.Errorf("%d stores, want decision 0005's 11", len(objectstore.Names()))
+	if len(objectstore.Names()) != 12 {
+		t.Errorf("%d stores, want decision 0005's 12", len(objectstore.Names()))
 	}
 	for _, n := range objectstore.Names() {
 		want := n == objectstore.States || n == objectstore.PolicyInputs ||
@@ -199,7 +199,7 @@ func TestUnitStores(t *testing.T) {
 			t.Errorf("%s sealed %v", n, n.Sealed())
 		}
 		lives := n == objectstore.States || n == objectstore.Modules ||
-			n == objectstore.Deliveries || n == objectstore.FlowsEvents
+			n == objectstore.Deliveries || n == objectstore.FlowsEvents || n == objectstore.Sources
 		if n.Expires() == lives {
 			t.Errorf("%s expires %v", n, n.Expires())
 		}

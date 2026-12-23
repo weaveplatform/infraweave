@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-git/go-git/v5/plumbing/format/pktline"
 	"github.com/go-git/go-git/v5/plumbing/protocol/packp"
+	"github.com/go-git/go-git/v5/plumbing/protocol/packp/capability"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/server"
 )
@@ -56,6 +57,13 @@ func (r *Repo) ServeUploadPack(w http.ResponseWriter, req *http.Request) {
 	if err := request.Decode(req.Body); err != nil {
 		http.Error(w, "invalid upload-pack request", http.StatusBadRequest)
 		return
+	}
+	if len(request.Haves) == 0 {
+		// go-git's server refuses multi_ack, which a host such as Azure
+		// DevOps requires of a whole-history fetch; with no haves there is
+		// nothing to negotiate, so the answer is the same without it.
+		request.Capabilities.Delete(capability.MultiACK)
+		request.Capabilities.Delete(capability.MultiACKDetailed)
 	}
 	w.Header().Set("Content-Type", "application/x-git-upload-pack-result")
 	response, err := session.UploadPack(req.Context(), request)

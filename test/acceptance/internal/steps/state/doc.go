@@ -2,7 +2,8 @@
 // OpenTofu and Terragrunt's units keeping a run's state in infraweave's
 // managed state backend. The scenario is the run's worker: it takes over a run a poll
 // assigned, opening its sealed specification with the pool's key,
-// checking out its commit from Gitea and writing the backend file and
+// downloading the archive of its commit the server fetched from Gitea,
+// checked against Gitea's files, and writing the backend file and
 // credentials infraweave's agent writes; it reports the run's phases over
 // the worker API, recording the apply's outputs before its report as a
 // runner does; and it runs the pinned terraform or tofu in containers
@@ -73,6 +74,6 @@
 //
 // It builds on harness.World, its Launchers and Relay, test/deps's
 // pinned tools, Gitea, object store and Eventually, internal/agent's
-// backend, handoff and wire packages, platform/seal, and platform/crypt's
+// backend, handoff, source and wire packages, platform/seal, and platform/crypt's
 // keyring, through harness.World.Keyring.
 package state

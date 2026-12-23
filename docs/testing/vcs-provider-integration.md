@@ -9,7 +9,9 @@ GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps:
   `TestE2E<Provider>SourceContract` (`TestE2EGitHubSourceContract`, `TestE2EGitLabSourceContract`,
   `TestE2EBitbucketCloudSourceContract`, `TestE2EBitbucketDataCenterSourceContract`,
   `TestE2EAzureDevOpsSourceContract`);
-- the reach of each run's source credential;
+- the server's own fetch of the private repository with the
+  integration's credential, packed into a run's source archive whose
+  `.git` names no remote and that holds no byte of the credential;
 - the `@vcs-provider-integration` gherkin feature scenarios: sources, signed webhooks, native feedback and
   Terraform runs from VCS, through `infraweave`.
 

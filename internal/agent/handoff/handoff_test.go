@@ -25,13 +25,12 @@ func TestUnitHandoffRoundTrip(t *testing.T) {
 				EnableWellKnownSecretMasking: true, EnableSensitiveOutputUpload: true,
 			},
 			Source: wire.RunSpecSource{
-				Kind: wire.Git, Url: "https://git.example.com/a.git", Narrowed: true,
+				Kind: wire.Archive, Url: "https://objects.example.com/a.tar.gz",
 			},
 			Tool: &wire.RunSpecTool{Name: wire.Tofu, Version: "1.9.8"},
 		},
 		Secrets: wire.RunSpecSecrets{
 			ApiToken: "api", Files: map[string][]byte{"a": []byte("b")},
-			SourceCredential: &wire.RunSpecSourceCredential{Username: "u", Token: "t"},
 		},
 	}
 	var b bytes.Buffer
@@ -49,9 +48,7 @@ func TestUnitHandoffRoundTrip(t *testing.T) {
 	if got.Spec.Source != h.Spec.Source || got.Spec.Tool == nil || *got.Spec.Tool != *h.Spec.Tool ||
 		!got.Spec.Stack.EnableWellKnownSecretMasking ||
 		!got.Spec.Stack.EnableSensitiveOutputUpload || !got.SensitiveOutputUpload ||
-		got.MaxRequestsPerSecond != 19 || got.MaxRequestsBurst != 190 ||
-		got.Secrets.SourceCredential == nil ||
-		*got.Secrets.SourceCredential != *h.Secrets.SourceCredential {
+		got.MaxRequestsPerSecond != 19 || got.MaxRequestsBurst != 190 {
 		t.Errorf("Read: spec %+v, secrets %+v", got.Spec, got.Secrets)
 	}
 }

@@ -80,14 +80,12 @@ func (s *Service) moduleHandover(ctx context.Context, r lifecycle.Run) (workersa
 			return workersapi.Handover{}, err
 		}
 	}
-	src, err := s.modules.Source(ctx, r.Account, m.ID, r.ID, r.Commit.Hash)
+	src, err := s.modules.Source(ctx, r.Account, m.ID, r.ID, s.sourceRequest(r, &spec))
 	if err != nil {
-		return workersapi.Handover{}, err //nolint:wrapcheck // the vcs domain names the source
+		return workersapi.Handover{}, sourceError(err)
 	}
-	spec.Source.Kind, spec.Source.URL, spec.Source.Root = workersapi.SourceGit, src.URL, src.Root
-	if c := src.Credential; c != nil {
-		spec.Source.Narrowed = c.Narrowed
-		sec.SourceCredential = &sourceCredential{Username: c.Username, Token: string(c.Token)}
+	if err := s.signSource(ctx, src, &spec); err != nil {
+		return workersapi.Handover{}, err
 	}
 	tok, err := s.tokens.InRunToken(ctx, accessapi.InRunRequest{Account: r.Account, Run: r.ID, Slug: m.Slug})
 	if err != nil {

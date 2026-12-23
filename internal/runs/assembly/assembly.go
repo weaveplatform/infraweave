@@ -284,8 +284,9 @@ func New(d Deps) *Domain {
 		handover: handover.New(handover.Deps{
 			Store: store, Stacks: d.Stacks, Spaces: d.Spaces, Accounts: d.Accounts,
 			Environment: d.Environment, Tokens: d.Tokens, Catalog: d.Catalog, Objects: d.Objects,
-			UnknownKeys: d.RuntimeSettings.RuntimeConfig.UnknownKeys,
-			Features:    d.Features, Organization: d.AccountOrganization, Inputs: inputs,
+			UnknownKeys:      d.RuntimeSettings.RuntimeConfig.UnknownKeys,
+			MaxSourceArchive: d.RuntimeSettings.Source.MaxArchiveSize,
+			Features:         d.Features, Organization: d.AccountOrganization, Inputs: inputs,
 		}),
 		reports: report.New(report.Deps{
 			Policies:     d.PolicyEvaluator,

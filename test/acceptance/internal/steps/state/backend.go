@@ -177,7 +177,7 @@ func (b *backendSteps) takeOver(ctx context.Context, run, token, csr, repo, repl
 	}
 	dir := filepath.Join(b.w.Dir, "workspace-"+run)
 	checkout := filepath.Join(dir, source.Checkout)
-	if err := b.checkOut(ctx, repo, spec.Commit.Hash, checkout); err != nil {
+	if err := b.checkOut(ctx, repo, dir, spec); err != nil {
 		return err
 	}
 	project := checkout
@@ -225,9 +225,11 @@ func (b *backendSteps) open(csr string, spec wire.RunSpec) (wire.RunSpecSecrets,
 	return secrets, priv, nil
 }
 
-// checkOut writes the files at commit of the repository kept as repo
-// into dir.
-func (b *backendSteps) checkOut(ctx context.Context, repo, commit, dir string) error {
+// checkOut writes spec's source into the workspace dir as a launcher
+// does, downloading the archive its signed URL names with no credential,
+// and checks that the checkout holds each file of the commit of the
+// repository kept as repo.
+func (b *backendSteps) checkOut(ctx context.Context, repo, dir string, spec wire.RunSpec) error {
 	gitea, err := b.w.Suite.Deps.Gitea(ctx)
 	if err != nil {
 		return err //nolint:wrapcheck // names @vcs
@@ -236,16 +238,25 @@ func (b *backendSteps) checkOut(ctx context.Context, repo, commit, dir string) e
 	if name == "" {
 		return fmt.Errorf("%w: no repository %q in this scenario", harness.ErrStep, repo)
 	}
-	files, err := gitea.Files(ctx, name, commit)
+	files, err := gitea.Files(ctx, name, spec.Commit.Hash)
 	if err != nil {
 		return err //nolint:wrapcheck // names the repository
 	}
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return fmt.Errorf("workspace: %w", err)
+	if err := source.New(b.w.SignedClient()).Fetch(ctx, dir, spec); err != nil {
+		return fmt.Errorf("%w: the source: %w", harness.ErrStep, err)
 	}
+	checkout, err := os.OpenRoot(filepath.Join(dir, source.Checkout))
+	if err != nil {
+		return fmt.Errorf("%w: the checkout: %w", harness.ErrStep, err)
+	}
+	defer checkout.Close() //nolint:errcheck // a directory opened to read
 	for path, content := range files {
-		if err := os.WriteFile(filepath.Join(dir, path), []byte(content), 0o600); err != nil {
-			return fmt.Errorf("workspace: %w", err)
+		got, err := checkout.ReadFile(filepath.FromSlash(path))
+		if err != nil {
+			return fmt.Errorf("%w: the checkout's %s: %w", harness.ErrStep, path, err)
+		}
+		if string(got) != content {
+			return fmt.Errorf("%w: the checkout's %s is %q; want the commit's", harness.ErrStep, path, got)
 		}
 	}
 	return nil

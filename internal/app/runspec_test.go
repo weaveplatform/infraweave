@@ -166,7 +166,7 @@ func TestAccRunSpec(t *testing.T) {
 	}
 	if spec.Tool == nil || *spec.Tool != (workerapi.RunSpecTool{
 		Name: workerapi.Terraform, Version: "1.14.2", Download: true,
-	}) || spec.Source.Kind != workerapi.Git {
+	}) || spec.Source.Kind != workerapi.Archive {
 		t.Errorf("tool %+v, source %+v", spec.Tool, spec.Source)
 	}
 	w.exec(t, `UPDATE stacks SET terraform_version = '~> 1.9.0' WHERE id = $1`, stack)

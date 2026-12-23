@@ -302,7 +302,6 @@ func runSpec(spec worker.RunSpec) gen.RunSpec {
 		RunnerImage: spec.RunnerImage,
 		Source: gen.RunSpecSource{
 			Kind: gen.RunSpecSourceKind(spec.Source.Kind), Url: spec.Source.URL,
-			Narrowed: spec.Source.Narrowed,
 		},
 		Hooks:       spec.Hooks,
 		Environment: make([]gen.RunSpecVariable, 0, len(spec.Environment)),

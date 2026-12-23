@@ -646,18 +646,11 @@ func count(n int) int32 {
 	return int32(min(n, math.MaxInt32)) //nolint:gosec // clamped
 }
 
-// announce writes initialization's line: the commit the run works on, and
-// how its source was read.
+// announce writes initialization's line: the commit the run works on,
+// whose source the run downloaded as an archive with no credential.
 func (r *run) announce() {
-	how := "with no credential"
-	switch {
-	case r.h.Secrets.SourceCredential != nil && r.h.Spec.Source.Narrowed:
-		how = "with a credential narrowed to the repository and the run"
-	case r.h.Secrets.SourceCredential != nil:
-		how = "with the integration's own credential"
-	}
-	_, _ = fmt.Fprintf(r.log, "infraweave: working on commit %s, read from its repository %s\n",
-		r.h.Spec.Commit.Hash, how)
+	_, _ = fmt.Fprintf(r.log, "infraweave: working on commit %s, read from its repository with no credential\n",
+		r.h.Spec.Commit.Hash)
 }
 
 // afterRun runs the after_run hooks with the run's final state, in the
@@ -722,7 +715,7 @@ func (r *run) close(ctx context.Context) {
 // masker masks the run's secrets in its log: every write-only variable's
 // value and file's content, the in-run API token, the OIDC federation
 // token, the run token the state
-// backend's credentials carry, the source credential's token, every
+// backend's credentials carry, every
 // sensitive passthrough variable's value and scoped file's content,
 // whatever phase they reach, and, when the stack enables them, the
 // well-known patterns.
@@ -738,9 +731,6 @@ func masker(h handoff.Handoff) *mask.Masker {
 	}
 	for _, f := range h.Secrets.Files {
 		secrets = append(secrets, f)
-	}
-	if c := h.Secrets.SourceCredential; c != nil {
-		secrets = append(secrets, []byte(c.Token))
 	}
 	for _, v := range h.Inputs.Variables {
 		if v.Sensitive {

@@ -39,6 +39,18 @@ type Fetcher interface {
 	Fetch(ctx context.Context, f Fetch) (Tree, error)
 }
 
+// Archiver packs a commit as a run's source on the server: the commit's
+// tree, which sparse narrows to the files under its paths, and a shallow
+// .git with no remote, written to w as a gzipped tar. It refuses as
+// Fetcher does, and an archive whose tar would be more than f's limit is
+// ErrTooLarge. No error, and no byte of the archive, carries the
+// credential.
+//
+// ref: decision 0012 § "Source access for runs"
+type Archiver interface {
+	Archive(ctx context.Context, f Fetch, sparse []string, w io.Writer) error
+}
+
 // WholeHistory is a provider whose Git server serves a fetch only of
 // every branch's history, such as Azure DevOps, whose negotiation
 // requires multi_ack.

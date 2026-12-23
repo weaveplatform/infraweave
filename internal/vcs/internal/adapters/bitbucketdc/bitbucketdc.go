@@ -35,14 +35,6 @@ const Backoff = time.Minute
 // API is the REST API's path on an integration's API host.
 const API = "/rest/api/1.0"
 
-// Tokens is the access tokens REST API's path on an integration's API
-// host.
-const Tokens = "/rest/access-tokens/1.0"
-
-// TokenUser is the user git authenticates a minted repository access
-// token as, which Bitbucket accepts for a token no user owns.
-const TokenUser = "x-token-auth" //nolint:gosec // a username, not a credential
-
 // limit is the page size every list asks for.
 const limit = "100"
 
@@ -87,11 +79,10 @@ type Provider struct {
 }
 
 var (
-	_ port.Source = (*Provider)(nil)
-	_ port.Browse = (*Provider)(nil)
-	_ port.Tester = (*Provider)(nil)
-	_ port.Minter = (*Provider)(nil)
-	_ port.Lender = (*Provider)(nil)
+	_ port.Source         = (*Provider)(nil)
+	_ port.Browse         = (*Provider)(nil)
+	_ port.Tester         = (*Provider)(nil)
+	_ port.GitCredentials = (*Provider)(nil)
 )
 
 // New returns the provider, reaching each host over TLS 1.2 or later.

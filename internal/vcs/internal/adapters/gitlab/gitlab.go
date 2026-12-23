@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -38,18 +37,7 @@ var (
 	ErrCredential = fmt.Errorf("gitlab: access token refused: %w", port.ErrCredential)
 	// ErrHost is a host that is not an http or https URL.
 	ErrHost = errors.New("gitlab: host is not an http or https URL")
-	// ErrCannotMint is a token GitLab refuses a project access token to:
-	// one below Maintainer on the project, one without the api scope, or
-	// a group or project access token, whose bot user may mint none.
-	ErrCannotMint = fmt.Errorf("gitlab: the token may not mint a project access token: %w",
-		port.ErrCannotMint)
 )
-
-// botRefusal is the words of GitLab's 400 to a bot user's mint, which
-// gitlabfake.BotRefusal repeats. Only these words make a 400 a refusal:
-// another 400 is a request this provider got wrong, and lending the
-// integration's wider token for it would hide the fault.
-const botRefusal = "permission to create project access token"
 
 // Username is the user git authenticates a token as over HTTPS; GitLab
 // reads the token alone.
@@ -65,9 +53,9 @@ type Options struct {
 	Log *slog.Logger
 }
 
-// Provider is the GitLab provider: port.Source, port.Browse, port.Tester,
-// port.Minter and port.Lender over GitLab's REST API, reached with an
-// access token.
+// Provider is the GitLab provider: port.Source, port.Browse, port.Tester
+// and port.GitCredentials over GitLab's REST API, reached with an access
+// token.
 //
 // ref: decision 0012
 type Provider struct {
@@ -75,11 +63,10 @@ type Provider struct {
 }
 
 var (
-	_ port.Source = (*Provider)(nil)
-	_ port.Browse = (*Provider)(nil)
-	_ port.Tester = (*Provider)(nil)
-	_ port.Minter = (*Provider)(nil)
-	_ port.Lender = (*Provider)(nil)
+	_ port.Source         = (*Provider)(nil)
+	_ port.Browse         = (*Provider)(nil)
+	_ port.Tester         = (*Provider)(nil)
+	_ port.GitCredentials = (*Provider)(nil)
 )
 
 // New returns the provider, reaching GitLab over TLS 1.2 or later.
@@ -299,7 +286,7 @@ func (p *Provider) Repositories(ctx context.Context, in port.Integration) ([]por
 	if err != nil {
 		return nil, err
 	}
-	ps, err := projects(ctx, c, 0)
+	ps, err := projects(ctx, c)
 	if err != nil {
 		return nil, err
 	}
@@ -311,14 +298,11 @@ func (p *Provider) Repositories(ctx context.Context, in port.Integration) ([]por
 }
 
 // projects lists, sorted, the full paths of the projects c's user is a
-// member of at least at level, at any level when it is 0.
-func projects(ctx context.Context, c *gitlab.Client, level gitlab.AccessLevelValue) ([]string, error) {
+// member of.
+func projects(ctx context.Context, c *gitlab.Client) ([]string, error) {
 	opt := &gitlab.ListProjectsOptions{
 		ListOptions: gitlab.ListOptions{PerPage: 100},
 		Membership:  gitlab.Ptr(true),
-	}
-	if level > 0 {
-		opt.MinAccessLevel = &level
 	}
 	ps, err := all(ctx, "projects",
 		func(o ...gitlab.RequestOptionFunc) ([]*gitlab.Project, *gitlab.Response, error) {
@@ -359,100 +343,15 @@ func (p *Provider) Branches(ctx context.Context, repo port.Repository) ([]string
 	return out, nil
 }
 
-// Mint mints a project access token named name on repo's project, with
-// read_repository alone at Reporter, so it clones that project and reads
-// nothing else. GitLab expires a token at the start of its expiry date in
-// UTC, so it expires at the start of expires' date, before expires.
-func (p *Provider) Mint(ctx context.Context, repo port.Repository, name string, expires time.Time) (port.Credential, error) {
-	ctx, cancel := context.WithTimeout(ctx, Timeout)
-	defer cancel()
-	c, _, pid, err := p.repo(repo)
-	if err != nil {
-		return port.Credential{}, err
+// GitCredential is the integration's own access token, which the
+// server's Git fetch of repo reads it with.
+func (p *Provider) GitCredential(_ context.Context, repo port.Repository) (port.Credential, error) {
+	if repo.Integration == nil {
+		return port.Credential{}, fmt.Errorf("%w: %s/%s", ErrNoIntegration, repo.Namespace, repo.Name)
 	}
-	day := time.Date(expires.UTC().Year(), expires.UTC().Month(), expires.UTC().Day(),
-		0, 0, 0, 0, time.UTC)
-	iso := gitlab.ISOTime(day)
-	tok, resp, err := c.ProjectAccessTokens.CreateProjectAccessToken(pid,
-		&gitlab.CreateProjectAccessTokenOptions{
-			Name:        &name,
-			Scopes:      &[]string{"read_repository"},
-			AccessLevel: gitlab.Ptr(gitlab.ReporterPermissions),
-			ExpiresAt:   &iso,
-		}, gitlab.WithContext(ctx))
-	if err != nil {
-		if refusedMint(resp, err) {
-			return port.Credential{}, fmt.Errorf("%w: %s: %w", ErrCannotMint, pid, err)
-		}
-		return port.Credential{}, classify(resp, err, "access token of "+pid)
-	}
-	credential := port.Credential{
-		Username: Username, Token: []byte(tok.Token),
-		ID: strconv.FormatInt(tok.ID, 10), ExpiresAt: day,
-	}
-	if err := p.awaitRepositoryAccess(ctx, repo, credential); err != nil {
-		// The caller cannot record a token Mint never returns. Revocation
-		// must still run if waiting exhausted the request's deadline.
-		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), Timeout)
-		defer cancel()
-		return port.Credential{}, errors.Join(err, p.Revoke(cleanup, repo, credential.ID))
-	}
-	return credential, nil
-}
-
-// refusedMint reports whether GitLab refused the token a project access
-// token: a 403 that is no rate limit, or a 400 refusing a bot user.
-func refusedMint(resp *gitlab.Response, err error) bool {
-	if resp == nil || resp.Response == nil {
-		return false
-	}
-	switch resp.StatusCode {
-	case http.StatusForbidden:
-		return rateLimit(resp.Response) == nil
-	case http.StatusBadRequest:
-		var e *gitlab.ErrorResponse
-		return errors.As(err, &e) && strings.Contains(e.Message, botRefusal)
-	}
-	return false
-}
-
-// Revoke revokes repo's project access token id. A token GitLab no longer
-// finds, revoked already or on a project gone since, is nil: there is
-// nothing left to revoke.
-func (p *Provider) Revoke(ctx context.Context, repo port.Repository, id string) error {
-	ctx, cancel := context.WithTimeout(ctx, Timeout)
-	defer cancel()
-	n, err := strconv.ParseInt(id, 10, 64)
-	if err != nil {
-		return fmt.Errorf("gitlab: access token ID %q: %w", id, err)
-	}
-	c, _, pid, err := p.repo(repo)
-	if err != nil {
-		return err
-	}
-	resp, err := c.ProjectAccessTokens.RevokeProjectAccessToken(pid, n, gitlab.WithContext(ctx))
-	if err == nil {
-		return nil
-	}
-	if err := classify(
-		resp,
-		err,
-		"access token "+id+" of "+pid,
-	); !errors.Is(
-		err,
-		port.ErrNotFound,
-	) {
-		return err
-	}
-	return nil
-}
-
-// Lend is in's own access token, which reads every project its user is a
-// member of.
-func (p *Provider) Lend(in port.Integration) port.Credential {
 	return port.Credential{
-		Username: Username, Token: []byte(strings.TrimSpace(string(in.Credential))),
-	}
+		Username: Username, Token: []byte(strings.TrimSpace(string(repo.Integration.Credential))),
+	}, nil
 }
 
 // all collects every page list answers, classifying the failure of the

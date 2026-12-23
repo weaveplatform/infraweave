@@ -1359,9 +1359,9 @@
       "id": "DV-135",
       "group": "VCS: decision 0012",
       "spacelift": "`feature:enable_git_checkout` switches a stack to Git checkout",
-      "infraweave": "The label is ignored and cannot change the integration's useGitCheckout setting; the integration owns that preference. P12b retains all-provider Git clone and adds no alternate archive transport",
+      "infraweave": "The label is ignored and cannot change the integration's useGitCheckout setting; the integration owns that preference. Every provider's run source is the archive the server builds (DV-148)",
       "why": "Checkout preference belongs to the integration",
-      "impact": "Changing the old label does not change checkout; additional source providers and private-source reach stay with P19b",
+      "impact": "Changing the old label does not change a run's source; additional source providers and private-source reach stay with P19b",
       "source": "[0012 Rationale](../research/decisions/0012-vcs-integration-model.md#rationale)"
     },
     {
@@ -1471,6 +1471,15 @@
       "why": "Every URL infraweave signs for an upload binds a declared size and SHA-256, as `uploadLocalWorkspace` and the worker API's uploads do, so a client cannot fill the store; a pre-signed PUT cannot bound a size it is not given. infraweave's own client and Terraform provider send the sizes",
       "impact": "A client measures each file before it creates the version or registers the platform; a request without the sizes answers 422 `validation-failed`",
       "source": "[0014 Provider versions](../research/decisions/0014-module-and-provider-registry.md#provider-versions)"
+    },
+    {
+      "id": "DV-148",
+      "group": "VCS: decision 0012",
+      "spacelift": "Workers download a run's source from the VCS themselves ([VCS Agent Pools](https://docs.spacelift.io/concepts/vcs-agent-pools): \"your source code is downloaded directly by Spacelift workers\"); observed on 2026-12-22 on GitLab Free, the run's `git remote -v` shows the clone URL with no credential",
+      "infraweave": "The server fetches the run's commit inside `vcs` with the integration's own credential and the worker downloads a `tar.gz` through a signed URL: sparse paths applied, a shallow (depth 1) `.git` with no remote, built once per run in the `sources` store and deleted when the run ends. No run spec, launcher or runner holds a Git credential",
+      "why": "A run executes code nobody reviews (providers, `local-exec`, hooks), so any credential in it is readable by that code",
+      "impact": "The server must reach every VCS, through a VCS agent pool where only private networks do; a run's `.git` has one commit and no remote, so a hook cannot fetch or push",
+      "source": "[0012 Source access for runs](../research/decisions/0012-vcs-integration-model.md#source-access-for-runs)"
     }
   ]
 }

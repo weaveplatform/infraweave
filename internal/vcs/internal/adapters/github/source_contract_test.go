@@ -3,18 +3,21 @@ package github_test
 import (
 	"net/http"
 	"testing"
-	"time"
 
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/gitfetch"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/github"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/rawgit"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port/sourcetest"
 	"github.com/weaveplatform/infraweave/internal/vcs/labrepo"
 )
 
 // TestE2EGitHubSourceContract runs the source contract against the
-// vcs-provider-integration job's repository on github.com, through the lab App, and checks that a
-// run's token reads that repository and not another the App's
-// installation reaches. GitHub revokes nothing: the token expires.
+// vcs-provider-integration job's private repository on github.com,
+// through the lab App; checks that the server's fetch token reads that
+// repository and not another the App's installation reaches; and that
+// the server's fetch with it packs a run's source archive that holds no
+// credential.
 func TestE2EGitHubSourceContract(t *testing.T) {
 	lab := sourcetest.LabEnv(t, labrepo.EnvUser, labrepo.EnvToken, labrepo.EnvNamespace,
 		labrepo.EnvRepository, labrepo.EnvOther)
@@ -27,7 +30,7 @@ func TestE2EGitHubSourceContract(t *testing.T) {
 	gone.Name += "-gone"
 	sourcetest.Run(t, gh, sourcetest.Lab(repo, gone))
 
-	c, err := gh.Mint(t.Context(), repo, "infraweave-run-lab", time.Now().Add(time.Hour))
+	c, err := gh.GitCredential(t.Context(), repo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,4 +38,5 @@ func TestE2EGitHubSourceContract(t *testing.T) {
 		return "https://github.com/" + lab.Namespace + "/" + name + ".git"
 	}
 	sourcetest.Scope(t, http.DefaultClient, c, clone(lab.Repository), clone(lab.Other), false)
+	sourcetest.ServerFetch(t, gitfetch.New(rawgit.Options{}), gh, sourcetest.Lab(repo, gone), c)
 }

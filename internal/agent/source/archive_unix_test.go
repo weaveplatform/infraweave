@@ -157,7 +157,7 @@ func TestUnitFetchArchive(t *testing.T) {
 	ws := filepath.Join(t.TempDir(), "ws")
 	spec := archiveSpec(u.url(), ptr("infra"))
 	spec.Source.SparsePaths = new([]string{"infra"})
-	if err := fetcher().Fetch(ctx, ws, spec, nil); err != nil {
+	if err := fetcher().Fetch(ctx, ws, spec); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
@@ -242,6 +242,10 @@ func TestUnitFetchArchive(t *testing.T) {
 			"the download failed: answered 403 Forbidden",
 		},
 		{
+			"a transport that fails", nil, 0, func(f *Fetcher) { f.doer = failingDoer{} },
+			ErrDownload, "the download failed: the store is down",
+		},
+		{
 			"an oversized archive", targz(t, reg("main.tf", strings.Repeat("x", 4096), 0o644)), 0,
 			func(f *Fetcher) { f.maxArchive = 16 }, ErrDownload, "the download failed: over 16 bytes",
 		},
@@ -265,7 +269,6 @@ func TestUnitFetchArchive(t *testing.T) {
 				ctx,
 				filepath.Join(parent, "ws"),
 				archiveSpec(u.url(), ptr("infra")),
-				nil,
 			)
 			if !errors.Is(err, c.err) || !strings.Contains(err.Error(), c.note) ||
 				strings.Contains(err.Error(), signature) {
@@ -282,12 +285,12 @@ func TestUnitFetchArchive(t *testing.T) {
 	}
 
 	u.srv.Close()
-	err := fetcher().Fetch(ctx, filepath.Join(t.TempDir(), "ws"), archiveSpec(u.url(), nil), nil)
+	err := fetcher().Fetch(ctx, filepath.Join(t.TempDir(), "ws"), archiveSpec(u.url(), nil))
 	if !errors.Is(err, ErrDownload) || strings.Contains(err.Error(), signature) {
 		t.Fatalf("an unreachable store: %v", err)
 	}
 	err = fetcher().Fetch(ctx, filepath.Join(t.TempDir(), "ws"),
-		archiveSpec("http://example.com/\x7f", nil), nil)
+		archiveSpec("http://example.com/\x7f", nil))
 	if !errors.Is(err, ErrURL) {
 		t.Fatalf("a URL that does not parse: %v", err)
 	}
@@ -295,7 +298,7 @@ func TestUnitFetchArchive(t *testing.T) {
 	if err := os.Mkdir(ws, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := fetcher().Fetch(ctx, ws, archiveSpec(u.url(), nil), nil); err == nil ||
+	if err := fetcher().Fetch(ctx, ws, archiveSpec(u.url(), nil)); err == nil ||
 		!strings.Contains(err.Error(), "the workspace: ") {
 		t.Fatalf("a workspace that is there: %v", err)
 	}
@@ -315,10 +318,10 @@ func TestUnitFetchSignedRefusal(t *testing.T) {
 		http.StatusBadRequest: true, http.StatusForbidden: true, http.StatusNotFound: false,
 	} {
 		u.serve(nil, status)
-		f := New(http.DefaultClient, nil)
+		f := New(http.DefaultClient)
 		for step, err := range map[string]error{
 			"fetch the archive": f.Fetch(t.Context(), filepath.Join(t.TempDir(), "ws"),
-				archiveSpec(u.url(), nil), nil),
+				archiveSpec(u.url(), nil)),
 			"restore the saved workspace": f.Restore(t.Context(),
 				filepath.Join(t.TempDir(), "ws"), u.url(), pool, "run-1", archiveSpec("", nil)),
 		} {

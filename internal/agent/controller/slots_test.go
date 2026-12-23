@@ -114,7 +114,7 @@ func (k *kubelet) Exec(context.Context, string, string, string, []string, io.Wri
 // emptySources writes an empty source checkout into each workspace.
 type emptySources struct{}
 
-func (emptySources) Fetch(_ context.Context, dir string, _ wire.RunSpec, _ *wire.RunSpecSourceCredential) error {
+func (emptySources) Fetch(_ context.Context, dir string, _ wire.RunSpec) error {
 	return os.MkdirAll(filepath.Join(dir, "source"), 0o750)
 }
 

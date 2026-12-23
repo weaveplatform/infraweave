@@ -9,6 +9,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
@@ -123,20 +124,6 @@ func TestUnitResolveRepositoryURL(t *testing.T) {
 	}
 }
 
-// TestUnitSourceURL checks that the source URL is the one the stack's
-// provider names for the commit, and that a repository without a URL
-// reaches the Source without one.
-func TestUnitSourceURL(t *testing.T) {
-	var got port.Repository
-	svc := newService(stacks{settings: settings("GIT", nil)}, map[string]port.Source{
-		"GIT": source{repo: &got},
-	})
-	u, err := svc.SourceURL(t.Context(), kernel.NewAccountID(), kernel.NewULID(), "abc")
-	if err != nil || u != "#abc" || got.URL != "" {
-		t.Errorf("SourceURL = %q, %v; repository %+v", u, err, got)
-	}
-}
-
 // TestUnitSourceRefused checks that a stack the account lacks keeps
 // stacksapi.ErrNotFound, and that a provider without a Source is refused
 // as invalid at /provider, by both methods.
@@ -149,8 +136,8 @@ func TestUnitSourceRefused(t *testing.T) {
 			_, err := s.Resolve(t.Context(), acct, id, "main")
 			return err
 		},
-		"SourceURL": func(s *Service) error {
-			_, err := s.SourceURL(t.Context(), acct, id, "abc")
+		"Source": func(s *Service) error {
+			_, err := (Runs{s}).Source(t.Context(), acct, id, kernel.NewULID(), runsapi.SourceRequest{Commit: "abc"})
 			return err
 		},
 	} {

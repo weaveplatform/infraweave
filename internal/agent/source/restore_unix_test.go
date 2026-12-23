@@ -47,7 +47,7 @@ func TestUnitRestore(t *testing.T) {
 	u := newUploads(t)
 	u.serve(saved.Bytes(), 0)
 	dir := filepath.Join(t.TempDir(), "ws")
-	if err := New(http.DefaultClient, nil).Restore(t.Context(), dir, u.url(), pool, "run-1",
+	if err := New(http.DefaultClient).Restore(t.Context(), dir, u.url(), pool, "run-1",
 		archiveSpec("", ptr("infra"))); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestUnitRestore(t *testing.T) {
 			if c.url != "" {
 				url = c.url
 			}
-			f := New(http.DefaultClient, nil)
+			f := New(http.DefaultClient)
 			if c.limit != 0 {
 				f.maxExtracted = c.limit
 			}

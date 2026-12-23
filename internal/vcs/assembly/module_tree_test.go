@@ -175,15 +175,14 @@ func fetches(t *testing.T, dir string) []string {
 }
 
 // TestAccModuleSourcesTree fetches the tree of one commit of a module's
-// repository with Git: authenticated with a token minted for the fetch
-// and revoked once it ends, under a root, with a symbolic link kept as
-// one, within a size limit that counts every byte the fetch writes, and
-// within the caller's deadline; and for a raw Git module with no
-// credential, an Azure DevOps module through a full clone, and a commit
-// no branch the module tracks contains.
+// repository with Git: authenticated with the integration's own token,
+// under a root, with a symbolic link kept as one, within a size limit
+// that counts every byte the fetch writes, and within the caller's
+// deadline; and for a raw Git module with no credential, an Azure DevOps
+// module through a full clone, and a commit no branch the module tracks
+// contains.
 //
 // ref: decision 0012 § "Source access for runs"
-// ref: https://docs.gitlab.com/user/project/settings/project_access_tokens/ "The token expires at midnight UTC on that date."
 func TestAccModuleSourcesTree(t *testing.T) {
 	tmp := t.TempDir()
 	w := newWorld(t)
@@ -247,17 +246,9 @@ func TestAccModuleSourcesTree(t *testing.T) {
 	if b, err := fs.ReadFile(whole, "main.tf"); err != nil || string(b) != "terraform {}\n" {
 		t.Errorf("C0's main.tf = %q, %v", b, err)
 	}
-	minted := h.gl.Minted()
-	today := time.Now().UTC().Format(time.DateOnly)
-	if len(minted) != 1 || minted[0].Project != "acme/terraform-aws-vpc" ||
-		!slices.Equal(minted[0].Scopes, []string{"read_repository"}) ||
-		minted[0].ExpiresAt <= today || !minted[0].Revoked {
-		t.Errorf("GitLab minted %+v, want one read_repository token expiring after %s, revoked", minted, today)
-	}
 	creds := h.auth.all()
-	if len(creds) == 0 || slices.Contains(creds, "") ||
-		slices.ContainsFunc(creds, func(c string) bool { return !strings.HasPrefix(c, "oauth2:") || strings.HasSuffix(c, ":"+h.token) }) {
-		t.Errorf("the GitLab fetch sent %q, want the minted token alone", creds)
+	if len(creds) == 0 || slices.ContainsFunc(creds, func(c string) bool { return c != "oauth2:"+h.token }) {
+		t.Errorf("the GitLab fetch sent %q, want the integration's own token", creds)
 	}
 
 	sub := tree(gitlab, c0, "modules/net", 1<<20)

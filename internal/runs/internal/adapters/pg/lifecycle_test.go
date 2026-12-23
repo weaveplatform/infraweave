@@ -161,7 +161,7 @@ func (*fakeSources) File(context.Context, kernel.AccountID, kernel.ULID, string,
 	return nil, false, nil
 }
 
-func (*fakeSources) Source(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID, string) (runsapi.Source, error) {
+func (*fakeSources) Source(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID, runsapi.SourceRequest) (runsapi.Source, error) {
 	return runsapi.Source{}, nil
 }
 

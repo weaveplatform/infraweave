@@ -15,8 +15,7 @@ const named = 10
 
 // Test checks that in's e-mail and API token reach Bitbucket, and that
 // the account is admin of every repository it is a member of, the
-// permission that installs the repository's webhook; Bitbucket mints no
-// narrower token, so a run reads with the integration's own. A token that
+// permission that installs the repository's webhook. A token that
 // cannot be read fails both checks, with the reason.
 func (p *Provider) Test(ctx context.Context, in port.Integration) ([]port.Check, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)

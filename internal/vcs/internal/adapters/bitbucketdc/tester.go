@@ -14,10 +14,9 @@ import (
 const named = 10
 
 // Test checks that in's access token reaches its Bitbucket as a user, and
-// that the user administers every repository it reads: REPO_ADMIN mints
-// the repository access token a run reads with and installs the
-// repository's webhook. A token that cannot be read fails both checks,
-// with the reason.
+// that the user administers every repository it reads: REPO_ADMIN
+// installs the repository's webhook. A token that cannot be read fails
+// both checks, with the reason.
 func (p *Provider) Test(ctx context.Context, in port.Integration) ([]port.Check, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
@@ -34,7 +33,7 @@ func (p *Provider) Test(ctx context.Context, in port.Integration) ([]port.Check,
 		reason = "The token's repositories could not be listed: " + err.Error() + "."
 	case len(lacking) > 0:
 		reason = "The token is not admin of " + list(lacking) +
-			", so it mints no run token and installs no webhook there."
+			", so it installs no webhook there."
 	}
 	return []port.Check{
 		{Type: port.CheckConnection, Passed: true},

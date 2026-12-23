@@ -38,7 +38,7 @@ Feature: The worker protocol end to end
     And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
     And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
 
-  @case:success
+  @objectstore @case:success
   Scenario: A launcher claims a run, opens its specification and runs it in a container that reports
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
     And the answer's id names "run"
@@ -62,7 +62,7 @@ Feature: The worker protocol end to end
     And the answer's last state transition's note is "worker lost"
     And token "h" eventually reads the worker "l" of the pool "pool" as "GONE" through A
 
-  @case:success
+  @objectstore @case:success
   Scenario: A launcher killed and started again within run.lost_after keeps its worker and its run
     Given the relay holds the runners' reports
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B

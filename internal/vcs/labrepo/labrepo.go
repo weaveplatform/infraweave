@@ -49,7 +49,8 @@ const (
 	// workspace or project.
 	EnvNamespace = "INFRAWEAVE_TEST_VCS_NAMESPACE"
 	// EnvRepository is the lab repository, and EnvOther a second one the
-	// integration reaches and a run's token must not.
+	// integration reaches and a GitHub fetch token narrowed to the lab
+	// repository must not.
 	EnvRepository = "INFRAWEAVE_TEST_VCS_REPOSITORY"
 	EnvOther      = "INFRAWEAVE_TEST_VCS_OTHER"
 	// EnvCAFile is a PEM file of the certificates the host's chain ends

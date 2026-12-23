@@ -76,11 +76,11 @@ type Provider struct {
 }
 
 var (
-	_ port.Source       = (*Provider)(nil)
-	_ port.Browse       = (*Provider)(nil)
-	_ port.Tester       = (*Provider)(nil)
-	_ port.Lender       = (*Provider)(nil)
-	_ port.WholeHistory = (*Provider)(nil)
+	_ port.Source         = (*Provider)(nil)
+	_ port.Browse         = (*Provider)(nil)
+	_ port.Tester         = (*Provider)(nil)
+	_ port.GitCredentials = (*Provider)(nil)
+	_ port.WholeHistory   = (*Provider)(nil)
 )
 
 // PATUser is the user git authenticates a personal access token as over
@@ -461,13 +461,15 @@ func (p *Provider) AffectedFiles(ctx context.Context, repo port.Repository, base
 	return slices.Compact(paths), nil
 }
 
-// Lend is in's personal access token as git checks out with it. Azure
-// DevOps mints no token narrower than the integration's through its API,
-// so a run reads every repository the integration does.
+// GitCredential is the integration's personal access token, which the
+// server's Git fetch of repo authenticates with.
 //
 // ref: decision 0012 § "Source access for runs"
-func (p *Provider) Lend(in port.Integration) port.Credential {
-	return port.Credential{Username: PATUser, Token: in.Credential}
+func (p *Provider) GitCredential(_ context.Context, repo port.Repository) (port.Credential, error) {
+	if repo.Integration == nil {
+		return port.Credential{}, fmt.Errorf("%w: %s/%s", ErrNoIntegration, repo.Namespace, repo.Name)
+	}
+	return port.Credential{Username: PATUser, Token: repo.Integration.Credential}, nil
 }
 
 // WholeHistory implements port.WholeHistory: Azure Repos requires

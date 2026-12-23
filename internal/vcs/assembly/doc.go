@@ -24,8 +24,7 @@
 // plan comments read exact masked text through runsapi.PlanningLogs; their
 // provider effects and native reference mappings remain in VCS.
 // Jobs are its job handlers, which the
-// scheduler registers: Revoke's, which revokes a run's minted tokens once
-// vcsapi.Sources.Release enqueues it. API is its partial of the API's
+// scheduler registers. API is its partial of the API's
 // strict server, aliased VCSAPI.
 // Routes mounts provider webhook intake outside that JSON API. The intake
 // commits each verified delivery and its processing job together, with large

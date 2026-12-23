@@ -76,13 +76,13 @@ func (b *backendSteps) runner(ctx context.Context, run, name string, code int) e
 var colours = regexp.MustCompile("\x1b\\[[0-9;]*m")
 
 // holds checks that the last standard output of the run kept as run's
-// runner holds want, once its colours are stripped.
+// runner holds want, its {name}s resolved, once its colours are stripped.
 func (b *backendSteps) holds(run, want string) error {
 	tr, err := b.run(run)
 	if err != nil {
 		return err
 	}
-	if out := colours.ReplaceAllString(tr.stdout, ""); !strings.Contains(out, want) {
+	if out := colours.ReplaceAllString(tr.stdout, ""); !strings.Contains(out, b.w.Resolve(want)) {
 		return fmt.Errorf("%w: the output is %q", harness.ErrStep, out)
 	}
 	return nil

@@ -115,7 +115,7 @@ func (p *previewSteps) source(ctx context.Context, name string) error {
 	if r.Status != http.StatusOK || json.Unmarshal(r.Body, &s) != nil {
 		return fmt.Errorf("%w: answered %d %s", harness.ErrStep, r.Status, r.Body)
 	}
-	if s.Source.Kind != wire.Archive || s.Source.Narrowed {
+	if s.Source.Kind != wire.Archive {
 		return fmt.Errorf("%w: the source is %+v, want an archive", harness.ErrStep, s.Source)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.Source.Url, nil)

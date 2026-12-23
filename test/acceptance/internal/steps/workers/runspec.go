@@ -1,11 +1,15 @@
 package workers
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
 	"crypto/ecdsa"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"slices"
@@ -83,19 +87,73 @@ func (w *workerSteps) variable(name, want string) error {
 	return fmt.Errorf("%w: the specification has no variable %s", harness.ErrStep, name)
 }
 
-// source checks that the last answer, a run's specification, fetches the
-// run's source by Git from url, its {name}s resolved, with a credential
-// narrowed to the repository or not as narrowed says.
-func (w *workerSteps) source(url, narrowed string) error {
+// source checks that the last answer, a run's specification, downloads
+// the run's source as an archive through a signed URL that answers with
+// no credential: a gzipped tar holding file and a .git whose HEAD is
+// commit, its {name}s resolved, and whose configuration names no remote.
+func (w *workerSteps) source(commit, file string) error {
 	s, err := w.spec()
 	if err != nil {
 		return err
 	}
-	want := wire.RunSpecSource{Kind: wire.Git, Url: w.w.Resolve(url), Narrowed: narrowed == ""}
-	if s.Source != want {
-		return fmt.Errorf("%w: the source is %+v, want %+v", harness.ErrStep, s.Source, want)
+	if s.Source.Kind != wire.Archive {
+		return fmt.Errorf("%w: the source is %+v, want an archive", harness.ErrStep, s.Source)
+	}
+	req, err := http.NewRequest(http.MethodGet, s.Source.Url, nil) //nolint:noctx // a step's own request
+	if err != nil {
+		return fmt.Errorf("%w: %w", harness.ErrStep, err)
+	}
+	resp, err := w.w.SignedClient().Do(req)
+	if err != nil {
+		return fmt.Errorf("%w: get the archive: %w", harness.ErrStep, err)
+	}
+	defer resp.Body.Close() //nolint:errcheck // read in full
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%w: the archive's GET answered %d", harness.ErrStep, resp.StatusCode)
+	}
+	entries, err := untar(resp.Body)
+	if err != nil {
+		return fmt.Errorf("%w: the archive: %w", harness.ErrStep, err)
+	}
+	want := w.w.Resolve(commit)
+	if _, ok := entries[file]; !ok {
+		return fmt.Errorf("%w: the archive holds %v, not %s", harness.ErrStep, slices.Sorted(maps.Keys(entries)), file)
+	}
+	if head := strings.TrimSpace(string(entries[".git/HEAD"])); head != want {
+		return fmt.Errorf("%w: the archive's HEAD is %q, want %s", harness.ErrStep, head, want)
+	}
+	if cfg, ok := entries[".git/config"]; !ok || bytes.Contains(cfg, []byte("[remote")) {
+		return fmt.Errorf("%w: the archive's .git/config is %q, want one with no remote", harness.ErrStep, cfg)
 	}
 	return nil
+}
+
+// untar reads the gzipped tar r holds, its regular files' contents by
+// name.
+func untar(r io.Reader) (map[string][]byte, error) {
+	zr, err := gzip.NewReader(r)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the step names the archive
+	}
+	tr := tar.NewReader(zr)
+	out := map[string][]byte{}
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return out, nil
+		}
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the step names the archive
+		}
+		if h.Typeflag != tar.TypeReg {
+			continue
+		}
+		body, err := io.ReadAll(tr)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the step names the archive
+		}
+		out[h.Name] = body
+	}
 }
 
 // tool checks that the last answer, a run's specification, mounts the
@@ -144,41 +202,11 @@ func (w *workerSteps) terragrunt(version, name, toolVersion, notDownloaded, with
 }
 
 // noCredential checks that the sealed part, opened with the key of csr,
-// holds no source credential.
+// holds no source credential: open refuses a member RunSpecSecrets does
+// not declare, and it declares none for a source.
 func (w *workerSteps) noCredential(csr string) error {
-	secrets, err := w.open(csr)
-	if err != nil {
-		return err
-	}
-	if c := secrets.SourceCredential; c != nil {
-		return fmt.Errorf("%w: the secrets hold the source credential of %s", harness.ErrStep,
-			c.Username)
-	}
-	return nil
-}
-
-// credential checks that the sealed part, opened with the key of csr,
-// holds a source credential of username whose token neither the clear
-// part nor any server's log names.
-func (w *workerSteps) credential(csr, username string) error {
-	secrets, err := w.open(csr)
-	if err != nil {
-		return err
-	}
-	c := secrets.SourceCredential
-	if c == nil || c.Username != username || c.Token == "" {
-		return fmt.Errorf("%w: the source credential is %v, want one of %s", harness.ErrStep,
-			c != nil, username)
-	}
-	if bytes.Contains(w.w.Last().Body, []byte(c.Token)) {
-		return fmt.Errorf("%w: the clear part names the source token", harness.ErrStep)
-	}
-	for i, srv := range w.w.Servers {
-		if bytes.Contains(srv.Stdout(), []byte(c.Token)) {
-			return fmt.Errorf("%w: server %d logged the source token", harness.ErrStep, i+1)
-		}
-	}
-	return nil
+	_, err := w.open(csr)
+	return err
 }
 
 // sealed opens the last answer's sealed part, a run's specification's,

@@ -113,7 +113,7 @@ func Load(ctx context.Context, settings Settings) (*Policy, error) {
 }
 
 // Input is the typed version-1 worker projection. It contains no environment,
-// source credentials, pool private key or opened workload secrets.
+// Git credentials, pool private key or opened workload secrets.
 type Input struct {
 	Version    int               `json:"version"`
 	Run        Run               `json:"run"`

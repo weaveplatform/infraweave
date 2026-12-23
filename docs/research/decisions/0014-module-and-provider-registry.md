@@ -140,7 +140,8 @@ download, answers 404 with `{"errors":[{"message":"not found"}]}`.
   version's commit, with entries at the archive root and no wrapping
   directory. It is built once, when the version is created: the server
   fetches the version's commit with Git over the repository's HTTPS URL,
-  with the credential the `vcs` domain supplies
+  with the integration's own credential, which never leaves the `vcs`
+  domain, as a run's source fetch does
   ([0012](0012-vcs-integration-model.md#source-access-for-runs)), bounded by
   `registry.modules.max_archive_size` and a time limit, and packs the
   project root. Reaching a repository through a VCS agent pool is P19b's

@@ -87,6 +87,7 @@ type Buckets struct {
 	States           string `mapstructure:"states"`
 	Modules          string `mapstructure:"modules"`
 	PolicyInputs     string `mapstructure:"policy-inputs"`
+	Sources          string `mapstructure:"sources"`
 	Uploads          string `mapstructure:"uploads"`
 	Deliveries       string `mapstructure:"deliveries"`
 	Inbox            string `mapstructure:"inbox"`
@@ -94,7 +95,7 @@ type Buckets struct {
 	FlowsEvents      string `mapstructure:"flows-events"`
 }
 
-// Retention holds each store's retention. deliveries and flows-events
+// Retention holds each store's retention. deliveries, flows-events and sources
 // have none here: their bodies live exactly as long as their rows, under
 // their owners' settings. states and modules are alike but keep their
 // keys, so Validate refuses a setting and says why, where the strict

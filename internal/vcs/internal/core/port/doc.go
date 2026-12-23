@@ -8,12 +8,11 @@
 // an integration reaches and a repository's branches; Apps, the GitHub
 // provider's App work, reporting an App, writing a manifest form and
 // converting the code its host hands back; and RateLimited, a call its
-// host refused until a reset time; Minter, which mints a run a Credential
-// that reads one repository alone and revokes it, ErrCannotMint when the
-// integration may not mint one; and Lender, which lends a run the
-// integration's own token instead. Fetcher fetches a commit's tree with Git on the
-// server as a Tree, and WholeHistory marks a provider whose Git server
-// serves only a fetch of every branch. The sourcetest package is the contract
+// host refused until a reset time; and GitCredentials, which gives the
+// server's Git fetch of a repository the integration's Credential.
+// Fetcher fetches a commit's tree with Git on the server as a Tree,
+// Archiver packs a run's source archive of a commit, and WholeHistory
+// marks a provider whose Git server serves only a fetch of every branch. The sourcetest package is the contract
 // every Source passes.
 //
 // # Input and output

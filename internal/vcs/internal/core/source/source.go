@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -22,54 +21,51 @@ type Integrations interface {
 	Use(ctx context.Context, acct kernel.AccountID, provider string, id *kernel.ULID) (port.Integration, bool, error)
 }
 
-// Service implements vcsapi.Sources over the provider of each stack's
-// repository.
 // Identities follows native identities and known installation availability.
 type Identities interface {
 	Check(context.Context, kernel.AccountID, kernel.ULID, string, string) error
 	SeedReferenceAt(context.Context, kernel.AccountID, kernel.ULID, stacksapi.Use, stacksapi.VCSRepository, vcsapi.Repository, time.Time) error
 }
 
+// Service implements vcsapi.Sources over the provider of each stack's
+// repository.
 type Service struct {
 	db           tx.Beginner
 	identities   Identities
 	stacks       stacksapi.Stacks
 	providers    map[string]port.Source
 	integrations Integrations
-	tokens       Tokens
-	jobs         Enqueuer
 	fetcher      port.Fetcher
+	archiver     port.Archiver
+	objects      Objects
 	now          func() time.Time
-	log          *slog.Logger
 }
 
 var _ vcsapi.Sources = (*Service)(nil)
 
 // Deps are what the service reads and writes through: the database fencing
-// native identity and pointer initialization, the stacks
-// domain's api, each provider's Source keyed by its served VCSProvider
-// value, the domain's Integrations, the Tokens minted for runs, the queue
-// Release enqueues on, the Fetcher a module's tree is fetched
-// through on the server, the clock and the log a run's fallback to an
-// integration's own token is noted in.
+// native identity and pointer initialization, the stacks domain's api,
+// each provider's Source keyed by its served VCSProvider value, the
+// domain's Integrations, the Fetcher a module's tree is fetched through
+// on the server, the Archiver a run's source is packed through and the
+// Objects of the sources store it is kept in, and the clock.
 type Deps struct {
 	DB           tx.Beginner
 	Identities   Identities
 	Stacks       stacksapi.Stacks
 	Providers    map[string]port.Source
 	Integrations Integrations
-	Tokens       Tokens
-	Jobs         Enqueuer
 	Fetcher      port.Fetcher
+	Archiver     port.Archiver
+	Objects      Objects
 	Now          func() time.Time
-	Log          *slog.Logger
 }
 
 // New returns the service over d.
 func New(d Deps) *Service {
 	return &Service{
 		db: d.DB, identities: d.Identities, stacks: d.Stacks, providers: d.Providers, integrations: d.Integrations,
-		tokens: d.Tokens, jobs: d.Jobs, fetcher: d.Fetcher, now: d.Now, log: d.Log,
+		fetcher: d.Fetcher, archiver: d.Archiver, objects: d.Objects, now: d.Now,
 	}
 }
 
@@ -180,15 +176,6 @@ func (s *Service) Track(ctx context.Context, acct kernel.AccountID, stack kernel
 	head := stackCommit(c)
 	//nolint:wrapcheck // stacks names the write
 	return s.stacks.SetTracked(ctx, acct, stack, &head, &head, "infraweave")
-}
-
-// SourceURL implements vcsapi.Sources.
-func (s *Service) SourceURL(ctx context.Context, acct kernel.AccountID, stack kernel.ULID, commit string) (string, error) {
-	src, repo, err := s.source(ctx, acct, stack)
-	if err != nil {
-		return "", err
-	}
-	return src.SourceURL(repo, commit), nil
 }
 
 // source is the Source of the provider acct's stack id names, and the

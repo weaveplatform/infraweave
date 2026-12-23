@@ -11,14 +11,19 @@
 // repository holds once labrepo's history is pushed to it.
 //
 // For the vcs suite, LabEnv reads the lab a provider's TestE2E test runs
-// against, failing the test when a variable is unset, and Reads and Scope check which repositories a run's
-// credential may fetch, the way git does.
+// against, failing the test when a variable is unset; Reads and Scope
+// check which repositories the server's fetch credential may fetch, the
+// way git does; and ServerFetch checks that the server's fetch with it
+// packs a run's source archive of a commit whose .git names no remote
+// and that holds no byte of the credential.
 //
 // # Input and output
 //
 // It reads through the Source under test and writes nothing. Failures are
 // errors wrapping ErrContract, reported on the testing.T by Run. Reads
 // sends one GET for a repository's smart-HTTP ref advertisement.
+// ServerFetch reads the archive the port.Archiver under test writes to
+// memory.
 // LabRoots reads the lab's CA file through test/repofiles.
 //
 // # Dependencies

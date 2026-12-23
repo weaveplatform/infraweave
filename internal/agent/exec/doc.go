@@ -88,7 +88,7 @@
 // destroy run, the workspace with the binary plan, sealed to the pool's public key through
 // internal/agent/workspace, which the server cannot open, without the
 // federation token's file, and failing on any other file that holds the
-// run token, the source credential or the federation token. Each is written
+// run token or the federation token. Each is written
 // to the run's temporary directory, declared, PUT to its pre-signed URL
 // and recorded, every step taken again for up to ten minutes while the
 // worker API or the store is unavailable or the store refuses the URL's
