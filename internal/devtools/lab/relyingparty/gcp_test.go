@@ -58,9 +58,7 @@ type gcpExample struct {
 }
 
 // workerIdentity is what a pool's launcher presents.
-// tokenAudience is its token's aud, which on azure is not the audience it
-// asks for.
-type workerIdentity struct{ issuer, subject, audience, tokenAudience string }
+type workerIdentity struct{ issuer, subject, audience string }
 
 func gcpExampleOf(t *testing.T) gcpExample {
 	t.Helper()
@@ -71,7 +69,7 @@ func gcpExampleOf(t *testing.T) gcpExample {
 		workers: map[string]workerIdentity{},
 	}
 	for cloud, w := range in["worker_identities"].AsValueMap() {
-		x.workers[cloud] = workerIdentity{w.GetAttr("issuer").AsString(), w.GetAttr("subject").AsString(), w.GetAttr("audience").AsString(), w.GetAttr("token_audience").AsString()}
+		x.workers[cloud] = workerIdentity{w.GetAttr("issuer").AsString(), w.GetAttr("subject").AsString(), w.GetAttr("audience").AsString()}
 	}
 	return x
 }
@@ -298,17 +296,14 @@ func (x gcpExample) run(space, stack, runType, scope string) gtoken {
 
 // launcher is the token cloud's launcher presents for a relying party:
 // on EKS and GKE for the provider's default audience, https: and its full
-// resource name; on AKS for the integration's audience, for which Entra
-// issues a token whose aud is the application's ID.
+// resource name; on AKS the token the cluster projects, whose one
+// audience the relying party names.
 // ref: internal/agent/cloudauth/gcp.go
 func (g gcpEval) launcher(cloud string, rp relyingparty.RelyingParty) gtoken {
 	w := g.x.workers[cloud]
 	aud := "https://iam.googleapis.com/" + g.resolved.Replace(rp.Principal.WorkloadIdentityProvider)
 	if cloud == "azure" {
-		if g.resolved.Replace(rp.Principal.Audience) != w.audience {
-			return gtoken{iss: w.issuer, claims: map[string]string{"sub": w.subject}}
-		}
-		aud = w.tokenAudience
+		aud = g.resolved.Replace(rp.Principal.Audience)
 	}
 	return gtoken{iss: w.issuer, aud: []string{aud}, claims: map[string]string{"sub": w.subject}}
 }
@@ -832,7 +827,6 @@ func TestUnitTheGCPRootRefusesInputsItsProvidersCannotHold(t *testing.T) {
 		{"a worker subject with a quote", workerAttr("aws", "subject", "arn:aws:iam::111111111111:role/x' || true"), "worker_identities"},
 		{"a worker subject past 127 bytes", workerAttr("aws", "subject", "a"+strings.Repeat("b", 127)), "worker_identities"},
 		{"a worker audience with a quote", workerAttr("azure", "audience", "api://x'"), "worker_identities"},
-		{"a worker token audience with a quote", workerAttr("azure", "token_audience", "x'"), "worker_identities"},
 		{"an owner that is not a run's", withOwner("someone"), "ownership"},
 		{"an owner past the bucket names' 63 characters", withOwner("iw-lab-" + strings.Repeat("a", 34)), "ownership"},
 		{"an owner a bucket name refuses", withOwner("iw-lab-google"), "ownership"},

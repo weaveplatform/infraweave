@@ -17,20 +17,17 @@
     "aws": {
       "issuer": "https://11111111-2222-4333-8444-555555555555.tokens.sts.global.api.aws",
       "subject": "arn:aws:iam::111111111111:role/infraweave-workers/iw-workers-launcher",
-      "audience": "https://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/iwfed-4f27ed7b8e/providers/worker-aws",
-      "token_audience": "https://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/iwfed-4f27ed7b8e/providers/worker-aws"
+      "audience": "https://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/iwfed-4f27ed7b8e/providers/worker-aws"
     },
     "azure": {
-      "issuer": "https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0",
-      "subject": "00000000-0000-4000-8000-0000000a2e01",
-      "audience": "api://AzureADTokenExchange",
-      "token_audience": "fb60f99c-7a34-4190-8149-302f77469936"
+      "issuer": "https://northeurope.oic.prod-aks.example/11111111-2222-3333-4444-555555555555/22222222-3333-4444-8555-666666666666/",
+      "subject": "system:serviceaccount:iw-workers:iw-workers-worker-controller",
+      "audience": "api://AzureADTokenExchange"
     },
     "gcp": {
       "issuer": "https://accounts.google.com",
       "subject": "100000000000000000001",
-      "audience": "https://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/iwfed-4f27ed7b8e/providers/worker-gcp",
-      "token_audience": "https://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/iwfed-4f27ed7b8e/providers/worker-gcp"
+      "audience": "https://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/iwfed-4f27ed7b8e/providers/worker-gcp"
     }
   }
 }

@@ -40,6 +40,8 @@ func TestUnitAWorkersRefusalSaysWhetherItsTokenMatchesTheConfiguration(t *testin
 			true, comparisonMatches, comparisonMatches, comparisonDiffers, "2.0",
 		},
 		{"a token of another issuer", preparationLine(`,"error":"e","token_issuer":"https://sts.example/","token_audience":"a","asked_audience":"a"`), true, comparisonDiffers, comparisonMatches, comparisonUnknown, ""},
+		{"a v2.0 Entra ID token of a pool that declares its cluster", preparationLine(`,"error":"e","token_issuer":"https://login.microsoftonline.com/` + someTenant + `/v2.0","token_audience":"a","asked_audience":"a"`), true, comparisonEntraV2, comparisonMatches, comparisonUnknown, ""},
+		{"a v1.0 Entra ID token", preparationLine(`,"error":"e","token_issuer":"https://sts.windows.net/` + someTenant + `/","token_audience":"a","asked_audience":"a"`), true, comparisonEntraV1, comparisonMatches, comparisonUnknown, ""},
 		{"a token for another audience", preparationLine(`,"error":"e","token_issuer":"` + someIssuer + `","token_audience":"b","asked_audience":"a"`), true, comparisonMatches, comparisonDiffers, comparisonUnknown, ""},
 		{"a run's own token", preparationLine(`,"error":"e","token_issuer":"https://platform.example","token_audience":"b","asked_audience":""`), true, comparisonUnknown, comparisonUnknown, comparisonUnknown, ""},
 		{"a refusal without a token", preparationLine(`,"error":"e"`), true, "", "", "", ""},

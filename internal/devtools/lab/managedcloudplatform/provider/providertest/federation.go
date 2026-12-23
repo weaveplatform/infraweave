@@ -47,7 +47,7 @@ func FederationWorkers() (aws, azure, gcp, none deployment.WorkerHosting) {
 		}}
 	}
 	return w("aws", "AWS_IAM_ROLE", "https://oidc.example.test/aws"),
-		w("azure", "AZURE_MANAGED_IDENTITY", "https://login.example.test/tenant/v2.0"),
+		w("azure", "KUBERNETES_SERVICE_ACCOUNT", "https://cluster.example.test/tenant/cluster/"),
 		w("gcp", "GCP_SERVICE_ACCOUNT", "https://accounts.google.com"),
 		deployment.WorkerHosting{Provider: "gcp", Owner: Owner}
 }

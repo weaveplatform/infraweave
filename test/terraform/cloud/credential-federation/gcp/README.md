@@ -32,7 +32,7 @@ refuses:
 | `token-other-space` | `infraweave-issued-oidc-token` | refused | `direct` | the `other-space` provider and the token service account | the same provider but for the space `other-<short ID>`, which no run is in, so the Security Token Service refuses the exchange |
 | `server` | `server-assumed-cloud-role` | granted | `granted-at-run-time` | `{project, bucket}` | the stack `fed-gcp-server`'s dedicated service account, which the product creates with the run's GCP integration and a gherkin step grants the bucket |
 | `server-ungranted` | `server-assumed-cloud-role` | refused | `never` | as `server` | no step grants it, so Cloud Storage refuses the read |
-| `worker-aws`, `worker-azure`, `worker-gcp` | `worker-assumed-cloud-role` | granted | `direct` | `{workload_identity_provider, service_account, audience}`: the pool cloud's `worker-<cloud>` provider and `iwfed-<short ID>-worker` | the provider admits only that pool's launcher identity, by its issuer, token audience and subject, and the launcher's principal may impersonate the worker service account, which reads the `worker` bucket |
+| `worker-aws`, `worker-azure`, `worker-gcp` | `worker-assumed-cloud-role` | granted | `direct` | `{workload_identity_provider, service_account, audience}`: the pool cloud's `worker-<cloud>` provider and `iwfed-<short ID>-worker` | the provider admits only that pool's launcher identity, by its issuer, audience and subject, and the launcher's principal may impersonate the worker service account, which reads the `worker` bucket |
 | `worker-untrusted` | `worker-assumed-cloud-role` | refused | `direct` | the `worker-untrusted` provider and the worker service account | Google's issuer with the subject `nobody-<short ID>`, which no launcher has, so the exchange is refused from every pool |
 
 The deployment providers map `google.subject` from `sub`,
@@ -49,12 +49,10 @@ A worker provider is created only for a pool cloud whose
 attached, with no provider, no impersonation grant and no relying party.
 On EKS and GKE the launcher requests its token for the provider's default
 audience, `https://iam.googleapis.com/<provider's resource name>`, so the
-`aws` and `gcp` entries' `audience` is that; on AKS it requests the
-integration's audience, the entry's `audience`, which is the identifier URI
-of an Entra application. The provider admits the entry's `token_audience`,
-the token's `aud`: the same value for `aws` and `gcp`, and for `azure` the
-application's ID, since a v2.0 Entra token names its audience by ID and
-never by URI.
+`aws` and `gcp` entries' `audience` is that; on AKS it presents the
+Kubernetes service account token the cluster projects, whose issuer is the
+cluster's and whose one audience, the entry's `audience`, is
+`api://AzureADTokenExchange`.
 
 ## The federation project
 
@@ -89,7 +87,7 @@ impersonation and object read.
 | `issuer` | yes | the deployment's public URL, `auth.federation.issuer`: an `https` URL without a trailing slash |
 | `audience` | yes | `<issuer host>/<account slug>`, the aud of the account's tokens |
 | `space_id` | yes | the run space; at most 71 characters, so the longest subject fits `google.subject`'s 127 bytes |
-| `worker_identities` | yes | exactly the keys `aws`, `azure` and `gcp`, each null or `{issuer, subject, audience, token_audience}`: what that pool's launcher presents to Google, `audience` being what it requests its token for and `token_audience` the token's `aud` |
+| `worker_identities` | yes | exactly the keys `aws`, `azure` and `gcp`, each null or `{issuer, subject, audience}`: what that pool's launcher presents to Google |
 
 ## Outputs
 

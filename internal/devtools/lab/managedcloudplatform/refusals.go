@@ -42,6 +42,12 @@ const (
 	comparisonDiffers = "differs"
 	// comparisonUnknown is a token or a configuration that names none.
 	comparisonUnknown = "unknown"
+	// comparisonEntraV2 and comparisonEntraV1 are an issuer that is a
+	// tenant's of Entra ID where the pool declares another: a pool on AKS
+	// declares its cluster, and its launcher signs in to AWS as a managed
+	// identity, whose token has the tenant's v2.0 issuer.
+	comparisonEntraV2 = "entra v2.0"
+	comparisonEntraV1 = "entra v1.0"
 )
 
 // Refusal is one distinct refusal, seen Count times.
@@ -52,8 +58,8 @@ type Refusal struct {
 	// Message is the refusal with the refusing cloud's own message.
 	Message string `json:"message"`
 	// Issuer is whether the refused token's issuer is the one the worker
-	// pools' identity declares, which the relying parties trust, and
-	// Audience whether its audience is the one the worker asked for. AuthorizedParty
+	// pools' identity declares, or which version of a tenant's issuer of
+	// Entra ID it is instead, and Audience whether its audience is the one the worker asked for. AuthorizedParty
 	// is whether its azp is that audience, which AWS STS matches instead of
 	// the audience when a token has one, and TokenVersion its ver. All are
 	// empty for a refusal that presented no token.
@@ -83,6 +89,8 @@ var (
 	// anyGUID and accountNumber find what no configuration
 	// names, such as another tenant a cloud's message quotes.
 	anyGUID       = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
+	entraV2Issuer = regexp.MustCompile(`^https://login\.microsoftonline\.com/[^/]+/v2\.0$`)
+	entraV1Issuer = regexp.MustCompile(`^https://sts\.windows\.net/[^/]+/$`)
 	accountNumber = regexp.MustCompile(`\b[0-9]{12,}\b`)
 )
 
@@ -190,10 +198,22 @@ func workerRefusal(line []byte, workers deployment.WorkerHosting) (Refusal, bool
 		if workers.Identity != nil && entry.Asked != "" {
 			declared = workers.Identity.Issuer
 		}
-		r.Issuer, r.Audience = compare(*entry.Issuer, declared), compare(entry.Audience, entry.Asked)
+		r.Issuer, r.Audience = compareIssuer(*entry.Issuer, declared), compare(entry.Audience, entry.Asked)
 		r.AuthorizedParty, r.TokenVersion = compare(entry.Party, entry.Asked), entry.Version
 	}
 	return r, true
+}
+
+func compareIssuer(presented, declared string) string {
+	c := compare(presented, declared)
+	switch {
+	case c != comparisonDiffers:
+	case entraV2Issuer.MatchString(presented):
+		return comparisonEntraV2
+	case entraV1Issuer.MatchString(presented):
+		return comparisonEntraV1
+	}
+	return c
 }
 
 func compare(presented, expected string) string {

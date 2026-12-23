@@ -25,8 +25,8 @@
 #                                 server-ungranted is never granted.
 #   worker-assumed-cloud-role     the worker-<cloud> providers admit each
 #                                 attached pool's launcher by its exact
-#                                 issuer, subject and token audience,
-#                                 which may impersonate the worker service account;
+#                                 issuer and subject, which may
+#                                 impersonate the worker service account;
 #                                 worker-untrusted's provider admits a
 #                                 subject no launcher has.
 #
@@ -107,7 +107,7 @@ locals {
     {
       for cloud, w in var.worker_identities : "worker-${cloud}" => {
         issuer    = w.issuer
-        audiences = [w.token_audience]
+        audiences = [w.audience]
         mapping   = local.worker_mapping
         condition = "assertion.sub == '${w.subject}'"
       } if w != null
