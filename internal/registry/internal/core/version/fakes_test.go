@@ -173,7 +173,7 @@ func (s *store) Workspace(context.Context, kernel.AccountID, kernel.ULID, kernel
 }
 
 func (s *store) LockWorkspace(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (version.Workspace, error) {
-	return version.Workspace{}, s.err("LockWorkspace")
+	return version.Workspace{Account: s.v.Account, Module: s.v.Module, ID: s.run.Workspace}, s.err("LockWorkspace")
 }
 
 func (s *store) WorkspaceTestRuns(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) ([]version.TestRun, error) {
@@ -212,10 +212,15 @@ func (s *store) SetTestPassed(_ context.Context, _ kernel.AccountID, run kernel.
 // ones with err when it is set.
 type modules struct {
 	port.Store
-	m     port.Module
-	err   error
-	ok    int
-	calls int
+	m          port.Module
+	err        error
+	trackedErr error
+	ok         int
+	calls      int
+}
+
+func (m *modules) SetTrackedCommit(context.Context, kernel.AccountID, kernel.ULID, string) error {
+	return m.trackedErr
 }
 
 func (m *modules) ByID(context.Context, kernel.AccountID, kernel.ULID) (port.Module, error) {

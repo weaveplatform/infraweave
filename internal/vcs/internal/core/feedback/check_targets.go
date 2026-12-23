@@ -51,7 +51,9 @@ func (s *Service) checkTargets(ctx context.Context, event outbox.Event) ([]vcsap
 	if err != nil {
 		return nil, fmt.Errorf("VCS check run facts: %w", err)
 	}
-	if !eligibleCheck(fact) || checkOwnerOf(fact) != update.Stack.ULID || update.IsModule == fact.Module.IsZero() || fact.Type != update.Run.Type || fact.CommitSHA != update.Run.Commit.Hash || fact.Sequence < event.Sequence {
+	if !eligibleCheck(fact) || checkOwnerOf(fact) != update.Stack.ULID || update.IsModule == fact.Module.IsZero() || fact.Type != update.Run.Type ||
+		fact.CommitSHA != update.Run.Commit.Hash ||
+		fact.Sequence < event.Sequence {
 		return nil, nil
 	}
 	valid, err := s.checkHistory(ctx, account, fact, event.Sequence, update.State)
@@ -218,11 +220,21 @@ func (s *Service) verifyCheckSource(ctx context.Context, account kernel.AccountI
 	return nil
 }
 
+// reportedType reports whether b's run is of a type its owner's checks
+// report: a stack's tracked and proposed runs, and a module's test runs,
+// which no run limit caps.
+func reportedType(b CheckBinding) bool {
+	if b.Module {
+		return b.Type == kernel.RunTypeTesting && !b.Cap
+	}
+	return b.Type == kernel.RunTypeTracked || b.Type == kernel.RunTypeProposed
+}
+
 func validCheckBinding(b CheckBinding) bool {
 	return !b.Account.IsZero() && b.Key != "" && !b.Stack.IsZero() && b.Slug != "" && !b.Integration.IsZero() && b.Provider != "" && b.NativeHost != "" && b.Namespace != "" &&
 		b.Repository != "" &&
 		port.ValidCommit(b.Commit) &&
-		(!b.Module && (b.Type == kernel.RunTypeTracked || b.Type == kernel.RunTypeProposed) || b.Module && b.Type == kernel.RunTypeTesting && !b.Cap) &&
+		reportedType(b) &&
 		!b.CreatedAt.IsZero() &&
 		(b.Policy.Mode == "INDIVIDUAL" || b.Policy.Mode == "AGGREGATED" || b.Policy.Mode == "ALL") &&
 		(b.Cap && b.Push == nil && b.Run.IsZero() && b.Limit > 0 || !b.Cap && b.Push != nil && b.Run.IsZero() && strings.HasPrefix(b.Key, "push:") || !b.noRun() && !b.Run.IsZero() && b.Key == checkBindingKey(b.Run))

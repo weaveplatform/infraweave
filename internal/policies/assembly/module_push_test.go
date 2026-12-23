@@ -105,7 +105,7 @@ func TestAccPushPoliciesEvaluateOnAModule(t *testing.T) {
 	if _, ok := input["stack"]; ok {
 		t.Errorf("a module's push input has a stack: %s", raw)
 	}
-	members := []string{}
+	members := make([]string, 0, len(input["module"]))
 	for k := range input["module"] {
 		members = append(members, k)
 	}
