@@ -8,7 +8,8 @@
 // generated monotonically within a millisecond, written as 26 characters
 // on the wire and as a uuid in PostgreSQL, whose text UUID gives, and
 // Slug, which SlugFrom makes from a name. It holds Refusal, the one text of a cloud
-// service's error code with its own message. It holds AuditEntry, which every domain records through
+// service's error code with its own message, and ProviderFailure, what a
+// version control provider answered a call it refused or failed. It holds AuditEntry, which every domain records through
 // platform/audit, and OrganizationAuditEntry, an entry of an
 // organization's own trail, above any account. It holds ErrUnavailable,
 // the mark of a dependency that cannot be reached now, which a store sets

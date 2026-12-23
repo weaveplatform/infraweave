@@ -193,11 +193,13 @@ func (p *Provider) get(ctx context.Context, in port.Integration, rel string, q u
 	case errors.Is(err, ErrRoute):
 		return nil, fmt.Errorf("azuredevops: %s: %w", what, err)
 	case err != nil:
-		return nil, fmt.Errorf("%w: azuredevops: %s: %w", kernel.ErrUnavailable, what, err)
+		return nil, fmt.Errorf("%w: azuredevops: %s: %w: %w", kernel.ErrUnavailable, what, kernel.NoAnswer(providerName, err), err)
 	case resp.StatusCode == http.StatusNonAuthoritativeInfo &&
 		!strings.Contains(resp.Header.Get("Content-Type"), "json"):
 		_ = resp.Body.Close()
-		return nil, fmt.Errorf("%w: %s: answered with the sign-in page", ErrCredential, what)
+		return nil, fmt.Errorf("%w: %s: %w", ErrCredential, what, &kernel.ProviderFailure{
+			Provider: providerName, Status: resp.StatusCode, Message: "its sign-in page in place of JSON",
+		})
 	case resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices:
 		return resp, nil
 	}
@@ -213,7 +215,9 @@ func (p *Provider) decode(ctx context.Context, in port.Integration, rel string, 
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
-		return "", fmt.Errorf("%w: azuredevops: %s: %w", kernel.ErrUnavailable, what, err)
+		return "", fmt.Errorf("%w: azuredevops: %s: %w: %w", kernel.ErrUnavailable, what, &kernel.ProviderFailure{
+			Provider: providerName, Status: resp.StatusCode, Message: "a body that is not the JSON expected",
+		}, err)
 	}
 	return resp.Header.Get("X-Ms-Continuationtoken"), nil
 }
@@ -585,6 +589,9 @@ func (p *Provider) Branches(ctx context.Context, repo port.Repository) ([]string
 	return out, nil
 }
 
+// providerName is the provider as a kernel.ProviderFailure names it.
+const providerName = "Azure DevOps"
+
 // classify maps an Azure DevOps answer that is not 2xx to the port's
 // errors: a rate limit is a *port.RateLimited; a missing resource is
 // port.ErrNotFound; a refused token, or one lacking a scope, is
@@ -601,20 +608,18 @@ func classify(resp *http.Response, what string) error {
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&body)
 	msg := body.Message
-	if msg == "" {
-		msg = resp.Status
-	}
+	failure := &kernel.ProviderFailure{Provider: providerName, Status: resp.StatusCode, Message: msg}
 	switch s := resp.StatusCode; {
 	case s == http.StatusTooManyRequests:
 		return rateLimit(resp)
 	case s == http.StatusNotFound:
-		return fmt.Errorf("%w: azuredevops: %s: %s", port.ErrNotFound, what, msg)
+		return fmt.Errorf("%w: azuredevops: %s: %w", port.ErrNotFound, what, failure)
 	case s == http.StatusUnauthorized || s == http.StatusForbidden:
-		return fmt.Errorf("%w: %s: %s", ErrCredential, what, msg)
+		return fmt.Errorf("%w: %s: %w", ErrCredential, what, failure)
 	case s >= http.StatusInternalServerError:
-		return fmt.Errorf("%w: azuredevops: %s: %s", kernel.ErrUnavailable, what, msg)
+		return fmt.Errorf("%w: azuredevops: %s: %w", kernel.ErrUnavailable, what, failure)
 	}
-	return fmt.Errorf("%w: %s: %s", ErrStatus, what, msg)
+	return fmt.Errorf("%w: %s: %w", ErrStatus, what, failure)
 }
 
 // rateLimit is the reset of resp, a 429: X-RateLimit-Reset's time, or

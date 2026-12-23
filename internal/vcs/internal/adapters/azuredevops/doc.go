@@ -48,7 +48,8 @@
 // carrying X-RateLimit-Reset, Retry-After's time, or Backoff when it names
 // neither; a missing token, one Azure DevOps refuses, and its sign-in
 // page, answered with 203 in place of JSON, are ErrCredential; a host that
-// fails or does not answer is kernel.ErrUnavailable; any other answer is
+// fails or does not answer is kernel.ErrUnavailable; each carries the
+// *kernel.ProviderFailure of what it answered; any other answer is
 // ErrStatus; a request outside Routes is ErrRoute; and a file over
 // port.MaxFileSize is port.ErrTooLarge, read no further than the byte
 // past the limit. A Test turns a host's failure into a failed check

@@ -3,8 +3,10 @@
 // Source of the provider they name. A provider without a Source is
 // refused as a *kernel.Invalid naming /provider, a repository URL the
 // Source refuses as one naming /repositoryURL, and a ref the repository
-// lacks as vcsapi.ErrRefNotFound. A provider the Source cannot reach keeps
-// kernel.ErrUnavailable. Resolver is the same resolution as the stacks
+// lacks as vcsapi.ErrRefNotFound. A provider that fails or drops the call
+// is asked again, three times in all; the error of one that keeps failing
+// is kernel.ErrUnavailable and carries the *kernel.ProviderFailure that
+// says what it answered. Resolver is the same resolution as the stacks
 // domain's stacksapi.StackSources, a ref the repository lacks being
 // stacksapi.ErrRefNotFound. Track sets a stack's branch head and tracked
 // commit to its branch's head, set by infraweave; a stack gone or without

@@ -146,15 +146,19 @@ func pageOf[T any](list string, all []T, key func(T) string, cursor *api.Cursor,
 
 // browseError is err as the problem a browse answers: a repository the
 // provider lacks is not found, and a credential it refuses is the
-// upstream's error, not the caller's.
+// upstream's error, not the caller's, with what the provider said.
 func browseError(err error) error {
 	if errors.Is(err, port.ErrNotFound) {
 		//nolint:wrapcheck // a problem, answered as it is
 		return problem.NotFound.Error("The provider has no such repository.")
 	}
 	if errors.Is(err, port.ErrCredential) {
+		detail := "The provider refuses the integration's credential"
+		if f, ok := errors.AsType[*kernel.ProviderFailure](err); ok {
+			detail += ": " + f.Detail()
+		}
 		//nolint:wrapcheck // as above
-		return problem.UpstreamError.Error("The provider refuses the integration's credential.")
+		return problem.UpstreamError.Error(detail + ".")
 	}
 	return integrationError(err)
 }
