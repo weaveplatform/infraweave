@@ -29,12 +29,9 @@
 // another STS error code, STS giving no answer before the context ends, a
 // launcher identity with no credentials, the launcher's host identity
 // refused its own role, *HostRefused naming it and STS's code, or a RUN_TOKEN
-// assumption for a phase without a federation token. It never holds a
-// credential or a token, and its text
-// leaves out STS's message, which names principals; Detail keeps that
-// message, as one bounded line, and Presented the issuer and audience of
-// a refused token, for the log of the worker that asked. A *GCPFailed
-// keeps Google's message and the token's the same way.
+// assumption for a phase without a federation token. A code comes with STS's own message.
+// It never holds a credential or a token; Presented keeps the issuer and
+// audience of a refused token for the log of the worker that asked.
 //
 // Exchanger.Exchange obtains a token of the worker's own identity for
 // api://AzureADTokenExchange from the workeridentity source of the
@@ -48,7 +45,7 @@
 // present as the azurerm provider does, and the token Entra issued is
 // dropped. A failure is an *AzureFailed naming the integration and
 // Entra's AADSTS code, from its error_codes or its error_description,
-// and never Entra's text, which echoes the token's claims, or the token.
+// with Entra's description, and never the token.
 //
 // GCPExchanger.Exchange obtains a token of the worker's own identity from
 // the workeridentity source of the provider the pool declares: for an AWS

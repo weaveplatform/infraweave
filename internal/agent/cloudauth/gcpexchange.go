@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/agent/workeridentity"
+	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
 // GCPAccessToken is the variable a run receives the access token of its
@@ -64,17 +65,14 @@ type GCPEndpoints struct {
 // GCPFailed is a Google Cloud exchange that failed: Integration names the
 // integration, Stage is StageExchange or StageImpersonate, Code is
 // Google's OAuth error or error.status when it answered one, and Reason
-// says what failed. Detail is Google's message as one bounded line, which
-// can echo the identity token's claims, and Presented what the refused
-// token says of itself: Error leaves both out, for the worker's log
-// alone. It never holds a token.
+// says what failed, Google's own message included. Presented describes the
+// identity token the exchange refused. It never holds a token.
 type GCPFailed struct {
 	Integration    string
 	Stage          string
 	ServiceAccount string
 	Code           string
 	Reason         string
-	Detail         string
 	Presented      *Presented
 	Err            error
 }
@@ -173,8 +171,9 @@ func (e *GCPExchanger) federate(ctx context.Context, x wire.RunSpecGcpExchange, 
 	case err != nil:
 		f.Reason = "Google's Security Token Service gave no answer."
 	case status != http.StatusOK && answer.Error != "":
-		f.Code, f.Detail = answer.Error, oneLine(answer.Description)
-		f.Reason = fmt.Sprintf("Google's Security Token Service refused it with %d %s.", status, answer.Error)
+		f.Code = answer.Error
+		f.Reason = fmt.Sprintf("Google's Security Token Service refused it with %d %s.", status,
+			kernel.Refusal(answer.Error, answer.Description))
 	case status != http.StatusOK || answer.AccessToken == "":
 		f.Reason = "Google's Security Token Service answered " + strconv.Itoa(status) + " without a token."
 	default:
@@ -207,8 +206,9 @@ func (e *GCPExchanger) impersonate(ctx context.Context, x wire.RunSpecGcpExchang
 	case err != nil:
 		f.Reason = "IAM Credentials gave no answer."
 	case status != http.StatusOK && answer.Error.Status != "":
-		f.Code, f.Detail = answer.Error.Status, oneLine(answer.Error.Message)
-		f.Reason = fmt.Sprintf("IAM Credentials refused it with %d %s.", status, answer.Error.Status)
+		f.Code = answer.Error.Status
+		f.Reason = fmt.Sprintf("IAM Credentials refused it with %d %s.", status,
+			kernel.Refusal(answer.Error.Status, answer.Error.Message))
 	case status != http.StatusOK || answer.AccessToken == "":
 		f.Reason = "IAM Credentials answered " + strconv.Itoa(status) + " without a token."
 	default:

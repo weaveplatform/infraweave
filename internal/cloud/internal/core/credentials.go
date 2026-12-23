@@ -202,22 +202,18 @@ const accessDenied = "AccessDenied"
 
 // assumeFailed is err, the failure of assuming i's role at a handover, as
 // the *kernel.Invalid that fails the run in preparation: it names the
-// integration, the role and STS's error code, and for a refusal the trust
-// text clients match on. STS's message is left out, since it names the
-// installation's own principal.
+// integration, the role and STS's error code and message, after the trust
+// text clients match on for a refusal.
 func assumeFailed(i Integration, err error) error {
 	prefix := fmt.Sprintf("AWS integration %s could not assume role %s", i.Name, i.RoleARN)
 	if errors.Is(err, ErrUnsupported) {
 		return &kernel.Invalid{Detail: prefix + ": the installation holds no AWS credentials."}
 	}
-	if upstream, ok := errors.AsType[*Upstream](err); ok && upstream.Identity {
-		return &kernel.Invalid{Detail: fmt.Sprintf("%s: %s.", prefix, IdentityDetail(upstream.Code))}
-	}
 	if upstream, ok := errors.AsType[*Upstream](err); ok {
-		return &kernel.Invalid{Detail: fmt.Sprintf("%s: AWS STS failed: %s.", prefix, cmp.Or(upstream.Code, "no answer"))}
+		return &kernel.Invalid{Detail: fmt.Sprintf("%s: %s.", prefix, upstream.Detail())}
 	}
-	if _, ok := errors.AsType[*Refused](err); ok {
-		return &kernel.Invalid{Detail: fmt.Sprintf("%s: %s: %s.", prefix, accessDenied, TrustDetail)}
+	if refused, ok := errors.AsType[*Refused](err); ok {
+		return &kernel.Invalid{Detail: fmt.Sprintf("%s: %s: %s.", prefix, accessDenied, kernel.Refusal(TrustDetail, refused.Message))}
 	}
 	return err
 }

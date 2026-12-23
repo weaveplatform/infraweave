@@ -236,8 +236,11 @@ func refusal(err error) error {
 		// failing, and names no token.
 		return &core.GCPRefused{Err: fmt.Errorf("the installation's token: %w", err)}
 	}
-	reason := status([]byte(body))
-	return &core.GCPRefused{Status: code, Reason: reason, Err: fmt.Errorf("%w: the installation's token: %d %s", errAnswered, code, reason)}
+	reason, message := refusalOf([]byte(body))
+	return &core.GCPRefused{
+		Status: code, Reason: reason, Message: message,
+		Err: fmt.Errorf("%w: the installation's token: %d %s", errAnswered, code, reason),
+	}
 }
 
 // apiError is the error shape of Google's JSON APIs.
@@ -249,20 +252,21 @@ type apiError struct {
 	} `json:"error"`
 }
 
-// status is the error.status of body, a Google Cloud API's answer, or the
-// OAuth error of a token endpoint's.
-func status(body []byte) string {
+// refusalOf is the error.status and message of body, a Google Cloud API's
+// answer, or the OAuth error and description of a token endpoint's.
+func refusalOf(body []byte) (reason, message string) {
 	var e apiError
 	if json.Unmarshal(body, &e) == nil && e.Error.Status != "" {
-		return e.Error.Status
+		return e.Error.Status, e.Error.Message
 	}
 	var oauth struct {
-		Error string `json:"error"`
+		Error       string `json:"error"`
+		Description string `json:"error_description"` //nolint:tagliatelle // OAuth's spelling
 	}
 	if json.Unmarshal(body, &oauth) == nil {
-		return oauth.Error
+		return oauth.Error, oauth.Description
 	}
-	return ""
+	return "", ""
 }
 
 // call sends method to u with in as its JSON body, as the installation,
@@ -298,7 +302,7 @@ func (c *Client) call(ctx context.Context, op, method, u string, in, out any) er
 		var e apiError
 		_ = json.Unmarshal(b, &e) // a body that is not Google's names no status
 		return &core.GCPRefused{
-			Status: resp.StatusCode, Reason: e.Error.Status,
+			Status: resp.StatusCode, Reason: e.Error.Status, Message: e.Error.Message,
 			Err: fmt.Errorf("%w: %s: %d %s: %s", errAnswered, op, resp.StatusCode, e.Error.Status, e.Error.Message),
 		}
 	}

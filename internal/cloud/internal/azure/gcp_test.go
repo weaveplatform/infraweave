@@ -92,7 +92,7 @@ func TestUnitGCPIdentityRefused(t *testing.T) {
 	if tok := host.Calls()[0].Token; tok == "" || strings.Contains(err.Error(), tok) {
 		t.Fatal("the error holds the token, or none was issued")
 	}
-	if !errors.Is(err, ErrSignIn) || strings.Contains(err.Error(), otherSA) {
+	if !errors.Is(err, ErrSignIn) || !strings.Contains(err.Error(), "No matching federated identity record found") {
 		t.Fatalf("error = %v", err)
 	}
 	if len(f.fake.Applications()) != 0 || len(f.graphCalls()) != 0 {
@@ -121,7 +121,7 @@ func TestUnitSettingsIdentity(t *testing.T) {
 		`not json`: "",
 	} {
 		resp := &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader(body))}
-		if code := signInCode(resp); code != want {
+		if code, _ := signInRefusal(resp); code != want {
 			t.Errorf("%s: code = %q", body, code)
 		}
 	}

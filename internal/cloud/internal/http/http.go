@@ -530,10 +530,10 @@ func cloudError(err error) error {
 			"The installation holds no AWS credentials, so it assumes no AWS role.")
 	case errors.As(err, &upstream) && upstream.Identity:
 		//nolint:wrapcheck // as above
-		return problem.UpstreamError.Error(integration("AWS", upstream.Integration) + core.IdentityDetail(upstream.Code) + ".")
+		return problem.UpstreamError.Error(integration("AWS", upstream.Integration) + upstream.Detail() + ".")
 	case errors.As(err, &upstream):
 		//nolint:wrapcheck // as above
-		return problem.UpstreamError.Error(fmt.Sprintf("AWS STS failed: %s.", upstream.Code))
+		return problem.UpstreamError.Error(upstream.Detail() + ".")
 	}
 	if d, ok := errors.AsType[*core.Denied](err); ok {
 		p := problem.Forbidden.New(fmt.Sprintf("You may not perform %s here.", d.Action))
@@ -560,17 +560,17 @@ func cloudError(err error) error {
 	return err
 }
 
-// graphDetail is a Graph failure's detail: its status and error code
-// when Graph answered.
+// graphDetail is a Graph failure's detail: its status, error code and
+// message when Graph answered.
 func graphDetail(g *core.GraphFailure) string {
 	switch {
 	case g.SignIn:
 		return fmt.Sprintf("%sEntra ID refused the installation's own sign-in: %s.",
-			integration("Azure", g.Integration), cmp.Or(g.Code, strconv.Itoa(g.Status)))
+			integration("Azure", g.Integration), kernel.Refusal(cmp.Or(g.Code, strconv.Itoa(g.Status)), g.Message))
 	case g.Status == 0:
 		return "Microsoft Graph could not be reached; retry later."
 	case g.Code != "":
-		return fmt.Sprintf("Microsoft Graph failed: %d %s; retry later.", g.Status, g.Code)
+		return fmt.Sprintf("Microsoft Graph failed: %d %s; retry later.", g.Status, kernel.Refusal(g.Code, g.Message))
 	}
 	return fmt.Sprintf("Microsoft Graph failed: %d; retry later.", g.Status)
 }

@@ -108,8 +108,8 @@ func TestUnitAzureIdentityRefused(t *testing.T) {
 			_, err := f.azureAssumer(audience).Assume(t.Context(), []wire.RunSpecCloudAssumption{worker("ours")}, "")
 			var failed *Failed
 			want := "AWS integration Worker could not assume role " + roleARN + ": the launcher's Azure managed identity " +
-				"could not assume its AWS role " + azureRoleARN + ": " + c.code + "."
-			if !errors.As(err, &failed) || failed.Code != c.code || err.Error() != want {
+				"could not assume its AWS role " + azureRoleARN + ": " + c.code + ": "
+			if !errors.As(err, &failed) || failed.Code != c.code || !strings.HasPrefix(err.Error(), want) {
 				t.Fatalf("Assume = %v", err)
 			}
 			if tok := host.Calls()[0].Token; tok == "" || strings.Contains(err.Error(), tok) {
@@ -133,16 +133,16 @@ func (emptySource) Token(context.Context, string) (string, error) { return "", n
 // The launcher's own role refusing its host identity's token is STS
 // rejecting an issuer, an audience or a subject, which only its message
 // tells apart.
-func TestUnitAHostIdentitySTSRefusesKeepsWhatSTSSaid(t *testing.T) {
+func TestUnitAHostIdentitySTSRefusesSaysWhatSTSSaid(t *testing.T) {
 	app := newApp()
 	f, host := managedFixture(t, workersMI, app)
 	_, err := f.azureAssumer(newApp()).Assume(t.Context(), []wire.RunSpecCloudAssumption{worker("ours")}, "")
 	var failed *Failed
-	if !errors.As(err, &failed) || failed.Code != "InvalidIdentityToken" || failed.Detail == "" {
-		t.Fatalf("Assume = %v with the detail %q", err, failed.Detail)
+	if !errors.As(err, &failed) || failed.Code != "InvalidIdentityToken" || !strings.Contains(err.Error(), ": InvalidIdentityToken: ") {
+		t.Fatalf("Assume = %v", err)
 	}
-	if tok := host.Calls()[0].Token; tok == "" || strings.Contains(failed.Detail, tok) || strings.Contains(err.Error(), failed.Detail) {
-		t.Fatalf("the detail %q holds the token, or the failure's text holds the detail: %v", failed.Detail, err)
+	if tok := host.Calls()[0].Token; tok == "" || strings.Contains(err.Error(), tok) {
+		t.Fatalf("the failure holds the token: %v", err)
 	}
 	if p := failed.Presented; p == nil || p.Issuer != host.Issuer(identityfake.Azure) || p.Audience == "" || p.Asked == "" {
 		t.Fatalf("the failure describes the refused token as %+v", p)

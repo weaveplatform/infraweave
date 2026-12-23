@@ -48,10 +48,9 @@ const (
 type Refusal struct {
 	Source string `json:"source"`
 	// Cloud is the worker pool cloud whose workers were refused.
-	Cloud   string `json:"cloud,omitempty"`
+	Cloud string `json:"cloud,omitempty"`
+	// Message is the refusal with the refusing cloud's own message.
 	Message string `json:"message"`
-	// Detail is the refusing cloud's own message.
-	Detail string `json:"detail,omitempty"`
 	// Issuer is whether the refused token's issuer is the one the worker
 	// pools' identity declares, which the relying parties trust, and
 	// Audience whether its audience is the one the worker asked for. Both
@@ -74,8 +73,8 @@ var (
 	// native verifier's, Microsoft Graph's and a cloud integration's.
 	testRefusals = []*regexp.Regexp{
 		regexp.MustCompile(`native provider verification failed: status\d+(?: \([^)\n]*\))?`),
-		regexp.MustCompile(`Microsoft Graph failed: \d+(?: \w+)?`),
-		regexp.MustCompile(`(?:AWS|Azure|Google Cloud) integration [^"\n]+? could not [^"\\\n]+`),
+		regexp.MustCompile(`(?:Microsoft Graph failed|(?:Entra ID|AWS STS) refused the installation's own [\w-]+): (?:[^"\\\n]|\\")+`),
+		regexp.MustCompile(`(?:AWS|Azure|Google Cloud) integration [^"\n]+? could not (?:[^"\\\n]|\\")+`),
 	}
 	// anyGUID and accountNumber find what no configuration
 	// names, such as another tenant a cloud's message quotes.
@@ -90,7 +89,7 @@ type refusalLog struct {
 }
 
 func (l *refusalLog) add(r Refusal) {
-	r.Message, r.Detail = l.clean(r.Message), l.clean(r.Detail)
+	r.Message = l.clean(r.Message)
 	i := slices.IndexFunc(l.out.Refusals, func(o Refusal) bool {
 		o.Count = r.Count
 		return o == r
@@ -170,7 +169,6 @@ func workerRefusal(line []byte, workers deployment.WorkerHosting) (Refusal, bool
 	var entry struct {
 		Msg      string  `json:"msg"`
 		Error    string  `json:"error"`
-		Detail   string  `json:"detail"`
 		Issuer   *string `json:"token_issuer"`   //nolint:tagliatelle // the log attribute's key
 		Audience string  `json:"token_audience"` //nolint:tagliatelle // as above
 		Asked    string  `json:"asked_audience"` //nolint:tagliatelle // as above
@@ -178,7 +176,7 @@ func workerRefusal(line []byte, workers deployment.WorkerHosting) (Refusal, bool
 	if json.Unmarshal(line, &entry) != nil || entry.Msg != preparationFailedMessage {
 		return Refusal{}, false
 	}
-	r := Refusal{Source: refusalFromWorkers, Cloud: workers.Provider, Message: entry.Error, Detail: entry.Detail}
+	r := Refusal{Source: refusalFromWorkers, Cloud: workers.Provider, Message: entry.Error}
 	if entry.Issuer != nil {
 		declared := ""
 		// A run's own token, which the worker asked no identity for, is the

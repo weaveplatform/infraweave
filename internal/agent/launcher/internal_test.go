@@ -356,27 +356,22 @@ func TestUnitNewClient(t *testing.T) {
 	}
 }
 
-// A cloud's own words for refusing an assumption stay out of the run's
-// note, so the launcher's log is where an operator reads them.
-func TestUnitAFailedPreparationsLogCarriesWhatTheCloudSaid(t *testing.T) {
-	refused := &cloudauth.Failed{
-		Integration: "Worker", Role: "arn:aws:iam::000000000000:role/r", Code: "InvalidIdentityToken",
-		Reason: "AWS STS failed: InvalidIdentityToken.", Detail: "Incorrect token audience",
-	}
-	wrapped := fmt.Errorf("the preparing deadline passed: %w", refused)
-	if got := preparationFailure("run-1", wrapped); !slices.Equal(got, []any{"run", "run-1", "error", error(wrapped), "detail", "Incorrect token audience"}) {
-		t.Errorf("a refused assumption logs %v", got)
-	}
+// Whether a cloud refused a token for its issuer or its audience is read
+// from what the token said of itself, which the run's note leaves out.
+func TestUnitAFailedPreparationsLogDescribesTheRefusedToken(t *testing.T) {
 	token := &cloudauth.Presented{Issuer: "https://issuer.example", Audience: "seen", Asked: "asked"}
-	google := &cloudauth.GCPFailed{Integration: "gcp:infra", Stage: cloudauth.StageExchange, Code: "invalid_grant", Detail: "The issuer does not match", Presented: token}
-	if got := preparationFailure("run-3", google); !slices.Equal(got, []any{
-		"run", "run-3", "error", error(google), "detail", "The issuer does not match",
-		"token_issuer", "https://issuer.example", "token_audience", "seen", "asked_audience", "asked",
-	}) {
-		t.Errorf("a refused exchange logs %v", got)
+	described := []any{"token_issuer", "https://issuer.example", "token_audience", "seen", "asked_audience", "asked"}
+	for _, err := range []error{
+		fmt.Errorf("the preparing deadline passed: %w", &cloudauth.Failed{Integration: "Worker", Reason: "refused", Presented: token}),
+		&cloudauth.GCPFailed{Integration: "gcp:infra", Stage: cloudauth.StageExchange, Reason: "refused", Presented: token},
+	} {
+		if got := preparationFailure("run-1", err); !slices.Equal(got, append([]any{"run", "run-1", "error", err}, described...)) {
+			t.Errorf("a refused token logs %v", got)
+		}
 	}
-	plain := errors.New("no container runtime")
-	if got := preparationFailure("run-2", plain); !slices.Equal(got, []any{"run", "run-2", "error", plain}) {
-		t.Errorf("another failure logs %v", got)
+	for _, err := range []error{errors.New("no container runtime"), &cloudauth.Failed{Integration: "Worker", Reason: "refused"}} {
+		if got := preparationFailure("run-2", err); !slices.Equal(got, []any{"run", "run-2", "error", err}) {
+			t.Errorf("a failure without a token logs %v", got)
+		}
 	}
 }

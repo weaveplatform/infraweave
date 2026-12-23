@@ -116,7 +116,7 @@ Feature: A worker assumes its runs' AWS roles itself
     When token "h" sends "POST /api/v1/stacks/other/runs" with '{"commitSha":"{seed}"}' through B
     And the answer's id names "untrusted"
     Then token "h" eventually reads the run "untrusted" in the state "FAILED" through A
-    And the answer's last state transition's note contains 'AWS integration Web could not assume role arn:aws:iam::111111111111:role/web: AWS STS failed: InvalidIdentityToken.'
+    And the answer's last state transition's note contains 'AWS integration Web could not assume role arn:aws:iam::111111111111:role/web: AWS STS failed: InvalidIdentityToken: '
     When token "h" sends "POST /api/v1/aws-integrations" with '{"name":"Mixed","space":"legacy","roleArn":"arn:aws:iam::222222222222:role/deploy","generateCredentialsInWorker":true,"workerAssumeWith":"RUN_TOKEN","externalID":"ours","labels":[]}' through A
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/externalID" as "rule"

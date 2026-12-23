@@ -4,7 +4,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"strings"
-	"unicode"
+
+	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
 // Presented is what an identity token a cloud refused says of itself: its
@@ -41,22 +42,5 @@ func presented(token, asked string) *Presented {
 	if json.Unmarshal(claims.Audience, &one) != nil && json.Unmarshal(claims.Audience, &many) == nil {
 		one = strings.Join(many, " ")
 	}
-	return &Presented{Issuer: oneLine(claims.Issuer), Audience: oneLine(one), Asked: asked}
-}
-
-// detailLimit bounds each text of a cloud's or a token's a failure keeps.
-const detailLimit = 500
-
-// oneLine is text as one line of at most detailLimit bytes.
-func oneLine(text string) string {
-	line := strings.Join(strings.Fields(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, text)), " ")
-	if len(line) > detailLimit {
-		line = strings.ToValidUTF8(line[:detailLimit], "")
-	}
-	return line
+	return &Presented{Issuer: kernel.Refusal("", claims.Issuer), Audience: kernel.Refusal("", one), Asked: asked}
 }

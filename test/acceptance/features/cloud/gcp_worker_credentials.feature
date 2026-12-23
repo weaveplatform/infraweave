@@ -140,7 +140,7 @@ Feature: Runs read Google Cloud with a token their worker generates
     Then token "h" eventually reads the run "refused" in the state "FAILED" through B
     And the answer's history is the states "QUEUED, READY, PREPARING, FAILED"
     And the answer's last state transition's note contains 'Google Cloud integration gcp:infra could not exchange the worker'
-    And the answer's last state transition's note contains 'Security Token Service refused it with 400 invalid_grant.'
+    And the answer's last state transition's note contains 'Security Token Service refused it with 400 invalid_grant: '
     And the launchers' Google service account answered 1 token
     And Google Cloud issued the service account "sa" no token after the 0 it issued
 
@@ -163,7 +163,7 @@ Feature: Runs read Google Cloud with a token their worker generates
     And the answer's id names "refused"
     Then token "h" eventually reads the run "refused" in the state "FAILED" through B
     And the answer's history is the states "QUEUED, READY, PREPARING, FAILED"
-    And the answer's last state transition's note contains 'Google Cloud integration gcp:infra could not impersonate the service account {sa}: IAM Credentials refused it with 403 PERMISSION_DENIED.'
+    And the answer's last state transition's note contains 'Google Cloud integration gcp:infra could not impersonate the service account {sa}: IAM Credentials refused it with 403 PERMISSION_DENIED: '
     And every exchange at Google Cloud's Security Token Service took a verified token of the launchers' Google service account for the provider "projects/123456789012/locations/global/workloadIdentityPools/workers/providers/gcp-hosts", and there was one
     And Google Cloud issued the service account "sa" no token after the 0 it issued
 

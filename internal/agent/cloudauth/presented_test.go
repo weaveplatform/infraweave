@@ -2,7 +2,6 @@ package cloudauth
 
 import (
 	"encoding/base64"
-	"strings"
 	"testing"
 )
 
@@ -25,8 +24,5 @@ func TestUnitATokenIsDescribedByItsIssuerAndAudienceAlone(t *testing.T) {
 		if (got == nil) != (c.want == nil) || got != nil && *got != *c.want {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}
-	}
-	if got := oneLine("a\n b\x00" + strings.Repeat("é", detailLimit)); len(got) > detailLimit || !strings.HasPrefix(got, "a b é") {
-		t.Errorf("oneLine = %q", got)
 	}
 }
