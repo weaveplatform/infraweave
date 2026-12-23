@@ -79,7 +79,7 @@ func TestUnitScenarioEndRunsWhatWaitsForTheTargetCleanupAfterIt(t *testing.T) {
 	if !slices.Equal(order, want) {
 		t.Errorf("the scenario's end ran %v; want %v", order, want)
 	}
-	if err := s.endScenario(t.Context(), w, nil); err != nil || !slices.Equal(order, append(want, "target cleanup")) {
+	if err := s.endScenario(t.Context(), w, nil); err != nil || !slices.Equal(order, slices.Concat(want, []string{"target cleanup"})) {
 		t.Errorf("a second end ran what waited again: %v, %v", order, err)
 	}
 }

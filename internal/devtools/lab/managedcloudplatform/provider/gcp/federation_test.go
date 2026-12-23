@@ -144,7 +144,9 @@ func TestUnitDeleteRemovesOnlyTheOwnersFederationKindsInTheFederationProject(t *
 	t.Run("the owner's pool and account are deleted there", func(t *testing.T) {
 		t.Parallel()
 		p, rec := adapter(t,
-			inFedProject("service-accounts list", []map[string]string{{"email": fedEmail(ownerA, "token"), "displayName": "infraweave federation token " + ownerA}}),
+			inFedProject("service-accounts list", []map[string]string{
+				{"email": fedEmail(ownerA, "token"), "displayName": "infraweave federation token " + ownerA},
+			}),
 			providertest.Rule{CLI: "gcloud", Match: []string{" delete "}},
 		)
 		for _, r := range []provider.Resource{
@@ -193,7 +195,9 @@ func TestUnitDeleteRemovesOnlyTheOwnersFederationKindsInTheFederationProject(t *
 	})
 	t.Run("an account there without the owner's mark is refused", func(t *testing.T) {
 		t.Parallel()
-		p, rec := adapter(t, inFedProject("service-accounts list", []map[string]string{{"email": fedEmail(ownerA, "token"), "displayName": "infraweave federation token " + ownerB}}))
+		p, rec := adapter(t, inFedProject("service-accounts list", []map[string]string{
+			{"email": fedEmail(ownerA, "token"), "displayName": "infraweave federation token " + ownerB},
+		}))
 		r := provider.Resource{Kind: "service-account", ID: "projects/" + fedProject + "/serviceAccounts/" + fedEmail(ownerA, "token"), Owner: ownerA}
 		if err := p.Delete(t.Context(), federated, r); !errors.Is(err, gcp.ErrRefused) || len(rec.Commands()) != 1 {
 			t.Errorf("Delete = %v after %q, want ErrRefused after the listing alone", err, rec.Commands())
@@ -216,7 +220,10 @@ func TestUnitPresentReadsTheFederationKindsInTheFederationProject(t *testing.T) 
 			"gcloud iam service-accounts list --project " + fedProject + " --format=json",
 		},
 	} {
-		p, rec := adapter(t, say("describe", map[string]string{"state": "ACTIVE"}), say("service-accounts list", []map[string]string{{"email": fedEmail(ownerA, "worker")}}))
+		p, rec := adapter(t,
+			say("describe", map[string]string{"state": "ACTIVE"}),
+			say("service-accounts list", []map[string]string{{"email": fedEmail(ownerA, "worker")}}),
+		)
 		if here, err := p.Present(t.Context(), federated, c.r); err != nil || !here {
 			t.Errorf("Present(%s) = %t, %v", c.r.ID, here, err)
 		}
