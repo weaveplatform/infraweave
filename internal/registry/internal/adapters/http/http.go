@@ -34,6 +34,7 @@ type Server struct {
 	keys             *gpg.Service
 	providers        *provider.Service
 	providerVersions *provider.Versions
+	files            FileURLs
 	versions         *version.Service
 	sharing          *sharing.Service
 	consumers        *consumer.Service

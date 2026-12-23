@@ -264,8 +264,8 @@ func members(obj map[string]json.RawMessage, names ...string) error {
 	return nil
 }
 
-// modulesBase is the module registry protocol's base path.
-const modulesBase = "/registry/modules/v1/"
+// protocolBases are the registry protocols' base paths.
+var protocolBases = []string{"/registry/modules/v1/", "/registry/providers/v1/"}
 
 // registryDocument is api/registry.openapi.yaml, loaded once, and the
 // router that finds each request's operation in it.
@@ -284,19 +284,19 @@ var registryDocument = sync.OnceValues(func() (routers.Router, error) {
 	return r, nil
 })
 
-// catchAll is the document's operation of method on the module protocol's
-// catch-all path.
-func catchAll(method string) (*routers.Route, map[string]string, error) {
+// catchAll is the document's operation of method on the catch-all path of
+// the protocol whose base path is base.
+func catchAll(method, base string) (*routers.Route, map[string]string, error) {
 	doc, err := openapi3.NewLoader().LoadFromData(api.Registry)
 	if err != nil {
 		return nil, nil, fmt.Errorf("api/registry.openapi.yaml: %w", err)
 	}
-	item := doc.Paths.Value(modulesBase + "*")
+	item := doc.Paths.Value(base + "*")
 	if item == nil || item.GetOperation(method) == nil {
-		return nil, nil, fmt.Errorf("%w: api/registry.openapi.yaml has no %s %s*", harness.ErrStep, method, modulesBase)
+		return nil, nil, fmt.Errorf("%w: api/registry.openapi.yaml has no %s %s*", harness.ErrStep, method, base)
 	}
 	return &routers.Route{
-		Spec: doc, Path: modulesBase + "*", PathItem: item, Method: method, Operation: item.GetOperation(method),
+		Spec: doc, Path: base + "*", PathItem: item, Method: method, Operation: item.GetOperation(method),
 	}, map[string]string{}, nil
 }
 
@@ -373,10 +373,18 @@ func described(ctx context.Context, req *http.Request, resp *http.Response, body
 	at := req.Clone(ctx)
 	at.URL.Scheme, at.URL.Host, at.Host = "", "", ""
 	route, params, err := router.FindRoute(at)
-	if err != nil && strings.HasPrefix(at.URL.Path, modulesBase) {
-		// The document names the protocol's catch-all by the router's
+	if err == nil && slices.Contains(slices.Collect(maps.Values(params)), "") {
+		// kin-openapi's router matches a path that ends before a pattern's
+		// last segments, which the server's does not serve as one.
+		err = fmt.Errorf("%w: %s ends before %s does", harness.ErrStep, at.URL.Path, route.Path)
+	}
+	for _, base := range protocolBases {
+		// The document names a protocol's catch-all by the router's
 		// pattern, which kin-openapi's router matches no path to.
-		route, params, err = catchAll(req.Method)
+		if err != nil && strings.HasPrefix(at.URL.Path, base) {
+			route, params, err = catchAll(req.Method, base)
+			break
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("%w: api/registry.openapi.yaml has no operation for %s %s, answered %d %s",

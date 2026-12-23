@@ -1146,3 +1146,61 @@ Feature: Terraform providers
     When token "h" sends "GET /api/v1/terraform-providers/widgets" through A
     Then the answer's versions lists the provider versions "1.2.0"
     And the answer has no member "latestVersionNumber"
+
+  # One artifact of a version is read through a signed URL, for "Temporary
+  # presigned URL for downloading the artifact.", which is not limited to
+  # what the registry protocol serves: a revoked version's files stay
+  # readable to a reader of the provider.
+  # ref: report 15 § 10.2; decision 0014 § "Signed file URLs"
+  @objectstore @op:terraformProviderVersionArtifactDownloadUrl @case:success
+  Scenario: A reader downloads an artifact of a published and of a revoked version
+    Given a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And token "h" publishes the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And the noRole key is space-reader on the space "legacy"
+    When token "m" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/artifact-download-url?filename=terraform-provider-widgets_1.1.0_linux_amd64.zip" through B
+    Then it answers 200
+    And the answer is an object store URL that serves the provider file "1.1.0 linux amd64"
+    When token "m" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/artifact-download-url?filename=terraform-provider-widgets_1.1.0_SHA256SUMS" through A
+    Then the answer is an object store URL that serves the provider file "1.1.0 sums"
+    When token "m" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/artifact-download-url?filename=terraform-provider-widgets_1.1.0_SHA256SUMS.sig" through B
+    Then the answer is an object store URL that serves the provider file "1.1.0 sig"
+    Given token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/revoke" through A
+    When token "m" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/artifact-download-url?filename=terraform-provider-widgets_1.1.0_linux_amd64.zip" through B
+    Then it answers 200
+    And the answer is an object store URL that serves the provider file "1.1.0 linux amd64"
+
+  @op:terraformProviderVersionArtifactDownloadUrl @case:denial
+  Scenario: A caller who cannot read the provider's space gets no artifact URL
+    Given the otherAccount key is exchanged through B for token "s"
+    And a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Apart","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "apart"
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"{apart}"}' through A
+    And token "h" publishes the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And the noRole key is space-reader on the space "legacy"
+    When token "m" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/artifact-download-url?filename=terraform-provider-widgets_1.1.0_SHA256SUMS" through B
+    Then it answers a 404 problem "not-found"
+    When token "s" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/artifact-download-url?filename=terraform-provider-widgets_1.1.0_SHA256SUMS" through A
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/artifact-download-url?filename=terraform-provider-widgets_1.1.0_SHA256SUMS" through A
+    Then it answers 200
+
+  @op:terraformProviderVersionArtifactDownloadUrl @case:failure
+  Scenario: An artifact the version does not list, or no file name, is refused
+    Given a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And token "h" publishes the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And token "h" drafts the version "1.2.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    When token "h" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/artifact-download-url?filename=terraform-provider-widgets_1.1.0_windows_amd64.zip" through B
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "GET /api/v1/terraform-provider-versions/{v1.2.0}/artifact-download-url?filename=terraform-provider-widgets_1.2.0_SHA256SUMS" through B
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/artifact-download-url" through A
+    Then it answers a 400 problem "invalid-request"
+    And the problem refuses the field "#/query/filename"
+    When token "h" sends "GET /api/v1/terraform-provider-versions/01KAAAAAAAAAAAAAAAAAAAAAAA/artifact-download-url?filename=x" through B
+    Then it answers a 404 problem "not-found"

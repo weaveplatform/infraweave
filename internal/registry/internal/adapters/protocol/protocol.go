@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path"
@@ -110,6 +111,8 @@ type Deps struct {
 	Features featuresapi.Options
 	// Runs reads a run principal's run; nil until BindRuns.
 	Runs accessapi.Runs
+	// Providers reads the providers the provider protocol answers.
+	Providers Providers
 }
 
 // Handler serves the module registry protocol.
@@ -126,6 +129,9 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get(VersionsPattern, h.versions)
 	r.Get(DownloadPattern, h.download)
 	r.Get(OtherPattern, unknown)
+	r.Get(ProviderVersionsPattern, h.providerVersions)
+	r.Get(ProviderDownloadPattern, h.providerDownload)
+	r.Get(OtherProvidersPattern, unknownProviderPath)
 	r.Get(FilesPattern, h.file)
 }
 
@@ -225,7 +231,7 @@ type listedProvider struct {
 //
 // ref: decision 0014 § "Module protocol"; Spacelift as observed, 2026-12-19
 func (h *Handler) versions(w http.ResponseWriter, r *http.Request) {
-	if !h.allowed(w, r) {
+	if !h.allowed(w, r, Feature) {
 		return
 	}
 	source := chi.URLParam(r, "namespace") + "/" + chi.URLParam(r, "name") + "/" + chi.URLParam(r, "provider")
@@ -306,7 +312,7 @@ func unavailable(w http.ResponseWriter) {
 //
 // ref: decision 0014 § "Module protocol", § "Signed file URLs"; Spacelift as observed, 2026-12-19
 func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
-	if !h.allowed(w, r) {
+	if !h.allowed(w, r, Feature) {
 		return
 	}
 	m, ok, err := h.readable(r)
@@ -332,8 +338,13 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 		unavailable(w)
 		return
 	}
-	got, ok := h.fileURL(r.Context(), w, v.ArchiveKey)
-	if !ok {
+	got, err := h.FileURL(r.Context(), v.ArchiveKey)
+	if errors.Is(err, objectstore.ErrNotFound) {
+		notFound(w)
+		return
+	}
+	if err != nil {
+		unavailable(w)
 		return
 	}
 	if err := h.d.Store.MarkPulled(r.Context(), m.Account, m.ID, v.ID, time.Now()); err != nil {
@@ -344,46 +355,38 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// fileURL is the URL of the archive under key that a download answers:
-// the object store's signed URL, or in Proxy mode the server's own, which
-// is the file route's path with a token sealed for the key, living URLTTL.
-// It answers the refusal itself and reports false when it has none.
-func (h *Handler) fileURL(ctx context.Context, w http.ResponseWriter, key string) (string, bool) {
+// FileURL is a URL that serves the modules store's object key to a client
+// with no credential for URLTTL: the object store's signed URL, or in
+// Proxy mode the server's own, which is the file route's path with a
+// token sealed for the key. It answers objectstore.ErrNotFound for an
+// object the store does not hold, and an error marked
+// kernel.ErrUnavailable when the server has no store or keys to sign
+// with.
+//
+// ref: decision 0014 § "Signed file URLs"
+func (h *Handler) FileURL(ctx context.Context, key string) (string, error) {
 	if h.d.Mode != Proxy {
 		if h.d.Signer == nil {
-			unavailable(w)
-			return "", false
+			return "", fmt.Errorf("%w: no object store signs file URLs", kernel.ErrUnavailable)
 		}
 		s, err := h.d.Signer.SignGetFor(ctx, objectstore.Modules, key, h.d.URLTTL)
-		if errors.Is(err, objectstore.ErrNotFound) {
-			notFound(w)
-			return "", false
-		}
-		if err != nil {
-			unavailable(w)
-			return "", false
-		}
-		return s.URL, true
+		return s.URL, err //nolint:wrapcheck // the object store names the key
 	}
 	if h.d.Keys == nil || h.d.Files == nil {
-		unavailable(w)
-		return "", false
+		return "", fmt.Errorf("%w: no object store or keys serve file URLs", kernel.ErrUnavailable)
 	}
 	live, err := h.d.Files.Live(ctx, objectstore.Modules, key)
 	if err != nil {
-		unavailable(w)
-		return "", false
+		return "", err //nolint:wrapcheck // the object store names the key
 	}
 	if !live {
-		notFound(w)
-		return "", false
+		return "", fmt.Errorf("%w: %s", objectstore.ErrNotFound, key)
 	}
 	token, err := filetoken.SealFile(h.d.Keys, objectstore.Modules, key, time.Now().Add(h.d.URLTTL))
 	if err != nil {
-		unavailable(w)
-		return "", false
+		return "", err //nolint:wrapcheck // the token names its sealing
 	}
-	return strings.TrimSuffix(h.d.PublicURL, "/") + "/registry/files/" + token + "/" + path.Base(key), true
+	return strings.TrimSuffix(h.d.PublicURL, "/") + "/registry/files/" + token + "/" + path.Base(key), nil
 }
 
 // file streams the object a file URL's token names, when the name after
@@ -418,7 +421,12 @@ func (h *Handler) file(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer body.Close()
-	w.Header().Set("Content-Type", "application/gzip")
+	// A module's archive is the one file whose key has an extension; a
+	// provider's files are named by the package that lists them.
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if strings.HasSuffix(f.Key, ".tar.gz") {
+		w.Header().Set("Content-Type", "application/gzip")
+	}
 	_, _ = io.Copy(w, body)
 }
 
@@ -428,23 +436,26 @@ func notFound(w http.ResponseWriter) {
 	http.Error(w, "404 page not found", http.StatusNotFound)
 }
 
-// Feature is the capability the protocol serves.
-const Feature = "modules"
+// The capabilities the module and provider protocols serve.
+const (
+	Feature          = "modules"
+	ProvidersFeature = "terraform-providers"
+)
 
 // allowed asks whether the authenticated caller's organization has
-// Feature, and otherwise answers the refusal as plain text, since
+// feature, and otherwise answers the refusal as plain text, since
 // Terraform's clients read no problem document: feature disabled when
 // the installation switches it off, feature not in tier when the
 // organization's tier excludes it. An anonymous caller is answered by
 // what it may see alone.
 //
 // ref: decision 0014 § "Features"; Spacelift as observed, 2026-12-19
-func (h *Handler) allowed(w http.ResponseWriter, r *http.Request) bool {
+func (h *Handler) allowed(w http.ResponseWriter, r *http.Request, feature string) bool {
 	p, ok := kernel.PrincipalFrom(r.Context())
 	if !ok || p.AccountID.IsZero() || h.d.Features == nil {
 		return true
 	}
-	err := h.d.Features.AllowAccount(r.Context(), p.OrganizationID, p.AccountID, Feature)
+	err := h.d.Features.AllowAccount(r.Context(), p.OrganizationID, p.AccountID, feature)
 	var refused *featuresapi.Refusal
 	switch {
 	case err == nil:

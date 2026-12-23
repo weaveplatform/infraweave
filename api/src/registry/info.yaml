@@ -3,16 +3,19 @@ info:
   title: infraweave registry protocol
   version: 0.1.0
   description: >-
-    Terraform's service discovery, module registry and login protocols,
-    through which Terraform and OpenTofu find the installation's registry,
-    sign a member in and install a module version. The answers are the
-    ones Terraform and OpenTofu expect, not the served API's: no answer is
-    a problem document but a login endpoint's when its store cannot be
-    read. A request with no credential, a credential that does not
-    verify, or one that may not read a module is answered as if the
-    module did not exist; none is challenged. A module's address is
-    <host>/<account>/<name>/<provider>, where host is the installation's
-    own and account the slug of the account the module belongs to.
+    Terraform's service discovery, module registry, provider registry and
+    login protocols, through which Terraform and OpenTofu find the
+    installation's registry, sign a member in and install a module or
+    provider version. The answers are the ones Terraform and OpenTofu
+    expect, not the served API's: no answer is a problem document but a
+    login endpoint's when its store cannot be read. A request with no
+    credential, a credential that does not verify, or one that may not
+    read a module is answered as if the module did not exist; for a
+    provider the first two are answered unauthorized and the last not
+    found; none is challenged. A module's address is
+    <host>/<account>/<name>/<provider> and a provider's
+    <host>/<account>/<type>, where host is the installation's own and
+    account the slug of the account it belongs to.
 servers:
   - url: /
     description: The installation's single listener, at its public URL.

@@ -5,10 +5,10 @@ paths:
       tags: [Files]
       summary: Download a file the registry handed out a URL of
       description: >-
-        Streams the module archive a signed, short-lived URL names, when the
+        Streams the module archive or provider file a signed, short-lived URL names, when the
         installation hands out its own file URLs. The token in the path is
         the whole credential: the route takes none, and ignores any it is
-        sent. The name after the token is the last segment of the archive's
+        sent. The name after the token is the last segment of the file's
         key, which lets a client choose its unpacker by the path's
         extension; it carries no authority, and a token serves no other name.
         An expired, altered or foreign token answers 403 with an empty body,
@@ -26,14 +26,20 @@ paths:
         - name: name
           in: path
           required: true
-          description: The last segment of the archive's key.
+          description: The last segment of the file's key.
           schema:
             type: string
       responses:
         '200':
-          description: The file's bytes.
+          description: >-
+            The file's bytes: a module's archive as gzip, and a provider's
+            archive, SHA256SUMS file or signature as an octet stream.
           content:
             application/gzip:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
               schema:
                 type: string
                 format: binary

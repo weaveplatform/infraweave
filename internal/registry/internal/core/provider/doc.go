@@ -16,7 +16,10 @@
 // a version's create, platform, description, publish, revoke, verify or
 // delete and answers the version, with the signed URLs of its uploads
 // where it declares them, or a *Missing, a *Denied, a *kernel.Invalid,
-// ErrInvalidState or the store's refusals. Verify takes a key's armour,
+// ErrInvalidState or the store's refusals. It also answers the registry
+// protocol the PUBLISHED versions of a provider and the package one has for
+// a platform, port.ErrNotFound for any other, and the object key of one of
+// a version's artifacts. Verify takes a key's armour,
 // a SHA256SUMS file, its signature and the registered archives and
 // answers nil, ErrSignature, ErrArchiveNotListed or ErrArchiveChecksum.
 //

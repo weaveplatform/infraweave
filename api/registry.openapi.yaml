@@ -4,7 +4,7 @@ info:
   title: infraweave registry protocol
   version: 0.1.0
   description: >-
-    Terraform's service discovery, module registry and login protocols, through which Terraform and OpenTofu find the installation's registry, sign a member in and install a module version. The answers are the ones Terraform and OpenTofu expect, not the served API's: no answer is a problem document but a login endpoint's when its store cannot be read. A request with no credential, a credential that does not verify, or one that may not read a module is answered as if the module did not exist; none is challenged. A module's address is <host>/<account>/<name>/<provider>, where host is the installation's own and account the slug of the account the module belongs to.
+    Terraform's service discovery, module registry, provider registry and login protocols, through which Terraform and OpenTofu find the installation's registry, sign a member in and install a module or provider version. The answers are the ones Terraform and OpenTofu expect, not the served API's: no answer is a problem document but a login endpoint's when its store cannot be read. A request with no credential, a credential that does not verify, or one that may not read a module is answered as if the module did not exist; for a provider the first two are answered unauthorized and the last not found; none is challenged. A module's address is <host>/<account>/<name>/<provider> and a provider's <host>/<account>/<type>, where host is the installation's own and account the slug of the account it belongs to.
 servers:
   - url: /
     description: The installation's single listener, at its public URL.
@@ -53,7 +53,7 @@ paths:
       tags: [Files]
       summary: Download a file the registry handed out a URL of
       description: >-
-        Streams the module archive a signed, short-lived URL names, when the installation hands out its own file URLs. The token in the path is the whole credential: the route takes none, and ignores any it is sent. The name after the token is the last segment of the archive's key, which lets a client choose its unpacker by the path's extension; it carries no authority, and a token serves no other name. An expired, altered or foreign token answers 403 with an empty body, which does not say which check failed. The route answers not found to every request when the installation hands out the object store's URLs instead.
+        Streams the module archive or provider file a signed, short-lived URL names, when the installation hands out its own file URLs. The token in the path is the whole credential: the route takes none, and ignores any it is sent. The name after the token is the last segment of the file's key, which lets a client choose its unpacker by the path's extension; it carries no authority, and a token serves no other name. An expired, altered or foreign token answers 403 with an empty body, which does not say which check failed. The route answers not found to every request when the installation hands out the object store's URLs instead.
       security: []
       parameters:
         - name: token
@@ -65,14 +65,19 @@ paths:
         - name: name
           in: path
           required: true
-          description: The last segment of the archive's key.
+          description: The last segment of the file's key.
           schema:
             type: string
       responses:
         '200':
-          description: The file's bytes.
+          description: >-
+            The file's bytes: a module's archive as gzip, and a provider's archive, SHA256SUMS file or signature as an octet stream.
           content:
             application/gzip:
+              schema:
+                type: string
+                format: binary
+            application/octet-stream:
               schema:
                 type: string
                 format: binary
@@ -186,6 +191,89 @@ paths:
                 enum: ["404 page not found\n"]
         '403':
           $ref: '#/components/responses/FeatureRefused'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /registry/providers/v1/*:
+    get:
+      operationId: registryProvidersNotFound
+      tags: [Providers]
+      summary: Answer any other path as not found
+      description: >-
+        Every path under the provider protocol that names no other operation, such as the protocol's root, a namespace or a provider without its versions, whatever credential the request carries. The body is a JSON document, answered as plain text. The path is the router's pattern, matching any rest of the path.
+      responses:
+        '404':
+          description: No such operation.
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: ["{\"errors\":[{\"message\":\"not found\"}]}\n"]
+  /registry/providers/v1/{namespace}/{type}/versions:
+    get:
+      operationId: registryProviderVersions
+      tags: [Providers]
+      summary: List a provider's versions
+      description: >-
+        Answers the provider's PUBLISHED versions with the protocols each speaks and the platforms each is built for, and an empty list for a provider with none. A public provider is answered to every caller. Of any other, a caller with no credential, or with one that does not verify, is answered unauthorized, whether or not the provider exists, and a caller who may not read the provider's space is answered not found, as for a provider or an account that does not exist.
+      parameters:
+        - $ref: '#/components/parameters/ProviderNamespace'
+        - $ref: '#/components/parameters/ProviderType'
+      responses:
+        '200':
+          description: The provider's published versions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderVersions'
+        '401':
+          $ref: '#/components/responses/ProviderUnauthorized'
+        '403':
+          $ref: '#/components/responses/FeatureRefused'
+        '404':
+          $ref: '#/components/responses/ProviderNotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /registry/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}:
+    get:
+      operationId: registryProviderDownload
+      tags: [Providers]
+      summary: Find a provider version's package for a platform
+      description: >-
+        Answers the package a PUBLISHED version has for the platform: the archive's file name and checksum, a URL each of the archive, the version's SHA256SUMS file and its signature, signed to be read with no credential for the configured lifetime, and the key that made the signature. A draft or revoked version, an unknown one and a platform the version was not built for are answered not found. Who is answered is as for the provider's versions.
+      parameters:
+        - $ref: '#/components/parameters/ProviderNamespace'
+        - $ref: '#/components/parameters/ProviderType'
+        - name: version
+          in: path
+          required: true
+          description: The version's number.
+          schema:
+            type: string
+        - name: os
+          in: path
+          required: true
+          description: The platform's operating system, as Go names it.
+          schema:
+            type: string
+        - name: arch
+          in: path
+          required: true
+          description: The platform's architecture, as Go names it.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The version's package for the platform.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderPackage'
+        '401':
+          $ref: '#/components/responses/ProviderUnauthorized'
+        '403':
+          $ref: '#/components/responses/FeatureRefused'
+        '404':
+          $ref: '#/components/responses/ProviderNotFound'
         '503':
           $ref: '#/components/responses/Unavailable'
   /terraform-login:
@@ -323,10 +411,24 @@ components:
       description: The module's Terraform provider.
       schema:
         type: string
+    ProviderNamespace:
+      name: namespace
+      in: path
+      required: true
+      description: The slug of the account the provider belongs to.
+      schema:
+        type: string
+    ProviderType:
+      name: type
+      in: path
+      required: true
+      description: The provider's type.
+      schema:
+        type: string
   responses:
     FeatureRefused:
       description: >-
-        The caller's organization does not have modules: switched off for the installation, or outside the organization's tier.
+        The caller's organization does not have the capability the protocol serves, modules or Terraform providers: switched off for the installation, or outside the organization's tier.
       content:
         text/plain:
           schema:
@@ -352,6 +454,20 @@ components:
         application/problem+json:
           schema:
             type: object
+    ProviderNotFound:
+      description: No provider, version or platform the caller may read.
+      content:
+        text/plain:
+          schema:
+            type: string
+            enum: ["not found\n"]
+    ProviderUnauthorized:
+      description: No credential, or one that does not verify; no challenge is sent.
+      content:
+        text/plain:
+          schema:
+            type: string
+            enum: ["unauthorized\n"]
     Unavailable:
       description: The store could not be read; try again after Retry-After.
       headers:
@@ -369,13 +485,18 @@ components:
         The service discovery document: each protocol the registry host serves, and the absolute URL it is served at or, for the login protocol, its endpoints.
       type: object
       additionalProperties: false
-      required: [login.v1, modules.v1]
+      required: [login.v1, modules.v1, providers.v1]
       properties:
         modules.v1:
           type: string
           format: uri
           description: >-
             The base URL of the module registry protocol, ending /registry/modules/v1/.
+        providers.v1:
+          type: string
+          format: uri
+          description: >-
+            The base URL of the provider registry protocol, ending /registry/providers/v1/.
         login.v1:
           $ref: '#/components/schemas/LoginService'
     ListedDirectory:
@@ -410,6 +531,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ListedVersion'
+    ListedPlatform:
+      description: A platform a version is built for.
+      type: object
+      additionalProperties: false
+      required: [arch, os]
+      properties:
+        os:
+          type: string
+        arch:
+          type: string
     ListedProvider:
       description: A provider the directory requires.
       type: object
@@ -428,6 +559,24 @@ components:
         version:
           type: string
           description: The provider's version constraints, joined with ", ".
+    ListedProviderVersion:
+      description: A published version.
+      type: object
+      additionalProperties: false
+      required: [platforms, protocols, version]
+      properties:
+        version:
+          type: string
+          description: The version's number, a semantic version.
+        protocols:
+          type: array
+          description: The Terraform plugin protocol versions it speaks.
+          items:
+            type: string
+        platforms:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListedPlatform'
     ListedVersion:
       description: A version, with the provider requirements of its root module and submodules.
       type: object
@@ -508,6 +657,76 @@ components:
           maxItems: 1
           items:
             $ref: '#/components/schemas/ListedModule'
+    ProviderPackage:
+      description: What a published version has for one platform.
+      type: object
+      additionalProperties: false
+      required:
+        - arch
+        - download_url
+        - filename
+        - os
+        - protocols
+        - shasum
+        - shasums_signature_url
+        - shasums_url
+        - signing_keys
+      properties:
+        protocols:
+          type: array
+          description: The Terraform plugin protocol versions the version speaks.
+          items:
+            type: string
+        os:
+          type: string
+        arch:
+          type: string
+        filename:
+          type: string
+          description: The archive's name, as the SHA256SUMS file lists it.
+        download_url:
+          type: string
+          format: uri
+          description: Where the zip archive is read.
+        shasums_url:
+          type: string
+          format: uri
+          description: Where the version's SHA256SUMS file is read.
+        shasums_signature_url:
+          type: string
+          format: uri
+          description: Where the detached signature of the SHA256SUMS file is read.
+        shasum:
+          type: string
+          description: The archive's SHA-256, in hexadecimal, as it was registered.
+        signing_keys:
+          type: object
+          additionalProperties: false
+          required: [gpg_public_keys]
+          properties:
+            gpg_public_keys:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [ascii_armor, key_id]
+                properties:
+                  key_id:
+                    type: string
+                    description: The key's long key ID.
+                  ascii_armor:
+                    type: string
+                    description: The public key's armour, as it was registered.
+    ProviderVersions:
+      description: The published versions of one provider.
+      type: object
+      additionalProperties: false
+      required: [versions]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListedProviderVersion'
   securitySchemes:
     bearerAuth:
       type: http

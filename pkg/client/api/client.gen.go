@@ -14782,6 +14782,12 @@ type TerraformProviderVersionUpdateParams struct {
 	IfMatch *IfMatch `json:"If-Match,omitempty"`
 }
 
+// TerraformProviderVersionArtifactDownloadUrlParams defines parameters for TerraformProviderVersionArtifactDownloadUrl.
+type TerraformProviderVersionArtifactDownloadUrlParams struct {
+	// Filename The artifact's filename, as the version's artifacts lists it.
+	Filename string `form:"filename" json:"filename"`
+}
+
 // TerraformProviderVersionPublishParams defines parameters for TerraformProviderVersionPublish.
 type TerraformProviderVersionPublishParams struct {
 	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
@@ -23311,6 +23317,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionUpdate` operationId).
 	TerraformProviderVersionUpdate(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUpdateParams, body TerraformProviderVersionUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionArtifactDownloadUrl Artifact Download URL
+	//
+	// Answer a short-lived URL that serves one of the version's artifacts to a client with no credential,
+	// whatever the version's status. An artifact is one the version's artifacts lists.
+	//
+	// Corresponds with GET /terraform-provider-versions/{terraformProviderVersionId}/artifact-download-url (the `TerraformProviderVersionArtifactDownloadUrl` operationId).
+	TerraformProviderVersionArtifactDownloadUrl(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionArtifactDownloadUrlParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TerraformProviderVersionPublish Publish Provider Version
 	//
@@ -36298,6 +36312,24 @@ func (c *Client) TerraformProviderVersionUpdateWithBody(ctx context.Context, ter
 // Corresponds with PUT /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionUpdate` operationId).
 func (c *Client) TerraformProviderVersionUpdate(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUpdateParams, body TerraformProviderVersionUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewTerraformProviderVersionUpdateRequest(c.Server, terraformProviderVersionId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionArtifactDownloadUrl Artifact Download URL
+//
+// Answer a short-lived URL that serves one of the version's artifacts to a client with no credential,
+// whatever the version's status. An artifact is one the version's artifacts lists.
+//
+// Corresponds with GET /terraform-provider-versions/{terraformProviderVersionId}/artifact-download-url (the `TerraformProviderVersionArtifactDownloadUrl` operationId).
+func (c *Client) TerraformProviderVersionArtifactDownloadUrl(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionArtifactDownloadUrlParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionArtifactDownloadUrlRequest(c.Server, terraformProviderVersionId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -62867,6 +62899,63 @@ func NewTerraformProviderVersionUpdateRequestWithBody(server string, terraformPr
 	return req, nil
 }
 
+// NewTerraformProviderVersionArtifactDownloadUrlRequest constructs an http.Request for the TerraformProviderVersionArtifactDownloadUrl method
+func NewTerraformProviderVersionArtifactDownloadUrlRequest(server string, terraformProviderVersionId string, params *TerraformProviderVersionArtifactDownloadUrlParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderVersionId", terraformProviderVersionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-provider-versions/" + pathParam0 + "/artifact-download-url"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "filename", params.Filename, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewTerraformProviderVersionPublishRequest constructs an http.Request for the TerraformProviderVersionPublish method
 func NewTerraformProviderVersionPublishRequest(server string, terraformProviderVersionId string, params *TerraformProviderVersionPublishParams) (*http.Request, error) {
 	var err error
@@ -73052,6 +73141,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /terraform-provider-versions/{terraformProviderVersionId} (the `TerraformProviderVersionUpdate` operationId).
 	TerraformProviderVersionUpdateWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionUpdateParams, body TerraformProviderVersionUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*TerraformProviderVersionUpdateResponse, error)
+
+	// TerraformProviderVersionArtifactDownloadUrlWithResponse Artifact Download URL
+	//
+	// Answer a short-lived URL that serves one of the version's artifacts to a client with no credential,
+	// whatever the version's status. An artifact is one the version's artifacts lists.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /terraform-provider-versions/{terraformProviderVersionId}/artifact-download-url (the `TerraformProviderVersionArtifactDownloadUrl` operationId).
+	TerraformProviderVersionArtifactDownloadUrlWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionArtifactDownloadUrlParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionArtifactDownloadUrlResponse, error)
 
 	// TerraformProviderVersionPublishWithResponse Publish Provider Version
 	//
@@ -121150,6 +121249,101 @@ func (r TerraformProviderVersionUpdateResponse) ContentType() string {
 	return ""
 }
 
+// TerraformProviderVersionArtifactDownloadUrlResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderVersionArtifactDownloadUrl
+type TerraformProviderVersionArtifactDownloadUrlResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionArtifactDownloadUrlResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderVersionArtifactDownloadUrl
+type TerraformProviderVersionArtifactDownloadUrlResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionArtifactDownloadUrlResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderVersionArtifactDownloadUrl
+type TerraformProviderVersionArtifactDownloadUrlResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderVersionArtifactDownloadUrlResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *string
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderVersionArtifactDownloadUrlResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderVersionArtifactDownloadUrlResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderVersionArtifactDownloadUrlResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderVersionArtifactDownloadUrlResponse) GetJSON200() *string {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderVersionArtifactDownloadUrlResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderVersionArtifactDownloadUrlResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderVersionArtifactDownloadUrlResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderVersionArtifactDownloadUrlResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderVersionArtifactDownloadUrlResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderVersionArtifactDownloadUrlResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderVersionArtifactDownloadUrlResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderVersionArtifactDownloadUrlResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // TerraformProviderVersionPublishResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderVersionPublish
 type TerraformProviderVersionPublishResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -138611,6 +138805,22 @@ func (c *ClientWithResponses) TerraformProviderVersionUpdateWithResponse(ctx con
 		return nil, err
 	}
 	return ParseTerraformProviderVersionUpdateResponse(rsp)
+}
+
+// TerraformProviderVersionArtifactDownloadUrlWithResponse Artifact Download URL
+//
+// Answer a short-lived URL that serves one of the version's artifacts to a client with no credential,
+// whatever the version's status. An artifact is one the version's artifacts lists.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /terraform-provider-versions/{terraformProviderVersionId}/artifact-download-url (the `TerraformProviderVersionArtifactDownloadUrl` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionArtifactDownloadUrlWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionArtifactDownloadUrlParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionArtifactDownloadUrlResponse, error) {
+	rsp, err := c.TerraformProviderVersionArtifactDownloadUrl(ctx, terraformProviderVersionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionArtifactDownloadUrlResponse(rsp)
 }
 
 // TerraformProviderVersionPublishWithResponse Publish Provider Version
@@ -200421,6 +200631,128 @@ func ParseTerraformProviderVersionUpdateResponse(rsp *http.Response) (*Terraform
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers TerraformProviderVersionUpdateResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderVersionArtifactDownloadUrlResponse parses an HTTP response from a TerraformProviderVersionArtifactDownloadUrlWithResponse call
+func ParseTerraformProviderVersionArtifactDownloadUrlResponse(rsp *http.Response) (*TerraformProviderVersionArtifactDownloadUrlResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderVersionArtifactDownloadUrlResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest string
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderVersionArtifactDownloadUrlResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderVersionArtifactDownloadUrlResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderVersionArtifactDownloadUrlResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

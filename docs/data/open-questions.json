@@ -5159,6 +5159,63 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C385",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does the provider protocol answer a caller with a credential for a provider the account lacks? Observed on 2026-12-23 with a run's token: `versions` and a download each answer `404`, `text/plain; charset=utf-8`, with the body `not found` and a newline, and the same for a namespace that names no account",
+      "howToCapture": "With a run's token or an API key token, request `/registry/providers/v1/<account>/<absent type>/versions` and a download below it, and the same under an account that does not exist",
+      "blocks": "the body of an unknown provider's 404",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C386",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does the provider protocol answer a bearer that is no credential, and a path it does not serve? Observed on 2026-12-23: `versions` and a download with `Authorization: Bearer nonsense` answer `401`, `text/plain; charset=utf-8`, with the body `unauthorized` and a newline, as with no credential; `/registry/providers/v1/<account>/<type>` answers `404`, `text/plain; charset=utf-8`, with the body `{\"errors\":[{\"message\":\"not found\"}]}` and a newline, the same with no credential, with that bearer and with a run's token",
+      "howToCapture": "Request `versions` and a download with `Authorization: Bearer nonsense`, and `/registry/providers/v1/<account>/<type>` with no credential, that bearer and a run's token",
+      "blocks": "the answers to a bad bearer and an unserved path",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C387",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does the provider protocol answer for an existing private provider to the API key token of a key with no role on the provider's space, and of a key of another account? Until observed, infraweave answers `404` `not found`, as for an unknown provider",
+      "howToCapture": "Request `versions` of a private provider with each key's token",
+      "blocks": "the answer to a credential without access",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
+    },
+    {
+      "id": "C388",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What do `versions` and the download answer for a provider with a draft, a published and a revoked version, and the download for an unknown version and an unregistered platform? Until observed, infraweave lists the published version alone, answers the provider registry protocol's members for its download, and `404` `not found` for every other",
+      "howToCapture": "On an account whose plan includes provider versions (the free tier refuses every create), request each with a reader's token",
+      "blocks": "the bodies of a published version's answers",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
+    },
+    {
+      "id": "C389",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "How long does a provider download's `download_url` live? Until observed, infraweave's live `registry.download.url_ttl`, 10 minutes by default",
+      "howToCapture": "On an account whose plan includes provider versions, request one download answer's `download_url` at once and after 5, 10 and 20 minutes",
+      "blocks": "the lifetime of a provider's file URLs",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
     }
 
   ]

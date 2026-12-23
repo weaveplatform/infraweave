@@ -1,0 +1,231 @@
+paths:
+  /registry/providers/v1/{namespace}/{type}/versions:
+    get:
+      operationId: registryProviderVersions
+      tags: [Providers]
+      summary: List a provider's versions
+      description: >-
+        Answers the provider's PUBLISHED versions with the protocols each
+        speaks and the platforms each is built for, and an empty list for a
+        provider with none. A public provider is answered to every caller.
+        Of any other, a caller with no credential, or with one that does not
+        verify, is answered unauthorized, whether or not the provider
+        exists, and a caller who may not read the provider's space is
+        answered not found, as for a provider or an account that does not
+        exist.
+      parameters:
+        - $ref: '#/components/parameters/ProviderNamespace'
+        - $ref: '#/components/parameters/ProviderType'
+      responses:
+        '200':
+          description: The provider's published versions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderVersions'
+        '401':
+          $ref: '#/components/responses/ProviderUnauthorized'
+        '403':
+          $ref: '#/components/responses/FeatureRefused'
+        '404':
+          $ref: '#/components/responses/ProviderNotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /registry/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}:
+    get:
+      operationId: registryProviderDownload
+      tags: [Providers]
+      summary: Find a provider version's package for a platform
+      description: >-
+        Answers the package a PUBLISHED version has for the platform: the
+        archive's file name and checksum, a URL each of the archive, the
+        version's SHA256SUMS file and its signature, signed to be read with
+        no credential for the configured lifetime, and the key that made
+        the signature. A draft or revoked version, an unknown one and a
+        platform the version was not built for are answered not found. Who
+        is answered is as for the provider's versions.
+      parameters:
+        - $ref: '#/components/parameters/ProviderNamespace'
+        - $ref: '#/components/parameters/ProviderType'
+        - name: version
+          in: path
+          required: true
+          description: The version's number.
+          schema:
+            type: string
+        - name: os
+          in: path
+          required: true
+          description: The platform's operating system, as Go names it.
+          schema:
+            type: string
+        - name: arch
+          in: path
+          required: true
+          description: The platform's architecture, as Go names it.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The version's package for the platform.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderPackage'
+        '401':
+          $ref: '#/components/responses/ProviderUnauthorized'
+        '403':
+          $ref: '#/components/responses/FeatureRefused'
+        '404':
+          $ref: '#/components/responses/ProviderNotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /registry/providers/v1/*:
+    get:
+      operationId: registryProvidersNotFound
+      tags: [Providers]
+      summary: Answer any other path as not found
+      description: >-
+        Every path under the provider protocol that names no other
+        operation, such as the protocol's root, a namespace or a provider
+        without its versions, whatever credential the request carries. The
+        body is a JSON document, answered as plain text. The path is the
+        router's pattern, matching any rest of the path.
+      responses:
+        '404':
+          description: No such operation.
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: ["{\"errors\":[{\"message\":\"not found\"}]}\n"]
+components:
+  responses:
+    ProviderUnauthorized:
+      description: No credential, or one that does not verify; no challenge is sent.
+      content:
+        text/plain:
+          schema:
+            type: string
+            enum: ["unauthorized\n"]
+    ProviderNotFound:
+      description: No provider, version or platform the caller may read.
+      content:
+        text/plain:
+          schema:
+            type: string
+            enum: ["not found\n"]
+  parameters:
+    ProviderNamespace:
+      name: namespace
+      in: path
+      required: true
+      description: The slug of the account the provider belongs to.
+      schema:
+        type: string
+    ProviderType:
+      name: type
+      in: path
+      required: true
+      description: The provider's type.
+      schema:
+        type: string
+  schemas:
+    ProviderVersions:
+      description: The published versions of one provider.
+      type: object
+      additionalProperties: false
+      required: [versions]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListedProviderVersion'
+    ListedProviderVersion:
+      description: A published version.
+      type: object
+      additionalProperties: false
+      required: [platforms, protocols, version]
+      properties:
+        version:
+          type: string
+          description: The version's number, a semantic version.
+        protocols:
+          type: array
+          description: The Terraform plugin protocol versions it speaks.
+          items:
+            type: string
+        platforms:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListedPlatform'
+    ProviderPackage:
+      description: What a published version has for one platform.
+      type: object
+      additionalProperties: false
+      required:
+        - arch
+        - download_url
+        - filename
+        - os
+        - protocols
+        - shasum
+        - shasums_signature_url
+        - shasums_url
+        - signing_keys
+      properties:
+        protocols:
+          type: array
+          description: The Terraform plugin protocol versions the version speaks.
+          items:
+            type: string
+        os:
+          type: string
+        arch:
+          type: string
+        filename:
+          type: string
+          description: The archive's name, as the SHA256SUMS file lists it.
+        download_url:
+          type: string
+          format: uri
+          description: Where the zip archive is read.
+        shasums_url:
+          type: string
+          format: uri
+          description: Where the version's SHA256SUMS file is read.
+        shasums_signature_url:
+          type: string
+          format: uri
+          description: Where the detached signature of the SHA256SUMS file is read.
+        shasum:
+          type: string
+          description: The archive's SHA-256, in hexadecimal, as it was registered.
+        signing_keys:
+          type: object
+          additionalProperties: false
+          required: [gpg_public_keys]
+          properties:
+            gpg_public_keys:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [ascii_armor, key_id]
+                properties:
+                  key_id:
+                    type: string
+                    description: The key's long key ID.
+                  ascii_armor:
+                    type: string
+                    description: The public key's armour, as it was registered.
+    ListedPlatform:
+      description: A platform a version is built for.
+      type: object
+      additionalProperties: false
+      required: [arch, os]
+      properties:
+        os:
+          type: string
+        arch:
+          type: string

@@ -25586,6 +25586,57 @@ paths:
         - merge-patch
         - rate-limit
       x-rest-style: update
+  /terraform-provider-versions/{terraformProviderVersionId}/artifact-download-url:
+    get:
+      description: |-
+        Answer a short-lived URL that serves one of the version's artifacts to a client with no credential,
+        whatever the version's status. An artifact is one the version's artifacts lists.
+      operationId: terraformProviderVersionArtifactDownloadUrl
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: terraformProviderVersionId
+          required: true
+          schema:
+            type: string
+        - description: The artifact's filename, as the version's artifacts lists it.
+          in: query
+          name: filename
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: The artifact's URL.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Artifact Download URL
+      tags:
+        - Terraform Providers
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: standard
+      x-infraweave-feature: terraform-providers
+      x-infraweave-subject: path:terraformProviderVersionId:terraform_provider_version
+      x-infraweave-divergence:
+        - rate-limit
+      x-upstream: none
   /terraform-provider-versions/{terraformProviderVersionId}/publish:
     post:
       description: Publish an existing Terraform provider version.

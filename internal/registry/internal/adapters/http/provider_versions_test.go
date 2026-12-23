@@ -3,6 +3,7 @@ package http_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -110,6 +111,14 @@ func (s *providerVersions) Platforms(_ context.Context, _ kernel.AccountID, id k
 	return out, s.f.call()
 }
 
+func (s *providerVersions) PlatformsOf(context.Context, kernel.AccountID, string) (map[kernel.ULID][]port.ProviderPlatform, error) {
+	out := map[kernel.ULID][]port.ProviderPlatform{}
+	for _, p := range s.platforms {
+		out[p.Version] = append(out[p.Version], p)
+	}
+	return out, s.f.call()
+}
+
 func (s *providerVersions) PutPlatform(_ context.Context, p port.ProviderPlatform) error {
 	s.platforms = slices.DeleteFunc(s.platforms, func(r port.ProviderPlatform) bool {
 		return r.Version == p.Version && r.OS == p.OS && r.Arch == p.Arch
@@ -144,6 +153,7 @@ type versionFiles struct {
 	live    map[string]bool
 	deleted []string
 	absent  bool
+	gone    bool
 	f       *faults
 }
 
@@ -177,6 +187,17 @@ func (o *versionFiles) CommitUpload(_ context.Context, _ objectstore.Name, key s
 
 func (o *versionFiles) Live(_ context.Context, _ objectstore.Name, key string) (bool, error) {
 	return o.live[key], o.f.call()
+}
+
+// FileURL is a URL of key, or objectstore.ErrNotFound once gone is set.
+func (o *versionFiles) FileURL(_ context.Context, key string) (string, error) {
+	if err := o.f.call(); err != nil {
+		return "", err
+	}
+	if o.gone {
+		return "", objectstore.ErrNotFound
+	}
+	return "https://store.example.com/" + key, nil
 }
 
 func (o *versionFiles) Open(context.Context, objectstore.Name, string) (io.ReadCloser, error) {
@@ -232,7 +253,7 @@ func newVersionFixture(f *faults) *versionFixture {
 	})
 	svc := provider.New(provider.Deps{Store: rows, DB: db{}, Spaces: access, Authz: access}).WithVersions(out.svc)
 	out.srv = registryhttp.New(nil, access, access, &faultyAccounts{f: f}, registryhttp.Attached{}, "registry.example.com").
-		WithProviders(svc).WithProviderVersions(out.svc)
+		WithProviders(svc).WithProviderVersions(out.svc).WithFileURLs(out.files)
 	return out
 }
 
@@ -274,6 +295,17 @@ func (v *versionFixture) verify(ctx context.Context, id string) (api.TerraformPr
 	return res.(api.TerraformProviderVersionVerify200JSONResponse).Body, nil
 }
 
+func (v *versionFixture) artifact(ctx context.Context, id, filename string) (string, error) {
+	res, err := v.srv.TerraformProviderVersionArtifactDownloadUrl(ctx, api.TerraformProviderVersionArtifactDownloadUrlRequestObject{
+		TerraformProviderVersionId: id,
+		Params:                     api.TerraformProviderVersionArtifactDownloadUrlParams{Filename: filename},
+	})
+	if err != nil {
+		return "", err //nolint:wrapcheck // the handler's answer
+	}
+	return res.(api.TerraformProviderVersionArtifactDownloadUrl200JSONResponse).Body, nil
+}
+
 // operations are every handler's call on the version id, by operation.
 func (v *versionFixture) operations(ctx context.Context, id string) map[string]func() error {
 	result := func(_ any, err error) error { return err }
@@ -298,8 +330,9 @@ func (v *versionFixture) operations(ctx context.Context, id string) map[string]f
 		"Delete": func() error {
 			return result(v.srv.TerraformProviderVersionDelete(ctx, api.TerraformProviderVersionDeleteRequestObject{TerraformProviderVersionId: id}))
 		},
-		"Publish": func() error { return result(v.publish(ctx, id)) },
-		"Verify":  func() error { return result(v.verify(ctx, id)) },
+		"Artifact": func() error { return result(v.artifact(ctx, id, "terraform-provider-widgets_1.0.0_linux_amd64.zip")) },
+		"Publish":  func() error { return result(v.publish(ctx, id)) },
+		"Verify":   func() error { return result(v.verify(ctx, id)) },
 		"Revoke": func() error {
 			return result(v.srv.TerraformProviderVersionRevoke(ctx, api.TerraformProviderVersionRevokeRequestObject{TerraformProviderVersionId: id}))
 		},
@@ -362,9 +395,25 @@ func TestUnitProviderVersionFailures(t *testing.T) {
 			}
 		},
 	}
+	acct := kernel.NewAccountID()
+	for name, read := range map[string]func(*versionFixture, context.Context) error{
+		"Published": func(v *versionFixture, ctx context.Context) error {
+			_, err := v.svc.Published(ctx, acct, "widgets")
+			return err //nolint:wrapcheck // the service's answer
+		},
+		"Package": func(v *versionFixture, ctx context.Context) error {
+			_, err := v.svc.Package(ctx, acct, "widgets", "1.0.0", "linux", "amd64")
+			return err //nolint:wrapcheck // the service's answer
+		},
+	} {
+		operations[name] = func(t *testing.T, f *faults) func() error {
+			v, _ := drafted(t, f, true)
+			return func() error { return read(v, t.Context()) }
+		}
+	}
 	for name := range newVersionFixture(&faults{}).operations(t.Context(), "") {
 		operations["Version"+name] = func(t *testing.T, f *faults) func() error {
-			v, id := drafted(t, f, name == "Revoke")
+			v, id := drafted(t, f, name == "Revoke" || name == "Artifact")
 			return v.operations(signedIn(t), id)[name]
 		}
 	}
@@ -454,5 +503,74 @@ func TestUnitProviderVersionInput(t *testing.T) {
 	}
 	if len(v.store.rows) != 0 {
 		t.Errorf("a refused create stored %+v", v.store.rows)
+	}
+}
+
+// TestUnitProviderVersionArtifacts checks that a version's artifact is
+// answered as a URL of its committed file, revoked or not, and that a
+// draft's uncommitted file, a name the version does not list and a file
+// deleted since answer 404.
+func TestUnitProviderVersionArtifacts(t *testing.T) {
+	t.Parallel()
+	ctx := signedIn(t)
+	const archive = "terraform-provider-widgets_1.0.0_linux_amd64.zip"
+	v, id := drafted(t, &faults{}, false)
+	if _, err := v.artifact(ctx, id, archive); status(err) != http.StatusNotFound {
+		t.Errorf("a draft's uncommitted archive = %v, want 404", err)
+	}
+	v, id = drafted(t, &faults{}, true)
+	want := "https://store.example.com/" + v.store.platforms[0].Archive.Key
+	if got, err := v.artifact(ctx, id, archive); err != nil || got != want {
+		t.Errorf("a published version's archive = %q, %v; want %q", got, err, want)
+	}
+	v.store.rows[0].Status = string(provider.Revoked)
+	if got, err := v.artifact(ctx, id, archive); err != nil || got != want {
+		t.Errorf("a revoked version's archive = %q, %v; want %q", got, err, want)
+	}
+	if _, err := v.artifact(ctx, id, "terraform-provider-widgets_1.0.0_windows_amd64.zip"); status(err) != http.StatusNotFound {
+		t.Errorf("an artifact the version does not list = %v, want 404", err)
+	}
+	v.files.gone = true
+	if _, err := v.artifact(ctx, id, archive); status(err) != http.StatusNotFound {
+		t.Errorf("an artifact deleted since = %v, want 404", err)
+	}
+}
+
+// TestUnitProviderReleases checks that the registry protocol is given the
+// PUBLISHED versions alone, with their platforms, and that a package is
+// read of one of them and a platform it was built for.
+func TestUnitProviderReleases(t *testing.T) {
+	t.Parallel()
+	ctx, acct := t.Context(), kernel.NewAccountID()
+	v, _ := drafted(t, &faults{}, true)
+	for _, c := range []struct {
+		name, number, status, os string
+		listed                   int
+		found                    bool
+	}{
+		{"a published version", "1.0.0", "PUBLISHED", "linux", 1, true},
+		{"an unknown version", "9.9.9", "PUBLISHED", "linux", 1, false},
+		{"an unregistered platform", "1.0.0", "PUBLISHED", "windows", 1, false},
+		{"a draft", "1.0.0", "DRAFT", "linux", 0, false},
+		{"a revoked version", "1.0.0", "REVOKED", "linux", 0, false},
+	} {
+		v.store.rows[0].Status = c.status
+		list, err := v.svc.Published(ctx, acct, "widgets")
+		if err != nil || len(list) != c.listed || (c.listed == 1 && len(list[0].Platforms) != 1) {
+			t.Errorf("%s: Published = %+v, %v; want %d with one platform", c.name, list, err, c.listed)
+		}
+		pkg, err := v.svc.Package(ctx, acct, "widgets", c.number, c.os, "amd64")
+		if c.found && (err != nil || pkg.Filename != "terraform-provider-widgets_1.0.0_linux_amd64.zip" ||
+			pkg.Key.KeyID != "B50361E549F7E95C") {
+			t.Errorf("%s: Package = %+v, %v", c.name, pkg, err)
+		}
+		if !c.found && !errors.Is(err, port.ErrNotFound) {
+			t.Errorf("%s: Package = %v, want port.ErrNotFound", c.name, err)
+		}
+	}
+	if p, err := v.svc.Provider(ctx, acct, "widgets"); err != nil || p.Type != "widgets" {
+		t.Errorf("Provider = %+v, %v", p, err)
+	} else if read, err := v.svc.Reads(ctx, kernel.Principal{}, p); err != nil || !read {
+		t.Errorf("Reads = %t, %v; want the fixture's grant", read, err)
 	}
 }

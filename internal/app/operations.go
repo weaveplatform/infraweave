@@ -808,22 +808,25 @@ var apiOperations = sync.OnceValue(func() Operations {
 	// Each request is a standard draw on the client's address.
 	// ref: decision 0003 § "API surfaces"; decision 0014 § "Host and discovery"
 	ops[http.MethodGet+" "+DiscoveryPattern] = Operation{Public: true, Cost: ratelimit.Standard}
-	// The module registry protocol is Terraform's, so each shared control
-	// it departs from does so here:
+	// The module and provider registry protocols are Terraform's, so each
+	// shared control they depart from does so here:
 	//   - Authentication: an API key in the registry's token form, never
 	//     challenged; a missing or refused credential is an anonymous
 	//     caller, whom the handler answers.
 	//   - Authorization: no account action decides the route; the handler
-	//     decides SPACE_READ on the module's space, since the subject is
-	//     named by slug, and answers a caller it refuses as an unknown
-	//     module, so the route has no Required.
+	//     decides SPACE_READ on the module's or provider's space, since the
+	//     subject is named by slug, and answers a caller it refuses as an
+	//     unknown one, so the route has no Required.
 	//   - Problem details: none; the handler answers Terraform's shapes.
-	// It has no Gate either: the shared middleware would answer a problem.
+	// They have no Gate either: the shared middleware would answer a problem.
 	// Each request is a standard draw on its caller's budget.
 	// ref: decision 0003 § "API surfaces"; decision 0014 § "Authentication and authorization"
 	ops[http.MethodGet+" "+registryassembly.VersionsPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
 	ops[http.MethodGet+" "+registryassembly.DownloadPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
 	ops[http.MethodGet+" "+registryassembly.OtherPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
+	ops[http.MethodGet+" "+registryassembly.ProviderVersionsPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
+	ops[http.MethodGet+" "+registryassembly.ProviderDownloadPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
+	ops[http.MethodGet+" "+registryassembly.OtherProvidersPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
 	// A signed file download carries its credential in the token, which the
 	// handler opens, so it departs from the shared controls:
 	//   - Authentication: none; a bearer check in front would answer 401 to

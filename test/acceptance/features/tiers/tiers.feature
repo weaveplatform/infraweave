@@ -148,6 +148,20 @@ Feature: Tiers, organization tiers, grants and billing through the operator API
     When token "h" sends "DELETE /api/v1/terraform-providers/widgets" through A
     Then it answers 200
 
+  # ref: decision 0014 § "Features"
+  @op:registryProviderVersions @case:success
+  Scenario: Free serves the provider protocol
+    Given two infraweave servers, A and B, on one database, with an operator key
+    And the operator key is exchanged through A for token "op"
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And it answers 201
+    When token "op" gives the accountAdmin organization the tier "Free" through A
+    And token "op" turns billing on through A
+    Then "POST /api/v1/terraform-provider-versions" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with the API key token of the accountAdmin key through B
+    Then the protocol answers 200 as "application/json" with the body '{"versions":[]}'
+
   @op:providers @case:success
   Scenario: A VCS provider list is served on every tier
     Given two infraweave servers, A and B, on one database, with an operator key

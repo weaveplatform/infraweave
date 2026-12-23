@@ -120,6 +120,9 @@ type ProviderVersions interface {
 	// Platforms lists the platforms of acct's version, by OS and
 	// architecture.
 	Platforms(ctx context.Context, acct kernel.AccountID, version kernel.ULID) ([]ProviderPlatform, error)
+	// PlatformsOf lists the platforms of each version of acct's provider
+	// typ, by OS and architecture, under the version's ID.
+	PlatformsOf(ctx context.Context, acct kernel.AccountID, typ string) (map[kernel.ULID][]ProviderPlatform, error)
 	// PutPlatform writes p, or its declaration over the one its version
 	// has for its OS and architecture.
 	PutPlatform(ctx context.Context, p ProviderPlatform) error

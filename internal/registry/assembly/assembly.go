@@ -285,17 +285,19 @@ func New(d Deps) *Domain {
 		td = version.TestRunDeps{}
 	}
 	ver.BindTestRuns(td)
+	proto := protocol.New(protocol.Deps{
+		Store: store, Accounts: d.Owners, Rule: share, Signer: d.Objects,
+		URLTTL: d.Settings.Download.URLTTL, Features: d.Features,
+		Mode: d.Settings.Download.Mode, PublicURL: d.PublicURL, Keys: d.FileKeys, Files: d.Objects,
+		Providers: pver,
+	})
 	return &Domain{
 		svc: svc, keys: keys, prov: prov, pver: pver, ver: ver, share: share, cons: cons, rel: rel, store: store, contexts: d.Contexts, environment: d.Environment,
-		protocol: protocol.New(protocol.Deps{
-			Store: store, Accounts: d.Owners, Rule: share, Signer: d.Objects,
-			URLTTL: d.Settings.Download.URLTTL, Features: d.Features,
-			Mode: d.Settings.Download.Mode, PublicURL: d.PublicURL, Keys: d.FileKeys, Files: d.Objects,
-		}),
+		protocol: proto,
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
 			Integrations: d.Integrations,
-		}, Host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithProviderVersions(pver).WithVersions(ver).WithSharing(share).WithConsumers(cons).WithRunViews(d.RunViews),
+		}, Host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithProviderVersions(pver).WithFileURLs(proto).WithVersions(ver).WithSharing(share).WithConsumers(cons).WithRunViews(d.RunViews),
 	}
 }
 
@@ -348,6 +350,18 @@ const DownloadPattern = protocol.DownloadPattern
 // path under ModulesBase.
 const OtherPattern = protocol.OtherPattern
 
+// ProviderVersionsPattern is the provider registry protocol's route of a
+// provider's versions.
+const ProviderVersionsPattern = protocol.ProviderVersionsPattern
+
+// ProviderDownloadPattern is the provider registry protocol's route of
+// the package a version has for a platform.
+const ProviderDownloadPattern = protocol.ProviderDownloadPattern
+
+// OtherProvidersPattern is the provider registry protocol's route of
+// every other path under its base.
+const OtherProvidersPattern = protocol.OtherProvidersPattern
+
 // FilesPattern is the route of a signed file download, which a server in
 // proxy mode answers a download's URL under.
 const FilesPattern = protocol.FilesPattern
@@ -370,7 +384,7 @@ func (d *Domain) Routes(r chi.Router) {
 //
 // ref: decision 0014 § "Host and discovery"
 func (*Domain) Discovery() map[string]string {
-	return map[string]string{"modules.v1": ModulesBase}
+	return map[string]string{"modules.v1": ModulesBase, "providers.v1": protocol.ProvidersBase}
 }
 
 // SpaceOf is the space of a module by its ID, the lookup internal/app

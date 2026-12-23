@@ -737,6 +737,14 @@ the provider type.
 | GET | `{namespace}/{type}/versions` | `401` with body `unauthorized` (`text/plain`) without credentials, even for an unknown provider [C] | `versions[]` of `version`, `protocols` (from `protocolVersions`) and `platforms[]` of `os` and `arch` |
 | GET | `{namespace}/{type}/{version}/download/{os}/{arch}` | `401` without credentials [C] | `protocols`, `os`, `arch`, `filename` (`terraform-provider-<type>_<version>_<os>_<arch>.zip`), `download_url`, `shasums_url`, `shasums_signature_url`, `shasum` (the registered `archiveChecksum`), and `signing_keys.gpg_public_keys[]` (`key_id`, `ascii_armor`) from the version's GPG key |
 
+With a credential, an unknown provider and an unknown namespace answer both routes with
+`404` and the body `not found` (`text/plain`; C385). A bearer that does not verify answers
+`401` as no credential does, and a path the protocol does not serve, such as
+`{namespace}/{type}`, answers `404` with `{"errors":[{"message":"not found"}]}` labelled
+`text/plain`, whatever credential the request carries (C386). What a credential without
+access is answered is not observed (C387), nor the answers for a published version (C388) or
+the lifetime of its file URLs (C389).
+
 Only `PUBLISHED` versions are usable, and a version constraint is resolved against them
 [D] provider-registry; that drafts and revoked versions are left out of `versions` is
 inferred [I]. Whether a public provider answers without credentials is *(unverified)* (C135).

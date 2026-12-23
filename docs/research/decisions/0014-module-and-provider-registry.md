@@ -64,7 +64,10 @@ assembles from what each domain contributes. All of them are described in
 
 Any other path under `/registry/modules/v1/` or `/registry/providers/v1/`,
 including the module root, the namespace, `search` and the latest-version
-download, answers 404 with `{"errors":[{"message":"not found"}]}`.
+download, answers 404 with `{"errors":[{"message":"not found"}]}`, whatever
+credential the request carries. The provider protocol labels that body
+`text/plain`, as Spacelift does (C386), and the module protocol
+`application/json`.
 
 ### Host and discovery
 
@@ -107,14 +110,17 @@ download, answers 404 with `{"errors":[{"message":"not found"}]}`.
   that lacks access answers 200 with an empty `versions` array, and a
   download answers 404 with the `text/plain` body `404 page not found`. The
   module protocol never answers 401.
-- **Providers.** `versions` and a download without credentials answer 401
-  with the `text/plain` body `unauthorized` and no `WWW-Authenticate`
-  header, even for an unknown provider. With credentials but no access it
-  answers 404, as for an unknown provider. A readable provider with no
-  published version answers 200 with an empty `versions` array.
-- **Public providers** answer without credentials. This is infraweave's
-  choice while capture C135 is open, and it follows from `public` meaning
-  "usable by anyone".
+- **Providers.** `versions` and a download without credentials, or with a
+  bearer that does not verify, answer 401 with the `text/plain` body
+  `unauthorized` and no `WWW-Authenticate` header, even for an unknown
+  provider (C386). With credentials, an unknown provider and a namespace
+  that names no account answer 404 with the `text/plain` body `not found`
+  (C385), and so does a provider the caller may not read (C387 is open). A
+  readable provider with no published version answers 200 with an empty
+  `versions` array.
+- **Public providers** answer without credentials, and to another account's
+  caller. This is infraweave's choice: no observation has answered capture
+  C135, and it follows from `public` meaning "usable by anyone".
 
 ### Module protocol
 
@@ -160,7 +166,13 @@ download, answers 404 with `{"errors":[{"message":"not found"}]}`.
   `download_url`, `shasums_url`, `shasums_signature_url`, `shasum` (the
   registered `archiveChecksum`) and
   `signing_keys.gpg_public_keys[]` (`key_id`, `ascii_armor`) from the
-  version's GPG key. An unknown version or platform answers 404.
+  version's GPG key. A draft or revoked version, and an unknown version or
+  platform, answer 404 with the `text/plain` body `not found`. What
+  Spacelift answers for a published version is not observed (C388).
+- **One artifact.** `terraformProviderVersionArtifactDownloadUrl` of the
+  served API answers a signed URL of one file the version's `artifacts`
+  lists, whatever the version's status, to a caller who reads the
+  provider's space.
 
 ### Signed file URLs
 
@@ -552,8 +564,9 @@ only when the version itself is deleted.
   Spacelift a failed verification blocks neither publishing nor use, so a
   bad upload surfaces only when Terraform installs the provider
   ([15 section 10.5](../reference/15-module-and-provider-registry.md#105-verification)).
-- **Departure from Spacelift:** the protocol's 404 bodies are served as
-  `application/json`, where Spacelift labels the same JSON `text/plain`.
+- **Departure from Spacelift:** the module protocol serves the JSON body of
+  a path it does not serve as `application/json`, where Spacelift labels it
+  `text/plain`.
 - **Departure from Spacelift:** `gpgKeyCreate` refuses an armoured private
   key block, where Spacelift accepts one and registers the key. The
   registry needs only the public half, and refusing the block keeps a
