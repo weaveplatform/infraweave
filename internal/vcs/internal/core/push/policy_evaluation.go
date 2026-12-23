@@ -43,7 +43,7 @@ func (s *Service) policyDecision(ctx context.Context, input Evaluation, stack st
 		}
 	}
 	if !evaluation.HasPolicies {
-		defaultDecision := Default(event.Event, stack, event.Files)
+		defaultDecision := Default(event.Event, StackProject(stack), event.Files)
 		if defaultDecision.Outcome == NoAction {
 			return defaultDecision, evaluation, nil
 		}

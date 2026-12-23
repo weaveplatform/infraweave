@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/push"
 )
@@ -33,19 +32,19 @@ func TestUnitDefaultPushBehavior(t *testing.T) {
 		{"root marker is not file", "push", "main", ".", []string{"."}, nil, push.Decision{push.Ignored, push.NoAffectedFiles}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			stack := stacksapi.Settings{Branch: "main", ProjectRoot: &tc.root, AdditionalProjectGlobs: tc.globs}
-			got := push.Default(vcsapi.Event{Type: tc.kind, Branch: tc.branch}, stack, tc.files)
+			project := push.Project{Branch: "main", Root: &tc.root, Globs: tc.globs}
+			got := push.Default(vcsapi.Event{Type: tc.kind, Branch: tc.branch}, project, tc.files)
 			if got != tc.want {
 				t.Fatalf("decision=%+v want=%+v", got, tc.want)
 			}
 		})
 	}
-	if got := push.Default(vcsapi.Event{Type: "push", Branch: "main"}, stacksapi.Settings{Branch: "main"}, []string{"main.tf"}); got.Outcome != push.Track {
+	if got := push.Default(vcsapi.Event{Type: "push", Branch: "main"}, push.Project{Branch: "main"}, []string{"main.tf"}); got.Outcome != push.Track {
 		t.Fatal("nil project root did not mean the whole repository")
 	}
 	if got := push.Default(
 		vcsapi.Event{Type: "push", Branch: "main", Head: strings.Repeat("0", 40)},
-		stacksapi.Settings{Branch: "main"},
+		push.Project{Branch: "main"},
 		[]string{"main.tf"},
 	); got.Outcome != push.NoAction {
 		t.Fatal("deleted branch did work")

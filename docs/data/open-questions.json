@@ -4769,6 +4769,30 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C352",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which version does a module's push policy release, and does it release one on another branch, on a tag, or under `propose` alone, and what does `input.module.current_version` read? Unobtainable: on the free account used on 2026-12-23 no push policy is evaluated. A GIT_PUSH policy `ignore if true`, in REGO_V0 and in REGO_V1, attached to a module and, as a control, to an ordinary stack, left no evaluation record, and both acted on the push anyway: the module released its version and the stack started a tracked run. Spacelift's push policy page says \"This feature is only available to paid Spacelift accounts.\" The maintainer accepted the observation as unobtainable on 2026-12-23; the documented behaviour holds: the policy's `module_version` is used when set, and `current_version` is the latest version number",
+      "howToCapture": "On a paid account, attach a GIT_PUSH policy that sets `track` and `module_version` to a module and push to its tracked branch, another branch and a tag",
+      "blocks": "the number a module's push policy releases",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C353",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does a push to a module's tracked branch leave when its file's `module_version` is not a version number? Observed on 2026-12-23 with `module_version: banana`: no version record, not even a failed one, and a commit status with the module's context in the failure state, described \"could not parse module version: invalid semantic version\"",
+      "howToCapture": "Push a commit whose `module_version` is `banana`; read `versions(includeFailed: true)` and the commit's statuses",
+      "blocks": "what a push whose number is no version reports",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
     }
   ]
 }

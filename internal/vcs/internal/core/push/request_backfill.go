@@ -119,7 +119,7 @@ func (s *Service) commitRequestBackfills(ctx context.Context, input Evaluation, 
 			if err != nil {
 				return fmt.Errorf("VCS request backfill settings: %w", err)
 			}
-			if affected(settings, request.prepared.Files) {
+			if affected(StackProject(settings), request.prepared.Files) {
 				affectedCount++
 			}
 		}

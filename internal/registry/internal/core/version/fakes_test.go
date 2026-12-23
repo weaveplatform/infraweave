@@ -161,6 +161,10 @@ func (s *store) TestRuns(context.Context, kernel.AccountID, kernel.ULID, kernel.
 	return s.runs, s.err("TestRuns")
 }
 
+func (s *store) CommitTestRuns(context.Context, kernel.AccountID, []kernel.ULID, string) ([]version.TestRun, error) {
+	return s.runs, s.err("CommitTestRuns")
+}
+
 func (s *store) TestRunOf(context.Context, kernel.AccountID, kernel.ULID) (version.TestRun, error) {
 	return s.run, s.err("TestRunOf")
 }

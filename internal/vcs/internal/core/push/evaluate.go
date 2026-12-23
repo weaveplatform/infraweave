@@ -25,11 +25,12 @@ var (
 	errChanged    = errors.New("vcs: event stack changed while acquiring its owner")
 )
 
-// Evaluated applies a stack's ordered prepared events and completes its queue
-// claim in one transaction. A later capped item preserves earlier admitted runs.
+// Evaluated applies a stack's or a module's ordered prepared events and
+// completes its queue claim in one transaction. A later capped item preserves
+// earlier admitted runs.
 func (s *Service) Evaluated(ctx context.Context, job queue.Job) error {
 	var input Evaluation
-	if json.Unmarshal(job.Payload, &input) != nil || input.Account.IsZero() || input.Stack.IsZero() || input.Delivery.IsZero() ||
+	if json.Unmarshal(job.Payload, &input) != nil || input.Account.IsZero() || input.Stack.IsZero() == input.Module.IsZero() || input.Delivery.IsZero() ||
 		input.Deadline.IsZero() || input.Account.ULID != job.Account {
 		return queue.Permanent(errEvaluation) //nolint:wrapcheck // a fixed malformed-payload refusal
 	}
@@ -52,6 +53,9 @@ func (s *Service) Evaluated(ctx context.Context, job queue.Job) error {
 			err = tx.Do(work, s.d.DB, tx.Options{}, func(ctx context.Context) error {
 				if err := s.d.Jobs.HoldTx(ctx, job); err != nil {
 					return err //nolint:wrapcheck // the queue names the lost claim
+				}
+				if !input.Module.IsZero() {
+					return s.evaluateModule(ctx, job, input)
 				}
 				return s.evaluate(ctx, job, input, attempts, requests)
 			})

@@ -139,6 +139,9 @@ type Store interface {
 	AddTestRun(ctx context.Context, r TestRun) error
 	// TestRuns reads acct's module's version id's test runs, oldest first.
 	TestRuns(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) ([]TestRun, error)
+	// CommitTestRuns reads the test runs of the newest version of each of
+	// acct's modules whose commit is sha, by module and case order.
+	CommitTestRuns(ctx context.Context, acct kernel.AccountID, modules []kernel.ULID, sha string) ([]TestRun, error)
 	// TestRunOf reads acct's test run of run; ErrNotFound when no version
 	// names it.
 	TestRunOf(ctx context.Context, acct kernel.AccountID, run kernel.ULID) (TestRun, error)

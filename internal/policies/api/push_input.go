@@ -14,15 +14,19 @@ type PushInputBuilder interface {
 	BuildPushInput(context.Context, PushInputFacts) (json.RawMessage, error)
 }
 
-// PushInputFacts contains the stack and immutable prepared provider facts.
-// Module execution has a separate owner and does not substitute for a stack.
+// PushInputFacts contains the evaluated stack or module and the immutable
+// prepared provider facts. Exactly one of Stack and Module is set; a module
+// adds ModuleCurrentVersion, its latest version number, 0.0.0 before its
+// first.
 type PushInputFacts struct {
-	Account        kernel.AccountID          `json:"account"`
-	Stack          StackFacts                `json:"stack"`
-	InProgress     Fact[[]RunFacts]          `json:"inProgress"`
-	Push           Fact[PushFacts]           `json:"push"`
-	PullRequest    Fact[PullRequestFacts]    `json:"pullRequest"`
-	VCSIntegration Fact[VCSIntegrationFacts] `json:"vcsIntegration"`
+	Account              kernel.AccountID          `json:"account"`
+	Stack                StackFacts                `json:"stack"`
+	Module               *ModuleFacts              `json:"module"`
+	ModuleCurrentVersion string                    `json:"moduleCurrentVersion"`
+	InProgress           Fact[[]RunFacts]          `json:"inProgress"`
+	Push                 Fact[PushFacts]           `json:"push"`
+	PullRequest          Fact[PullRequestFacts]    `json:"pullRequest"`
+	VCSIntegration       Fact[VCSIntegrationFacts] `json:"vcsIntegration"`
 }
 
 // PushFacts identifies the resolved head and complete affected-file set.

@@ -396,3 +396,9 @@ func invalidAt(pointer, reason, message string) *kernel.Invalid {
 		Errors: []kernel.FieldError{{Pointer: pointer, Reason: reason, Message: message}},
 	}
 }
+
+// CommitTestRuns reads the test runs of the newest version of each of
+// acct's modules whose commit is sha.
+func (s *Service) CommitTestRuns(ctx context.Context, acct kernel.AccountID, modules []kernel.ULID, sha string) ([]TestRun, error) {
+	return s.store.CommitTestRuns(ctx, acct, modules, sha) //nolint:wrapcheck // the store names the read
+}

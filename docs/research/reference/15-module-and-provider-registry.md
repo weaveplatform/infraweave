@@ -430,6 +430,12 @@ and treats `ACTIVE` as success, `FAILED` as an error, and anything else as still
 `versionFind` of a number that only `FAILED` versions carry answers the first created of
 them, not the most recent (observed 2026-12-20, C345).
 
+A push to the tracked branch whose `module_version` is not a version number, such as
+`banana`, creates no version record and fails the commit's status for the module with
+"could not parse module version: invalid semantic version" (observed 2026-12-23, C353).
+Which number a module's push policy releases is unobserved: the account's plan evaluates
+no push policy (C352).
+
 `versionPush(module, commitSha, commitMessage, version, tarballURL)` creates a version
 from an archive URL; the schema gives it no description and no client in the sources
 calls it *(unverified purpose)* (C131) [G].

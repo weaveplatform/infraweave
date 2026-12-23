@@ -206,3 +206,15 @@ type SanitizedPlan struct {
 	Vendor   string
 	Document json.RawMessage
 }
+
+// ModuleFacts is an owner-supplied module snapshot, the members every policy
+// input that describes a module shares. ID is the module's slug.
+type ModuleFacts struct {
+	Administrative                           bool
+	Branch, ID                               string
+	Labels                                   []string
+	Name, Namespace, ProjectRoot, Repository string
+	Space                                    SpaceFacts
+	TerraformProvider                        string
+	WorkerPool                               *WorkerPoolFacts
+}

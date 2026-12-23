@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -150,4 +151,30 @@ func (s *Store) SetTestPassed(ctx context.Context, acct kernel.AccountID, run ke
 		return false, fmt.Errorf("registry: record the outcome of test run %s: %w", run, sql.Unavailable(err))
 	}
 	return tag.RowsAffected() == 1, nil
+}
+
+// CommitTestRuns reads the test runs of the newest version of each of
+// acct's modules whose commit is sha, by module and case order.
+func (s *Store) CommitTestRuns(ctx context.Context, acct kernel.AccountID, modules []kernel.ULID, sha string) ([]version.TestRun, error) {
+	// A failed Query returns rows that carry its error to CollectRows.
+	rows, _ := tx.Q(ctx, s.db).Query(ctx, `SELECT `+prefixed("t.", testRunColumns)+` FROM module_version_test_runs t
+		JOIN (SELECT DISTINCT ON (module_id) account_id, module_id, id FROM module_versions
+			WHERE account_id = $1 AND module_id = ANY($2) AND commit->>'hash' = $3
+			ORDER BY module_id, created_at DESC, id DESC) v
+		ON v.account_id = t.account_id AND v.module_id = t.module_id AND v.id = t.version_id
+		ORDER BY t.module_id, t.test_index`, acct, modules, sha)
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (version.TestRun, error) { return scanTestRun(row) })
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the test runs of commit %s: %w", sha, sql.Unavailable(err))
+	}
+	return out, nil
+}
+
+// prefixed qualifies each of the comma-separated columns with prefix.
+func prefixed(prefix, columns string) string {
+	parts := strings.Split(columns, ", ")
+	for i, c := range parts {
+		parts[i] = prefix + c
+	}
+	return strings.Join(parts, ", ")
 }

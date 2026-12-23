@@ -1606,3 +1606,238 @@ Feature: Modules
     When tofu init of "acme/vpc/aws" version "1.0.0" with the API key token of the accountAdmin key, in the workspace "second", exits 1
     Then the output of the workspace "second" holds "Unresolvable module version constraint"
     And the output of the workspace "second" holds "The newest available version is 0.5.0"
+
+  @gitlab
+  Scenario: A push that names a free version number releases it
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And a GitLab user "dev" with a token kept as "tok"
+    And a GitLab project "acme/platform/terraform-aws-vpc" that "dev" maintains, its head of "main" kept as "initial"
+    And the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "seed":
+      | main.tf                | terraform {}          |
+      | .infraweave/config.yml | module_version: 0.1.0 |
+    And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Modules","spaceID":"{top}","isDefault":true}}' through A
+    And it answers 201
+    And the answer's id names "integration"
+    And the GitLab webhook secret is kept privately
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","updateInput":{"branch":"main","space":"{top}"}}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{}' through B
+    And it answers 201
+    And the answer's id is kept as the version "first"
+    And token "h" eventually reads the version "first" of "terraform-aws-vpc" as "ACTIVE" through A
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","namespace":"acme/platform","repository":"terraform-aws-vpc","branch":"main","provider":"GITLAB","space":"{top}","vendorConfig":{"terraform":{}}},"manageState":true}' through B
+    And it answers 201
+    When the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "bump":
+      | .infraweave/config.yml | module_version: 0.2.0 |
+    And GitLab pushes "bumpPush" of the project "acme/platform/terraform-aws-vpc" for integration "integration" from "seed" to "bump" on "main" through A
+    Then it answers 202
+    And token "h" eventually lists the version "0.2.0" of "terraform-aws-vpc" at the commit "bump" with no triggeredBy, kept as the version "bumped", through B
+    And token "h" eventually reads the version "bumped" of "terraform-aws-vpc" as "ACTIVE" through A
+    And GitLab push "bumpPush" for integration "integration" settles with 1 runs and 2 stack jobs
+    And stack "infra" has exactly 1 event runs for commit "bump"
+    When the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "readme":
+      | README.md | A VPC. |
+    And GitLab pushes "readmePush" of the project "acme/platform/terraform-aws-vpc" for integration "integration" from "bump" to "readme" on "main" through B
+    Then it answers 202
+    And GitLab push "readmePush" for integration "integration" settles with 1 runs and 2 stack jobs
+    And stack "infra" has exactly 1 event runs for commit "readme"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through A
+    Then it answers 200
+    And the answer lists the versions "0.2.0, 0.1.0"
+    When the GitLab project "acme/platform/terraform-aws-vpc" branches "feature" from "readme"
+    And the GitLab project "acme/platform/terraform-aws-vpc" commits files on "feature" as "featureBump":
+      | .infraweave/config.yml | module_version: 0.3.0 |
+    And GitLab pushes "featurePush" of the project "acme/platform/terraform-aws-vpc" for integration "integration" from "readme" to "featureBump" on "feature" through A
+    Then it answers 202
+    And GitLab push "featurePush" for integration "integration" settles with 1 runs and 2 stack jobs
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through B
+    Then it answers 200
+    And the answer lists the versions "0.2.0, 0.1.0"
+
+  @gitlab
+  Scenario: A module in a subdirectory is released only by a push that touches it
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And a GitLab user "dev" with a token kept as "tok"
+    And a GitLab project "acme/platform/terraform-aws-vpc" that "dev" maintains, its head of "main" kept as "initial"
+    And the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "seed":
+      | .infraweave/config.yml         | module_version: 9.9.0 |
+      | network/main.tf                | terraform {}          |
+      | network/.infraweave/config.yml | module_version: 0.3.0 |
+    And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Modules","spaceID":"{top}","isDefault":true}}' through A
+    And it answers 201
+    And the answer's id names "integration"
+    And the GitLab webhook secret is kept privately
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","updateInput":{"branch":"main","space":"{top}","projectRoot":"network"}}' through A
+    And it answers 201
+    When the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "readme":
+      | README.md | A VPC. |
+    And GitLab pushes "readmePush" of the project "acme/platform/terraform-aws-vpc" for integration "integration" from "seed" to "readme" on "main" through A
+    Then it answers 202
+    And GitLab push "readmePush" for integration "integration" settles with 0 runs and 1 stack jobs
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through B
+    Then it answers 200
+    And the answer lists the versions ""
+    When the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "network":
+      | network/main.tf | terraform { required_version = ">= 1.5" } |
+    And GitLab pushes "networkPush" of the project "acme/platform/terraform-aws-vpc" for integration "integration" from "readme" to "network" on "main" through B
+    Then it answers 202
+    And token "h" eventually lists the version "0.3.0" of "terraform-aws-vpc" at the commit "network" with no triggeredBy, kept as the version "network", through A
+    And GitLab push "networkPush" for integration "integration" settles with 0 runs and 1 stack jobs
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through B
+    Then it answers 200
+    And the answer lists the versions "0.3.0"
+
+  @gitlab
+  Scenario: A module's push policy holds a release back and names its number
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"{top}","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And a GitLab user "dev" with a token kept as "tok"
+    And a GitLab project "acme/platform/terraform-aws-vpc" that "dev" maintains, its head of "main" kept as "initial"
+    And the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "seed":
+      | main.tf                | terraform {}                                      |
+      | .infraweave/config.yml | module_version: 0.2.0\ntests:\n  - name: plain\n |
+    And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Modules","spaceID":"{top}","isDefault":true}}' through A
+    And it answers 201
+    And the answer's id names "integration"
+    And the GitLab webhook secret is kept privately
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","updateInput":{"branch":"main","space":"{top}","workerPool":"{pool}"}}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Hold","type":"GIT_PUSH","space":"{top}","body":"package infraweave\nignore := true\nsample := true\n"}' through B
+    And it answers 201
+    And the answer's id names "hold"
+    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{hold}" through A
+    And it answers 200
+    And the answer's id names "holding"
+    When the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "bump":
+      | .infraweave/config.yml | module_version: 0.3.0\ntests:\n  - name: plain\n |
+    And GitLab pushes "bumpPush" of the project "acme/platform/terraform-aws-vpc" for integration "integration" from "seed" to "bump" on "main" through A
+    Then it answers 202
+    And token "h" eventually reads a GIT_PUSH sample of policy "hold" whose input's module id is "terraform-aws-vpc" through B
+    And GitLab push "bumpPush" for integration "integration" settles with 0 runs and 1 stack jobs
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through A
+    Then it answers 200
+    And the answer lists the versions ""
+    When token "h" sends "DELETE /api/v1/policy-attachments/{holding}" through B
+    And it answers 200
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{}' through A
+    Then it answers 201
+    And the answer's number is '"0.3.0"'
+    And the answer's id is kept as the version "released"
+    And token "h" eventually reads the version "released" of "terraform-aws-vpc" naming 1 run through B
+    And the answer's run 1 is kept as "test"
+    And token "h" eventually reads the run "test" of the module "terraform-aws-vpc" as "READY" through A
+    Given token "h" sends "POST /api/v1/policies" with '{"name":"Seven","type":"GIT_PUSH","space":"{top}","body":"package infraweave\ntrack := true\nmodule_version := \"7.0.0\"\n"}' through B
+    And it answers 201
+    And the answer's id names "seven"
+    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{seven}" through A
+    And it answers 200
+    And the answer's id names "naming"
+    When the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "four":
+      | .infraweave/config.yml | module_version: 0.4.0\ntests:\n  - name: plain\n |
+    And GitLab pushes "fourPush" of the project "acme/platform/terraform-aws-vpc" for integration "integration" from "bump" to "four" on "main" through B
+    Then it answers 202
+    And token "h" eventually lists the version "7.0.0" of "terraform-aws-vpc" at the commit "four" with no triggeredBy, kept as the version "seventh", through A
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through B
+    Then it answers 200
+    And the answer lists the versions "7.0.0, 0.3.0"
+    Given token "h" sends "DELETE /api/v1/policy-attachments/{naming}" through A
+    And it answers 200
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Cancel","type":"GIT_PUSH","space":"{top}","body":"package infraweave\ncancel contains \"{test}\"\n"}' through B
+    And it answers 201
+    And the answer's id names "canceling"
+    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{canceling}" through A
+    And it answers 200
+    When the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "readme":
+      | README.md | A VPC. |
+    And GitLab pushes "readmePush" of the project "acme/platform/terraform-aws-vpc" for integration "integration" from "four" to "readme" on "main" through A
+    Then it answers 202
+    And GitLab push "readmePush" for integration "integration" settles with 0 runs and 1 stack jobs
+    And token "h" eventually reads the run "test" of the module "terraform-aws-vpc" as "READY" through B
+
+  @gitlab
+  Scenario: A push whose number is no version fails the module's commit status and releases nothing
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And a GitLab user "dev" with a token kept as "tok"
+    And a GitLab project "acme/platform/terraform-aws-vpc" that "dev" maintains, its head of "main" kept as "initial"
+    And the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "seed":
+      | main.tf | terraform {} |
+    And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Modules","spaceID":"{top}","isDefault":true}}' through A
+    And it answers 201
+    And the answer's id names "integration"
+    And the GitLab webhook secret is kept privately
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","updateInput":{"branch":"main","space":"{top}"}}' through A
+    And it answers 201
+    When the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "banana":
+      | .infraweave/config.yml | module_version: banana |
+    And GitLab pushes "bananaPush" of the project "acme/platform/terraform-aws-vpc" for integration "integration" from "seed" to "banana" on "main" through B
+    Then it answers 202
+    And the GitLab project "acme/platform/terraform-aws-vpc" eventually has the commit status "infraweave/terraform-aws-vpc" on "banana" in the state "failed" described "could not parse module version: invalid semantic version"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through A
+    Then it answers 200
+    And the answer lists the versions ""
+
+  @gitlab
+  Scenario: A tag releases a version only through a push policy
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And a GitLab user "dev" with a token kept as "tok"
+    And a GitLab project "acme/platform/terraform-aws-vpc" that "dev" maintains, its head of "main" kept as "initial"
+    And the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "seed":
+      | main.tf                        | terraform {}          |
+      | network/main.tf                | terraform {}          |
+      | network/.infraweave/config.yml | module_version: 0.1.0 |
+    And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Modules","spaceID":"{top}","isDefault":true}}' through A
+    And it answers 201
+    And the answer's id names "integration"
+    And the GitLab webhook secret is kept privately
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","updateInput":{"branch":"main","space":"{top}"}}' through A
+    And it answers 201
+    When the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "six":
+      | README.md | A VPC. |
+    And GitLab tags commit "six" of the project "acme/platform/terraform-aws-vpc" as "v0.6.0" in delivery "sixTag" for integration "integration" through A
+    Then it answers 202
+    And GitLab delivery "sixTag" for integration "integration" settles
+    When the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "seven":
+      | .infraweave/config.yml | module_version: 0.7.0 |
+    And GitLab tags commit "seven" of the project "acme/platform/terraform-aws-vpc" as "v0.7.0" in delivery "sevenTag" for integration "integration" through B
+    Then it answers 202
+    And GitLab delivery "sevenTag" for integration "integration" settles
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through A
+    Then it answers 200
+    And the answer lists the versions ""
+    Given token "h" sends "POST /api/v1/policies" with '{"name":"Tag release","type":"GIT_PUSH","space":"{top}","body":"package infraweave\nmodule_version := trim_prefix(input.push.tag, \"v\")\ntrack if {\n  input.push.tag != \"\"\n}\npropose := true\nsample := true\n"}' through B
+    And it answers 201
+    And the answer's id names "tags"
+    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{tags}" through A
+    And it answers 200
+    When the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "nine":
+      | .infraweave/config.yml | module_version: 0.9.0 |
+    And GitLab tags commit "nine" of the project "acme/platform/terraform-aws-vpc" as "v1.4.0" in delivery "releaseTag" for integration "integration" through A
+    Then it answers 202
+    And token "h" eventually lists the version "1.4.0" of "terraform-aws-vpc" at the commit "nine" with no triggeredBy, kept as the version "tagged", through B
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through A
+    Then it answers 200
+    And the answer lists the versions "1.4.0"
+    Given token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","name":"network","terraformProvider":"aws","updateInput":{"branch":"main","space":"{top}","projectRoot":"network"}}' through B
+    And it answers 201
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Network tag release","type":"GIT_PUSH","space":"{top}","body":"package infraweave\nmodule_version := trim_prefix(input.push.tag, \"v\")\ntrack if {\n  input.push.tag != \"\"\n}\nsample := true\n"}' through A
+    And it answers 201
+    And the answer's id names "networkTags"
+    And token "h" sends "PUT /api/v1/stacks/terraform-aws-network/policies/{networkTags}" through B
+    And it answers 200
+    When the GitLab project "acme/platform/terraform-aws-vpc" commits files on "main" as "readme":
+      | README.md | A VPC and its network. |
+    And GitLab tags commit "readme" of the project "acme/platform/terraform-aws-vpc" as "v2.0.0" in delivery "rootTag" for integration "integration" through B
+    Then it answers 202
+    And token "h" eventually lists the version "2.0.0" of "terraform-aws-vpc" at the commit "readme" with no triggeredBy, kept as the version "rooted", through A
+    And GitLab delivery "rootTag" for integration "integration" settles
+    And token "h" reads no evaluation record of policy "networkTags" through B
+    When token "h" sends "GET /api/v1/modules/terraform-aws-network/versions?includeFailed=true" through A
+    Then it answers 200
+    And the answer lists the versions ""

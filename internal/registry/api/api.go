@@ -51,6 +51,15 @@ type Modules interface {
 	// bound to it, and, on each provider spelling of defaults, the
 	// integration's while it is their default, those that name none.
 	UsersOfIntegration(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string) ([]IntegrationUser, error)
+	// ByRepository lists acct's modules that use integration, as
+	// UsersOfIntegration reads them, whose repository is namespace/name,
+	// by ID; a detached module uses none.
+	ByRepository(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string, namespace, name string) ([]Module, error)
+	// PushFacts reads what a push policy reads of acct's module id.
+	PushFacts(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (PushFacts, error)
+	// CommitTests lists the test runs of the newest version of each of
+	// acct's modules whose commit is sha, by module and case order.
+	CommitTests(ctx context.Context, acct kernel.AccountID, modules []kernel.ULID, sha string) ([]CommitTest, error)
 	// CreateVersion releases a version of nv's module from a commit of
 	// its repository, PENDING until its archive is built; a
 	// *kernel.Invalid for a number or a commit the rules refuse.
@@ -64,6 +73,38 @@ type Modules interface {
 	// the failed one left as it is. ErrNoVersion when the module lacks a
 	// FAILED version id.
 	TriggerVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, triggeredBy string) (Version, error)
+	// Pushed applies a push to p's module, in the context's transaction:
+	// a push to the module's tracked branch moves its tracked commit,
+	// whatever its outcome, and a tracking push releases the number p
+	// names, or its commit's configuration file names, or 0.1.0, when no
+	// PENDING or ACTIVE version holds it. A held number, a disabled
+	// module, a file that does not parse and a number that is no version
+	// release nothing and answer nil, so the push is not retried.
+	Pushed(ctx context.Context, p Push) error
+}
+
+// PushOutcome is what a push to a module's repository is for: a tracked
+// release, a proposed change or nothing.
+type PushOutcome string
+
+const (
+	PushTrack   PushOutcome = "track"
+	PushPropose PushOutcome = "propose"
+	PushIgnore  PushOutcome = "ignore"
+)
+
+// Push is a push to a module's repository as its push policy, or the
+// default rule, decided it: the branch or the tag pushed, its head
+// commit's full hash, the outcome, and the number a push policy names,
+// empty for none.
+type Push struct {
+	Account       kernel.AccountID
+	Module        kernel.ULID
+	Branch        string
+	Tag           string
+	Commit        string
+	Outcome       PushOutcome
+	ModuleVersion string
 }
 
 // ErrNoVersion reports a version a module lacks.
@@ -213,3 +254,40 @@ type ModuleSource struct {
 	Integration *kernel.ULID
 	Detached    bool
 }
+
+// PushFacts is what a push policy reads of a module. CurrentVersion is the
+// number of its ACTIVE version of the highest number, yanked or not, and
+// 0.0.0 while it has none.
+type PushFacts struct {
+	ID                kernel.ULID
+	Slug              string
+	Name              string
+	Namespace         string
+	Repository        string
+	Branch            string
+	ProjectRoot       string
+	TerraformProvider string
+	Administrative    bool
+	Labels            []string
+	Space             kernel.ULID
+	WorkerPool        *kernel.ULID
+	CurrentVersion    string
+}
+
+// CommitTest is a test run of a module version: the case's name, whether
+// the case is negative, and whether it passed, nil until its run ends.
+type CommitTest struct {
+	Module   kernel.ULID
+	Name     string
+	Run      kernel.ULID
+	Negative bool
+	Passed   *bool
+}
+
+// PushRefused is Pushed's answer to a tracking push whose version number
+// is no version: it releases nothing, and the push's commit reports Reason.
+type PushRefused struct {
+	Reason string
+}
+
+func (e *PushRefused) Error() string { return e.Reason }

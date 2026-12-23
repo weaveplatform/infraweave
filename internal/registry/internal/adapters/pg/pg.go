@@ -127,6 +127,16 @@ func (s *Store) BySlug(ctx context.Context, acct kernel.AccountID, slug string, 
 	return m, nil
 }
 
+// SetTrackedCommit records commit as the head of acct's module id's
+// tracked branch.
+func (s *Store) SetTrackedCommit(ctx context.Context, acct kernel.AccountID, id kernel.ULID, commit string) error {
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE modules SET tracked_commit = $3
+		WHERE account_id = $1 AND id = $2`, acct, id, commit); err != nil {
+		return fmt.Errorf("registry: record module %s's tracked commit: %w", id, sql.Unavailable(err))
+	}
+	return nil
+}
+
 // Write writes m's mutable columns over the row of its ID.
 func (s *Store) Write(ctx context.Context, m port.Module) error {
 	_, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE modules SET space_id = $3, provider = $4,
@@ -197,6 +207,24 @@ func (s *Store) UsersOf(ctx context.Context, acct kernel.AccountID, integration 
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.Module, error) { return scan(row) })
 	if err != nil {
 		return nil, fmt.Errorf("registry: read the modules of integration %s: %w", integration, sql.Unavailable(err))
+	}
+	return out, nil
+}
+
+// ByRepository lists the modules UsersOf lists whose repository is
+// namespace/name and that are not detached.
+func (s *Store) ByRepository(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string, namespace, name string) ([]port.Module, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+columns+` FROM modules m
+		WHERE m.account_id = $1 AND (m.vcs_integration_id = $2
+			OR (m.vcs_integration_id IS NULL AND m.provider = ANY($3::text[])))
+			AND NOT m.vcs_detached AND m.namespace = $4 AND m.repository = $5
+		ORDER BY m.id`, acct, integration, defaults, namespace, name)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules of %s/%s: %w", namespace, name, sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.Module, error) { return scan(row) })
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules of %s/%s: %w", namespace, name, sql.Unavailable(err))
 	}
 	return out, nil
 }

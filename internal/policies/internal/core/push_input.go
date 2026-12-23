@@ -15,13 +15,15 @@ func (*Service) BuildPushInput(ctx context.Context, facts policyapi.PushInputFac
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("build push policy input: %w", err)
 	}
-	if facts.Account.IsZero() || facts.Stack.ID.IsZero() || facts.Stack.Slug == "" || !facts.Stack.State.Valid() ||
+	stack := !facts.Stack.ID.IsZero()
+	if facts.Account.IsZero() || stack == (facts.Module != nil) ||
+		stack && (facts.Stack.Slug == "" || !facts.Stack.State.Valid()) ||
+		!stack && (facts.Module.ID == "" || facts.ModuleCurrentVersion == "") ||
 		facts.Push.Value == nil && facts.PullRequest.Value == nil {
 		return nil, policyapi.ErrInput
 	}
 	b := &inputBuilder{}
 	document := inputs.PushInput{
-		Stack: inputs.Value(b.stack(facts.Stack)),
 		Push: convertFact(b, facts.Push, func(p policyapi.PushFacts) inputs.Push {
 			if p.At.IsZero() || p.Hash == "" || p.AffectedStacksCount < 0 {
 				b.invalid = true
@@ -87,6 +89,11 @@ func (*Service) BuildPushInput(ctx context.Context, facts policyapi.PushInputFac
 			return value
 		}),
 	}
+	if stack {
+		document.Stack = inputs.Value(b.stack(facts.Stack))
+	} else {
+		document.Module = inputs.Value(b.pushModule(*facts.Module, facts.ModuleCurrentVersion))
+	}
 	if b.invalid {
 		return nil, policyapi.ErrInput
 	}
@@ -98,4 +105,21 @@ func (*Service) BuildPushInput(ctx context.Context, facts policyapi.PushInputFac
 		return nil, policyapi.ErrInput
 	}
 	return raw, nil
+}
+
+// pushModule projects a module and its current version. The contract's
+// optional contexts is left out: no observed module input carries it.
+func (b *inputBuilder) pushModule(m policyapi.ModuleFacts, current string) inputs.PushModule {
+	pool := inputs.Null[inputs.WorkerPool]()
+	if m.WorkerPool != nil {
+		p := *m.WorkerPool
+		pool = inputs.Value(inputs.WorkerPool{ID: fact(b, p.ID), Name: fact(b, p.Name), Labels: fact(b, p.Labels), Public: inputs.Value(p.Public)})
+	}
+	return inputs.PushModule{
+		Administrative: inputs.Value(m.Administrative), Branch: inputs.Value(m.Branch), ID: inputs.Value(m.ID),
+		Labels: inputs.Value(append([]string{}, m.Labels...)), Name: inputs.Value(m.Name), Namespace: inputs.Value(m.Namespace),
+		ProjectRoot: inputs.Value(m.ProjectRoot), Repository: inputs.Value(m.Repository),
+		Space:             inputs.Value(inputs.Space{ID: inputs.Value(m.Space.ID), Name: inputs.Value(m.Space.Name), Labels: fact(b, m.Space.Labels)}),
+		TerraformProvider: inputs.Value(m.TerraformProvider), WorkerPool: pool, CurrentVersion: inputs.Value(current),
+	}
 }
