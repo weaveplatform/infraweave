@@ -98,7 +98,7 @@ func newCloudControls(t tools) *cobra.Command {
 			"platform, a complete provision, verify, failure and teardown on the fake\n" +
 			"provider: the fixture roots stand in for the cloud roots and apply with real\n" +
 			"Terraform into a fake cloud directory per worker pool cloud, the runner's\n" +
-			"services root starts Dex on Docker behind a loopback tunnel, and onboarding,\n" +
+			"services root starts its services on Docker, and onboarding,\n" +
 			"kubectl, each cluster's API and the GitHub API are stand-ins on loopback. Into a new or empty --directory,\n" +
 			"one subdirectory per hosting environment, it requires in order: preflight\n" +
 			"passes, naming every worker pool cloud and the github-app prerequisite ok, and\n" +
@@ -136,7 +136,7 @@ func newCloudControlsDown(t tools) *cobra.Command {
 		Short: "Take down the runner services a managed-cloud-platform controls run left",
 		Long: "down finds every journal, deployment.json, below --directory and takes down each\n" +
 			"one that is not of kind managed-cloud-platform, as down --directory does: the\n" +
-			"runner's services, such as Dex on Docker, that a cancelled controls run left. It\n" +
+			"runner's services, such as PostgreSQL on Docker, that a cancelled controls run left. It\n" +
 			"leaves every managed-cloud-platform journal and names it, since that journal's\n" +
 			"teardown reaches its clouds' real providers, and its fake clouds are files below\n" +
 			"the directory. It prints each directory it takes down or leaves and each\n" +

@@ -12,8 +12,9 @@ draws it.
 | Component | Resources |
 |---|---|
 | Network | a VPC with a public and a private /24 in each of two availability zones, an internet gateway, one NAT gateway with its Elastic IP, and an S3 gateway endpoint for the private subnets |
-| Ingress | an internet-facing Application Load Balancer, HTTPS only on 443 with `ELBSecurityPolicy-TLS13-1-2-2021-06`, an ACM certificate for `domain_name` validated through DNS, and an alias record in the borrowed Route 53 zone. The target group forwards to the API listener (8080) and checks `/readyz` on `server.admin_listen` (9090) |
+| Ingress | an internet-facing Application Load Balancer, HTTPS on 443 with `ELBSecurityPolicy-TLS13-1-2-2021-06`, an ACM certificate for `domain_name` validated through DNS, and an alias record in the borrowed Route 53 zone. The target group forwards to the API listener (8080) and checks `/readyz` on `server.admin_listen` (9090) |
 | Server | an ECS Fargate cluster and a service of two tasks running `infraweave all`, each with a bootstrap container that writes the configuration file and creates the database role first; one CloudWatch log group |
+| Sign-in | with `identity_provider`, Dex as an ECS service of one Fargate task in the same cluster, the identity provider the run signs its test user in through: an HTTPS listener on 8443 of the same load balancer and certificate, a target group on 5556 that checks `/dex/healthz`, and the security group rules between them. Its issuer is `https://<domain_name>:8443/dex` |
 | Database | RDS for PostgreSQL 18 in the private subnets, with IAM database authentication, `rds.force_ssl`, encrypted storage, no backups, and its master password in a Secrets Manager secret RDS manages |
 | Objects | an S3 bucket that blocks public access, enforces bucket-owner ownership, refuses plain HTTP and empties on destroy |
 | Keys | a symmetric KMS key, the KEK, an `ECC_NIST_P256` `SIGN_VERIFY` KMS key for API token signing, and an `RSA_3072` `SIGN_VERIFY` KMS key for OIDC federation token signing, each with an alias |
@@ -81,8 +82,9 @@ grant already covers the upload.
 | `role_scope` | no | `workers-identity/aws`'s `stage_scope` when its CI role applies the root: the two roles take its name prefix, path and permissions boundary. Null creates them unscoped |
 | `task_role_name` | no | `workers-identity/aws`'s `server_role.name`: the stable role the server runs as, which `workers-identity/aws` builds with the product's `aws/server-identity` module and the other clouds' trust names. The run reads it, attaches its grants as one inline policy named `ownership.owner`, and lists that policy as `iam:role-policy` `<role>:<owner>` in `inventory`, the role itself as borrowed. Null creates a task role for the run |
 | `cloud_identity` | no | `{aws, azure, gcp}`, each optional: the server's `cloud.aws` (`identity`, `role_arn`, `audience`), `cloud.azure` (`identity`, `tenant_id`, `client_id`) and `cloud.gcp` (`identity`, `project`, `workload_identity_provider`, `service_account`, `audience`), with null fields left out. On aws the run sets `cloud.aws.identity` `default`, `cloud.azure.identity` `aws` with the operator application's client ID, and `cloud.gcp.identity` `aws` with the integration project, `workers-identity/gcp`'s `server_providers.aws` and its installation service account |
+| `identity_provider` | no | `{image, config}`, sensitive: the Dex image pinned by digest, and its configuration as JSON without the issuer. The run passes it in `TF_VAR_identity_provider`, since it holds the client secret. Null runs no Dex |
 | `region` | no | default `eu-north-1` |
-| `ingress_cidrs` | no | who may reach 443; default `0.0.0.0/0`, since the runner and three clouds' clusters call it |
+| `ingress_cidrs` | no | who may reach 443 and, with `identity_provider`, 8443; default `0.0.0.0/0`, since the runner and three clouds' clusters call it |
 | `bootstrap_image` | no | default the acceptance tests' `postgres:18.7` digest |
 | `coverage` | no | default false; a coverage run sets it, with the `-cover` server image as `image`. See [Coverage](#coverage) |
 | `fips140` | no | default `off`, which sets nothing and leaves the image's default mode, `on`; `on` or `only` sets `GODEBUG=fips140=<mode>` in the `infraweave` container. A `--fips` run sets `only` |
@@ -116,9 +118,11 @@ organization's own domain is enough.
 | `owner`, `hosting_environment`, `expires_at` | the `ownership` input |
 | `cloud` | `{account_id, region}` |
 | `public_url` | `server.public_url` |
+| `issuer` | Dex's issuer with `identity_provider`, otherwise null |
 | `ca_certificate` | `null`: ACM issues from a public CA, so clients trust the certificate, and the S3 endpoint of signed URLs, with their system roots |
 | `endpoints` | `{api, operator, worker, state}`: `/api/v1`, `/operator/v1`, `/worker/v1` and `/state/v1` below `public_url` |
 | `egress_ips` | the NAT gateway's address, which the tasks reach GHCR and the VCS providers from |
+| `service` | the server's ECS service ARN, whose tasks coverage collection stops |
 | `bucket` | `{name, region}` |
 | `keys` | `{kek, signing, federation}` key ARNs |
 | `log_group` | the tasks' log group |

@@ -17,7 +17,6 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/deployedserver"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/password"
 )
@@ -54,7 +53,7 @@ type BreakGlass struct {
 	Hash     string `json:"hash"`
 }
 
-// DexCredentials are the runner's Dex client and test user; Dex holds
+// DexCredentials are the run's Dex client and test user; Dex holds
 // the client secret and UserPasswordBcrypt, the user password's bcrypt.
 type DexCredentials struct {
 	ClientID           string `json:"clientId"`
@@ -147,7 +146,7 @@ func (s Secrets) redact(r *evidence.Redactor) {
 	if r == nil {
 		return
 	}
-	for _, v := range []string{s.Operator.Secret, s.BreakGlass.Password, s.IDP.ClientSecret, s.IDP.UserPassword} {
+	for _, v := range []string{s.Operator.Secret, s.BreakGlass.Password, s.IDP.ClientSecret, s.IDP.UserPassword, s.IDP.UserPasswordBcrypt} {
 		r.Secret(v, "[redacted]")
 	}
 }
@@ -160,11 +159,6 @@ func (s Secrets) onboarding() onboard.Secrets {
 		ClientID: s.IDP.ClientID, ClientSecret: s.IDP.ClientSecret,
 		UserEmail: s.IDP.UserEmail, UserPassword: s.IDP.UserPassword,
 	}
-}
-
-// dex is what the runner's Dex is configured with.
-func (s Secrets) dex() localdockerservices.DexSecrets {
-	return localdockerservices.DexSecrets{ClientSecret: s.IDP.ClientSecret, UserPasswordBcrypt: s.IDP.UserPasswordBcrypt}
 }
 
 // operatorKey is one entry of the hosting root's operator_keys variable.

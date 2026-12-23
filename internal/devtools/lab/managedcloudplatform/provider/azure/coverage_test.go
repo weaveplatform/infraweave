@@ -36,7 +36,7 @@ var appID = "/subscriptions/" + subscription + "/resourceGroups/" + appGroup + "
 // it.
 func coverageDeployment(t *testing.T) provider.Deployment {
 	t.Helper()
-	platform, err := json.Marshal(map[string]any{"storage": map[string]any{
+	platform, err := json.Marshal(map[string]any{"service": appID, "storage": map[string]any{
 		"account_url": "https://" + storageAcct + ".blob.core.windows.net/", "container": blobContainer,
 	}})
 	if err != nil {
@@ -54,6 +54,7 @@ func coverageDeployment(t *testing.T) provider.Deployment {
 		Inventory: []json.RawMessage{
 			entry("Microsoft.Storage/storageAccounts", "/subscriptions/"+subscription+"/resourceGroups/"+appGroup+"/providers/Microsoft.Storage/storageAccounts/"+storageAcct),
 			entry("Microsoft.App/containerApps", appID),
+			entry("Microsoft.App/containerApps", strings.TrimSuffix(appID, "infraweave")+"dex"),
 		},
 	}
 }
@@ -246,8 +247,11 @@ func TestUnitFlushIsWiredAndFailsWhatItCannotFlush(t *testing.T) {
 		want       error
 	}{
 		"no container app": {
-			deployment: func(d provider.Deployment) provider.Deployment { d.Inventory = d.Inventory[:1]; return d },
-			want:       azure.ErrCoverageDeployment,
+			deployment: func(d provider.Deployment) provider.Deployment {
+				d.Platform = json.RawMessage(strings.Replace(string(d.Platform), "/containerApps/", "/jobs/", 1))
+				return d
+			},
+			want: azure.ErrCoverageDeployment,
 		},
 		"an app in another subscription": {
 			deployment: func(d provider.Deployment) provider.Deployment {

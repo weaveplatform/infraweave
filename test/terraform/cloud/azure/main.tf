@@ -704,7 +704,9 @@ resource "azurerm_dns_cname_record" "origin" {
 resource "time_sleep" "dns" {
   create_duration = "60s"
 
-  depends_on = [azurerm_dns_txt_record.verification, azurerm_dns_cname_record.origin]
+  # Dex first: creating it changes the environment, which refuses the
+  # origin's changes meanwhile.
+  depends_on = [azurerm_dns_txt_record.verification, azurerm_dns_cname_record.origin, azurerm_container_app.dex]
 }
 
 module "origin_platform" {

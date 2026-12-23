@@ -18,10 +18,6 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 )
 
-// containerAppKind is the inventory kind of the azure hosting root's
-// container app, whose replicas run the server.
-const containerAppKind = "Microsoft.App/containerApps"
-
 // How long FlushCoverage waits for the restarted revision's replicas to
 // run again: the startup probe allows five minutes for the migrations and
 // the keyring, and each old replica its 45-second grace period first.
@@ -49,7 +45,7 @@ var (
 )
 
 // ErrCoverageDeployment is returned for a deployment whose platform
-// output or inventory names no container app, storage account or blob
+// output names no container app, storage account or blob
 // container.
 var ErrCoverageDeployment = errors.New("the azure deployment names no container app, storage account or blob container")
 
@@ -68,6 +64,28 @@ type coverageTarget struct {
 	subscription, group, app, account, container string
 }
 
+// serverApp is the group and name of the server's container app, which the
+// platform output names: the inventory lists every app of the
+// environment, Dex's among them. Both are empty when it names none in the
+// deployment's subscription.
+func serverApp(d provider.Deployment) (group, app string) {
+	var platform struct {
+		Service string `json:"service"`
+	}
+	if json.Unmarshal(d.Platform, &platform) != nil {
+		return "", ""
+	}
+	parts := resourceID.FindStringSubmatch(platform.Service)
+	if parts == nil || !strings.EqualFold(parts[1], d.Identifiers[SubscriptionKey]) {
+		return "", ""
+	}
+	m := appIDSuffix.FindStringSubmatch(platform.Service[len(parts[0]):])
+	if m == nil {
+		return "", ""
+	}
+	return parts[2], m[1]
+}
+
 func coverageTargetOf(d provider.Deployment) (coverageTarget, error) {
 	var platform struct {
 		Storage struct {
@@ -82,22 +100,7 @@ func coverageTargetOf(d provider.Deployment) (coverageTarget, error) {
 	if u, err := url.Parse(platform.Storage.AccountURL); err == nil && u.Scheme == "https" {
 		t.account, _, _ = strings.Cut(u.Hostname(), ".")
 	}
-	for _, raw := range d.Inventory {
-		var e struct {
-			Kind string `json:"kind"`
-			ID   string `json:"id"`
-		}
-		if json.Unmarshal(raw, &e) != nil || e.Kind != containerAppKind {
-			continue
-		}
-		parts := resourceID.FindStringSubmatch(e.ID)
-		if parts == nil || !strings.EqualFold(parts[1], t.subscription) {
-			continue
-		}
-		if m := appIDSuffix.FindStringSubmatch(e.ID[len(parts[0]):]); m != nil {
-			t.group, t.app = parts[2], m[1]
-		}
-	}
+	t.group, t.app = serverApp(d)
 	if !uuid.MatchString(t.subscription) || !group.MatchString(t.group) || !appName.MatchString(t.app) ||
 		!accountName.MatchString(t.account) || !blobContainer.MatchString(t.container) {
 		return coverageTarget{}, ErrCoverageDeployment

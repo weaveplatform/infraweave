@@ -17,6 +17,7 @@ Everything except the DNS records lives in one resource group,
 | Virtual network | `vnet_cidr`; a /23 delegated to `Microsoft.App/environments` and the /24 after it delegated to PostgreSQL |
 | Container Apps environment | Workload profiles (Consumption), integrated in the /23, public, logging to a Log Analytics workspace kept 30 days; Container Apps creates and deletes its infrastructure group, `<owner>-platform-infrastructure` |
 | Container app `infraweave` | `image` running `infraweave all`, exactly 2 replicas, managed ingress over HTTPS only to port 8080, startup, readiness and liveness probes on the admin listener's port 9090, and a user-assigned identity |
+| Container app `dex` | With `identity_provider`, the identity provider the run signs its test user in through: one replica of Dex, its configuration mounted from an app secret, managed ingress over HTTPS only to port 5556, at the name and certificate the environment gives it. Its issuer is `https://dex.<the environment's default domain>/dex` |
 | Custom domain | `domain_name` for `infraweave`, with an `asuid` TXT record and a CNAME in the borrowed `dns_zone`, and a managed certificate that Container Apps issues and renews |
 | PostgreSQL Flexible Server 18 | `postgres_sku`, private access only, through the delegated subnet and a private DNS zone linked to the VNet; Entra authentication only, with the app's identity as its Entra administrator; database `infraweave` |
 | Storage account and container `infraweave` | Shared keys off, so every request and every signed URL goes through Entra ID; a public endpoint, since worker Pods on other clouds fetch the signed URLs |
@@ -105,6 +106,7 @@ reach the data plane, so the download retries a refusal for two minutes.
 | `register_resource_providers` | no | `true`; `false` when `workers-identity/azure`'s CI identity applies the root, which registers them instead |
 | `identity_id` | no | `workers-identity/azure`'s `server_identity.id`: the stable user-assigned identity the app runs as, which `workers-identity/azure` builds with the product's `azure/server-identity` module and the other clouds' trust names, in place of one the root creates. The run's role assignments name its principal, and `inventory` lists it as borrowed. Null creates an identity for the run |
 | `cloud_identity` | no | `{aws, azure, gcp}`, each optional, written as the server's `cloud` section with null fields left out; on azure the run sets `cloud.azure.identity` `azure` with the operator application's client ID, which the server signs in as with the identity's token so the operator application owns the applications integrations create, `cloud.aws.identity` `azure` with `workers-identity/aws`'s `infraweave-azure-server` role, and `cloud.gcp.identity` `azure` with the integration project, `workers-identity/gcp`'s `server_providers.azure` and its installation service account |
+| `identity_provider` | no | `{image, config}`, sensitive: the Dex image pinned by digest, and its configuration as JSON without the issuer. The run passes it in `TF_VAR_identity_provider`, since it holds the client secret. Null runs no Dex |
 | `coverage` | no | `false`; a coverage run sets it, with the `-cover` server image as `image`. See [Coverage](#coverage) |
 | `fips140` | no | `off`, which sets nothing and leaves the image's default mode, `on`; `on` or `only` sets `GODEBUG=fips140=<mode>` in the server container. A `--fips` run sets `only` |
 | `location` | no | `uksouth` |
@@ -116,7 +118,8 @@ reach the data plane, so the download retries a refusal for two minutes.
 ## Outputs
 
 `platform` is what the runner and the worker roots attach with: `public_url`,
-the `api`, `operator`, `worker` and `state` endpoints, `ca_certificate = null`
+Dex's `issuer` with `identity_provider`, otherwise null, the server's app as
+`service`, the `api`, `operator`, `worker` and `state` endpoints, `ca_certificate = null`
 (the managed certificate chains to a public root), the tenant, subscription
 and location, the app's default FQDN and egress addresses, the storage
 account URL and container, the vault URL with the `kek` key's versionless

@@ -81,8 +81,8 @@ var Prerequisites = []string{PrerequisiteGitHubApp, PrerequisiteGitLabToken, Pre
 type RootRole string
 
 const (
-	// RootRunnerServices are the services on the runner's Docker that a
-	// cloud run reaches through its tunnel, Dex among them.
+	// RootRunnerServices are the Docker services on the runner that a
+	// cloud run's own tests use.
 	RootRunnerServices RootRole = "runner-services"
 	// RootHostingDeployment is the infraweave deployment in the hosting
 	// environment's cloud.

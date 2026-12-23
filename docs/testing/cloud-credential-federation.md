@@ -370,7 +370,7 @@ No live run exists yet: no CI job runs the commands above.
 The cloud deployment, reached at its public URL, and real OpenTofu runs
 on each of the three pools, each with the run deploys into cloud's
 provider from the registry. Onboarding alone signs in through the
-runner's Dex, over the tunnel, and writes the tenants' key files;
+deployment's Dex and writes the tenants' key files;
 gherkin feature scenarios authenticate with those key files and create
 everything in the run space.
 

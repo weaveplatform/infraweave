@@ -18,11 +18,12 @@ the same project never collide.
 | Network | A VPC and subnet with Private Google Access; Cloud Run reaches it through Direct VPC egress, for private ranges only. Private services access (a reserved `/20` and the Service Networking peering) holds Cloud SQL's private IP. |
 | Load balancer | A global external Application Load Balancer (`EXTERNAL_MANAGED`): a global address, a forwarding rule on 443, a target HTTPS proxy with a Google-managed certificate for `domain_name`, a URL map that sends every host to the server, and a backend service on a serverless NEG to the Cloud Run service. With `dns_managed_zone`, the name's A record in that Cloud DNS zone. |
 | Cloud Run | A service running `infraweave all`, reachable only through the load balancer, its run.app URL disabled. CPU is always allocated and the instance count is fixed at two, because the scheduler runs in the background of each instance. |
+| Dex | With `identity_provider`, a second Cloud Run service of one instance, the identity provider the run signs its test user in through, at the run.app name and certificate Cloud Run gives it. Its issuer is `https://<service>-<project number>.<region>.run.app/dex`. |
 | Artifact Registry | A remote Docker repository proxying `https://ghcr.io`, since Cloud Run cannot pull from GHCR. Cloud Run pulls the pinned digest through it. |
 | Cloud SQL | PostgreSQL 18, Enterprise edition, zonal, private IP only, TLS required, IAM database authentication on. The database `infraweave` and the service account's IAM user, a member of `cloudsqlsuperuser`. |
 | GCS | A bucket with uniform access and public access prevention, emptied on destroy. |
 | Cloud KMS | A key ring with a symmetric key, `kek`, an `EC_SIGN_P256_SHA256` key, `signing`, for API tokens, and an `RSA_SIGN_PKCS1_3072_SHA256` key, `federation`, for OIDC federation tokens. |
-| Secret Manager | The server's configuration file, mounted into the service. |
+| Secret Manager | The server's configuration file, mounted into the service, and Dex's, mounted into its own. |
 | Identity | One runtime service account: `roles/cloudsql.instanceUser` conditioned to the instance; a custom role with `storage.objects.get`, `create` and `delete` on the bucket; Token Creator on itself, for keyless V4 signed URLs; Encrypter/Decrypter on `kek`; Signer and Public Key Viewer on `signing` and `federation`; Secret Accessor on the configuration. |
 
 The root also enables the APIs it uses, and leaves them enabled on destroy.
@@ -107,6 +108,7 @@ leaves both out.
 | `image` | | the digest-pinned GHCR image |
 | `domain_name` | | the lab domain, `server.public_url`'s host |
 | `dns_managed_zone` | `null` | a Cloud DNS zone in the project holding `domain_name`, `dns/gcp`'s `dns_managed_zone`; null leaves both A records to you |
+| `identity_provider` | `null` | `{image, config}`, sensitive: the Dex image pinned by digest, and its configuration as JSON without the issuer. The run passes it in `TF_VAR_identity_provider`, since it holds the client secret. Null runs no Dex |
 | `operator_keys` | `[]` | `auth.operator.keys`: `{id, secret_sha256}` |
 | `service_accounts` | `null` | `{platform}`, an email, `workers-identity/gcp`'s `platform_service_accounts`, when its CI service account applies the root; it holds one run's platform at a time. Null makes the account here |
 | `cloud_identity` | `{}` | `{aws, azure, gcp}`, each optional, written as the server's `cloud` section with null fields left out; on gcp the run sets `cloud.gcp.identity` `default` with the integration project, where the platform service account holds Service Account Admin and Token Creator through the product's `gcp/integration-project` module, `cloud.aws.identity` `gcp` with `workers-identity/aws`'s `infraweave-gcp-server` role, and `cloud.azure.identity` `gcp` with the operator application's client ID. The platform service account, which `workers-identity/gcp` creates, is the server's stable identity |
@@ -128,7 +130,8 @@ the owner search would never read the run absent.
 ## Outputs
 
 - `platform`: `schema`, `kind`, `provider`, the ownership, `project_id`,
-  `region`, `public_url`, the `api`, `worker` and `state` endpoints under
+  `region`, `public_url`, Dex's `issuer` with `identity_provider`, otherwise
+  null, the `api`, `worker` and `state` endpoints under
   it, `domain_name`, `load_balancer_ip`, the Cloud Run `service`, the
   `service_account`, the mapped `image`, the `bucket`, the `kms` key ring,
   `kek`, and the `signing_key` and `federation_key` versions, the `database` instance, connection

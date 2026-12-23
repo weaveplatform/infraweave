@@ -173,7 +173,6 @@ func newWholeRun(t *testing.T, outcome map[string]string, failing ...string) *wh
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		e.tunnel.close()
 		e.github.server.close()
 		for _, api := range e.apis {
 			api.close()

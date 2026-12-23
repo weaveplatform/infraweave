@@ -184,3 +184,15 @@ variable "cloud_identity" {
   }
 }
 
+
+variable "identity_provider" {
+  description = "The OpenID Connect provider the run signs its test user in through, deployed beside the server: Dex's image, pinned by digest, and its configuration as JSON without the issuer, which this root sets. infraweave-lab passes it in TF_VAR_identity_provider, since the configuration holds the client secret. Null deploys none."
+  type        = object({ image = string, config = string })
+  sensitive   = true
+  default     = null
+
+  validation {
+    condition     = var.identity_provider == null || can(regex("^[^@\\s]+@sha256:[0-9a-f]{64}$", var.identity_provider.image)) && can(keys(jsondecode(var.identity_provider.config)))
+    error_message = "identity_provider needs an image pinned by digest and a configuration that is a JSON object."
+  }
+}

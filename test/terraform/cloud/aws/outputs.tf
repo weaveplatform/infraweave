@@ -16,6 +16,8 @@ output "platform" {
     }
     public_url     = local.public_url
     ca_certificate = null
+    # The issuer the run's organization signs in through, null without one.
+    issuer = length(local.identity_provider) > 0 ? local.issuer : null
     endpoints = {
       api      = "${local.public_url}/api/v1"
       operator = "${local.public_url}/operator/v1"
@@ -25,6 +27,8 @@ output "platform" {
     # The address the tasks reach GHCR and the VCS providers from, for an
     # allow list on their side.
     egress_ips = [aws_eip.nat.public_ip]
+    # The server's own service, which coverage collection restarts.
+    service = aws_ecs_service.platform.id
     bucket = {
       name   = aws_s3_bucket.objects.bucket
       region = var.region
@@ -43,7 +47,7 @@ output "platform" {
   }
 
   # The service is steady only once its tasks pass the health check.
-  depends_on = [aws_ecs_service.platform]
+  depends_on = [aws_ecs_service.platform, aws_ecs_service.dex]
 }
 
 # Every resource this root creates, and the zone it borrows, for cleanup's
@@ -83,6 +87,10 @@ locals {
       { kind = "ecs:task-definition", id = aws_ecs_task_definition.platform.arn },
     ],
     [for s in concat(aws_subnet.public, aws_subnet.private) : { kind = "ec2:subnet", id = s.arn }],
+    [for g in aws_lb_target_group.dex : { kind = "elasticloadbalancing:targetgroup", id = g.arn }],
+    [for l in aws_lb_listener.dex : { kind = "elasticloadbalancing:listener", id = l.arn }],
+    [for s in aws_ecs_service.dex : { kind = "ecs:service", id = s.id }],
+    [for t in aws_ecs_task_definition.dex : { kind = "ecs:task-definition", id = t.arn }],
   )
   global = concat(
     [
