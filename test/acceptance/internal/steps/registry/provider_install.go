@@ -76,7 +76,7 @@ func (s *providerInstallSteps) install(ctx context.Context, tool, address, versi
 	}
 	_, typ, _ := strings.Cut(address, "/")
 	main := fmt.Sprintf("terraform {\n  required_providers {\n    %s = {\n      source  = %q\n      version = %q\n    }\n  }\n}\n",
-		typ, s.init.front.Host()+"/"+address, version)
+		typ, s.init.registry+"/"+address, version)
 	return s.init.run(ctx, tool, main, name, code, map[string]string{".terraformrc": config},
 		"TF_CLI_CONFIG_FILE=/mnt/workspace/.terraformrc", "HOME=/tmp")
 }
@@ -94,7 +94,7 @@ func (s *providerInstallSteps) installed(name, address, version, archive string)
 	_, typ, _ := strings.Cut(address, "/")
 	ids := s.init.w.IDs
 	binary := fmt.Sprintf(".terraform/providers/%s/%s/%s/linux_%s/terraform-provider-%s_v%s",
-		s.init.front.Host(), address, version, ids[archive+".arch"], typ, version)
+		s.init.registry, address, version, ids[archive+".arch"], typ, version)
 	files := s.workspace(name)
 	b, err := fs.ReadFile(files, binary)
 	if err != nil {
@@ -127,5 +127,5 @@ func (s *providerInstallSteps) refused(name, address string) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("%w: %w", harness.ErrStep, err)
 	}
-	return s.init.holds(name, s.init.front.Host()+"/"+address)
+	return s.init.holds(name, s.init.registry+"/"+address)
 }

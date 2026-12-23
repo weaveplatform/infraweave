@@ -653,11 +653,12 @@ upload replaces it.
   A share to another account of the organization lets that account's run
   download the module, revoking it hides the module while an in-flight run
   finishes, and a share naming an account of another organization answers
-  422.
-- `test/acceptance/features/registry/providers.feature` (`@postgres`,
-  `@objectstore`, `@terraform`): a GoReleaser-shaped fixture signed with a
+  422. `registry/modules_delivery.feature` carries one module through all of
+  it, from its push to its withdrawal.
+- `test/acceptance/features/registry/providers_delivery.feature`
+  (`@postgres`, `@objectstore`, `@terraform`, `@tofu`): a GoReleaser-shaped fixture signed with a
   key generated in the test is published through the create, register,
-  upload and publish sequence. `terraform init` then installs it with
+  upload and publish sequence. `terraform init` and `tofu init` then install it with
   signature verification, and revoking the version removes it from
   `versions`.
 - Unit tests in `internal/registry`: `TestUnitVersionNumberRules`

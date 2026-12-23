@@ -26,6 +26,9 @@ import (
 // ref: decision 0014 § "Signed file URLs"
 type fileSteps struct {
 	w *harness.World
+	// init holds the registry host of a scenario whose servers sit behind an
+	// HTTPS front, which their file URLs then name.
+	init *initSteps
 	// err is why the last server start failed, nil when it started.
 	err error
 }
@@ -50,8 +53,16 @@ func (s *fileSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^it exits before it listens, naming the setting "([\w.]+)" and its values "(\w+)" and "(\w+)"$`, s.refused)
 }
 
+// origin is the servers' public URL.
+func (s *fileSteps) origin() string {
+	if s.init.registry != "" {
+		return "https://" + s.init.registry
+	}
+	return s.w.Origin()
+}
+
 // filePrefix is where the server's file URLs begin.
-func (s *fileSteps) filePrefix() string { return s.w.Origin() + "/registry/files/" }
+func (s *fileSteps) filePrefix() string { return s.origin() + "/registry/files/" }
 
 // fileURL checks the last answer's X-Terraform-Get: the server's own file
 // URL, <public URL>/registry/files/<token>/<name>, with no query, whose
@@ -61,7 +72,7 @@ func (s *fileSteps) filePrefix() string { return s.w.Origin() + "/registry/files
 // ref: decision 0014 § "Module protocol", § "Signed file URLs"
 func (s *fileSteps) fileURL(version, name string) error {
 	raw := s.w.Last().Header.Get("X-Terraform-Get")
-	path, ok := strings.CutPrefix(raw, s.w.Origin())
+	path, ok := strings.CutPrefix(raw, s.origin())
 	if !ok || !strings.HasPrefix(raw, s.filePrefix()) {
 		return fmt.Errorf("%w: X-Terraform-Get %q does not begin %s", harness.ErrStep, raw, s.filePrefix())
 	}

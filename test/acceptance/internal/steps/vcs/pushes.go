@@ -28,6 +28,8 @@ func (s *pushSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^GitLab pushes "(\w+)" for integration "(\w+)" from "(\w+)" to "(\w+)" on "([^"]+)" through ([AB])$`, s.send)
 	harness.ProcessOnly(sc, `^GitLab pushes "(\w+)" of the project "([^"]+)" for integration "(\w+)" from "(\w+)" to "(\w+)" on "([^"]+)" through ([AB])$`, s.sendTo)
 	harness.ProcessOnly(sc, `^the GitLab project "([^"]+)" eventually has the commit status "([^"]+)" on "(\w+)" in the state "(\w+)" described "([^"]+)"$`, s.status)
+	harness.ProcessOnly(sc, `^the GitLab project "([^"]+)" eventually has the commit statuses on "(\w+)":$`, s.statuses)
+	harness.ProcessOnly(sc, `^the GitLab project "([^"]+)" has no commit status "([^"]+)" on "(\w+)"$`, s.noStatus)
 	harness.ProcessOnly(sc, `^GitLab push "(\w+)" for integration "(\w+)" settles with (\d+) runs and (\d+) stack jobs$`, s.settled)
 	harness.ProcessOnly(sc, `^GitLab delivery "(\w+)" for integration "(\w+)" settles$`, s.settledAll)
 	harness.ProcessOnly(sc, `^the "(TRACKED|PROPOSED)" event run on stack "([\w-]+)" for commit "(\w+)" is kept as "(\w+)"$`, s.keepRun)
@@ -344,4 +346,48 @@ func (s *pushSteps) status(ctx context.Context, path, name, commit, state, descr
 		}
 		return false, nil
 	})
+}
+
+// statuses waits until the commit has each status of table, a name and a
+// state.
+func (s *pushSteps) statuses(ctx context.Context, path, commit string, table *godog.Table) error {
+	namespace, project, err := s.gitlab.split(path)
+	if err != nil {
+		return err
+	}
+	var last map[string]string
+	err = deps.Eventually(ctx, "the commit statuses of "+commit, func(context.Context) (bool, error) {
+		last = map[string]string{}
+		for _, r := range s.gitlab.fake.Checks(namespace, project) {
+			if r.SHA == s.w.IDs[commit] {
+				last[r.Name] = r.Status
+			}
+		}
+		for _, row := range table.Rows {
+			if len(row.Cells) != 2 {
+				return false, fmt.Errorf("%w: a commit status needs a name and a state", harness.ErrStep)
+			}
+			if last[row.Cells[0].Value] != row.Cells[1].Value {
+				return false, nil
+			}
+		}
+		return true, nil
+	})
+	if err != nil {
+		return fmt.Errorf("%w: the commit has the statuses %v: %w", harness.ErrStep, last, err)
+	}
+	return nil
+}
+
+func (s *pushSteps) noStatus(path, name, commit string) error {
+	namespace, project, err := s.gitlab.split(path)
+	if err != nil {
+		return err
+	}
+	for _, r := range s.gitlab.fake.Checks(namespace, project) {
+		if r.Name == name && r.SHA == s.w.IDs[commit] {
+			return fmt.Errorf("%w: status %s is %s %q", harness.ErrStep, name, r.Status, r.Description)
+		}
+	}
+	return nil
 }

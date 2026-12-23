@@ -22,9 +22,11 @@ import (
 // launcher.ca_file, which hands it to each runner's SSL_CERT_FILE.
 // Terraform and OpenTofu take a module source's first part for a host
 // only when it holds a dot, which 127.0.0.1 does.
+// The tools of init reach it too.
 type runFrontSteps struct {
-	w   *harness.World
-	srv *httptest.Server
+	w    *harness.World
+	init *initSteps
+	srv  *httptest.Server
 }
 
 // frontCA is the run front's certificate among the scenario's fakes',
@@ -80,10 +82,10 @@ func (s *runFrontSteps) servers(ctx context.Context) error {
 		return err //nolint:wrapcheck // httptest's own URL
 	}
 	s.w.HostPorts = append(s.w.HostPorts, front.Port())
-	s.w.Fakes = append(s.w.Fakes, frontCA{ca: pem.EncodeToMemory(&pem.Block{
-		Type: "CERTIFICATE", Bytes: s.srv.Certificate().Raw,
-	})})
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: s.srv.Certificate().Raw})
+	s.w.Fakes = append(s.w.Fakes, frontCA{ca: ca})
 	s.w.IDs["registry.host"] = front.Host
+	s.init.registry, s.init.ca = front.Host, ca
 	for range 2 {
 		if _, err := s.w.StartServer(ctx, map[string]any{"public_url": s.srv.URL}); err != nil {
 			return err //nolint:wrapcheck // names the server

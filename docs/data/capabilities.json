@@ -552,7 +552,7 @@
         "feature": "`modules`, `module-sharing`",
         "lowestTier": "Free",
         "phase": "P17",
-        "state": "partial"
+        "state": "implemented"
       }
     },
     {
@@ -1591,7 +1591,7 @@
         "lowestTier": "Free",
         "apiPhase": "P17",
         "providerPhase": "P24",
-        "state": "missing"
+        "state": "partial"
       }
     },
     {
@@ -2203,7 +2203,7 @@
         "lowestTier": "Free",
         "apiPhase": "P17",
         "providerPhase": "P24",
-        "state": "missing"
+        "state": "partial"
       }
     },
     {
@@ -2779,7 +2779,7 @@
         "lowestTier": "Free",
         "apiPhase": "P17",
         "providerPhase": "P24",
-        "state": "missing"
+        "state": "partial"
       }
     },
     {
@@ -2797,7 +2797,7 @@
         "lowestTier": "Free",
         "apiPhase": "P17",
         "providerPhase": "P24",
-        "state": "missing"
+        "state": "partial"
       }
     },
     {

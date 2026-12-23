@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"net"
 	"os"
 	"path"
 	"path/filepath"
@@ -28,13 +29,17 @@ import (
 // ref: decision 0014 § "Verification"
 type initSteps struct {
 	w *harness.World
-	// front is the registry host the servers name as server.public_url;
-	// host, label and network are the scenario's Docker, the label of
-	// the containers its end removes and the network its tools run on.
-	front   *harness.IssuerFront
-	host    *harness.Launchers
-	label   string
-	network string
+	// registry is the registry's host and port, which the servers name in
+	// server.public_url, and ca the certificate a tool trusts it by; front
+	// serves it, unless the runs' front does. host, label and network are
+	// the scenario's Docker, the label of the containers its end removes
+	// and the network its tools run on.
+	registry string
+	ca       []byte
+	front    *harness.IssuerFront
+	host     *harness.Launchers
+	label    string
+	network  string
 	// outputs are each workspace's last output, by name.
 	outputs map[string]string
 }
@@ -65,6 +70,8 @@ func (s *initSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the output of the workspace "(\w+)" holds "([^"]+)"$`, s.holds)
 	sc.Step(`^the workspace "(\w+)" installed "([^"]+)" version "([^"]+)" as the module "(\w+)", `+
 		`holding the files of "([^"]+)" at "(\w+)"$`, s.installed)
+	sc.Step(`^the workspace "(\w+)" installed "([^"]+)" version "([^"]+)" as the module "(\w+)", whose main\.tf reads:$`,
+		s.installedMain)
 }
 
 // servers binds the HTTPS front, starts the scenario's two servers with
@@ -85,6 +92,7 @@ func (s *initSteps) servers(ctx context.Context, settings string) error {
 	if s.front, err = harness.ReserveIssuerFront(ctx, listen); err != nil {
 		return err //nolint:wrapcheck // names the listener
 	}
+	s.registry, s.ca = s.front.Host(), s.front.CA
 	for range 2 {
 		if _, err := s.w.StartServer(ctx, map[string]any{"public_url": s.front.URL}); err != nil {
 			return err //nolint:wrapcheck // names the server
@@ -103,15 +111,23 @@ func (s *initSteps) start(ctx context.Context) error {
 	if s.host != nil {
 		return nil
 	}
-	if s.front == nil {
+	if s.registry == "" {
 		return fmt.Errorf("%w: the scenario's servers have no HTTPS front", harness.ErrStep)
 	}
 	host, err := s.w.Suite.Launchers(ctx)
 	if err != nil {
 		return err //nolint:wrapcheck // names the Docker call
 	}
+	_, port, err := net.SplitHostPort(s.registry)
+	if err != nil {
+		return fmt.Errorf("%w: the registry host: %w", harness.ErrStep, err)
+	}
+	// The runs' front is among the host's ports already, and one port is
+	// forwarded once.
+	ports := s.w.Ports(port)
+	slices.Sort(ports)
 	label := kernel.NewULID().String()
-	network, err := host.Network(ctx, label, s.w.Ports(strings.TrimPrefix(s.front.Host(), harness.IssuerHost+":"))...)
+	network, err := host.Network(ctx, label, slices.Compact(ports)...)
 	if err != nil {
 		return err //nolint:wrapcheck // names the container
 	}
@@ -138,7 +154,7 @@ func (s *initSteps) init(ctx context.Context, tool, source, version, tenant, nam
 // module is a configuration whose module m is source at version from the
 // registry host.
 func (s *initSteps) module(source, version string) string {
-	return fmt.Sprintf("module \"m\" {\n  source  = %q\n  version = %q\n}\n", s.front.Host()+"/"+source, version)
+	return fmt.Sprintf("module \"m\" {\n  source  = %q\n  version = %q\n}\n", s.registry+"/"+source, version)
 }
 
 // credentials is a CLI configuration holding tenant's API key token for the
@@ -151,7 +167,7 @@ func (s *initSteps) credentials(ctx context.Context, tenant string) (string, err
 	if err != nil {
 		return "", err //nolint:wrapcheck // the harness names the tenant
 	}
-	return fmt.Sprintf("credentials %q {\n  token = %q\n}\n", s.front.Host(), APIKeyToken(t.Key, t.Secret())), nil
+	return fmt.Sprintf("credentials %q {\n  token = %q\n}\n", s.registry, APIKeyToken(t.Key, t.Secret())), nil
 }
 
 // initLogin is init with the scenario's token name stored where
@@ -168,7 +184,7 @@ func (s *initSteps) initLogin(ctx context.Context, tool, source, version, token,
 		return fmt.Errorf("%w: no token %q", harness.ErrStep, token)
 	}
 	stored, err := json.Marshal(map[string]any{
-		"credentials": map[string]any{s.front.Host(): map[string]string{"token": tok}},
+		"credentials": map[string]any{s.registry: map[string]string{"token": tok}},
 	})
 	if err != nil {
 		return fmt.Errorf("%w: %w", harness.ErrStep, err)
@@ -189,7 +205,7 @@ func (s *initSteps) run(ctx context.Context, tool, main, name string, code int, 
 	dir := filepath.Join(s.w.Dir, "workspace-"+name)
 	files := map[string]string{
 		"main.tf": main,
-		"ca.pem":  string(s.front.CA),
+		"ca.pem":  string(s.ca),
 	}
 	maps.Copy(files, extra)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -247,14 +263,13 @@ func (s *initSteps) holds(name, want string) error {
 	return nil
 }
 
-// installed checks the workspace's .terraform/modules/modules.json names
-// module key as source at version, and that the module's directory holds
-// exactly the files of the repository repo at the commit kept as commit.
-func (s *initSteps) installed(ctx context.Context, name, source, version, key, repo, commit string) error {
+// directory is the directory of the workspace name that its
+// .terraform/modules/modules.json gives module key, source at version.
+func (s *initSteps) directory(name, source, version, key string) (fs.FS, error) {
 	workspace := os.DirFS(filepath.Join(s.w.Dir, "workspace-"+name)) //nolint:forbidigo // the scenario's workspace, not a repository file
 	raw, err := fs.ReadFile(workspace, ".terraform/modules/modules.json")
 	if err != nil {
-		return fmt.Errorf("%w: modules.json: %w", harness.ErrStep, err)
+		return nil, fmt.Errorf("%w: modules.json: %w", harness.ErrStep, err)
 	}
 	var manifest struct {
 		Modules []struct {
@@ -265,16 +280,48 @@ func (s *initSteps) installed(ctx context.Context, name, source, version, key, r
 		} `json:"Modules"` //nolint:tagliatelle // as above
 	}
 	if err := json.Unmarshal(raw, &manifest); err != nil {
-		return fmt.Errorf("%w: modules.json: %w", harness.ErrStep, err)
+		return nil, fmt.Errorf("%w: modules.json: %w", harness.ErrStep, err)
 	}
 	var installed string
 	for _, m := range manifest.Modules {
-		if m.Key == key && m.Source == s.front.Host()+"/"+source && m.Version == version {
+		if m.Key == key && m.Source == s.registry+"/"+source && m.Version == version {
 			installed = m.Dir
 		}
 	}
 	if installed == "" {
-		return fmt.Errorf("%w: modules.json names no %s %s %s: %s", harness.ErrStep, key, source, version, raw)
+		return nil, fmt.Errorf("%w: modules.json names no %s %s %s: %s", harness.ErrStep, key, source, version, raw)
+	}
+	root, err := fs.Sub(workspace, path.Clean(installed))
+	if err != nil {
+		return nil, fmt.Errorf("%w: the installed module: %w", harness.ErrStep, err)
+	}
+	return root, nil
+}
+
+// installedMain checks that the workspace's module key is source at version
+// and that its main.tf reads want.
+func (s *initSteps) installedMain(name, source, version, key string, want *godog.DocString) error {
+	root, err := s.directory(name, source, version, key)
+	if err != nil {
+		return err
+	}
+	got, err := fs.ReadFile(root, "main.tf")
+	if err != nil {
+		return fmt.Errorf("%w: the installed module: %w", harness.ErrStep, err)
+	}
+	if strings.TrimSpace(string(got)) != want.Content {
+		return fmt.Errorf("%w: the installed main.tf reads %q, want %q", harness.ErrStep, got, want.Content)
+	}
+	return nil
+}
+
+// installed checks that the workspace's module key is source at version and
+// that its directory holds exactly the files of the repository repo at the
+// commit kept as commit.
+func (s *initSteps) installed(ctx context.Context, name, source, version, key, repo, commit string) error {
+	root, err := s.directory(name, source, version, key)
+	if err != nil {
+		return err
 	}
 	gitea, err := s.w.Suite.Deps.Gitea(ctx)
 	if err != nil {
@@ -285,10 +332,6 @@ func (s *initSteps) installed(ctx context.Context, name, source, version, key, r
 		return err //nolint:wrapcheck // names the repository
 	}
 	got := map[string]string{}
-	root, err := fs.Sub(workspace, path.Clean(installed))
-	if err != nil {
-		return fmt.Errorf("%w: the installed module: %w", harness.ErrStep, err)
-	}
 	if err := fs.WalkDir(root, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
