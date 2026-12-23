@@ -53,30 +53,25 @@ func (s *Service) Evaluate(ctx context.Context, run lifecycle.Run) (policyapi.Ev
 	if current.State != kernel.RunStateReady || current.State != run.State || current.Version != run.Version {
 		return policyapi.Evaluation{}, &lifecycle.Conflict{Run: run.ID, State: current.State, Version: current.Version}
 	}
-	if run.Module != nil {
-		// A module's run belongs to no stack its policies attach to.
+	target, judged := policyinput.Target(run)
+	if !judged {
 		return policyapi.Evaluation{Type: policyapi.Initialization, Outcome: policyapi.NoPolicies}, nil
 	}
 	result, err := s.d.Evaluator.Evaluate(ctx, policyapi.EvaluationRequest{
-		Account: run.Account, Type: policyapi.Initialization,
-		Target: policyapi.Target{Kind: policyapi.StackTarget, ID: run.Stack}, Run: &run.ID,
+		Account: run.Account, Type: policyapi.Initialization, Target: target, Run: &run.ID,
 		BuildInput: func(ctx context.Context) (json.RawMessage, error) {
 			snapshot, err := policyinput.Current(ctx, s.d.Store, run.Account, run.ID)
 			if err != nil {
 				return nil, err //nolint:wrapcheck // the owner names the snapshot
 			}
-			stack, err := s.d.Stacks.PolicySnapshot(ctx, run.Account, run.Stack)
-			if err != nil {
-				return nil, err //nolint:wrapcheck // the owner names the snapshot
+			facts := policyapi.RunInputFacts{
+				Account: run.Account, Type: policyapi.Initialization, At: s.d.Now(),
+				Run: policyinput.Facts(snapshot, snapshot.Environment, policyapi.Fact[[]policyapi.ChangeFacts]{}),
 			}
-			facts, err := s.d.Metadata.Stack(ctx, run, stack)
-			if err != nil {
+			if _, err := s.d.Metadata.Owner(ctx, run, s.d.Stacks, &facts); err != nil {
 				return nil, err //nolint:wrapcheck // the owner names the facts
 			}
-			return s.d.Inputs.BuildRunInput(ctx, policyapi.RunInputFacts{
-				Account: run.Account, Type: policyapi.Initialization, At: s.d.Now(), Stack: facts,
-				Run: policyinput.Facts(snapshot, snapshot.Environment, policyapi.Fact[[]policyapi.ChangeFacts]{}),
-			}) //nolint:wrapcheck // the typed builder owns validation
+			return s.d.Inputs.BuildRunInput(ctx, facts) //nolint:wrapcheck // the typed builder owns validation
 		},
 	})
 	if err != nil {

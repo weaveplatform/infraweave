@@ -11,7 +11,9 @@
 // addresses kernel.CheckTargets accepts, keeping them for the
 // specification of the run's next claim. It
 // retries a proposed or tracked run that has ended, on its commit, with
-// its overrides, needing RUN_RETRY_BLOCKING as well for a tracked run;
+// its overrides, needing RUN_RETRY_BLOCKING as well for a tracked run, and
+// a module's test run that belongs to no version, telling the registry of
+// the new run through the runsapi.TestRetries BindTestRetries binds;
 // promotes a proposed run whose commit is newer than its stack's tracked
 // commit to a tracked run on it; discards each of a stack's runs that
 // waits, each in a transaction of its own; and records a comment of 1 to

@@ -40,7 +40,7 @@ components:
         protocol, its endpoints.
       type: object
       additionalProperties: false
-      required: [login.v1, modules.v1]
+      required: [login.v1, modules.v1, providers.v1]
       properties:
         modules.v1:
           type: string
@@ -48,6 +48,12 @@ components:
           description: >-
             The base URL of the module registry protocol, ending
             /registry/modules/v1/.
+        providers.v1:
+          type: string
+          format: uri
+          description: >-
+            The base URL of the provider registry protocol, ending
+            /registry/providers/v1/.
         login.v1:
           $ref: '#/components/schemas/LoginService'
     LoginService:

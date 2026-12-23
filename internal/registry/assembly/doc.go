@@ -8,7 +8,9 @@
 // internal/app registers with the access domain for Entity;
 // ContextAttachments and PolicyAttachments keep a module's attached
 // contexts and policies, and GuardModules binds the domains asked before a
-// module moves.
+// module moves. RunModules, ModuleVersionsUsed and StackGuard are the back
+// edges the runs and stacks domains record, read and delete stacks' use of
+// module versions through.
 //
 // # Input and output
 //
@@ -17,6 +19,6 @@
 // # Dependencies
 //
 // It imports the domain's module service and its http and pg adapters,
-// the access, configuration and policies api packages and platform/crypt and sql/migrate. Only
+// the access, configuration, policies, runs and stacks api packages and platform/crypt and sql/migrate. Only
 // internal/app and cmd/ import it, as the constructors rule enforces.
 package assembly

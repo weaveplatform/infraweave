@@ -178,6 +178,9 @@ type Service struct {
 	d     Deps
 	mu    sync.RWMutex
 	hooks []runsapi.DriftHook
+	// modules hears the registry modules each stack's run resolved; nil
+	// until BindModules binds it.
+	modules runsapi.RunModules
 }
 
 var _ workersapi.Reports = (*Service)(nil)
@@ -198,6 +201,11 @@ func (s *Service) BindDriftHooks(hooks ...runsapi.DriftHook) {
 	defer s.mu.Unlock()
 	s.hooks = append(s.hooks, hooks...)
 }
+
+// BindModules makes m what hears the registry modules each stack's run
+// resolved. It runs during construction, before the service takes a
+// report.
+func (s *Service) BindModules(m runsapi.RunModules) { s.modules = m }
 
 // The largest object of each kind a worker may declare, as uploaded: a
 // log chunk the runner cuts at 1 MiB, an artifact as large as a plan's
@@ -265,6 +273,10 @@ func (s *Service) current(ctx context.Context, id kernel.ULID, version int64) (l
 func (s *Service) Report(ctx context.Context, id kernel.ULID, r workersapi.Report) (workersapi.Step, error) {
 	if planned(r) != (r.Delta != nil) {
 		return workersapi.Step{}, fmt.Errorf("%w: %s %s", workersapi.ErrDeltaRefused, r.State,
+			r.Event)
+	}
+	if r.Modules != nil && !initialized(r) {
+		return workersapi.Step{}, fmt.Errorf("%w: %s %s", workersapi.ErrModulesRefused, r.State,
 			r.Event)
 	}
 	if err := s.fence(ctx, id); err != nil {
@@ -337,10 +349,12 @@ func (s *Service) reportCurrent(ctx context.Context, run lifecycle.Run, r worker
 		return step(run), nil
 	}
 	if applied(run, r) {
-		if err := s.keepOutputs(ctx, run); err != nil {
+		if err := s.settle(ctx, run); err != nil {
 			return workersapi.Step{}, err
 		}
-		if err := s.undrifted(ctx, run); err != nil {
+	}
+	if r.Modules != nil {
+		if err := s.resolved(ctx, run, r.Modules); err != nil {
 			return workersapi.Step{}, err
 		}
 	}
@@ -378,6 +392,39 @@ func (s *Service) reportCurrent(ctx context.Context, run lifecycle.Run, r worker
 			r.Event == workersapi.ReportSucceeded && !run.DestroySkipped,
 		DestroySkipped: skipped, Metadata: metadata,
 	})
+}
+
+// settle records, in the report's transaction, what the apply that
+// finishes run left: its stack's outputs, no drift, and, for the domain
+// that owns modules, that what the run resolved is what the stack runs.
+func (s *Service) settle(ctx context.Context, run lifecycle.Run) error {
+	if err := s.keepOutputs(ctx, run); err != nil {
+		return err
+	}
+	if err := s.undrifted(ctx, run); err != nil {
+		return err
+	}
+	if s.modules == nil {
+		return nil
+	}
+	return s.modules.Applied(ctx, run.Account, run.Stack, run.ID) //nolint:wrapcheck // the registry names the write
+}
+
+// resolved hands modules, what run's initialization resolved, to the
+// domain that owns modules, in the report's transaction. A stack uses what
+// its tracked runs resolve: a proposed run tries a commit the stack may
+// never take, and leaves what it uses alone.
+//
+// ref: capture C380
+func (s *Service) resolved(ctx context.Context, run lifecycle.Run, modules []workersapi.ResolvedModule) error {
+	if s.modules == nil || run.Type != kernel.RunTypeTracked {
+		return nil
+	}
+	out := make([]runsapi.ResolvedModule, len(modules))
+	for i, m := range modules {
+		out[i] = runsapi.ResolvedModule{Source: m.Source, Version: m.Version}
+	}
+	return s.modules.Resolved(ctx, run.Account, run.Stack, run.ID, out) //nolint:wrapcheck // the registry names the write
 }
 
 // moduleMetadata is the module metadata document run, a PARSE run in
@@ -538,6 +585,11 @@ const (
 	OutputsDocument        = "outputs.json"
 	ModuleMetadataDocument = "module-metadata.json"
 )
+
+// initialized reports whether r is a succeeded report of INITIALIZING.
+func initialized(r workersapi.Report) bool {
+	return r.State == kernel.RunStateInitializing && r.Event == workersapi.ReportSucceeded
+}
 
 // applied reports whether r is a succeeded report of a tracked run's
 // APPLYING, whose outputs become its stack's.

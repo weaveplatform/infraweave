@@ -343,6 +343,8 @@ version (observed 2026-12-20, C341).
 | A module with symbolic links and no `runnerImage` gets no `PARSE` run: `metadataParsingRun` is null and the version is `ACTIVE` at once, with its metadata. | Observed 2026-12-23 (C360) |
 | A `PARSE` run that fails goes `QUEUED>READY>PREPARING>FAILED`; its version is `FAILED` with no metadata. `versionTrigger` answers a new `PENDING` version with the same number, while a later `versionCreate` of that number is refused as already existing. | Observed 2026-12-23 (C361) |
 | A version's `PARSE` and `TESTING` runs start in the same second; the test runs do not wait, and the version is `ACTIVE` once both have finished. | Observed 2026-12-23 (C362) |
+| A test run's check is titled `0 resources successfully created`, `1 resource successfully created` or `2 resources successfully created`. The zero case's check concludes `neutral` and the others `success`; the version is `ACTIVE` all the same and its own check is `success`. | Observed 2026-12-23 (C382) |
+| A pull request opened from a branch whose head no run tested starts one `TESTING` run per test case at the head within seconds, and `pullRequests` lists it with them; one whose head already has its test runs starts none. | Observed 2026-12-23 (C383) |
 | The `run_updated` notification input of a module's test run could not be sampled: the account records no notification policy evaluation. | Attempted 2026-12-20 (C329) |
 
 ### 5.2 Local preview
@@ -359,9 +361,10 @@ The upload succeeds whatever `localPreviewEnabled` says; the proposal then refus
 "you have to enable local preview on this Module before you can trigger local workspace
 based Runs". With it on, one `TESTING` run starts per test case, titled by the case's
 name, from `QUEUED` through `FINISHED` with `triggeredBy` set, and no version record is
-created. A `testIds` entry the file lacks starts no run and is no error. A machine
-session is refused both calls with "not available for machine sessions" (observed
-2026-12-23, C354).
+created. A `testIds` entry the file lacks starts no run and is no error. A run's own
+token, even with the Space admin role on `root`, is refused both calls, and a stack's
+`uploadLocalWorkspace` and `runProposeLocalWorkspace`, with "not available for machine
+sessions"; whether an API key is refused was not observed (observed 2026-12-23, C354).
 
 | Field | Type | Meaning [G] |
 |---|---|---|
@@ -542,7 +545,12 @@ consumers for shared and public modules [G]. Observed, a download sets the versi
 `lastPulledAt` and leaves the module's null, after a consumer stack's applied run too,
 and a re-read about six hours after a test case's download found the module's still
 null (observed 2026-12-19, 2026-12-22 and 2026-12-23, C348). A stack becomes a tracked consumer only
-after one successful (initialized) run [D] trigger-policy.
+after one successful (initialized) run [D] trigger-policy. Observed, moving a stack's pin
+from 1.0.0 to 1.1.0 changed nothing while a proposed run on another branch finished with
+the new version; once the tracked run applied, 1.1.0 listed the stack, 1.0.0 had
+`consumers` [] and `consumerCount` 0, and `moduleVersionsUsed` was [1.1.0] (observed
+2026-12-23, C380). Which runs other than an applied one change `moduleVersionsUsed` is
+open (C381).
 
 ## 7. Sharing and availability
 
@@ -645,6 +653,9 @@ Rules:
 | Trigger | Runs when a new version is released. Input `module` carries the new `version` (`commit`, `created_at`, `id`, `latest`, `number`, `state`, `test_runs[]`), and `stacks` lists the consumers of the previously newest version, assumed to be potential consumers of the new one. Triggering them upgrades the module where the stack's version constraint allows. | [D] trigger-policy |
 | Notification | A `module_version` event exists in notification policy input. | report 09 |
 | Approval and plan | Attachable to modules like stacks. | [D] module-registry |
+| Plan, approval and initialization on a `TESTING` run | All three are evaluated. A plan deny fails the run in `PLANNING` with "denied by plan policy", and a warning holds nothing; an initialization deny is `QUEUED>READY>FAILED`; an undecided approval keeps the run `QUEUED` with `needsApproval` true, `runReview` takes the module's ID, and a rejection fails the run, whose `needsApproval` stays true. Each failure fails the version. | Observed 2026-12-19 |
+| Their inputs | Plan and initialization carry `module` and no `stack`; approval carries the module in `stack`, with `state` `NONE`. | Observed 2026-12-19 |
+| The approval input of a version of an older commit | `stack.tracked_commit.hash` is the head of the module's tracked branch and `run.commit.hash` the version's commit. | Observed 2026-12-23 (C384) |
 
 ## 9. Registry protocol
 
@@ -725,6 +736,14 @@ the provider type.
 |---|---|---|---|
 | GET | `{namespace}/{type}/versions` | `401` with body `unauthorized` (`text/plain`) without credentials, even for an unknown provider [C] | `versions[]` of `version`, `protocols` (from `protocolVersions`) and `platforms[]` of `os` and `arch` |
 | GET | `{namespace}/{type}/{version}/download/{os}/{arch}` | `401` without credentials [C] | `protocols`, `os`, `arch`, `filename` (`terraform-provider-<type>_<version>_<os>_<arch>.zip`), `download_url`, `shasums_url`, `shasums_signature_url`, `shasum` (the registered `archiveChecksum`), and `signing_keys.gpg_public_keys[]` (`key_id`, `ascii_armor`) from the version's GPG key |
+
+With a credential, an unknown provider and an unknown namespace answer both routes with
+`404` and the body `not found` (`text/plain`; C385). A bearer that does not verify answers
+`401` as no credential does, and a path the protocol does not serve, such as
+`{namespace}/{type}`, answers `404` with `{"errors":[{"message":"not found"}]}` labelled
+`text/plain`, whatever credential the request carries (C386). What a credential without
+access is answered is not observed (C387), nor the answers for a published version (C388) or
+the lifetime of its file URLs (C389).
 
 Only `PUBLISHED` versions are usable, and a version constraint is resolved against them
 [D] provider-registry; that drafts and revoked versions are left out of `versions` is

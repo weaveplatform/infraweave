@@ -19,7 +19,9 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	(&initSteps{w: w}).register(sc)
 	(&loginSteps{w: w}).register(sc)
 	(&shareSteps{w: w}).register(sc)
+	(&consumerSteps{w: w}).register(sc)
 	(&providerVersionSteps{w: w}).register(sc)
 	(&tarballSteps{w: w}).register(sc)
 	(&runFrontSteps{w: w}).register(sc)
+	(&proposedChangeSteps{w: w}).register(sc)
 }

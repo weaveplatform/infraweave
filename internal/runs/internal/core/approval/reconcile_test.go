@@ -49,17 +49,17 @@ func (j *changeJobs) CompleteTx(context.Context, queue.Job) error {
 
 type waitingStore struct {
 	ReconcileStore
-	stacks  []kernel.ULID
+	owners  []lifecycle.Schedule
 	runs    []lifecycle.Run
 	current lifecycle.Run
 	fail    string
 }
 
-func (s *waitingStore) WaitingApprovalStacks(context.Context, kernel.AccountID, kernel.ULID, int) ([]kernel.ULID, error) {
+func (s *waitingStore) WaitingApprovalOwners(context.Context, kernel.AccountID, kernel.ULID, int) ([]lifecycle.Schedule, error) {
 	if s.fail == "scan" {
 		return nil, errSource
 	}
-	return s.stacks, nil
+	return s.owners, nil
 }
 
 func (s *waitingStore) WaitingApprovals(context.Context, kernel.AccountID, kernel.ULID) ([]lifecycle.Run, error) {
@@ -127,6 +127,10 @@ type scheduledRows struct {
 }
 
 func (s scheduledRows) Queued(context.Context, kernel.AccountID, kernel.ULID) ([]lifecycle.Run, error) {
+	return nil, s.err
+}
+
+func (s scheduledRows) QueuedOfModule(context.Context, kernel.AccountID, kernel.ULID) ([]lifecycle.Run, error) {
 	return nil, s.err
 }
 
@@ -251,14 +255,14 @@ func TestUnitApprovalScanPagesAndKeepsFailuresRetryable(t *testing.T) {
 	for _, phase := range []string{"page", "empty", "bad-payload", "read", "stack-enqueue", "continuation-enqueue", "complete"} {
 		t.Run(phase, func(t *testing.T) {
 			s, store, _, jobs, _, _ := reconcileFixture()
-			for range 26 {
-				store.stacks = append(store.stacks, kernel.NewULID())
+			for range 13 {
+				store.owners = append(store.owners, lifecycle.Schedule{Module: kernel.NewULID()}, lifecycle.Schedule{Stack: kernel.NewULID()})
 			}
 			job := changeJob(store.current.Account, scanPage{})
 			var want error
 			switch phase {
 			case "empty":
-				store.stacks = nil
+				store.owners = nil
 			case "bad-payload":
 				job.Payload = []byte("{")
 			case "read":
@@ -288,8 +292,13 @@ func TestUnitApprovalScanPagesAndKeepsFailuresRetryable(t *testing.T) {
 				t.Fatal("failed scan was acknowledged")
 			}
 			if phase == "page" {
-				if len(jobs.queued) != 26 || jobs.queued[25].kind != ScanKind || jobs.queued[25].payload.(scanPage).After != store.stacks[24] {
+				if len(jobs.queued) != 26 || jobs.queued[25].kind != ScanKind || jobs.queued[25].payload.(scanPage).After != store.owners[24].Module {
 					t.Fatal("scan lost its bounded continuation")
+				}
+				for i, q := range jobs.queued[:25] {
+					if q.payload != store.owners[i] {
+						t.Fatalf("job %d reevaluates %+v, want %+v", i, q.payload, store.owners[i])
+					}
 				}
 			}
 		})
@@ -352,6 +361,25 @@ func TestUnitApprovalReevaluationFencesAndPreservesErrors(t *testing.T) {
 				t.Fatal("waiting-state evidence was not refreshed and acknowledged")
 			}
 		})
+	}
+}
+
+func TestUnitApprovalReevaluationWalksAModulesRuns(t *testing.T) {
+	module := lifecycle.Schedule{Module: kernel.NewULID()}
+	s, store, owners, jobs, gates, _ := reconcileFixture()
+	if err := s.Reevaluate(t.Context(), changeJob(store.current.Account, module)); err != nil {
+		t.Fatal(err)
+	}
+	if jobs.completed != 1 || owners.gets != 0 || gates.calls != 0 {
+		t.Errorf("%d jobs completed after %d stack reads and %d evaluations, want 1 after none", jobs.completed, owners.gets, gates.calls)
+	}
+	s.d.Scheduler = schedule.New(schedule.Deps{Store: scheduledRows{err: errSource}, Stacks: owners})
+	if err := s.Reevaluate(t.Context(), changeJob(store.current.Account, module)); !errors.Is(err, errSource) || jobs.completed != 1 {
+		t.Errorf("a walk that fails = %v with %d jobs completed, want errSource and still 1", err, jobs.completed)
+	}
+	both := lifecycle.Schedule{Module: module.Module, Stack: kernel.NewULID()}
+	if err := s.Reevaluate(t.Context(), changeJob(store.current.Account, both)); !errors.Is(err, errPayload) {
+		t.Errorf("a job of a stack and a module = %v, want errPayload", err)
 	}
 }
 

@@ -23,6 +23,13 @@ func (s *Service) checkReport(ctx context.Context, b CheckBinding, r CheckReques
 	case b.Push != nil:
 		owner.ID = b.Stack
 		report.State, report.Title, report.Summary = pushCheckContent(b.Push)
+	case b.Version != nil:
+		owner.ID = b.Stack
+		report.State = port.CheckSuccess
+		if b.Version.Failed {
+			report.State = port.CheckFailure
+		}
+		report.Title, report.Summary = b.Version.Title, b.Version.Title+"."
 	case b.Cap:
 		owner.ID = b.Stack
 		report.State = port.CheckFailure
@@ -36,23 +43,23 @@ func (s *Service) checkReport(ctx context.Context, b CheckBinding, r CheckReques
 		if err != nil {
 			return report, owner, sequence, false, fmt.Errorf("VCS check current run: %w", err)
 		}
-		if !eligibleCheck(fact) || fact.Stack != b.Stack || fact.CommitSHA != b.Commit || fact.Type != b.Type {
+		if !eligibleCheck(fact) || checkOwnerOf(fact) != b.Stack || fact.CommitSHA != b.Commit || fact.Type != b.Type {
 			return report, owner, sequence, false, nil
 		}
 		if fact.Sequence < r.Sequence {
 			return report, owner, sequence, false, ErrCheckReport
 		}
-		state, ok := checkState(fact.State, fact.Delta)
+		state, title, ok := runCheck(b, fact)
 		if !ok || !individualCheck(state, fact.Delta, b.Policy.FailuresOnly, b.Policy.SkipUnchanged) {
 			return report, owner, sequence, false, nil
 		}
 		sequence = fact.Sequence
 		owner = checkOwner{ID: fact.ID, CreatedAt: fact.CreatedAt}
 		report.State = state
-		report.Title = string(fact.State)
+		report.Title = title
 		report.Summary = changeSummary(fact.Delta)
-		if state == port.CheckNeutral {
-			report.Title = "No changes"
+		if b.Case != nil {
+			report.Summary = testSummary(title, fact.Delta)
 		}
 	}
 	if b.Module {
@@ -77,7 +84,14 @@ func (s *Service) checkReport(ctx context.Context, b CheckBinding, r CheckReques
 func (s *Service) runURL(b CheckBinding) string {
 	base := strings.TrimSuffix(s.checks.Public, "/") + "/api/v1/"
 	if b.Module {
-		return base + "modules/" + url.PathEscape(b.Slug)
+		base += "modules/" + url.PathEscape(b.Slug)
+		switch {
+		case b.Version != nil:
+			return base + "/version?id=" + b.Version.ID.String()
+		case b.Case != nil:
+			return base + "/run?id=" + b.Run.String()
+		}
+		return base
 	}
 	if b.noRun() {
 		return base + "stacks/" + url.PathEscape(b.Slug)

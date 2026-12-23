@@ -141,6 +141,10 @@ type Deps struct {
 	PolicySelection     policiesapi.Selection
 	PolicyInputs        policiesapi.RunInputBuilder
 	PolicyTaskInputs    policiesapi.TaskInputBuilder
+	// PolicyReleaseInputs builds the input of a module release's trigger
+	// policies, and PolicyErrors records a target they cannot reach.
+	PolicyReleaseInputs policiesapi.ModuleTriggerInputBuilder
+	PolicyErrors        policiesapi.InternalErrors
 	ReviewMetadata      accessapi.ReviewMetadataReader
 	PolicyStacks        stacksapi.PolicySnapshots
 	PolicyPools         workersapi.PoolMetadataReader
@@ -172,6 +176,7 @@ type Deps struct {
 // Domain is the runs domain, constructed once per process.
 type Domain struct {
 	policyTrigger      *policytrigger.Service
+	jobs               schedule.Queue
 	store              *pg.Store
 	runs               *core.Service
 	lifecycle          *lifecycle.Lifecycle
@@ -266,10 +271,12 @@ func New(d Deps) *Domain {
 		},
 	})
 	return &Domain{
+		jobs: d.Jobs,
 		policyTrigger: policytrigger.New(policytrigger.Deps{
 			DB: d.DB, Store: store, Jobs: queue.New(d.DB), Spaces: d.Spaces, Stacks: d.Stacks,
 			Snapshots: d.PolicyStacks, Identities: d.PolicyIdentities, Evaluator: d.PolicyEvaluator,
-			Inputs: d.PolicyInputs, Creator: creator, Lifecycle: lc, Now: d.Now,
+			Inputs: d.PolicyInputs, Releases: d.PolicyReleaseInputs, InternalErrors: d.PolicyErrors,
+			Creator: creator, Lifecycle: lc, Now: d.Now,
 			Metadata: policyinput.Metadata{
 				Store: store, Objects: d.Objects, Pools: d.PolicyPools, Roles: d.PolicyRoles,
 				SpaceFacts: d.PolicySpaces, Contexts: d.PolicyContexts,
@@ -460,6 +467,31 @@ func RegisterEvents(kinds *outbox.Kinds) error {
 // finish, back edges internal/app binds after it constructs them.
 func (d *Domain) BindDriftHooks(hooks ...runsapi.DriftHook) { d.reports.BindDriftHooks(hooks...) }
 
+// BindModules binds the domain told which registry modules each stack's
+// run resolved, a back edge internal/app binds after it constructs that
+// domain.
+func (d *Domain) BindModules(m runsapi.RunModules) { d.reports.BindModules(m) }
+
+// BindModuleReleases binds the domain that reads a released module version
+// for its module's trigger policies, a back edge internal/app binds after
+// it constructs that domain.
+func (d *Domain) BindModuleReleases(m policiesapi.ModuleReleases) {
+	d.policyTrigger.BindModuleReleases(m)
+}
+
+// ReleaseTriggers asks for a release's trigger policies to be evaluated.
+func (d *Domain) ReleaseTriggers() runsapi.ReleaseTriggers { return releaseTriggers{jobs: d.jobs} }
+
+// releaseTriggers enqueues the trigger policy job of a released version,
+// one per version.
+type releaseTriggers struct{ jobs schedule.Queue }
+
+func (r releaseTriggers) Enqueue(ctx context.Context, account kernel.AccountID, module, version kernel.ULID) error {
+	_, err := r.jobs.EnqueueTx(ctx, lifecycle.PolicyTriggerKind, lifecycle.PolicyTrigger{Module: module, Version: version},
+		queue.Account(account.ULID), queue.UniqueKey(version.String()))
+	return err //nolint:wrapcheck // the queue names the job
+}
+
 // BindTestHooks binds the domains told how each module's test run ended,
 // in the transaction that ends it, back edges internal/app binds after it
 // constructs them.
@@ -585,6 +617,10 @@ func (d *Domain) BindModuleOwners(m runsapi.ModuleOwners) {
 // BindVersionRuns binds the registry's reads of the version each module
 // test run tests.
 func (d *Domain) BindVersionRuns(v runsapi.VersionRuns) { d.read.BindVersionRuns(v) }
+
+// BindTestRetries binds the registry's record of the run that retries a
+// module's test run.
+func (d *Domain) BindTestRetries(t runsapi.TestRetries) { d.control.BindTestRetries(t) }
 
 // ModuleRuns lists and deletes a module's runs, the forward edge
 // internal/app hands the registry, which owns modules.

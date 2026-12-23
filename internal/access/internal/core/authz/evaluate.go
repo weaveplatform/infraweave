@@ -62,9 +62,12 @@ type Grant struct {
 func (g Grant) Holds(action accessapi.Action) bool { return g.actions[action] }
 
 // runDenied are the actions a run's token never performs, beside every
-// RUN_ action.
+// RUN_ action. A local preview runs a workspace no commit records, so a run
+// may neither upload one, for a stack or a module, nor propose a module's.
 var runDenied = []accessapi.Action{
 	accessapi.ActionStackStateRead, accessapi.ActionStackStateDownload, accessapi.ActionTaskCreate,
+	accessapi.ActionStackUploadLocalWorkspace,
+	accessapi.ActionModuleUploadLocalWorkspace, accessapi.ActionModuleProposeLocalWorkspace,
 }
 
 // stateReads are the actions a read of a stack's state needs, in the
@@ -79,10 +82,11 @@ var runRead = []string{"run", "task", "log"}
 
 // RunDenied reports whether a run's token is refused action on subject,
 // whatever its stack holds: the state reads, every RUN_ action,
-// TASK_CREATE, and SPACE_READ of a run, a task or a log. The one
-// exception is a read of another stack's state, which StateRead decides
-// as the run's stack; Authorize, deciding an action without its subject,
-// keeps both state reads refused.
+// TASK_CREATE, a local workspace's upload and a module's local preview, and
+// SPACE_READ of a run, a task or a log. The one exception is a read of
+// another stack's state, which StateRead decides as the run's stack;
+// Authorize, deciding an action without its subject, keeps both state reads
+// refused.
 //
 // ref: decision 0007 § "Evaluation"
 // ref: decision 0010 § "Who may call what"

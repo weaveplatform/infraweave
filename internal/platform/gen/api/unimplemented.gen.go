@@ -1882,6 +1882,10 @@ func (UnimplementedStrict) TerraformProviderVersionUpdate(context.Context, Terra
 	return nil, &problem.NotImplementedError{OperationID: "terraformProviderVersionUpdate", Route: "PUT /terraform-provider-versions/{terraformProviderVersionId}"}
 }
 
+func (UnimplementedStrict) TerraformProviderVersionArtifactDownloadUrl(context.Context, TerraformProviderVersionArtifactDownloadUrlRequestObject) (TerraformProviderVersionArtifactDownloadUrlResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "terraformProviderVersionArtifactDownloadUrl", Route: "GET /terraform-provider-versions/{terraformProviderVersionId}/artifact-download-url"}
+}
+
 func (UnimplementedStrict) TerraformProviderVersionPublish(context.Context, TerraformProviderVersionPublishRequestObject) (TerraformProviderVersionPublishResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "terraformProviderVersionPublish", Route: "POST /terraform-provider-versions/{terraformProviderVersionId}/publish"}
 }

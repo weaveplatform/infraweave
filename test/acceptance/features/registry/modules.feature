@@ -1224,12 +1224,37 @@ Feature: Modules
     And token "h" eventually reads the run "plain" of the module "terraform-aws-vpc" as "FINISHED" through B
     And the answer's run history is "QUEUED,READY,PREPARING,INITIALIZING,PLANNING,APPLYING,DESTROYING,FINISHED"
     And token "h" eventually reads the version "tested" of "terraform-aws-vpc" as "ACTIVE" through A
+    And the outbox holds the version "tested"'s module_version events of the states "ACTIVE"
     When token "h" sends "POST /api/v1/modules/terraform-default-outputs/versions" with '{"version":"0.1.0"}' through A
     Then the answer's id is kept as the version "empty"
     And token "h" eventually reads the version "empty" of "terraform-default-outputs" naming 1 run through B
     And the answer's run 1 is kept as "outputs"
     And token "h" eventually reads the run "outputs" of the module "terraform-default-outputs" as "FINISHED" through B
     And token "h" eventually reads the version "empty" of "terraform-default-outputs" as "ACTIVE" through A
+
+  @docker @tofu @op:policyAttach @case:success
+  Scenario: A release starts a run on the stack its trigger policy names
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the head of "main" of "infra" is kept as "seed"
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "legacy" through A
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Web","repository":"infra","repositoryURL":"{infra.url}","branch":"main","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}}},"manageState":true}' through B
+    And it answers 201
+    And token "h" eventually reads the stack "web" tracking the commit kept as "seed" through A
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Roll out","type":"TRIGGER","space":"legacy","body":"package infraweave\ntrigger contains \"web\"\n"}' through A
+    And it answers 201
+    And the answer's id names "policy"
+    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{policy}" through B
+    And it answers 200
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0"}' through B
+    Then it answers 201
+    And the answer's id is kept as the version "released"
+    And token "h" eventually reads the version "released" of "terraform-aws-vpc" as "ACTIVE" through A
+    And token "h" eventually reads the single policy-triggered run of stack "web" from stack "terraform-aws-vpc" run "released" as "child" through A
+    And the outbox holds the version "released"'s module_version events of the states "ACTIVE"
 
   @docker @tofu @op:versionCreate @op:moduleVersion @op:moduleRun @case:success
   Scenario: A module with a runner image is parsed by a run
@@ -2498,6 +2523,47 @@ Feature: Modules
     When token "m" sends "POST /api/v1/modules/terraform-aws-vpc/versions/propose-local-workspace" with '{"workspace":"01JBQ6Q4V2ZK5Y3W8N7M6P5R4T"}' through B
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"MODULE_PROPOSE_LOCAL_WORKSPACE"'
+
+  @op:uploadLocalWorkspace @op:versionProposeLocalWorkspace @op:runProposeLocalWorkspace @case:denial
+  Scenario: A run's token previews no local workspace, for a module or a stack, whatever its stack's role
+    Given the release indexes serve the recorded fixtures
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"legacy","localPreviewEnabled":true}}' through A
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And the answer's pool token names the pool "pool" and chains to the pool CA, its serial kept as "cert"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","localPreviewEnabled":true},"manageState":false}' through B
+    And token "h" sends "POST /api/v1/stack-role-bindings" with '{"stackID":"infra","roleID":"space-admin","spaceID":"legacy"}' through B
+    And it answers 201
+    And the launcher "l" registers with the key of "csr" and the certificate "cert" through A
+    And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
+    And the answer's id names "run"
+    And token "h" eventually reads the run "run" in the state "READY" through A
+    And token "l" sends "POST /worker/v1/poll" with '{"busy":false,"wait":5}' through B
+    And the answer assigns the run "run", its run token kept as "rt"
+    And token "rt" sends "GET /worker/v1/runs/{run}/spec" through A
+    And the specification's sealed part opens with the key of "csr" to an in-run API token, kept as "it"
+    And token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"started","state":"INITIALIZING","stateVersion":3}' through B
+    And token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"succeeded","state":"INITIALIZING","stateVersion":4}' through B
+    And the answer's state is '"PLANNING"'
+    And a local workspace "ws" holding the files:
+      | main.tf | terraform {} |
+    When token "it" sends "POST /api/v1/modules/terraform-aws-vpc/versions/propose-local-workspace" with '{"workspace":"01JBQ6Q4V2ZK5Y3W8N7M6P5R4T"}' through B
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"MODULE_PROPOSE_LOCAL_WORKSPACE"'
+    When token "it" sends "POST /api/v1/stacks/terraform-aws-vpc/local-workspace-uploads" with '{"size":{ws.size},"sha256":"{ws.sha256}"}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"MODULE_UPLOAD_LOCAL_WORKSPACE"'
+    When token "it" sends "POST /api/v1/stacks/infra/local-workspace-uploads" with '{"size":{ws.size},"sha256":"{ws.sha256}"}' through B
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"STACK_UPLOAD_LOCAL_WORKSPACE"'
+    When token "it" sends "POST /api/v1/stacks/infra/runs/propose-local-workspace" with '{"workspace":"01JBQ6Q4V2ZK5Y3W8N7M6P5R4T"}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"RUN_PROPOSE_LOCAL_WORKSPACE"'
 
   @op:versionProposeLocalWorkspace @case:failure
   Scenario: A proposal names an upload of a module whose local preview is on

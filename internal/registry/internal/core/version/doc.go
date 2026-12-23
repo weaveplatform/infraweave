@@ -13,6 +13,10 @@
 // Service.CreateVersion takes a registryapi.NewVersion and
 // answers a PENDING Version, or a *kernel.Invalid for a held or malformed
 // number, an unknown commit or an unreadable configuration file.
+// Service.Pushed takes a registryapi.Push: a tracking one releases a
+// version, and a proposing one records a Change and starts its test cases,
+// which belong to no version. Service.Retried takes the run that retries
+// one of those.
 // Service.Archive is the handler of ArchiveKind: it makes a version
 // ACTIVE, with the modulemetadata.Metadata it describes, once its archive is committed, or FAILED
 // when the archive cannot be built. FindVersion, CountVersions, Search,

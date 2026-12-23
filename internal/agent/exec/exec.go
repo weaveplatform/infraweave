@@ -18,6 +18,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/agent/client"
 	"github.com/weaveplatform/infraweave/internal/agent/handoff"
+	"github.com/weaveplatform/infraweave/internal/agent/modulesmanifest"
 	"github.com/weaveplatform/infraweave/internal/agent/phaseinputs"
 	"github.com/weaveplatform/infraweave/internal/agent/runlog"
 	"github.com/weaveplatform/infraweave/internal/agent/source"
@@ -348,11 +349,11 @@ func (r *run) phase(ctx context.Context, state wire.WorkerState, version int64) 
 	if r.skipDestroying(state, &rep) {
 		return rep
 	}
-	// A failed or stopped report carries no delta, even once the plan was
-	// read: the worker API refuses a delta on any report but planning's
-	// success.
+	// A failed or stopped report carries no delta and no modules, even once
+	// they were read: the worker API refuses either on any report but its
+	// phase's success.
 	fail := func(detail string) wire.RunReport {
-		rep.Event, rep.Details, rep.Delta = wire.Failed, &detail, nil
+		rep.Event, rep.Details, rep.Delta, rep.Modules = wire.Failed, &detail, nil, nil
 		return rep
 	}
 	// A step that fails once a stop was taken failed for it, mostly, so a
@@ -367,7 +368,7 @@ func (r *run) phase(ctx context.Context, state wire.WorkerState, version int64) 
 		} else {
 			detail = "Stopped on request: " + detail
 		}
-		rep.Event, rep.Details, rep.Delta = wire.Stopped, &detail, nil
+		rep.Event, rep.Details, rep.Delta, rep.Modules = wire.Stopped, &detail, nil, nil
 		return rep
 	}
 	if detail, refused := r.preparePhase(ctx, state); refused {
@@ -416,10 +417,7 @@ func (r *run) phase(ctx context.Context, state wire.WorkerState, version int64) 
 		}
 		return fail(failure.note)
 	}
-	if state == wire.WorkerStatePLANNING {
-		delta := deltaOf(p.Delta)
-		rep.Delta = &delta
-	}
+	r.learned(&rep, p)
 	if d := r.steps(ctx, after); d != "" || r.halted() {
 		return end(d)
 	}
@@ -434,6 +432,35 @@ func (r *run) phase(ctx context.Context, state wire.WorkerState, version int64) 
 		}
 	}
 	return rep
+}
+
+// learned adds to rep, a phase's report, what its phase alone reports:
+// the modules an initialization resolved, or the delta of the plan p.
+func (r *run) learned(rep *wire.RunReport, p plan.Plan) {
+	switch {
+	case rep.State == wire.WorkerStateINITIALIZING && !r.skipsInit():
+		rep.Modules = r.resolvedModules()
+	case rep.State == wire.WorkerStatePLANNING:
+		delta := deltaOf(p.Delta)
+		rep.Delta = &delta
+	}
+}
+
+// resolvedModules are the registry modules the initialization resolved,
+// from the manifest the tool wrote. A manifest that cannot be read is
+// logged and left out of the report: what a run resolved is a record, and
+// no reason to fail it.
+func (r *run) resolvedModules() *[]wire.ResolvedModule {
+	modules, err := modulesmanifest.Resolved(r.dir)
+	if err != nil {
+		_, _ = fmt.Fprintf(r.log, "infraweave: the registry modules this run uses are not recorded: %v\n", err)
+		return nil
+	}
+	out := make([]wire.ResolvedModule, len(modules))
+	for i, m := range modules {
+		out[i] = wire.ResolvedModule{Source: m.Source, Version: m.Version}
+	}
+	return &out
 }
 
 // result reads what the phase's steps produced: a planning phase's plan,

@@ -7,6 +7,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -104,8 +105,9 @@ func TestUnitAllowedStopKill(t *testing.T) {
 }
 
 // TestUnitGuards answers why a run cannot be retried or promoted: a retry
-// takes a proposed or tracked run that ended other than in FINISHED,
-// on a commit, a tracked run's still the stack's tracked commit; a promotion
+// takes a proposed or tracked run, or a module's test run, that ended other
+// than in FINISHED, on a commit, a tracked run's still the stack's tracked
+// commit; a promotion
 // takes a proposed run on a commit newer than the stack's tracked commit,
 // on a stack that allows it.
 func TestUnitGuards(t *testing.T) {
@@ -117,6 +119,11 @@ func TestUnitGuards(t *testing.T) {
 	}
 	local := run(kernel.RunTypeProposed, kernel.RunStateFailed)
 	local.LocalWorkspace = "workspace.tar.gz"
+	test := func(state kernel.RunState, workspace string) lifecycle.Run {
+		r := run(kernel.RunTypeTesting, state)
+		r.Module, r.LocalWorkspace = &runsapi.Module{ID: kernel.NewULID()}, workspace
+		return r
+	}
 	tracked := stacksapi.Settings{TrackedCommit: &stacksapi.Commit{Hash: "abc"}}
 	moved := stacksapi.Settings{TrackedCommit: &stacksapi.Commit{Hash: "next"}}
 	for name, c := range map[string]struct {
@@ -136,6 +143,10 @@ func TestUnitGuards(t *testing.T) {
 		"a task":                                 {run(kernel.RunTypeTask, kernel.RunStateFinished), tracked, "a retry needs a proposed or tracked run"},
 		"a planning run":                         {run(kernel.RunTypeTracked, kernel.RunStatePlanning), moved, "a retry needs a run that has ended"},
 		"a local preview":                        {local, tracked, "a retry needs a run on a commit, not on a local workspace"},
+		"a module's failed test run":             {test(kernel.RunStateFailed, ""), stacksapi.Settings{}, ""},
+		"a module's finished test run":           {test(kernel.RunStateFinished, ""), stacksapi.Settings{}, "a retry needs a run that ended other than in FINISHED"},
+		"a module's running test run":            {test(kernel.RunStatePlanning, ""), stacksapi.Settings{}, "a retry needs a run that has ended"},
+		"a test of a local workspace":            {test(kernel.RunStateFailed, "workspace.tar.gz"), stacksapi.Settings{}, "a retry needs a run on a commit, not on a local workspace"},
 	} {
 		if got := read.RetryBlocker(c.run, c.settings); got != c.want {
 			t.Errorf("RetryBlocker of %s = %q, want %q", name, got, c.want)

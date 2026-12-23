@@ -33,8 +33,8 @@ func (s *Service) Ended(ctx context.Context, e runsapi.TestEnded) error {
 	} else if err != nil {
 		return err //nolint:wrapcheck // the store names the read
 	}
-	if !r.Workspace.IsZero() {
-		return s.workspaceEnded(ctx, e, r)
+	if r.Version.IsZero() {
+		return s.proposalEnded(ctx, e, r)
 	}
 	v, err := s.store.LockVersion(ctx, e.Account, r.Module, r.Version)
 	if errors.Is(err, ErrNotFound) {
@@ -48,8 +48,8 @@ func (s *Service) Ended(ctx context.Context, e runsapi.TestEnded) error {
 		return err //nolint:wrapcheck // the store names the write
 	}
 	if !passed {
-		if err := s.store.SetVersionState(ctx, v.Account, v.Module, v.ID, StateFailed); err != nil {
-			return err //nolint:wrapcheck // as above
+		if err := s.settled(ctx, v, StateFailed); err != nil {
+			return err
 		}
 		return s.skipDependants(ctx, suite{v: v}, r)
 	}
@@ -71,20 +71,20 @@ func (s *Service) Ended(ctx context.Context, e runsapi.TestEnded) error {
 		if !parsed(v) {
 			return nil
 		}
-		return s.store.SetVersionState(ctx, v.Account, v.Module, v.ID, StateActive) //nolint:wrapcheck // as above
+		return s.settled(ctx, v, StateActive)
 	}
 	return s.startReady(ctx, suite{v: v}, started, passedIDs)
 }
 
-// workspaceEnded judges the test case of a proposed local workspace whose
-// run e ended, r its record: a case that passed starts the cases that
+// proposalEnded judges the test case of a proposed local workspace, or of
+// a proposed change, whose run e ended, r its record: a case that passed starts the cases that
 // waited on it, and one that did not skips them, as a version's do. The
-// workspace's row is locked first, so two runs ending together start a
+// proposal's row is locked first, so two runs ending together start a
 // dependant once. No version changes.
 //
 // ref: report 15 § 5.1, § 5.2
-func (s *Service) workspaceEnded(ctx context.Context, e runsapi.TestEnded, r TestRun) error {
-	w, err := s.store.LockWorkspace(ctx, e.Account, r.Module, r.Workspace)
+func (s *Service) proposalEnded(ctx context.Context, e runsapi.TestEnded, r TestRun) error {
+	u, err := s.lockProposal(ctx, r)
 	if errors.Is(err, ErrNotFound) {
 		return nil
 	} else if err != nil {
@@ -95,7 +95,6 @@ func (s *Service) workspaceEnded(ctx context.Context, e runsapi.TestEnded, r Tes
 	if err != nil || !recorded {
 		return err //nolint:wrapcheck // the store names the write
 	}
-	u := w.suite()
 	if !passed {
 		return s.skipDependants(ctx, u, r)
 	}
@@ -111,6 +110,17 @@ func (s *Service) workspaceEnded(ctx context.Context, e runsapi.TestEnded, r Tes
 		}
 	}
 	return s.startReady(ctx, u, started, passedIDs)
+}
+
+// lockProposal reads the suite of r, a run of no version, holding its row
+// until the transaction ends.
+func (s *Service) lockProposal(ctx context.Context, r TestRun) (suite, error) {
+	if !r.Change.IsZero() {
+		c, err := s.store.LockChange(ctx, r.Account, r.Module, r.Change)
+		return c.suite(), err //nolint:wrapcheck // the store names the read
+	}
+	w, err := s.store.LockWorkspace(ctx, r.Account, r.Module, r.Workspace)
+	return w.suite(), err //nolint:wrapcheck // as above
 }
 
 // skipDependants gives each of u's cases not yet started that depends on
@@ -134,6 +144,9 @@ func (s *Service) skipDependants(ctx context.Context, u suite, failed TestRun) e
 	started := map[int]bool{}
 	for _, t := range runs {
 		started[t.Index] = true
+	}
+	if u, err = s.tracking(ctx, u); err != nil {
+		return err
 	}
 	m, err := s.modules.ByID(ctx, v.Account, v.Module)
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/intake"
@@ -78,6 +79,7 @@ type Deps struct {
 	Authors      map[string]Authors
 	Heads        map[string]Heads
 	Runs         runsapi.CommitRuns
+	Modules      registryapi.Modules
 	Pushes       intake.Dispatcher
 	Now          func() time.Time
 	Retention    time.Duration

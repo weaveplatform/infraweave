@@ -31,6 +31,9 @@ type Deps struct {
 	// builds it; a release is refused as unavailable while either is nil.
 	Objects Objects
 	Jobs    Jobs
+	// Outcomes hears of each version that leaves PENDING, which none can
+	// while it is nil.
+	Outcomes Outcomes
 	// MaxArchive is the largest archive, and fetched tree, of a version.
 	MaxArchive int64
 	// Uploads holds the local workspaces a module's proposal tests; a
@@ -55,6 +58,7 @@ type Service struct {
 	fetch        *http.Client
 	fetchTimeout time.Duration
 	jobs         Jobs
+	outcomes     Outcomes
 	maxArchive   int64
 
 	mu sync.RWMutex
@@ -76,7 +80,7 @@ func New(d Deps) *Service {
 	}
 	return &Service{
 		store: d.Store, modules: d.Modules, db: d.DB, now: now,
-		objects: d.Objects, uploads: d.Uploads, jobs: d.Jobs, maxArchive: d.MaxArchive,
+		objects: d.Objects, uploads: d.Uploads, jobs: d.Jobs, outcomes: d.Outcomes, maxArchive: d.MaxArchive,
 		fetch: d.Fetch, fetchTimeout: timeout,
 	}
 }

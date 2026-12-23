@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/weaveplatform/infraweave/internal/kernel"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/policies/internal/inputs"
 )
@@ -16,20 +17,23 @@ func (*Service) BuildRunInput(ctx context.Context, facts policyapi.RunInputFacts
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("build policy input: %w", err)
 	}
-	if facts.Account.IsZero() || facts.At.IsZero() || facts.Stack.ID.IsZero() {
+	if facts.Account.IsZero() || facts.At.IsZero() || facts.Stack.ID.IsZero() == (facts.Module == nil) {
 		return nil, policyapi.ErrInput
 	}
 	b := &inputBuilder{}
-	stack := b.stack(facts.Stack)
 	run := b.run(facts.Run)
+	stack, module := b.owner(facts)
 	var document any
 	switch facts.Type {
 	case policyapi.Approval:
 		if facts.Plan != nil || facts.PreviousRun.Known || facts.PreviousRun.Value != nil || facts.Trigger != nil {
 			return nil, policyapi.ErrInput
 		}
+		if facts.Module != nil {
+			stack = inputs.Value(b.moduleStack(facts))
+		}
 		document = inputs.ApprovalInput{
-			Run: inputs.Value(run), Stack: inputs.Value(stack),
+			Run: inputs.Value(run), Stack: stack,
 			Reviews: convertFact(b, facts.Reviews, b.reviews),
 		}
 	case policyapi.Plan:
@@ -38,7 +42,7 @@ func (*Service) BuildRunInput(ctx context.Context, facts policyapi.RunInputFacts
 		}
 		planRun := toPlanRun(run)
 		context := inputs.PlanContext{
-			Run: inputs.Value(planRun), Stack: inputs.Value(stack),
+			Run: inputs.Value(planRun), Stack: stack, Module: module,
 			Commit: run.Commit, Request: inputs.Value(inputs.PlanRequest{TimestampNS: inputs.Value(facts.At.UnixNano())}),
 			PreviousRun: convertFact(b, facts.PreviousRun, func(previous policyapi.RunFacts) inputs.PlanRun { return toPlanRun(b.run(previous)) }),
 		}
@@ -50,16 +54,17 @@ func (*Service) BuildRunInput(ctx context.Context, facts policyapi.RunInputFacts
 		}
 		document = plan
 	case policyapi.Initialization:
-		initialization, err := initializationDocument(facts, run, stack)
+		initialization, err := initializationDocument(facts, run)
 		if err != nil {
 			return nil, err
 		}
+		initialization.Stack, initialization.Module = stack, module
 		document = initialization
 	case policyapi.Trigger:
-		if facts.Plan != nil || facts.PreviousRun.Known || facts.PreviousRun.Value != nil || facts.Reviews.Known || facts.Reviews.Value != nil {
+		if facts.Module != nil || facts.Plan != nil || facts.PreviousRun.Known || facts.PreviousRun.Value != nil || facts.Reviews.Known || facts.Reviews.Value != nil {
 			return nil, policyapi.ErrInput
 		}
-		trigger, err := b.trigger(facts, run, stack)
+		trigger, err := b.trigger(facts, run, b.stack(facts.Stack))
 		if err != nil {
 			return nil, err
 		}
@@ -80,17 +85,47 @@ func (*Service) BuildRunInput(ctx context.Context, facts policyapi.RunInputFacts
 	return raw, nil
 }
 
-func initializationDocument(facts policyapi.RunInputFacts, run inputs.ApprovalRun, stack inputs.Stack) (inputs.InitializationInput, error) {
+func initializationDocument(facts policyapi.RunInputFacts, run inputs.ApprovalRun) (inputs.InitializationInput, error) {
 	if facts.Plan != nil || facts.PreviousRun.Known || facts.PreviousRun.Value != nil || facts.Reviews.Known || facts.Reviews.Value != nil || facts.Trigger != nil {
 		return inputs.InitializationInput{}, policyapi.ErrInput
 	}
 	return inputs.InitializationInput{
-		Commit: run.Commit, Run: inputs.Value(toPlanRun(run)), Stack: inputs.Value(stack),
+		Commit: run.Commit, Run: inputs.Value(toPlanRun(run)),
 		Request: inputs.Value(inputs.InitializationRequest{TimestampNS: inputs.Value(facts.At.UnixNano())}),
 	}, nil
 }
 
 type inputBuilder struct{ invalid bool }
+
+// owner is what the run of facts belongs to: its stack or its module, the
+// other absent.
+func (b *inputBuilder) owner(facts policyapi.RunInputFacts) (inputs.Field[inputs.Stack], inputs.Field[inputs.Module]) {
+	if facts.Module == nil {
+		return inputs.Value(b.stack(facts.Stack)), inputs.Field[inputs.Module]{}
+	}
+	m := b.pushModule(*facts.Module, "")
+	return inputs.Field[inputs.Stack]{}, inputs.Value(inputs.Module{
+		Administrative: m.Administrative, Branch: m.Branch, ID: m.ID, Labels: m.Labels, Name: m.Name,
+		Namespace: m.Namespace, ProjectRoot: m.ProjectRoot, Repository: m.Repository, Space: m.Space,
+		TerraformProvider: m.TerraformProvider, WorkerPool: m.WorkerPool,
+	})
+}
+
+// moduleStack is the module of facts as an approval reads it, in the stack
+// member: a stack that has no state, deploys nothing by itself and that
+// nobody locks.
+//
+// ref: Spacelift as observed, 2026-12-19: the approval input of a TESTING run; capture C384
+func (b *inputBuilder) moduleStack(facts policyapi.RunInputFacts) inputs.Stack {
+	m := b.pushModule(*facts.Module, "")
+	return inputs.Stack{
+		Administrative: m.Administrative, Autodeploy: inputs.Value(false), Branch: m.Branch, ID: m.ID,
+		Labels: m.Labels, Name: m.Name, Namespace: m.Namespace, ProjectRoot: m.ProjectRoot, Repository: m.Repository,
+		Space: m.Space, State: inputs.Value(string(kernel.StackStateNone)), WorkerPool: m.WorkerPool,
+		LockedBy: inputs.Null[string](), TerraformVersion: inputs.Null[string](), Roles: inputs.Value([]inputs.Role{}),
+		TerraformWorkflowTool: fact(b, facts.ModuleWorkflowTool), TrackedCommit: convertFact(b, facts.ModuleTrackedCommit, b.commit),
+	}
+}
 
 func fact[T any](b *inputBuilder, f policyapi.Fact[T]) inputs.Field[T] {
 	return convertFact(b, f, func(v T) T { return v })

@@ -55,6 +55,9 @@ func Held() []integrity.Held {
 		{Entity: "space", Table: "module_shares", Columns: []string{"account_id", "target_space_id"}},
 		{Entity: "account", Table: "module_shares", Columns: []string{"target_account_id"}},
 		{Entity: "run", Table: "module_versions", Columns: []string{"account_id", "parse_run_id"}},
+		{Entity: "account", Table: "module_version_consumers", Columns: []string{"consumer_account_id"}},
+		{Entity: "stack", Table: "module_version_consumers", Columns: []string{"consumer_account_id", "stack_id"}},
+		{Entity: "run", Table: "module_version_consumers", Columns: []string{"consumer_account_id", "run_id"}},
 	}
 }
 

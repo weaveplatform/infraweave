@@ -25,6 +25,49 @@ func (s Server) WithProviderVersions(versions *provider.Versions) Server {
 	return s
 }
 
+// FileURLs answers a short-lived URL that serves an object of the modules
+// store to a client with no credential; protocol.Handler is one.
+type FileURLs interface {
+	// FileURL answers objectstore.ErrNotFound for an object the store does
+	// not hold.
+	FileURL(ctx context.Context, key string) (string, error)
+}
+
+// WithFileURLs is s answering a version's artifacts through files.
+func (s Server) WithFileURLs(files FileURLs) Server {
+	s.files = files
+	return s
+}
+
+// TerraformProviderVersionArtifactDownloadUrl answers a URL of one of a
+// version's artifacts. The route has answered 404 for a version whose
+// provider the caller cannot read. A file deleted since the version was
+// read answers as one the version does not list.
+func (s Server) TerraformProviderVersionArtifactDownloadUrl(
+	ctx context.Context, req api.TerraformProviderVersionArtifactDownloadUrlRequestObject,
+) (api.TerraformProviderVersionArtifactDownloadUrlResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := versionID(req.TerraformProviderVersionId)
+	if err != nil {
+		return nil, err
+	}
+	key, err := s.providerVersions.Artifact(ctx, p.AccountID, id, req.Params.Filename)
+	if err != nil {
+		return nil, providerVersionError(err)
+	}
+	u, err := s.files.FileURL(ctx, key)
+	if errors.Is(err, objectstore.ErrNotFound) {
+		return nil, providerVersionError(&provider.Missing{Kind: "artifact", ID: req.Params.Filename})
+	}
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the file URL names its fault
+	}
+	return api.TerraformProviderVersionArtifactDownloadUrl200JSONResponse{Body: u}, nil
+}
+
 // TerraformProviderVersionCreate creates a draft version of the provider
 // its body names and answers the URLs its checksum file and signature are
 // uploaded at, which only this answer carries.

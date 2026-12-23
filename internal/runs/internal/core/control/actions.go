@@ -10,6 +10,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
@@ -24,6 +25,12 @@ const MaxComment = 10000
 // needsSource is what a retry needs of a run whose commit its stack's
 // repository no longer has.
 const needsSource = "a retry needs the run's commit, which the stack's repository no longer has"
+
+// What a retry of a module's test run needs beyond what read's guards ask.
+const (
+	needsEnabled      = "a retry needs a module that is not disabled"
+	needsProposedTest = "a retry needs a test run of a proposed change"
+)
 
 // Comment records p's comment body on p's run raw of stack slug, and
 // answers it. A body of no character, or of more than MaxComment, is a
@@ -119,18 +126,14 @@ func (s *Service) DiscardAll(ctx context.Context, p kernel.Principal, slug, note
 // never triggers dependants. A run read.RetryBlocker blocks, or whose
 // commit the stack's repository no longer has, is a *Refused. The route
 // has decided RUN_RETRY on the stack's space, and a tracked run also
-// needs RUN_RETRY_BLOCKING there, else a *Blocked. A module's run is
-// refused with read's ModuleRetryBlocker.
+// needs RUN_RETRY_BLOCKING there, else a *Blocked. A module's test run is
+// retried by retryTest.
 //
 // ref: decision 0008 § "The state machine is the authority"
 func (s *Service) Retry(ctx context.Context, p kernel.Principal, slug, raw string) (read.View, error) {
 	return s.actOwned(ctx, p, slug, raw, func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
 		if r.Module != nil {
-			why, err := s.d.Views.ModuleRetryBlocker(ctx, r)
-			if err != nil {
-				return r, err //nolint:wrapcheck // the registry names the read
-			}
-			return r, &Refused{Run: r.ID, State: r.State, Needs: why}
+			return s.retryTest(ctx, p, r)
 		}
 		// The tracked commit cannot change between the guard and creation.
 		settings, err := s.d.Stacks.LockForRun(ctx, p.AccountID, st.ID)
@@ -164,6 +167,42 @@ func (s *Service) Retry(ctx context.Context, p kernel.Principal, slug, raw strin
 		})
 		return run, err //nolint:wrapcheck // the lifecycle names the refusal
 	})
+}
+
+// retryTest creates a run that repeats r, a module's test run, with its
+// title, commit and environment, and puts it in r's place on its test case.
+// A run read's ModuleRetryBlocker blocks, one that tests no proposed change
+// and one of a disabled module are a *Refused.
+func (s *Service) retryTest(ctx context.Context, p kernel.Principal, r lifecycle.Run) (lifecycle.Run, error) {
+	if why, err := s.d.Views.ModuleRetryBlocker(ctx, r); err != nil {
+		return r, err //nolint:wrapcheck // the registry names the read
+	} else if why != "" {
+		return r, &Refused{Run: r.ID, State: r.State, Needs: why}
+	}
+	retries := s.testRetries()
+	if retries == nil {
+		return r, fmt.Errorf("%w: no registry records test runs", kernel.ErrUnavailable)
+	}
+	elements, err := s.d.Store.ConfigElements(ctx, r)
+	if err != nil {
+		return r, err //nolint:wrapcheck // the store names the read
+	}
+	run, _, err := s.d.Lifecycle.Create(ctx, lifecycle.NewRun{
+		Account: r.Account, Module: r.Module, Type: r.Type, Commit: r.Commit, Title: r.Title, ExpectFailure: r.ExpectFailure,
+		Actor: lifecycle.ActorOf(p), RuntimeConfig: r.RuntimeConfig, Resolved: r.ResolvedConfig, ConfigElements: elements,
+		Note: "retry of " + r.ID.String(), Unchained: true,
+	})
+	if err != nil {
+		return r, err //nolint:wrapcheck // the lifecycle names the refusal
+	}
+	err = retries.Retried(ctx, r.Account, r.ID, run.ID)
+	switch {
+	case errors.Is(err, runsapi.ErrModuleDisabled):
+		return r, &Refused{Run: r.ID, State: r.State, Needs: needsEnabled}
+	case errors.Is(err, runsapi.ErrNotProposedTest):
+		return r, &Refused{Run: r.ID, State: r.State, Needs: needsProposedTest}
+	}
+	return run, err //nolint:wrapcheck // the registry names the write
 }
 
 // resolve checks that the repository of r's stack still has r's commit;

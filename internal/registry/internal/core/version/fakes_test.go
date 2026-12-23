@@ -98,13 +98,16 @@ func (s *store) HeldVersions(context.Context, kernel.AccountID, kernel.ULID) ([]
 	return s.held, s.err("HeldVersions")
 }
 
-func (s *store) SetVersionState(_ context.Context, _ kernel.AccountID, _, _ kernel.ULID, st version.State) error {
+func (s *store) SetVersionState(_ context.Context, _ kernel.AccountID, _, _ kernel.ULID, st version.State) (bool, error) {
 	if err := s.err("SetVersionState"); err != nil {
-		return err
+		return false, err
 	}
 	s.states = append(s.states, st)
-	return nil
+	return true, nil
 }
+
+// Settled is the outcome a version leaves PENDING for.
+func (s *store) Settled(context.Context, version.Version) error { return s.err("Settled") }
 
 func (s *store) SetArchive(_ context.Context, _ kernel.AccountID, _, _ kernel.ULID, key, _ string, _ int64) error {
 	if err := s.err("SetArchive"); err != nil {
@@ -178,6 +181,22 @@ func (s *store) LockWorkspace(context.Context, kernel.AccountID, kernel.ULID, ke
 
 func (s *store) WorkspaceTestRuns(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) ([]version.TestRun, error) {
 	return nil, s.err("WorkspaceTestRuns")
+}
+
+func (s *store) AddChange(context.Context, version.Change) (bool, error) {
+	return true, s.err("AddChange")
+}
+
+func (s *store) Change(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (version.Change, error) {
+	return version.Change{Tests: s.cases}, s.err("Change")
+}
+
+func (s *store) LockChange(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (version.Change, error) {
+	return version.Change{Account: s.v.Account, Module: s.v.Module, ID: s.run.Change}, s.err("LockChange")
+}
+
+func (s *store) ChangeTestRuns(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) ([]version.TestRun, error) {
+	return nil, s.err("ChangeTestRuns")
 }
 
 func (s *store) TestRunOf(context.Context, kernel.AccountID, kernel.ULID) (version.TestRun, error) {
@@ -393,7 +412,7 @@ func newFixture(t *testing.T) *fixture {
 // service builds the fixture's service, binding its object store and
 // jobs, its sources and its test runs as asked.
 func (f *fixture) service(objects, sources, runs bool) *version.Service {
-	d := version.Deps{Store: f.store, Modules: f.modules, DB: db{}, MaxArchive: 1 << 20}
+	d := version.Deps{Store: f.store, Outcomes: f.store, Modules: f.modules, DB: db{}, MaxArchive: 1 << 20}
 	if objects {
 		d.Objects, d.Jobs = f.objects, f.jobs
 	}

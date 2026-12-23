@@ -107,8 +107,14 @@ func TestUnitStoreUnavailable(t *testing.T) {
 		"AddWorkspace": func(ctx context.Context) error {
 			return s.AddWorkspace(ctx, version.Workspace{Account: acct, Module: id, ID: id})
 		},
-		"Workspace":         func(ctx context.Context) error { return result(s.Workspace(ctx, acct, id, id)) },
-		"LockWorkspace":     func(ctx context.Context) error { return result(s.LockWorkspace(ctx, acct, id, id)) },
+		"Workspace":     func(ctx context.Context) error { return result(s.Workspace(ctx, acct, id, id)) },
+		"LockWorkspace": func(ctx context.Context) error { return result(s.LockWorkspace(ctx, acct, id, id)) },
+		"AddChange": func(ctx context.Context) error {
+			return result(s.AddChange(ctx, version.Change{Account: acct, Module: id, ID: id}))
+		},
+		"Change":            func(ctx context.Context) error { return result(s.Change(ctx, acct, id, id)) },
+		"LockChange":        func(ctx context.Context) error { return result(s.LockChange(ctx, acct, id, id)) },
+		"ChangeTestRuns":    func(ctx context.Context) error { return result(s.ChangeTestRuns(ctx, acct, id, id)) },
 		"WorkspaceTestRuns": func(ctx context.Context) error { return result(s.WorkspaceTestRuns(ctx, acct, id, id)) },
 		"SetTrackedCommit":  func(ctx context.Context) error { return s.SetTrackedCommit(ctx, acct, id, "head") },
 		"DetachVCS":         func(ctx context.Context) error { return s.DetachVCS(ctx, acct, id) },
@@ -136,9 +142,16 @@ func TestUnitStoreUnavailable(t *testing.T) {
 			_, err := s.Versions(ctx, acct, id, version.Page{Limit: 1})
 			return err
 		},
-		"HeldVersions":    func(ctx context.Context) error { return result(s.HeldVersions(ctx, acct, id)) },
-		"SetVersionState": func(ctx context.Context) error { return s.SetVersionState(ctx, acct, id, id, version.StateActive) },
-		"SetArchive":      func(ctx context.Context) error { return s.SetArchive(ctx, acct, id, id, "k", "s", 1) },
+		"HeldVersions": func(ctx context.Context) error { return result(s.HeldVersions(ctx, acct, id)) },
+		"ActiveVersionBelow": func(ctx context.Context) error {
+			_, err := s.ActiveVersionBelow(ctx, acct, id, version.Number{})
+			return err
+		},
+		"SetVersionState": func(ctx context.Context) error {
+			_, err := s.SetVersionState(ctx, acct, id, id, version.StateActive)
+			return err
+		},
+		"SetArchive": func(ctx context.Context) error { return s.SetArchive(ctx, acct, id, id, "k", "s", 1) },
 		"SetMetadata": func(ctx context.Context) error {
 			return s.SetMetadata(ctx, acct, id, id, modulemetadata.Metadata{})
 		},

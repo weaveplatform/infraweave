@@ -77,6 +77,12 @@ func TestUnitInternalCreationValidatesPolicyEvidenceAndPriority(t *testing.T) {
 		{"runtime config not an object", func(r *runsapi.CreateRequest) {
 			r.Type, r.Mode, r.RuntimeConfig = kernel.RunTypeTracked, runsapi.None, json.RawMessage(`[]`)
 		}, false},
+		{"nobody triggers a stack's run", func(r *runsapi.CreateRequest) { r.TriggeredBy = "" }, false},
+		{"nobody triggers a module's test run", testRun, true},
+		{"nobody triggers a module's task", func(r *runsapi.CreateRequest) {
+			testRun(r)
+			r.Type, r.Task = kernel.RunTypeTask, &kernel.Task{Command: "make"}
+		}, false},
 		{"environment without a runtime config", func(r *runsapi.CreateRequest) {
 			r.Type, r.Mode = kernel.RunTypeTracked, runsapi.None
 			r.Environment = []runsapi.Variable{{Name: "A", Value: "v"}}
@@ -111,4 +117,10 @@ func TestUnitInternalCreationValidatesPolicyEvidenceAndPriority(t *testing.T) {
 			}
 		})
 	}
+}
+
+// testRun makes r a module's test run that nobody triggers.
+func testRun(r *runsapi.CreateRequest) {
+	r.Stack, r.Type, r.Mode, r.TriggeredBy, r.Receipts = kernel.ULID{}, kernel.RunTypeTesting, runsapi.None, "", nil
+	r.Module = &runsapi.Module{ID: kernel.NewULID(), Slug: "terraform-aws-vpc", Space: kernel.NewULID()}
 }

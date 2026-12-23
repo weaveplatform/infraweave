@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -72,10 +73,10 @@ func TestUnitProtocolRunReports(t *testing.T) {
 		step["stateVersion"] != float64(5) {
 		t.Errorf("report = %d %v", code, step)
 	}
-	if r.report != (workersapi.Report{
+	if want := (workersapi.Report{
 		StateVersion: 4, State: kernel.RunStatePlanning,
 		Event: workersapi.ReportFailed, Details: "exit code 1",
-	}) {
+	}); !reflect.DeepEqual(r.report, want) {
 		t.Errorf("reported %+v", r.report)
 	}
 	code, _ = f.call(t, path+"/reports", token, map[string]any{
@@ -106,6 +107,20 @@ func TestUnitProtocolRunReports(t *testing.T) {
 	})
 	if code != http.StatusOK || r.report.LogChunks == nil || *r.report.LogChunks != 3 {
 		t.Errorf("a report naming its log chunks = %d, reported %+v", code, r.report)
+	}
+	if r.report.Modules != nil {
+		t.Errorf("a report without modules reported %+v", r.report.Modules)
+	}
+	for _, modules := range [][]map[string]any{{}, {{"source": "registry.example/acme/vpc/aws", "version": "1.0.0"}}} {
+		code, _ = f.call(t, path+"/reports", token, map[string]any{
+			"stateVersion": 4, "state": "INITIALIZING", "event": "succeeded", "modules": modules,
+		})
+		if code != http.StatusOK || r.report.Modules == nil || len(r.report.Modules) != len(modules) ||
+			(len(modules) == 1 && r.report.Modules[0] != (workersapi.ResolvedModule{
+				Source: "registry.example/acme/vpc/aws", Version: "1.0.0",
+			})) {
+			t.Errorf("a report with the modules %v = %d, reported %+v", modules, code, r.report)
+		}
 	}
 	if r.report.SkipDestroying {
 		t.Errorf("a report that skips no destroy reported %+v", r.report)
@@ -173,6 +188,7 @@ func TestUnitProtocolRunReports(t *testing.T) {
 		workersapi.ErrUploadExists:     {http.StatusConflict, "already-exists"},
 		workersapi.ErrNoWorkspace:      {http.StatusNotFound, "not-found"},
 		workersapi.ErrDeltaRefused:     {http.StatusBadRequest, "invalid-request"},
+		workersapi.ErrModulesRefused:   {http.StatusBadRequest, "invalid-request"},
 		workersapi.ErrNoOutputs:        {http.StatusBadRequest, "invalid-request"},
 		workersapi.ErrNoModuleMetadata: {http.StatusBadRequest, "invalid-request"},
 	} {

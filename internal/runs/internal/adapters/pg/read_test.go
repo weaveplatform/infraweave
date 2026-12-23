@@ -88,10 +88,18 @@ func (w *world) reader(a *fakeAccess) *read.Service {
 
 // controller is a control service of w's over a.
 func (w *world) controller(a *fakeAccess) *control.Service {
+	c, _ := w.controllerAndViews(a)
+	return c
+}
+
+// controllerAndViews is a control service of w's over a, and the reads it
+// answers through.
+func (w *world) controllerAndViews(a *fakeAccess) (*control.Service, *read.Service) {
+	views := w.reader(a)
 	return control.New(control.Deps{
 		DB: w.db, Store: w.store, Stacks: w.stacks, Authz: a, Lifecycle: w.lc,
-		Views: w.reader(a), Now: func() time.Time { return w.now },
-	})
+		Views: views, Now: func() time.Time { return w.now },
+	}), views
 }
 
 func ids(vs []read.View) []kernel.ULID {

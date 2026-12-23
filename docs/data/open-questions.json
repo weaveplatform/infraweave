@@ -909,7 +909,7 @@
       "area": "Stacks, runs and policies (reports 07 to 09)",
       "question": "What does `queued_runs` count on each trigger policy `stacks[]` entry, and is it present on module-version events? A sampled input carries it as an integer on every `stacks[]` entry, 0 for each stack with no queued run (report 32); module-version events are unread. An attempt on a live account on 2026-12-19 was inconclusive: a trigger policy attached to a module left no evaluation record and no sample when versions became `ACTIVE`, and one attached to a stack as a control left none after a tracked run finished, so module-version events remain unread",
       "howToCapture": "Sample a trigger policy",
-      "blocks": "Run inputs retain the observed queued_runs field in P13; the unread module-version event shape blocks P17 registry-trigger implementation",
+      "blocks": "Run inputs retain the observed queued_runs field in P13. Registry triggers assume, unobserved, that a module-version event carries queued_runs on each stack as a finished run does; that stacks are the consumers of the highest ACTIVE version below the released one, the same list for every policy; that latest is true for the module's highest ACTIVE number; and that a run a release starts is triggered by policy/<module>/<version ID>",
       "reports": [
         "docs/research/reference/09-policies.md",
         "docs/research/reference/32-spacelift-console-survey.md"
@@ -4798,8 +4798,8 @@
       "id": "C354",
       "kind": "capture",
       "area": "Module registry (report 15)",
-      "question": "What does a module's local preview do after its workspace is uploaded? Observed on 2026-12-23: with `localPreviewEnabled` false the upload succeeds and `versionProposeLocalWorkspace` refuses with \"you have to enable local preview on this Module before you can trigger local workspace based Runs\"; with it true one TESTING run starts per test case, titled by the case's name, running QUEUED, READY, PREPARING, INITIALIZING, PLANNING, APPLYING, DESTROYING and FINISHED with triggeredBy set, and no version record is created; a `testIds` entry the file lacks starts no run and is no error; a machine session is refused both calls with \"not available for machine sessions\"",
-      "howToCapture": "Upload a workspace for a module with local preview off and on, propose it with and without a `testIds` entry the file lacks, with a person's session and with an API key; read the runs and `versions(includeFailed: true)`",
+      "question": "What does a module's local preview do after its workspace is uploaded? Observed on 2026-12-23: with `localPreviewEnabled` false the upload succeeds and `versionProposeLocalWorkspace` refuses with \"you have to enable local preview on this Module before you can trigger local workspace based Runs\"; with it true one TESTING run starts per test case, titled by the case's name, running QUEUED, READY, PREPARING, INITIALIZING, PLANNING, APPLYING, DESTROYING and FINISHED with triggeredBy set, and no version record is created; a `testIds` entry the file lacks starts no run and is no error; a run's own token, even with the Space admin role on `root`, is refused both calls, and a stack's `uploadLocalWorkspace` and `runProposeLocalWorkspace`, with \"not available for machine sessions\"; whether an API key is refused was not observed",
+      "howToCapture": "Upload a workspace for a module with local preview off and on, propose it with and without a `testIds` entry the file lacks, with a person's session and with a run's own token; read the runs and `versions(includeFailed: true)`",
       "blocks": "what a module's local preview refuses and starts",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
@@ -5100,6 +5100,123 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C380",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "When does a stack that moves its pin to a newer module version stop consuming the old one? Observed on 2026-12-23 with a stack whose applied tracked run had resolved 1.0.0: a proposed run on another branch that pinned 1.1.0 and finished changed nothing, so 1.0.0 still listed the stack, 1.1.0 listed none and the stack's `moduleVersionsUsed` stayed [1.0.0]; after the pin was merged and the tracked run applied, 1.1.0 listed the stack, 1.0.0 answered `consumers` [] and `consumerCount` 0, and `moduleVersionsUsed` was [1.1.0]",
+      "howToCapture": "Apply a stack with a module at 1.0.0; move the pin to 1.1.0 on another branch, let its proposed run finish and read both versions' `consumers` and `consumerCount` and the stack's `moduleVersionsUsed`; merge, apply and read them again",
+      "blocks": "which runs change a module version's consumers and what a stack lists as used",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C381",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which runs change a stack's `moduleVersionsUsed` besides an applied tracked run? Observed: on 2026-12-19 a stack that had applied nothing listed the version a discarded tracked run had resolved; on 2026-12-23 a proposed run on another branch left it alone after an applied tracked run (C380). Until observed further, it lists what the latest tracked run to initialize resolved, whether or not that run applied. Not observed: a stack that has only had proposed runs, a proposed run on the tracked branch, a tracked run that waits or is discarded after an applied one, a task, a destroy run, and a tracked run that changes nothing, which leaves the consumers as they were",
+      "howToCapture": "On a new stack, let a proposed run finish and read `moduleVersionsUsed`; apply a tracked run at 1.0.0, then start a tracked run at 1.1.0 and read it while the run is UNCONFIRMED and after it is discarded; repeat with a proposed run on the tracked branch, a task that initializes, a tracked run whose plan changes nothing, and a destroy run, reading both versions' `consumers` too",
+      "blocks": "what a stack lists as used after runs that do not apply",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
+    },
+    {
+      "id": "C382",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "How is the check of a module's test run titled for a resource count other than one? Observed on 2026-12-23: `0 resources successfully created`, `1 resource successfully created` and `2 resources successfully created`; the zero case's check has the conclusion `neutral` and the others `success`; the version with the zero case became ACTIVE and its own check was `success`",
+      "howToCapture": "Release a version whose test cases create no resource, one and two, and read each check on its commit",
+      "blocks": "the titles and conclusions of a test run's check",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C383",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does opening a pull request do for a module whose runs tested none of its commits? Observed on 2026-12-23 with a branch pushed while the module was disabled: about 6 seconds after the request was opened, one TESTING run per test case started at its head commit and `module.pullRequests` listed the request with those runs. A request whose head already had its test runs started none. Whether an untested request would be listed is not observable, since none stays untested",
+      "howToCapture": "Disable a module, push a branch, enable the module and open a pull request from the branch; read the module's runs and `pullRequests`",
+      "blocks": "what a pull request event does for a module",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C384",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which commit does the approval input of a module's test run hold as `stack.tracked_commit` when the version is of an older commit? Observed on 2026-12-23 with `versionCreate` at a commit behind the tracked branch: `stack.tracked_commit.hash` is the head of the module's tracked branch, and `run.commit.hash` is the version's commit",
+      "howToCapture": "Attach an APPROVAL policy with `sample := true` to a module whose tracked branch moved since its last version, call versionCreate with an older commit and read the sample",
+      "blocks": "the tracked commit an approval policy reads of a module",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C385",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does the provider protocol answer a caller with a credential for a provider the account lacks? Observed on 2026-12-23 with a run's token: `versions` and a download each answer `404`, `text/plain; charset=utf-8`, with the body `not found` and a newline, and the same for a namespace that names no account",
+      "howToCapture": "With a run's token or an API key token, request `/registry/providers/v1/<account>/<absent type>/versions` and a download below it, and the same under an account that does not exist",
+      "blocks": "the body of an unknown provider's 404",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C386",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does the provider protocol answer a bearer that is no credential, and a path it does not serve? Observed on 2026-12-23: `versions` and a download with `Authorization: Bearer nonsense` answer `401`, `text/plain; charset=utf-8`, with the body `unauthorized` and a newline, as with no credential; `/registry/providers/v1/<account>/<type>` answers `404`, `text/plain; charset=utf-8`, with the body `{\"errors\":[{\"message\":\"not found\"}]}` and a newline, the same with no credential, with that bearer and with a run's token",
+      "howToCapture": "Request `versions` and a download with `Authorization: Bearer nonsense`, and `/registry/providers/v1/<account>/<type>` with no credential, that bearer and a run's token",
+      "blocks": "the answers to a bad bearer and an unserved path",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C387",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does the provider protocol answer for an existing private provider to the API key token of a key with no role on the provider's space, and of a key of another account? Until observed, infraweave answers `404` `not found`, as for an unknown provider",
+      "howToCapture": "Request `versions` of a private provider with each key's token",
+      "blocks": "the answer to a credential without access",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
+    },
+    {
+      "id": "C388",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What do `versions` and the download answer for a provider with a draft, a published and a revoked version, and the download for an unknown version and an unregistered platform? Until observed, infraweave lists the published version alone, answers the provider registry protocol's members for its download, and `404` `not found` for every other",
+      "howToCapture": "On an account whose plan includes provider versions (the free tier refuses every create), request each with a reader's token",
+      "blocks": "the bodies of a published version's answers",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
+    },
+    {
+      "id": "C389",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "How long does a provider download's `download_url` live? Until observed, infraweave's live `registry.download.url_ttl`, 10 minutes by default",
+      "howToCapture": "On an account whose plan includes provider versions, request one download answer's `download_url` at once and after 5, 10 and 20 minutes",
+      "blocks": "the lifetime of a provider's file URLs",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
     }
+
   ]
 }

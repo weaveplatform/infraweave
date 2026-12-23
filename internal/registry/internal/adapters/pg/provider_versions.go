@@ -149,14 +149,40 @@ func (s *Store) Platforms(ctx context.Context, acct kernel.AccountID, version ke
 	if err != nil {
 		return nil, fmt.Errorf("registry: read provider version %s's platforms: %w", version, sql.Unavailable(err))
 	}
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.ProviderPlatform, error) {
-		var p port.ProviderPlatform
-		err := row.Scan(&p.Account, &p.Version, &p.OS, &p.Arch, &p.Archive.Key, &p.Archive.SHA256,
-			&p.Archive.Size, &p.BinarySHA256, &p.CreatedAt)
-		return p, err //nolint:wrapcheck // wrapped below
-	})
+	out, err := pgx.CollectRows(rows, scanPlatform)
 	if err != nil {
 		return nil, fmt.Errorf("registry: read provider version %s's platforms: %w", version, sql.Unavailable(err))
+	}
+	return out, nil
+}
+
+// scanPlatform reads a platform's columns in the table's order.
+func scanPlatform(row pgx.CollectableRow) (port.ProviderPlatform, error) {
+	var p port.ProviderPlatform
+	err := row.Scan(&p.Account, &p.Version, &p.OS, &p.Arch, &p.Archive.Key, &p.Archive.SHA256,
+		&p.Archive.Size, &p.BinarySHA256, &p.CreatedAt)
+	return p, err //nolint:wrapcheck // the caller names the read
+}
+
+// PlatformsOf lists the platforms of each version of acct's provider typ,
+// by OS and architecture, under the version's ID.
+func (s *Store) PlatformsOf(ctx context.Context, acct kernel.AccountID, typ string) (map[kernel.ULID][]port.ProviderPlatform, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT f.account_id, f.version_id, f.os, f.arch, f.archive_key,
+			f.archive_sha256, f.archive_size, f.binary_sha256, f.created_at
+		FROM provider_version_platforms f
+		JOIN provider_versions v ON v.account_id = f.account_id AND v.id = f.version_id
+		WHERE v.account_id = $1 AND v.provider_type = $2
+		ORDER BY f.version_id, f.os, f.arch`, acct, typ)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read provider %s's platforms: %w", typ, sql.Unavailable(err))
+	}
+	list, err := pgx.CollectRows(rows, scanPlatform)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read provider %s's platforms: %w", typ, sql.Unavailable(err))
+	}
+	out := map[kernel.ULID][]port.ProviderPlatform{}
+	for _, p := range list {
+		out[p.Version] = append(out[p.Version], p)
 	}
 	return out, nil
 }

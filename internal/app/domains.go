@@ -204,6 +204,8 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		AccountOrganization: access.AccountOrganization,
 		PublicPoolEnabled:   c.Worker.PublicPool.Enabled,
 		PolicyTaskInputs:    policies.TaskInputBuilder(),
+		PolicyReleaseInputs: policies.ModuleTriggerInputBuilder(),
+		PolicyErrors:        policies.InternalErrors(),
 		ClaimSpaces:         access.ClaimSpaces(),
 		ClaimStacks:         stacks.ClaimTargets(),
 		PolicyIdentities:    policies.Identities(),
@@ -321,6 +323,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Pools:          workers.Pools(),
 		PoolMetadata:   workers.PoolMetadata(),
 		StackIDs:       stacks.StackIDs(),
+		Stacks:         stacks.Stacks(),
 		Contexts:       configuration.ModuleConfiguration(),
 		Environment:    configuration.Environment(),
 		ContextChanges: configuration.ModuleChanges(),
@@ -337,10 +340,18 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		RuntimeConfigs: runs.RuntimeConfigs(),
 		ModuleRuns:     runs.ModuleRuns(),
 		RunViews:       runs.ModuleRunViews(),
+		Events:         events,
+		CheckFacts:     runs.CheckFacts(),
+		PolicySpaces:   access.PolicySpaces(),
+		Triggers:       runs.ReleaseTriggers(),
 		Fetch:          fetch,
 	})
 	runs.BindTestHooks(registryDomain.TestHook())
 	runs.BindParseHooks(registryDomain.ParseHook())
+	runs.BindModules(registryDomain.RunModules())
+	runs.BindModuleReleases(registryDomain.Releases())
+	stacks.GuardStacks(registryDomain.StackGuard())
+	stacks.BindModuleVersions(registryDomain.ModuleVersionsUsed())
 	registryDomain.BindRuns(runs.RunAccess())
 	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())
 	access.ResolveSubjects(registryassembly.ProviderEntity, registryDomain.ProviderSpaceOf())
@@ -402,7 +413,9 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	registryDomain.BindSources(vcs.ModuleSources())
 	runs.BindModuleOwners(registryDomain.ModuleOwners())
 	runs.BindVersionRuns(registryDomain.VersionRuns())
+	runs.BindTestRetries(registryDomain.TestRetries())
 	stacks.BindPullRequests(vcs.PullRequests())
+	registryDomain.BindPullRequests(vcs.ModulePullRequests())
 	schedules := schedulesassembly.New(schedulesassembly.Deps{
 		DB:      db.Primary(),
 		Keys:    keys,
@@ -498,6 +511,7 @@ func newKinds() *outbox.Kinds {
 	_ = configurationassembly.RegisterEvents(kinds)
 	_ = policiesassembly.RegisterEvents(kinds)
 	_ = runsassembly.RegisterEvents(kinds)
+	_ = registryassembly.RegisterEvents(kinds)
 	return kinds
 }
 

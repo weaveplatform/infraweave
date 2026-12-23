@@ -64,11 +64,16 @@ func (s *Store) RecordApproval(ctx context.Context, account kernel.AccountID, id
 	return nil
 }
 
-// Approvals excludes historical states and scopes both sides of the join.
+// Approvals excludes historical states and scopes both sides of the join. The
+// gate a rejection failed the run at stays its current one, so the run still
+// says it lacks an approval.
+//
+// ref: Spacelift as observed, 2026-12-19: needsApproval stayed true on a rejected run
 func (s *Store) Approvals(ctx context.Context, account kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]evidence.Approval, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT g.run_id,g.state,g.state_version,g.has_policies,g.outcome,g.evaluated_at
 		FROM run_approval_gates g JOIN runs r ON r.account_id=g.account_id AND r.id=g.run_id
-		AND r.state_version=g.state_version AND r.state=g.state
+		AND (r.state_version=g.state_version AND r.state=g.state
+			OR r.state='FAILED' AND g.outcome='REJECT' AND r.state_version=g.state_version+1)
 		WHERE g.account_id=$1 AND g.run_id=ANY($2)`, account, ids)
 	if err != nil {
 		return nil, fmt.Errorf("runs: read approval gates: %w", sql.Unavailable(err))

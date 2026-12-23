@@ -169,11 +169,21 @@ func checkEvaluation(req policyapi.EvaluationRequest) error {
 			return nil
 		}
 	case policyapi.Plan, policyapi.Approval, policyapi.Push, policyapi.Trigger, policyapi.Task, policyapi.Initialization:
-		if req.Target.Kind == policyapi.StackTarget || req.Type == policyapi.Push && req.Target.Kind == policyapi.ModuleTarget {
+		if req.Target.Kind == policyapi.StackTarget || req.Target.Kind == policyapi.ModuleTarget && moduleEvaluated(req.Type) {
 			return nil
 		}
 	}
 	return fmt.Errorf("%w: %s on %s is unavailable", policyapi.ErrTarget, req.Type, req.Target.Kind)
+}
+
+// moduleEvaluated reports whether policies of type t evaluate on a module.
+func moduleEvaluated(t policyapi.Type) bool {
+	switch t { //nolint:exhaustive // every other type evaluates on no module
+	case policyapi.Push, policyapi.Trigger, policyapi.Plan, policyapi.Approval, policyapi.Initialization:
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Service) selectPolicies(ctx context.Context, req policyapi.EvaluationRequest) ([]Policy, kernel.ULID, error) {

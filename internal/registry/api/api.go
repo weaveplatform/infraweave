@@ -61,8 +61,9 @@ type Modules interface {
 	ByRepository(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string, namespace, name string) ([]Module, error)
 	// PushFacts reads what a push policy reads of acct's module id.
 	PushFacts(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (PushFacts, error)
-	// CommitTests lists the test runs of the newest version of each of
-	// acct's modules whose commit is sha, by module and case order.
+	// CommitTests lists the test runs of the newest version or proposed
+	// change of each of acct's modules whose commit is sha, the newest of
+	// each case, by module and case order.
 	CommitTests(ctx context.Context, acct kernel.AccountID, modules []kernel.ULID, sha string) ([]CommitTest, error)
 	// ProposeWorkspace starts the test cases of acct's module's uploaded
 	// local workspace upload, narrowed to testIDs when any, as TESTING
@@ -93,7 +94,8 @@ type Modules interface {
 	// a push to the module's tracked branch moves its tracked commit,
 	// whatever its outcome, and a tracking push releases the number p
 	// names, or its commit's configuration file names, or 0.1.0, when no
-	// PENDING or ACTIVE version holds it. A held number, a disabled
+	// PENDING or ACTIVE version holds it. A proposing push starts the test
+	// cases of its commit, once per branch, and releases nothing. A held number, a disabled
 	// module, a file that does not parse and a number that is no version
 	// release nothing and answer nil, so the push is not retried.
 	Pushed(ctx context.Context, p Push) error
@@ -112,7 +114,8 @@ const (
 // Push is a push to a module's repository as its push policy, or the
 // default rule, decided it: the branch or the tag pushed, its head
 // commit's full hash, the outcome, and the number a push policy names,
-// empty for none.
+// empty for none. Untested makes a proposal start nothing at a commit the
+// module's runs already test, as a pull request opened on it does.
 type Push struct {
 	Account       kernel.AccountID
 	Module        kernel.ULID
@@ -121,6 +124,7 @@ type Push struct {
 	Commit        string
 	Outcome       PushOutcome
 	ModuleVersion string
+	Untested      bool
 }
 
 // ErrNoVersion reports a version a module lacks.
@@ -303,7 +307,7 @@ type PushFacts struct {
 	CurrentVersion    string
 }
 
-// CommitTest is a test run of a module version: the case's name, whether
+// CommitTest is a test run of a module's version or proposed change: the case's name, whether
 // the case is negative, and whether it passed, nil until its run ends.
 type CommitTest struct {
 	Module   kernel.ULID

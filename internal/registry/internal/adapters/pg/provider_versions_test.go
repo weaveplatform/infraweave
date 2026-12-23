@@ -3,6 +3,7 @@ package pg_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -85,6 +86,36 @@ func TestAccProviderVersionStore(t *testing.T) {
 	if platforms, err := s.Platforms(ctx, acct, v.ID); err != nil || len(platforms) != 1 {
 		t.Errorf("Platforms = %v, %v; want one platform", platforms, err)
 	}
+	later := draftOf(acct, key, "1.3.0")
+	if err := s.CreateProviderVersion(ctx, later); err != nil {
+		t.Fatal(err)
+	}
+	for _, pl := range [][2]string{{"linux", "arm64"}, {"linux", "amd64"}, {"darwin", "arm64"}} {
+		if err := s.PutPlatform(ctx, port.ProviderPlatform{
+			Account: acct, Version: later.ID, OS: pl[0], Arch: pl[1], Archive: port.Upload{Key: "x", SHA256: "00", Size: 1},
+			BinarySHA256: "00", CreatedAt: time.Now(),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	byVersion, err := s.PlatformsOf(ctx, acct, "widgets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	built := map[string][]string{}
+	for id, list := range byVersion {
+		for _, p := range list {
+			built[id.String()] = append(built[id.String()], p.OS+"/"+p.Arch)
+		}
+	}
+	if want := map[string][]string{
+		v.ID.String(): {"linux/amd64"}, later.ID.String(): {"darwin/arm64", "linux/amd64", "linux/arm64"},
+	}; !reflect.DeepEqual(built, want) {
+		t.Errorf("PlatformsOf = %v, want %v", built, want)
+	}
+	if err := s.DeleteProviderVersion(ctx, acct, later.ID, 1); err != nil {
+		t.Fatal(err)
+	}
 	kept := draftOf(other, otherKey, "1.2.0")
 	if err := s.CreateProviderVersion(ctx, kept); err != nil {
 		t.Errorf("another account's version 1.2.0 = %v", err)
@@ -127,6 +158,7 @@ func TestUnitProviderVersionsUnavailable(t *testing.T) {
 		"WriteProviderVersion":  func(ctx context.Context) error { return s.WriteProviderVersion(ctx, v, 1) },
 		"DeleteProviderVersion": func(ctx context.Context) error { return s.DeleteProviderVersion(ctx, acct, id, 1) },
 		"Platforms":             func(ctx context.Context) error { return result(s.Platforms(ctx, acct, id)) },
+		"PlatformsOf":           func(ctx context.Context) error { return result(s.PlatformsOf(ctx, acct, "widgets")) },
 		"PutPlatform": func(ctx context.Context) error {
 			return s.PutPlatform(ctx, port.ProviderPlatform{Account: acct, Version: id, OS: "linux", Arch: "amd64"})
 		},

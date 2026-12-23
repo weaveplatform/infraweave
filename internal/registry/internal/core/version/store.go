@@ -61,8 +61,9 @@ type Version struct {
 	LastPulledAt *time.Time
 }
 
-// TestRun is a version's test run, or a proposed local workspace's when
-// Workspace is set and Version is not: the run the runs domain created for
+// TestRun is a version's test run, a proposed local workspace's or a
+// proposed change's, whichever of Version, Workspace and Change is set: the
+// run the runs domain created for
 // the case at Index of the version's test cases, the case's ID, name and
 // whether it is negative, and whether it passed, nil until its run ends.
 type TestRun struct {
@@ -70,6 +71,7 @@ type TestRun struct {
 	Module    kernel.ULID
 	Version   kernel.ULID
 	Workspace kernel.ULID
+	Change    kernel.ULID
 	Run       kernel.ULID
 	Index     int
 	ID        string
@@ -114,8 +116,9 @@ type Store interface {
 	Versions(ctx context.Context, acct kernel.AccountID, module kernel.ULID, p Page) ([]Version, error)
 	// HeldVersions reads the PENDING and ACTIVE versions of acct's module.
 	HeldVersions(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]Held, error)
-	// SetVersionState sets the state of acct's module's version id.
-	SetVersionState(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, s State) error
+	// SetVersionState moves acct's module's version id from PENDING to s,
+	// and reports whether it was PENDING.
+	SetVersionState(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, s State) (moved bool, err error)
 	// SetArchive records the key, SHA-256 and size of acct's module's
 	// PENDING version id's archive, holding its row until the transaction
 	// ends; ErrNotFound when no such version is left.
@@ -149,11 +152,12 @@ type Store interface {
 	AddTestRun(ctx context.Context, r TestRun) error
 	// TestRuns reads acct's module's version id's test runs, oldest first.
 	TestRuns(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) ([]TestRun, error)
-	// CommitTestRuns reads the test runs of the newest version of each of
-	// acct's modules whose commit is sha, by module and case order.
+	// CommitTestRuns reads the test runs of the newest version or proposed
+	// change of each of acct's modules whose commit is sha, the newest run of
+	// each case, by module and case order.
 	CommitTestRuns(ctx context.Context, acct kernel.AccountID, modules []kernel.ULID, sha string) ([]TestRun, error)
-	// TestRunOf reads acct's test run of run; ErrNotFound when no version
-	// names it.
+	// TestRunOf reads acct's test run of run; ErrNotFound when the
+	// registry started no such run.
 	TestRunOf(ctx context.Context, acct kernel.AccountID, run kernel.ULID) (TestRun, error)
 	// LockVersion reads acct's module's version id, holding its row until
 	// the transaction ends; ErrNotFound when the module lacks it.
@@ -162,8 +166,8 @@ type Store interface {
 	// run, holding its row until the transaction ends; ErrNotFound when
 	// no version of the module names it.
 	LockParsedVersion(ctx context.Context, acct kernel.AccountID, module, run kernel.ULID) (Version, error)
-	// SetParseFailed makes acct's module's version id FAILED because its
-	// PARSE run did not finish.
+	// SetParseFailed marks acct's module's version id as one whose PARSE run
+	// did not finish.
 	SetParseFailed(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) error
 	// SetTestPassed records whether acct's test run of run passed, and
 	// reports whether it was unrecorded until then.
@@ -179,6 +183,18 @@ type Store interface {
 	// WorkspaceTestRuns reads acct's module's workspace id's test runs,
 	// oldest first.
 	WorkspaceTestRuns(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) ([]TestRun, error)
+	// AddChange records c, and reports whether it did: a branch's commit is
+	// recorded once.
+	AddChange(ctx context.Context, c Change) (bool, error)
+	// Change reads acct's module's proposed change id, its test cases opened;
+	// ErrNotFound when the module lacks it.
+	Change(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Change, error)
+	// LockChange reads as Change does, holding the row until the transaction
+	// ends.
+	LockChange(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Change, error)
+	// ChangeTestRuns reads acct's module's proposed change id's test runs,
+	// oldest first.
+	ChangeTestRuns(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) ([]TestRun, error)
 }
 
 // Order is n's bytes in semantic version precedence: two numbers' Order

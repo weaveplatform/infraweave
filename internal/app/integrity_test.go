@@ -380,6 +380,30 @@ func TestAccOrphans(t *testing.T) {
 		t.Errorf("with a share to an account that is not there:\n%s\nwant account module_shares(target_account_id) 1 among them",
 			strings.Join(got, "\n"))
 	}
+	// The record of a module version a stack uses holds the stack and the
+	// run in the consuming account, which is not the module's.
+	if _, err := q.Exec(ctx, `WITH v AS (
+			INSERT INTO module_versions (account_id, id, module_id, number, number_order, state, commit, triggered_by)
+			SELECT $1, $2, id, '1.0.0', '\x00', 'ACTIVE', '{}', 'test' FROM modules
+			WHERE account_id = $1 AND slug = 'terraform-aws-vpc'
+			RETURNING account_id, id, module_id)
+		INSERT INTO module_version_consumers (account_id, module_id, version_id, consumer_account_id, stack_id,
+			run_id, recorded_at, used, consumer)
+		SELECT account_id, module_id, id, $3, $4, $5, now(), true, true FROM v`,
+		acct, kernel.NewULID(), kernel.NewULID(), kernel.NewULID(), kernel.NewULID()); err != nil {
+		t.Fatal(err)
+	}
+	consumed := entities(run())
+	for _, held := range []string{
+		"account module_version_consumers(consumer_account_id) 1",
+		"stack module_version_consumers(consumer_account_id, stack_id) 1",
+		"run module_version_consumers(consumer_account_id, run_id) 1",
+	} {
+		if !slices.Contains(consumed, held) {
+			t.Errorf("with a version used by a stack that is not there:\n%s\nwant %s among them",
+				strings.Join(consumed, "\n"), held)
+		}
+	}
 	db.Close()
 	if err := orphansTask(q, discard()).Handler(ctx, queue.Job{}); err == nil {
 		t.Error("a closed database counted")

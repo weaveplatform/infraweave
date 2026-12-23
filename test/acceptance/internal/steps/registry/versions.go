@@ -38,7 +38,23 @@ func (s *versionSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^token "(\w+)" searching the versions of "([^"]+)"(?: where '([^']*)')?(?: by (\w+)( descending)?)? `+
 		`through ([AB]) in pages of (\d+) finds "([^"]*)" forwards and back$`, s.searches)
 	sc.Step(`^token "(\w+)" asks which fields search the versions of "([^"]+)"(?: with '([^']*)')? through ([AB])$`, s.suggest)
+	harness.ProcessOnly(sc, `^the outbox holds the version "(\w+)"'s module_version events of the states "([A-Z,]*)"$`, s.outcomes)
 	sc.Step(`^the answer names the search fields "([^"]*)"$`, s.fields)
+}
+
+// outcomes compares the states of the module_version events the outbox holds
+// of the version kept as key, oldest first, with states.
+func (s *versionSteps) outcomes(ctx context.Context, key, states string) error {
+	var got string
+	if err := s.w.Row(ctx, `SELECT coalesce(string_agg(document->'version'->>'state', ',' ORDER BY occurred_at), '')
+		FROM events WHERE account_id = $1 AND kind = 'module_version' AND subject_kind = 'version' AND subject_id = $2`,
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.IDs[key]}, &got); err != nil {
+		return err //nolint:wrapcheck // names the query
+	}
+	if got != states {
+		return fmt.Errorf("%w: the outbox holds events of the version %s in the states %q, want %q", harness.ErrStep, key, got, states)
+	}
+	return nil
 }
 
 // keepLogin keeps the login of the tenant's key, its ID, as {name}.

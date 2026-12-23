@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 )
@@ -35,8 +37,11 @@ func New(jobs *queue.Queue, hold func(context.Context, kernel.AccountID) error) 
 	return &Service{jobs: jobs, hold: hold}
 }
 
-// Kinds names the run updates the Commit checks sink consumes.
-func (*Service) Kinds() []string { return []string{runsapi.UpdatedKind} }
+// Kinds names the run updates and the module version outcomes the Commit
+// checks sink consumes.
+func (*Service) Kinds() []string {
+	return []string{runsapi.UpdatedKind, registryapi.VersionUpdatedKind}
+}
 
 // Targets selects native feedback effects from run facts without calling providers.
 func (s *Service) Targets(ctx context.Context, event outbox.Event) ([]vcsapi.FeedbackTarget, error) {
@@ -48,11 +53,15 @@ func (s *Service) Targets(ctx context.Context, event outbox.Event) ([]vcsapi.Fee
 	if err != nil {
 		return nil, err
 	}
+	versions, err := s.versionTargets(ctx, event)
+	if err != nil {
+		return nil, err
+	}
 	comments, err := s.commentTargets(ctx, event)
 	if err != nil {
 		return nil, err
 	}
-	return append(append(targets, checks...), comments...), nil
+	return slices.Concat(targets, checks, versions, comments), nil
 }
 
 func valid(target vcsapi.FeedbackTarget) bool {

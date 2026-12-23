@@ -189,7 +189,7 @@ func TestUnitPushVersionFailures(t *testing.T) {
 			if tc.setup != nil {
 				tc.setup(f, &pv)
 			}
-			d := version.Deps{Store: f.store, Modules: f.modules, DB: db{}, MaxArchive: 1 << 20, Objects: f.objects, Jobs: f.jobs}
+			d := version.Deps{Store: f.store, Outcomes: f.store, Modules: f.modules, DB: db{}, MaxArchive: 1 << 20, Objects: f.objects, Jobs: f.jobs}
 			if tc.serve != nil {
 				d.Fetch = &http.Client{Transport: tc.serve}
 			}
@@ -296,7 +296,7 @@ func TestUnitProposeWorkspaceFailures(t *testing.T) {
 			if tc.setup != nil {
 				tc.setup(f, u)
 			}
-			d := version.Deps{Store: f.store, Modules: f.modules, DB: db{}, Uploads: u}
+			d := version.Deps{Store: f.store, Outcomes: f.store, Modules: f.modules, DB: db{}, Uploads: u}
 			if tc.bound != nil {
 				tc.bound(&d)
 			}
@@ -318,7 +318,7 @@ func TestUnitProposeWorkspaceFailures(t *testing.T) {
 	t.Run("nothing reads sources or creates runs", func(t *testing.T) {
 		f := newFixture(t)
 		f.modules.m.LocalPreview = true
-		svc := version.New(version.Deps{Store: f.store, Modules: f.modules, DB: db{}, Uploads: &uploads{body: config(tests)}})
+		svc := version.New(version.Deps{Store: f.store, Outcomes: f.store, Modules: f.modules, DB: db{}, Uploads: &uploads{body: config(tests)}})
 		propose := func(upload string) error {
 			_, err := svc.ProposeWorkspace(t.Context(), f.modules.m.Account, f.modules.m.ID, upload, nil, "alice")
 			return err
@@ -456,7 +456,7 @@ func TestUnitPushedTarballStaysInItsDirectory(t *testing.T) {
 		t.Helper()
 		f := newFixture(t)
 		_, err := version.New(version.Deps{
-			Store: f.store, Modules: f.modules, DB: db{}, MaxArchive: 1 << 20, Objects: f.objects, Jobs: f.jobs,
+			Store: f.store, Outcomes: f.store, Modules: f.modules, DB: db{}, MaxArchive: 1 << 20, Objects: f.objects, Jobs: f.jobs,
 			Fetch: &http.Client{Transport: serve(tarball)},
 		}).PushVersion(t.Context(), registryapi.PushedVersion{
 			Account: f.store.v.Account, Module: f.store.v.Module, Number: "1.0.0",

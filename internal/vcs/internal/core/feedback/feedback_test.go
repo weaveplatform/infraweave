@@ -7,6 +7,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 )
@@ -14,7 +15,7 @@ import (
 func TestUnitFeedbackFoundation(t *testing.T) {
 	s := New(queue.New(nil), nil)
 	kinds := s.Kinds()
-	if len(kinds) != 1 || kinds[0] != runsapi.UpdatedKind {
+	if len(kinds) != 2 || kinds[0] != runsapi.UpdatedKind || kinds[1] != registryapi.VersionUpdatedKind {
 		t.Fatalf("kinds %v", kinds)
 	}
 	kinds[0] = "changed"

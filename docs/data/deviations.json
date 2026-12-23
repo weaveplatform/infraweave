@@ -497,8 +497,8 @@
     {
       "id": "DV-054",
       "group": "Registry: decision 0014",
-      "spacelift": "Labels registry protocol 404 bodies `text/plain`",
-      "infraweave": "Serves them as `application/json`",
+      "spacelift": "Labels the JSON body of a module protocol path it does not serve `text/plain`",
+      "infraweave": "Serves it as `application/json`",
       "why": "The body is JSON",
       "impact": "None for Terraform and OpenTofu",
       "source": "[0014 Rationale](../research/decisions/0014-module-and-provider-registry.md#rationale)"
@@ -1314,7 +1314,7 @@
       "id": "DV-130",
       "group": "VCS: decision 0012",
       "spacelift": "A pull request event proposes on the pull request's commit",
-      "infraweave": "Pull request events record the request and create no run; branch pushes propose",
+      "infraweave": "Pull request events record the request and create no run of a stack; branch pushes propose. For a module, opening a request tests a head that no run tested, as Spacelift does",
       "why": "One event path creates runs and PR events maintain association state",
       "impact": "Opening a pull request does not create a second run; branch pushes need no request",
       "source": "[0012 Rationale](../research/decisions/0012-vcs-integration-model.md#rationale)"

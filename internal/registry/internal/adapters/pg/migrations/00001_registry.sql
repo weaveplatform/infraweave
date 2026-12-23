@@ -278,6 +278,33 @@ CREATE UNIQUE INDEX module_versions_held ON module_versions (account_id, module_
 -- The versions list pages by number, highest first.
 CREATE INDEX module_versions_order ON module_versions (account_id, module_id, number_order DESC, created_at DESC);
 
+-- A version a stack's tracked run resolved when it initialized. used marks
+-- the versions of the stack's latest such run, which the stack shows, and
+-- consumer those of its latest applied one, which the version counts: two
+-- facts, since a run may initialize and never apply. consumer_account_id
+-- is the stack's account, which a shared or published module's own account
+-- is not. It, stack_id and run_id have no foreign key because accounts,
+-- stacks and runs belong to other domains: a record holds its stack, whose
+-- delete removes its rows, and the purge of a deleted account removes the
+-- account's.
+-- ref: decision 0014 § "Module versions"; captures C380 and C381
+CREATE TABLE module_version_consumers (
+    account_id          uuid        NOT NULL,
+    module_id           uuid        NOT NULL,
+    version_id          uuid        NOT NULL,
+    consumer_account_id uuid        NOT NULL,
+    stack_id            uuid        NOT NULL,
+    run_id              uuid        NOT NULL,
+    recorded_at         timestamptz NOT NULL,
+    used                boolean     NOT NULL,
+    consumer            boolean     NOT NULL,
+    PRIMARY KEY (account_id, module_id, version_id, stack_id, run_id),
+    FOREIGN KEY (account_id, module_id, version_id) REFERENCES module_versions (account_id, module_id, id) ON DELETE CASCADE
+);
+
+-- A stack's view, its delete and its next record read the stack's rows.
+CREATE INDEX module_version_consumers_stack ON module_version_consumers (consumer_account_id, stack_id);
+
 -- A proposed local workspace of a module: the upload its test runs test,
 -- whose ID is the upload's, and the test cases its configuration file
 -- names, sealed to the row as a version's are, with the commit its runs
@@ -296,11 +323,32 @@ CREATE TABLE module_workspaces (
     FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE
 );
 
--- A test run of a module version, or of a proposed local workspace, one
--- of version_id and workspace_id: the run the runs domain created for the
+-- A proposed change of a module: a commit pushed to a branch, tested
+-- without a version, with the test cases its configuration file names,
+-- sealed to the row as a version's are. A branch's commit is tested once,
+-- however often its push is delivered.
+-- ref: report 15 § 5.1
+CREATE TABLE module_changes (
+    account_id        uuid        NOT NULL,
+    module_id         uuid        NOT NULL,
+    id                uuid        NOT NULL,
+    branch            text        NOT NULL,
+    commit_sha        text        NOT NULL,
+    commit            jsonb       NOT NULL,
+    test_cases_sealed bytea       NOT NULL,
+    created_at        timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, module_id, id),
+    UNIQUE (account_id, module_id, branch, commit_sha),
+    FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE
+);
+
+-- A test run of a module version, of a proposed local workspace or of a
+-- proposed change, whichever of version_id, workspace_id and change_id is
+-- set: the run the runs domain created for the
 -- test case at test_index, in its configuration file's order,
 -- with the case's ID, empty when it names none, its name and whether it
--- is negative, and whether it passed, NULL until the run ends. run_id is
+-- is negative, and whether it passed, NULL until the run ends. A
+-- change's case has a row per retry, a version's and a workspace's one. run_id is
 -- the runs domain's, a plain column the orphan count reads.
 -- ref: decision 0014 § "Module versions"; report 15 § 5.1
 CREATE TABLE module_version_test_runs (
@@ -308,6 +356,7 @@ CREATE TABLE module_version_test_runs (
     module_id    uuid        NOT NULL,
     version_id   uuid,
     workspace_id uuid,
+    change_id    uuid,
     run_id       uuid        NOT NULL,
     test_index integer     NOT NULL,
     test_id    text        NOT NULL,
@@ -318,10 +367,14 @@ CREATE TABLE module_version_test_runs (
     PRIMARY KEY (account_id, run_id),
     UNIQUE (account_id, module_id, version_id, test_index),
     UNIQUE (account_id, module_id, workspace_id, test_index),
-    CHECK ((version_id IS NULL) <> (workspace_id IS NULL)),
+    CHECK (num_nonnulls(version_id, workspace_id, change_id) = 1),
     FOREIGN KEY (account_id, module_id, version_id) REFERENCES module_versions (account_id, module_id, id) ON DELETE CASCADE,
-    FOREIGN KEY (account_id, module_id, workspace_id) REFERENCES module_workspaces (account_id, module_id, id) ON DELETE CASCADE
+    FOREIGN KEY (account_id, module_id, workspace_id) REFERENCES module_workspaces (account_id, module_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (account_id, module_id, change_id) REFERENCES module_changes (account_id, module_id, id) ON DELETE CASCADE
 );
+
+-- A change's test runs are read by the change.
+CREATE INDEX module_version_test_runs_change ON module_version_test_runs (account_id, module_id, change_id);
 
 -- A share of a module: one target that may consume it beyond its own
 -- space, a space of the module's account in target_space_id or another

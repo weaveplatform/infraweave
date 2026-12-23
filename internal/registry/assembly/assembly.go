@@ -17,6 +17,7 @@ import (
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
@@ -26,9 +27,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/protocol"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/consumer"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/provider"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/release"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/sharing"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
@@ -72,10 +75,13 @@ type Deps struct {
 	Accounts accessapi.Accounts
 	// Owners finds an account by its slug: the namespace of a module on the
 	// registry protocol, and an account a module is shared to.
-	Owners         accessapi.AccountsBySlug
-	Pools          workersapi.Pools
-	PoolMetadata   workersapi.PoolMetadataReader
-	StackIDs       stacksapi.StackIDs
+	Owners       accessapi.AccountsBySlug
+	Pools        workersapi.Pools
+	PoolMetadata workersapi.PoolMetadataReader
+	StackIDs     stacksapi.StackIDs
+	// Stacks are held by the record of the versions they use, and name a
+	// version's consumers.
+	Stacks         stacksapi.Stacks
 	Contexts       configapi.ModuleConfiguration
 	Environment    configapi.Environment
 	Policies       policyapi.ModulePolicyView
@@ -106,6 +112,14 @@ type Deps struct {
 	// RunViews renders the runs a module's local preview starts; the
 	// preview is refused as unavailable while it is nil.
 	RunViews runsapi.ModuleRunViews
+	// Events is the outbox a version's outcome is appended to, over the
+	// facts CheckFacts reads of its test runs and PolicySpaces of its
+	// module's space, and Triggers asks for a release's trigger policies;
+	// a version cannot leave PENDING while one of them is nil.
+	Events       release.Events
+	CheckFacts   runsapi.CheckFacts
+	PolicySpaces accessapi.PolicySpaceReader
+	Triggers     runsapi.ReleaseTriggers
 	// Fetch fetches a pushed version's tarball, FetchClient's for the
 	// settings; a push is refused as unavailable while it is nil. Its
 	// redirects are followed to https URLs alone.
@@ -210,6 +224,8 @@ type Domain struct {
 	pver  *provider.Versions
 	ver   *version.Service
 	share *sharing.Service
+	cons  *consumer.Service
+	rel   *release.Service
 	store *pg.Store
 	api   http.Server
 	// protocol serves the module registry protocol.
@@ -237,6 +253,12 @@ func New(d Deps) *Domain {
 	if d.Queue != nil {
 		vd.Jobs = d.Queue
 	}
+	rel := release.New(release.Deps{
+		Store: store, Runs: d.CheckFacts, Spaces: d.PolicySpaces, Pools: d.PoolMetadata, Events: d.Events, Triggers: d.Triggers,
+	})
+	if d.Events != nil && d.CheckFacts != nil && d.PolicySpaces != nil && d.Triggers != nil {
+		vd.Outcomes = rel
+	}
 	ver := version.New(vd)
 	svc := module.New(module.Deps{
 		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz, Pools: d.Pools,
@@ -253,6 +275,9 @@ func New(d Deps) *Domain {
 		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz, Accounts: d.Owners, Features: d.Features,
 	})
 	svc.BindAccountShares(share)
+	cons := consumer.New(consumer.Deps{
+		Store: store, Rule: share, Accounts: d.Owners, Authz: d.Authz, Stacks: d.Stacks, Host: Host(d.PublicURL),
+	})
 	prov.WithVersions(pver)
 	owners := moduleOwners{store: store, svc: svc, contexts: d.Contexts, environment: d.Environment}
 	td := version.TestRunDeps{Creator: d.Runs, Runtime: d.RuntimeConfigs, Elements: owners.elements}
@@ -260,17 +285,19 @@ func New(d Deps) *Domain {
 		td = version.TestRunDeps{}
 	}
 	ver.BindTestRuns(td)
+	proto := protocol.New(protocol.Deps{
+		Store: store, Accounts: d.Owners, Rule: share, Signer: d.Objects,
+		URLTTL: d.Settings.Download.URLTTL, Features: d.Features,
+		Mode: d.Settings.Download.Mode, PublicURL: d.PublicURL, Keys: d.FileKeys, Files: d.Objects,
+		Providers: pver,
+	})
 	return &Domain{
-		svc: svc, keys: keys, prov: prov, pver: pver, ver: ver, share: share, store: store, contexts: d.Contexts, environment: d.Environment,
-		protocol: protocol.New(protocol.Deps{
-			Store: store, Accounts: d.Owners, Rule: share, Signer: d.Objects,
-			URLTTL: d.Settings.Download.URLTTL, Features: d.Features,
-			Mode: d.Settings.Download.Mode, PublicURL: d.PublicURL, Keys: d.FileKeys, Files: d.Objects,
-		}),
+		svc: svc, keys: keys, prov: prov, pver: pver, ver: ver, share: share, cons: cons, rel: rel, store: store, contexts: d.Contexts, environment: d.Environment,
+		protocol: proto,
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
 			Integrations: d.Integrations,
-		}, Host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithProviderVersions(pver).WithVersions(ver).WithSharing(share).WithRunViews(d.RunViews),
+		}, Host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithProviderVersions(pver).WithFileURLs(proto).WithVersions(ver).WithSharing(share).WithConsumers(cons).WithRunViews(d.RunViews),
 	}
 }
 
@@ -285,6 +312,15 @@ func changes(d Deps) []module.Changes {
 	}
 	return out
 }
+
+// RegisterEvents adds the registry's event kinds to kinds.
+func RegisterEvents(kinds *outbox.Kinds) error {
+	//nolint:wrapcheck // names the kind
+	return kinds.Register(registryapi.VersionUpdatedKind, registryapi.VersionUpdatedVersion, registryapi.VersionUpdatedSchema)
+}
+
+// Releases reads a released version for its module's trigger policies.
+func (d *Domain) Releases() policyapi.ModuleReleases { return d.rel }
 
 // Host is the registry host of the public URL u, its port included unless
 // it is 443, which Terraform and OpenTofu leave out of a host they
@@ -314,6 +350,18 @@ const DownloadPattern = protocol.DownloadPattern
 // path under ModulesBase.
 const OtherPattern = protocol.OtherPattern
 
+// ProviderVersionsPattern is the provider registry protocol's route of a
+// provider's versions.
+const ProviderVersionsPattern = protocol.ProviderVersionsPattern
+
+// ProviderDownloadPattern is the provider registry protocol's route of
+// the package a version has for a platform.
+const ProviderDownloadPattern = protocol.ProviderDownloadPattern
+
+// OtherProvidersPattern is the provider registry protocol's route of
+// every other path under its base.
+const OtherProvidersPattern = protocol.OtherProvidersPattern
+
 // FilesPattern is the route of a signed file download, which a server in
 // proxy mode answers a download's URL under.
 const FilesPattern = protocol.FilesPattern
@@ -336,7 +384,7 @@ func (d *Domain) Routes(r chi.Router) {
 //
 // ref: decision 0014 § "Host and discovery"
 func (*Domain) Discovery() map[string]string {
-	return map[string]string{"modules.v1": ModulesBase}
+	return map[string]string{"modules.v1": ModulesBase, "providers.v1": protocol.ProvidersBase}
 }
 
 // SpaceOf is the space of a module by its ID, the lookup internal/app
@@ -376,10 +424,13 @@ const PurgeBatch = 500
 // Purge deletes the deleted account acct's modules, Terraform provider
 // versions, GPG keys and Terraform providers, versions before the keys
 // that sign them and the providers they belong to, and the shares of
-// other accounts' modules to it. internal/app runs it for each
+// other accounts' modules to it and its stacks' use of them. internal/app runs it for each
 // accessapi.Deleted.
 func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
 	if err := d.share.Purge(ctx, acct, PurgeBatch); err != nil {
+		return err //nolint:wrapcheck // the store names the purge
+	}
+	if err := d.cons.Purge(ctx, acct, PurgeBatch); err != nil {
 		return err //nolint:wrapcheck // the store names the purge
 	}
 	if err := d.svc.Purge(ctx, acct, PurgeBatch); err != nil {
@@ -397,6 +448,18 @@ func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
 // TestHook judges each test case of a module version from how its run
 // ended, the back edge internal/app binds in the runs domain.
 func (d *Domain) TestHook() runsapi.TestHook { return d.ver }
+
+// RunModules records the registry modules each stack's tracked run
+// resolved, the back edge internal/app binds in the runs domain.
+func (d *Domain) RunModules() runsapi.RunModules { return d.cons }
+
+// StackGuard deletes a deleted stack's record of the module versions it
+// used.
+func (d *Domain) StackGuard() stacksapi.StackGuard { return d.cons }
+
+// ModuleVersionsUsed renders the module versions stacks use, the back edge
+// internal/app binds in the stacks domain.
+func (d *Domain) ModuleVersionsUsed() stacksapi.ModuleVersionsUsed { return d.api.StackVersions() }
 
 // SpaceGuard is the domain's say in the access domain's space deletes and
 // moves, which internal/app registers there: a space a module lives in, or
@@ -471,6 +534,10 @@ func (d *Domain) API() RegistryAPI {
 // module's write names, the back edge internal/app binds once that domain
 // is constructed.
 func (d *Domain) BindIntegrations(i registryapi.ModuleIntegrations) { d.svc.BindIntegrations(i) }
+
+// BindPullRequests binds the vcs domain's read of modules' open pull
+// requests.
+func (d *Domain) BindPullRequests(r registryapi.PullRequestReader) { d.svc.BindPullRequests(r) }
 
 // BindSources binds the vcs domain's reads of a module's repository,
 // the back edge internal/app binds once that domain is constructed.

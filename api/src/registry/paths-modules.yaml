@@ -112,8 +112,9 @@ components:
   responses:
     FeatureRefused:
       description: >-
-        The caller's organization does not have modules: switched off for
-        the installation, or outside the organization's tier.
+        The caller's organization does not have the capability the protocol
+        serves, modules or Terraform providers: switched off for the
+        installation, or outside the organization's tier.
       content:
         text/plain:
           schema:

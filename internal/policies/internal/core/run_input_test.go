@@ -195,3 +195,22 @@ func TestUnitRunInputBuilderApprovalAndVendorVariants(t *testing.T) {
 		t.Fatalf("cancellation lost: %v", err)
 	}
 }
+
+func TestUnitRunInputBelongsToAStackOrAModule(t *testing.T) {
+	module := &policyapi.ModuleFacts{ID: "terraform-aws-vpc", Name: "vpc", Branch: "main", Space: policyapi.SpaceFacts{ID: "top", Name: "Top"}}
+	for name, change := range map[string]func(*policyapi.RunInputFacts){
+		"both":    func(f *policyapi.RunInputFacts) { f.Module = module },
+		"neither": func(f *policyapi.RunInputFacts) { f.Stack = policyapi.StackFacts{} },
+		"a trigger of a module": func(f *policyapi.RunInputFacts) {
+			f.Type, f.Stack, f.Module, f.Trigger = policyapi.Trigger, policyapi.StackFacts{}, module, &policyapi.TriggerContext{}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := inputFacts()
+			change(&f)
+			if _, err := (&Service{}).BuildRunInput(t.Context(), f); !errors.Is(err, policyapi.ErrInput) {
+				t.Errorf("BuildRunInput = %v, want policyapi.ErrInput", err)
+			}
+		})
+	}
+}

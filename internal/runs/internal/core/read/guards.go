@@ -39,15 +39,15 @@ const (
 )
 
 // RetryBlocker is why r cannot be retried, empty when it can: a retry
-// takes a proposed or tracked run that ended other than in FINISHED,
-// on a commit, and a tracked run must still be on st's tracked commit.
+// takes a proposed or tracked run, or a module's test run, that ended
+// other than in FINISHED, on a commit, and a tracked run must still be on st's tracked commit.
 // Whether the repository still has the commit is the retry's to find
 // out, as a read does not ask the repository.
 //
 // ref: decision 0008 § "The state machine is the authority", runRetry
 func RetryBlocker(r lifecycle.Run, st stacksapi.Settings) string {
 	switch {
-	case r.Type != kernel.RunTypeProposed && r.Type != kernel.RunTypeTracked:
+	case r.Type != kernel.RunTypeProposed && r.Type != kernel.RunTypeTracked && (r.Module == nil || r.Type != kernel.RunTypeTesting):
 		return needsRetryType
 	case !r.State.Terminal():
 		return needsRetryEnded

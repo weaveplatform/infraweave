@@ -22,30 +22,15 @@ func (s *Service) input(ctx context.Context, run lifecycle.Run, owners []stacksa
 	for _, owner := range owners {
 		ids = append(ids, owner.ID)
 	}
-	counts, err := s.d.Store.QueuedForPolicyTrigger(ctx, run.Account, ids)
+	stacks, vendors, err := s.stackFacts(ctx, run.Account, ids)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the run owner names the queue read
+		return nil, err
 	}
-	context := policyapi.TriggerContext{Priority: run.Priority, TriggerAbsent: true, Stacks: []policyapi.TriggerStackFacts{}}
+	context := policyapi.TriggerContext{Priority: run.Priority, TriggerAbsent: true, Stacks: stacks}
 	var source policyapi.StackFacts
-	var vendor string
-	for _, owner := range owners {
-		stack, err := s.d.Snapshots.PolicySnapshot(ctx, run.Account, owner.ID)
-		if err != nil {
-			return nil, err //nolint:wrapcheck // the stack owner names the snapshot read
-		}
-		facts, err := s.d.Metadata.Stack(ctx, lifecycle.Run{Account: run.Account, Stack: owner.ID, WorkerPool: stack.Settings.WorkerPool}, stack)
-		if err != nil {
-			return nil, err //nolint:wrapcheck // metadata reads retain their owner errors
-		}
-		count, found := counts[owner.ID]
-		if !found {
-			return nil, kernel.ErrUnavailable
-		}
-		context.Stacks = append(context.Stacks, policyapi.TriggerStackFacts{Stack: facts, QueuedRuns: known(count)})
-		if owner.ID == run.Stack {
-			source = facts
-			vendor = stack.Settings.Vendor
+	for _, stack := range stacks {
+		if stack.Stack.ID == run.Stack {
+			source = stack.Stack
 		}
 	}
 	histories, err := s.d.Store.Histories(ctx, run.Account, []kernel.ULID{run.ID})
@@ -68,7 +53,7 @@ func (s *Service) input(ctx context.Context, run lifecycle.Run, owners []stacksa
 		transitions = append(transitions, transition)
 	}
 	context.History = known(transitions)
-	changes, err := s.d.Metadata.Changes(ctx, run, vendor)
+	changes, err := s.d.Metadata.Changes(ctx, run, vendors[run.Stack])
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the run artifact owner names the read
 	}
@@ -76,4 +61,31 @@ func (s *Service) input(ctx context.Context, run lifecycle.Run, owners []stacksa
 		Account: run.Account, Type: policyapi.Trigger, At: s.d.Now().UTC(), Stack: source,
 		Run: policyinput.Facts(snapshot, snapshot.Environment, changes), Trigger: &context,
 	})
+}
+
+// stackFacts are account's stacks ids as a trigger policy reads them, each
+// with its queued runs, in the order of ids, and the vendor of each.
+func (s *Service) stackFacts(ctx context.Context, account kernel.AccountID, ids []kernel.ULID) ([]policyapi.TriggerStackFacts, map[kernel.ULID]string, error) {
+	counts, err := s.d.Store.QueuedForPolicyTrigger(ctx, account, ids)
+	if err != nil {
+		return nil, nil, err //nolint:wrapcheck // the run owner names the queue read
+	}
+	out, vendors := make([]policyapi.TriggerStackFacts, 0, len(ids)), make(map[kernel.ULID]string, len(ids))
+	for _, id := range ids {
+		stack, err := s.d.Snapshots.PolicySnapshot(ctx, account, id)
+		if err != nil {
+			return nil, nil, err //nolint:wrapcheck // the stack owner names the snapshot read
+		}
+		facts, err := s.d.Metadata.Stack(ctx, lifecycle.Run{Account: account, Stack: id, WorkerPool: stack.Settings.WorkerPool}, stack)
+		if err != nil {
+			return nil, nil, err //nolint:wrapcheck // metadata reads retain their owner errors
+		}
+		count, found := counts[id]
+		if !found {
+			return nil, nil, kernel.ErrUnavailable
+		}
+		out = append(out, policyapi.TriggerStackFacts{Stack: facts, QueuedRuns: known(count)})
+		vendors[id] = stack.Settings.Vendor
+	}
+	return out, vendors, nil
 }

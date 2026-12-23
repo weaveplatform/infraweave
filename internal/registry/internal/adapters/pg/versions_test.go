@@ -76,7 +76,7 @@ func TestAccModuleVersionNumberIsFreeOnlyAfterFailure(t *testing.T) {
 		t.Errorf("two concurrent CreateVersion(0.2.0): %d refused, %d rows; want 1 and 1", refused, rows)
 	}
 
-	if err := s.SetVersionState(ctx, f.acct, f.module, first.ID, version.StateFailed); err != nil {
+	if _, err := s.SetVersionState(ctx, f.acct, f.module, first.ID, version.StateFailed); err != nil {
 		t.Fatal(err)
 	}
 	again := newVersion(t, f, "0.1.0", "c1")
@@ -105,7 +105,7 @@ func TestAccModuleVersionNumberIsFreeOnlyAfterFailure(t *testing.T) {
 		if err := s.CreateVersion(ctx, v); err != nil {
 			t.Fatalf("CreateVersion(%s) at a shared commit = %v", n, err)
 		}
-		if err := s.SetVersionState(ctx, f.acct, f.module, v.ID, version.StateActive); err != nil {
+		if _, err := s.SetVersionState(ctx, f.acct, f.module, v.ID, version.StateActive); err != nil {
 			t.Fatal(err)
 		}
 	}

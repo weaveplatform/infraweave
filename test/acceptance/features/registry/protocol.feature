@@ -1,5 +1,5 @@
 @postgres @objectstore
-Feature: The module registry protocol
+Feature: The module and provider registry protocols
   Terraform and OpenTofu find the installation's module registry through
   GET /.well-known/terraform.json, served before authentication, and
   install a module version from /registry/modules/v1/. A module's
@@ -9,9 +9,12 @@ Feature: The module registry protocol
   the module's space, and an empty list to every other caller, never 401
   or 404. download answers 204 with X-Terraform-Get, a signed URL of the
   version's archive, for an ACTIVE version, a yanked one included, and
-  404 page not found to a caller who may not read the module. Every
-  protocol answer a scenario receives is checked against
-  api/registry.openapi.yaml.
+  404 page not found to a caller who may not read the module. A provider's
+  address is <host>/<account>/<type>, served from /registry/providers/v1/:
+  versions lists the PUBLISHED versions and download answers a platform's
+  package to a caller who reads the provider's space, 401 unauthorized to
+  one with no credential and 404 not found to every other. Every protocol
+  answer a scenario receives is checked against api/registry.openapi.yaml.
   ref: decision 0014
   ref: decision 0003
 
@@ -19,10 +22,10 @@ Feature: The module registry protocol
   Scenario: A client with no credential discovers the module registry
     Given two infraweave servers, A and B, on one database
     When the registry is asked "GET /.well-known/terraform.json" with no credential through A
-    Then the protocol answers 200 as "application/json" with the body '{"login.v1":{"authz":"http://infraweave.test/terraform-login","client":"terraform-cli","grant_types":["authz_code"],"token":"http://infraweave.test/terraform/token"},"modules.v1":"http://infraweave.test/registry/modules/v1/"}'
+    Then the protocol answers 200 as "application/json" with the body '{"login.v1":{"authz":"http://infraweave.test/terraform-login","client":"terraform-cli","grant_types":["authz_code"],"token":"http://infraweave.test/terraform/token"},"modules.v1":"http://infraweave.test/registry/modules/v1/","providers.v1":"http://infraweave.test/registry/providers/v1/"}'
     And the answer's Cache-Control header is "no-cache, no-store"
     When the registry is asked "GET /.well-known/terraform.json" with no credential through B
-    Then the protocol answers 200 as "application/json" with the body '{"login.v1":{"authz":"http://infraweave.test/terraform-login","client":"terraform-cli","grant_types":["authz_code"],"token":"http://infraweave.test/terraform/token"},"modules.v1":"http://infraweave.test/registry/modules/v1/"}'
+    Then the protocol answers 200 as "application/json" with the body '{"login.v1":{"authz":"http://infraweave.test/terraform-login","client":"terraform-cli","grant_types":["authz_code"],"token":"http://infraweave.test/terraform/token"},"modules.v1":"http://infraweave.test/registry/modules/v1/","providers.v1":"http://infraweave.test/registry/providers/v1/"}'
 
   # Every value is absolute and built from server.public_url, the form
   # Spacelift's discovery host serves; client, grant_types and the paths
@@ -33,7 +36,7 @@ Feature: The module registry protocol
   Scenario: A client with no credential discovers the login service
     Given two infraweave servers, A and B, on one database
     When the registry is asked "GET /.well-known/terraform.json" with no credential through B
-    Then the protocol answers 200 as "application/json" with the body '{"login.v1":{"authz":"http://infraweave.test/terraform-login","client":"terraform-cli","grant_types":["authz_code"],"token":"http://infraweave.test/terraform/token"},"modules.v1":"http://infraweave.test/registry/modules/v1/"}'
+    Then the protocol answers 200 as "application/json" with the body '{"login.v1":{"authz":"http://infraweave.test/terraform-login","client":"terraform-cli","grant_types":["authz_code"],"token":"http://infraweave.test/terraform/token"},"modules.v1":"http://infraweave.test/registry/modules/v1/","providers.v1":"http://infraweave.test/registry/providers/v1/"}'
     And the answer's Cache-Control header is "no-cache, no-store"
 
   @vcs @op:registryModuleVersions @case:success
@@ -816,3 +819,268 @@ Feature: The module registry protocol
     Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
     When the registry is asked "GET /registry/modules/v1/acme/edge/aws/versions" with no credential through A
     Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/edge/aws","versions":[]}]}'
+
+  # ref: decision 0014 § "Host and discovery"
+  @op:registryDiscovery @case:success
+  Scenario: A client with no credential discovers the provider registry
+    Given two infraweave servers, A and B, on one database
+    When the registry is asked "GET /.well-known/terraform.json" with no credential through A
+    Then the protocol answers 200 as "application/json" with the body '{"login.v1":{"authz":"http://infraweave.test/terraform-login","client":"terraform-cli","grant_types":["authz_code"],"token":"http://infraweave.test/terraform/token"},"modules.v1":"http://infraweave.test/registry/modules/v1/","providers.v1":"http://infraweave.test/registry/providers/v1/"}'
+
+  # What Spacelift answers for a published version is not observed; the
+  # body is the provider registry protocol's, which Terraform and OpenTofu
+  # read, with the PUBLISHED versions alone.
+  # ref: decision 0014 § "Provider protocol"
+  @op:registryProviderVersions @case:success
+  Scenario: A reader lists a provider's published versions, and no draft or revoked one
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
+    And a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Source","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "s"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Child","description":"","inheritEntities":true,"parentSpace":"{s}"}' through A
+    And the answer's id is the space "child"
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"empty","space":"{s}"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"{s}"}' through A
+    And token "h" publishes the version "1.0.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And token "h" sends "POST /api/v1/terraform-provider-versions/{v1.0.0}/revoke" through A
+    And it answers 200
+    And token "h" publishes the version "1.1.0" of the provider "widgets" for "linux/amd64, darwin/arm64" signed by the key "release" through A
+    And token "h" drafts the version "1.2.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    When the registry is asked "GET /registry/providers/v1/acme/empty/versions" with the API key token of the accountAdmin key through B
+    Then the protocol answers 200 as "application/json" with the body '{"versions":[]}'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with the API key token of the accountAdmin key through B
+    Then the protocol answers 200 as "application/json" with the body '{"versions":[{"version":"1.1.0","protocols":["5.0","6.0"],"platforms":[{"os":"darwin","arch":"arm64"},{"os":"linux","arch":"amd64"}]}]}'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with token "h" through B
+    Then the protocol answers 200 as "application/json" with the body '{"versions":[{"version":"1.1.0","protocols":["5.0","6.0"],"platforms":[{"os":"darwin","arch":"arm64"},{"os":"linux","arch":"amd64"}]}]}'
+    Given the noRole key is space-reader on the space "{child}"
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with the API key token of the noRole key through B
+    Then the protocol answers 200 as "application/json" with the body '{"versions":[{"version":"1.1.0","protocols":["5.0","6.0"],"platforms":[{"os":"darwin","arch":"arm64"},{"os":"linux","arch":"amd64"}]}]}'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with token "m" through B
+    Then the protocol answers 200 as "application/json" with the body '{"versions":[{"version":"1.1.0","protocols":["5.0","6.0"],"platforms":[{"os":"darwin","arch":"arm64"},{"os":"linux","arch":"amd64"}]}]}'
+
+  # A run reads the providers of the space its stack is in while it works,
+  # from its INITIALIZING state on.
+  # ref: Spacelift as observed, 2026-12-19
+  @vcs @docker @op:registryProviderVersions @op:registryProviderDownload @case:success
+  Scenario: A run lists the providers its stack's space reads while it initializes
+    Given the release indexes serve the recorded fixtures
+    And a Git repository "infra" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And the head of "main" of "infra" is kept as "seed"
+    And a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Apart","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "apart"
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"empty","space":"legacy"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"hidden","space":"{apart}"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And token "h" publishes the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And the answer's pool token names the pool "pool" and chains to the pool CA, its serial kept as "cert"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}"},"manageState":false}' through B
+    And token "h" eventually reads the stack "infra" tracking the commit kept as "seed" through A
+    And the launcher "l" registers with the key of "csr" and the certificate "cert" through A
+    And token "h" sends "DELETE /api/v1/stacks/infra?destroyResources=true" through A
+    And it answers 200
+    And token "h" sends "GET /api/v1/stacks/infra/runs" through B
+    And the answer's first run names "destroy"
+    And token "h" eventually reads the run "destroy" in the state "READY" through A
+    And token "l" sends "POST /worker/v1/poll" with '{"busy":false,"wait":5}' through B
+    And the answer assigns the run "destroy", its run token kept as "rt"
+    And token "rt" sends "GET /worker/v1/runs/{destroy}/spec" through A
+    And the specification's sealed part opens with the key of "csr" to an in-run API token, kept as "it"
+    And token "rt" sends "POST /worker/v1/runs/{destroy}/reports" with '{"event":"started","state":"INITIALIZING","stateVersion":3}' through B
+    And it answers 200
+    When the registry is asked "GET /registry/providers/v1/acme/empty/versions" with token "it" through A
+    Then the protocol answers 200 as "application/json" with the body '{"versions":[]}'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with token "it" through B
+    Then the protocol answers 200 as "application/json" with the body '{"versions":[{"version":"1.1.0","protocols":["5.0","6.0"],"platforms":[{"os":"linux","arch":"amd64"}]}]}'
+    When the registry is asked "GET /registry/providers/v1/acme/hidden/versions" with token "it" through A
+    Then the protocol answers 404 as "text/plain" with the body 'not found'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/1.1.0/download/linux/amd64" with token "it" through A
+    Then the protocol answers 200 as "application/json"
+    And the answer's shasum is '"{1.1.0 linux amd64.sha256}"'
+
+  # The provider protocol challenges nobody: unlike the module protocol it
+  # tells a caller with no credential so, and says no more of a provider
+  # than that. A caller with one is answered not found, in plain text, for
+  # what it may not read and for what does not exist.
+  # ref: C385; C386
+  @op:registryProviderVersions @op:registryProviderDownload @case:denial
+  Scenario: A provider answers 401 without a credential and 404 when it is unknown
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And token "h" publishes the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with no credential through B
+    Then the protocol answers 401 as "text/plain" with the body 'unauthorized'
+    And the answer carries no WWW-Authenticate header
+    When the registry is asked "GET /registry/providers/v1/acme/nosuch/versions" with no credential through A
+    Then the protocol answers 401 as "text/plain" with the body 'unauthorized'
+    And the answer carries no WWW-Authenticate header
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with a bearer that is no credential through B
+    Then the protocol answers 401 as "text/plain" with the body 'unauthorized'
+    And the answer carries no WWW-Authenticate header
+    When the registry is asked "GET /registry/providers/v1/acme/nosuch/versions" with the API key token of the accountAdmin key through A
+    Then the protocol answers 404 as "text/plain" with the body 'not found'
+    When the registry is asked "GET /registry/providers/v1/nobody/widgets/versions" with the API key token of the accountAdmin key through A
+    Then the protocol answers 404 as "text/plain" with the body 'not found'
+    When the registry is asked "GET /registry/providers/v1/acme-dev/widgets/versions" with the API key token of the accountAdmin key through B
+    Then the protocol answers 404 as "text/plain" with the body 'not found'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with the API key token of the noRole key through B
+    Then the protocol answers 404 as "text/plain" with the body 'not found'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with the API key token of the otherAccount key through A
+    Then the protocol answers 404 as "text/plain" with the body 'not found'
+
+  # The body is JSON labelled as plain text, as Spacelift's is.
+  # ref: C386
+  @op:registryProvidersNotFound @case:failure
+  Scenario Outline: Every other path under the provider protocol is not found
+    Given two infraweave servers, A and B, on one database
+    When the registry is asked "GET <path>" with <credential> through A
+    Then the protocol answers 404 as "text/plain" with the body '{"errors":[{"message":"not found"}]}'
+
+    Examples:
+      | path                                         | credential                                 |
+      | /registry/providers/v1/                      | no credential                              |
+      | /registry/providers/v1/                      | the API key token of the accountAdmin key  |
+      | /registry/providers/v1/acme/widgets          | no credential                              |
+      | /registry/providers/v1/acme/widgets          | a bearer that is no credential             |
+      | /registry/providers/v1/acme/widgets          | the API key token of the accountAdmin key  |
+      | /registry/providers/v1/acme/widgets/1.1.0/download | no credential                        |
+      | /registry/providers/v1/acme/widgets/1.1.0/download | the API key token of the accountAdmin key |
+
+  # What Spacelift answers for a published version's download is not
+  # observed; the members are the provider registry protocol's. Terraform
+  # sends no credential with the three URLs.
+  # ref: decision 0014 § "Provider protocol", § "Signed file URLs", § "GPG keys"
+  @op:registryProviderDownload @op:registryFileDownload @op:terraformProviderVersionArtifactDownloadUrl @case:success
+  Scenario Outline: A reader gets a platform's package, and its URLs serve the uploaded files
+    Given two infraweave servers, A and B, on one database, with the settings '{"registry":{"download":{"mode":"<mode>"}}}'
+    And the accountAdmin key is exchanged through A for token "h"
+    And a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And token "h" publishes the version "1.1.0" of the provider "widgets" for "linux/amd64, darwin/arm64" signed by the key "release" through A
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/1.1.0/download/linux/amd64" with no credential through A
+    Then the protocol answers 401 as "text/plain" with the body 'unauthorized'
+    And the answer carries no WWW-Authenticate header
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/1.1.0/download/linux/amd64" with a bearer that is no credential through A
+    Then the protocol answers 401 as "text/plain" with the body 'unauthorized'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/1.1.0/download/linux/amd64" with the API key token of the accountAdmin key through B
+    Then the protocol answers 200 as "application/json"
+    And the answer's protocols is '["5.0","6.0"]'
+    And the answer's os is '"linux"'
+    And the answer's arch is '"amd64"'
+    And the answer's filename is '"terraform-provider-widgets_1.1.0_linux_amd64.zip"'
+    And the answer's shasum is '"{1.1.0 linux amd64.sha256}"'
+    And the answer's signing_keys is '{"gpg_public_keys":[{"key_id":"{releaseID}","ascii_armor":"{release}"}]}'
+    And the answer's download_url is <URL> that serves the provider file "1.1.0 linux amd64"
+    And the answer's shasums_url is <URL> that serves the provider file "1.1.0 sums"
+    And the answer's shasums_signature_url is <URL> that serves the provider file "1.1.0 sig"
+    When token "h" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/artifact-download-url?filename=terraform-provider-widgets_1.1.0_linux_amd64.zip" through A
+    Then it answers 200
+    And the answer is <URL> that serves the provider file "1.1.0 linux amd64"
+    When token "h" sends "POST /api/v1/gpg-keys/{releaseID}/revoke" through B
+    Then it answers 200
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/1.1.0/download/linux/amd64" with token "h" through A
+    Then the answer's signing_keys is '{"gpg_public_keys":[{"key_id":"{releaseID}","ascii_armor":"{release}"}]}'
+
+    Examples:
+      | mode      | URL                      |
+      | presigned | an object store URL      |
+      | proxy     | a file URL of the server |
+
+  # ref: decision 0014 § "Signed file URLs"
+  @op:registryProviderDownload @op:registryFileDownload @case:denial
+  Scenario: A provider's file URL whose token is altered serves nothing
+    Given two infraweave servers, A and B, on one database, with the settings '{"registry":{"download":{"mode":"proxy"}}}'
+    And the accountAdmin key is exchanged through A for token "h"
+    And a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And token "h" publishes the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/1.1.0/download/linux/amd64" with token "h" through A
+    Then the answer's download_url is a file URL of the server, kept as "file"
+    When the registry is asked "GET {file}" with no credential through B
+    Then the protocol answers 200 as "application/octet-stream"
+    Given the token of the URL "file" is sealed again with its last character changed
+    When the registry is asked "GET {file}" with no credential through B
+    Then the file answers 403 with an empty text
+
+  # A revoked version "can no longer be used", and a draft is not yet.
+  # What Spacelift answers for one is not observed.
+  # ref: decision 0014 § "Provider protocol"
+  @op:registryProviderDownload @op:registryProviderVersions @case:failure
+  Scenario: A package that is not published for the platform answers 404
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And token "h" publishes the version "1.0.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And token "h" sends "POST /api/v1/terraform-provider-versions/{v1.0.0}/revoke" through A
+    And token "h" publishes the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And token "h" drafts the version "1.2.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/9.9.9/download/linux/amd64" with token "h" through A
+    Then the protocol answers 404 as "text/plain" with the body 'not found'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/1.1.0/download/windows/amd64" with token "h" through B
+    Then the protocol answers 404 as "text/plain" with the body 'not found'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/1.2.0/download/linux/amd64" with token "h" through A
+    Then the protocol answers 404 as "text/plain" with the body 'not found'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/1.0.0/download/linux/amd64" with token "h" through B
+    Then the protocol answers 404 as "text/plain" with the body 'not found'
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/revoke" through B
+    Then it answers 200
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with token "h" through A
+    Then the protocol answers 200 as "application/json" with the body '{"versions":[]}'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/1.1.0/download/linux/amd64" with token "h" through A
+    Then the protocol answers 404 as "text/plain" with the body 'not found'
+
+  # Whether Spacelift answers a public provider without a credential is not
+  # observed; infraweave does, as public means usable by anyone.
+  # ref: decision 0014 § "Authentication and authorization"; C135
+  @op:registryProviderVersions @op:registryProviderDownload @op:terraformProviderSetVisibility @case:success
+  Scenario: A public provider is listed and downloaded as Spacelift serves one, and not after it is private again
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And token "h" publishes the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And token "h" sends "POST /api/v1/terraform-providers/widgets/set-visibility" with '{"public":true}' through A
+    And it answers 200
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with no credential through B
+    Then the protocol answers 200 as "application/json" with the body '{"versions":[{"version":"1.1.0","protocols":["5.0","6.0"],"platforms":[{"os":"linux","arch":"amd64"}]}]}'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/1.1.0/download/linux/amd64" with no credential through A
+    Then the protocol answers 200 as "application/json"
+    And the answer's download_url is an object store URL that serves the provider file "1.1.0 linux amd64"
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with the API key token of the otherAccount key through B
+    Then the protocol answers 200 as "application/json" with the body '{"versions":[{"version":"1.1.0","protocols":["5.0","6.0"],"platforms":[{"os":"linux","arch":"amd64"}]}]}'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/1.1.0/download/linux/amd64" with the API key token of the otherAccount key through B
+    Then the protocol answers 200 as "application/json"
+    Given token "h" sends "POST /api/v1/terraform-providers/widgets/set-visibility" with '{"public":false}' through B
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with no credential through A
+    Then the protocol answers 401 as "text/plain" with the body 'unauthorized'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with the API key token of the otherAccount key through A
+    Then the protocol answers 404 as "text/plain" with the body 'not found'
+
+  # ref: decision 0014 § "Features"
+  @op:registryProviderVersions @op:registryProviderDownload @case:denial
+  Scenario: A switched-off provider registry refuses the protocol
+    Given the installation switches off the features "terraform-providers"
+    And two infraweave servers, A and B, on one database
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/versions" with the API key token of the accountAdmin key through A
+    Then the protocol answers 403 as "text/plain" with the body 'feature disabled'
+    When the registry is asked "GET /registry/providers/v1/acme/widgets/1.1.0/download/linux/amd64" with the API key token of the accountAdmin key through B
+    Then the protocol answers 403 as "text/plain" with the body 'feature disabled'

@@ -97,16 +97,21 @@ func (l *Locked) Is(target error) bool { return target == ErrLocked }
 // ref: decision 0008 § "From QUEUED to READY"
 var ScheduleKind = queue.Kind{Name: "run.schedule", Queue: queue.Default, Policy: queue.Coalesce}
 
-// PolicyTriggerKind evaluates one committed terminal run once per state version.
+// PolicyTriggerKind evaluates one committed terminal run once per state
+// version, and one released module version once.
 // It is declared beside the transition so enqueue and consumption share a kind
 // without introducing a dependency from lifecycle back to its consumer.
 var PolicyTriggerKind = queue.Kind{Name: "policy.trigger", Queue: queue.Default, Policy: queue.Ignore}
 
-// PolicyTrigger identifies the immutable source of a terminal policy job.
+// PolicyTrigger identifies what a trigger policy job evaluates: a run at
+// the state version it ended at, or a released version of a module, never
+// both.
 type PolicyTrigger struct {
-	Run          kernel.ULID `json:"run"`
-	Stack        kernel.ULID `json:"stack"`
-	StateVersion int64       `json:"stateVersion"`
+	Run          kernel.ULID `json:"run,omitzero"`
+	Stack        kernel.ULID `json:"stack,omitzero"`
+	StateVersion int64       `json:"stateVersion,omitempty"`
+	Module       kernel.ULID `json:"module,omitzero"`
+	Version      kernel.ULID `json:"version,omitzero"`
 }
 
 // Schedule is a ScheduleKind job's payload: the stack whose queued runs

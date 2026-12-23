@@ -218,23 +218,25 @@ func (s *Store) HeldVersions(ctx context.Context, acct kernel.AccountID, module 
 	return out, nil
 }
 
-// SetParseFailed makes acct's module's version id FAILED because its
-// PARSE run did not finish.
+// SetParseFailed marks acct's module's version id as one whose PARSE run
+// did not finish.
 func (s *Store) SetParseFailed(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) error {
-	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE module_versions SET state = 'FAILED', parse_failed = true
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE module_versions SET parse_failed = true
 		WHERE account_id = $1 AND module_id = $2 AND id = $3`, acct, module, id); err != nil {
-		return fmt.Errorf("registry: fail version %s: %w", id, sql.Unavailable(err))
+		return fmt.Errorf("registry: mark the parse of version %s failed: %w", id, sql.Unavailable(err))
 	}
 	return nil
 }
 
-// SetVersionState sets the state of acct's module's version id.
-func (s *Store) SetVersionState(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, st version.State) error {
-	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE module_versions SET state = $4
-		WHERE account_id = $1 AND module_id = $2 AND id = $3`, acct, module, id, string(st)); err != nil {
-		return fmt.Errorf("registry: set the state of version %s: %w", id, sql.Unavailable(err))
+// SetVersionState moves acct's module's version id from PENDING to st, and
+// reports whether it was PENDING.
+func (s *Store) SetVersionState(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, st version.State) (bool, error) {
+	tag, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE module_versions SET state = $4
+		WHERE account_id = $1 AND module_id = $2 AND id = $3 AND state = 'PENDING'`, acct, module, id, string(st))
+	if err != nil {
+		return false, fmt.Errorf("registry: set the state of version %s: %w", id, sql.Unavailable(err))
 	}
-	return nil
+	return tag.RowsAffected() > 0, nil
 }
 
 // SetArchive records the key, SHA-256 and size of acct's module's version
@@ -291,12 +293,19 @@ func (s *Store) HighestActiveVersion(ctx context.Context, acct kernel.AccountID,
 	return s.firstVersion(ctx, acct, module, "latest", `v.state = 'ACTIVE'`, `v.number_order DESC`)
 }
 
+// ActiveVersionBelow reads acct's module's ACTIVE version of the highest
+// number below n.
+func (s *Store) ActiveVersionBelow(ctx context.Context, acct kernel.AccountID, module kernel.ULID, n version.Number) (version.Version, error) {
+	return s.firstVersion(ctx, acct, module, "ACTIVE version below "+n.String(), `v.state = 'ACTIVE' AND v.number_order < $3`, `v.number_order DESC`, n.Order())
+}
+
 // firstVersion reads the first of acct's module's versions where where
-// holds, in order; what names the read in its error.
-func (s *Store) firstVersion(ctx context.Context, acct kernel.AccountID, module kernel.ULID, what, where, order string) (version.Version, error) {
+// holds, in order, args its parameters from $3; what names the read in its
+// error.
+func (s *Store) firstVersion(ctx context.Context, acct kernel.AccountID, module kernel.ULID, what, where, order string, args ...any) (version.Version, error) {
 	v, err := scanVersion(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+versionColumns+` FROM module_versions v
 		WHERE v.account_id = $1 AND v.module_id = $2 AND `+where+` ORDER BY `+order+` LIMIT 1`,
-		acct, module))
+		append([]any{acct, module}, args...)...))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return version.Version{}, fmt.Errorf("%w: the %s of module %s", version.ErrNotFound, what, module)

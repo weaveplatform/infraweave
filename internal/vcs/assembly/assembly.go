@@ -314,7 +314,7 @@ func New(d Deps) (*Domain, error) {
 	})
 	requests := pullrequest.New(pullrequest.Deps{
 		Store: pg.New(d.DB, d.Keys), Integrations: integrations,
-		Authors: map[string]pullrequest.Authors{integration.GitLab: gl}, Runs: d.CommitRuns, Pushes: pushes,
+		Authors: map[string]pullrequest.Authors{integration.GitLab: gl}, Runs: d.CommitRuns, Modules: d.Modules, Pushes: pushes,
 		Heads: map[string]pullrequest.Heads{integration.BitbucketCloud: bbc},
 		Now:   clock, Retention: d.Settings.Deliveries.Retention,
 	})
@@ -451,6 +451,9 @@ func (d *Domain) Sources() vcsapi.Sources { return d.sources }
 
 // PullRequests supplies the stacks-owned request history back edge.
 func (d *Domain) PullRequests() stacksapi.PullRequestReader { return d.requests }
+
+// ModulePullRequests supplies the registry-owned request history back edge.
+func (d *Domain) ModulePullRequests() registryapi.PullRequestReader { return d.requests.Modules() }
 
 // RunSources answers a run's source at its handover and releases its
 // credentials at its end, the runsapi.RunSources internal/app binds in

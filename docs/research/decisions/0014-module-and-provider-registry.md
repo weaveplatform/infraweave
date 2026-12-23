@@ -64,7 +64,10 @@ assembles from what each domain contributes. All of them are described in
 
 Any other path under `/registry/modules/v1/` or `/registry/providers/v1/`,
 including the module root, the namespace, `search` and the latest-version
-download, answers 404 with `{"errors":[{"message":"not found"}]}`.
+download, answers 404 with `{"errors":[{"message":"not found"}]}`, whatever
+credential the request carries. The provider protocol labels that body
+`text/plain`, as Spacelift does (C386), and the module protocol
+`application/json`.
 
 ### Host and discovery
 
@@ -107,14 +110,17 @@ download, answers 404 with `{"errors":[{"message":"not found"}]}`.
   that lacks access answers 200 with an empty `versions` array, and a
   download answers 404 with the `text/plain` body `404 page not found`. The
   module protocol never answers 401.
-- **Providers.** `versions` and a download without credentials answer 401
-  with the `text/plain` body `unauthorized` and no `WWW-Authenticate`
-  header, even for an unknown provider. With credentials but no access it
-  answers 404, as for an unknown provider. A readable provider with no
-  published version answers 200 with an empty `versions` array.
-- **Public providers** answer without credentials. This is infraweave's
-  choice while capture C135 is open, and it follows from `public` meaning
-  "usable by anyone".
+- **Providers.** `versions` and a download without credentials, or with a
+  bearer that does not verify, answer 401 with the `text/plain` body
+  `unauthorized` and no `WWW-Authenticate` header, even for an unknown
+  provider (C386). With credentials, an unknown provider and a namespace
+  that names no account answer 404 with the `text/plain` body `not found`
+  (C385), and so does a provider the caller may not read (C387 is open). A
+  readable provider with no published version answers 200 with an empty
+  `versions` array.
+- **Public providers** answer without credentials, and to another account's
+  caller. This is infraweave's choice: no observation has answered capture
+  C135, and it follows from `public` meaning "usable by anyone".
 
 ### Module protocol
 
@@ -160,7 +166,13 @@ download, answers 404 with `{"errors":[{"message":"not found"}]}`.
   `download_url`, `shasums_url`, `shasums_signature_url`, `shasum` (the
   registered `archiveChecksum`) and
   `signing_keys.gpg_public_keys[]` (`key_id`, `ascii_armor`) from the
-  version's GPG key. An unknown version or platform answers 404.
+  version's GPG key. A draft or revoked version, and an unknown version or
+  platform, answer 404 with the `text/plain` body `not found`. What
+  Spacelift answers for a published version is not observed (C388).
+- **One artifact.** `terraformProviderVersionArtifactDownloadUrl` of the
+  served API answers a signed URL of one file the version's `artifacts`
+  lists, whatever the version's status, to a caller who reads the
+  provider's space.
 
 ### Signed file URLs
 
@@ -275,7 +287,9 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
   versions, yanked ones included.
 - **Other branches.** A push to a branch other than the tracked one creates
   no version and starts one `TESTING` run for each test case, which belongs
-  to no version. Opening a pull request starts none.
+  to no version; creating a branch does so too. Opening a pull request
+  starts them only when its head has none (C383). Such a run can be retried,
+  which starts a new run of the same test case.
 - **Policies on test runs.** A module's plan, approval and initialization
   policies are evaluated on its test runs. An approval policy that neither
   approves nor rejects holds the run in `QUEUED`, and its version
@@ -316,14 +330,34 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
   `moduleVersionsUsed` reads the rows through
   `stacksapi.ModuleVersionsUsed`, a back edge `registry` implements. A stack
   is a consumer of a version once a tracked run of the stack that resolved
-  it has applied; a proposed run, and a tracked run that did not apply, add
-  none. `moduleVersionsUsed` lists what any initialized run of the stack
-  resolved.
-- **Events.** Every state change appends a typed `module_version` event,
+  it has applied, and stops being one when a later tracked run that resolved
+  another version applies; a proposed run, and a tracked run that did not
+  apply, change nothing (C380). `moduleVersionsUsed` lists what the latest
+  tracked run to initialize resolved, whether or not it applied; which other
+  runs change it is open (C381). `consumers` lists the caller's account's
+  stacks in spaces the caller reads, by ID, and `consumerCount` counts every
+  account's. A report names any address it likes, so an entry is recorded
+  only when it names an `ACTIVE` version of a module of the run's account, a
+  published module or one shared to that account; the rest are dropped and
+  fail nothing. A stack shows another account's version without its test
+  runs, its `PARSE` run and who triggered or yanked it. Deleting a stack or a
+  version deletes its rows.
+- **Events.** A version leaves `PENDING` once, for `ACTIVE` or `FAILED`, and
+  that change appends one typed `module_version` event,
   `registryapi.VersionUpdated`, to the outbox in the change's transaction
-  ([0015](0015-events-notifications-webhooks-audit.md)). The notification
-  policies that read it arrive with the notification sinks. Reaching
-  `ACTIVE` also evaluates the module's trigger policies (decision 0009).
+  ([0015](0015-events-notifications-webhooks-audit.md)). Its document is the
+  notification policy's `module_version` input as of that moment: the
+  module, and the version with its test runs and whether it holds the
+  module's highest `ACTIVE` number. Creating, annotating, yanking and
+  deleting a version append none. The notification policies that read it
+  arrive with the notification sinks.
+- **Triggers.** Reaching `ACTIVE` also evaluates the module's trigger
+  policies once ([0009](0009-policy-engine-opa.md)). Until capture C55 their input is `module`,
+  with the version in `module.version`, and `stacks`: the stacks of the
+  module's account that consume the highest `ACTIVE` version below the
+  released one, each with its `queued_runs`. The list is the same for every
+  policy attached to the module. A policy that names a stack its space does
+  not reach starts nothing.
 
 ### Module attachments
 
@@ -530,8 +564,9 @@ only when the version itself is deleted.
   Spacelift a failed verification blocks neither publishing nor use, so a
   bad upload surfaces only when Terraform installs the provider
   ([15 section 10.5](../reference/15-module-and-provider-registry.md#105-verification)).
-- **Departure from Spacelift:** the protocol's 404 bodies are served as
-  `application/json`, where Spacelift labels the same JSON `text/plain`.
+- **Departure from Spacelift:** the module protocol serves the JSON body of
+  a path it does not serve as `application/json`, where Spacelift labels it
+  `text/plain`.
 - **Departure from Spacelift:** `gpgKeyCreate` refuses an armoured private
   key block, where Spacelift accepts one and registers the key. The
   registry needs only the public half, and refusing the block keeps a

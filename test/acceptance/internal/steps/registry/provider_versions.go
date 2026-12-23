@@ -58,6 +58,13 @@ func (s *providerVersionSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's versions lists the provider versions "([^"]*)"$`, s.lists)
 	sc.Step(`^a generated signing key is kept as "(\w+)" with its key ID as "(\w+)"$`, s.signingKey)
 	sc.Step(`^the provider file "(\w+)" signed by the key "(\w+)" is the provider file "(\w+)"$`, s.sign)
+	sc.Step(`^token "(\w+)" (drafts|publishes) the version "([\d.]+)" of the provider "(\w+)" for "([^"]+)" `+
+		`signed by the key "(\w+)" through ([AB])$`, s.makeVersion)
+	sc.Step(`^the answer's (download_url|shasums_url|shasums_signature_url) is `+
+		`(an object store URL|a file URL of the server) that serves the provider file "([^"]+)"$`, s.serves)
+	sc.Step(`^the answer is (an object store URL|a file URL of the server) that serves the provider file "([^"]+)"$`,
+		s.servedBy)
+	sc.Step(`^the answer's download_url is a file URL of the server, kept as "(\w+)"$`, s.keepFileURL)
 	sc.Step(`^the answer's verifiedAt is a Unix second$`, s.verifiedAt)
 	sc.Step(`^the answer's verificationFailure (is not empty|names "([^"]+)")$`, s.failure)
 }
@@ -304,5 +311,155 @@ func (s *providerVersionSteps) failure(_, names string) error {
 		!strings.Contains(*v.VerificationFailure, names) {
 		return fmt.Errorf("%w: verificationFailure does not name %q: %d %s", harness.ErrStep, names, r.Status, r.Body)
 	}
+	return nil
+}
+
+// makeVersion makes a draft of the provider typ numbered number, of the
+// protocols 5.0 and 6.0, with a zip archive for each platform of the
+// comma-separated list of os/arch pairs, its SHA256SUMS file signed by the
+// key kept as key, puts every file at its URL and, when does is
+// publishes, publishes it, each with token through replica. It keeps the
+// version's ID as {v<number>}, and the files as the provider files
+// "<number> sums", "<number> sig" and "<number> <os> <arch>".
+func (s *providerVersionSteps) makeVersion(ctx context.Context, token, does, number, typ, platforms, key, replica string) error {
+	send := func(path, body string, status int) error {
+		if err := s.w.SendAs(ctx, `token "`+token+`"`, http.MethodPost, path, body, replica); err != nil {
+			return err //nolint:wrapcheck // the harness names the request
+		}
+		if r := s.w.Last(); r.Status != status {
+			return fmt.Errorf("%w: POST %s answered %d %s, want %d", harness.ErrStep, path, r.Status, r.Body, status)
+		}
+		return nil
+	}
+	var sums strings.Builder
+	list := s.w.SlugList(platforms)
+	for _, p := range list {
+		o, arch, _ := strings.Cut(p, "/")
+		name := number + " " + o + " " + arch
+		if err := s.archive(name, "terraform-provider-"+typ+"_v"+number); err != nil {
+			return err
+		}
+		fmt.Fprintf(&sums, "%s  terraform-provider-%s_%s_%s_%s.zip\n", s.w.IDs[name+".sha256"], typ, number, o, arch)
+	}
+	s.keepFile(number+" sums", []byte(sums.String()))
+	if err := s.sign(number+" sums", key, number+" sig"); err != nil {
+		return err
+	}
+	if err := send("/api/v1/terraform-provider-versions", fmt.Sprintf(`{"provider":%q,"input":{"number":%q,`+
+		`"protocolVersions":["5.0","6.0"],"signingKeyId":%q,"shaSumsFileSHA":"{%[2]s sums.sha256}",`+
+		`"signatureFileSHA":"{%[2]s sig.sha256}","shaSumsFileSize":{%[2]s sums.size},"signatureFileSize":{%[2]s sig.size}}}`,
+		typ, number, s.keys[key].PrimaryKey.KeyIdString()), http.StatusCreated); err != nil {
+		return err
+	}
+	if err := s.keepVersion("v" + number); err != nil {
+		return err
+	}
+	uploads := [][2]string{{"sha256SumsUploadURL", number + " sums"}, {"sha256SumsSigUploadURL", number + " sig"}}
+	for _, u := range uploads {
+		if err := s.keepUpload(u[0], u[1]); err != nil {
+			return err
+		}
+	}
+	at := "/api/v1/terraform-provider-versions/" + s.w.IDs["v"+number]
+	for _, p := range list {
+		o, arch, _ := strings.Cut(p, "/")
+		name := number + " " + o + " " + arch
+		if err := send(at+"/register-platform", fmt.Sprintf(`{"os":%q,"architecture":%q,"archiveChecksum":"{%[3]s.sha256}",`+
+			`"binaryChecksum":"{%[3]s.binary}","archiveSize":{%[3]s.size}}`, o, arch, name), http.StatusOK); err != nil {
+			return err
+		}
+		if err := s.keepUpload("uploadUrl", name); err != nil {
+			return err
+		}
+		uploads = append(uploads, [2]string{"uploadUrl", name})
+	}
+	for _, u := range uploads {
+		if err := s.put(ctx, u[1], "", u[1], "a status below 300"); err != nil {
+			return err
+		}
+	}
+	if does == "drafts" {
+		return nil
+	}
+	return send(at+"/publish", "", http.StatusOK)
+}
+
+// answered is the last answer's member as a URL.
+func (s *providerVersionSteps) answered(member string) (string, error) {
+	var body map[string]json.RawMessage
+	var u string
+	r := s.w.Last()
+	if json.Unmarshal(r.Body, &body) != nil || json.Unmarshal(body[member], &u) != nil || u == "" {
+		return "", fmt.Errorf("%w: no %s in %d %s", harness.ErrStep, member, r.Status, r.Body)
+	}
+	return u, nil
+}
+
+// serves checks that the last answer's member is a URL of the kind named,
+// and that it answers the provider file name's bytes to a client with no
+// credential.
+func (s *providerVersionSteps) serves(ctx context.Context, member, kind, name string) error {
+	u, err := s.answered(member)
+	if err != nil {
+		return err
+	}
+	return s.servedAt(ctx, u, kind, name)
+}
+
+// servedBy checks that the last answer is a 200 whose body is a URL of the
+// kind named, and that it answers the provider file name's bytes to a
+// client with no credential.
+func (s *providerVersionSteps) servedBy(ctx context.Context, kind, name string) error {
+	var u string
+	r := s.w.Last()
+	if r.Status != http.StatusOK || json.Unmarshal(r.Body, &u) != nil {
+		return fmt.Errorf("%w: no URL in %d %s", harness.ErrStep, r.Status, r.Body)
+	}
+	return s.servedAt(ctx, u, kind, name)
+}
+
+// servedAt checks that u is a URL of the kind named, and that it answers
+// the provider file name's bytes to a client with no credential.
+func (s *providerVersionSteps) servedAt(ctx context.Context, u, kind, name string) error {
+	own := strings.HasPrefix(u, s.w.Origin()+"/registry/files/")
+	if own != (kind == "a file URL of the server") {
+		return fmt.Errorf("%w: %s is not %s", harness.ErrStep, u, kind)
+	}
+	want, ok := s.files[name]
+	if !ok {
+		return fmt.Errorf("%w: no provider file %q", harness.ErrStep, name)
+	}
+	if path, ok := strings.CutPrefix(u, harness.PublicURL); ok {
+		u = s.w.Base("A") + path
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return fmt.Errorf("%w: %w", harness.ErrStep, err)
+	}
+	resp, err := s.w.SignedClient().Do(req)
+	if err != nil {
+		return fmt.Errorf("%w: get %s: %w", harness.ErrStep, name, err)
+	}
+	defer resp.Body.Close()
+	got, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != http.StatusOK || !bytes.Equal(got, want) {
+		return fmt.Errorf("%w: the URL of %s answered %d and %d bytes, want 200 and its %d: %w",
+			harness.ErrStep, name, resp.StatusCode, len(got), len(want), err)
+	}
+	return nil
+}
+
+// keepFileURL checks that the last answer's download_url is a file URL of
+// the server and keeps its path as name, for a request to name it.
+func (s *providerVersionSteps) keepFileURL(name string) error {
+	u, err := s.answered("download_url")
+	if err != nil {
+		return err
+	}
+	path, ok := strings.CutPrefix(u, s.w.Origin())
+	if !ok || !strings.HasPrefix(path, "/registry/files/") {
+		return fmt.Errorf("%w: %s is no file URL of the server", harness.ErrStep, u)
+	}
+	s.w.IDs[name] = path
 	return nil
 }

@@ -296,7 +296,11 @@ user: infraweave never creates or deletes provider hooks.
   `NO_AFFECTED_FILES_IN_PROJECT_ROOT`. A new branch diffs from its merge
   base with the repository's default branch. Other branch pushes touching
   the root propose on the head, with no pull request needed. Pull request
-  events record the request and its head commits and create no run. Fork
+  events record the request and its head commits and create no run of a
+  stack. For a module, creating a branch proposes whatever files it changes,
+  and opening a pull request from the repository's own branch into the
+  tracked branch tests the head when no run of the module tested it and the
+  module has no push policy attached. Fork
   pull requests get runs only through P13's `allow_fork`.
 
   Push selection includes every path touched by all newly reachable commits,
@@ -486,13 +490,20 @@ runs inline in a state transition.
 ref: [0015, fan-out](0015-events-notifications-webhooks-audit.md#one-event-model).
 
 - **Eligible runs (D11).** Tracked and proposed runs on repository commits
-  post checks, whatever started them. Tasks, destroy runs, drift detection
+  post checks, whatever started them; so do a module's test runs on a
+  commit and its versions' outcomes. Tasks, destroy runs, drift detection
   runs and local previews post none.
 - **Modes and names (D11, D12).** `vcsChecks` is `INDIVIDUAL`, `AGGREGATED`
   or `ALL`: two toggles, at least one on. `aggregated-vcs-checks` gates both
   `AGGREGATED` and `ALL`. Individual names are
   `infraweave/<stack slug>/tracked` and `infraweave/<stack slug>` for
-  proposed runs. Aggregated names are `infraweave/tracked`,
+  proposed runs, `infraweave/<module slug>/<test case>` for a module's test
+  run and `infraweave/<module slug>` for its version. A test run's check is
+  judged by whether its case passed: `<n> resources successfully created`,
+  neutral for none; `Job has failed as expected` for a negative case;
+  `Job has failed` otherwise. A version's is titled
+  `Version <number> of module "<name>" published` or `… has failed`.
+  Aggregated names are `infraweave/tracked`,
   `infraweave/proposed`, `infraweave/modules`.
 - **In-place updates (D11).** GitHub keeps one individual check run per
   infraweave run, updated in place; the visible name stays fixed and
@@ -815,7 +826,7 @@ those future consumers exist.
   per-account GitHub App; per-integration webhook URLs; previous-secret
   window and Azure DevOps rotation; delivery listing and reverified replay;
   checks updated in place; full push diff; pull request events creating no
-  run; label-only plan comments; the run ceiling; installation state without
+  run of a stack; label-only plan comments; the run ceiling; installation state without
   accounts; the ignored Git checkout label; run sources fetched by the
   server, so no run holds a Git credential; repository-ID renames; and the HTTP
   long-poll agent and strict allowlist.

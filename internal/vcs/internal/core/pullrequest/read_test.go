@@ -102,12 +102,22 @@ type commitRuns struct {
 	calls   int
 	account kernel.AccountID
 	stack   kernel.ULID
+	module  kernel.ULID
+	tests   []runsapi.CommitRun
 }
 
 func (r *commitRuns) OnCommits(_ context.Context, acct kernel.AccountID, stack kernel.ULID, hashes []string) ([]runsapi.CommitRun, error) {
 	r.calls++
 	r.account, r.stack = acct, stack
 	return slices.DeleteFunc(slices.Clone(r.rows), func(row runsapi.CommitRun) bool { return !slices.Contains(hashes, row.CommitSHA) }), r.err
+}
+
+// ModuleTestsOnCommits answers the runs of module, of which OnCommits, a
+// stack's read, knows nothing.
+func (r *commitRuns) ModuleTestsOnCommits(_ context.Context, acct kernel.AccountID, module kernel.ULID, hashes []string) ([]runsapi.CommitRun, error) {
+	r.calls++
+	r.account, r.module = acct, module
+	return slices.DeleteFunc(slices.Clone(r.tests), func(row runsapi.CommitRun) bool { return !slices.Contains(hashes, row.CommitSHA) }), r.err
 }
 
 func TestUnitMembershipBeforeRequestCap(t *testing.T) {

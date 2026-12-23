@@ -7,16 +7,19 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
-	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
-func (s *Service) directives(ctx context.Context, run lifecycle.Run, result *policyapi.Evaluation, targets map[string]stacksapi.Settings, tree []accessapi.SpaceNode) error {
+// targetFailure is the code of the failure a policy has when a stack it
+// names cannot be triggered.
+const targetFailure = "TARGET"
+
+func (s *Service) directives(ctx context.Context, account kernel.AccountID, result *policyapi.Evaluation, targets map[string]stacksapi.Settings, tree []accessapi.SpaceNode) error {
 	ids := make([]kernel.ULID, 0, len(result.Receipts))
 	for _, receipt := range result.Receipts {
 		ids = append(ids, receipt.Policy)
 	}
-	identities, err := s.d.Identities.Identities(ctx, run.Account, ids)
+	identities, err := s.d.Identities.Identities(ctx, account, ids)
 	if err != nil {
 		return err //nolint:wrapcheck // the policy owner names the live metadata read
 	}
@@ -44,7 +47,7 @@ func (s *Service) directives(ctx context.Context, run lifecycle.Run, result *pol
 		for _, name := range directive.Trigger {
 			target, exists := targets[name]
 			if !exists || !eligibleTarget(target) || !reaches(identity.Space, target.Space, nodes) {
-				receipt.Failure = &policyapi.Failure{Code: "TARGET", Message: "A trigger target is unavailable or outside the policy's reach."}
+				receipt.Failure = &policyapi.Failure{Code: targetFailure, Message: "A trigger target is unavailable or outside the policy's reach."}
 				receipt.Outcome, receipt.Flags, receipt.ResetFlags = policyapi.Ignore, []string{"policy.internal_error"}, []string{}
 				fatal = true
 				break

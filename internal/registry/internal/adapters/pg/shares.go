@@ -120,15 +120,7 @@ func (s *Store) SharedWith(ctx context.Context, consumer kernel.AccountID) ([]po
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.SharedModule, error) {
 		var m port.Module
-		dest := []any{
-			&m.Account, &m.ID, &m.Slug, &m.Name, &m.TerraformProvider, &m.Space,
-			&m.Provider, &m.Namespace, &m.Repository, &m.RepositoryURL, &m.Branch, &m.ProjectRoot,
-			&m.SparsePaths, &m.Labels, &m.Description, &m.WorkflowTool, &m.Administrative,
-			&m.Disabled, &m.LocalPreview, &m.Protected, &m.SkipVendor, &m.GithubDeploy,
-			&m.RunnerImage, &m.Public, &m.WorkerPool, &m.VCSIntegration, &m.VCSDetached, &m.TrackedCommit,
-			&m.Version, &m.CreatedAt, &m.UpdatedAt,
-		}
-		sh, err := scanShare(row, dest...)
+		sh, err := scanShare(row, moduleDest(&m)...)
 		return port.SharedModule{Share: sh, Module: m}, err
 	})
 	if err != nil {

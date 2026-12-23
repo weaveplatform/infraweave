@@ -29,7 +29,7 @@ func (s Server) VersionPush(ctx context.Context, req api.VersionPushRequestObjec
 	if err != nil {
 		return nil, err //nolint:wrapcheck // a *kernel.Invalid is answered as it is
 	}
-	view, err := s.versionView(ctx, m, v)
+	view, err := s.versionView(ctx, p, m, v)
 	if err != nil {
 		return nil, err
 	}
