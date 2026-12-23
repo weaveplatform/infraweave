@@ -406,7 +406,8 @@ go test:
   un-narrowed run has 27 records.
 - **`audit.json`**, written after the tests: for each proven combination
   into `aws` or `gcp`, the cloud audit records of its runs, waited for up to
-  15 minutes. On `aws` they are CloudTrail's, matched by the granted runs'
+  15 minutes; the run prints how many are still pending after each read, and
+  stops waiting for a cloud whose audit log cannot be read at all. On `aws` they are CloudTrail's, matched by the granted runs'
   IDs; on `gcp` they are the Data Access audit logs of the Security Token
   Service, IAM Credentials and Cloud Storage in the federation project,
   matched by those IDs and by the stack of the relying party that admitted
