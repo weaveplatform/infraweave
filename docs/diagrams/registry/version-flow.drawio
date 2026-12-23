@@ -1,0 +1,206 @@
+<mxfile host="app.diagrams.net"><diagram id="version-flow" name="Module version">
+    <mxGraphModel dx="1686" dy="735" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="850" pageHeight="1100" background="#161823" math="0" shadow="0" adaptiveColors="none">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title" parent="1" style="text;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="A module version: release, archive, tests and outcome" vertex="1">
+          <mxGeometry height="24" width="1100" x="30" y="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="A version starts PENDING from the API. The archive job packs the module's tree at the version's commit; with no test cases the version becomes ACTIVE, otherwise its test runs decide. A version is PENDING, ACTIVE or FAILED; yanking is a flag on it, and deleting removes it." vertex="1">
+          <mxGeometry height="32" width="1550" x="31" y="52" as="geometry"/>
+        </mxCell>
+        <mxCell id="cr" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="190" width="320" x="30" y="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="cr-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOGI1Y2Y2IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PHBhdGggZD0iTTEyLjU4NiAyLjU4NkEyIDIgMCAwIDAgMTEuMTcyIDJINGEyIDIgMCAwIDAtMiAydjcuMTcyYTIgMiAwIDAgMCAuNTg2IDEuNDE0bDguNzA0IDguNzA0YTIuNDI2IDIuNDI2IDAgMCAwIDMuNDIgMGw2LjU4LTYuNThhMi40MjYgMi40MjYgMCAwIDAgMC0zLjQyeiIgLz48Y2lyY2xlIGN4PSI3LjUiIGN5PSI3LjUiIHI9Ii41IiBmaWxsPSIjOGI1Y2Y2IiAvPjwvc3ZnPiA=;html=1;" vertex="1">
+          <mxGeometry height="18" width="18" x="42" y="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="cr-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="versionCreate" vertex="1">
+          <mxGeometry height="18" width="270" x="68" y="121" as="geometry"/>
+        </mxCell>
+        <mxCell id="cr-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="40" y="144" as="sourcePoint"/>
+            <mxPoint x="340" y="144" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="cr-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="POST /modules/{moduleId}/versions&lt;br&gt;&lt;font color=&quot;#9aa0b4&quot;&gt;resolves the commit, or the branch head, through vcs ModuleSources and reads .infraweave/config.yml&lt;/font&gt;&lt;br&gt;number: &lt;font color=&quot;#9aa0b4&quot;&gt;semver; a leading v is dropped, build metadata refused, 0.1.0 by default; held only while PENDING or ACTIVE, and need not increase&lt;/font&gt;&lt;br&gt;one transaction: &lt;font color=&quot;#9aa0b4&quot;&gt;the PENDING version and a registry.archive job&lt;/font&gt;&lt;br&gt;permission: &lt;font color=&quot;#9aa0b4&quot;&gt;MODULE_TRIGGER_VERSION&lt;/font&gt;" vertex="1">
+          <mxGeometry height="144" width="296" x="44" y="152" as="geometry"/>
+        </mxCell>
+        <mxCell id="tr" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="160" width="320" x="30" y="330" as="geometry"/>
+        </mxCell>
+        <mxCell id="tr-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOGI1Y2Y2IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PHBhdGggZD0iTTMgMTJhOSA5IDAgMSAwIDktOSA5Ljc1IDkuNzUgMCAwIDAtNi43NCAyLjc0TDMgOCIgLz48cGF0aCBkPSJNMyAzdjVoNSIgLz48L3N2Zz4g;html=1;" vertex="1">
+          <mxGeometry height="18" width="18" x="42" y="340" as="geometry"/>
+        </mxCell>
+        <mxCell id="tr-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="versionTrigger" vertex="1">
+          <mxGeometry height="18" width="270" x="68" y="341" as="geometry"/>
+        </mxCell>
+        <mxCell id="tr-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="40" y="364" as="sourcePoint"/>
+            <mxPoint x="340" y="364" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="tr-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="POST /modules/{moduleId}/versions/{versionId}/trigger&lt;br&gt;&lt;font color=&quot;#9aa0b4&quot;&gt;only on a FAILED version: a new PENDING record with the same number and commit; the FAILED record stays&lt;/font&gt;&lt;br&gt;refused: &lt;font color=&quot;#9aa0b4&quot;&gt;404 for a version that is not FAILED; an error while the number is held or the module is disabled&lt;/font&gt;" vertex="1">
+          <mxGeometry height="112" width="296" x="44" y="372" as="geometry"/>
+        </mxCell>
+        <mxCell id="pd" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;fontStyle=1;strokeColor=#f5b13d;whiteSpace=wrap;html=1;" value="PENDING" vertex="1">
+          <mxGeometry height="50" width="140" x="410" y="200" as="geometry"/>
+        </mxCell>
+        <mxCell id="ar" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="250" width="380" x="610" y="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="ar-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOGI1Y2Y2IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PHBhdGggZD0iTTExIDIxLjczYTIgMiAwIDAgMCAyIDBsNy00QTIgMiAwIDAgMCAyMSAxNlY4YTIgMiAwIDAgMC0xLTEuNzNsLTctNGEyIDIgMCAwIDAtMiAwbC03IDRBMiAyIDAgMCAwIDMgOHY4YTIgMiAwIDAgMCAxIDEuNzN6IiAvPjxwYXRoIGQ9Ik0xMiAyMlYxMiIgLz48cGF0aCBkPSJtMy4zIDcgNy43MDMgNC43MzRhMiAyIDAgMCAwIDEuOTk0IDBMMjAuNyA3IiAvPjxwYXRoIGQ9Im03LjUgNC4yNyA5IDUuMTUiIC8+PC9zdmc+IA==;html=1;" vertex="1">
+          <mxGeometry height="18" width="18" x="622" y="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="ar-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="registry.archive job · 10 minutes" vertex="1">
+          <mxGeometry height="18" width="330" x="648" y="121" as="geometry"/>
+        </mxCell>
+        <mxCell id="ar-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="144" as="sourcePoint"/>
+            <mxPoint x="1019" y="144" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ar-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="fetch: &lt;font color=&quot;#9aa0b4&quot;&gt;the tree at the version's commit, through vcs ModuleSources&lt;/font&gt;&lt;br&gt;archive: &lt;font color=&quot;#9aa0b4&quot;&gt;a deterministic .tar.gz of at most 64 MiB in the modules store, at &amp;lt;account&amp;gt;/&amp;lt;module&amp;gt;/&amp;lt;version&amp;gt;.tar.gz&lt;/font&gt;&lt;br&gt;metadata: &lt;font color=&quot;#9aa0b4&quot;&gt;inputs, outputs and resources of the root, modules/* and examples/*&lt;/font&gt;&lt;br&gt;one transaction: &lt;font color=&quot;#9aa0b4&quot;&gt;set the archive, commit the object, set the metadata, then ACTIVE or start the tests&lt;/font&gt;&lt;br&gt;delete guard: &lt;font color=&quot;#9aa0b4&quot;&gt;setting the archive matches only a PENDING row; when the version is gone the job completes without committing the object, and the reaper removes it&lt;/font&gt;&lt;br&gt;fails at once: &lt;font color=&quot;#9aa0b4&quot;&gt;over 64 MiB, ref not found, no project root, no files, a link that leaves the root; other errors retry&lt;/font&gt;" vertex="1">
+          <mxGeometry height="200" width="356" x="624" y="152" as="geometry"/>
+        </mxCell>
+        <mxCell id="ts" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="150" width="380" x="610" y="400" as="geometry"/>
+        </mxCell>
+        <mxCell id="ts-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOGI1Y2Y2IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PHBhdGggZD0iTTEwIDJ2Ny41MjdhMiAyIDAgMCAxLS4yMTEuODk2TDQuNzIgMjAuNTVhMSAxIDAgMCAwIC45IDEuNDVoMTIuNzZhMSAxIDAgMCAwIC45LTEuNDVsLTUuMDY5LTEwLjEyN0EyIDIgMCAwIDEgMTQgOS41MjdWMiIgLz48cGF0aCBkPSJNOC41IDJoNyIgLz48cGF0aCBkPSJNNyAxNmgxMCIgLz48L3N2Zz4g;html=1;" vertex="1">
+          <mxGeometry height="18" width="18" x="622" y="410" as="geometry"/>
+        </mxCell>
+        <mxCell id="ts-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="Test runs" vertex="1">
+          <mxGeometry height="18" width="330" x="648" y="411" as="geometry"/>
+        </mxCell>
+        <mxCell id="ts-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="434" as="sourcePoint"/>
+            <mxPoint x="1019" y="434" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="ts-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="one TESTING run per case in the config's tests&lt;br&gt;&lt;font color=&quot;#9aa0b4&quot;&gt;cases without depends_on start at archive time; the others start once every case they depend on passed&lt;/font&gt;&lt;br&gt;outcome: &lt;font color=&quot;#9aa0b4&quot;&gt;the runs lifecycle reports each ending run to the registry in the ending transaction; test-run-flow shows the rules&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="356" x="624" y="442" as="geometry"/>
+        </mxCell>
+        <mxCell id="ac" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;fontStyle=1;strokeColor=#2ee6c5;whiteSpace=wrap;html=1;" value="ACTIVE" vertex="1">
+          <mxGeometry height="50" width="140" x="1144" y="200" as="geometry"/>
+        </mxCell>
+        <mxCell id="fl" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;fontStyle=1;strokeColor=#f87171;whiteSpace=wrap;html=1;" value="FAILED" vertex="1">
+          <mxGeometry height="50" width="140" x="1144" y="470" as="geometry"/>
+        </mxCell>
+        <mxCell id="yk" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="170" width="310" x="1344" y="110" as="geometry"/>
+        </mxCell>
+        <mxCell id="yk-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOGI1Y2Y2IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PHBhdGggZD0iTTEwLjczMyA1LjA3NmExMC43NDQgMTAuNzQ0IDAgMCAxIDExLjIwNSA2LjU3NSAxIDEgMCAwIDEgMCAuNjk2IDEwLjc0NyAxMC43NDcgMCAwIDEtMS40NDQgMi40OSIgLz48cGF0aCBkPSJNMTQuMDg0IDE0LjE1OGEzIDMgMCAwIDEtNC4yNDItNC4yNDIiIC8+PHBhdGggZD0iTTE3LjQ3OSAxNy40OTlhMTAuNzUgMTAuNzUgMCAwIDEtMTUuNDE3LTUuMTUxIDEgMSAwIDAgMSAwLS42OTYgMTAuNzUgMTAuNzUgMCAwIDEgNC40NDYtNS4xNDMiIC8+PHBhdGggZD0ibTIgMiAyMCAyMCIgLz48L3N2Zz4g;html=1;" vertex="1">
+          <mxGeometry height="18" width="18" x="1356" y="120" as="geometry"/>
+        </mxCell>
+        <mxCell id="yk-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="Yank" vertex="1">
+          <mxGeometry height="18" width="260" x="1382" y="121" as="geometry"/>
+        </mxCell>
+        <mxCell id="yk-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1354" y="144" as="sourcePoint"/>
+            <mxPoint x="1644" y="144" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="yk-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="a flag, not a state: &lt;font color=&quot;#9aa0b4&quot;&gt;yanked_at, yanked_by and a yank note; no unyank&lt;/font&gt;&lt;br&gt;registry protocol: &lt;font color=&quot;#9aa0b4&quot;&gt;the versions list leaves a yanked version out; its download is still served&lt;/font&gt;&lt;br&gt;permission: &lt;font color=&quot;#9aa0b4&quot;&gt;MODULE_MARK_AS_BAD&lt;/font&gt;" vertex="1">
+          <mxGeometry height="120" width="286" x="1358" y="152" as="geometry"/>
+        </mxCell>
+        <mxCell id="dl" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="170" width="310" x="1344" y="300" as="geometry"/>
+        </mxCell>
+        <mxCell id="dl-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOGI1Y2Y2IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PHBhdGggZD0iTTMgNmgxOCIgLz48cGF0aCBkPSJNMTkgNnYxNGMwIDEtMSAyLTIgMkg3Yy0xIDAtMi0xLTItMlY2IiAvPjxwYXRoIGQ9Ik04IDZWNGMwLTEgMS0yIDItMmg0YzEgMCAyIDEgMiAydjIiIC8+PGxpbmUgeDE9IjEwIiB4Mj0iMTAiIHkxPSIxMSIgeTI9IjE3IiAvPjxsaW5lIHgxPSIxNCIgeDI9IjE0IiB5MT0iMTEiIHkyPSIxNyIgLz48L3N2Zz4g;html=1;" vertex="1">
+          <mxGeometry height="18" width="18" x="1356" y="310" as="geometry"/>
+        </mxCell>
+        <mxCell id="dl-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="Delete" vertex="1">
+          <mxGeometry height="18" width="260" x="1382" y="311" as="geometry"/>
+        </mxCell>
+        <mxCell id="dl-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1354" y="334" as="sourcePoint"/>
+            <mxPoint x="1644" y="334" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="dl-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="in any state, in one transaction: &lt;font color=&quot;#9aa0b4&quot;&gt;the version row and its archive object go, and the number is free again&lt;/font&gt;&lt;br&gt;test runs: &lt;font color=&quot;#9aa0b4&quot;&gt;the version's test-run rows go with it; the runs themselves stay&lt;/font&gt;&lt;br&gt;permission: &lt;font color=&quot;#9aa0b4&quot;&gt;MODULE_VERSION_DELETE&lt;/font&gt;" vertex="1">
+          <mxGeometry height="120" width="286" x="1358" y="342" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-cr" edge="1" parent="1" source="cr" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#2ee6c5;exitX=1;exitY=0.5;entryX=0;entryY=0.5;html=1;" target="pd" value="">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-tr" edge="1" parent="1" source="tr" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#2ee6c5;exitX=1;exitY=0.5;entryX=0.5;entryY=1;html=1;" target="pd" value="a new record">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-ar" edge="1" parent="1" source="pd" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#f5b13d;exitX=1;exitY=0.5;entryX=0;entryY=0.46;html=1;" target="ar" value="">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-nt" edge="1" parent="1" source="ar" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#f5b13d;exitX=1;exitY=0.46;entryX=0;entryY=0.5;html=1;" target="ac" value="archived, no test cases">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-ts" edge="1" parent="1" source="ar" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#f5b13d;exitX=0.5;exitY=1;entryX=0.5;entryY=0;html=1;" target="ts" value="archived, with test cases">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-uf" edge="1" parent="1" source="ar" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#f87171;exitX=1;exitY=0.85;entryX=0.25;entryY=0;html=1;" target="fl" value="source unusable,&lt;br&gt;or retries used up">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-ps" edge="1" parent="1" source="ts" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#2ee6c5;exitX=1;exitY=0.2;entryX=0.75;entryY=1;jumpStyle=arc;jumpSize=8;html=1;" target="ac" value="every case passed">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-fl" edge="1" parent="1" source="ts" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#f87171;entryX=0;entryY=0.5;html=1;exitX=1;exitY=0.63333;exitDx=0;exitDy=0;" target="fl" value="the first case that does not pass">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg0" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#f5b13d;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="30" y="600" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg0t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="PENDING" vertex="1">
+          <mxGeometry height="16" width="70" x="58" y="600" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg1" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#2ee6c5;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="140" y="600" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg1t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="ACTIVE" vertex="1">
+          <mxGeometry height="16" width="60" x="168" y="600" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg2" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#f87171;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="240" y="600" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg2t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="FAILED" vertex="1">
+          <mxGeometry height="16" width="60" x="268" y="600" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg3" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="340" y="600" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg3t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="infraweave server" vertex="1">
+          <mxGeometry height="16" width="120" x="368" y="600" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg4" edge="1" parent="1" style="endArrow=block;endFill=1;endSize=5;strokeWidth=1.6;strokeColor=#2ee6c5;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="500" y="607" as="sourcePoint"/>
+            <mxPoint x="524" y="607" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lg4t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="API call, or a step that ends ACTIVE" vertex="1">
+          <mxGeometry height="16" width="230" x="534" y="600" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg5" edge="1" parent="1" style="endArrow=block;endFill=1;endSize=5;strokeWidth=1.6;strokeColor=#f5b13d;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="776" y="607" as="sourcePoint"/>
+            <mxPoint x="800" y="607" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lg5t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Job step" vertex="1">
+          <mxGeometry height="16" width="70" x="820" y="600" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg6" edge="1" parent="1" style="endArrow=block;endFill=1;endSize=5;strokeWidth=1.6;strokeColor=#f87171;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="912" y="607" as="sourcePoint"/>
+            <mxPoint x="941" y="607" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lg6t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Step that ends FAILED" vertex="1">
+          <mxGeometry height="16" width="150" x="970" y="600" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram></mxfile>

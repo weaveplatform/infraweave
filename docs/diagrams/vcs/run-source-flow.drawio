@@ -1,0 +1,356 @@
+<mxfile host="app.diagrams.net"><diagram id="run-source-flow" name="Run source">
+    <mxGraphModel dx="2740" dy="1195" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="850" pageHeight="1100" background="#161823" math="0" shadow="0" adaptiveColors="none">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title" parent="1" style="text;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="A run's source: fetched by the server, downloaded by the worker" vertex="1">
+          <mxGeometry height="24" width="1000" x="30" y="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="On a run's first handover the vcs domain fetches the run's commit with the integration's credential and stores it as one archive. The specification carries a signed GET URL for that archive. The credential stays on the server: the worker, the specification, the URL and the archive carry none." vertex="1">
+          <mxGeometry height="32" width="1280" x="30" y="52" as="geometry"/>
+        </mxCell>
+        <mxCell id="z-host" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;strokeWidth=1.2;fillColor=#1b1e2b;strokeColor=#ec4899;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="860" width="180" x="20" y="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="z-host-l" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;align=center;verticalAlign=middle;strokeColor=#ec4899;whiteSpace=wrap;html=1;" value="customer host" vertex="1">
+          <mxGeometry height="22" width="110" x="38" y="89" as="geometry"/>
+        </mxCell>
+        <mxCell id="z-srv" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;strokeWidth=1.2;fillColor=#211f35;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="860" width="880" x="220" y="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="z-srv-l" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;align=center;verticalAlign=middle;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" value="infraweave · integration credentials are sealed here" vertex="1">
+          <mxGeometry height="22" width="310" x="238" y="89" as="geometry"/>
+        </mxCell>
+        <mxCell id="z-pv" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;strokeWidth=1.2;fillColor=#1b1e2b;strokeColor=#94a3b8;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="860" width="180" x="1120" y="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="z-pv-l" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;align=center;verticalAlign=middle;strokeColor=#94a3b8;whiteSpace=wrap;html=1;" value="Git provider" vertex="1">
+          <mxGeometry height="22" width="96" x="1138" y="89" as="geometry"/>
+        </mxCell>
+        <mxCell id="lc" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#ec4899;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="56" width="56" x="82" y="124" as="geometry"/>
+        </mxCell>
+        <mxCell id="lc-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZWM0ODk5IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PHBhdGggZD0iTTIxIDhhMiAyIDAgMCAwLTEtMS43M2wtNy00YTIgMiAwIDAgMC0yIDBsLTcgNEEyIDIgMCAwIDAgMyA4djhhMiAyIDAgMCAwIDEgMS43M2w3IDRhMiAyIDAgMCAwIDIgMGw3LTRBMiAyIDAgMCAwIDIxIDE2WiIgLz48cGF0aCBkPSJtMy4zIDcgOC43IDUgOC43LTUiIC8+PHBhdGggZD0iTTEyIDIyVjEyIiAvPjwvc3ZnPiA=;html=1;" vertex="1">
+          <mxGeometry height="28" width="28" x="96" y="138" as="geometry"/>
+        </mxCell>
+        <mxCell id="lc-l" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;spacing=2;whiteSpace=wrap;html=1;" value="launcher, runner" vertex="1">
+          <mxGeometry height="22" width="108" x="56" y="188" as="geometry"/>
+        </mxCell>
+        <mxCell id="lc-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="opens the spec, fetches the archive" vertex="1">
+          <mxGeometry height="28" width="150" x="35" y="216" as="geometry"/>
+        </mxCell>
+        <mxCell id="lc-life" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1.2;dashed=1;dashPattern=4 4;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="110" y="252" as="sourcePoint"/>
+            <mxPoint x="110" y="940" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wk" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="56" width="56" x="302" y="124" as="geometry"/>
+        </mxCell>
+        <mxCell id="wk-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOGI1Y2Y2IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjgiIHg9IjIiIHk9IjIiIHJ4PSIyIiByeT0iMiIgLz48cmVjdCB3aWR0aD0iMjAiIGhlaWdodD0iOCIgeD0iMiIgeT0iMTQiIHJ4PSIyIiByeT0iMiIgLz48bGluZSB4MT0iNiIgeDI9IjYuMDEiIHkxPSI2IiB5Mj0iNiIgLz48bGluZSB4MT0iNiIgeDI9IjYuMDEiIHkxPSIxOCIgeTI9IjE4IiAvPjwvc3ZnPiA=;html=1;" vertex="1">
+          <mxGeometry height="28" width="28" x="316" y="138" as="geometry"/>
+        </mxCell>
+        <mxCell id="wk-l" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;spacing=2;whiteSpace=wrap;html=1;" value="workers" vertex="1">
+          <mxGeometry height="22" width="84" x="288" y="188" as="geometry"/>
+        </mxCell>
+        <mxCell id="wk-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="/worker/v1 spec" vertex="1">
+          <mxGeometry height="28" width="150" x="255" y="216" as="geometry"/>
+        </mxCell>
+        <mxCell id="wk-life" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1.2;dashed=1;dashPattern=4 4;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="330" y="252" as="sourcePoint"/>
+            <mxPoint x="330" y="940" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rn" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="56" width="56" x="522" y="124" as="geometry"/>
+        </mxCell>
+        <mxCell id="rn-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOGI1Y2Y2IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PHBvbHlnb24gcG9pbnRzPSI2IDMgMjAgMTIgNiAyMSA2IDMiIC8+PC9zdmc+IA==;html=1;" vertex="1">
+          <mxGeometry height="28" width="28" x="536" y="138" as="geometry"/>
+        </mxCell>
+        <mxCell id="rn-l" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;spacing=2;whiteSpace=wrap;html=1;" value="runs handover" vertex="1">
+          <mxGeometry height="22" width="110" x="495" y="188" as="geometry"/>
+        </mxCell>
+        <mxCell id="rn-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="builds the specification" vertex="1">
+          <mxGeometry height="28" width="150" x="475" y="216" as="geometry"/>
+        </mxCell>
+        <mxCell id="rn-life" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1.2;dashed=1;dashPattern=4 4;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="550" y="252" as="sourcePoint"/>
+            <mxPoint x="550" y="940" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="vc" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="56" width="56" x="742" y="124" as="geometry"/>
+        </mxCell>
+        <mxCell id="vc-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOGI1Y2Y2IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PGxpbmUgeDE9IjYiIHgyPSI2IiB5MT0iMyIgeTI9IjE1IiAvPjxjaXJjbGUgY3g9IjE4IiBjeT0iNiIgcj0iMyIgLz48Y2lyY2xlIGN4PSI2IiBjeT0iMTgiIHI9IjMiIC8+PHBhdGggZD0iTTE4IDlhOSA5IDAgMCAxLTkgOSIgLz48L3N2Zz4g;html=1;" vertex="1">
+          <mxGeometry height="28" width="28" x="756" y="138" as="geometry"/>
+        </mxCell>
+        <mxCell id="vc-l" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;spacing=2;whiteSpace=wrap;html=1;" value="vcs" vertex="1">
+          <mxGeometry height="22" width="60" x="740" y="188" as="geometry"/>
+        </mxCell>
+        <mxCell id="vc-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="RunSources, ModuleRunSources" vertex="1">
+          <mxGeometry height="28" width="150" x="695" y="216" as="geometry"/>
+        </mxCell>
+        <mxCell id="vc-life" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1.2;dashed=1;dashPattern=4 4;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="770" y="252" as="sourcePoint"/>
+            <mxPoint x="770" y="940" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="st" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#3b82f6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="56" width="56" x="962" y="124" as="geometry"/>
+        </mxCell>
+        <mxCell id="st-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjM2I4MmY2IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjUiIHg9IjIiIHk9IjMiIHJ4PSIxIiAvPjxwYXRoIGQ9Ik00IDh2MTFhMiAyIDAgMCAwIDIgMmgxMmEyIDIgMCAwIDAgMi0yVjgiIC8+PHBhdGggZD0iTTEwIDEyaDQiIC8+PC9zdmc+IA==;html=1;" vertex="1">
+          <mxGeometry height="28" width="28" x="976" y="138" as="geometry"/>
+        </mxCell>
+        <mxCell id="st-l" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;spacing=2;whiteSpace=wrap;html=1;" value="sources store" vertex="1">
+          <mxGeometry height="22" width="100" x="940" y="188" as="geometry"/>
+        </mxCell>
+        <mxCell id="st-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="the object store's sources prefix" vertex="1">
+          <mxGeometry height="28" width="150" x="915" y="216" as="geometry"/>
+        </mxCell>
+        <mxCell id="st-life" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1.2;dashed=1;dashPattern=4 4;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="990" y="252" as="sourcePoint"/>
+            <mxPoint x="990" y="940" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="pv" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#94a3b8;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="56" width="56" x="1182" y="124" as="geometry"/>
+        </mxCell>
+        <mxCell id="pv-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOTRhM2I4IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMyIgLz48bGluZSB4MT0iMyIgeDI9IjkiIHkxPSIxMiIgeTI9IjEyIiAvPjxsaW5lIHgxPSIxNSIgeDI9IjIxIiB5MT0iMTIiIHkyPSIxMiIgLz48L3N2Zz4g;html=1;" vertex="1">
+          <mxGeometry height="28" width="28" x="1196" y="138" as="geometry"/>
+        </mxCell>
+        <mxCell id="pv-l" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;spacing=2;whiteSpace=wrap;html=1;" value="repository" vertex="1">
+          <mxGeometry height="22" width="80" x="1170" y="188" as="geometry"/>
+        </mxCell>
+        <mxCell id="pv-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="HTTPS Git endpoint" vertex="1">
+          <mxGeometry height="28" width="150" x="1135" y="216" as="geometry"/>
+        </mxCell>
+        <mxCell id="pv-life" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1.2;dashed=1;dashPattern=4 4;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1210" y="252" as="sourcePoint"/>
+            <mxPoint x="1210" y="940" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m1" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;html=1;" value="GET /worker/v1/runs/{run}/spec">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="110" y="290" as="sourcePoint"/>
+            <mxPoint x="330" y="290" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m2" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#f5b13d;html=1;" value="Handover, in one transaction">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="330" y="336" as="sourcePoint"/>
+            <mxPoint x="550" y="336" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m3" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#f5b13d;html=1;" value="first handover: RunSources.Source (stack)&lt;br&gt;or ModuleRunSources.Source (module)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="550" y="392" as="sourcePoint"/>
+            <mxPoint x="770" y="392" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n1" parent="1" style="rounded=1;arcSize=12;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;strokeColor=#f5b13d;whiteSpace=wrap;html=1;" value="unseals the integration's credential; for GitHub, mints a token for the one repository with contents:read, never cached" vertex="1">
+          <mxGeometry height="58" width="196" x="782" y="410" as="geometry"/>
+        </mxCell>
+        <mxCell id="n1-d" parent="1" style="ellipse;strokeColor=none;fillColor=#f5b13d;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="8" width="8" x="766" y="435" as="geometry"/>
+        </mxCell>
+        <mxCell id="m4" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#94a3b8;html=1;" value="Git smart HTTP over HTTPS: upload-pack of the run's commit, depth 1&lt;br&gt;credential as HTTP Basic, never in the URL; 10 minute limit">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="770" y="510" as="sourcePoint"/>
+            <mxPoint x="1210" y="510" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m5" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#94a3b8;dashed=1;html=1;" value="one pack: the commit and its tree">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1210" y="556" as="sourcePoint"/>
+            <mxPoint x="770" y="556" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n2" parent="1" style="rounded=1;arcSize=12;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;strokeColor=#f5b13d;whiteSpace=wrap;html=1;" value="builds one .tar.gz; a source over runs.source.max_archive_size (2 GiB, counted before compression) fails the run" vertex="1">
+          <mxGeometry height="58" width="196" x="782" y="574" as="geometry"/>
+        </mxCell>
+        <mxCell id="n2-d" parent="1" style="ellipse;strokeColor=none;fillColor=#f5b13d;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="8" width="8" x="766" y="599" as="geometry"/>
+        </mxCell>
+        <mxCell id="m6" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#f5b13d;html=1;" value="PUT sources/&amp;lt;account&amp;gt;/&amp;lt;run&amp;gt;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="770" y="670" as="sourcePoint"/>
+            <mxPoint x="990" y="670" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m7" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#f5b13d;html=1;" value="SignGet: a GET URL valid for objectstore.signed_url_ttl (15 min)">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="550" y="716" as="sourcePoint"/>
+            <mxPoint x="990" y="716" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m8" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#f5b13d;dashed=1;html=1;" value="source: kind archive, url, sparsePaths">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="550" y="762" as="sourcePoint"/>
+            <mxPoint x="330" y="762" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m9" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;dashed=1;html=1;" value="RunSpec, with no Git credential">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="330" y="808" as="sourcePoint"/>
+            <mxPoint x="110" y="808" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m10" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;html=1;" value="GET the signed URL: up to 2 GiB in 10 minutes; extracts up to 8 GiB and refuses links that leave the checkout, devices and pipes">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="110" y="854" as="sourcePoint"/>
+            <mxPoint x="990" y="854" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m11" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#f5b13d;html=1;" value="the run reaches a final state: Sources.Release in that transaction marks the object deleting&lt;br&gt;and queues blob.delete; the reaper removes it">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="550" y="916" as="sourcePoint"/>
+            <mxPoint x="990" y="916" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c1" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#3b82f6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="150" width="310" x="20" y="990" as="geometry"/>
+        </mxCell>
+        <mxCell id="c1-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="Stack archive" vertex="1">
+          <mxGeometry height="18" width="280" x="36" y="1001" as="geometry"/>
+        </mxCell>
+        <mxCell id="c1-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="30" y="1026" as="sourcePoint"/>
+            <mxPoint x="320" y="1026" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c1-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="the commit's whole tree, with the sparse paths applied, and a .git that holds:&lt;br&gt;&lt;font color=&quot;#9aa0b4&quot;&gt;one pack and an index&lt;br&gt;a detached HEAD at the commit&lt;br&gt;a shallow boundary when the commit has parents&lt;br&gt;an empty config that names no remote, and no refs&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="286" x="34" y="1034" as="geometry"/>
+        </mxCell>
+        <mxCell id="c2" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#3b82f6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="150" width="290" x="350" y="990" as="geometry"/>
+        </mxCell>
+        <mxCell id="c2-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="Module archive" vertex="1">
+          <mxGeometry height="18" width="260" x="366" y="1001" as="geometry"/>
+        </mxCell>
+        <mxCell id="c2-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="360" y="1026" as="sourcePoint"/>
+            <mxPoint x="630" y="1026" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c2-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="the module's project root at the top level&lt;br&gt;&lt;font color=&quot;#9aa0b4&quot;&gt;no .git and nothing outside the project root&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="266" x="364" y="1034" as="geometry"/>
+        </mxCell>
+        <mxCell id="c3" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="150" width="420" x="660" y="990" as="geometry"/>
+        </mxCell>
+        <mxCell id="c3-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="The credential each provider's fetch uses" vertex="1">
+          <mxGeometry height="18" width="390" x="676" y="1001" as="geometry"/>
+        </mxCell>
+        <mxCell id="c3-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="670" y="1026" as="sourcePoint"/>
+            <mxPoint x="1070" y="1026" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c3-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="GitHub, GitHub Enterprise: &lt;font color=&quot;#9aa0b4&quot;&gt;a new installation token for the one repository, contents:read&lt;/font&gt;&lt;br&gt;GitLab: &lt;font color=&quot;#9aa0b4&quot;&gt;the integration's access token&lt;/font&gt;&lt;br&gt;Bitbucket Cloud: &lt;font color=&quot;#9aa0b4&quot;&gt;the integration's API token&lt;/font&gt;&lt;br&gt;Bitbucket Data Center: &lt;font color=&quot;#9aa0b4&quot;&gt;the integration's HTTP access token&lt;/font&gt;&lt;br&gt;Azure DevOps: &lt;font color=&quot;#9aa0b4&quot;&gt;the integration's personal access token&lt;/font&gt;&lt;br&gt;Raw Git: &lt;font color=&quot;#9aa0b4&quot;&gt;none; public HTTPS repositories only&lt;/font&gt;" vertex="1">
+          <mxGeometry height="100" width="396" x="674" y="1034" as="geometry"/>
+        </mxCell>
+        <mxCell id="c4" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#94a3b8;dashed=1;dashPattern=4 3;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="150" width="200" x="1100" y="990" as="geometry"/>
+        </mxCell>
+        <mxCell id="c4-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOTRhM2I4IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PHJlY3QgeD0iMTYiIHk9IjE2IiB3aWR0aD0iNiIgaGVpZ2h0PSI2IiByeD0iMSIgLz48cmVjdCB4PSIyIiB5PSIxNiIgd2lkdGg9IjYiIGhlaWdodD0iNiIgcng9IjEiIC8+PHJlY3QgeD0iOSIgeT0iMiIgd2lkdGg9IjYiIGhlaWdodD0iNiIgcng9IjEiIC8+PHBhdGggZD0iTTUgMTZ2LTNhMSAxIDAgMCAxIDEtMWgxMmExIDEgMCAwIDEgMSAxdjMiIC8+PHBhdGggZD0iTTEyIDEyVjgiIC8+PC9zdmc+IA==;html=1;" vertex="1">
+          <mxGeometry height="18" width="18" x="1112" y="1000" as="geometry"/>
+        </mxCell>
+        <mxCell id="c4-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="VCS agent pool" vertex="1">
+          <mxGeometry height="18" width="150" x="1138" y="1001" as="geometry"/>
+        </mxCell>
+        <mxCell id="c4-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1110" y="1026" as="sourcePoint"/>
+            <mxPoint x="1290" y="1026" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c4-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;align=left;verticalAlign=top;spacing=0;fontColor=#9aa0b4;whiteSpace=wrap;html=1;" value="planned: an agent on the customer's network reaches a private provider for the server's fetch" vertex="1">
+          <mxGeometry height="100" width="176" x="1114" y="1034" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg0" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#ec4899;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="20" y="1170" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg0t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Customer host" vertex="1">
+          <mxGeometry height="16" width="100" x="48" y="1170" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg1" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="160" y="1170" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg1t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="infraweave server" vertex="1">
+          <mxGeometry height="16" width="120" x="188" y="1170" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg2" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#3b82f6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="320" y="1170" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg2t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Store" vertex="1">
+          <mxGeometry height="16" width="50" x="348" y="1170" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg2b" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#94a3b8;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="410" y="1170" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg2bt" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Git provider" vertex="1">
+          <mxGeometry height="16" width="90" x="438" y="1170" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg3" edge="1" parent="1" style="endArrow=block;endFill=1;endSize=5;strokeWidth=1.6;strokeColor=#2ee6c5;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="540" y="1177" as="sourcePoint"/>
+            <mxPoint x="564" y="1177" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lg3t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="From the customer host" vertex="1">
+          <mxGeometry height="16" width="150" x="574" y="1170" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg4" edge="1" parent="1" style="endArrow=block;endFill=1;endSize=5;strokeWidth=1.6;strokeColor=#f5b13d;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="736" y="1177" as="sourcePoint"/>
+            <mxPoint x="760" y="1177" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lg4t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Inside infraweave" vertex="1">
+          <mxGeometry height="16" width="120" x="770" y="1170" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg5" edge="1" parent="1" style="endArrow=block;endFill=1;endSize=5;strokeWidth=1.6;strokeColor=#94a3b8;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="902" y="1177" as="sourcePoint"/>
+            <mxPoint x="926" y="1177" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lg5t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Git over HTTPS" vertex="1">
+          <mxGeometry height="16" width="100" x="936" y="1170" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg6" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#94a3b8;dashed=1;dashPattern=4 3;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="1048" y="1170" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg6t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="planned" vertex="1">
+          <mxGeometry height="16" width="60" x="1076" y="1170" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg7" edge="1" parent="1" style="endArrow=block;endFill=1;endSize=5;strokeWidth=1.6;strokeColor=#64748b;dashed=1;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1148" y="1177" as="sourcePoint"/>
+            <mxPoint x="1172" y="1177" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="lg7t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Answer (dashed)" vertex="1">
+          <mxGeometry height="16" width="110" x="1182" y="1170" as="geometry"/>
+        </mxCell>
+        <mxCell id="tb-line" edge="1" parent="1" style="endArrow=none;strokeColor=#f87171;strokeWidth=1.4;dashed=1;dashPattern=6 4;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="210" y="96" as="sourcePoint"/>
+            <mxPoint x="210" y="964" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="tb-l2" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#f87171;align=center;verticalAlign=middle;spacing=0;rotation=-90;whiteSpace=wrap;html=1;" value="trust boundary: nothing on the customer host holds a Git credential" vertex="1">
+          <mxGeometry height="16" width="440" x="-32" y="590" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram></mxfile>
