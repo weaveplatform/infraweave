@@ -245,3 +245,42 @@ func TestUnitStoreRelayLatency(t *testing.T) {
 		t.Errorf("the store saw %q, want the first read alone", got)
 	}
 }
+
+// TestUnitStoreRelayPauses checks that a paused relay refuses new
+// connections, and drops the one it held, until it resumes on the same
+// port, after which it passes requests on again.
+func TestUnitStoreRelayPauses(t *testing.T) {
+	s := newStore(t)
+	r := startStoreRelay(t, s, Stress{})
+	client := &http.Client{Timeout: 5 * time.Second}
+	get := func() (int, error) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, r.URL+"/bucket/logs/0", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return 0, err //nolint:wrapcheck // the test reads the dial's refusal
+		}
+		defer resp.Body.Close()
+		return resp.StatusCode, nil
+	}
+	if code, err := get(); err != nil || code != http.StatusOK {
+		t.Fatalf("a request of a running relay = %d, %v", code, err)
+	}
+	if err := r.Pause(); err != nil {
+		t.Fatal(err)
+	}
+	if code, err := get(); err == nil {
+		t.Errorf("a request of a paused relay answered %d", code)
+	}
+	if err := r.Resume(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if code, err := get(); err != nil || code != http.StatusOK {
+		t.Errorf("a request of a resumed relay = %d, %v", code, err)
+	}
+	if err := r.Resume(t.Context()); err == nil {
+		t.Error("a relay that listens already resumed")
+	}
+}

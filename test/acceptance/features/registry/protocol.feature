@@ -369,3 +369,110 @@ Feature: The module registry protocol
       | /registry/modules/v1/search                | the API key token of the accountAdmin key  |
       | /registry/modules/v1/acme/vpc/aws/download | no credential                              |
       | /registry/modules/v1/acme/vpc/aws/download | the API key token of the accountAdmin key  |
+
+  @vcs @op:registryModuleDownload @op:registryFileDownload @case:success
+  Scenario: In proxy mode a download answers the server's own URL of the archive, which serves it to a client with no credential
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database, with the settings '{"registry":{"download":{"mode":"proxy"}}}'
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through A
+    Then the protocol answers 204
+    And the answer's X-Terraform-Get is the server's file URL of the archive of the version "v1.0.0", kept as "file"
+    When the registry is asked "GET {file}" with no credential through B
+    Then the protocol answers 200 as "application/gzip"
+    And the answer is the archive of the version "v1.0.0"
+    When the registry is asked "GET {file}" with a bearer that is no credential through A
+    Then the protocol answers 200 as "application/gzip"
+    And the answer is the archive of the version "v1.0.0"
+    When the registry is asked "GET {file}.old" with no credential through A
+    Then the protocol answers 403 as "text/plain"
+
+  @vcs @op:registryModuleDownload @case:success
+  Scenario: In the default mode a download answers the object store's URL, not the server's
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through A
+    Then the protocol answers 204
+    And the answer's X-Terraform-Get does not begin with the server's file URL prefix
+
+  @vcs @op:registryModuleDownload @case:failure
+  Scenario: A server configured with an unknown download mode refuses to start
+    When an infraweave server is started with the settings '{"registry":{"download":{"mode":"direct"}}}'
+    Then it exits before it listens, naming the setting "registry.download.mode" and its values "presigned" and "proxy"
+
+  @vcs @op:registryFileDownload @case:denial
+  Scenario Outline: A file URL is served or refused by what its token holds
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database, with the settings '{"registry":{"download":{"mode":"proxy"}}}'
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through A
+    And the answer's X-Terraform-Get is the server's file URL of the archive of the version "v1.0.0", kept as "file"
+    And the token of the URL "file" is sealed again <sealing>
+    When the registry is asked "GET {file}" with no credential through B
+    Then the file answers <status> with <answer>
+
+    Examples:
+      | sealing                                                  | status | answer                                |
+      | to expire a minute from now                              | 200    | the archive of the version "v1.0.0"   |
+      | to have expired a second ago                             | 403    | an empty text                         |
+      | with its last character changed                          | 403    | an empty text                         |
+      | for the state backend's download purpose                 | 403    | an empty text                         |
+      | for a key of the modules store that holds no object      | 404    | the text '404 page not found'         |
+
+  @vcs @op:registryModuleDownload @case:success
+  Scenario Outline: A file URL lives registry.download.url_ttl
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database, with the settings '<settings>'
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through B
+    Then the answer's X-Terraform-Get is the server's file URL of the archive of the version "v1.0.0", kept as "file"
+    And the token of the URL "file" expires between <least> and <most> seconds after the request
+
+    Examples:
+      | settings                                                         | least | most |
+      | {"registry":{"download":{"mode":"proxy"}}}                       | 590   | 600  |
+      | {"registry":{"download":{"mode":"proxy","url_ttl":"1m"}}}        | 50    | 60   |
+
+  @vcs @op:registryFileDownload @case:denial
+  Scenario: The file route serves nothing in the default mode
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And a file URL of the archive of the version "v1.0.0" is sealed under the scenario's keyring, kept as "file"
+    When the registry is asked "GET {file}" with no credential through B
+    Then the file answers 404 with the text '404 page not found'
+
+  @vcs @op:registryFileDownload @case:failure
+  Scenario: A file download while the object store is unreachable asks for a retry
+    Given the scenario's servers reach the object store through a relay of their own
+    And a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database, with the settings '{"registry":{"download":{"mode":"proxy"}}}'
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And the scenario's object store stops answering
+    And the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through A
+    And the answer's X-Terraform-Get is the server's file URL of the archive of the version "v1.0.0", kept as "file"
+    When the registry is asked "GET {file}" with no credential through B
+    Then the file answers 503 with an empty text
+    And the answer's Retry-After header is "5"
+    Given the scenario's object store answers again
+    When the registry is asked "GET {file}" with no credential through A
+    Then the file answers 200 with the archive of the version "v1.0.0"

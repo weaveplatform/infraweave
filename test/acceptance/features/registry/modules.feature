@@ -1606,3 +1606,23 @@ Feature: Modules
     When tofu init of "acme/vpc/aws" version "1.0.0" with the API key token of the accountAdmin key, in the workspace "second", exits 1
     Then the output of the workspace "second" holds "Unresolvable module version constraint"
     And the output of the workspace "second" holds "The newest available version is 0.5.0"
+
+  @terraform @op:registryModuleDownload @op:registryFileDownload @case:success
+  Scenario: terraform init installs a module version through the server in proxy mode
+    Given two infraweave servers, A and B, on one database, behind the registry's HTTPS front, with the settings '{"registry":{"download":{"mode":"proxy"}}}'
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And the head of "main" of "terraform-aws-vpc" is kept as "head"
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    When terraform init of "acme/vpc/aws" version "1.0.0" with the API key token of the accountAdmin key, in the workspace "first", exits 0
+    Then the workspace "first" installed "acme/vpc/aws" version "1.0.0" as the module "m", holding the files of "terraform-aws-vpc" at "head"
+
+  @tofu @op:registryModuleDownload @op:registryFileDownload @case:success
+  Scenario: tofu init installs a module version through the server in proxy mode
+    Given two infraweave servers, A and B, on one database, behind the registry's HTTPS front, with the settings '{"registry":{"download":{"mode":"proxy"}}}'
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And the head of "main" of "terraform-aws-vpc" is kept as "head"
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    When tofu init of "acme/vpc/aws" version "1.0.0" with the API key token of the accountAdmin key, in the workspace "first", exits 0
+    Then the workspace "first" installed "acme/vpc/aws" version "1.0.0" as the module "m", holding the files of "terraform-aws-vpc" at "head"

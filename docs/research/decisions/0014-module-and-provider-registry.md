@@ -55,7 +55,7 @@ GPG Keys tags) live in the served API as usual.
 | `GET` | `/registry/modules/v1/{namespace}/{name}/{provider}/{version}/download` | 204 with `X-Terraform-Get` |
 | `GET` | `/registry/providers/v1/{namespace}/{type}/versions` | Provider versions |
 | `GET` | `/registry/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}` | Provider package metadata |
-| `GET` | `/registry/files/{token}` | A signed file download, in `proxy` mode only |
+| `GET` | `/registry/files/{token}/{name}` | A signed file download, in `proxy` mode only |
 
 `registry` serves the routes under `/registry/`. `access` serves the two
 `login.v1` routes. `internal/app` serves the discovery document, which it
@@ -170,7 +170,7 @@ so every file URL the registry hands out is signed and short-lived.
 | `registry.download.mode` | URL | Used when |
 |---|---|---|
 | `presigned` (default) | A signed `GET` URL from the object store driver's `SignURL` (decision 0005); on `fs` it points at infraweave's own `/blobs/{token}/{name}`, whose `name` is the archive key's last segment, so its path ends `<version ULID>.tar.gz` | Terraform clients can reach the store's endpoint |
-| `proxy` | `<base>/registry/files/<token>`, where the token names the object key and expiry and carries an HMAC-SHA256 under `crypt.DeriveKey("registry-file-url")` of decision 0013, as 0010's state upload tokens do | A store that Terraform clients cannot reach |
+| `proxy` | `<base>/registry/files/<token>/<name>`, where the token names the object key and expiry and carries an HMAC-SHA256 under `crypt.DeriveKey("registry-file-url")` of decision 0013, as 0010's state upload tokens do; `<name>` is the key's last segment, so the path ends `<version ULID>.tar.gz`, and the token serves no other name | A store that Terraform clients cannot reach |
 
 `registry.download.url_ttl` sets the lifetime, default 10 minutes, close to
 the roughly ten minutes Spacelift's signed URLs live. An expired or forged
@@ -475,6 +475,7 @@ While billing is off, only a switch-off refuses.
 | `registry.providers.max_archive_size` | 512 MiB per platform archive |
 | `registry.providers.max_sums_size` | 1 MiB for `SHA256SUMS`, 64 KiB for the signature |
 | `registry.providers.max_docs_size` | 10 MiB decoded, at most 1,000 files, 1 MiB each |
+| `registry.download.mode` | `presigned` |
 | `registry.download.url_ttl` | 10m |
 
 Protocol requests draw from 0003's `standard` cost class.
@@ -503,6 +504,9 @@ only when the version itself is deleted.
   empty list and a 404 the same way. Reproducing the captured answers keeps
   Dependabot, Renovate and scripts that probe the registry working as they
   do against Spacelift, and costs nothing.
+- **Departure from Spacelift:** `proxy` mode serves archives through the
+  installation, where Spacelift serves them from its content network's
+  signed URLs alone (DV-149).
 - **Presigned object-store URLs by default.** They move archive bytes off
   the `serve` process mode, as Spacelift's CloudFront URLs do. The `proxy` mode covers
   networks where Terraform clients cannot reach the store.

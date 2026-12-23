@@ -54,6 +54,9 @@ func (s *initSteps) register(sc *godog.ScenarioContext) {
 	s.outputs = map[string]string{}
 	sc.After(s.end)
 	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, behind the registry's HTTPS front$`,
+		func(ctx context.Context) error { return s.servers(ctx, "") })
+	harness.ProcessOnly(sc,
+		`^two infraweave servers, A and B, on one database, behind the registry's HTTPS front, with the settings '([^']*)'$`,
 		s.servers)
 	sc.Step(`^(terraform|tofu) init of "([^"]+)" version "([^"]+)" with the API key token of the (\w+) key, `+
 		`in the workspace "(\w+)", exits (\d+)$`, s.init)
@@ -63,8 +66,16 @@ func (s *initSteps) register(sc *godog.ScenarioContext) {
 }
 
 // servers binds the HTTPS front, starts the scenario's two servers with
-// the front as their public URL, and serves the front to both.
-func (s *initSteps) servers(ctx context.Context) error {
+// the front as their public URL, and serves the front to both. settings,
+// when not empty, is a JSON object of the sections both servers run with.
+func (s *initSteps) servers(ctx context.Context, settings string) error {
+	if settings != "" {
+		var sections map[string]map[string]any
+		if err := json.Unmarshal([]byte(settings), &sections); err != nil {
+			return fmt.Errorf("%w: the settings %s: %w", harness.ErrStep, settings, err)
+		}
+		maps.Copy(s.w.Settings, sections)
+	}
 	listen, err := harness.ContainerListenHost(ctx)
 	if err != nil {
 		return err //nolint:wrapcheck // names the Docker call

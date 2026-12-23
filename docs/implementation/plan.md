@@ -3001,7 +3001,7 @@ section 8), so the version flow is proven through `pkg/sdk` and
    `providers.v1` in the discovery document,
    `/registry/providers/v1/<namespace>/<type>/versions` and the download
    metadata with `signing_keys`, public providers answered without
-   credentials (C135), and `/registry/files/{token}` in `proxy` mode,
+   credentials (C135), and `/registry/files/{token}/{name}` in `proxy` mode,
    described in `api/src/registry/`.
 5. Features: `registry/providers.feature` (`@terraform`, `@tofu`): a
    provider built and signed with a test key in the scenario is created,

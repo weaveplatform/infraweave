@@ -69,6 +69,7 @@ list of the settings themselves.
 | `objectstore.part_size` | | `INFRAWEAVE_OBJECTSTORE_PART_SIZE` | `16777216` (16 MiB; at least 5 MiB) |
 | `objectstore.signed_url_ttl` | | `INFRAWEAVE_OBJECTSTORE_SIGNED_URL_TTL` | `15m` |
 | `registry.modules.max_archive_size` | | `INFRAWEAVE_REGISTRY_MODULES_MAX_ARCHIVE_SIZE` | `67108864` (64 MiB), above 0; bounds a module version's fetched tree and its archive, and a version past it is `FAILED` |
+| `registry.download.mode` | | `INFRAWEAVE_REGISTRY_DOWNLOAD_MODE` | `presigned`, or `proxy`; `presigned` answers a module download with the object store's signed URL, and `proxy` with a signed URL of this server, `server.public_url` and `/registry/files/`, which streams the archive, for networks where Terraform clients cannot reach the store; any other value fails startup |
 | `registry.download.url_ttl` | | `INFRAWEAVE_REGISTRY_DOWNLOAD_URL_TTL` | `10m`, above 0; how long the signed URL of a module version's archive that the registry protocol's download answers lives |
 | `vcs.ca_file` | | `INFRAWEAVE_VCS_CA_FILE` | none: a PEM file of certificate authorities trusted beside the system's when reaching a repository's host, for a host under a private CA; read at start |
 | `vcs.deliveries.retention` | | `INFRAWEAVE_VCS_DELIVERIES_RETENTION` | `168h`, positive; delivery rows are pruned hourly, separately from the inbox bodies' `48h` object retention |

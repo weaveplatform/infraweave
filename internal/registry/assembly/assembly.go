@@ -20,6 +20,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
+	"github.com/weaveplatform/infraweave/internal/registry/filetoken"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/protocol"
@@ -72,6 +73,9 @@ type Deps struct {
 	PolicyChanges  policyapi.ModuleChanges
 	Integrations   cloudapi.ModuleIntegrations
 	PublicURL      string
+	// FileKeys derive the key the file URLs of proxy mode are sealed under;
+	// a download in that mode is refused as unavailable while it is nil.
+	FileKeys filetoken.Keys
 	// Features decides whether a caller of the module registry protocol
 	// has modules; nil admits every caller.
 	Features featuresapi.Options
@@ -96,6 +100,7 @@ type Deps struct {
 type Objects interface {
 	version.Objects
 	protocol.Signer
+	protocol.Files
 }
 
 // Settings are the registry's settings, under registry in the
@@ -107,6 +112,9 @@ type Settings struct {
 
 // DownloadSettings are the settings of a module version's download.
 type DownloadSettings struct {
+	// Mode is how a download hands out the archive: presigned, the object
+	// store's own signed URL, or proxy, a URL of the server that streams it.
+	Mode string `mapstructure:"mode"`
 	// URLTTL is how long the signed URL a download answers lives.
 	URLTTL time.Duration `mapstructure:"url_ttl"`
 }
@@ -118,25 +126,30 @@ type ModuleSettings struct {
 	MaxArchiveSize int64 `mapstructure:"max_archive_size"`
 }
 
-// DefaultSettings bound a version's archive at 64 MiB and sign a
-// download's URL for 10 minutes.
+// DefaultSettings bound a version's archive at 64 MiB and hand out the
+// object store's signed URL, living 10 minutes, for a download.
 //
 // ref: decision 0014 § "Archive", § "Signed file URLs"
 func DefaultSettings() Settings {
 	return Settings{
 		Modules:  ModuleSettings{MaxArchiveSize: 64 << 20},
-		Download: DownloadSettings{URLTTL: 10 * time.Minute},
+		Download: DownloadSettings{Mode: protocol.Presigned, URLTTL: 10 * time.Minute},
 	}
 }
 
 // ErrConfig reports a registry setting the server could not start with.
 var ErrConfig = errors.New("invalid registry configuration")
 
-// Validate rejects a largest archive of 0 bytes or below and a download
-// URL lifetime that is not positive.
+// Validate rejects a largest archive of 0 bytes or below, a download mode
+// that is neither presigned nor proxy and a download URL lifetime that is
+// not positive.
 func (s Settings) Validate() error {
 	if s.Modules.MaxArchiveSize <= 0 {
 		return fmt.Errorf("%w: registry.modules.max_archive_size %d is not above 0", ErrConfig, s.Modules.MaxArchiveSize)
+	}
+	if s.Download.Mode != protocol.Presigned && s.Download.Mode != protocol.Proxy {
+		return fmt.Errorf("%w: registry.download.mode %q is not %s or %s", ErrConfig, s.Download.Mode,
+			protocol.Presigned, protocol.Proxy)
 	}
 	if s.Download.URLTTL <= 0 {
 		return fmt.Errorf("%w: registry.download.url_ttl %s is not above 0", ErrConfig, s.Download.URLTTL)
@@ -187,6 +200,7 @@ func New(d Deps) *Domain {
 		protocol: protocol.New(protocol.Deps{
 			Store: store, Accounts: d.Accounts, Authz: d.Authz, Signer: d.Objects,
 			URLTTL: d.Settings.Download.URLTTL, Features: d.Features,
+			Mode: d.Settings.Download.Mode, PublicURL: d.PublicURL, Keys: d.FileKeys, Files: d.Objects,
 		}),
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
@@ -233,6 +247,10 @@ const DownloadPattern = protocol.DownloadPattern
 // OtherPattern is the module registry protocol's route of every other
 // path under ModulesBase.
 const OtherPattern = protocol.OtherPattern
+
+// FilesPattern is the route of a signed file download, which a server in
+// proxy mode answers a download's URL under.
+const FilesPattern = protocol.FilesPattern
 
 // BindRuns makes runs the reader of a run principal's run, which the
 // module registry protocol reads a module-owned run's space through.

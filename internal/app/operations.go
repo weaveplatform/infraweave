@@ -765,6 +765,20 @@ var apiOperations = sync.OnceValue(func() Operations {
 	ops[http.MethodGet+" "+registryassembly.VersionsPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
 	ops[http.MethodGet+" "+registryassembly.DownloadPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
 	ops[http.MethodGet+" "+registryassembly.OtherPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
+	// A signed file download carries its credential in the token, which the
+	// handler opens, so it departs from the shared controls:
+	//   - Authentication: none; a bearer check in front would answer 401 to
+	//     a client that follows a download's URL, which sends no credential,
+	//     and the route ignores Authorization.
+	//   - Authorization: none; the token names the one object it serves, and
+	//     the route has no capability to hold.
+	//   - Problem details: none; the answers are plain text.
+	// The route is mounted in both download modes, so that this table and
+	// the document do not depend on configuration; the handler answers 404
+	// outside proxy mode. Each request is a standard draw on the budget of
+	// the client's address.
+	// ref: decision 0003 § "API surfaces"; decision 0014 § "Signed file URLs"
+	ops[http.MethodGet+" "+registryassembly.FilesPattern] = Operation{Public: true, Cost: ratelimit.Standard}
 	// The fs driver's signed URLs carry their credential in the token,
 	// which the driver verifies; a bearer check in front would answer 401
 	// to every one. Each draws on the standard budget of the client's

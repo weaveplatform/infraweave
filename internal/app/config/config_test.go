@@ -186,6 +186,35 @@ func TestUnitLoadRegistryDownload(t *testing.T) {
 	}
 }
 
+// TestUnitLoadRegistryDownloadMode checks that a download hands out the
+// object store's URL with no file, takes proxy from the environment and
+// refuses any other mode, naming its key and the two modes.
+//
+// ref: decision 0014 § "Signed file URLs"
+func TestUnitLoadRegistryDownloadMode(t *testing.T) {
+	c, err := loadArgs(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Download.Mode; got != "presigned" {
+		t.Errorf("default download mode %q, want presigned", got)
+	}
+	t.Setenv("INFRAWEAVE_REGISTRY_DOWNLOAD_MODE", "proxy")
+	if c, err = loadArgs(t); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Download.Mode; got != "proxy" {
+		t.Errorf("download mode from the environment %q, want proxy", got)
+	}
+	for _, v := range []string{"direct", "Proxy"} {
+		t.Setenv("INFRAWEAVE_REGISTRY_DOWNLOAD_MODE", v)
+		if _, err := loadArgs(t); err == nil || !strings.Contains(err.Error(), "registry.download.mode") ||
+			!strings.Contains(err.Error(), "presigned") || !strings.Contains(err.Error(), "proxy") {
+			t.Errorf("a download mode of %q: %v", v, err)
+		}
+	}
+}
+
 func TestUnitLoadExpressions(t *testing.T) {
 	c, err := loadArgs(t)
 	if err != nil {

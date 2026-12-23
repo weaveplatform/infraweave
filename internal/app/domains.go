@@ -322,6 +322,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		PolicyChanges:  policies.ModuleChanges(),
 		Integrations:   cloud.ModuleIntegrations(),
 		PublicURL:      c.Server.PublicURL,
+		FileKeys:       keys,
 		Features:       features.Entitlements(),
 		Objects:        objects,
 		Queue:          queue.New(db.Primary()),

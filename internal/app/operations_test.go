@@ -178,6 +178,7 @@ func TestUnitAPIOperations(t *testing.T) {
 			key == http.MethodPost+" "+vcsassembly.WebhookPattern,
 			strings.HasSuffix(key, " "+fs.Pattern), strings.HasSuffix(key, " "+fs.NamedPattern), signedState[key],
 			key == "GET "+DiscoveryPattern,
+			key == "GET "+registryassembly.FilesPattern,
 			key == "GET "+accessapi.OAuthMetadataPattern, strings.Contains(key, " /oauth/"),
 			strings.Contains(key, " /auth/login"), strings.Contains(key, " /auth/oidc/"), strings.Contains(key, " /auth/saml/"),
 			strings.Contains(key, " /auth/link/"), key == "GET "+accessapi.GitHubCallbackPattern,

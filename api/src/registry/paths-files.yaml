@@ -1,0 +1,57 @@
+paths:
+  /registry/files/{token}/{name}:
+    get:
+      operationId: registryFileDownload
+      tags: [Files]
+      summary: Download a file the registry handed out a URL of
+      description: >-
+        Streams the module archive a signed, short-lived URL names, when the
+        installation hands out its own file URLs. The token in the path is
+        the whole credential: the route takes none, and ignores any it is
+        sent. The name after the token is the last segment of the archive's
+        key, which lets a client choose its unpacker by the path's
+        extension; it carries no authority, and a token serves no other name.
+        An expired, altered or foreign token answers 403 with an empty body,
+        which does not say which check failed. The route answers not found
+        to every request when the installation hands out the object store's
+        URLs instead.
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: The signed token, in unpadded base64url.
+          schema:
+            type: string
+        - name: name
+          in: path
+          required: true
+          description: The last segment of the archive's key.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The file's bytes.
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        '403':
+          description: The token is expired, altered or foreign, or the name is not the one the token serves.
+          content:
+            text/plain:
+              schema:
+                type: string
+                maxLength: 0
+        '404':
+          description: >-
+            No object the token names, or the installation does not hand out
+            its own file URLs.
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: ["404 page not found\n"]
+        '503':
+          $ref: '#/components/responses/Unavailable'
