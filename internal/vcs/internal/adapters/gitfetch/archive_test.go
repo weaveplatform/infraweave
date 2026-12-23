@@ -182,6 +182,60 @@ func TestUnitArchive(t *testing.T) {
 	}
 }
 
+// TestUnitArchiveFromARoot checks a module run's source archive: the
+// files under the root alone, at the archive's top, with no .git and no
+// file from above the root, sparse paths still relative to the
+// repository, and a root the commit lacks refused as port.ErrNotFound.
+func TestUnitArchiveFromARoot(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	r := newRepository(t)
+	nested := crafted(t, r.store, "nested",
+		object.TreeEntry{Name: "network", Mode: filemode.Dir, Hash: put(t, r.store, &object.Tree{Entries: []object.TreeEntry{
+			{Name: "examples", Mode: filemode.Dir, Hash: put(t, r.store, &object.Tree{Entries: []object.TreeEntry{
+				{Name: "default", Mode: filemode.Dir, Hash: put(t, r.store, &object.Tree{Entries: []object.TreeEntry{
+					{Name: "main.tf", Mode: filemode.Regular, Hash: blobOf(t, r.store, "# example\n")},
+				}})},
+			}})},
+			{Name: "main.tf", Mode: filemode.Regular, Hash: blobOf(t, r.store, "# module\n")},
+		}})},
+		object.TreeEntry{Name: "outside.txt", Mode: filemode.Regular, Hash: blobOf(t, r.store, "outside\n")},
+	)
+	srv, src := serve(t, gitServer{repos: map[string]*memory.Storage{"infra": r.store}}.routes())
+	url := srv.URL + "/infra.git"
+	for _, tc := range []struct {
+		name   string
+		root   string
+		sparse []string
+		want   []string
+	}{
+		{name: "the root", root: "network", want: []string{"examples/default/main.tf", "main.tf"}},
+		{name: "the root with a slash", root: "network/", want: []string{"examples/default/main.tf", "main.tf"}},
+		{name: "sparse under the root", root: "network", sparse: []string{"network/examples"}, want: []string{"examples/default/main.tf"}},
+		{name: "a deeper root", root: "network/examples", want: []string{"default/main.tf"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var b bytes.Buffer
+			if err := src.Archive(t.Context(), port.Fetch{URL: url, Commit: nested, Root: tc.root, Limit: 1 << 20}, tc.sparse, &b); err != nil {
+				t.Fatal(err)
+			}
+			dir, files := untar(t, b.Bytes())
+			if !slices.Equal(files, tc.want) {
+				t.Errorf("the archive lists %q, want %q", files, tc.want)
+			}
+			if _, err := os.Lstat(filepath.Join(dir, ".git")); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("the archive holds a .git: %v", err)
+			}
+		})
+	}
+	if err := src.Archive(t.Context(), port.Fetch{URL: url, Commit: nested, Root: "absent", Limit: 1 << 20}, nil, io.Discard); !errors.Is(err, port.ErrNotFound) {
+		t.Errorf("Archive of a root the commit lacks = %v, want port.ErrNotFound", err)
+	}
+	if got := left(t, tmp); len(got) != 0 {
+		t.Errorf("the archives left %q", got)
+	}
+}
+
 // TestUnitArchiveRefused checks that an archive over its limit is
 // port.ErrTooLarge, as is a fetch over it, and that a refused archive
 // leaves nothing on disk.

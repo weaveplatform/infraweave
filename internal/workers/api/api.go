@@ -265,9 +265,6 @@ type SpecSource struct {
 	Kind        string
 	URL         string
 	SparsePaths []string
-	// Root is the repository directory that becomes the checkout's root,
-	// empty for the repository's own root.
-	Root string
 }
 
 // SpecTool is the infrastructure tool a Spec's launcher mounts: Name, the

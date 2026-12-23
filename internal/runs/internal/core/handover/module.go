@@ -25,13 +25,13 @@ import (
 // the registry: its stack slot names the module, its environment is the
 // configuration elements the creation gave it, with no repository file
 // read and no template rendered, and the runtime configuration the
-// creation gave it names a test case's project root, beneath the
-// module's, which the source's Root makes the checkout's root, the tool
-// its run mounts and the hooks it runs. A module
-// holds no state, so its run has no state backend, and the in-run and
-// federation tokens name the module. A test run, the only run of a
-// module that uses cloud credentials, receives those of the module's
-// integrations as a stack's run receives its stack's.
+// creation gave it names a test case's project root, relative to the
+// module's tree, which is all its source archive holds, the tool its run
+// mounts and the hooks it runs. A module holds no state, so its run has
+// no state backend, and the in-run and federation tokens name the
+// module. A test run, the only run of a module that uses cloud
+// credentials, receives those of the module's integrations as a stack's
+// run receives its stack's.
 //
 // ref: decision 0006 § "In-run API token"
 // ref: decision 0006 § "OIDC federation token"

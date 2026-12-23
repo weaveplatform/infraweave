@@ -43,8 +43,9 @@ type RunSources interface {
 // binds after it constructs the vcs domain.
 type ModuleRunSources interface {
 	// Source is acct's run's source archive of req's commit of module,
-	// built and kept as RunSources.Source builds a stack's run's, with
-	// the module's project root as Root. RunSources.Release deletes it.
+	// built and kept as RunSources.Source builds a stack's run's, of the
+	// module's project root's tree alone with no .git. RunSources.Release
+	// deletes it.
 	Source(ctx context.Context, acct kernel.AccountID, module, run kernel.ULID, req SourceRequest) (Source, error)
 }
 
@@ -67,9 +68,6 @@ type SourceRequest struct {
 // signed URL.
 type Source struct {
 	Archive string
-	// Root is the repository directory that becomes the checkout's root:
-	// a module's project root, empty for a stack's run.
-	Root string
 }
 
 // StateLock is the lock on its stack's state that a run may take.

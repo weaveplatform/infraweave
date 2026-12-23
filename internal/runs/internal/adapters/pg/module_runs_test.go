@@ -562,13 +562,13 @@ func (allFeatures) AllowAccount(context.Context, kernel.OrganizationID, kernel.A
 	return nil
 }
 
-// moduleSources answers every module's source as an archive whose root
-// is a fixed directory, recording each request.
+// moduleSources answers every module's source as an archive, recording
+// each request.
 type moduleSources struct{ calls []string }
 
 func (s *moduleSources) Source(_ context.Context, _ kernel.AccountID, module, run kernel.ULID, req runsapi.SourceRequest) (runsapi.Source, error) {
 	s.calls = append(s.calls, module.String()+" "+run.String()+" "+req.Commit)
-	return runsapi.Source{Archive: "acct/" + run.String(), Root: "modules/vpc"}, nil
+	return runsapi.Source{Archive: "acct/" + run.String()}, nil
 }
 
 // sourceSigner signs a GET of any object as a URL naming its store and
@@ -655,8 +655,8 @@ func (w *world) claimed(t *testing.T, in runsapi.CreateRequest, pool kernel.ULID
 // with a specification built from the module as the run's creation
 // carried it: its stack slot names the module, its environment is the
 // request's configuration elements, it has no state backend, and its
-// source is the module's, checked out from the module's project root,
-// with the test case's project root beneath it. The in-run token's slug
+// source is the archive of the module's own tree, with no credential,
+// and its project root is the test case's, relative to that tree. The in-run token's slug
 // and the federation token's caller are the module's, neither the
 // stacks nor the configuration domain is asked anything, and the cloud
 // domain is asked for the test run alone, a task using no cloud
@@ -723,9 +723,15 @@ func TestAccModuleRunHandover(t *testing.T) {
 			!spec.Tool.Download || !reflect.DeepEqual(spec.Hooks, hooks) {
 			t.Errorf("%s tool %+v, hooks %v; want %+v, %v", typ, spec.Tool, spec.Hooks, wantTool, hooks)
 		}
-		if spec.Source.Kind != workersapi.SourceArchive || spec.Source.Root != "modules/vpc" ||
-			spec.Source.URL != "https://store.test/sources/acct/"+run.String() {
-			t.Errorf("%s source %+v", typ, spec.Source)
+		wantSource := workersapi.SpecSource{
+			Kind: workersapi.SourceArchive, URL: "https://store.test/sources/acct/" + run.String(),
+			SparsePaths: spec.Source.SparsePaths,
+		}
+		if !reflect.DeepEqual(spec.Source, wantSource) {
+			t.Errorf("%s source %+v, want %+v", typ, spec.Source, wantSource)
+		}
+		if strings.Contains(strings.ToLower(string(got.Secrets.Reveal())), "credential") {
+			t.Errorf("%s secrets carry a source credential", typ)
 		}
 		if !reflect.DeepEqual(spec.Environment, wantEnv) || !reflect.DeepEqual(spec.Files, wantFiles) {
 			t.Errorf("%s environment %+v, files %+v", typ, spec.Environment, spec.Files)

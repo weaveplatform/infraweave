@@ -34,7 +34,8 @@ func archiveKey(acct kernel.AccountID, run kernel.ULID) string {
 	return acct.String() + "/" + run.String()
 }
 
-// archive makes key's archive of req's commit of repo, through src, live
+// archive makes key's archive of req's commit of repo, through src, of
+// the directory root's tree alone when it is set, live
 // in the transaction ctx carries: an archive already live is kept, one a
 // rolled-back handover wrote is committed, and otherwise the commit is
 // fetched with the integration's own credential, named after owner, and
@@ -43,7 +44,7 @@ func archiveKey(acct kernel.AccountID, run kernel.ULID) string {
 // it, a day later, so the run's handover fails meanwhile.
 //
 // ref: decision 0012 § "Source access for runs"
-func (s *Service) archive(ctx context.Context, src port.Source, repo port.Repository, key, owner string, req runsapi.SourceRequest) error {
+func (s *Service) archive(ctx context.Context, src port.Source, repo port.Repository, key, owner, root string, req runsapi.SourceRequest) error {
 	if s.archiver == nil || s.objects == nil {
 		return errNoArchiver
 	}
@@ -56,16 +57,17 @@ func (s *Service) archive(ctx context.Context, src port.Source, repo port.Reposi
 		return err //nolint:wrapcheck // blobs names the read
 	}
 	if !uploaded {
-		if err := s.build(ctx, src, repo, key, owner, req); err != nil {
+		if err := s.build(ctx, src, repo, key, owner, root, req); err != nil {
 			return err
 		}
 	}
 	return s.objects.Commit(ctx, objectstore.Sources, key) //nolint:wrapcheck // blobs names the write
 }
 
-// build fetches and packs req's commit of repo and puts it under key.
-func (s *Service) build(ctx context.Context, src port.Source, repo port.Repository, key, owner string, req runsapi.SourceRequest) error {
-	f := port.Fetch{URL: src.SourceURL(repo, req.Commit), Commit: req.Commit, Limit: req.MaxSize}
+// build fetches and packs req's commit of repo, of root's tree alone when
+// it is set, and puts it under key.
+func (s *Service) build(ctx context.Context, src port.Source, repo port.Repository, key, owner, root string, req runsapi.SourceRequest) error {
+	f := port.Fetch{URL: src.SourceURL(repo, req.Commit), Commit: req.Commit, Root: root, Limit: req.MaxSize}
 	if wh, ok := src.(port.WholeHistory); ok {
 		f.WholeHistory = wh.WholeHistory()
 	}

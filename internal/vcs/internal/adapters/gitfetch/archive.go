@@ -41,7 +41,10 @@ var _ port.Archiver = (*Fetcher)(nil)
 // each file sparse leaves out skip-worktree, and a configuration with no
 // remote. f.Limit bounds both what the fetch writes and the tar's bytes
 // before compression, so the archive never extracts to more than it.
-// f.Root is not applied: the tree is the commit's whole tree.
+// With f.Root set, the archive holds that directory's tree alone, at
+// its top and with no .git, as a module's run receives its module's
+// tree; sparse paths stay relative to the repository's root. A root the
+// commit lacks is port.ErrNotFound.
 //
 // ref: decision 0012 § "Source access for runs"
 func (s *Fetcher) Archive(ctx context.Context, f port.Fetch, sparse []string, w io.Writer) error {
@@ -72,7 +75,7 @@ func (s *Fetcher) archive(ctx context.Context, ep *transport.Endpoint, f port.Fe
 		return err
 	}
 	out := &budget{left: f.Limit}
-	err = pack(store, c, sparse, path.Join(dir, "dotgit"), w, out)
+	err = pack(store, c, f.Root, sparse, path.Join(dir, "dotgit"), w, out)
 	if out.over.Load() {
 		return fmt.Errorf("%w: the source of %s is over %d bytes", port.ErrTooLarge, f.Commit, f.Limit)
 	}
@@ -80,23 +83,33 @@ func (s *Fetcher) archive(ctx context.Context, ep *transport.Endpoint, f port.Fe
 }
 
 // pack writes the gzipped tar of c's tree and its .git, building the .git
-// at dir first, and counts the tar's bytes before compression against b.
-func pack(store *filesystem.Storage, c *object.Commit, sparse []string, dir string, w io.Writer, b *budget) error {
+// at dir first, or of the tree of c's directory root alone, with no
+// .git, when root is set, and counts the tar's bytes before compression
+// against b.
+func pack(store *filesystem.Storage, c *object.Commit, root string, sparse []string, dir string, w io.Writer, b *budget) error {
 	tree, err := c.Tree()
 	if err != nil {
 		return fmt.Errorf("gitfetch: tree of %s: %w", c.Hash, err)
 	}
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(budgetWriter{w: gz, b: b})
-	a := &archiver{tw: tw, sparse: sparse, when: c.Committer.When, objects: []plumbing.Hash{c.Hash, tree.Hash}}
+	root = strings.Trim(path.Clean("/"+root), "/")
+	if root != "" {
+		if tree, err = tree.Tree(root); err != nil {
+			return fmt.Errorf("%w: %s at %s: %w", port.ErrNotFound, root, c.Hash, err)
+		}
+	}
+	a := &archiver{tw: tw, sparse: sparse, prefix: root, when: c.Committer.When, objects: []plumbing.Hash{c.Hash, tree.Hash}}
 	if err := a.tree(tree, ""); err != nil {
 		return err
 	}
-	if err := dotGit(store, c, a.objects, a.index, dir); err != nil {
-		return err
-	}
-	if err := a.dir(dir, ".git"); err != nil {
-		return err
+	if root == "" {
+		if err := dotGit(store, c, a.objects, a.index, dir); err != nil {
+			return err
+		}
+		if err := a.dir(dir, ".git"); err != nil {
+			return err
+		}
 	}
 	// The tar's end goes through gzip, so gzip closes after it.
 	err = tw.Close()
@@ -109,8 +122,11 @@ func pack(store *filesystem.Storage, c *object.Commit, sparse []string, dir stri
 // archiver writes a commit's tree into a tar and gathers the objects
 // and the index entries its .git holds.
 type archiver struct {
-	tw      *tar.Writer
-	sparse  []string
+	tw     *tar.Writer
+	sparse []string
+	// prefix is the directory of the repository the tree is, empty for
+	// its root, which sparse paths are matched beneath.
+	prefix  string
 	when    time.Time
 	objects []plumbing.Hash
 	index   []*index.Entry
@@ -155,7 +171,7 @@ func (a *archiver) file(t *object.Tree, e object.TreeEntry, name string) error {
 	if err != nil {
 		return fmt.Errorf("gitfetch: read %s: %w", name, err)
 	}
-	in := included(a.sparse, name)
+	in := included(a.sparse, path.Join(a.prefix, name))
 	a.index = append(a.index, &index.Entry{
 		Name: name, Hash: e.Hash, Mode: e.Mode, Size: uint32(f.Size), SkipWorktree: !in, //nolint:gosec // the index's size field is 32 bits, as Git's
 	})
