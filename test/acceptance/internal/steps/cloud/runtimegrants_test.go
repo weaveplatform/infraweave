@@ -395,8 +395,9 @@ func TestUnitTheAzureGrantWaitsForGraphToReplicateTheIntegrationsApplication(t *
 	if err := r.azureGrant(t.Context(), "deploy", "server"); err != nil {
 		t.Fatalf("a consent Graph answers once it has replicated the application: %v", err)
 	}
-	var methods []string
-	for _, call := range m.recorded() {
+	calls := m.recorded()
+	methods := make([]string, 0, len(calls))
+	for _, call := range calls {
 		methods = append(methods, call.Method+" "+call.Path[:min(len(call.Path), len("/v1.0/servicePrincipals"))])
 	}
 	if want := []string{"POST /v1.0/servicePrincipals", "POST /v1.0/servicePrincipals", "POST /v1.0/servicePrincipals"}; len(methods) != 4 || !slices.Equal(methods[:3], want) {

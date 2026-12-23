@@ -492,15 +492,6 @@ func removePool(ctx context.Context, p *Provider, t target) error {
 	return p.remove(ctx, t.project, []string{"iam", "workload-identity-pools", "delete", pool, "--location", "global"})
 }
 
-// readInto is read with the not-found markers of a describe.
-func (p *Provider) readInto(ctx context.Context, v any, args ...string) (bool, error) {
-	found, err := p.read(ctx, v, presentMarkers, args...)
-	if err != nil {
-		return false, fmt.Errorf("gcp: %s: %w", args[0], err)
-	}
-	return found, nil
-}
-
 // LabResources are the resources labelled with any owner in the main project
 // and the federation project, except Cloud KMS keys and key rings, and then
 // the kinds Google Cloud cannot label: networks, subnetworks and routers, a
