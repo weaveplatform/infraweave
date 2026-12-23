@@ -907,9 +907,9 @@
       "id": "C55",
       "kind": "capture",
       "area": "Stacks, runs and policies (reports 07 to 09)",
-      "question": "What does `queued_runs` count on each trigger policy `stacks[]` entry, and is it present on module-version events? A sampled input carries it as an integer on every `stacks[]` entry, 0 for each stack with no queued run (report 32); module-version events are unread. An attempt on a live account on 2026-12-19 was inconclusive: a trigger policy attached to a module left no evaluation record and no sample when versions became `ACTIVE`, and one attached to a stack as a control left none after a tracked run finished, so module-version events remain unread",
-      "howToCapture": "Sample a trigger policy",
-      "blocks": "Run inputs retain the observed queued_runs field in P13. Registry triggers assume, unobserved, that a module-version event carries queued_runs on each stack as a finished run does; that stacks are the consumers of the highest ACTIVE version below the released one, the same list for every policy; that latest is true for the module's highest ACTIVE number; and that a run a release starts is triggered by policy/<module>/<version ID>",
+      "question": "What input does a trigger policy on a module get when a version is released, and what does `queued_runs` count on each `stacks[]` entry? For a finished run, a sampled input carries `queued_runs` as an integer on every entry, 0 for each stack with no queued run (report 32). For a release the input is documented and not observed: Spacelift's published policy contract gives each entry of the module form the same integer, and its documentation makes `stacks` the consumers of \"the previously newest version\", so infraweave lists those of the module's highest `ACTIVE` version as it stood before the release, whichever number the release has. An attempt on a live account on 2026-12-19 left nothing to read: a trigger policy attached to a module left no evaluation record and no sample when versions became `ACTIVE`, and one attached to a stack as a control left none after a tracked run finished",
+      "howToCapture": "On an account that evaluates trigger policies, attach one to a module, release 2.0.0 and then 1.0.1 with stacks on 1.0.0 and on 2.0.0, and sample the input of each",
+      "blocks": "Nothing that is built: the release's `stacks` and `queued_runs` follow the documentation and the contract. Unobserved, and infraweave's own assumption: that the list is the same for every policy, and that a run a release starts is triggered by policy/<module>/<version ID>",
       "reports": [
         "docs/research/reference/09-policies.md",
         "docs/research/reference/32-spacelift-console-survey.md"
@@ -1879,8 +1879,8 @@
       "id": "C135",
       "kind": "capture",
       "area": "Module and provider registry (report 15)",
-      "question": "Does a public provider answer the provider protocol without credentials? Answered by Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md): Public providers answer the provider protocol without credentials, as infraweave's own choice",
-      "howToCapture": "Probe a public provider's `versions` endpoint",
+      "question": "Does a public provider answer the provider protocol without credentials? Observed on 2026-12-23 on Spacelift's own public provider: `versions` and a download answer `200` with no credential and with a bearer that does not verify. Without a credential, an unknown or private provider answers `401`, `text/plain`, with the body `unauthorized`",
+      "howToCapture": "Request a public provider's `versions` and a download with no credential and with `Authorization: Bearer nonsense`",
       "blocks": "anonymous access",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
@@ -5177,7 +5177,7 @@
       "id": "C386",
       "kind": "capture",
       "area": "Module registry (report 15)",
-      "question": "What does the provider protocol answer a bearer that is no credential, and a path it does not serve? Observed on 2026-12-23: `versions` and a download with `Authorization: Bearer nonsense` answer `401`, `text/plain; charset=utf-8`, with the body `unauthorized` and a newline, as with no credential; `/registry/providers/v1/<account>/<type>` answers `404`, `text/plain; charset=utf-8`, with the body `{\"errors\":[{\"message\":\"not found\"}]}` and a newline, the same with no credential, with that bearer and with a run's token",
+      "question": "What does the provider protocol answer a bearer that is no credential, and what do both registry protocols answer a path they do not serve? Observed on 2026-12-23: a private provider's `versions` and download with `Authorization: Bearer nonsense` answer `401`, `text/plain; charset=utf-8`, with the body `unauthorized` and a newline, as with no credential; `/registry/providers/v1/<account>/<type>` answers `404`, `text/plain; charset=utf-8`, with the body `{\"errors\":[{\"message\":\"not found\"}]}` and a newline, the same with no credential, with that bearer and with a run's token, and a path the module protocol does not serve answers the same",
       "howToCapture": "Request `versions` and a download with `Authorization: Bearer nonsense`, and `/registry/providers/v1/<account>/<type>` with no credential, that bearer and a run's token",
       "blocks": "the answers to a bad bearer and an unserved path",
       "reports": [
@@ -5189,9 +5189,9 @@
       "id": "C387",
       "kind": "capture",
       "area": "Module registry (report 15)",
-      "question": "What does the provider protocol answer for an existing private provider to the API key token of a key with no role on the provider's space, and of a key of another account? Until observed, infraweave answers `404` `not found`, as for an unknown provider",
+      "question": "What does the provider protocol answer for an existing private provider to a credential that does not reach it? Observed on 2026-12-23 for a run: in a space that does not reach the provider's, `versions` and the download answer `404`, `text/plain`, `not found`, as for an unknown provider, whether the run's space inherits nothing from the provider's or the provider's is a sibling; in the provider's own space, a provider with no version answers `200` with `{\"versions\":[]}`. Not observed: the API key token of a key of another account, or of one with no role on the space, which infraweave answers `404` `not found` too",
       "howToCapture": "Request `versions` of a private provider with each key's token",
-      "blocks": "the answer to a credential without access",
+      "blocks": "the answer to another account's key",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
       ]
@@ -5200,9 +5200,9 @@
       "id": "C388",
       "kind": "capture",
       "area": "Module registry (report 15)",
-      "question": "What do `versions` and the download answer for a provider with a draft, a published and a revoked version, and the download for an unknown version and an unregistered platform? Until observed, infraweave lists the published version alone, answers the provider registry protocol's members for its download, and `404` `not found` for every other",
-      "howToCapture": "On an account whose plan includes provider versions (the free tier refuses every create), request each with a reader's token",
-      "blocks": "the bodies of a published version's answers",
+      "question": "What do `versions` and the download answer for a provider's draft, published and revoked versions? Observed on 2026-12-23 on Spacelift's own public provider: `versions` lists `version`, `protocols` and `platforms` in ascending order of version; the download answers `protocols`, `os`, `arch`, `filename`, `download_url`, `shasums_url`, `shasums_signature_url`, `shasum` and `signing_keys.gpg_public_keys` of `key_id` and `ascii_armor`; an unknown version answers `404` `not found` and a platform the version has no build for `404` `platform not supported`, both `text/plain`. Not observed: whether a draft or a revoked version is listed or downloads; infraweave does neither, and answers `not found`",
+      "howToCapture": "On an account whose plan includes provider versions (the free tier refuses every create), request `versions` and a download of a draft and of a revoked version with a reader's token",
+      "blocks": "the answers for a draft and a revoked version",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
       ]
@@ -5211,12 +5211,13 @@
       "id": "C389",
       "kind": "capture",
       "area": "Module registry (report 15)",
-      "question": "How long does a provider download's `download_url` live? Until observed, infraweave's live `registry.download.url_ttl`, 10 minutes by default",
-      "howToCapture": "On an account whose plan includes provider versions, request one download answer's `download_url` at once and after 5, 10 and 20 minutes",
+      "question": "How long does a provider download's `download_url` live? Observed on 2026-12-23 on Spacelift's own public provider: `download_url`, `shasums_url` and `shasums_signature_url` share one expiry, 37 to 59 seconds after the request, consistent with a minute; each answers `200` until then and `403` after. A module archive's URL lives about ten minutes. infraweave's `registry.download.provider_url_ttl` is 1 minute by default",
+      "howToCapture": "Request a public provider's download and read its URLs' expiry, then each URL before and after it",
       "blocks": "the lifetime of a provider's file URLs",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
-      ]
+      ],
+      "status": "resolved"
     }
 
   ]

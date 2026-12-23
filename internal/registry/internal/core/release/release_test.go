@@ -55,8 +55,8 @@ func (w *world) HighestActiveVersion(context.Context, kernel.AccountID, kernel.U
 	return w.v, w.err("HighestActiveVersion")
 }
 
-func (w *world) ActiveVersionBelow(context.Context, kernel.AccountID, kernel.ULID, version.Number) (version.Version, error) {
-	return version.Version{}, errors.Join(w.below, w.err("ActiveVersionBelow"))
+func (w *world) HighestActiveBefore(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (version.Version, error) {
+	return version.Version{}, errors.Join(w.below, w.err("HighestActiveBefore"))
 }
 
 func (w *world) ConsumingStacks(context.Context, kernel.AccountID, version.Version) ([]kernel.ULID, int, error) {
@@ -108,7 +108,7 @@ func TestUnitAVersionsOutcomeFailsWithEachPort(t *testing.T) {
 		}
 	}
 	for _, call := range []string{
-		"ByID", "Version", "PolicySpace", "PoolMetadata", "HighestActiveVersion", "TestRuns", "Run", "ActiveVersionBelow",
+		"ByID", "Version", "PolicySpace", "PoolMetadata", "HighestActiveVersion", "TestRuns", "Run", "HighestActiveBefore",
 		"ConsumingStacks",
 	} {
 		w, s := newWorld(call)

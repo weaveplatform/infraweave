@@ -260,6 +260,10 @@ CREATE TABLE module_versions (
     yanked_by      text,
     yank_note      text,
     created_at     timestamptz NOT NULL DEFAULT now(),
+    -- When the version became ACTIVE, none before: a release's trigger
+    -- policies are evaluated after it, and name the consumers of the
+    -- version that was the highest until then.
+    activated_at   timestamptz,
     -- The version's test cases as its configuration file named them,
     -- sealed to its row since a case's environment holds values; their
     -- number, which version_count repeats as the version shows it.

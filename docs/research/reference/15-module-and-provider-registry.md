@@ -658,7 +658,7 @@ Rules:
 | Policy | Module behaviour | Evidence |
 |---|---|---|
 | Push | Receives `module` instead of `stack` (with `current_version`, `0.0.0` before the first version); `track`, `propose` and `module_version` decide test runs and the release number. | [D] push-policy; report 09 |
-| Trigger | Runs when a new version is released. Input `module` carries the new `version` (`commit`, `created_at`, `id`, `latest`, `number`, `state`, `test_runs[]`), and `stacks` lists the consumers of the previously newest version, assumed to be potential consumers of the new one. Triggering them upgrades the module where the stack's version constraint allows. | [D] trigger-policy |
+| Trigger | Runs when a new version is released. Input `module` carries the new `version` (`commit`, `created_at`, `id`, `latest`, `number`, `state`, `test_runs[]`), and `stacks` lists the consumers of the previously newest version, assumed to be potential consumers of the new one; the published contract gives each entry an integer `queued_runs` [D] contract. No evaluation on a release was observed: on the free tier a trigger policy left no record (C55). Triggering them upgrades the module where the stack's version constraint allows. | [D] trigger-policy |
 | Notification | A `module_version` event exists in notification policy input. | report 09 |
 | Approval and plan | Attachable to modules like stacks. | [D] module-registry |
 | Plan, approval and initialization on a `TESTING` run | All three are evaluated. A plan deny fails the run in `PLANNING` with "denied by plan policy", and a warning holds nothing; an initialization deny is `QUEUED>READY>FAILED`; an undecided approval keeps the run `QUEUED` with `needsApproval` true, `runReview` takes the module's ID, and a rejection fails the run, whose `needsApproval` stays true. Each failure fails the version. | Observed 2026-12-19 |
@@ -742,20 +742,29 @@ the provider type.
 
 | Method | Path | Observed behaviour | Response per the protocol [I] |
 |---|---|---|---|
-| GET | `{namespace}/{type}/versions` | `401` with body `unauthorized` (`text/plain`) without credentials, even for an unknown provider [C] | `versions[]` of `version`, `protocols` (from `protocolVersions`) and `platforms[]` of `os` and `arch` |
+| GET | `{namespace}/{type}/versions` | `401` with body `unauthorized` (`text/plain`) without credentials for a private or unknown provider [C]; the members at the right, in ascending order of version, for a public one (C388) | `versions[]` of `version`, `protocols` (from `protocolVersions`) and `platforms[]` of `os` and `arch` |
 | GET | `{namespace}/{type}/{version}/download/{os}/{arch}` | `401` without credentials [C] | `protocols`, `os`, `arch`, `filename` (`terraform-provider-<type>_<version>_<os>_<arch>.zip`), `download_url`, `shasums_url`, `shasums_signature_url`, `shasum` (the registered `archiveChecksum`), and `signing_keys.gpg_public_keys[]` (`key_id`, `ascii_armor`) from the version's GPG key |
+
+The download answers the members in the table for a public provider too. An unknown version
+answers `404` with the body `not found`, and a platform the version was not built for `404`
+with `platform not supported`, both `text/plain` (C388). The three file URLs of an answer
+share one expiry, 37 to 59 seconds ahead of the request, consistent with a lifetime of a
+minute; each answers `200` until then and `403` after (C389).
 
 With a credential, an unknown provider and an unknown namespace answer both routes with
 `404` and the body `not found` (`text/plain`; C385). A bearer that does not verify answers
 `401` as no credential does, and a path the protocol does not serve, such as
 `{namespace}/{type}`, answers `404` with `{"errors":[{"message":"not found"}]}` labelled
-`text/plain`, whatever credential the request carries (C386). What a credential without
-access is answered is not observed (C387), nor the answers for a published version (C388) or
-the lifetime of its file URLs (C389).
+`text/plain`, whatever credential the request carries, as one under the module protocol does
+(C386). A run in a space that does not reach a private provider's gets the `404` `not found`
+of an unknown one, whether it is the run's space or the provider's that the other does not
+inherit from, and a provider in the run's own space with no version answers `200` with
+`{"versions":[]}`; what another account's key gets is not observed (C387).
 
 Only `PUBLISHED` versions are usable, and a version constraint is resolved against them
 [D] provider-registry; that drafts and revoked versions are left out of `versions` is
-inferred [I]. Whether a public provider answers without credentials is *(unverified)* (C135).
+inferred [I] (C388). A public provider answers both routes without credentials, and with a
+bearer that does not verify (C135).
 
 ### 9.5 Authentication
 
@@ -1121,8 +1130,8 @@ Sources: [S] [ctl-module module.go](https://github.com/spacelift-io/spacectl/blo
 
 - The registry protocol endpoints, response bodies, status codes and host roles come
   from live captures [C], not documentation.
-- Provider endpoint response fields follow HashiCorp's protocol [I]; Spacelift's exact
-  bodies were not captured because the endpoints need credentials.
+- Provider endpoint response fields are HashiCorp's protocol's, as captured from a public
+  provider [C].
 - The mapping of RBAC actions to mutations is by name [I].
 - `moduleShare` replace semantics are inferred from the provider sending full sets [I].
 - That `GPGKey.id` is the signer's long key ID is inferred from spacectl [I].
@@ -1131,8 +1140,8 @@ Sources: [S] [ctl-module module.go](https://github.com/spacelift-io/spacectl/blo
 - *(unverified)* items: negative test case outcome semantics; whether the stale-run
   cleanup applies on SaaS; `versionTrigger`'s intermediate state; `versionPush`'s
   purpose; which state (failed or yanked) produces each gap in the protocol list, and
-  download of yanked versions by existing consumers; the US-region source host; public provider access
-  without credentials; draft revoke and revoked delete; documentation archive
+  download of yanked versions by existing consumers; the US-region source host;
+  draft revoke and revoked delete; documentation archive
   classification; the action gating verification and docs upload.
 - The changelog deprecates `ModuleCreateInput.space` (2026-10-20), but the snapshot
   carries no input-field deprecation data at all, so the schema cannot confirm it; the
