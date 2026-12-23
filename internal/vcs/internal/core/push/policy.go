@@ -43,9 +43,25 @@ func recordIgnored(event vcsapi.Event, stack stacksapi.Settings, decision Decisi
 		(decision.Outcome == Ignored && decision.Reason == NoAffectedFiles || decision.Outcome == Capped && decision.Reason == RunLimitReached)
 }
 
-// Default applies only the default branch/path behavior. It does not interpret
-// pull requests, comments or policy source. Tag ignores stand on their own.
-func Default(event vcsapi.Event, stack stacksapi.Settings, files []string) Decision {
+// Project is what the default rule reads of a stack or a module: the branch
+// it tracks, its project root, nil or empty for the repository's root, and
+// the additional globs whose files also affect it, of which a module has
+// none.
+type Project struct {
+	Branch string
+	Root   *string
+	Globs  []string
+}
+
+// StackProject is stack as the default rule reads it.
+func StackProject(stack stacksapi.Settings) Project {
+	return Project{Branch: stack.Branch, Root: stack.ProjectRoot, Globs: stack.AdditionalProjectGlobs}
+}
+
+// Default applies only the default branch/path behavior to project, a stack
+// or a module. It does not interpret pull requests, comments or policy
+// source. Tag ignores stand on their own.
+func Default(event vcsapi.Event, project Project, files []string) Decision {
 	if (event.Type == "tag" || event.Type == "push") && port.ZeroCommit(event.Head) {
 		return Decision{Outcome: NoAction}
 	}
@@ -55,22 +71,22 @@ func Default(event vcsapi.Event, stack stacksapi.Settings, files []string) Decis
 	if event.Type != "push" || port.ZeroCommit(event.Head) {
 		return Decision{Outcome: NoAction}
 	}
-	if !affected(stack, files) {
-		if event.Branch == stack.Branch {
+	if !affected(project, files) {
+		if event.Branch == project.Branch {
 			return Decision{Ignored, NoAffectedFiles}
 		}
 		return Decision{Outcome: NoAction}
 	}
-	if event.Branch == stack.Branch {
+	if event.Branch == project.Branch {
 		return Decision{Outcome: Track}
 	}
 	return Decision{Outcome: Propose}
 }
 
-func affected(stack stacksapi.Settings, files []string) bool {
+func affected(project Project, files []string) bool {
 	root := ""
-	if stack.ProjectRoot != nil {
-		root = strings.Trim(path.Clean(*stack.ProjectRoot), "/")
+	if project.Root != nil {
+		root = strings.Trim(path.Clean(*project.Root), "/")
 		if root == "." {
 			root = ""
 		}
@@ -83,7 +99,7 @@ func affected(stack stacksapi.Settings, files []string) bool {
 		if root == "" || file == root || strings.HasPrefix(file, root+"/") {
 			return true
 		}
-		for _, pattern := range stack.AdditionalProjectGlobs {
+		for _, pattern := range project.Globs {
 			if matches, err := doublestar.Match(strings.TrimLeft(pattern, "/"), file); err == nil && matches {
 				return true
 			}

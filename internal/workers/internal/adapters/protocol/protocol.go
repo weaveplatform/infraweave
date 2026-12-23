@@ -76,6 +76,10 @@ var refusals = []struct {
 		workersapi.ErrNoOutputs, problem.InvalidRequest,
 		"A succeeded report of APPLYING comes after the apply's outputs.json is recorded.",
 	},
+	{
+		workersapi.ErrNoModuleMetadata, problem.InvalidRequest,
+		"A succeeded report of a PARSE run's PERFORMING comes after its module-metadata.json is recorded.",
+	},
 }
 
 // answer maps the service's refusals to problems: a refused hosting
@@ -299,7 +303,8 @@ func runSpec(spec worker.RunSpec) gen.RunSpec {
 			Hash:   c.Hash, Tag: optional(c.Tag), Url: optional(c.URL), Message: c.Message,
 			AuthorName: c.AuthorName, AuthorLogin: c.AuthorLogin, Timestamp: c.Timestamp.Unix(),
 		},
-		RunnerImage: spec.RunnerImage,
+		RunnerImage:  spec.RunnerImage,
+		RegistryHost: spec.RegistryHost,
 		Source: gen.RunSpecSource{
 			Kind: gen.RunSpecSourceKind(spec.Source.Kind), Url: spec.Source.URL,
 		},

@@ -21,6 +21,24 @@ import (
 
 var _ runsapi.Creator = (*Service)(nil)
 
+// creationInput is nil when in is a creation Create may take: an
+// ErrCreationInput for one it cannot, and ErrLocalWorkspace for a local
+// workspace on a run other than a module's test run.
+func creationInput(in runsapi.CreateRequest) error {
+	if in.Account.IsZero() || in.Commit.Hash == "" || in.TriggeredBy == "" || !creationOwner(in) ||
+		(in.Mode != runsapi.None && in.Mode != runsapi.OncePerCommit) || !creationShape(in) {
+		return runsapi.ErrCreationInput
+	}
+	if in.LocalWorkspace != "" && (in.Module == nil || in.Type != kernel.RunTypeTesting) {
+		return runsapi.ErrLocalWorkspace
+	}
+	if in.Priority != "" && !in.Priority.Valid() || in.PolicyLockCaller != "" &&
+		(!strings.HasPrefix(in.PolicyLockCaller, stacksapi.PolicyLockPrefix) || in.PolicyLockCaller == stacksapi.PolicyLockPrefix) {
+		return runsapi.ErrCreationInput
+	}
+	return nil
+}
+
 // Create is a trusted domain trigger, joining its caller's fenced transaction.
 // It preserves the source branch and requires an explicit deduplication mode;
 // the human Trigger operation keeps its existing authorization and reuse rules.
@@ -31,16 +49,8 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 	if !tx.In(ctx) {
 		return runsapi.CreatedRun{}, runsapi.ErrNoTransaction
 	}
-	if in.Account.IsZero() || in.Commit.Hash == "" || in.TriggeredBy == "" || !creationOwner(in) ||
-		(in.Mode != runsapi.None && in.Mode != runsapi.OncePerCommit) {
-		return runsapi.CreatedRun{}, runsapi.ErrCreationInput
-	}
-	if !creationShape(in) {
-		return runsapi.CreatedRun{}, runsapi.ErrCreationInput
-	}
-	if in.Priority != "" && !in.Priority.Valid() || in.PolicyLockCaller != "" &&
-		(!strings.HasPrefix(in.PolicyLockCaller, stacksapi.PolicyLockPrefix) || in.PolicyLockCaller == stacksapi.PolicyLockPrefix) {
-		return runsapi.CreatedRun{}, runsapi.ErrCreationInput
+	if err := creationInput(in); err != nil {
+		return runsapi.CreatedRun{}, err
 	}
 	receipts, err := creationReceipts(in.Receipts)
 	if err != nil {
@@ -69,7 +79,7 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 		AlwaysCreate:         in.Mode == runsapi.None, OncePerCommit: in.Mode == runsapi.OncePerCommit,
 		BeforeCreate: in.BeforeCreate,
 		Module:       in.Module, ConfigElements: in.ConfigElements, Title: in.Title,
-		ExpectFailure: in.ExpectFailure,
+		ExpectFailure: in.ExpectFailure, LocalWorkspace: in.LocalWorkspace,
 	})
 	if errors.Is(err, lifecycle.ErrDisabled) || errors.Is(err, lifecycle.ErrDeleting) || errors.Is(err, lifecycle.ErrLocked) {
 		return runsapi.CreatedRun{}, fmt.Errorf("%w: %w", runsapi.ErrCreationRefused, err)
@@ -94,17 +104,18 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 }
 
 // creationOwner reports whether in names exactly one owner its type
-// fits: a stack's tracked, proposed or task run, or a module's testing
-// or task run, which always creates a fresh run and alone carries
-// configuration elements and a title. A module's runs are its test cases and its
-// tasks.
+// fits: a stack's tracked, proposed or task run, or a module's testing,
+// task or parse run, which always creates a fresh run and alone carries
+// configuration elements and a title. A module's runs are its test cases,
+// its tasks and the runs that parse its versions' metadata.
 //
 // ref: decision 0008 § "The state machine is the authority"
 // ref: report 15 § 5.1
 func creationOwner(in runsapi.CreateRequest) bool {
 	if m := in.Module; m != nil {
 		return in.Stack.IsZero() && !m.ID.IsZero() && !m.Space.IsZero() && m.Slug != "" &&
-			(in.Type == kernel.RunTypeTesting || in.Type == kernel.RunTypeTask) && in.Mode == runsapi.None
+			(in.Type == kernel.RunTypeTesting || in.Type == kernel.RunTypeTask || in.Type == kernel.RunTypeParse) &&
+			in.Mode == runsapi.None
 	}
 	return !in.Stack.IsZero() && len(in.ConfigElements) == 0 && in.Title == "" &&
 		(in.Type == kernel.RunTypeTracked || in.Type == kernel.RunTypeProposed || in.Type == kernel.RunTypeTask)

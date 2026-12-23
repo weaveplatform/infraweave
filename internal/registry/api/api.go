@@ -17,6 +17,10 @@ var ErrNotFound = errors.New("registry: no such module")
 // it would test with runs a disabled module does not create.
 var ErrModuleDisabled = errors.New("registry: module is disabled")
 
+// ErrLocalPreview reports a proposed local workspace of a module whose
+// local preview is off.
+var ErrLocalPreview = errors.New("registry: the module does not enable local preview")
+
 // Module is a module as other domains read it: its ID, its immutable
 // slug, terraform-<provider>-<name>, its name and Terraform provider, the
 // space it lives in, its labels, sorted, the worker pool it names, if
@@ -51,10 +55,31 @@ type Modules interface {
 	// bound to it, and, on each provider spelling of defaults, the
 	// integration's while it is their default, those that name none.
 	UsersOfIntegration(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string) ([]IntegrationUser, error)
+	// ByRepository lists acct's modules that use integration, as
+	// UsersOfIntegration reads them, whose repository is namespace/name,
+	// by ID; a detached module uses none.
+	ByRepository(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string, namespace, name string) ([]Module, error)
+	// PushFacts reads what a push policy reads of acct's module id.
+	PushFacts(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (PushFacts, error)
+	// CommitTests lists the test runs of the newest version of each of
+	// acct's modules whose commit is sha, by module and case order.
+	CommitTests(ctx context.Context, acct kernel.AccountID, modules []kernel.ULID, sha string) ([]CommitTest, error)
+	// ProposeWorkspace starts the test cases of acct's module's uploaded
+	// local workspace upload, narrowed to testIDs when any, as TESTING
+	// runs by the login by, and answers the runs it started; it creates
+	// no version. ErrLocalPreview for a module whose local preview is off,
+	// ErrModuleDisabled for a disabled one, and a *kernel.Invalid at
+	// /workspace for an upload the module lacks.
+	ProposeWorkspace(ctx context.Context, acct kernel.AccountID, module kernel.ULID, upload string, testIDs []string, by string) ([]kernel.ULID, error)
 	// CreateVersion releases a version of nv's module from a commit of
 	// its repository, PENDING until its archive is built; a
 	// *kernel.Invalid for a number or a commit the rules refuse.
 	CreateVersion(ctx context.Context, nv NewVersion) (Version, error)
+	// PushVersion releases pv's number from the tarball at pv's URL,
+	// ACTIVE at once with no test run; a *kernel.Invalid for a number, a
+	// SHA or a URL the rules refuse, or a tarball that cannot be fetched
+	// or read in bounds.
+	PushVersion(ctx context.Context, pv PushedVersion) (Version, error)
 	// DeleteVersion deletes acct's module's version id, with its archive,
 	// and answers it as it was; its number is free again. ErrNoVersion
 	// when the module lacks it.
@@ -64,6 +89,38 @@ type Modules interface {
 	// the failed one left as it is. ErrNoVersion when the module lacks a
 	// FAILED version id.
 	TriggerVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, triggeredBy string) (Version, error)
+	// Pushed applies a push to p's module, in the context's transaction:
+	// a push to the module's tracked branch moves its tracked commit,
+	// whatever its outcome, and a tracking push releases the number p
+	// names, or its commit's configuration file names, or 0.1.0, when no
+	// PENDING or ACTIVE version holds it. A held number, a disabled
+	// module, a file that does not parse and a number that is no version
+	// release nothing and answer nil, so the push is not retried.
+	Pushed(ctx context.Context, p Push) error
+}
+
+// PushOutcome is what a push to a module's repository is for: a tracked
+// release, a proposed change or nothing.
+type PushOutcome string
+
+const (
+	PushTrack   PushOutcome = "track"
+	PushPropose PushOutcome = "propose"
+	PushIgnore  PushOutcome = "ignore"
+)
+
+// Push is a push to a module's repository as its push policy, or the
+// default rule, decided it: the branch or the tag pushed, its head
+// commit's full hash, the outcome, and the number a push policy names,
+// empty for none.
+type Push struct {
+	Account       kernel.AccountID
+	Module        kernel.ULID
+	Branch        string
+	Tag           string
+	Commit        string
+	Outcome       PushOutcome
+	ModuleVersion string
 }
 
 // ErrNoVersion reports a version a module lacks.
@@ -78,6 +135,19 @@ type NewVersion struct {
 	Number      string
 	CommitSHA   string
 	TriggeredBy string
+}
+
+// PushedVersion is a version's release from a tarball a caller packaged:
+// the module, the number, the commit SHA and message it names, the
+// tarball's https URL, and the login of who pushes it.
+type PushedVersion struct {
+	Account       kernel.AccountID
+	Module        kernel.ULID
+	Number        string
+	CommitSHA     string
+	CommitMessage string
+	TarballURL    string
+	TriggeredBy   string
 }
 
 // Version is a module version as other domains read it: its ID and
@@ -213,3 +283,40 @@ type ModuleSource struct {
 	Integration *kernel.ULID
 	Detached    bool
 }
+
+// PushFacts is what a push policy reads of a module. CurrentVersion is the
+// number of its ACTIVE version of the highest number, yanked or not, and
+// 0.0.0 while it has none.
+type PushFacts struct {
+	ID                kernel.ULID
+	Slug              string
+	Name              string
+	Namespace         string
+	Repository        string
+	Branch            string
+	ProjectRoot       string
+	TerraformProvider string
+	Administrative    bool
+	Labels            []string
+	Space             kernel.ULID
+	WorkerPool        *kernel.ULID
+	CurrentVersion    string
+}
+
+// CommitTest is a test run of a module version: the case's name, whether
+// the case is negative, and whether it passed, nil until its run ends.
+type CommitTest struct {
+	Module   kernel.ULID
+	Name     string
+	Run      kernel.ULID
+	Negative bool
+	Passed   *bool
+}
+
+// PushRefused is Pushed's answer to a tracking push whose version number
+// is no version: it releases nothing, and the push's commit reports Reason.
+type PushRefused struct {
+	Reason string
+}
+
+func (e *PushRefused) Error() string { return e.Reason }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
@@ -50,7 +51,7 @@ type store struct {
 	created  []version.Version
 	states   []version.State
 	archive  string
-	metadata *version.Metadata
+	metadata *modulemetadata.Metadata
 	foundID  *kernel.ULID
 	page     version.Page
 	page2    []version.Version
@@ -137,7 +138,7 @@ func (s *store) ArchiveKeys(context.Context, kernel.AccountID, kernel.ULID) ([]s
 	return s.keys, s.err("ArchiveKeys")
 }
 
-func (s *store) SetMetadata(_ context.Context, _ kernel.AccountID, _, _ kernel.ULID, md version.Metadata) error {
+func (s *store) SetMetadata(_ context.Context, _ kernel.AccountID, _, _ kernel.ULID, md modulemetadata.Metadata) error {
 	if err := s.err("SetMetadata"); err != nil {
 		return err
 	}
@@ -161,12 +162,38 @@ func (s *store) TestRuns(context.Context, kernel.AccountID, kernel.ULID, kernel.
 	return s.runs, s.err("TestRuns")
 }
 
+func (s *store) CommitTestRuns(context.Context, kernel.AccountID, []kernel.ULID, string) ([]version.TestRun, error) {
+	return s.runs, s.err("CommitTestRuns")
+}
+
+func (s *store) AddWorkspace(context.Context, version.Workspace) error { return s.err("AddWorkspace") }
+
+func (s *store) Workspace(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (version.Workspace, error) {
+	return version.Workspace{}, s.err("Workspace")
+}
+
+func (s *store) LockWorkspace(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (version.Workspace, error) {
+	return version.Workspace{Account: s.v.Account, Module: s.v.Module, ID: s.run.Workspace}, s.err("LockWorkspace")
+}
+
+func (s *store) WorkspaceTestRuns(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) ([]version.TestRun, error) {
+	return nil, s.err("WorkspaceTestRuns")
+}
+
 func (s *store) TestRunOf(context.Context, kernel.AccountID, kernel.ULID) (version.TestRun, error) {
 	return s.run, s.err("TestRunOf")
 }
 
 func (s *store) LockVersion(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (version.Version, error) {
 	return s.v, s.err("LockVersion")
+}
+
+func (s *store) LockParsedVersion(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (version.Version, error) {
+	return s.v, s.err("LockParsedVersion")
+}
+
+func (s *store) SetParseFailed(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) error {
+	return s.err("SetParseFailed")
 }
 
 func (s *store) SetTestPassed(_ context.Context, _ kernel.AccountID, run kernel.ULID, passed bool) (bool, error) {
@@ -185,10 +212,15 @@ func (s *store) SetTestPassed(_ context.Context, _ kernel.AccountID, run kernel.
 // ones with err when it is set.
 type modules struct {
 	port.Store
-	m     port.Module
-	err   error
-	ok    int
-	calls int
+	m          port.Module
+	err        error
+	trackedErr error
+	ok         int
+	calls      int
+}
+
+func (m *modules) SetTrackedCommit(context.Context, kernel.AccountID, kernel.ULID, string) error {
+	return m.trackedErr
 }
 
 func (m *modules) ByID(context.Context, kernel.AccountID, kernel.ULID) (port.Module, error) {

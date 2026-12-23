@@ -35,7 +35,9 @@ func Stream() migrate.Stream {
 
 // SealedColumns are the registry stream's sealed columns: a module's own
 // config element values and a version's test cases.
-func SealedColumns() []crypt.Column { return []crypt.Column{elementValue, testCasesValue} }
+func SealedColumns() []crypt.Column {
+	return []crypt.Column{elementValue, testCasesValue, workspaceCasesValue}
+}
 
 // Sealer seals and opens a column's values; crypt.Keyring is one.
 type Sealer interface {
@@ -127,6 +129,16 @@ func (s *Store) BySlug(ctx context.Context, acct kernel.AccountID, slug string, 
 	return m, nil
 }
 
+// SetTrackedCommit records commit as the head of acct's module id's
+// tracked branch.
+func (s *Store) SetTrackedCommit(ctx context.Context, acct kernel.AccountID, id kernel.ULID, commit string) error {
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE modules SET tracked_commit = $3
+		WHERE account_id = $1 AND id = $2`, acct, id, commit); err != nil {
+		return fmt.Errorf("registry: record module %s's tracked commit: %w", id, sql.Unavailable(err))
+	}
+	return nil
+}
+
 // Write writes m's mutable columns over the row of its ID.
 func (s *Store) Write(ctx context.Context, m port.Module) error {
 	_, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE modules SET space_id = $3, provider = $4,
@@ -197,6 +209,64 @@ func (s *Store) UsersOf(ctx context.Context, acct kernel.AccountID, integration 
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.Module, error) { return scan(row) })
 	if err != nil {
 		return nil, fmt.Errorf("registry: read the modules of integration %s: %w", integration, sql.Unavailable(err))
+	}
+	return out, nil
+}
+
+// SetStar stars acct's module id for actor when on is set, and removes
+// actor's star otherwise.
+func (s *Store) SetStar(ctx context.Context, acct kernel.AccountID, id kernel.ULID, actor port.Actor, on bool) error {
+	q := `DELETE FROM module_stars
+		WHERE account_id = $1 AND module_id = $2 AND actor_kind = $3 AND actor_id = $4`
+	if on {
+		q = `INSERT INTO module_stars (account_id, module_id, actor_kind, actor_id)
+			VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`
+	}
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, q, acct, id, string(actor.Kind), actor.ID); err != nil {
+		return fmt.Errorf("registry: star module %s: %w", id, sql.Unavailable(err))
+	}
+	return nil
+}
+
+// Starred reports whether actor has starred acct's module id.
+func (s *Store) Starred(ctx context.Context, acct kernel.AccountID, id kernel.ULID, actor port.Actor) (bool, error) {
+	var on bool
+	if err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM module_stars
+		WHERE account_id = $1 AND module_id = $2 AND actor_kind = $3 AND actor_id = $4)`,
+		acct, id, string(actor.Kind), actor.ID).Scan(&on); err != nil {
+		return false, fmt.Errorf("registry: read the star of module %s: %w", id, sql.Unavailable(err))
+	}
+	return on, nil
+}
+
+// OfPools lists acct's modules that name one of pools, by slug.
+func (s *Store) OfPools(ctx context.Context, acct kernel.AccountID, pools []kernel.ULID) ([]port.Module, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+columns+` FROM modules m
+		WHERE m.account_id = $1 AND m.worker_pool_id = ANY($2) ORDER BY m.slug`, acct, pools)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules of pools: %w", sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.Module, error) { return scan(row) })
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules of pools: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}
+
+// ByRepository lists the modules UsersOf lists whose repository is
+// namespace/name and that are not detached.
+func (s *Store) ByRepository(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string, namespace, name string) ([]port.Module, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+columns+` FROM modules m
+		WHERE m.account_id = $1 AND (m.vcs_integration_id = $2
+			OR (m.vcs_integration_id IS NULL AND m.provider = ANY($3::text[])))
+			AND NOT m.vcs_detached AND m.namespace = $4 AND m.repository = $5
+		ORDER BY m.id`, acct, integration, defaults, namespace, name)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules of %s/%s: %w", namespace, name, sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.Module, error) { return scan(row) })
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules of %s/%s: %w", namespace, name, sql.Unavailable(err))
 	}
 	return out, nil
 }

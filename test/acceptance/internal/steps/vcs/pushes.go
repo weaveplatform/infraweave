@@ -26,7 +26,10 @@ func (s *pushSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the GitLab project "([^"]+)" commits files on "([^"]+)" as "(\w+)":$`, s.commit)
 	sc.Step(`^the GitLab project "([^"]+)" branches "([^"]+)" from "(\w+)"$`, s.branch)
 	harness.ProcessOnly(sc, `^GitLab pushes "(\w+)" for integration "(\w+)" from "(\w+)" to "(\w+)" on "([^"]+)" through ([AB])$`, s.send)
+	harness.ProcessOnly(sc, `^GitLab pushes "(\w+)" of the project "([^"]+)" for integration "(\w+)" from "(\w+)" to "(\w+)" on "([^"]+)" through ([AB])$`, s.sendTo)
+	harness.ProcessOnly(sc, `^the GitLab project "([^"]+)" eventually has the commit status "([^"]+)" on "(\w+)" in the state "(\w+)" described "([^"]+)"$`, s.status)
 	harness.ProcessOnly(sc, `^GitLab push "(\w+)" for integration "(\w+)" settles with (\d+) runs and (\d+) stack jobs$`, s.settled)
+	harness.ProcessOnly(sc, `^GitLab delivery "(\w+)" for integration "(\w+)" settles$`, s.settledAll)
 	harness.ProcessOnly(sc, `^the "(TRACKED|PROPOSED)" event run on stack "([\w-]+)" for commit "(\w+)" is kept as "(\w+)"$`, s.keepRun)
 	harness.ProcessOnly(sc, `^the only "(TRACKED|PROPOSED)" event run for commit "(\w+)" is kept as "(\w+)"$`, s.keepAny)
 	harness.ProcessOnly(sc, `^commit "(\w+)" has exactly (\d+) event runs across all stacks$`, s.totalRuns)
@@ -123,6 +126,16 @@ func (s *pushSteps) commitHash(key string) (string, error) {
 }
 
 func (s *pushSteps) send(ctx context.Context, name, integration, before, head, branch, replica string) error {
+	return s.sendTo(ctx, name, "acme/platform/infra", integration, before, head, branch, replica)
+}
+
+// sendTo delivers a push of branch from before to head of the GitLab
+// project path.
+func (s *pushSteps) sendTo(ctx context.Context, name, path, integration, before, head, branch, replica string) error {
+	namespace, project, err := s.gitlab.split(path)
+	if err != nil {
+		return err
+	}
 	base, err := s.commitHash(before)
 	if err != nil {
 		return err
@@ -131,7 +144,7 @@ func (s *pushSteps) send(ctx context.Context, name, integration, before, head, b
 	if err != nil {
 		return err
 	}
-	delivery, err := s.gitlab.fake.PushWebhook("acme/platform", "infra", branch, base, target)
+	delivery, err := s.gitlab.fake.PushWebhook(namespace, project, branch, base, target)
 	if err != nil {
 		return fmt.Errorf("GitLab push fixture: %w", err)
 	}
@@ -140,6 +153,14 @@ func (s *pushSteps) send(ctx context.Context, name, integration, before, head, b
 	return s.hooks.sendDelivery(ctx, integration, replica, s.hooks.secret.Reveal(), delivery)
 }
 
+// settledAll waits until the delivery name is dispatched and each of its
+// evaluations, however many, has succeeded.
+func (s *pushSteps) settledAll(ctx context.Context, name, integration string) error {
+	return s.settled(ctx, name, integration, -1, -1)
+}
+
+// settled waits until the delivery name is dispatched with runs runs and
+// children evaluations, each succeeded; a negative count is any.
 func (s *pushSteps) settled(ctx context.Context, name, integration string, runs, children int) error {
 	delivery, ok := s.hooks.deliveries[name]
 	if !ok {
@@ -193,10 +214,10 @@ func (s *pushSteps) settled(ctx context.Context, name, integration string, runs,
 				}
 			}
 		}
-		if got.State != "dispatched" || childCount != children || done != children {
+		if got.State != "dispatched" || children >= 0 && childCount != children || done != childCount {
 			return false, nil
 		}
-		if got.Runs != runs {
+		if runs >= 0 && got.Runs != runs {
 			return false, fmt.Errorf("%w: delivery created %d runs, want %d", harness.ErrStep, got.Runs, runs)
 		}
 		fmt.Printf("Push evidence: refs retained, stack-jobs=%d succeeded, new-runs=%d\n", childCount, got.Runs)
@@ -303,4 +324,24 @@ func (s *pushSteps) runCount(ctx context.Context, stack string, count int, commi
 		return fmt.Errorf("%w: stack %s has %d event runs, want %d", harness.ErrStep, stack, len(ids), count)
 	}
 	return nil
+}
+
+// status waits until the GitLab project path holds a commit status name on
+// the commit kept as commit in state, with description.
+func (s *pushSteps) status(ctx context.Context, path, name, commit, state, description string) error {
+	namespace, project, err := s.gitlab.split(path)
+	if err != nil {
+		return err
+	}
+	return deps.Eventually(ctx, "commit status "+name, func(context.Context) (bool, error) {
+		for _, r := range s.gitlab.fake.Checks(namespace, project) {
+			if r.Name == name && r.SHA == s.w.IDs[commit] {
+				if r.Status != state || r.Description != description {
+					return false, fmt.Errorf("%w: status %s is %s %q", harness.ErrStep, name, r.Status, r.Description)
+				}
+				return true, nil
+			}
+		}
+		return false, nil
+	})
 }

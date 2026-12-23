@@ -89,9 +89,15 @@
       "id": "T10",
       "from": "PREPARING",
       "to": "INITIALIZING",
-      "runTypes": "all",
+      "runTypes": [
+        "PROPOSED",
+        "TRACKED",
+        "TASK",
+        "TESTING",
+        "DESTROY"
+      ],
       "cause": "The worker pulls the runner image and starts the container",
-      "evidence": "[D] [run](https://docs.spacelift.io/concepts/run#preparing)",
+      "evidence": "[D] [run](https://docs.spacelift.io/concepts/run#preparing); a PARSE run takes T49 instead. Observed on a live account, 2026-12-19: a PARSE run's history is QUEUED, READY, PREPARING, PERFORMING, FINISHED, with no INITIALIZING",
       "source": "report 08"
     },
     {
@@ -442,10 +448,11 @@
       "from": "PERFORMING",
       "to": "FINISHED",
       "runTypes": [
-        "TASK"
+        "TASK",
+        "PARSE"
       ],
-      "cause": "The command exits 0",
-      "evidence": "[D] [task](https://docs.spacelift.io/concepts/run/task#performing-a-task)",
+      "cause": "The command exits 0, or the module's metadata is parsed and recorded",
+      "evidence": "[D] [task](https://docs.spacelift.io/concepts/run/task#performing-a-task). Observed on a live account, 2026-12-19: a PARSE run's history is QUEUED, READY, PREPARING, PERFORMING, FINISHED",
       "source": "report 08"
     },
     {
@@ -453,10 +460,11 @@
       "from": "PERFORMING",
       "to": "FAILED",
       "runTypes": [
-        "TASK"
+        "TASK",
+        "PARSE"
       ],
-      "cause": "The command exits non-zero",
-      "evidence": "[D] [task](https://docs.spacelift.io/concepts/run/task#performing-a-task)",
+      "cause": "The command exits non-zero, or the module's metadata cannot be parsed or recorded",
+      "evidence": "[D] [task](https://docs.spacelift.io/concepts/run/task#performing-a-task). Observed on a live account, 2026-12-19: a PARSE run's history is QUEUED, READY, PREPARING, PERFORMING, FINISHED",
       "source": "report 08"
     },
     {
@@ -510,6 +518,17 @@
       ],
       "cause": "A confirmed destroy run's saved workspace is restored in a new container, which destroys the stack's resources",
       "evidence": "[I] No Spacelift source describes this edge; decision [0008](../research/decisions/0008-run-execution-and-worker-protocol.md#the-destroy-trigger) adds it as the destroy run's analogue of T35",
+      "source": "decision 0008"
+    },
+    {
+      "id": "T49",
+      "from": "PREPARING",
+      "to": "PERFORMING",
+      "runTypes": [
+        "PARSE"
+      ],
+      "cause": "The runner starts in the module's runner image and parses the module",
+      "evidence": "Observed on a live account, 2026-12-19: a PARSE run's history is QUEUED, READY, PREPARING, PERFORMING, FINISHED",
       "source": "decision 0008"
     }
   ]

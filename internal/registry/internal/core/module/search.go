@@ -75,7 +75,7 @@ func (s *Service) Suggest(ctx context.Context, p kernel.Principal, in search.Sug
 
 // scope is the modules p may search, with the spaces its role reads.
 func (s *Service) scope(ctx context.Context, p kernel.Principal) (port.Scope, error) {
-	var out port.Scope
+	out := port.Scope{Actor: port.ActorOf(p)}
 	for _, r := range []struct {
 		action accessapi.Action
 		into   *[]kernel.ULID

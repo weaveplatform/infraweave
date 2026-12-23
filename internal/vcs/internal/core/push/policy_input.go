@@ -102,18 +102,26 @@ func (s *Service) policyInput(ctx context.Context, input Evaluation, event Prepa
 		facts.PullRequest = known(request)
 		return s.d.PolicyInputs.BuildPushInput(ctx, facts) //nolint:wrapcheck // policy owner reports a safe typed input failure
 	}
+	if facts.Push, err = pushFacts(event); err != nil {
+		return nil, err
+	}
+	facts.PullRequest.Known = true
+	return s.d.PolicyInputs.BuildPushInput(ctx, facts) //nolint:wrapcheck // the policy owner reports a safe typed input failure
+}
+
+// pushFacts is the push event, a push and not a pull request, as a push
+// policy reads it.
+func pushFacts(event Prepared) (policyapi.Fact[policyapi.PushFacts], error) {
 	commit := commitFacts(event.Commit)
 	commits, err := preparedPushCommits(event)
 	if err != nil {
-		return nil, err
+		return policyapi.Fact[policyapi.PushFacts]{}, err
 	}
-	facts.Push = known(policyapi.PushFacts{
+	return known(policyapi.PushFacts{
 		Author: commit.Author, Branch: commit.Branch, Hash: event.Commit.Hash,
 		Message: commit.Message, At: commit.At, AffectedFiles: event.Files, AffectedStacksCount: *event.AffectedStacksCount, Tag: commit.Tag,
 		Commits: commits,
-	})
-	facts.PullRequest.Known = true
-	return s.d.PolicyInputs.BuildPushInput(ctx, facts) //nolint:wrapcheck // the policy owner reports a safe typed input failure
+	}), nil
 }
 
 func workflowTool(stack stacksapi.Settings) (string, error) {

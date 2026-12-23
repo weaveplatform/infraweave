@@ -26,6 +26,9 @@ var (
 	ErrNoTransaction = errors.New("runs: a run moves only in a transaction")
 	// ErrCreationInput refuses an invalid internal creation request.
 	ErrCreationInput = errors.New("runs: invalid creation request")
+	// ErrLocalWorkspace refuses a local workspace on a run that is not a
+	// module's TESTING run.
+	ErrLocalWorkspace = errors.New("runs: a local workspace is tested only by a module's test run")
 	// ErrCreationRefused marks a disabled, deleting or human-locked stack.
 	ErrCreationRefused = errors.New("runs: creation refused by the stack")
 	// ErrSupersedeInput refuses an incomplete internal superseding request.
@@ -108,6 +111,10 @@ type CreateRequest struct {
 	// and ends it SKIPPED with this note in the creating transaction, for
 	// a test case whose dependency did not pass: it never runs.
 	SkipNote string
+	// LocalWorkspace is the uploads store's key of the local workspace a
+	// module's test run tests in place of its commit's tree; empty for
+	// every other run.
+	LocalWorkspace string
 }
 
 // Module is a module as its run carries it: ID its ULID and Slug its ID
@@ -117,22 +124,24 @@ type CreateRequest struct {
 // ProjectRoot is the module's directory in its repository, and
 // SparsePaths the paths a sparse checkout fetches.
 type Module struct {
-	ID                kernel.ULID  `json:"id"`
-	Slug              string       `json:"slug"`
-	Name              string       `json:"name"`
-	TerraformProvider string       `json:"terraformProvider"`
-	Space             kernel.ULID  `json:"space"`
-	Labels            []string     `json:"labels"`
-	Administrative    bool         `json:"administrative"`
-	WorkerPool        *kernel.ULID `json:"workerPool,omitempty"`
-	Namespace         string       `json:"namespace,omitempty"`
-	Repository        string       `json:"repository"`
-	Branch            string       `json:"branch"`
-	TrackedCommit     Commit       `json:"trackedCommit"`
-	ProjectRoot       string       `json:"projectRoot,omitempty"`
-	SparsePaths       []string     `json:"sparsePaths,omitempty"`
-	WorkflowTool      string       `json:"workflowTool,omitempty"`
-	RunnerImage       string       `json:"runnerImage,omitempty"`
+	ID                kernel.ULID `json:"id"`
+	Slug              string      `json:"slug"`
+	Name              string      `json:"name"`
+	TerraformProvider string      `json:"terraformProvider"`
+	// Provider is the module's VCS provider, such as GITHUB.
+	Provider       string       `json:"provider,omitempty"`
+	Space          kernel.ULID  `json:"space"`
+	Labels         []string     `json:"labels"`
+	Administrative bool         `json:"administrative"`
+	WorkerPool     *kernel.ULID `json:"workerPool,omitempty"`
+	Namespace      string       `json:"namespace,omitempty"`
+	Repository     string       `json:"repository"`
+	Branch         string       `json:"branch"`
+	TrackedCommit  Commit       `json:"trackedCommit"`
+	ProjectRoot    string       `json:"projectRoot,omitempty"`
+	SparsePaths    []string     `json:"sparsePaths,omitempty"`
+	WorkflowTool   string       `json:"workflowTool,omitempty"`
+	RunnerImage    string       `json:"runnerImage,omitempty"`
 }
 
 // ConfigElement is an environment variable, or a file mounted at Name

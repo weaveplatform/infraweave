@@ -1509,9 +1509,10 @@ paths:
     post:
       description: >-
         Start the upload of a local workspace, a tar.gz archive of the
-        stack's project, for a proposed run to preview. The stack must allow
-        local previews. The upload expires a day after it starts unless a
-        run is proposed on it.
+        project of a stack or a module, which the ID names, for a proposed
+        run or a module's test runs to preview. A stack must allow local
+        previews; a module's proposal checks its own. The upload expires a
+        day after it starts unless a run is proposed on it.
       operationId: uploadLocalWorkspace
       x-infraweave-feature: runs
       parameters:
@@ -1571,7 +1572,8 @@ paths:
         - DV-118
         - idempotency-key
         - rate-limit
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-module-action: MODULE_UPLOAD_LOCAL_WORKSPACE
+      x-infraweave-subject: path:stackId:attachment_target
       x-rest-style: override
   /stacks/{stackId}/runs/review:
     post:

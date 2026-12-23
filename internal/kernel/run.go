@@ -96,8 +96,8 @@ func (s RunState) OnWorker() bool { return runStates[s].onWorker }
 // through.
 type RunType string
 
-// The run types. PARSE is served and never created; UNKNOWN is the enum's
-// zero value.
+// The run types. PARSE parses a module's metadata on a worker, in the
+// module's runner image; UNKNOWN is the enum's zero value.
 const (
 	RunTypeUnknown  RunType = "UNKNOWN"
 	RunTypeProposed RunType = "PROPOSED"

@@ -96,6 +96,7 @@ func (s *checkSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the check repository loses its next successful check response$`, s.lose)
 	sc.Step(`^the check repository changes to a failing configuration as commit "(\w+)"$`, s.failCommit)
 	sc.Step(`^the check stack "([^"]+)" fails before planning$`, s.failStack)
+	registerCheckModules(sc, s)
 	harness.ProcessOnly(sc, `^the check integration uses mode "(INDIVIDUAL|AGGREGATED|ALL)" and options '([^']*)'$`, s.policy)
 }
 

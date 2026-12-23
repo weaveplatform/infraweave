@@ -36,6 +36,7 @@ type Server struct {
 	accounts  accessapi.Accounts
 	attached  Attached
 	host      string
+	runViews  runsapi.ModuleRunViews
 }
 
 // Attached reads what other domains attach to a module, for its view:

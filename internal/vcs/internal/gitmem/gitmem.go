@@ -210,7 +210,8 @@ func (r *Repo) Tag(name, commit, message string) {
 
 // Resolve is the commit ref names: a branch, then a tag, peeled when it
 // is annotated, then a full SHA, as the providers' commit routes resolve
-// one.
+// one. A ref that ends in ^ is the first parent of the commit the rest
+// names; ErrNotFound for a root commit.
 func (r *Repo) Resolve(ref string) (*object.Commit, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -218,6 +219,16 @@ func (r *Repo) Resolve(ref string) (*object.Commit, error) {
 }
 
 func (r *Repo) resolve(ref string) (*object.Commit, error) {
+	if child, ok := strings.CutSuffix(ref, "^"); ok {
+		c, err := r.resolve(child)
+		if err != nil {
+			return nil, err
+		}
+		if c.NumParents() == 0 {
+			return nil, fmt.Errorf("%w: ref %s", ErrNotFound, ref)
+		}
+		return c.Parent(0) //nolint:wrapcheck // go-git names the object
+	}
 	if b, err := r.git.Reference(plumbing.NewBranchReferenceName(ref), true); err == nil {
 		return r.git.CommitObject(b.Hash()) //nolint:wrapcheck // go-git names the object
 	}

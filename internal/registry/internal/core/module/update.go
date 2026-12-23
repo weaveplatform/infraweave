@@ -169,6 +169,21 @@ func (s *Service) write(ctx context.Context, acct kernel.AccountID, slug string,
 	return m, err //nolint:wrapcheck // each step in the transaction names itself
 }
 
+// SetStar stars p's module slug for p when on is set, and removes p's
+// star otherwise. The route has decided STACK_SET_STAR on its space.
+func (s *Service) SetStar(ctx context.Context, p kernel.Principal, slug string, on bool) (port.Module, error) {
+	m, err := s.store.BySlug(ctx, p.AccountID, slug, port.NoLock)
+	if err != nil {
+		return port.Module{}, err //nolint:wrapcheck // the store names the read
+	}
+	return m, s.store.SetStar(ctx, p.AccountID, m.ID, port.ActorOf(p), on) //nolint:wrapcheck // the store names the write
+}
+
+// Starred reports whether p has starred m.
+func (s *Service) Starred(ctx context.Context, p kernel.Principal, m port.Module) (bool, error) {
+	return s.store.Starred(ctx, p.AccountID, m.ID, port.ActorOf(p)) //nolint:wrapcheck // the store names the read
+}
+
 // SetDisabled disables p's module slug, so it creates no run, or enables
 // it again. The route has decided MODULE_DISABLE or MODULE_ENABLE on its
 // space.

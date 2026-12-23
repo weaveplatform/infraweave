@@ -65,7 +65,8 @@ func (o moduleOwners) Request(ctx context.Context, acct kernel.AccountID, id ker
 		return runsapi.Module{}, nil, err
 	}
 	out := runsapi.Module{
-		ID: m.ID, Slug: m.Slug, Name: m.Name, TerraformProvider: m.TerraformProvider, Space: m.Space,
+		ID: m.ID, Slug: m.Slug, Name: m.Name, TerraformProvider: m.TerraformProvider, Provider: m.Provider,
+		Space:  m.Space,
 		Labels: slices.Clone(m.Labels), Administrative: m.Administrative, WorkerPool: m.WorkerPool,
 		Namespace: m.Namespace, Repository: m.Repository, Branch: m.Branch,
 		TrackedCommit: runsapi.Commit{

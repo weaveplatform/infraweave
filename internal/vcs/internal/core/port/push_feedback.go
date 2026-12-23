@@ -12,3 +12,11 @@ type PushFeedback struct {
 	Failed                       bool
 	Messages, Policies           []string
 }
+
+// ModulePushFeedback is a push the module refused, which the module's own
+// commit check reports failed with Reason.
+type ModulePushFeedback struct {
+	Account                       kernel.AccountID
+	Delivery, Integration, Module kernel.ULID
+	Commit, Reason                string
+}

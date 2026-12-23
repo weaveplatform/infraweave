@@ -226,6 +226,34 @@ Feature: Repository runs report native checks and deployments
       | Bitbucket DC    | FAILED  | SUCCESSFUL    |
       | Azure DevOps    | failed  | notApplicable |
 
+  # ref: decision 0012 D11; Spacelift as observed, 2026-12-19
+  @case:modules-aggregate
+  Scenario Outline: The modules aggregate reports a commit's module test runs
+    Given a "<provider>" check module "vpc" with mode "AGGREGATED", a case "plain" and a negative case "broken"
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0","commitSha":"{checkCommit}"}' through A
+    Then it answers 201
+    And the answer's id is kept as the version "passing"
+    And token "h" eventually reads the version "passing" of "terraform-aws-vpc" as "ACTIVE" through B
+    And the check repository contains a "infraweave/modules" check in native state "<success>" with summary containing "terraform-aws-vpc/plain: FINISHED"
+    And the check repository contains a "infraweave/modules" check in native state "<success>" with summary containing "terraform-aws-vpc/broken: FAILED (expected)"
+    And the check repository contains no check named "infraweave/terraform-aws-vpc"
+    When the check module "vpc" commits a case "plain" that fails
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0","commitSha":"{checkCommit}"}' through B
+    Then it answers 201
+    And the answer's id is kept as the version "failing"
+    And token "h" eventually reads the version "failing" of "terraform-aws-vpc" as "FAILED" through A
+    And the check repository contains a "infraweave/modules" check in native state "<failure>" with summary containing "terraform-aws-vpc/plain: FAILED"
+    And the check repository contains a "infraweave/modules" check in native state "<failure>" with summary containing "terraform-aws-vpc/broken: FAILED (expected)"
+
+    @terraform @terraform-vcs
+    Examples:
+      | provider        | success    | failure |
+      | GitHub          | success    | failure |
+      | GitLab          | success    | failed  |
+      | Bitbucket Cloud | SUCCESSFUL | FAILED  |
+      | Bitbucket DC    | SUCCESSFUL | FAILED  |
+      | Azure DevOps    | succeeded  | failed  |
+
   # ref: decision 0012 D10/D11/DV047 and decision 0016
   @terraform @terraform-vcs
   Scenario: GitHub ALL exposes per-run checks and promotion actions beside shared aggregates

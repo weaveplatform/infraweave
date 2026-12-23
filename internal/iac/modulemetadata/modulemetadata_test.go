@@ -1,11 +1,11 @@
-package version_test
+package modulemetadata_test
 
 import (
 	"reflect"
 	"testing"
 	"testing/fstest"
 
-	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
+	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 )
 
 // TestUnitModuleMetadataDescribesRootSubmodulesAndExamples checks that a
@@ -53,22 +53,22 @@ module "subnet" {
 			"examples/notes/README.md": {Data: []byte("Notes only.\n")},
 			"docs/guide.md":            {Data: []byte("# guide\n")},
 		}
-		got, err := version.Describe(fsys, "vpc")
+		got, err := modulemetadata.Describe(fsys, "vpc")
 		if err != nil {
 			t.Fatalf("Describe = %v", err)
 		}
-		root := version.ModuleMetadata{
+		root := modulemetadata.ModuleMetadata{
 			Path: ".", Name: "vpc", Readme: "# vpc\n", Changelog: "## 0.1.0\n",
-			Inputs: []version.ModuleInput{
+			Inputs: []modulemetadata.ModuleInput{
 				{Name: "cidr", Type: "string", Description: "The VPC's CIDR block.", Default: "", Required: true},
 				{Name: "name", Description: "", Default: `"vpc"`, Required: false},
 			},
-			Outputs:      []version.ModuleOutput{{Name: "id", Description: "The VPC's ID."}},
+			Outputs:      []modulemetadata.ModuleOutput{{Name: "id", Description: "The VPC's ID."}},
 			Dependencies: []string{},
-			ProviderDependencies: []version.ModuleProviderDependency{
+			ProviderDependencies: []modulemetadata.ModuleProviderDependency{
 				{Name: "aws", Namespace: "hashicorp", Source: "hashicorp/aws", Version: ">= 5.0"},
 			},
-			Resources: []version.ModuleResource{{Name: "this", Type: "null_resource"}},
+			Resources: []modulemetadata.ModuleResource{{Name: "this", Type: "null_resource"}},
 		}
 		if !reflect.DeepEqual(got.Root, root) {
 			t.Errorf("root = %+v\nwant %+v", got.Root, root)
@@ -88,7 +88,7 @@ module "subnet" {
 		}
 	})
 	t.Run("a source that does not parse", func(t *testing.T) {
-		got, err := version.Describe(fstest.MapFS{
+		got, err := modulemetadata.Describe(fstest.MapFS{
 			"main.tf": {Data: []byte("variable \"cidr\" {\n  type = \n")},
 		}, "vpc")
 		if err != nil {
@@ -99,7 +99,7 @@ module "subnet" {
 		}
 	})
 	t.Run("other sources and values", func(t *testing.T) {
-		got, err := version.Describe(fstest.MapFS{
+		got, err := modulemetadata.Describe(fstest.MapFS{
 			"main.tf.json": {Data: []byte(`{"variable": {"size": {"default": 3}}}`)},
 			"versions.tf":  {Data: []byte("terraform {\n  required_providers {\n    null = \">= 3.0\"\n  }\n}\n")},
 			"modules":      {Data: []byte("not a directory\n")},
@@ -108,11 +108,11 @@ module "subnet" {
 		if err != nil {
 			t.Fatalf("Describe = %v", err)
 		}
-		inputs := []version.ModuleInput{{Name: "size", Default: "3"}}
+		inputs := []modulemetadata.ModuleInput{{Name: "size", Default: "3"}}
 		if !reflect.DeepEqual(got.Root.Inputs, inputs) {
 			t.Errorf("root.inputs = %+v, want %+v", got.Root.Inputs, inputs)
 		}
-		providers := []version.ModuleProviderDependency{{Name: "null", Version: ">= 3.0"}}
+		providers := []modulemetadata.ModuleProviderDependency{{Name: "null", Version: ">= 3.0"}}
 		if !reflect.DeepEqual(got.Root.ProviderDependencies, providers) {
 			t.Errorf("root.providerDependencies = %+v, want %+v", got.Root.ProviderDependencies, providers)
 		}
@@ -121,7 +121,7 @@ module "subnet" {
 		}
 	})
 	t.Run("module blocks are no dependencies", func(t *testing.T) {
-		got, err := version.Describe(fstest.MapFS{
+		got, err := modulemetadata.Describe(fstest.MapFS{
 			"main.tf": {Data: []byte(`
 module "label" {
   source  = "cloudposse/label/null"
@@ -144,7 +144,7 @@ module "x" {
 		if !reflect.DeepEqual(got.Root.Dependencies, []string{}) {
 			t.Errorf("root.dependencies = %#v, want []", got.Root.Dependencies)
 		}
-		if !reflect.DeepEqual(got.Root.ProviderDependencies, []version.ModuleProviderDependency{}) {
+		if !reflect.DeepEqual(got.Root.ProviderDependencies, []modulemetadata.ModuleProviderDependency{}) {
 			t.Errorf("root.providerDependencies = %#v, want []", got.Root.ProviderDependencies)
 		}
 		if len(got.Submodules) != 1 || got.Submodules[0].Path != "modules/x" || got.Submodules[0].Name != "x" ||

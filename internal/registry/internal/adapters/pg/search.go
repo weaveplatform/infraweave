@@ -57,9 +57,10 @@ var moduleColumn = map[string]sqlsearch.Column{
 	"repository":     {Expr: "m.repository", Cast: "text", Text: true},
 	"role": {Expr: `CASE WHEN m.space_id = ANY($2::uuid[]) THEN 'SPACE_ADMIN'
 		WHEN m.space_id = ANY($3::uuid[]) THEN 'SPACE_WRITE' ELSE 'SPACE_READ' END`},
-	"slug":       {Expr: "m.slug", Cast: "text", Text: true},
-	"space":      {Expr: "m.space_id", Cast: "uuid", SpaceTree: true},
-	"starred":    {Expr: "false", Cast: "boolean"},
+	"slug":  {Expr: "m.slug", Cast: "text", Text: true},
+	"space": {Expr: "m.space_id", Cast: "uuid", SpaceTree: true},
+	"starred": {Expr: `EXISTS (SELECT 1 FROM module_stars st WHERE st.account_id = m.account_id
+		AND st.module_id = m.id AND st.actor_kind = $6 AND st.actor_id = $7)`, Cast: "boolean"},
 	"synced":     {Expr: "true"},
 	"tag":        {Expr: "''::text", Cast: "text"},
 	"workerPool": {Expr: poolName, Cast: "text"},
@@ -91,7 +92,9 @@ var moduleSearch = func() sqlsearch.Entity {
 }()
 
 // searchScope is scope as the search of acct's modules reads it: $1 the
-// account, $2 and $3 the spaces the role field reads. Where names $2 and
+// account, $2 and $3 the spaces the role field reads, $4 and $5 the
+// pools' IDs and names and $6 and $7 the caller, whose stars starred
+// reads. Where names $2 and
 // $3 too, since PostgreSQL refuses a parameter no query names, as one
 // that reads no role would leave them.
 func searchScope(acct kernel.AccountID, scope port.Scope) sqlsearch.Scope {
@@ -104,11 +107,15 @@ func searchScope(acct kernel.AccountID, scope port.Scope) sqlsearch.Scope {
 		ids[i], names[i] = p.ID, p.Name
 	}
 	// PostgreSQL refuses a parameter no statement names, so Where names
-	// the four that only some fields read.
+	// the six that only some fields read.
 	return sqlsearch.Scope{
 		Where: "m.account_id = $1 AND $2::uuid[] IS NOT NULL AND $3::uuid[] IS NOT NULL" +
-			" AND $4::uuid[] IS NOT NULL AND $5::text[] IS NOT NULL",
-		Args:      []any{acct, nonNil(scope.Admin), nonNil(scope.Write), ids, names},
+			" AND $4::uuid[] IS NOT NULL AND $5::text[] IS NOT NULL" +
+			" AND $6::text IS NOT NULL AND $7::uuid IS NOT NULL",
+		Args: []any{
+			acct, nonNil(scope.Admin), nonNil(scope.Write), ids, names,
+			string(scope.Actor.Kind), scope.Actor.ID,
+		},
 		Reachable: scope.Reachable,
 		Spaces:    spaces,
 	}

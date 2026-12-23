@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	osexec "os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -55,6 +56,22 @@ func (r *run) prepare(ctx context.Context) {
 	r.failure = r.setUp(ctx)
 }
 
+// writeFiles writes the run's mounted files, its registry credential and
+// its OIDC federation token, answering the note of what failed, empty
+// when nothing did.
+func (r *run) writeFiles() string {
+	if err := r.files(); err != nil {
+		return fmt.Sprintf("The mounted files cannot be written: %v.", err)
+	}
+	if err := r.registryCredential(); err != nil {
+		return fmt.Sprintf("The registry credential cannot be written: %v.", err)
+	}
+	if err := r.oidcToken(); err != nil {
+		return fmt.Sprintf("The OIDC federation token cannot be written: %v.", err)
+	}
+	return ""
+}
+
 // setUp is prepare's work; it answers the note of what failed, empty when
 // nothing did.
 func (r *run) setUp(ctx context.Context) string {
@@ -81,11 +98,8 @@ func (r *run) setUp(ctx context.Context) string {
 		return "The project root " + name + " is not a directory of the checkout."
 	}
 
-	if err := r.files(); err != nil {
-		return fmt.Sprintf("The mounted files cannot be written: %v.", err)
-	}
-	if err := r.oidcToken(); err != nil {
-		return fmt.Sprintf("The OIDC federation token cannot be written: %v.", err)
+	if d := r.writeFiles(); d != "" {
+		return d
 	}
 	r.refresh(ctx)
 	if r.terragrunt() && !r.h.Spec.Terragrunt.RunAll {
@@ -261,6 +275,12 @@ func (r *run) environment(creds []string) ([]string, error) {
 		}
 		env = append(env, "SSL_CERT_FILE="+bundle)
 	}
+	if t := r.h.Secrets.ApiToken; t != "" {
+		// Before the stack's variables, so a stack's own value wins.
+		//
+		// ref: capture C356
+		env = append(env, registryTokenVariable+"="+t)
+	}
 	for _, v := range r.h.Inputs.Variables {
 		if v.Exposure == phaseinputs.All {
 			env = append(env, v.Name+"="+v.Value)
@@ -281,6 +301,61 @@ func (r *run) environment(creds []string) ([]string, error) {
 		env = append(env, kernel.OIDCTokenVariable+"="+*t)
 	}
 	return append(env, creds...), nil
+}
+
+// registryTokenVariable carries the in-run token to Terragrunt, which
+// reads it, not the CLI configuration file, for a tfr:// source.
+//
+// ref: report 20 § 6.4
+const registryTokenVariable = "TG_TF_REGISTRY_TOKEN" //nolint:gosec // a variable's name, not a credential
+
+// errNoHome reports commands with no home directory to read the CLI
+// configuration file from.
+var errNoHome = errors.New("no HOME names the commands' home directory")
+
+// registryCredential writes ~/.terraformrc, mode 0600, for the commands of
+// a run whose handover carries an in-run token: a credentials block of
+// the token for the registry host, which Terraform and OpenTofu read,
+// followed by the content of each mounted file whose name ends
+// .terraformrc, in path order. A home directory the environment does not
+// name, or that cannot be written, fails it naming the path.
+//
+// ref: decision 0014 § "Authentication and authorization"; report 15 § 9.5
+// ref: capture C356
+func (r *run) registryCredential() error {
+	token, host := r.h.Secrets.ApiToken, r.h.Spec.RegistryHost
+	if token == "" || host == "" {
+		return nil
+	}
+	home := ""
+	for _, kv := range r.d.Environ {
+		if v, ok := strings.CutPrefix(kv, "HOME="); ok {
+			home = v
+		}
+	}
+	if home == "" {
+		return errNoHome
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "credentials %q {\n  token = %q\n}\n", host, token)
+	mounted := slices.Clone(r.h.Spec.Files)
+	slices.SortFunc(mounted, func(a, b wire.RunSpecFile) int { return strings.Compare(a.Path, b.Path) })
+	for _, f := range mounted {
+		if !strings.HasSuffix(path.Base(f.Path), ".terraformrc") {
+			continue
+		}
+		content := r.h.Secrets.Files[f.Path]
+		if !f.WriteOnly && f.Content != nil {
+			content = *f.Content
+		}
+		b.Write(content)
+		b.WriteString("\n")
+	}
+	name := filepath.Join(home, ".terraformrc")
+	if err := os.WriteFile(name, []byte(b.String()), 0o600); err != nil {
+		return err //nolint:wrapcheck // the error names the path
+	}
+	return os.Chmod(name, 0o600) //nolint:wrapcheck // as above
 }
 
 // terragrunt reports whether the run is a Terragrunt stack's, whose

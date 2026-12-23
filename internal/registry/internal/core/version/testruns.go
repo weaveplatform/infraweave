@@ -74,6 +74,41 @@ func checkCases(rc runsapi.RuntimeConfigs, cases []testcase.Case) error {
 	return nil
 }
 
+// suite is what a set of test runs tests: v, a version, or, with
+// workspace set, a proposed local workspace of v's module, whose runs
+// carry v's commit and releaser and test the upload in place of the
+// commit's tree. A workspace's v has no ID.
+type suite struct {
+	v         Version
+	workspace kernel.ULID
+}
+
+// key is the uploads store's key of s's local workspace; empty for a
+// version.
+func (s suite) key() string {
+	if s.workspace.IsZero() {
+		return ""
+	}
+	return workspaceKey(s.v.Account, s.v.Module, s.workspace)
+}
+
+// cases opens s's test cases.
+func (s suite) cases(ctx context.Context, st Store) ([]testcase.Case, error) {
+	if s.workspace.IsZero() {
+		return st.TestCases(ctx, s.v.Account, s.v.Module, s.v.ID) //nolint:wrapcheck // the store names the read
+	}
+	w, err := st.Workspace(ctx, s.v.Account, s.v.Module, s.workspace)
+	return w.Tests, err //nolint:wrapcheck // as above
+}
+
+// runs reads s's test runs, oldest first.
+func (s suite) runs(ctx context.Context, st Store) ([]TestRun, error) {
+	if s.workspace.IsZero() {
+		return st.TestRuns(ctx, s.v.Account, s.v.Module, s.v.ID) //nolint:wrapcheck // the store names the read
+	}
+	return st.WorkspaceTestRuns(ctx, s.v.Account, s.v.Module, s.workspace) //nolint:wrapcheck // as above
+}
+
 // newTestRun is the creation request of the run of c, a test case of v,
 // a version of m, carrying elements, m's configuration elements, with
 // c's variables over those of the same name: a module's run carries its
@@ -101,8 +136,20 @@ func newTestRun(rc runsapi.RuntimeConfigs, m port.Module, v Version, c testcase.
 		sum := sha256.Sum256([]byte(e.Value))
 		out = append(out, runsapi.ConfigElement{Name: e.Name, Checksum: hex.EncodeToString(sum[:]), Value: []byte(e.Value)})
 	}
+	mod := runModule(m)
+	negative := c.Negative
+	return runsapi.CreateRequest{
+		Account: v.Account, Type: kernel.RunTypeTesting, Mode: runsapi.None, TriggeredBy: runTriggeredBy(v),
+		Commit: runCommit(m, v),
+		Module: &mod, ConfigElements: out, Title: c.Name, ExpectFailure: &negative, RuntimeConfig: checked.Stored,
+	}, nil
+}
+
+// runModule is m as a run of it carries it.
+func runModule(m port.Module) runsapi.Module {
 	mod := runsapi.Module{
-		ID: m.ID, Slug: m.Slug, Name: m.Name, TerraformProvider: m.TerraformProvider, Space: m.Space,
+		ID: m.ID, Slug: m.Slug, Name: m.Name, TerraformProvider: m.TerraformProvider, Provider: m.Provider,
+		Space:  m.Space,
 		Labels: slices.Clone(m.Labels), Administrative: m.Administrative, WorkerPool: m.WorkerPool,
 		Namespace: m.Namespace, Repository: m.Repository, Branch: m.Branch,
 		SparsePaths: slices.Clone(m.SparsePaths), WorkflowTool: m.WorkflowTool,
@@ -113,36 +160,42 @@ func newTestRun(rc runsapi.RuntimeConfigs, m port.Module, v Version, c testcase.
 	if m.RunnerImage != nil {
 		mod.RunnerImage = *m.RunnerImage
 	}
-	by := v.TriggeredBy
-	if by == "" {
-		by = testTriggeredBy
+	return mod
+}
+
+// runCommit is v's commit as a run of m works on it, on m's branch.
+func runCommit(m port.Module, v Version) runsapi.Commit {
+	return runsapi.Commit{
+		Hash: v.Commit.Hash, Tag: v.Commit.Tag, URL: v.Commit.URL, Message: v.Commit.Message,
+		AuthorName: v.Commit.AuthorName, AuthorLogin: v.Commit.AuthorLogin, Timestamp: v.Commit.Timestamp,
+		Branch: m.Branch,
 	}
-	negative := c.Negative
-	return runsapi.CreateRequest{
-		Account: v.Account, Type: kernel.RunTypeTesting, Mode: runsapi.None, TriggeredBy: by,
-		Commit: runsapi.Commit{
-			Hash: v.Commit.Hash, Tag: v.Commit.Tag, URL: v.Commit.URL, Message: v.Commit.Message,
-			AuthorName: v.Commit.AuthorName, AuthorLogin: v.Commit.AuthorLogin, Timestamp: v.Commit.Timestamp,
-			Branch: m.Branch,
-		},
-		Module: &mod, ConfigElements: out, Title: c.Name, ExpectFailure: &negative, RuntimeConfig: checked.Stored,
-	}, nil
+}
+
+// runTriggeredBy is who a run of v is triggered by: its releaser, or the
+// registry for a version that records none.
+func runTriggeredBy(v Version) string {
+	if v.TriggeredBy == "" {
+		return testTriggeredBy
+	}
+	return v.TriggeredBy
 }
 
 // startTests creates, in the context's transaction, the run of each of
-// v's cases at indexes and records it.
-func (s *Service) startTests(ctx context.Context, v Version, cases []testcase.Case, indexes []int) error {
+// u's cases at indexes and records it.
+func (s *Service) startTests(ctx context.Context, u suite, cases []testcase.Case, indexes []int) error {
 	for _, i := range indexes {
-		if _, err := s.startTest(ctx, v, cases, i, ""); err != nil {
+		if _, err := s.startTest(ctx, u, cases, i, ""); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// startTest creates the run of v's case at index i, and records it,
+// startTest creates the run of u's case at index i, and records it,
 // SKIPPED with skip as its note when skip is set.
-func (s *Service) startTest(ctx context.Context, v Version, cases []testcase.Case, i int, skip string) (kernel.ULID, error) {
+func (s *Service) startTest(ctx context.Context, u suite, cases []testcase.Case, i int, skip string) (kernel.ULID, error) {
+	v := u.v
 	d, err := s.testRunDeps()
 	if err != nil {
 		return kernel.ULID{}, err
@@ -160,13 +213,13 @@ func (s *Service) startTest(ctx context.Context, v Version, cases []testcase.Cas
 	if err != nil {
 		return kernel.ULID{}, err
 	}
-	req.SkipNote = skip
+	req.SkipNote, req.LocalWorkspace = skip, u.key()
 	created, err := d.Creator.Create(ctx, req)
 	if err != nil {
-		return kernel.ULID{}, fmt.Errorf("registry: create the test run %q of version %s: %w", c.Name, v.ID, err)
+		return kernel.ULID{}, fmt.Errorf("registry: create the test run %q of module %s: %w", c.Name, v.Module, err)
 	}
 	if err := s.store.AddTestRun(ctx, TestRun{
-		Account: v.Account, Module: v.Module, Version: v.ID, Run: created.ID, Index: i,
+		Account: v.Account, Module: v.Module, Version: v.ID, Workspace: u.workspace, Run: created.ID, Index: i,
 		ID: c.ID, Name: c.Name, Negative: c.Negative, CreatedAt: s.now(),
 	}); err != nil {
 		return kernel.ULID{}, err //nolint:wrapcheck // the store names the write

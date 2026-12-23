@@ -64,13 +64,17 @@ func settingsOf(u api.ModuleUpdateInput) module.Settings {
 	return out
 }
 
-// view is m as the API answers it to p, with what attaches to it. The
-// lists another capability fills answer empty until it does; a module is never starred until stars
-// reach modules.
+// view is m as the API answers it to p, with what attaches to it and
+// whether p starred it. The lists another capability fills answer empty
+// until it does.
 func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (api.Module, error) {
 	slugs, err := s.spaces.Slugs(ctx, p.AccountID)
 	if err != nil {
 		return api.Module{}, err //nolint:wrapcheck // the access domain names the read
+	}
+	starred, err := s.svc.Starred(ctx, p, m)
+	if err != nil {
+		return api.Module{}, err //nolint:wrapcheck // the store names the read
 	}
 	owner, err := s.accounts.Slug(ctx, m.Account)
 	if err != nil {
@@ -92,7 +96,7 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 		IsDisabled: m.Disabled, LocalPreviewEnabled: m.LocalPreview, ProtectFromDeletion: m.Protected,
 		SkipVendorBinaryDownload: m.SkipVendor, GithubActionDeploy: m.GithubDeploy,
 		RunnerImage: m.RunnerImage, Public: m.Public, CreatedAt: unix(m.CreatedAt.Unix()),
-		CanRead: true, CanWrite: slices.Contains(held, accessapi.ActionSpaceWrite),
+		CanRead: true, CanWrite: slices.Contains(held, accessapi.ActionSpaceWrite), Starred: starred,
 		AttachedContexts:          []api.StackContextAttachment{},
 		AttachedPolicies:          []api.StackPolicyAttachment{},
 		Config:                    []api.ConfigElement{},

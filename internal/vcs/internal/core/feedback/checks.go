@@ -12,6 +12,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
@@ -45,6 +46,9 @@ type CheckBinding struct {
 	Cap          bool             `json:"cap"`
 	Limit        int              `json:"limit,omitempty"`
 	Push         *PushCheck       `json:"push,omitempty"`
+	// Module is true when Stack names the module whose test run the
+	// binding reports, and Slug is the module's.
+	Module bool `json:"module,omitempty"`
 }
 
 // PushCheck retains only the bounded public content of an ignored decision.
@@ -52,6 +56,8 @@ type PushCheck struct {
 	Failed   bool   `json:"failed"`
 	Message  string `json:"message"`
 	Policies string `json:"policies"`
+	// Reason, when set, is the check's title: why the push was refused.
+	Reason string `json:"reason,omitempty"`
 }
 
 func (b CheckBinding) noRun() bool { return b.Cap || b.Push != nil }
@@ -113,6 +119,7 @@ type CheckDeps struct {
 	Facts        runsapi.CheckFacts
 	Histories    runsapi.RunHistories
 	Stacks       stacksapi.Stacks
+	Modules      registryapi.Modules
 	Integrations CheckBindings
 	Providers    map[string]CheckProviders
 	Public       string

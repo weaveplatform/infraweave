@@ -11,6 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
@@ -19,7 +20,8 @@ import (
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
-// Evaluate is isolated per stack and deduplicated per delivery/stack.
+// Evaluate is isolated per stack or module and deduplicated per delivery and
+// stack or module.
 var Evaluate = queue.Kind{Name: "vcs.evaluate_event", Queue: queue.VCSInbox, Policy: queue.Ignore}
 
 // Prepared keeps one event's full diff outside queue payloads. Commit belongs to
@@ -35,10 +37,12 @@ type Prepared struct {
 }
 
 // Evaluation is a small durable reference, irrespective of diff or ref count.
+// It names exactly one of Stack and Module.
 type Evaluation struct {
 	Account  kernel.AccountID `json:"account"`
 	Delivery kernel.ULID      `json:"delivery"`
 	Stack    kernel.ULID      `json:"stack"`
+	Module   kernel.ULID      `json:"module"`
 	Deadline time.Time        `json:"deadline"`
 	Replays  int64            `json:"replays"`
 }
@@ -76,7 +80,7 @@ type PolicyIntegrations interface {
 // Sources computes one full push diff and head metadata before any write lock.
 type Sources interface {
 	PreparePush(context.Context, kernel.AccountID, kernel.ULID, string, vcsapi.Event) (port.PreparedPush, error)
-	PrepareTag(context.Context, kernel.AccountID, kernel.ULID, string, vcsapi.Event) (stacksapi.Commit, error)
+	PrepareTag(context.Context, kernel.AccountID, kernel.ULID, string, vcsapi.Event) (port.PreparedPush, error)
 }
 
 // RequestSources captures optional native request facts outside transactions.
@@ -115,6 +119,8 @@ type CapReporter interface {
 // PolicyReporter commits no-run provider checks through the durable effect path.
 type PolicyReporter interface {
 	ReportPush(context.Context, port.PushFeedback) error
+	// ReportModulePush fails the commit check of a module that refused a push.
+	ReportModulePush(context.Context, port.ModulePushFeedback) error
 }
 
 // Lifecycle commits provider identity changes before selecting fan-out targets.
@@ -130,6 +136,7 @@ type Deps struct {
 	DB                  tx.Beginner
 	Store               Store
 	Stacks              stacksapi.Stacks
+	Modules             registryapi.Modules
 	Spaces              accessapi.Spaces
 	Integrations        Integrations
 	Sources             Sources

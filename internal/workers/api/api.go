@@ -68,6 +68,7 @@ type Queues interface {
 type PoolUser struct {
 	Slug, Name string
 	Space      kernel.ULID
+	IsModule   bool
 }
 
 // Users is the stacks domain's read of the stacks that select each pool,
@@ -157,6 +158,9 @@ type Spec struct {
 	// RuntimeConfig is the runtime configuration the run's trigger gave,
 	// nil when it gave none.
 	RuntimeConfig json.RawMessage
+	// RegistryHost is the module registry's host, which the runner writes
+	// the in-run token's credentials block for.
+	RegistryHost string
 	// RunnerImage is the runtime configuration's or the stack's image;
 	// nil when neither names one.
 	RunnerImage *string
@@ -529,6 +533,11 @@ var (
 	// whose state version recorded no outputs the server reads.
 	ErrNoOutputs = errors.New(
 		"workers: a succeeded report of APPLYING comes after its outputs are recorded",
+	)
+	// ErrNoModuleMetadata reports a succeeded report of a PARSE run's
+	// PERFORMING whose state version recorded no module metadata.
+	ErrNoModuleMetadata = errors.New(
+		"workers: a succeeded report of a PARSE run's PERFORMING comes after its module metadata is recorded",
 	)
 )
 

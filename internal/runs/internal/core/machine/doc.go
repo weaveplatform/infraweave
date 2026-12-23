@@ -7,8 +7,9 @@
 //
 // The edges are those of docs/data/run-transitions.json, whose test reads
 // the register and fails when the two differ. Creation is the edge from
-// Created, the empty state; UNKNOWN and PENDING are never a target, and a
-// PARSE run takes no edge.
+// Created, the empty state; UNKNOWN and PENDING are never a target. A
+// PARSE run, which parses a module's metadata on a worker, performs after
+// its preparation and ends as a task does.
 //
 // ref: decision 0008 § "The state machine is the authority"
 //

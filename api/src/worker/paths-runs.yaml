@@ -28,8 +28,14 @@ components:
         artifact key and the credential that reads the source are in
         sealed, which only the pool's private key opens.
       type: object
-      required: [run, stack, commit, source, hooks, environment, files, sealed]
+      required: [run, stack, commit, source, hooks, environment, files, sealed, registryHost]
       properties:
+        registryHost:
+          type: string
+          description: >-
+            The module registry's host as server.public_url names it, its
+            port included unless it is 443, which the runner writes the
+            in-run token's credentials block for in ~/.terraformrc.
         notices:
           type: array
           items:

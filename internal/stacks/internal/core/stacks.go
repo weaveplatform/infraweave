@@ -233,6 +233,60 @@ type Service struct {
 	destroyer    stacksapi.StackDestroyer
 	state        stacksapi.ManagedState
 	modules      stacksapi.ModuleIDs
+	poolModules  stacksapi.PoolModules
+	moduleStars  stacksapi.ModuleStars
+}
+
+// BindModuleStars binds the registry's star on a module, which a star on
+// an ID that names no stack sets.
+func (s *Service) BindModuleStars(m stacksapi.ModuleStars) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.moduleStars = m
+}
+
+// SetModuleStar stars p's module slug for p, or removes p's star, and
+// answers the module's name; ErrNotFound before BindModuleStars.
+func (s *Service) SetModuleStar(ctx context.Context, p kernel.Principal, slug string, on bool) (string, error) {
+	s.mu.RLock()
+	m := s.moduleStars
+	s.mu.RUnlock()
+	if m == nil {
+		return "", stacksapi.ErrNotFound
+	}
+	return m.SetStar(ctx, p, slug, on) //nolint:wrapcheck // the registry names the write
+}
+
+// BindPoolModules binds the registry's reads of the modules that run on
+// private pools, which a pool's users list beside its stacks.
+func (s *Service) BindPoolModules(m stacksapi.PoolModules) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.poolModules = m
+}
+
+// modulesOf lists p's account's modules in reach that name each of
+// pools, none before BindPoolModules.
+func (s *Service) modulesOf(ctx context.Context, acct kernel.AccountID, pools, reach []kernel.ULID) (map[kernel.ULID][]stacksapi.ModuleUser, error) {
+	s.mu.RLock()
+	m := s.poolModules
+	s.mu.RUnlock()
+	if m == nil || len(pools) == 0 {
+		return map[kernel.ULID][]stacksapi.ModuleUser{}, nil
+	}
+	all, err := m.OfPools(ctx, acct, pools)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the registry names the read
+	}
+	out := make(map[kernel.ULID][]stacksapi.ModuleUser, len(all))
+	for pool, ms := range all {
+		for _, mu := range ms {
+			if slices.Contains(reach, mu.Space) {
+				out[pool] = append(out[pool], mu)
+			}
+		}
+	}
+	return out, nil
 }
 
 // New returns the service over d.

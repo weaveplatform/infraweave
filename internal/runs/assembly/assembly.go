@@ -128,6 +128,9 @@ type Objects interface {
 // when nil, the run settings, and LogRetention,
 // objectstore.retention.run-logs.
 type Deps struct {
+	// RegistryHost is the module registry's host, which each run's
+	// runner writes the in-run token's credentials block for.
+	RegistryHost        string
 	PublicLimits        schedule.PublicLimits
 	AccountOrganization func(context.Context, kernel.AccountID) (kernel.OrganizationID, error)
 	PublicPoolEnabled   bool
@@ -286,8 +289,8 @@ func New(d Deps) *Domain {
 			Store: store, Stacks: d.Stacks, Spaces: d.Spaces, Accounts: d.Accounts,
 			Environment: d.Environment, Tokens: d.Tokens, Catalog: d.Catalog, Objects: d.Objects,
 			UnknownKeys:      d.RuntimeSettings.RuntimeConfig.UnknownKeys,
-			MaxSourceArchive: d.RuntimeSettings.Source.MaxArchiveSize,
-			Features:         d.Features, Organization: d.AccountOrganization, Inputs: inputs,
+			MaxSourceArchive: d.RuntimeSettings.Source.MaxArchiveSize, RegistryHost: d.RegistryHost,
+			Features: d.Features, Organization: d.AccountOrganization, Inputs: inputs,
 		}),
 		reports: report.New(report.Deps{
 			Policies:     d.PolicyEvaluator,
@@ -462,6 +465,11 @@ func (d *Domain) BindDriftHooks(hooks ...runsapi.DriftHook) { d.reports.BindDrif
 // constructs them.
 func (d *Domain) BindTestHooks(hooks ...runsapi.TestHook) { d.lifecycle.BindTestHooks(hooks...) }
 
+// BindParseHooks binds the domains told how each module's PARSE run
+// ended, with the metadata a finished one recorded, in the transaction
+// that ends it.
+func (d *Domain) BindParseHooks(hooks ...runsapi.ParseHook) { d.lifecycle.BindParseHooks(hooks...) }
+
 // BindSources binds the vcs domain's run sources and its resolution of a
 // stack's commits, back edges internal/app binds after it constructs that
 // domain; from then on a handover names the run's source and seals its
@@ -569,7 +577,14 @@ func (d *Domain) BindModuleSources(s runsapi.ModuleRunSources) { d.handover.Bind
 // BindModuleOwners binds the registry's reads of the module a task names
 // by its ID, the back edge internal/app binds once that domain is
 // constructed.
-func (d *Domain) BindModuleOwners(m runsapi.ModuleOwners) { d.trigger.BindModuleOwners(m) }
+func (d *Domain) BindModuleOwners(m runsapi.ModuleOwners) {
+	d.trigger.BindModuleOwners(m)
+	d.control.BindModuleOwners(m)
+}
+
+// BindVersionRuns binds the registry's reads of the version each module
+// test run tests.
+func (d *Domain) BindVersionRuns(v runsapi.VersionRuns) { d.read.BindVersionRuns(v) }
 
 // ModuleRuns lists and deletes a module's runs, the forward edge
 // internal/app hands the registry, which owns modules.

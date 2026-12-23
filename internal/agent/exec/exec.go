@@ -308,6 +308,24 @@ func (r *run) report(ctx context.Context, rep wire.RunReport) (wire.NextStep, er
 	}
 }
 
+// skipDestroying marks rep, the report of state's phase, when the run
+// skips destroying: applying's success says so, and destroying reports
+// success at once, which it answers true for.
+func (r *run) skipDestroying(state wire.WorkerState, rep *wire.RunReport) bool {
+	if !r.skipsDestroy() {
+		return false
+	}
+	switch state {
+	case wire.WorkerStateAPPLYING:
+		skip := true
+		rep.SkipDestroying = &skip
+	case wire.WorkerStateDESTROYING:
+		_, _ = fmt.Fprintln(r.log, "infraweave: "+skipDestroyingVariable+" set, destroying is skipped")
+		return true
+	}
+	return false
+}
+
 // phase executes state's phase in the session: the state's before-hooks,
 // its workflow's commands and its after-hooks, each in a group of its own,
 // stopping at the first that fails. A session that did not initialize the
@@ -327,15 +345,8 @@ func (r *run) phase(ctx context.Context, state wire.WorkerState, version int64) 
 	defer r.finish()
 	defer r.saveProfile(ctx, state, version)
 	rep := wire.RunReport{StateVersion: version, State: state, Event: wire.Succeeded}
-	if r.skipsDestroy() {
-		switch state {
-		case wire.WorkerStateAPPLYING:
-			skip := true
-			rep.SkipDestroying = &skip
-		case wire.WorkerStateDESTROYING:
-			_, _ = fmt.Fprintln(r.log, "infraweave: "+skipDestroyingVariable+" set, destroying is skipped")
-			return rep
-		}
+	if r.skipDestroying(state, &rep) {
+		return rep
 	}
 	// A failed or stopped report carries no delta, even once the plan was
 	// read: the worker API refuses a delta on any report but planning's
@@ -361,6 +372,12 @@ func (r *run) phase(ctx context.Context, state wire.WorkerState, version int64) 
 	}
 	if detail, refused := r.preparePhase(ctx, state); refused {
 		return fail(detail)
+	}
+	if r.h.Spec.Run.Type == wire.PARSE {
+		if d := r.parse(ctx, state, version); d != "" {
+			return fail(d)
+		}
+		return rep
 	}
 	if d := r.expose(ctx, state); d != "" || r.halted() {
 		return end(d)

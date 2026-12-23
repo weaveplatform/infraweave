@@ -39,6 +39,7 @@ type archiveHarness struct {
 	d       *Domain
 	src     *sources
 	objects *blobs.Objects
+	raw     objectstore.Store
 	q       *queue.Queue
 	acct    kernel.AccountID
 	module  kernel.ULID
@@ -89,7 +90,7 @@ func newArchiveHarness(t *testing.T, root string, files fstest.MapFS, settings S
 	}
 	src := &sources{files: files}
 	d.BindSources(src)
-	return archiveHarness{db: db, d: d, src: src, objects: objects, q: q, acct: acct, module: m.ID}
+	return archiveHarness{db: db, d: d, src: src, objects: objects, raw: raw, q: q, acct: acct, module: m.ID}
 }
 
 // release creates version n of the harness's module.

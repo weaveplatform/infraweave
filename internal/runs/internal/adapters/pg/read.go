@@ -107,14 +107,41 @@ func names[T ~string](all []T) []string {
 	return out
 }
 
-// runColumn is the SQL of each of read.Fields. A run's stack and space
-// belong to the stacks domain, so both read the scope's stacks, which $2
-// to $4 bind as their IDs, spaces and slugs; a stack moved to another
-// space carries its runs with it.
+// ownedRuns are the runs of account $1 that a scope reads, each with its
+// owner's space, slug and name and whether a module owns it. A stack's
+// run is read through the scope's stacks, which $2 to $5 bind as their
+// IDs, spaces, slugs and names, so a stack moved to another space carries
+// its runs with it; a module's run through the module its row carries,
+// the registry being out of the runs domain's reach, when that module's
+// space is one of the spaces reach binds as their IDs and, as the row
+// writes a space, their ULIDs' text.
+func ownedRuns(reach string) string {
+	return `(SELECT r.*, st.space AS owner_space, st.slug AS owner_slug, st.name AS owner_name,
+			false AS is_module
+		FROM runs r JOIN unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[])
+			AS st(stack, space, slug, name) ON st.stack = r.stack_id
+		WHERE r.account_id = $1
+		UNION ALL
+		SELECT r.*, sp.id, r.module->>'slug', r.module->>'name', true
+		FROM runs r JOIN ` + reach + ` AS sp(id, ulid) ON sp.ulid = r.module->>'space'
+		WHERE r.account_id = $1 AND r.module_id IS NOT NULL)`
+}
+
+// reachArgs are the IDs of the spaces scope reaches and their ULIDs'
+// text, as ownedRuns binds them.
+func reachArgs(scope read.Scope) ([]kernel.ULID, []string) {
+	text := make([]string, len(scope.Reachable))
+	for i, id := range scope.Reachable {
+		text[i] = id.String()
+	}
+	return scope.Reachable, text
+}
+
+// runColumn is the SQL of each of read.Fields over ownedRuns.
 var runColumn = map[string]sqlsearch.Column{
 	"id":             {Expr: "r.id::text", Text: true},
-	"stack":          {Expr: "st.slug", Cast: "text", Text: true},
-	"space":          {Expr: "st.space", SpaceTree: true},
+	"stack":          {Expr: "r.owner_slug", Cast: "text", Text: true},
+	"space":          {Expr: "r.owner_space", SpaceTree: true},
 	"type":           {Expr: "r.type"},
 	"state":          {Expr: "r.state", Cast: "text"},
 	"commit":         {Expr: "r.commit->>'hash'", Text: true},
@@ -127,10 +154,9 @@ var runColumn = map[string]sqlsearch.Column{
 // runSearch is the runs table as read.Fields search it, newest first.
 var runSearch = func() sqlsearch.Entity {
 	e := sqlsearch.Entity{
-		List: "runs",
-		From: `runs r JOIN unnest($2::uuid[], $3::uuid[], $4::text[]) AS st(stack, space, slug)
-			ON st.stack = r.stack_id`,
-		Select: runColumns, Space: "st.space", ID: "r.id::text",
+		List:   "runs",
+		From:   ownedRuns("unnest($6::uuid[], $7::text[])") + ` r`,
+		Select: runColumns, Space: "r.owner_space", ID: "r.id::text",
 		Order: []search.Order{{Field: "createdAt", Desc: true}},
 	}
 	for _, f := range read.Fields {
@@ -147,15 +173,11 @@ func searchScope(acct kernel.AccountID, scope read.Scope) sqlsearch.Scope {
 	for i, n := range scope.Spaces {
 		spaces[i] = sqlsearch.SpaceNode{Space: n.ID, Parent: n.Parent, ID: n.Slug, Display: n.Name}
 	}
-	ids := make([]kernel.ULID, len(scope.Stacks))
-	homes := make([]kernel.ULID, len(scope.Stacks))
-	slugs := make([]string, len(scope.Stacks))
-	for i, st := range scope.Stacks {
-		ids[i], homes[i], slugs[i] = st.ID, st.Space, st.Slug
-	}
+	ids, homes, slugs, titles := stackArgs(scope)
+	reach, reachText := reachArgs(scope)
 	return sqlsearch.Scope{
 		Where:     "r.account_id = $1",
-		Args:      []any{acct, ids, homes, slugs},
+		Args:      []any{acct, ids, homes, slugs, titles, reach, reachText},
 		Reachable: scope.Reachable,
 		Spaces:    spaces,
 	}
@@ -231,4 +253,17 @@ func (s *Store) SetPriority(ctx context.Context, run lifecycle.Run, p kernel.Run
 		return fmt.Errorf("runs: set the priority of run %s: %w", run.ID, sql.Unavailable(err))
 	}
 	return nil
+}
+
+// stackArgs are scope's stacks' IDs, spaces, slugs and names, as
+// ownedRuns binds them.
+func stackArgs(scope read.Scope) (ids, homes []kernel.ULID, slugs, titles []string) {
+	ids = make([]kernel.ULID, len(scope.Stacks))
+	homes = make([]kernel.ULID, len(scope.Stacks))
+	slugs = make([]string, len(scope.Stacks))
+	titles = make([]string, len(scope.Stacks))
+	for i, st := range scope.Stacks {
+		ids[i], homes[i], slugs[i], titles[i] = st.ID, st.Space, st.Slug, st.Name
+	}
+	return ids, homes, slugs, titles
 }

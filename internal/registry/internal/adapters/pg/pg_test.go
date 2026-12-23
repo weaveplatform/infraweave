@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
+	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
@@ -97,6 +98,27 @@ func TestUnitStoreUnavailable(t *testing.T) {
 		"TestRuns":    func(ctx context.Context) error { return result(s.TestRuns(ctx, acct, id, id)) },
 		"TestRunOf":   func(ctx context.Context) error { return result(s.TestRunOf(ctx, acct, id)) },
 		"LockVersion": func(ctx context.Context) error { return result(s.LockVersion(ctx, acct, id, id)) },
+		"LockParsedVersion": func(ctx context.Context) error {
+			return result(s.LockParsedVersion(ctx, acct, id, id))
+		},
+		"SetParseFailed": func(ctx context.Context) error { return s.SetParseFailed(ctx, acct, id, id) },
+		"VersionsOf":     func(ctx context.Context) error { return result(s.VersionsOf(ctx, acct, ids)) },
+		"CommitTestRuns": func(ctx context.Context) error { return result(s.CommitTestRuns(ctx, acct, ids, "head")) },
+		"AddWorkspace": func(ctx context.Context) error {
+			return s.AddWorkspace(ctx, version.Workspace{Account: acct, Module: id, ID: id})
+		},
+		"Workspace":         func(ctx context.Context) error { return result(s.Workspace(ctx, acct, id, id)) },
+		"LockWorkspace":     func(ctx context.Context) error { return result(s.LockWorkspace(ctx, acct, id, id)) },
+		"WorkspaceTestRuns": func(ctx context.Context) error { return result(s.WorkspaceTestRuns(ctx, acct, id, id)) },
+		"SetTrackedCommit":  func(ctx context.Context) error { return s.SetTrackedCommit(ctx, acct, id, "head") },
+		"DetachVCS":         func(ctx context.Context) error { return s.DetachVCS(ctx, acct, id) },
+		"UsersOf":           func(ctx context.Context) error { return result(s.UsersOf(ctx, acct, id, nil)) },
+		"ByRepository": func(ctx context.Context) error {
+			return result(s.ByRepository(ctx, acct, id, nil, "acme", "terraform-aws-vpc"))
+		},
+		"SetStar": func(ctx context.Context) error { return s.SetStar(ctx, acct, id, port.Actor{}, true) },
+		"Starred": func(ctx context.Context) error { return result(s.Starred(ctx, acct, id, port.Actor{})) },
+		"OfPools": func(ctx context.Context) error { return result(s.OfPools(ctx, acct, ids)) },
 		"SetTestPassed": func(ctx context.Context) error {
 			return result(s.SetTestPassed(ctx, acct, id, true))
 		},
@@ -118,7 +140,7 @@ func TestUnitStoreUnavailable(t *testing.T) {
 		"SetVersionState": func(ctx context.Context) error { return s.SetVersionState(ctx, acct, id, id, version.StateActive) },
 		"SetArchive":      func(ctx context.Context) error { return s.SetArchive(ctx, acct, id, id, "k", "s", 1) },
 		"SetMetadata": func(ctx context.Context) error {
-			return s.SetMetadata(ctx, acct, id, id, version.Metadata{})
+			return s.SetMetadata(ctx, acct, id, id, modulemetadata.Metadata{})
 		},
 		"FindVersion":   func(ctx context.Context) error { return result(s.FindVersion(ctx, acct, id, &id, "0.1.0")) },
 		"CountVersions": func(ctx context.Context) error { return result(s.CountVersions(ctx, acct, id, version.StateActive)) },

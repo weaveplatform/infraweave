@@ -24,6 +24,7 @@ type ignoredSteps struct {
 
 func (s *ignoredSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^GitLab tags commit "(\w+)" as "([^"]+)" in delivery "(\w+)" for integration "(\w+)" through ([AB])$`, s.tag)
+	sc.Step(`^GitLab tags commit "(\w+)" of the project "([^"]+)" as "([^"]+)" in delivery "(\w+)" for integration "(\w+)" through ([AB])$`, s.tagOf)
 	sc.Step(`^token "(\w+)" searches ignored triggers of stack "([^"]+)" with '([^']*)' through ([AB])$`, s.search)
 	sc.Step(`^the ignored-trigger answer has (\d+) records for commit "(\w+)" with reason "([A-Z_]+)" and tag "([^"]*)"$`, s.answer)
 	sc.Step(`^the ignored-trigger answer has (\d+) records and keeps cursor "(\w+)"$`, s.page)
@@ -34,11 +35,21 @@ func (s *ignoredSteps) register(sc *godog.ScenarioContext) {
 }
 
 func (s *ignoredSteps) tag(ctx context.Context, commit, tag, name, integration, replica string) error {
+	return s.tagOf(ctx, commit, "acme/platform/infra", tag, name, integration, replica)
+}
+
+// tagOf delivers the tag of the commit kept as commit of the GitLab
+// project path.
+func (s *ignoredSteps) tagOf(ctx context.Context, commit, path, tag, name, integration, replica string) error {
+	namespace, project, err := s.gitlab.split(path)
+	if err != nil {
+		return err
+	}
 	head := s.w.IDs[commit]
 	if len(head) != 40 {
 		return fmt.Errorf("%w: tag has no immutable commit", harness.ErrStep)
 	}
-	delivery, err := s.gitlab.fake.TagWebhook("acme/platform", "infra", tag, strings.Repeat("0", 40), head)
+	delivery, err := s.gitlab.fake.TagWebhook(namespace, project, tag, strings.Repeat("0", 40), head)
 	if err != nil {
 		return fmt.Errorf("tag fixture: %w", err)
 	}

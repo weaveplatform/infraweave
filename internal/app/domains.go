@@ -199,6 +199,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	stacks.GuardStacks(policies.StackGuard())
 	access.GuardSpaces(policies.SpaceGuard())
 	runs := runsassembly.New(runsassembly.Deps{
+		RegistryHost:        registryassembly.Host(c.Server.PublicURL),
 		PublicLimits:        features.Entitlements(),
 		AccountOrganization: access.AccountOrganization,
 		PublicPoolEnabled:   c.Worker.PublicPool.Enabled,
@@ -306,6 +307,10 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	stacks.BindAwsAttachments(cloud.StackAwsAttachments())
 	runs.BindCredentials(cloud.Credentials())
 	stacks.BindCredentials(cloud.StackCredentials())
+	fetch, err := registryassembly.FetchClient(c.Registry)
+	if err != nil {
+		return Domains{}, err //nolint:wrapcheck // names the setting
+	}
 	registryDomain := registryassembly.New(registryassembly.Deps{
 		DB:             db.Primary(),
 		Keys:           keys,
@@ -329,8 +334,11 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Runs:           runs.Creator(),
 		RuntimeConfigs: runs.RuntimeConfigs(),
 		ModuleRuns:     runs.ModuleRuns(),
+		RunViews:       runs.ModuleRunViews(),
+		Fetch:          fetch,
 	})
 	runs.BindTestHooks(registryDomain.TestHook())
+	runs.BindParseHooks(registryDomain.ParseHook())
 	registryDomain.BindRuns(runs.RunAccess())
 	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())
 	access.ResolveSubjects(registryassembly.ProviderEntity, registryDomain.ProviderSpaceOf())
@@ -341,6 +349,8 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	registryDomain.GuardModules(configuration.ModuleGuard(), policies.ModuleGuard(), cloud.ModuleGuard())
 	access.GuardSpaces(registryDomain.SpaceGuard())
 	stacks.BindModuleIDs(registryDomain.ModuleIDs())
+	stacks.BindPoolModules(registryDomain.PoolModules())
+	stacks.BindModuleStars(registryDomain.ModuleStars())
 	workers.GuardPools(registryDomain.PoolGuard())
 	workers.BindModules(registryDomain.SpaceOf())
 	vcs, err := vcsassembly.New(vcsassembly.Deps{
@@ -388,6 +398,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	registryDomain.BindIntegrations(vcs.ModuleIntegrations())
 	registryDomain.BindSources(vcs.ModuleSources())
 	runs.BindModuleOwners(registryDomain.ModuleOwners())
+	runs.BindVersionRuns(registryDomain.VersionRuns())
 	stacks.BindPullRequests(vcs.PullRequests())
 	schedules := schedulesassembly.New(schedulesassembly.Deps{
 		DB:      db.Primary(),

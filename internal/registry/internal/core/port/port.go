@@ -84,7 +84,18 @@ type Scope struct {
 	Reachable, Admin, Write []kernel.ULID
 	Spaces                  []accessapi.SpaceNode
 	Pools                   []PoolName
+	// Actor is the caller, whose own stars the starred field reads.
+	Actor Actor
 }
+
+// Actor is a member or an API key, the holder of a star.
+type Actor struct {
+	Kind kernel.PrincipalKind
+	ID   kernel.ULID
+}
+
+// ActorOf is p's actor.
+func ActorOf(p kernel.Principal) Actor { return Actor{Kind: p.Kind, ID: p.ActorID} }
 
 // PoolName is a worker pool's ID and the name the workers domain gives
 // it.
@@ -110,6 +121,10 @@ type Store interface {
 	BySlug(ctx context.Context, acct kernel.AccountID, slug string, lock Lock) (Module, error)
 	// Write writes m over the row of its ID.
 	Write(ctx context.Context, m Module) error
+	// SetTrackedCommit records commit as the head of acct's module id's
+	// tracked branch, leaving its version, which a writer's expectation
+	// reads, as it is.
+	SetTrackedCommit(ctx context.Context, acct kernel.AccountID, id kernel.ULID, commit string) error
 	// Delete deletes acct's module id.
 	Delete(ctx context.Context, acct kernel.AccountID, id kernel.ULID) error
 	// ByPool lists acct's modules that name the worker pool id.
@@ -144,6 +159,14 @@ type Store interface {
 	// UsersOf lists acct's modules bound to integration and, on each of
 	// defaults, those naming no integration, by ID.
 	UsersOf(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string) ([]Module, error)
+	// ByRepository lists the modules UsersOf lists whose repository is
+	// namespace/name and that are not detached.
+	ByRepository(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string, namespace, name string) ([]Module, error)
+	// SetStar stars acct's module id for actor when on is set, and
+	// removes actor's star otherwise.
+	SetStar(ctx context.Context, acct kernel.AccountID, id kernel.ULID, actor Actor, on bool) error
+	// Starred reports whether actor has starred acct's module id.
+	Starred(ctx context.Context, acct kernel.AccountID, id kernel.ULID, actor Actor) (bool, error)
 
 	// AttachContext writes a, or the priority and kind of the attachment
 	// its context already has to its module.

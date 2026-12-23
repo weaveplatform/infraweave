@@ -20185,7 +20185,7 @@ type ClientInterface interface {
 
 	// VersionProposeLocalWorkspaceWithBody Propose Local Workspace
 	//
-	// Create Version test run based on provided local workspace.
+	// Create Version test run based on provided local workspace: one TESTING run of each of the module's test cases that the workspace's configuration file names, narrowed to testIds when given, on the uploaded workspace. The module must allow local previews. No version is created.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -20194,7 +20194,7 @@ type ClientInterface interface {
 
 	// VersionProposeLocalWorkspace Propose Local Workspace
 	//
-	// Create Version test run based on provided local workspace.
+	// Create Version test run based on provided local workspace: one TESTING run of each of the module's test cases that the workspace's configuration file names, narrowed to testIds when given, on the uploaded workspace. The module must allow local previews. No version is created.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -20203,12 +20203,16 @@ type ClientInterface interface {
 
 	// VersionPushWithBody Push Version
 	//
+	// Release a version from a gzipped tarball a caller packaged, at an https URL that answers with its Content-Length. The tarball's files sit under one top-level directory, which is unwrapped; they are repacked as the version's archive and described as its metadata. The version is ACTIVE at once and runs no test case. commitSha is a full 40-character SHA, recorded as given, and the commit's URL is the tarball's.
+	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /modules/{moduleId}/versions/push (the `VersionPush` operationId).
 	VersionPushWithBody(ctx context.Context, moduleId string, params *VersionPushParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// VersionPush Push Version
+	//
+	// Release a version from a gzipped tarball a caller packaged, at an https URL that answers with its Content-Length. The tarball's files sit under one top-level directory, which is unwrapped; they are repacked as the version's archive and described as its metadata. The version is ACTIVE at once and runs no test case. commitSha is a full 40-character SHA, recorded as given, and the commit's URL is the tarball's.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -22370,7 +22374,7 @@ type ClientInterface interface {
 
 	// UploadLocalWorkspaceWithBody Upload Local Workspace
 	//
-	// Start the upload of a local workspace, a tar.gz archive of the stack's project, for a proposed run to preview. The stack must allow local previews. The upload expires a day after it starts unless a run is proposed on it.
+	// Start the upload of a local workspace, a tar.gz archive of the project of a stack or a module, which the ID names, for a proposed run or a module's test runs to preview. A stack must allow local previews; a module's proposal checks its own. The upload expires a day after it starts unless a run is proposed on it.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -22379,7 +22383,7 @@ type ClientInterface interface {
 
 	// UploadLocalWorkspace Upload Local Workspace
 	//
-	// Start the upload of a local workspace, a tar.gz archive of the stack's project, for a proposed run to preview. The stack must allow local previews. The upload expires a day after it starts unless a run is proposed on it.
+	// Start the upload of a local workspace, a tar.gz archive of the project of a stack or a module, which the ID names, for a proposed run or a module's test runs to preview. A stack must allow local previews; a module's proposal checks its own. The upload expires a day after it starts unless a run is proposed on it.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -29673,7 +29677,7 @@ func (c *Client) ModuleVersionsCount(ctx context.Context, moduleId string, param
 
 // VersionProposeLocalWorkspaceWithBody Propose Local Workspace
 //
-// Create Version test run based on provided local workspace.
+// Create Version test run based on provided local workspace: one TESTING run of each of the module's test cases that the workspace's configuration file names, narrowed to testIds when given, on the uploaded workspace. The module must allow local previews. No version is created.
 //
 // Takes any type of body and a specified content type.
 //
@@ -29692,7 +29696,7 @@ func (c *Client) VersionProposeLocalWorkspaceWithBody(ctx context.Context, modul
 
 // VersionProposeLocalWorkspace Propose Local Workspace
 //
-// Create Version test run based on provided local workspace.
+// Create Version test run based on provided local workspace: one TESTING run of each of the module's test cases that the workspace's configuration file names, narrowed to testIds when given, on the uploaded workspace. The module must allow local previews. No version is created.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -29711,6 +29715,8 @@ func (c *Client) VersionProposeLocalWorkspace(ctx context.Context, moduleId stri
 
 // VersionPushWithBody Push Version
 //
+// Release a version from a gzipped tarball a caller packaged, at an https URL that answers with its Content-Length. The tarball's files sit under one top-level directory, which is unwrapped; they are repacked as the version's archive and described as its metadata. The version is ACTIVE at once and runs no test case. commitSha is a full 40-character SHA, recorded as given, and the commit's URL is the tarball's.
+//
 // Takes any type of body and a specified content type.
 //
 // Corresponds with POST /modules/{moduleId}/versions/push (the `VersionPush` operationId).
@@ -29727,6 +29733,8 @@ func (c *Client) VersionPushWithBody(ctx context.Context, moduleId string, param
 }
 
 // VersionPush Push Version
+//
+// Release a version from a gzipped tarball a caller packaged, at an https URL that answers with its Content-Length. The tarball's files sit under one top-level directory, which is unwrapped; they are repacked as the version's archive and described as its metadata. The version is ACTIVE at once and runs no test case. commitSha is a full 40-character SHA, recorded as given, and the commit's URL is the tarball's.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -34292,7 +34300,7 @@ func (c *Client) StackIntegrationGcpCreate(ctx context.Context, stackId string, 
 
 // UploadLocalWorkspaceWithBody Upload Local Workspace
 //
-// Start the upload of a local workspace, a tar.gz archive of the stack's project, for a proposed run to preview. The stack must allow local previews. The upload expires a day after it starts unless a run is proposed on it.
+// Start the upload of a local workspace, a tar.gz archive of the project of a stack or a module, which the ID names, for a proposed run or a module's test runs to preview. A stack must allow local previews; a module's proposal checks its own. The upload expires a day after it starts unless a run is proposed on it.
 //
 // Takes any type of body and a specified content type.
 //
@@ -34311,7 +34319,7 @@ func (c *Client) UploadLocalWorkspaceWithBody(ctx context.Context, stackId strin
 
 // UploadLocalWorkspace Upload Local Workspace
 //
-// Start the upload of a local workspace, a tar.gz archive of the stack's project, for a proposed run to preview. The stack must allow local previews. The upload expires a day after it starts unless a run is proposed on it.
+// Start the upload of a local workspace, a tar.gz archive of the project of a stack or a module, which the ID names, for a proposed run or a module's test runs to preview. A stack must allow local previews; a module's proposal checks its own. The upload expires a day after it starts unless a run is proposed on it.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -69648,7 +69656,7 @@ type ClientWithResponsesInterface interface {
 
 	// VersionProposeLocalWorkspaceWithBodyWithResponse Propose Local Workspace
 	//
-	// Create Version test run based on provided local workspace.
+	// Create Version test run based on provided local workspace: one TESTING run of each of the module's test cases that the workspace's configuration file names, narrowed to testIds when given, on the uploaded workspace. The module must allow local previews. No version is created.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -69657,7 +69665,7 @@ type ClientWithResponsesInterface interface {
 
 	// VersionProposeLocalWorkspaceWithResponse Propose Local Workspace
 	//
-	// Create Version test run based on provided local workspace.
+	// Create Version test run based on provided local workspace: one TESTING run of each of the module's test cases that the workspace's configuration file names, narrowed to testIds when given, on the uploaded workspace. The module must allow local previews. No version is created.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -69666,12 +69674,16 @@ type ClientWithResponsesInterface interface {
 
 	// VersionPushWithBodyWithResponse Push Version
 	//
+	// Release a version from a gzipped tarball a caller packaged, at an https URL that answers with its Content-Length. The tarball's files sit under one top-level directory, which is unwrapped; they are repacked as the version's archive and described as its metadata. The version is ACTIVE at once and runs no test case. commitSha is a full 40-character SHA, recorded as given, and the commit's URL is the tarball's.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /modules/{moduleId}/versions/push (the `VersionPush` operationId).
 	VersionPushWithBodyWithResponse(ctx context.Context, moduleId string, params *VersionPushParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*VersionPushResponse, error)
 
 	// VersionPushWithResponse Push Version
+	//
+	// Release a version from a gzipped tarball a caller packaged, at an https URL that answers with its Content-Length. The tarball's files sit under one top-level directory, which is unwrapped; they are repacked as the version's archive and described as its metadata. The version is ACTIVE at once and runs no test case. commitSha is a full 40-character SHA, recorded as given, and the commit's URL is the tarball's.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -72037,7 +72049,7 @@ type ClientWithResponsesInterface interface {
 
 	// UploadLocalWorkspaceWithBodyWithResponse Upload Local Workspace
 	//
-	// Start the upload of a local workspace, a tar.gz archive of the stack's project, for a proposed run to preview. The stack must allow local previews. The upload expires a day after it starts unless a run is proposed on it.
+	// Start the upload of a local workspace, a tar.gz archive of the project of a stack or a module, which the ID names, for a proposed run or a module's test runs to preview. A stack must allow local previews; a module's proposal checks its own. The upload expires a day after it starts unless a run is proposed on it.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -72046,7 +72058,7 @@ type ClientWithResponsesInterface interface {
 
 	// UploadLocalWorkspaceWithResponse Upload Local Workspace
 	//
-	// Start the upload of a local workspace, a tar.gz archive of the stack's project, for a proposed run to preview. The stack must allow local previews. The upload expires a day after it starts unless a run is proposed on it.
+	// Start the upload of a local workspace, a tar.gz archive of the project of a stack or a module, which the ID names, for a proposed run or a module's test runs to preview. A stack must allow local previews; a module's proposal checks its own. The upload expires a day after it starts unless a run is proposed on it.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -133100,7 +133112,7 @@ func (c *ClientWithResponses) ModuleVersionsCountWithResponse(ctx context.Contex
 
 // VersionProposeLocalWorkspaceWithBodyWithResponse Propose Local Workspace
 //
-// Create Version test run based on provided local workspace.
+// Create Version test run based on provided local workspace: one TESTING run of each of the module's test cases that the workspace's configuration file names, narrowed to testIds when given, on the uploaded workspace. The module must allow local previews. No version is created.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -133115,7 +133127,7 @@ func (c *ClientWithResponses) VersionProposeLocalWorkspaceWithBodyWithResponse(c
 
 // VersionProposeLocalWorkspaceWithResponse Propose Local Workspace
 //
-// Create Version test run based on provided local workspace.
+// Create Version test run based on provided local workspace: one TESTING run of each of the module's test cases that the workspace's configuration file names, narrowed to testIds when given, on the uploaded workspace. The module must allow local previews. No version is created.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -133130,6 +133142,8 @@ func (c *ClientWithResponses) VersionProposeLocalWorkspaceWithResponse(ctx conte
 
 // VersionPushWithBodyWithResponse Push Version
 //
+// Release a version from a gzipped tarball a caller packaged, at an https URL that answers with its Content-Length. The tarball's files sit under one top-level directory, which is unwrapped; they are repacked as the version's archive and described as its metadata. The version is ACTIVE at once and runs no test case. commitSha is a full 40-character SHA, recorded as given, and the commit's URL is the tarball's.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /modules/{moduleId}/versions/push (the `VersionPush` operationId).
@@ -133142,6 +133156,8 @@ func (c *ClientWithResponses) VersionPushWithBodyWithResponse(ctx context.Contex
 }
 
 // VersionPushWithResponse Push Version
+//
+// Release a version from a gzipped tarball a caller packaged, at an https URL that answers with its Content-Length. The tarball's files sit under one top-level directory, which is unwrapped; they are repacked as the version's archive and described as its metadata. The version is ACTIVE at once and runs no test case. commitSha is a full 40-character SHA, recorded as given, and the commit's URL is the tarball's.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -136951,7 +136967,7 @@ func (c *ClientWithResponses) StackIntegrationGcpCreateWithResponse(ctx context.
 
 // UploadLocalWorkspaceWithBodyWithResponse Upload Local Workspace
 //
-// Start the upload of a local workspace, a tar.gz archive of the stack's project, for a proposed run to preview. The stack must allow local previews. The upload expires a day after it starts unless a run is proposed on it.
+// Start the upload of a local workspace, a tar.gz archive of the project of a stack or a module, which the ID names, for a proposed run or a module's test runs to preview. A stack must allow local previews; a module's proposal checks its own. The upload expires a day after it starts unless a run is proposed on it.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -136966,7 +136982,7 @@ func (c *ClientWithResponses) UploadLocalWorkspaceWithBodyWithResponse(ctx conte
 
 // UploadLocalWorkspaceWithResponse Upload Local Workspace
 //
-// Start the upload of a local workspace, a tar.gz archive of the stack's project, for a proposed run to preview. The stack must allow local previews. The upload expires a day after it starts unless a run is proposed on it.
+// Start the upload of a local workspace, a tar.gz archive of the project of a stack or a module, which the ID names, for a proposed run or a module's test runs to preview. A stack must allow local previews; a module's proposal checks its own. The upload expires a day after it starts unless a run is proposed on it.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

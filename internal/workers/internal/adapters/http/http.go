@@ -486,6 +486,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...pool.Pool)
 		for _, u := range users[wp.ID] {
 			v.Users = append(v.Users, api.WorkerPoolUser{
 				StackId: u.Slug, StackName: u.Name, SpaceDetails: api.SpaceRef{Id: slugs[u.Space]},
+				IsModule: u.IsModule,
 			})
 		}
 		for _, w := range workers[wp.ID] {

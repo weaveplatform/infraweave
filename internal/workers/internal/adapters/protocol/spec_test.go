@@ -78,6 +78,7 @@ func TestUnitProtocolRunSpec(t *testing.T) {
 			},
 			RuntimeConfig: json.RawMessage(`{"projectRoot":"infra"}`),
 			RunnerImage:   &image,
+			RegistryHost:  "infraweave.example.test",
 			StateBackend:  &workersapi.StateBackend{Path: "/state/v1/stacks/" + run.String()},
 			Source: workersapi.SpecSource{
 				Kind: workersapi.SourceArchive, URL: "https://store.example.com/sources/a",
@@ -169,6 +170,7 @@ func TestUnitProtocolRunSpec(t *testing.T) {
 		},
 		"runtimeConfig": map[string]any{"projectRoot": "infra"},
 		"runnerImage":   "ghcr.io/acme/runner",
+		"registryHost":  "infraweave.example.test",
 		"stateBackend":  map[string]any{"path": "/state/v1/stacks/" + run.String()},
 		"source": map[string]any{
 			"kind": "archive", "url": "https://store.example.com/sources/a",

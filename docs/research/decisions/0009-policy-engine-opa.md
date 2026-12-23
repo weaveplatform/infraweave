@@ -702,7 +702,7 @@ The input builder runs once per attempt inside the joined transaction, only when
 policies apply. Validate against the published typed contract before OPA decodes each
 program's own input; invalid facts fail closed, while operational builder/store
 failures roll back. An empty set returns NO_POLICIES and writes no evidence.
-Module and Intent execution targets remain explicitly unavailable to P17/P25.
+`GIT_PUSH` policies evaluate on a module target; Intent execution targets remain unavailable.
 
 `policy.evaluated` and `policy.internal_error` carry safe metadata through the
 existing outbox, with an immutable evaluation subject and target/run correlation

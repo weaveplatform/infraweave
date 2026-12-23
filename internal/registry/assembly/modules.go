@@ -75,12 +75,35 @@ func (m modules) UsersOfIntegration(ctx context.Context, acct kernel.AccountID, 
 	return out, nil
 }
 
+func (m modules) ByRepository(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string, namespace, name string) ([]registryapi.Module, error) {
+	if defaults == nil {
+		defaults = []string{}
+	}
+	ms, err := m.store.ByRepository(ctx, acct, integration, defaults, namespace, name)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	out := make([]registryapi.Module, len(ms))
+	for i, mod := range ms {
+		out[i], _ = moduleOf(mod, nil)
+	}
+	return out, nil
+}
+
 func (m modules) DetachVCS(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error {
 	return m.store.DetachVCS(ctx, acct, integration) //nolint:wrapcheck // the store names the write
 }
 
 func (m modules) CreateVersion(ctx context.Context, nv registryapi.NewVersion) (registryapi.Version, error) {
 	v, err := m.versions.CreateVersion(ctx, nv)
+	if err != nil {
+		return registryapi.Version{}, err //nolint:wrapcheck // the service names the refusal
+	}
+	return versionOf(v), nil
+}
+
+func (m modules) PushVersion(ctx context.Context, pv registryapi.PushedVersion) (registryapi.Version, error) {
+	v, err := m.versions.PushVersion(ctx, pv)
 	if err != nil {
 		return registryapi.Version{}, err //nolint:wrapcheck // the service names the refusal
 	}
@@ -109,4 +132,57 @@ func (m modules) TriggerVersion(ctx context.Context, acct kernel.AccountID, modu
 		return registryapi.Version{}, err //nolint:wrapcheck // the service names the refusal
 	}
 	return versionOf(v), nil
+}
+
+func (m modules) Pushed(ctx context.Context, p registryapi.Push) error {
+	err := m.versions.Pushed(ctx, p)
+	if errors.Is(err, port.ErrNotFound) {
+		return registryapi.ErrNotFound
+	}
+	return err //nolint:wrapcheck // the service names the write
+}
+
+// PushFacts reads acct's module id as a push policy reads it.
+//
+// ref: decision 0009 § "Push input"; Spacelift as observed, 2026-12-19
+func (m modules) PushFacts(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (registryapi.PushFacts, error) {
+	mod, err := m.store.ByID(ctx, acct, id)
+	if errors.Is(err, port.ErrNotFound) {
+		return registryapi.PushFacts{}, registryapi.ErrNotFound
+	} else if err != nil {
+		return registryapi.PushFacts{}, err //nolint:wrapcheck // the store names the read
+	}
+	current := "0.0.0"
+	latest, err := m.versions.Latest(ctx, acct, id)
+	switch {
+	case err == nil:
+		current = latest.Number.String()
+	case !errors.Is(err, version.ErrNotFound):
+		return registryapi.PushFacts{}, err //nolint:wrapcheck // the store names the read
+	}
+	facts := registryapi.PushFacts{
+		ID: mod.ID, Slug: mod.Slug, Name: mod.Name, Namespace: mod.Namespace, Repository: mod.Repository,
+		Branch: mod.Branch, TerraformProvider: mod.TerraformProvider, Administrative: mod.Administrative,
+		Labels: slices.Clone(mod.Labels), Space: mod.Space, WorkerPool: mod.WorkerPool, CurrentVersion: current,
+	}
+	if mod.ProjectRoot != nil {
+		facts.ProjectRoot = *mod.ProjectRoot
+	}
+	return facts, nil
+}
+
+func (m modules) ProposeWorkspace(ctx context.Context, acct kernel.AccountID, module kernel.ULID, upload string, testIDs []string, by string) ([]kernel.ULID, error) {
+	return m.versions.ProposeWorkspace(ctx, acct, module, upload, testIDs, by) //nolint:wrapcheck // the service names the refusal
+}
+
+func (m modules) CommitTests(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, sha string) ([]registryapi.CommitTest, error) {
+	runs, err := m.versions.CommitTestRuns(ctx, acct, ids, sha)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	out := make([]registryapi.CommitTest, len(runs))
+	for i, r := range runs {
+		out[i] = registryapi.CommitTest{Module: r.Module, Name: r.Name, Run: r.Run, Negative: r.Negative, Passed: r.Passed}
+	}
+	return out, nil
 }
