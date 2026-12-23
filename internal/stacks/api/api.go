@@ -556,6 +556,27 @@ type DriftDetection struct {
 	NextFire    *time.Time
 }
 
+// ModuleVersion is a version of the module registry as the stack view
+// shows it: View, the API's Version as JSON, which the registry writes, so
+// this package names none of the generated API's types.
+type ModuleVersion struct {
+	View json.RawMessage
+}
+
+// ModuleVersionsUsed is what the stack view reads of the registry domain,
+// which is constructed after stacks and implements it: the registry
+// module versions the latest initialized tracked run of each of p's
+// account's stacks resolved, keyed by stack ID, of the modules p reads,
+// with a stack that uses none absent or empty. The stacks domain declares
+// it, so the back edge internal/app binds after construction adds no
+// import.
+//
+// ref: decision 0004
+// ref: decision 0014 § "Module versions"
+type ModuleVersionsUsed interface {
+	ModuleVersionsUsed(ctx context.Context, p kernel.Principal, stacks []kernel.ULID) (map[kernel.ULID][]ModuleVersion, error)
+}
+
 // AwsAttachment is an AWS integration attachment as the stack view reads
 // it: the attachment's ID, the integration it attaches with that
 // integration's name, role, session duration in seconds, labels and

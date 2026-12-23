@@ -321,6 +321,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Pools:          workers.Pools(),
 		PoolMetadata:   workers.PoolMetadata(),
 		StackIDs:       stacks.StackIDs(),
+		Stacks:         stacks.Stacks(),
 		Contexts:       configuration.ModuleConfiguration(),
 		Environment:    configuration.Environment(),
 		ContextChanges: configuration.ModuleChanges(),
@@ -341,6 +342,9 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	})
 	runs.BindTestHooks(registryDomain.TestHook())
 	runs.BindParseHooks(registryDomain.ParseHook())
+	runs.BindModules(registryDomain.RunModules())
+	stacks.GuardStacks(registryDomain.StackGuard())
+	stacks.BindModuleVersions(registryDomain.ModuleVersionsUsed())
 	registryDomain.BindRuns(runs.RunAccess())
 	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())
 	access.ResolveSubjects(registryassembly.ProviderEntity, registryDomain.ProviderSpaceOf())

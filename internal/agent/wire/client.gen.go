@@ -750,6 +750,15 @@ type Registration struct {
 	Worker string `json:"worker"`
 }
 
+// ResolvedModule A registry module an initialization resolved.
+type ResolvedModule struct {
+	// Source The module's source address, its host, namespace, name and provider, without a submodule's path.
+	Source string `json:"source"`
+
+	// Version The version the constraint resolved to.
+	Version string `json:"version"`
+}
+
 // RunReport What happened to a phase of the run: it started, succeeded, failed or stopped.
 type RunReport struct {
 	// Delta What the run's plan changes, which a succeeded report of PLANNING carries and no other report does: the resources it adds, changes, deletes, imports, moves and forgets, whether any output changes, and how many resources the state held before the plan. An absent move, forget or resources is zero.
@@ -763,6 +772,9 @@ type RunReport struct {
 
 	// LogChunks How many chunks the worker cut the phase's log into, which a succeeded, failed or stopped report carries. Once the run has left the state, a reader of its log finds a line in place of each chunk below this number that was never indexed.
 	LogChunks *int64 `json:"logChunks,omitempty"`
+
+	// Modules The registry modules the run's initialization resolved, from the manifest its tool wrote, whatever registry each came from. Only a succeeded report of INITIALIZING may carry it. An empty list is an initialization that resolved none; an absent one says nothing, as of a run that skipped initialization.
+	Modules *[]ResolvedModule `json:"modules,omitempty"`
 
 	// SkipDestroying Set by the end of a test run's APPLYING whose environment sets INFRAWEAVE_SKIP_DESTROYING to true: the run passes through DESTROYING, which destroys nothing of what it applied, and finishes. Absent, the destroy runs.
 	SkipDestroying *bool `json:"skipDestroying,omitempty"`

@@ -750,6 +750,30 @@ components:
             INFRAWEAVE_SKIP_DESTROYING to true: the run passes through
             DESTROYING, which destroys nothing of what it applied, and
             finishes. Absent, the destroy runs.
+        modules:
+          description: >-
+            The registry modules the run's initialization resolved, from
+            the manifest its tool wrote, whatever registry each came from.
+            Only a succeeded report of INITIALIZING may carry it. An empty
+            list is an initialization that resolved none; an absent one
+            says nothing, as of a run that skipped initialization.
+          type: array
+          items:
+            $ref: '#/components/schemas/ResolvedModule'
+    ResolvedModule:
+      description: A registry module an initialization resolved.
+      type: object
+      additionalProperties: false
+      required: [source, version]
+      properties:
+        source:
+          type: string
+          description: >-
+            The module's source address, its host, namespace, name and
+            provider, without a submodule's path.
+        version:
+          type: string
+          description: The version the constraint resolved to.
     PlanDelta:
       description: >-
         What the run's plan changes, which a succeeded report of PLANNING

@@ -11,6 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	registryhttp "github.com/weaveplatform/infraweave/internal/registry/internal/adapters/http"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/consumer"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/sharing"
@@ -189,10 +190,15 @@ func newSharingFixture(t *testing.T, f *faults) *sharingFixture {
 	}
 	svc := module.New(module.Deps{Store: out.store, DB: db{}, Spaces: access, Authz: access, Pools: pools{}})
 	versions := version.New(version.Deps{Store: &heldVersion{v: out.version, f: f}, Modules: out.store, DB: db{}})
+	share := sharing.New(sharing.Deps{
+		Store: out.store, DB: db{}, Spaces: access, Authz: access, Accounts: accounts,
+	})
 	out.srv = registryhttp.New(svc, access, access, accounts, registryhttp.Attached{}, "registry.example.com").
 		WithVersions(versions).
-		WithSharing(sharing.New(sharing.Deps{
-			Store: out.store, DB: db{}, Spaces: access, Authz: access, Accounts: accounts,
+		WithSharing(share).
+		WithConsumers(consumer.New(consumer.Deps{
+			Store: consumerRows{m: out.store.own, v: out.version, f: f}, Rule: share, Authz: access,
+			Stacks: stackRow{space: access.team, f: f},
 		}))
 	return out
 }
@@ -283,6 +289,14 @@ var (
 func TestUnitSharingAndVersionFailures(t *testing.T) {
 	t.Parallel()
 	operations := map[string]func(*testing.T, *faults) func() error{
+		"ModuleVersionsUsed": func(t *testing.T, f *faults) func() error {
+			x := newSharingFixture(t, f)
+			p, _ := kernel.PrincipalFrom(x.ctx)
+			return func() error {
+				_, err := x.srv.StackVersions().ModuleVersionsUsed(x.ctx, p, []kernel.ULID{kernel.NewULID()})
+				return err //nolint:wrapcheck // the handler's answer
+			}
+		},
 		"Module": func(t *testing.T, f *faults) func() error {
 			x := newSharingFixture(t, f)
 			if err := x.operations(x.ctx, "terraform-aws-vpc", "")["ModuleShare"](); err != nil {

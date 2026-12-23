@@ -9,11 +9,12 @@
 // generated response, a module as the Module schema shows it with its
 // ETag and the contexts, environment and policies attached to it, or a problem: *module.Denied as forbidden, *module.Missing as
 // not-found, and a *kernel.Invalid or a stale If-Match as the API's
-// problem register answers them.
+// problem register answers them. StackVersions renders the versions stacks
+// use as the Version schema shows them, for the stack view.
 //
 // # Dependencies
 //
 // It imports the generated API, the registry's module service and port,
-// the access, configuration and policies api packages, internal/kernel and platform/httpkit/problem
+// the access, configuration, policies and stacks api packages, internal/kernel and platform/httpkit/problem
 // and strict.
 package http

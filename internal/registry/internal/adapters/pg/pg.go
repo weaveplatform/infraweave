@@ -72,17 +72,22 @@ const columns = `m.account_id, m.id, m.slug, m.name, m.terraform_provider, m.spa
 	m.github_action_deploy, m.runner_image, m.public, m.worker_pool_id, m.vcs_integration_id,
 	m.vcs_detached, m.tracked_commit, m.version, m.created_at, m.updated_at`
 
-// scan reads columns, then extra.
-func scan(row pgx.Row, extra ...any) (port.Module, error) {
-	var m port.Module
-	err := row.Scan(append([]any{
+// moduleDest is what columns are scanned into.
+func moduleDest(m *port.Module) []any {
+	return []any{
 		&m.Account, &m.ID, &m.Slug, &m.Name, &m.TerraformProvider, &m.Space,
 		&m.Provider, &m.Namespace, &m.Repository, &m.RepositoryURL, &m.Branch, &m.ProjectRoot,
 		&m.SparsePaths, &m.Labels, &m.Description, &m.WorkflowTool, &m.Administrative,
 		&m.Disabled, &m.LocalPreview, &m.Protected, &m.SkipVendor, &m.GithubDeploy,
 		&m.RunnerImage, &m.Public, &m.WorkerPool, &m.VCSIntegration, &m.VCSDetached, &m.TrackedCommit,
 		&m.Version, &m.CreatedAt, &m.UpdatedAt,
-	}, extra...)...)
+	}
+}
+
+// scan reads columns, then extra.
+func scan(row pgx.Row, extra ...any) (port.Module, error) {
+	var m port.Module
+	err := row.Scan(append(moduleDest(&m), extra...)...)
 	return m, err //nolint:wrapcheck // callers name the read
 }
 

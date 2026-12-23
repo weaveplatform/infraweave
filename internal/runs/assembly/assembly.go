@@ -460,6 +460,11 @@ func RegisterEvents(kinds *outbox.Kinds) error {
 // finish, back edges internal/app binds after it constructs them.
 func (d *Domain) BindDriftHooks(hooks ...runsapi.DriftHook) { d.reports.BindDriftHooks(hooks...) }
 
+// BindModules binds the domain told which registry modules each stack's
+// run resolved, a back edge internal/app binds after it constructs that
+// domain.
+func (d *Domain) BindModules(m runsapi.RunModules) { d.reports.BindModules(m) }
+
 // BindTestHooks binds the domains told how each module's test run ended,
 // in the transaction that ends it, back edges internal/app binds after it
 // constructs them.

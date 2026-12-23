@@ -53,7 +53,7 @@ func bearer(ctx context.Context) (accessapi.Bearer, error) {
 // take, or a federation token asked for outside a phase; 409
 // already-exists for an upload name taken; 404 for a run with
 // no workspace; and 400 for a report whose delta is missing or misplaced,
-// or that comes before the outputs it follows.
+// whose modules are misplaced, or that comes before the outputs it follows.
 var refusals = []struct {
 	err    error
 	typ    problem.Type
@@ -71,6 +71,10 @@ var refusals = []struct {
 	{
 		workersapi.ErrDeltaRefused, problem.InvalidRequest,
 		"A succeeded report of PLANNING carries the plan's delta, and no other report does.",
+	},
+	{
+		workersapi.ErrModulesRefused, problem.InvalidRequest,
+		"A succeeded report of INITIALIZING may carry modules, and no other report does.",
 	},
 	{
 		workersapi.ErrNoOutputs, problem.InvalidRequest,

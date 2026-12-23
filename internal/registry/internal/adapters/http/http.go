@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/consumer"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
@@ -35,6 +36,7 @@ type Server struct {
 	providerVersions *provider.Versions
 	versions         *version.Service
 	sharing          *sharing.Service
+	consumers        *consumer.Service
 	authz            accessapi.Authorizer
 	spaces           accessapi.Spaces
 	accounts         accessapi.Accounts

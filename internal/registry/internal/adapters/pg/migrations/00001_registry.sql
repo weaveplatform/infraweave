@@ -278,6 +278,33 @@ CREATE UNIQUE INDEX module_versions_held ON module_versions (account_id, module_
 -- The versions list pages by number, highest first.
 CREATE INDEX module_versions_order ON module_versions (account_id, module_id, number_order DESC, created_at DESC);
 
+-- A version a stack's tracked run resolved when it initialized. used marks
+-- the versions of the stack's latest such run, which the stack shows, and
+-- consumer those of its latest applied one, which the version counts: two
+-- facts, since a run may initialize and never apply. consumer_account_id
+-- is the stack's account, which a shared or published module's own account
+-- is not. It, stack_id and run_id have no foreign key because accounts,
+-- stacks and runs belong to other domains: a record holds its stack, whose
+-- delete removes its rows, and the purge of a deleted account removes the
+-- account's.
+-- ref: decision 0014 § "Module versions"; captures C380 and C381
+CREATE TABLE module_version_consumers (
+    account_id          uuid        NOT NULL,
+    module_id           uuid        NOT NULL,
+    version_id          uuid        NOT NULL,
+    consumer_account_id uuid        NOT NULL,
+    stack_id            uuid        NOT NULL,
+    run_id              uuid        NOT NULL,
+    recorded_at         timestamptz NOT NULL,
+    used                boolean     NOT NULL,
+    consumer            boolean     NOT NULL,
+    PRIMARY KEY (account_id, module_id, version_id, stack_id, run_id),
+    FOREIGN KEY (account_id, module_id, version_id) REFERENCES module_versions (account_id, module_id, id) ON DELETE CASCADE
+);
+
+-- A stack's view, its delete and its next record read the stack's rows.
+CREATE INDEX module_version_consumers_stack ON module_version_consumers (consumer_account_id, stack_id);
+
 -- A proposed local workspace of a module: the upload its test runs test,
 -- whose ID is the upload's, and the test cases its configuration file
 -- names, sealed to the row as a version's are, with the commit its runs

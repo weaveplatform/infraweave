@@ -796,6 +796,16 @@ and OIDC token settings ([0006](0006-authentication-and-tokens.md)).
   each unit's directory, since `run --all` writes the units' documents one
   after another with no unit's name
   ([33 section 7.2](../reference/33-vendor-tool-documents.md#72-plans-outputs-and-render)).
+- **After initializing** the runner reads the registry modules the tool
+  resolved from `.terraform/modules/modules.json` and reports `succeeded`
+  with `modules`, each entry's source address and version; the list is empty
+  when there is no manifest or no registry module, and absent when the run
+  skipped initialization or the manifest does not parse, which the run's log
+  says and which fails nothing. Any other report with `modules` answers
+  `400` `invalid-request`. The server hands a tracked run's list to
+  `registry`, through `runsapi.RunModules`, in that request's transaction,
+  and tells it when the run's apply succeeds
+  ([0014](0014-module-and-provider-registry.md#module-versions)).
 - **After planning** the runner uploads two sealed artifacts: `plan.json`,
   the tool's `show -json` of the plan, and `changes.json`, the changes
   `internal/iac` parses from it, which the server reads for the run's

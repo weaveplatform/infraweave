@@ -39,14 +39,15 @@ type Server struct {
 // resolving a Terragrunt stack's effective versions in catalog. Its stacks have no configuration until
 // BindConfiguration binds a reader, no blocker until SetStackStatus binds
 // one, no rollback until BindStateRollbacks binds one, no AWS
-// integration attachment until BindAwsAttachments binds a reader, and no
-// schedule until BindSchedules binds one.
+// integration attachment until BindAwsAttachments binds a reader, no
+// schedule until BindSchedules binds one, and uses no module version until
+// BindModuleVersions binds one.
 func New(svc *core.Service, graph *dependency.Service, authz accessapi.Authorizer, spaces accessapi.Spaces, catalog vendorsapi.Catalog) Server {
 	return Server{
 		stacks: svc, graph: graph, authz: authz, spaces: spaces, catalog: catalog,
 		edges: &edges{
 			config: unbound{}, status: unbound{}, rollbacks: unbound{}, requests: unbound{}, policies: unbound{},
-			aws: unbound{}, credentials: unbound{}, schedules: unbound{},
+			aws: unbound{}, credentials: unbound{}, schedules: unbound{}, versions: unbound{},
 		},
 	}
 }
@@ -446,9 +447,9 @@ func driftView(drifted map[kernel.ULID]kernel.ULID, id kernel.ULID) (bool, *stri
 // whether p has starred it, its space by slug, its attached contexts and
 // own and resolved config elements, the run blocking it, its outputs,
 // the run that found it drifted, whether its state is rolled back, its dependencies whose both stacks p
-// may read, its schedules and drift detection, read for all at once, and
-// a Terragrunt stack's effective versions, each vendor and constraint
-// resolved once.
+// may read, its schedules and drift detection and the module versions it
+// uses, read for all at once, and a Terragrunt stack's effective versions,
+// each vendor and constraint resolved once.
 func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack) ([]api.Stack, error) {
 	out := make([]api.Stack, 0, len(all))
 	if len(all) == 0 {
@@ -517,6 +518,10 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, err
 	}
+	used, err := s.moduleVersions(ctx, p, ids)
+	if err != nil {
+		return nil, err
+	}
 	settings := make([]stacksapi.Settings, 0, len(all))
 	for _, st := range all {
 		settings = append(settings, st.Settings)
@@ -560,6 +565,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		if err := scheduleViews(&v, st.Slug, schedules[st.ID]); err != nil {
 			return nil, err
 		}
+		v.ModuleVersionsUsed = used[st.ID]
 		v.Integrations = stackIntegrations(v.AttachedAwsIntegrations, detections, gcp, st.ID)
 		v.IsDrifted, v.DriftDetectedBy = driftView(drifted, st.ID)
 		if b, ok := blockers[st.ID]; ok {

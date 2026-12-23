@@ -22,7 +22,13 @@ import (
 // shareWorld is holdWorld with a module of its account in the top space.
 func shareWorld(t *testing.T) holdWorld {
 	t.Helper()
-	w := newHoldWorld(t)
+	return shareWorldConfig(t, config.Defaults())
+}
+
+// shareWorldConfig is shareWorld of a server configured as c.
+func shareWorldConfig(t *testing.T, c config.Config) holdWorld {
+	t.Helper()
+	w := newHoldWorldConfig(t, c)
 	if _, err := w.q.Exec(t.Context(), `INSERT INTO modules (account_id, id, slug, name,
 			terraform_provider, space_id, provider, repository, branch, workflow_tool)
 		VALUES ($1, $2, 'terraform-aws-vpc', 'vpc', 'aws', $1, 'GIT', 'terraform-aws-vpc', 'main',
@@ -97,8 +103,9 @@ func TestAccModuleShareHoldRace(t *testing.T) {
 
 // TestAccModuleSharesPurgedWithTheirTargetAccount checks the registry's
 // purge as the server wires it: once account.deleted is delivered for an
-// account a module is shared to, the module has no share to it, and its
-// other shares are unchanged.
+// account a module is shared to, the module has no share to it and its
+// versions no consumer of it, and the module's other shares and consumers
+// are unchanged.
 func TestAccModuleSharesPurgedWithTheirTargetAccount(t *testing.T) {
 	ctx := t.Context()
 	db := sqltest.Open(t)
@@ -137,6 +144,18 @@ func TestAccModuleSharesPurgedWithTheirTargetAccount(t *testing.T) {
 			($1, gen_random_uuid(), $2, $1, NULL)`, owner, module, consumer, kept); err != nil {
 		t.Fatal(err)
 	}
+	release := kernel.NewULID()
+	if _, err := q.Exec(ctx, `INSERT INTO module_versions (account_id, module_id, id, number, number_order, state, commit)
+		VALUES ($1, $2, $3, '1.0.0', '\x00', 'ACTIVE', '{}')`, owner, module, release); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.Exec(ctx, `INSERT INTO module_version_consumers (account_id, module_id, version_id,
+			consumer_account_id, stack_id, run_id, recorded_at, used, consumer)
+		VALUES ($1, $2, $3, $4, gen_random_uuid(), gen_random_uuid(), now(), true, true),
+			($1, $2, $3, $5, gen_random_uuid(), gen_random_uuid(), now(), true, true)`,
+		owner, module, release, consumer, kept); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := d.Access.OperatorAPI().OrganizationDelete(op,
 		opapi.OrganizationDeleteRequestObject{Organization: "consumer"}); err != nil {
 		t.Fatal(err)
@@ -150,6 +169,13 @@ func TestAccModuleSharesPurgedWithTheirTargetAccount(t *testing.T) {
 			t.Fatal(err)
 		}
 		return out
+	}
+	consumers := func() (n int) {
+		if err := q.QueryRow(ctx, `SELECT count(*) FROM module_version_consumers WHERE account_id = $1`,
+			owner).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
 	}
 	reg := queue.NewRegistry()
 	if err := events.Register(reg); err != nil {
@@ -168,10 +194,11 @@ func TestAccModuleSharesPurgedWithTheirTargetAccount(t *testing.T) {
 	deadline := time.After(15 * time.Second)
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
-	for shares() != "kept,top" {
+	for shares() != "kept,top" || consumers() != 1 {
 		select {
 		case <-deadline:
-			t.Fatalf("after the consumer's deletion the module's shares are %q, want kept,top", shares())
+			t.Fatalf("after the consumer's deletion the module's shares are %q, want kept,top, and its version has %d consumers, want 1",
+				shares(), consumers())
 		case <-tick.C:
 		}
 	}

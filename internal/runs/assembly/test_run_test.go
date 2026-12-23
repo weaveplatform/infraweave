@@ -698,10 +698,17 @@ func (oneStack) SetRunState(context.Context, kernel.AccountID, kernel.ULID, kern
 	return nil
 }
 
-// finishStackRun creates a tracked run of a stack of w's account, on a
-// domain of w's that has the stack and hooks bound, and
-// finishes it through a plan that changes nothing.
-func (w *testRuns) finishStackRun(t *testing.T, hooks ...runsapi.TestHook) {
+// stackInitializing creates a tracked run of a stack of w's account, on a
+// domain of w's that has the stack and that bind binds, until the test
+// ends, and reports it started in INITIALIZING; it answers the run and
+// its stack.
+func (w *testRuns) stackInitializing(t *testing.T, bind func(*Domain)) (kernel.ULID, kernel.ULID, workersapi.Step) {
+	t.Helper()
+	return w.stackRunInitializing(t, kernel.RunTypeTracked, bind)
+}
+
+// stackRunInitializing is stackInitializing for a run of the type typ.
+func (w *testRuns) stackRunInitializing(t *testing.T, typ kernel.RunType, bind func(*Domain)) (kernel.ULID, kernel.ULID, workersapi.Step) {
 	t.Helper()
 	stack := oneStack{settings: stacksapi.Settings{
 		Stack: stacksapi.Stack{
@@ -716,13 +723,13 @@ func (w *testRuns) finishStackRun(t *testing.T, hooks ...runsapi.TestHook) {
 		ClaimStacks: stack, Stacks: stack, Events: w.updates, Jobs: w.jobs, Now: w.clock,
 		Settings: DefaultSettings(),
 	})
-	defer func() { w.domain = d }()
-	w.domain.BindTestHooks(hooks...)
+	t.Cleanup(func() { w.domain = d })
+	bind(w.domain)
 	var made runsapi.CreatedRun
 	if err := w.in(t, func(ctx context.Context) error {
 		var err error
 		made, err = w.domain.Creator().Create(ctx, runsapi.CreateRequest{
-			Account: w.acct, Stack: stack.settings.ID, Type: kernel.RunTypeTracked,
+			Account: w.acct, Stack: stack.settings.ID, Type: typ,
 			TriggeredBy: "alice", Mode: runsapi.None,
 			Commit: runsapi.Commit{Hash: "abc", Message: "m", AuthorName: "Alice", Timestamp: w.clock()},
 		})
@@ -738,10 +745,18 @@ func (w *testRuns) finishStackRun(t *testing.T, hooks ...runsapi.TestHook) {
 	s := w.mustReport(t, made.ID, workersapi.Report{
 		StateVersion: a.StateVersion, State: kernel.RunStateInitializing, Event: workersapi.ReportStarted,
 	})
-	s = w.mustReport(t, made.ID, workersapi.Report{
+	return made.ID, stack.settings.ID, s
+}
+
+// finishStackRun finishes a tracked run of a stack of w's account, with
+// hooks bound, through a plan that changes nothing.
+func (w *testRuns) finishStackRun(t *testing.T, hooks ...runsapi.TestHook) {
+	t.Helper()
+	run, _, s := w.stackInitializing(t, func(d *Domain) { d.BindTestHooks(hooks...) })
+	s = w.mustReport(t, run, workersapi.Report{
 		StateVersion: s.StateVersion, State: kernel.RunStateInitializing, Event: workersapi.ReportSucceeded,
 	})
-	s = w.mustReport(t, made.ID, workersapi.Report{
+	s = w.mustReport(t, run, workersapi.Report{
 		StateVersion: s.StateVersion, State: kernel.RunStatePlanning, Event: workersapi.ReportSucceeded,
 		Delta: &kernel.PlanDelta{},
 	})

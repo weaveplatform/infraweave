@@ -12,10 +12,11 @@ import (
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
-// unbound is the configuration, run status, state, cloud integrations
-// and schedules of a server whose configuration, runs, state, cloud and
-// schedules domains are not bound: no stack has a context, a config
-// element, an output, an AWS integration attachment or a schedule, no run
+// unbound is the configuration, run status, state, cloud integrations,
+// schedules and module versions of a server whose configuration, runs,
+// state, cloud, schedules and registry domains are not bound: no stack has
+// a context, a config element, an output, an AWS integration attachment, a
+// schedule or a module version, no run
 // blocks one, no run exists, and no stack is rolled back.
 type unbound struct{}
 
@@ -79,6 +80,10 @@ func (unbound) DriftDetections(context.Context, kernel.AccountID, []kernel.ULID)
 	return map[kernel.ULID]stacksapi.DriftDetection{}, nil
 }
 
+func (unbound) ModuleVersionsUsed(context.Context, kernel.Principal, []kernel.ULID) (map[kernel.ULID][]stacksapi.ModuleVersion, error) {
+	return map[kernel.ULID][]stacksapi.ModuleVersion{}, nil
+}
+
 // edges holds the server's back edges. Every copy of a Server shares
 // one, so a binding made after the server was handed out reaches it.
 type edges struct {
@@ -90,6 +95,7 @@ type edges struct {
 	status      stacksapi.StackStatus
 	rollbacks   stacksapi.StateRollbacks
 	schedules   stacksapi.StackSchedules
+	versions    stacksapi.ModuleVersionsUsed
 }
 
 // BindPolicies binds the policy projections without a stacks-to-policies import.
@@ -157,6 +163,32 @@ func (s Server) BindStateRollbacks(r stacksapi.StateRollbacks) { s.edges.rollbac
 // runs, tasks and deletes through. It runs during construction, before
 // the server serves a request.
 func (s Server) BindSchedules(sc stacksapi.StackSchedules) { s.edges.schedules = sc }
+
+// BindModuleVersions makes m what every copy of s reads the module
+// versions a stack uses through. It runs during construction, before the
+// server serves a request.
+func (s Server) BindModuleVersions(m stacksapi.ModuleVersionsUsed) { s.edges.versions = m }
+
+// moduleVersions reads the module versions each of p's account's stacks
+// ids uses as the API answers them, an entry for every stack; one that does
+// not decode is a fault of the server's.
+func (s Server) moduleVersions(ctx context.Context, p kernel.Principal, ids []kernel.ULID) (map[kernel.ULID][]api.Version, error) {
+	used, err := s.edges.versions.ModuleVersionsUsed(ctx, p, ids)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the registry domain names the read
+	}
+	out := make(map[kernel.ULID][]api.Version, len(ids))
+	for _, id := range ids {
+		views := make([]api.Version, len(used[id]))
+		for i, v := range used[id] {
+			if err := json.Unmarshal(v.View, &views[i]); err != nil {
+				return nil, fmt.Errorf("stacks: decode a module version stack %s uses: %w", id, err)
+			}
+		}
+		out[id] = views
+	}
+	return out, nil
+}
 
 // scheduleViews fills v's scheduledRuns, scheduledTasks and
 // scheduledDeletes with ss, in the stack slug. A run's runtimeConfig is

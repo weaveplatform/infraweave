@@ -426,6 +426,9 @@ const (
 // SkipDestroying is set by the end of a test run's APPLYING whose
 // environment sets INFRAWEAVE_SKIP_DESTROYING: the run passes through
 // DESTROYING without destroying what it applied.
+// Modules are the registry modules the run's initialization resolved, which
+// a succeeded report of INITIALIZING may carry and no other report does;
+// nil when the report says nothing of them.
 type Report struct {
 	StateVersion   int64
 	State          kernel.RunState
@@ -434,6 +437,14 @@ type Report struct {
 	Delta          *kernel.PlanDelta
 	LogChunks      *int64
 	SkipDestroying bool
+	Modules        []ResolvedModule
+}
+
+// ResolvedModule is a registry module an initialization resolved: its
+// source address, <host>/<namespace>/<name>/<provider>, and version.
+type ResolvedModule struct {
+	Source  string
+	Version string
 }
 
 // Action is what a report's answer tells the worker to do.
@@ -523,6 +534,11 @@ var (
 	// delta, or another report with one.
 	ErrDeltaRefused = errors.New(
 		"workers: a delta comes with a succeeded report of PLANNING, and with it alone",
+	)
+	// ErrModulesRefused reports a report with modules other than a
+	// succeeded one of INITIALIZING.
+	ErrModulesRefused = errors.New(
+		"workers: modules come with a succeeded report of INITIALIZING, and with it alone",
 	)
 	// ErrUploadExists reports an upload whose name the run's state version
 	// already declared with another size or SHA-256, or recorded.

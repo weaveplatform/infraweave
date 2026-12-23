@@ -26,6 +26,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/protocol"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/consumer"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/provider"
@@ -72,10 +73,13 @@ type Deps struct {
 	Accounts accessapi.Accounts
 	// Owners finds an account by its slug: the namespace of a module on the
 	// registry protocol, and an account a module is shared to.
-	Owners         accessapi.AccountsBySlug
-	Pools          workersapi.Pools
-	PoolMetadata   workersapi.PoolMetadataReader
-	StackIDs       stacksapi.StackIDs
+	Owners       accessapi.AccountsBySlug
+	Pools        workersapi.Pools
+	PoolMetadata workersapi.PoolMetadataReader
+	StackIDs     stacksapi.StackIDs
+	// Stacks are held by the record of the versions they use, and name a
+	// version's consumers.
+	Stacks         stacksapi.Stacks
 	Contexts       configapi.ModuleConfiguration
 	Environment    configapi.Environment
 	Policies       policyapi.ModulePolicyView
@@ -210,6 +214,7 @@ type Domain struct {
 	pver  *provider.Versions
 	ver   *version.Service
 	share *sharing.Service
+	cons  *consumer.Service
 	store *pg.Store
 	api   http.Server
 	// protocol serves the module registry protocol.
@@ -253,6 +258,9 @@ func New(d Deps) *Domain {
 		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz, Accounts: d.Owners, Features: d.Features,
 	})
 	svc.BindAccountShares(share)
+	cons := consumer.New(consumer.Deps{
+		Store: store, Rule: share, Accounts: d.Owners, Authz: d.Authz, Stacks: d.Stacks, Host: Host(d.PublicURL),
+	})
 	prov.WithVersions(pver)
 	owners := moduleOwners{store: store, svc: svc, contexts: d.Contexts, environment: d.Environment}
 	td := version.TestRunDeps{Creator: d.Runs, Runtime: d.RuntimeConfigs, Elements: owners.elements}
@@ -261,7 +269,7 @@ func New(d Deps) *Domain {
 	}
 	ver.BindTestRuns(td)
 	return &Domain{
-		svc: svc, keys: keys, prov: prov, pver: pver, ver: ver, share: share, store: store, contexts: d.Contexts, environment: d.Environment,
+		svc: svc, keys: keys, prov: prov, pver: pver, ver: ver, share: share, cons: cons, store: store, contexts: d.Contexts, environment: d.Environment,
 		protocol: protocol.New(protocol.Deps{
 			Store: store, Accounts: d.Owners, Rule: share, Signer: d.Objects,
 			URLTTL: d.Settings.Download.URLTTL, Features: d.Features,
@@ -270,7 +278,7 @@ func New(d Deps) *Domain {
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
 			Integrations: d.Integrations,
-		}, Host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithProviderVersions(pver).WithVersions(ver).WithSharing(share).WithRunViews(d.RunViews),
+		}, Host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithProviderVersions(pver).WithVersions(ver).WithSharing(share).WithConsumers(cons).WithRunViews(d.RunViews),
 	}
 }
 
@@ -376,10 +384,13 @@ const PurgeBatch = 500
 // Purge deletes the deleted account acct's modules, Terraform provider
 // versions, GPG keys and Terraform providers, versions before the keys
 // that sign them and the providers they belong to, and the shares of
-// other accounts' modules to it. internal/app runs it for each
+// other accounts' modules to it and its stacks' use of them. internal/app runs it for each
 // accessapi.Deleted.
 func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
 	if err := d.share.Purge(ctx, acct, PurgeBatch); err != nil {
+		return err //nolint:wrapcheck // the store names the purge
+	}
+	if err := d.cons.Purge(ctx, acct, PurgeBatch); err != nil {
 		return err //nolint:wrapcheck // the store names the purge
 	}
 	if err := d.svc.Purge(ctx, acct, PurgeBatch); err != nil {
@@ -397,6 +408,18 @@ func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
 // TestHook judges each test case of a module version from how its run
 // ended, the back edge internal/app binds in the runs domain.
 func (d *Domain) TestHook() runsapi.TestHook { return d.ver }
+
+// RunModules records the registry modules each stack's tracked run
+// resolved, the back edge internal/app binds in the runs domain.
+func (d *Domain) RunModules() runsapi.RunModules { return d.cons }
+
+// StackGuard deletes a deleted stack's record of the module versions it
+// used.
+func (d *Domain) StackGuard() stacksapi.StackGuard { return d.cons }
+
+// ModuleVersionsUsed renders the module versions stacks use, the back edge
+// internal/app binds in the stacks domain.
+func (d *Domain) ModuleVersionsUsed() stacksapi.ModuleVersionsUsed { return d.api.StackVersions() }
 
 // SpaceGuard is the domain's say in the access domain's space deletes and
 // moves, which internal/app registers there: a space a module lives in, or

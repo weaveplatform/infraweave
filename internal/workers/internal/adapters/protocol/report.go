@@ -38,6 +38,12 @@ func (s Server) WorkerRunReport(ctx context.Context, req gen.WorkerRunReportRequ
 			Outputs: d.Outputs,
 		}
 	}
+	if ms := req.Body.Modules; ms != nil {
+		r.Modules = make([]workersapi.ResolvedModule, len(*ms))
+		for i, m := range *ms {
+			r.Modules[i] = workersapi.ResolvedModule{Source: m.Source, Version: m.Version}
+		}
+	}
 	next, err := s.svc.Report(ctx, b, run, r)
 	if err != nil {
 		return nil, s.answer(ctx, err)

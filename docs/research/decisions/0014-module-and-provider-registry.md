@@ -316,9 +316,18 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
   `moduleVersionsUsed` reads the rows through
   `stacksapi.ModuleVersionsUsed`, a back edge `registry` implements. A stack
   is a consumer of a version once a tracked run of the stack that resolved
-  it has applied; a proposed run, and a tracked run that did not apply, add
-  none. `moduleVersionsUsed` lists what any initialized run of the stack
-  resolved.
+  it has applied, and stops being one when a later tracked run that resolved
+  another version applies; a proposed run, and a tracked run that did not
+  apply, change nothing (C380). `moduleVersionsUsed` lists what the latest
+  tracked run to initialize resolved, whether or not it applied; which other
+  runs change it is open (C381). `consumers` lists the caller's account's
+  stacks in spaces the caller reads, by ID, and `consumerCount` counts every
+  account's. A report names any address it likes, so an entry is recorded
+  only when it names an `ACTIVE` version of a module of the run's account, a
+  published module or one shared to that account; the rest are dropped and
+  fail nothing. A stack shows another account's version without its test
+  runs, its `PARSE` run and who triggered or yanked it. Deleting a stack or a
+  version deletes its rows.
 - **Events.** Every state change appends a typed `module_version` event,
   `registryapi.VersionUpdated`, to the outbox in the change's transaction
   ([0015](0015-events-notifications-webhooks-audit.md)). The notification

@@ -1047,3 +1047,56 @@ func TestUnitExecLog(t *testing.T) {
 	equal(t, "chunks reported", counts,
 		[]string{"started none", "succeeded 1", "succeeded 1", "succeeded 1"})
 }
+
+// TestUnitExecReportsResolvedModules checks that a succeeded
+// initialization's report, and no other, carries the registry modules the
+// tool's manifest lists, an empty list when there is no manifest, and
+// nothing, with a line in the run's log, when it cannot be read; and that
+// a run that fails its initialization reports none.
+func TestUnitExecReportsResolvedModules(t *testing.T) {
+	const manifest = `{"Modules":[{"Key":"","Source":"","Dir":"."},` +
+		`{"Key":"m","Source":"registry.example/acme/vpc/aws","Version":"1.0.0","Dir":".terraform/modules/m"}]}`
+	for name, c := range map[string]struct {
+		manifest  string
+		afterInit string
+		want      *[]wire.ResolvedModule
+		log       string
+	}{
+		"a manifest": {
+			manifest: manifest,
+			want:     &[]wire.ResolvedModule{{Source: "registry.example/acme/vpc/aws", Version: "1.0.0"}},
+		},
+		"no manifest":              {want: &[]wire.ResolvedModule{}},
+		"a malformed manifest":     {manifest: "{", log: "the registry modules this run uses are not recorded"},
+		"an after_init hook fails": {manifest: manifest, afterInit: "exit 1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			if c.manifest != "" {
+				dir := filepath.Join(w.checkout, ".terraform", "modules")
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "modules.json"), []byte(c.manifest), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.afterInit != "" {
+				w.h.Spec.Hooks = map[string][]string{"after_init": {c.afterInit}}
+			}
+			_ = w.run()
+			for _, r := range w.w.reports {
+				var want *[]wire.ResolvedModule
+				if r.State == wire.WorkerStateINITIALIZING && r.Event == wire.Succeeded {
+					want = c.want
+				}
+				if !reflect.DeepEqual(r.Modules, want) {
+					t.Errorf("%s %s reported the modules %+v, want %+v", r.State, r.Event, r.Modules, want)
+				}
+			}
+			if !strings.Contains(w.out.String(), c.log) {
+				t.Errorf("the run's log lacks %q:\n%s", c.log, w.out.String())
+			}
+		})
+	}
+}

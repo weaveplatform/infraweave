@@ -5100,6 +5100,30 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C380",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "When does a stack that moves its pin to a newer module version stop consuming the old one? Observed on 2026-12-23 with a stack whose applied tracked run had resolved 1.0.0: a proposed run on another branch that pinned 1.1.0 and finished changed nothing, so 1.0.0 still listed the stack, 1.1.0 listed none and the stack's `moduleVersionsUsed` stayed [1.0.0]; after the pin was merged and the tracked run applied, 1.1.0 listed the stack, 1.0.0 answered `consumers` [] and `consumerCount` 0, and `moduleVersionsUsed` was [1.1.0]",
+      "howToCapture": "Apply a stack with a module at 1.0.0; move the pin to 1.1.0 on another branch, let its proposed run finish and read both versions' `consumers` and `consumerCount` and the stack's `moduleVersionsUsed`; merge, apply and read them again",
+      "blocks": "which runs change a module version's consumers and what a stack lists as used",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C381",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which runs change a stack's `moduleVersionsUsed` besides an applied tracked run? Observed: on 2026-12-19 a stack that had applied nothing listed the version a discarded tracked run had resolved; on 2026-12-23 a proposed run on another branch left it alone after an applied tracked run (C380). Until observed further, it lists what the latest tracked run to initialize resolved, whether or not that run applied. Not observed: a stack that has only had proposed runs, a proposed run on the tracked branch, a tracked run that waits or is discarded after an applied one, a task, a destroy run, and a tracked run that changes nothing, which leaves the consumers as they were",
+      "howToCapture": "On a new stack, let a proposed run finish and read `moduleVersionsUsed`; apply a tracked run at 1.0.0, then start a tracked run at 1.1.0 and read it while the run is UNCONFIRMED and after it is discarded; repeat with a proposed run on the tracked branch, a task that initializes, a tracked run whose plan changes nothing, and a destroy run, reading both versions' `consumers` too",
+      "blocks": "what a stack lists as used after runs that do not apply",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
     }
+
   ]
 }

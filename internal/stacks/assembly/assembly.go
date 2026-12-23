@@ -218,6 +218,11 @@ func (d *Domain) BindStateRollbacks(r stacksapi.StateRollbacks) { d.api.BindStat
 // it constructs that domain; until then a stack lists none.
 func (d *Domain) BindSchedules(s stacksapi.StackSchedules) { d.api.BindSchedules(s) }
 
+// BindModuleVersions binds the registry domain's reader of the module
+// versions each stack uses, a back edge internal/app binds after it
+// constructs that domain.
+func (d *Domain) BindModuleVersions(m stacksapi.ModuleVersionsUsed) { d.api.BindModuleVersions(m) }
+
 // BindPullRequests binds the VCS request history reader after construction.
 func (d *Domain) BindPullRequests(r stacksapi.PullRequestReader) { d.api.BindPullRequests(r) }
 

@@ -126,7 +126,7 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 	if err := s.integrations(ctx, p, m, &v); err != nil {
 		return api.Module{}, err
 	}
-	if err := s.currentAndLatest(ctx, m, &v); err != nil {
+	if err := s.currentAndLatest(ctx, p, m, &v); err != nil {
 		return api.Module{}, err
 	}
 	if v.SharedAccounts, err = s.sharedAccounts(ctx, m); err != nil {
@@ -141,7 +141,7 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 // currentAndLatest fills v's current, m's most recently created version
 // of any state, and latest, its ACTIVE version of the highest number;
 // each is null while there is none.
-func (s Server) currentAndLatest(ctx context.Context, m port.Module, v *api.Module) error {
+func (s Server) currentAndLatest(ctx context.Context, p kernel.Principal, m port.Module, v *api.Module) error {
 	if s.versions == nil {
 		return nil
 	}
@@ -158,7 +158,7 @@ func (s Server) currentAndLatest(ctx context.Context, m port.Module, v *api.Modu
 		} else if err != nil {
 			return err //nolint:wrapcheck // the store names the read
 		}
-		view, err := s.versionView(ctx, m, got)
+		view, err := s.versionView(ctx, p, m, got)
 		if err != nil {
 			return err
 		}

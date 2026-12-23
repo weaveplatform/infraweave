@@ -48,7 +48,7 @@ func (s Server) VersionCreate(ctx context.Context, req api.VersionCreateRequestO
 	case err != nil:
 		return nil, err //nolint:wrapcheck // a *kernel.Invalid is answered as it is
 	}
-	view, err := s.versionView(ctx, m, v)
+	view, err := s.versionView(ctx, p, m, v)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +75,7 @@ func (s Server) ModuleVersion(ctx context.Context, req api.ModuleVersionRequestO
 	} else if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read
 	}
-	view, err := s.versionView(ctx, m, v)
+	view, err := s.versionView(ctx, p, m, v)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +154,7 @@ func (s Server) versionWrite(ctx context.Context, moduleID, versionID string,
 	} else if err != nil {
 		return api.Version{}, err //nolint:wrapcheck // the store names the write
 	}
-	return s.versionView(ctx, m, v)
+	return s.versionView(ctx, p, m, v)
 }
 
 // ModuleVersionFind answers the version of the module the path names
@@ -174,7 +174,7 @@ func (s Server) ModuleVersionFind(ctx context.Context, req api.ModuleVersionFind
 	} else if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read
 	}
-	view, err := s.versionView(ctx, m, v)
+	view, err := s.versionView(ctx, p, m, v)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +222,7 @@ func (s Server) ModuleSearchModuleVersions(ctx context.Context, req api.ModuleSe
 		Edges: make([]api.VersionsConnection, 0, len(res.Edges)), PageInfo: apisearch.PageInfo(res),
 	}
 	for _, e := range res.Edges {
-		view, err := s.versionView(ctx, m, e.Node)
+		view, err := s.versionView(ctx, p, m, e.Node)
 		if err != nil {
 			return nil, err
 		}
@@ -301,7 +301,7 @@ func (s Server) ModuleVersions(ctx context.Context, req api.ModuleVersionsReques
 	}
 	out := api.VersionPage{Items: make([]api.Version, len(vs))}
 	for i, v := range vs {
-		if out.Items[i], err = s.versionView(ctx, m, v); err != nil {
+		if out.Items[i], err = s.versionView(ctx, p, m, v); err != nil {
 			return nil, err
 		}
 	}
@@ -376,10 +376,12 @@ func moduleMetadataView(m modulemetadata.ModuleMetadata) api.ModuleMetadata {
 	return out
 }
 
-// versionView is v of m as the API answers it, with its test runs in the
-// order they started. The members another capability fills answer their
-// empty value until it does.
-func (s Server) versionView(ctx context.Context, m port.Module, v version.Version) (api.Version, error) {
+// versionView is v of m as the API answers it to p, with its test runs in
+// the order they started and the stacks that consume it. A version of
+// another account's module, which a stack of p's uses, names no run or
+// login. The members another capability fills answer their empty value
+// until it does.
+func (s Server) versionView(ctx context.Context, p kernel.Principal, m port.Module, v version.Version) (api.Version, error) {
 	owner, err := s.accounts.Slug(ctx, m.Account)
 	if err != nil {
 		return api.Version{}, err //nolint:wrapcheck // the access domain names the read
@@ -395,12 +397,21 @@ func (s Server) versionView(ctx context.Context, m port.Module, v version.Versio
 	if err != nil {
 		return api.Version{}, err //nolint:wrapcheck // the store names the read
 	}
+	parse := v.ParseRun
+	if p.AccountID != m.Account {
+		// Another account's runs and logins are not the caller's to read.
+		by, yankedBy, ids, parse = nil, nil, nil, nil
+	}
 	runs := make([]api.RunRef, len(ids))
 	for i, id := range ids {
 		runs[i] = api.RunRef{Id: id.String()}
 	}
+	consumers, count, err := s.consumersView(ctx, p, v)
+	if err != nil {
+		return api.Version{}, err
+	}
 	return api.Version{
-		Metadata: metadataView(v.Metadata), MetadataParsingRun: parseRunView(v.ParseRun),
+		Metadata: metadataView(v.Metadata), MetadataParsingRun: parseRunView(parse),
 		Id: v.ID.String(), Number: v.Number.String(), State: api.VersionState(v.State),
 		Commit: api.Commit{
 			Hash: v.Commit.Hash, Tag: v.Commit.Tag, Url: v.Commit.URL, Message: v.Commit.Message,
@@ -410,7 +421,7 @@ func (s Server) versionView(ctx context.Context, m port.Module, v version.Versio
 		SourceURL: v.Commit.URL, TriggeredBy: by, CreatedAt: unix(v.CreatedAt.Unix()), Notes: v.Notes,
 		Yanked: v.YankedAt != nil, YankedBy: yankedBy, YankNote: v.YankNote, LastPulledAt: unixOf(v.LastPulledAt),
 		Module:    api.VersionModuleInfo{Id: m.Slug, Name: m.Name, Owner: owner},
-		Consumers: []api.StackRef{}, Runs: runs,
+		Consumers: consumers, ConsumerCount: count, Runs: runs,
 		VersionCount: int32(v.VersionCount), //nolint:gosec // a version's test cases name few tool versions
 	}, nil
 }

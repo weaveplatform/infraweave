@@ -543,7 +543,12 @@ consumers for shared and public modules [G]. Observed, a download sets the versi
 `lastPulledAt` and leaves the module's null, after a consumer stack's applied run too,
 and a re-read about six hours after a test case's download found the module's still
 null (observed 2026-12-19, 2026-12-22 and 2026-12-23, C348). A stack becomes a tracked consumer only
-after one successful (initialized) run [D] trigger-policy.
+after one successful (initialized) run [D] trigger-policy. Observed, moving a stack's pin
+from 1.0.0 to 1.1.0 changed nothing while a proposed run on another branch finished with
+the new version; once the tracked run applied, 1.1.0 listed the stack, 1.0.0 had
+`consumers` [] and `consumerCount` 0, and `moduleVersionsUsed` was [1.1.0] (observed
+2026-12-23, C380). Which runs other than an applied one change `moduleVersionsUsed` is
+open (C381).
 
 ## 7. Sharing and availability
 
