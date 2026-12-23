@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
@@ -104,7 +105,8 @@ func TestUnitFakePassesTheServerLogContract(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	providertest.RunServerLog(t, providertest.ServerLogSubject{Provider: p, Deployment: provider.Deployment{Owner: owner, Identifiers: ids}, Arrange: arrange})
+	providertest.RunServerLog(t, providertest.ServerLogSubject{Provider: p, Deployment: provider.Deployment{Owner: owner, Identifiers: ids}, Arrange: arrange,
+		Whole: func(time.Time) bool { return true }})
 }
 
 func TestUnitAFakeDeploymentWhoseServersLoggedNothingReadsEmpty(t *testing.T) {
@@ -112,7 +114,7 @@ func TestUnitAFakeDeploymentWhoseServersLoggedNothingReadsEmpty(t *testing.T) {
 	if err := cloud.Put(fake.Record{Kind: fake.KindPlatform, ID: "platform/quiet", Scope: "region", Labels: labels("quiet")}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := p.ServerLog(t.Context(), provider.Deployment{Owner: "quiet"})
+	r, err := p.ServerLog(t.Context(), provider.Deployment{Owner: "quiet"}, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}

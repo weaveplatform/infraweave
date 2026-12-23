@@ -131,10 +131,12 @@ type Provider interface {
 	FetchCoverage(ctx context.Context, d Deployment, dir string) error
 	// ServerLog reads the log of the hosting deployment d's server
 	// processes from the cloud's log service, one entry a line as the
-	// server wrote it, oldest first: every entry that holds
-	// ServerStartMessage, and perhaps others. A cloud that cannot answer is
+	// server wrote it, oldest first: every entry since since or, for a
+	// zero since, every entry that holds ServerStartMessage, and perhaps
+	// others. A log service keeps an entry some time after it is written,
+	// so the newest may be missing. A cloud that cannot answer is
 	// ErrUnavailable.
-	ServerLog(ctx context.Context, d Deployment) (io.ReadCloser, error)
+	ServerLog(ctx context.Context, d Deployment, since time.Time) (io.ReadCloser, error)
 	// ServerPrincipal is the principal the server of the hosting
 	// deployment d presents to targetCloud's relying parties; asked of
 	// the hosting cloud's provider. A value it needs that d lacks is an

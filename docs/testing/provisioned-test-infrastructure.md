@@ -594,7 +594,11 @@ that one alone, on a deployment of its own. In order:
      with the token's version. IDs
      are replaced, because it is the one part of a capability profile's
      evidence uploaded from a public repository's runner; a source that
-     could not be read is listed under `unread`. It is written before
+     could not be read is listed under `unread`. Beside it,
+     `evidence/<name>/server.log` of the run directory keeps what the
+     deployed server's replicas logged since the capability profile started,
+     each request with its route, status and duration, cleaned the same way:
+     the teardown deletes the cloud's own copy. It is written before
      coverage restarts the worker controllers, whose logs it reads;
    - after a failure, the deployment's diagnostics go to its `evidence/`,
      then the health gate: the deployment

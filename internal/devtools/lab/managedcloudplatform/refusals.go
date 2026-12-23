@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -25,6 +26,12 @@ import (
 // profile's evidence that leaves the runner of a public repository, so it
 // holds no identifier: an issuer or audience only as whether it matches.
 const RefusalsFile = "refusals.json"
+
+// ServerLogFile is, in the evidence of a failed capability profile, what
+// the deployed server's replicas logged while it ran, each request with its
+// route, status and duration, without identifiers: the hosting deployment's
+// destroy deletes the cloud's own copy.
+const ServerLogFile = "server.log"
 
 // preparationFailedMessage is the message of the line a worker controller
 // logs for a run whose preparation failed, and must match the launcher's.
@@ -124,7 +131,7 @@ func (l *refusalLog) clean(text string) string {
 // refusals writes RefusalsFile into the failed capability profile's
 // directory: the preparations each worker pool cloud's controllers logged
 // as failed since the profile started, and the refusals its test output
-// names. What cannot be read is recorded and fails nothing, since the
+// names; and the server's log since then as ServerLogFile. What cannot be read is recorded and fails nothing, since the
 // profile has already failed.
 func (w *wholeRun) refusals(ctx context.Context, directory string, since time.Time) error {
 	j, err := journal.Open(w.r.Directory)
@@ -140,10 +147,32 @@ func (w *wholeRun) refusals(ctx context.Context, directory string, since time.Ti
 	if err := testLogRefusals(l, directory); err != nil {
 		l.unread(refusalFromTests, err)
 	}
+	if err := w.serverLog(ctx, l, *j.Value(), filepath.Base(directory), since); err != nil {
+		l.unread(w.env.Name+" server log", err)
+	}
 	if err := journal.WriteJSON(filepath.Join(directory, RefusalsFile), l.out); err != nil {
 		return fmt.Errorf("refusals: %w", err)
 	}
 	return nil
+}
+
+// serverLog publishes what the hosting deployment's server logged since
+// since as name's ServerLogFile, cleaned as l's refusals are.
+func (w *wholeRun) serverLog(ctx context.Context, l *refusalLog, j journal.Deployment, name string, since time.Time) error {
+	pr, err := w.p.providers().Lookup(w.env.Name)
+	if err != nil {
+		return err //nolint:wrapcheck // the registry names the cloud
+	}
+	r, err := pr.ServerLog(ctx, hostingDeployment(j), since)
+	if err != nil {
+		return err //nolint:wrapcheck // the caller names the source
+	}
+	defer func() { _ = r.Close() }()
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return fmt.Errorf("read: %w", err)
+	}
+	return evidenceWriter{directory: w.r.Directory, redactor: l.redactor}.text(name+"/"+ServerLogFile, l.clean(string(raw)))
 }
 
 // workerRefusals adds what the controller Pods of workers logged since.

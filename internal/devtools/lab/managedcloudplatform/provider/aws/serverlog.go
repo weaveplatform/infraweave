@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 )
@@ -23,11 +25,11 @@ const (
 // names no log group, or whose identifiers name no region.
 var ErrServerLogDeployment = errors.New("the aws deployment names no server log group or region")
 
-// ServerLog reads the server container's entries holding
-// provider.ServerStartMessage from the deployment's log group, through
+// ServerLog reads the server container's entries since since, or those
+// holding provider.ServerStartMessage for a zero since, from the deployment's log group, through
 // CloudWatch Logs filter-log-events, which the CLI pages through to the
 // end.
-func (p *Provider) ServerLog(ctx context.Context, d provider.Deployment) (io.ReadCloser, error) {
+func (p *Provider) ServerLog(ctx context.Context, d provider.Deployment, since time.Time) (io.ReadCloser, error) {
 	region, group := d.Identifiers[RegionKey], ""
 	for _, raw := range d.Inventory {
 		var e struct {
@@ -48,8 +50,12 @@ func (p *Provider) ServerLog(ctx context.Context, d provider.Deployment) (io.Rea
 			Message string `json:"message"`
 		} `json:"events"`
 	}
-	if err := p.aws(ctx, &out, region, "logs", "filter-log-events", "--log-group-name", group,
-		"--log-stream-name-prefix", serverStreamPrefix, "--filter-pattern", `"`+provider.ServerStartMessage+`"`); err != nil {
+	which := []string{"--filter-pattern", `"` + provider.ServerStartMessage + `"`}
+	if !since.IsZero() {
+		which = []string{"--start-time", strconv.FormatInt(since.UnixMilli(), 10)}
+	}
+	if err := p.aws(ctx, &out, region, append([]string{"logs", "filter-log-events", "--log-group-name", group,
+		"--log-stream-name-prefix", serverStreamPrefix}, which...)...); err != nil {
 		return nil, err
 	}
 	var b strings.Builder

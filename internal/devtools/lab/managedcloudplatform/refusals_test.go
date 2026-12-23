@@ -14,6 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 )
 
@@ -127,6 +128,13 @@ func TestUnitOnlyAFailedCapabilityProfileKeepsItsRefusals(t *testing.T) {
 			} else {
 				h.inv.platform.Kube = failingLogs{h.inv.platform.Kube}
 			}
+			if err := h.env.fakes.Clouds["aws"].PutObject(h.inv.run.Owner, fake.ServerLogKey,
+				[]byte(`{"msg":"request","route":"/api/v1/runs/{id}","duration_ms":30001}`+"\n"+`{"msg":"assume","tenant":"`+someTenant+`","role":"arn:aws:iam::123456789012:role/r"}`+"\n")); err != nil {
+				t.Fatal(err)
+			}
+			if !c.logs {
+				h.env.fakes.Providers["aws"].Unavailable("ServerLog")
+			}
 			if _, err := h.run(t); err == nil {
 				t.Fatal("a run with a failed capability profile passed")
 			}
@@ -134,6 +142,13 @@ func TestUnitOnlyAFailedCapabilityProfileKeepsItsRefusals(t *testing.T) {
 			var got Refusals
 			if err := journal.ReadJSON(filepath.Join(profiles, "second", RefusalsFile), &got); err != nil {
 				t.Fatal(err)
+			}
+			kept, err := os.ReadFile(filepath.Join(h.inv.run.Directory, evidence.Directory, "second", ServerLogFile))
+			if c.logs && (err != nil || !strings.Contains(string(kept), `"duration_ms":30001`) || strings.Contains(string(kept), someTenant) || strings.Contains(string(kept), "123456789012")) {
+				t.Errorf("the server's log %q, %v", kept, err)
+			}
+			if !c.logs && (!errors.Is(err, os.ErrNotExist) || !slices.ContainsFunc(got.Unread, func(s string) bool { return strings.HasPrefix(s, "aws server log: ") })) {
+				t.Errorf("a server log that cannot be read = %v, unread %v", err, got.Unread)
 			}
 			if (len(got.Unread) > 0) != c.unread || (len(got.Refusals) > 0) != c.logs {
 				t.Fatalf("refusals %+v", got)
