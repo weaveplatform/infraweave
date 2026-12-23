@@ -40,6 +40,26 @@ func get(t *testing.T, u string, h map[string]string) (int, []byte) {
 	return resp.StatusCode, b
 }
 
+// A projected token verifies under the cluster's issuer, trailing slash
+// included, and each is a token of its own, as a rotated one is.
+func TestUnitProjectedTokensVerify(t *testing.T) {
+	f := identityfake.New(objectID, header, uniqueID)
+	srv := f.Start()
+	t.Cleanup(srv.Close)
+	const account = "system:serviceaccount:iw-workers:workers"
+	first, second := f.Project(account), f.Project(account)
+	if first == second || f.Issuer(identityfake.Kubernetes) != srv.URL+"/kubernetes/" {
+		t.Fatalf("issuer %s", f.Issuer(identityfake.Kubernetes))
+	}
+	claims, err := federationtest.NewVerifier().Verify(t.Context(), f.Issuer(identityfake.Kubernetes), second)
+	if err != nil || claims.String("sub") != account || !claims.Contains([]string{identityfake.ProjectedAudience}) {
+		t.Fatalf("projected token: %v %v", claims, err)
+	}
+	if calls := f.Calls(); len(calls) != 2 || calls[1].Platform != identityfake.Kubernetes || calls[1].Token != second {
+		t.Fatalf("calls = %+v", calls)
+	}
+}
+
 func TestUnitIdentityTokensVerify(t *testing.T) {
 	f := identityfake.New(objectID, header, uniqueID)
 	srv := f.Start()

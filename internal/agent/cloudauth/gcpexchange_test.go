@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -64,6 +65,7 @@ func newGCPWorld(t *testing.T) *gcpWorld {
 		{"aws", awsIssuer, "https://iam.googleapis.com/" + wifPool + "/providers/aws"},
 		{"azure", host.Issuer(identityfake.Azure), w.app},
 		{"gcp", host.Issuer(identityfake.GCP), "https://iam.googleapis.com/" + wifPool + "/providers/gcp"},
+		{"aks", host.Issuer(identityfake.Kubernetes), TokenExchangeAudience},
 	} {
 		if err := w.fake.AddProvider(gcpfake.Provider{
 			Name: wifPool + "/providers/" + p.id, AttributeMapping: map[string]string{"google.subject": "assertion.sub"},
@@ -133,6 +135,39 @@ func TestUnitTheGCPExchangePresentsEachPoolIdentityWithItsAudience(t *testing.T)
 		if len(vars) != 1 || vars[GCPAccessToken] != impersonation.Token || vars[GCPAccessToken] == exchange.Token {
 			t.Fatalf("%s: vars %v", c.provider, vars)
 		}
+	}
+}
+
+// Google Cloud takes the token Entra ID does, so a pool on AKS serves both
+// with the one identity it declares.
+func TestUnitTheGCPExchangePresentsTheProjectedServiceAccountToken(t *testing.T) {
+	w := newGCPWorld(t)
+	file := filepath.Join(t.TempDir(), "azure-identity-token")
+	project(t, w.host, file)
+	t.Setenv("AZURE_FEDERATED_TOKEN_FILE", file)
+	x := w.exchangeOf(wire.KUBERNETESSERVICEACCOUNT, "aks")
+	audience := TokenExchangeAudience
+	x.TokenAudience = &audience
+	vars, err := w.x.Exchange(t.Context(), x)
+	if err != nil || vars[GCPAccessToken] == "" {
+		t.Fatalf("Exchange = %v", err)
+	}
+	if c := w.fake.Calls()[0]; c.Status != http.StatusOK || !c.Verified || c.Subject != serviceAccount {
+		t.Fatalf("the exchange %+v", c)
+	}
+}
+
+// A Pod the cluster projects no token into is a deployment to correct, so
+// the run's failure says so.
+func TestUnitAPodWithoutAProjectedTokenSaysWhatItLacks(t *testing.T) {
+	w := newGCPWorld(t)
+	want := ": the worker's KUBERNETES_SERVICE_ACCOUNT identity answered no token: " + workeridentity.ErrNotProjected.Error() + "."
+	if _, err := w.x.Exchange(t.Context(), w.exchangeOf(wire.KUBERNETESSERVICEACCOUNT, "aks")); err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Fatalf("Google Cloud: %v", err)
+	}
+	f := newAzureFixture(t)
+	if _, err := f.x.Exchange(t.Context(), exchange(wire.KUBERNETESSERVICEACCOUNT)); err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Fatalf("Azure: %v", err)
 	}
 }
 

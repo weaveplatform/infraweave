@@ -363,7 +363,8 @@
               "enum": [
                 "AZURE_MANAGED_IDENTITY",
                 "GCP_SERVICE_ACCOUNT",
-                "AWS_IAM_ROLE"
+                "AWS_IAM_ROLE",
+                "KUBERNETES_SERVICE_ACCOUNT"
               ],
               "type": "string"
             },

@@ -796,24 +796,50 @@ its WorkerPool's `spec.identity`:
 | `AZURE_MANAGED_IDENTITY` | `https://login.microsoftonline.com/<tenant>/v2.0` | the managed identity's object ID, kept in lower case |
 | `GCP_SERVICE_ACCOUNT` | `https://accounts.google.com` | the service account's unique ID |
 | `AWS_IAM_ROLE` | the account's outbound identity federation issuer, `https://<id>.tokens.sts.global.api.aws` | the role's ARN, `arn:aws:iam::<account>:role/<name>` |
+| `KUBERNETES_SERVICE_ACCOUNT` | the cluster's OIDC issuer URL exactly as its tokens carry it, on AKS with a trailing slash | `system:serviceaccount:<namespace>:<name>` |
 
 An administrator of the pool's space declares it; the worker does not
 report it, so a compromised worker cannot widen what an application
 trusts. The issuer is an http or https URL of at most 600 characters, and
-the subject a GUID, a run of decimal numerals or a role's ARN by
-provider. Attachment
+the subject a GUID, a run of decimal numerals, a role's ARN or a
+Kubernetes service account by provider. The issuer is kept as given,
+since Entra matches it exactly. Attachment
 and integration writes bring a `WORKER_IDENTITY` application's credentials
 in line with the pools' identities, and the hourly maintenance pass does
 so after a pool's identity changes. Pools that declare the same identity
 share one credential.
+
+A pool on AKS declares `KUBERNETES_SERVICE_ACCOUNT`, and the application
+trusts the cluster's service account token directly, in one exchange.
+`AZURE_MANAGED_IDENTITY` is for a virtual machine or Container Apps, whose
+metadata endpoint issues the managed identity's token. On AKS that token
+is itself obtained with a federated credential, and Entra refuses it as an
+application's client assertion: `AADSTS700231: Token obtained using a
+federated identity credential may not be used as a federated identity
+credential`. The failure of such a pool's run carries Entra's message and
+names the provider to declare.
+
+One declared identity serves an AKS pool's three clouds:
+
+| Integration | What a worker on AKS presents | What the customer trusts |
+|---|---|---|
+| Azure, `WORKER_IDENTITY` | the projected service account token | infraweave writes the application's credential |
+| Google Cloud, `generateCredentialsInWorker` | the same token | a provider of the cluster's issuer that allows the audience `api://AzureADTokenExchange`, and the subject's grant on the service account |
+| AWS, `WORKER_CREDENTIALS` | a managed identity's token for an Entra application, which the launcher's own `cloud.aws` settings name and no pool declares | the launchers' AWS role |
+
+AWS refuses no token obtained through a federated credential, so the
+managed identity that AKS workload identity gives the launchers assumes
+their AWS role whatever the pool declares.
 
 At each phase's handover the server names, in the run specification's
 `azureExchange`, the integration, the tenant, the application and the
 pool's provider. Before the phase starts, the worker,
 `internal/agent/cloudauth` in the launcher's preparation, obtains a token
 of its own identity for `api://AzureADTokenExchange` from
-`internal/agent/workeridentity`: on Azure, azidentity's managed identity
-or workload identity credential; on Google Cloud, an ID token from the
+`internal/agent/workeridentity`: on an Azure host, azidentity's managed
+identity credential; on AKS, the service account token the workload
+identity webhook projects for that audience into the file
+`AZURE_FEDERATED_TOKEN_FILE` names; on Google Cloud, an ID token from the
 metadata server; on AWS, `sts:GetWebIdentityToken` with the host's role
 session, RS256 and five minutes, which needs the account's outbound
 identity federation on. It presents that token through azidentity's client
@@ -824,10 +850,21 @@ provider presents as its client assertion, so neither the server, the
 workspace nor any artifact holds a credential. A refusal fails the run in
 its preparing state with `Azure integration <name> could not exchange the
 worker's identity: Entra ID refused it: AADSTS<code>: <description>.`,
-Entra's own description, and never the token. A stack on the public pool,
-or on a pool that declares no identity, fails its handover with `Azure
-integration <name> trusts the identity of the worker pool its stack runs
-on, and worker pool <pool> declares no identity.`
+Entra's own description, and never the token.
+
+The kubelet replaces a projected token once a fifth of its lifetime is
+left, so the worker reads the file at every exchange and keeps no token.
+The run holds the token its phase started with, and the azurerm provider
+presents it again for each new Azure token until the phase ends, up to the
+70 minute run timeout. The webhook's default lifetime of an hour may leave
+12 minutes, so the deployments set
+`azure.workload.identity/service-account-token-expiration` to 28800
+seconds, which leaves at least 96.
+
+A stack on the public pool, or on a pool that declares no identity, fails
+its handover with `Azure integration <name> trusts the identity of the
+worker pool its stack runs on, and worker pool <pool> declares no
+identity.`
 
 ### Google Cloud integration credentials
 
@@ -886,7 +923,9 @@ preparation, obtains a token of its pool's identity from
 `AWS_IAM_ROLE` with the audience `https:` followed by the provider's
 audience, which is Google's default for a provider, and for
 `AZURE_MANAGED_IDENTITY` with the integration's `audience`, because Entra
-ID issues a token only for a registered application. It exchanges that
+ID issues a token only for a registered application; and for
+`KUBERNETES_SERVICE_ACCOUNT` the projected token, whose one audience is
+`api://AzureADTokenExchange` whatever the integration's `audience`. It exchanges that
 token at `{sts}/v1/token` for a federated token with the `cloud-platform`
 scope, uses the federated token once to call `generateAccessToken` on the
 customer's account with the integration's scopes, and hands the run

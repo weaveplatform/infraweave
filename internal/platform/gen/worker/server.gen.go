@@ -249,9 +249,10 @@ func (e RunSpecCloudAssumptionAssumeWith) Valid() bool {
 
 // Defines values for RunSpecIdentityProvider.
 const (
-	AWSIAMROLE           RunSpecIdentityProvider = "AWS_IAM_ROLE"
-	AZUREMANAGEDIDENTITY RunSpecIdentityProvider = "AZURE_MANAGED_IDENTITY"
-	GCPSERVICEACCOUNT    RunSpecIdentityProvider = "GCP_SERVICE_ACCOUNT"
+	AWSIAMROLE               RunSpecIdentityProvider = "AWS_IAM_ROLE"
+	AZUREMANAGEDIDENTITY     RunSpecIdentityProvider = "AZURE_MANAGED_IDENTITY"
+	GCPSERVICEACCOUNT        RunSpecIdentityProvider = "GCP_SERVICE_ACCOUNT"
+	KUBERNETESSERVICEACCOUNT RunSpecIdentityProvider = "KUBERNETES_SERVICE_ACCOUNT"
 )
 
 // Valid indicates whether the value is a known member of the RunSpecIdentityProvider enum.
@@ -262,6 +263,8 @@ func (e RunSpecIdentityProvider) Valid() bool {
 	case AZUREMANAGEDIDENTITY:
 		return true
 	case GCPSERVICEACCOUNT:
+		return true
+	case KUBERNETESSERVICEACCOUNT:
 		return true
 	default:
 		return false
@@ -811,7 +814,7 @@ type RunSpec struct {
 	// Files The files mounted into the run's workspace, by path.
 	Files []RunSpecFile `json:"files"`
 
-	// GcpExchange The Google Cloud token exchange the run's worker makes for this phase, for a Google Cloud integration whose access tokens the worker generates. The worker obtains its identity's token from identityProvider, for https: followed by audience, or for tokenAudience when identityProvider is AZURE_MANAGED_IDENTITY; exchanges it at Google's Security Token Service for a federated token with audience; uses that token once to call IAM Credentials' generateAccessToken on serviceAccount with scopes for lifetimeSeconds; and hands the run the access token in GOOGLE_OAUTH_ACCESS_TOKEN, masked, unless environment sets that name. The federated token never reaches the run. A refusal at either call fails the phase in preparation, naming the integration, the stage and Google's error. None of its members is a secret. Absent when no such integration serves the phase.
+	// GcpExchange The Google Cloud token exchange the run's worker makes for this phase, for a Google Cloud integration whose access tokens the worker generates. The worker obtains its identity's token from identityProvider, for https: followed by audience, or for tokenAudience when identityProvider is AZURE_MANAGED_IDENTITY or KUBERNETES_SERVICE_ACCOUNT; exchanges it at Google's Security Token Service for a federated token with audience; uses that token once to call IAM Credentials' generateAccessToken on serviceAccount with scopes for lifetimeSeconds; and hands the run the access token in GOOGLE_OAUTH_ACCESS_TOKEN, masked, unless environment sets that name. The federated token never reaches the run. A refusal at either call fails the phase in preparation, naming the integration, the stage and Google's error. None of its members is a secret. Absent when no such integration serves the phase.
 	GcpExchange *RunSpecGcpExchange `json:"gcpExchange,omitempty"`
 
 	// Hooks Each phase's commands, by phase such as before_init or after_plan, in the order they run. Before a phase, the hooks of the contexts attached by hand run first, by priority, then those of the contexts attached automatically, then the stack's; after a phase they run in the reverse order.
@@ -871,7 +874,7 @@ type RunSpecAzureExchange struct {
 	// ClientId The application ID of the integration's Entra application.
 	ClientId string `json:"clientId"`
 
-	// IdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken.
+	// IdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or on AKS through workload identity, whose token Google Cloud accepts and Entra ID refuses; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken; KUBERNETES_SERVICE_ACCOUNT the token the worker's cluster projects for its service account, read from the file AZURE_FEDERATED_TOKEN_FILE names.
 	IdentityProvider RunSpecIdentityProvider `json:"identityProvider"`
 
 	// Integration The Azure integration's name, which a failure names.
@@ -962,12 +965,12 @@ type RunSpecFile struct {
 	WriteOnly bool `json:"writeOnly"`
 }
 
-// RunSpecGcpExchange The Google Cloud token exchange the run's worker makes for this phase, for a Google Cloud integration whose access tokens the worker generates. The worker obtains its identity's token from identityProvider, for https: followed by audience, or for tokenAudience when identityProvider is AZURE_MANAGED_IDENTITY; exchanges it at Google's Security Token Service for a federated token with audience; uses that token once to call IAM Credentials' generateAccessToken on serviceAccount with scopes for lifetimeSeconds; and hands the run the access token in GOOGLE_OAUTH_ACCESS_TOKEN, masked, unless environment sets that name. The federated token never reaches the run. A refusal at either call fails the phase in preparation, naming the integration, the stage and Google's error. None of its members is a secret. Absent when no such integration serves the phase.
+// RunSpecGcpExchange The Google Cloud token exchange the run's worker makes for this phase, for a Google Cloud integration whose access tokens the worker generates. The worker obtains its identity's token from identityProvider, for https: followed by audience, or for tokenAudience when identityProvider is AZURE_MANAGED_IDENTITY or KUBERNETES_SERVICE_ACCOUNT; exchanges it at Google's Security Token Service for a federated token with audience; uses that token once to call IAM Credentials' generateAccessToken on serviceAccount with scopes for lifetimeSeconds; and hands the run the access token in GOOGLE_OAUTH_ACCESS_TOKEN, masked, unless environment sets that name. The federated token never reaches the run. A refusal at either call fails the phase in preparation, naming the integration, the stage and Google's error. None of its members is a secret. Absent when no such integration serves the phase.
 type RunSpecGcpExchange struct {
 	// Audience The workload identity provider's audience, //iam.googleapis.com/ followed by its full resource name, which the exchange names.
 	Audience string `json:"audience"`
 
-	// IdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken.
+	// IdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or on AKS through workload identity, whose token Google Cloud accepts and Entra ID refuses; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken; KUBERNETES_SERVICE_ACCOUNT the token the worker's cluster projects for its service account, read from the file AZURE_FEDERATED_TOKEN_FILE names.
 	IdentityProvider RunSpecIdentityProvider `json:"identityProvider"`
 
 	// Integration The Google Cloud integration's name, which a failure names.
@@ -985,11 +988,11 @@ type RunSpecGcpExchange struct {
 	// ServiceAccount The email of the customer's service account the worker impersonates.
 	ServiceAccount string `json:"serviceAccount"`
 
-	// TokenAudience The audience of the identity token an AZURE_MANAGED_IDENTITY pool's worker presents: an application ID URI the provider allows. Absent for the other providers.
+	// TokenAudience The audience of the identity token an AZURE_MANAGED_IDENTITY pool's worker presents: an application ID URI the provider allows, or api://AzureADTokenExchange, the audience a KUBERNETES_SERVICE_ACCOUNT pool's token is projected for. Absent for the other providers.
 	TokenAudience *string `json:"tokenAudience,omitempty"`
 }
 
-// RunSpecIdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or its AKS workload identity; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken.
+// RunSpecIdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or on AKS through workload identity, whose token Google Cloud accepts and Entra ID refuses; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken; KUBERNETES_SERVICE_ACCOUNT the token the worker's cluster projects for its service account, read from the file AZURE_FEDERATED_TOKEN_FILE names.
 type RunSpecIdentityProvider string
 
 // RunSpecRun The run.
@@ -4881,121 +4884,123 @@ var swaggerSpec = []string{
 	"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",
-	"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",
+	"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",
+	"Wo1Iz1zuAJojpM0GRwh++unT/xsA",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

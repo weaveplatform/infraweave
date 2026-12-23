@@ -117,8 +117,10 @@ func NewGCPExchanger(identities workeridentity.Sources, client *http.Client, end
 
 // Exchange obtains a token of the worker's identity from the provider x
 // names, for "https:" and x's audience, Google's default audience of a
-// provider, or for x's tokenAudience from an Azure managed identity,
-// which Entra ID issues only for a registered application. It exchanges
+// provider, or for x's tokenAudience when it names one: from an Azure
+// managed identity, whose tokens Entra ID issues only for a registered
+// application, and from a Kubernetes service account, whose cluster
+// projects its token for one audience. It exchanges
 // that token at the Security Token Service for a federated token, uses
 // it once to call generateAccessToken on x's service account with x's
 // scopes and lifetime, and answers the access token by the name
@@ -130,14 +132,14 @@ func NewGCPExchanger(identities workeridentity.Sources, client *http.Client, end
 func (e *GCPExchanger) Exchange(ctx context.Context, x wire.RunSpecGcpExchange) (map[string]string, error) {
 	provider := workeridentity.Provider(x.IdentityProvider)
 	audience := "https:" + x.Audience
-	if provider == workeridentity.AzureManaged && x.TokenAudience != nil {
+	if x.TokenAudience != nil {
 		audience = *x.TokenAudience
 	}
 	subject, err := e.identities.Token(ctx, provider, audience)
 	if err != nil {
 		return nil, &GCPFailed{
 			Integration: x.Integration, Stage: StageExchange, Err: err,
-			Reason: fmt.Sprintf("the worker's %s identity answered no token.", provider),
+			Reason: noToken(provider, err),
 		}
 	}
 	federated, refused := e.federate(ctx, x, subject)

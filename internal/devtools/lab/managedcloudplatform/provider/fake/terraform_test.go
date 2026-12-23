@@ -419,7 +419,7 @@ func TestUnitThePoolDeploymentPrintsTheLaunchersIdentityOfItsShape(t *testing.T)
 		},
 		"azure": {
 			map[string]any{"identity_id": "/subscriptions/s/resourceGroups/g/providers/Microsoft.ManagedIdentity/userAssignedIdentities/l", "principal_id": "p", "aws_role_arn": role},
-			`{"aws_principal_arn":"` + role + `","issuer":"https://login.microsoftonline.com/fake/v2.0","provider":"AZURE_MANAGED_IDENTITY","subject":"p"}`,
+			`{"aws_principal_arn":"` + role + `","issuer":"https://oidc.example.test/fake/","provider":"KUBERNETES_SERVICE_ACCOUNT","subject":"system:serviceaccount:iw-workers:workers-worker-controller"}`,
 		},
 		"gcp": {
 			map[string]any{"service_account": "l@p.iam.gserviceaccount.com", "unique_id": "1", "aws_role_arn": role},

@@ -195,7 +195,8 @@ infraweave/
 │   │   │                          (sts:AssumeRoleWithWebIdentity), as the integration's workerAssumeWith says,
 │   │   │                          and exchanges the worker's own identity token for an Azure integration's (P15)
 │   │   ├── workeridentity/        the worker's own platform identity token: an Azure managed identity's or a
-│   │   │                          Google service account's, from its metadata endpoint (P15)
+│   │   │                          Google service account's, from its metadata endpoint, an AWS role's, from
+│   │   │                          STS, or a Kubernetes service account's, from its projected file (P15)
 │   │   ├── vcsagent/              long-polls /vcs-agent/v1 on serve (P19b)
 │   │   ├── flowsagent/            dials the Flows gateway on serve; docker, kubernetes and process executors (P18d)
 │   │   └── agenttest/             fake server over the generated worker spec

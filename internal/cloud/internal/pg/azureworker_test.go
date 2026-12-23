@@ -115,6 +115,29 @@ func TestAccAzureWorkerIdentity(t *testing.T) {
 		t.Fatalf("read on api: %+v, %v", p.AzureExchange, err)
 	}
 
+	// An AKS cluster's service account is trusted by its cluster's issuer
+	// with the trailing slash its tokens carry, which Entra matches exactly.
+	cluster := &workersapi.WorkerIdentity{
+		Provider: workersapi.IdentityKubernetesServiceAccount, Issuer: "https://oidc.example.test/cluster/",
+		Subject: "system:serviceaccount:iw-workers:workers-worker-controller",
+	}
+	f.pools.declare("green", cluster)
+	if _, err := f.maintain(t); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.subjects(i.ObjectID); !slices.Equal(got, []string{oid2, cluster.Subject}) {
+		t.Fatalf("maintained subjects %v", got)
+	}
+	if !slices.ContainsFunc(f.apps.credsOf(i.ObjectID), func(c core.FederatedCredential) bool {
+		return c.Issuer == cluster.Issuer && c.Subject == cluster.Subject && c.Audience == core.TokenExchangeAudience
+	}) {
+		t.Fatalf("credentials %+v", f.apps.credsOf(i.ObjectID))
+	}
+	if p, err := f.phase(t, api.ID, kernel.NewULID(), cloudapi.ScopeRead); err != nil ||
+		p.AzureExchange == nil || p.AzureExchange.Provider != cloudapi.IdentityKubernetesServiceAccount {
+		t.Fatalf("read on api: %+v, %v", p.AzureExchange, err)
+	}
+
 	// Back to a client secret: the pools' credentials go.
 	if _, err := f.svc.UpdateAzure(ctx, f.admin, i.ID.String(), kernel.Expect{}, core.AzureInput{
 		Name: "prod", Space: "acme", Credential: core.CredentialClientSecret,

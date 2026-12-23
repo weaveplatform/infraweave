@@ -73,14 +73,15 @@ type Assumption struct {
 
 // IdentityProvider is where a worker obtains its own platform identity's
 // token for an AzureExchange or a GCPExchange, as its pool declares: the managed identity
-// of its Azure host, a Google Cloud host's service account, or an AWS
-// host's IAM role.
+// of its Azure host, a Google Cloud host's service account, an AWS
+// host's IAM role, or the Kubernetes service account of its Pod.
 type IdentityProvider string
 
 const (
-	IdentityAzureManaged      IdentityProvider = "AZURE_MANAGED_IDENTITY"
-	IdentityGCPServiceAccount IdentityProvider = "GCP_SERVICE_ACCOUNT"
-	IdentityAWSRole           IdentityProvider = "AWS_IAM_ROLE"
+	IdentityAzureManaged             IdentityProvider = "AZURE_MANAGED_IDENTITY"
+	IdentityGCPServiceAccount        IdentityProvider = "GCP_SERVICE_ACCOUNT"
+	IdentityAWSRole                  IdentityProvider = "AWS_IAM_ROLE"
+	IdentityKubernetesServiceAccount IdentityProvider = "KUBERNETES_SERVICE_ACCOUNT"
 )
 
 // AzureExchange is the Entra token exchange a private worker makes for a
@@ -106,7 +107,8 @@ type AzureExchange struct {
 // Security Token Service, //iam.googleapis.com/ and the provider's full
 // resource name; the customer's ServiceAccount it impersonates with
 // Scopes for LifetimeSeconds; TokenAudience, the audience an
-// AZURE_MANAGED_IDENTITY pool's identity token is requested for; and the
+// AZURE_MANAGED_IDENTITY pool's identity token is requested for, or a
+// KUBERNETES_SERVICE_ACCOUNT pool's is projected for; and the
 // Provider the worker's identity token comes from. The worker hands the
 // run the access token in GCPAccessToken. None of it is a secret.
 //

@@ -92,7 +92,7 @@ func (e *Exchanger) Exchange(ctx context.Context, x wire.RunSpecAzureExchange) (
 	if err != nil {
 		return nil, &AzureFailed{
 			Integration: x.Integration, Err: err,
-			Reason: fmt.Sprintf("the worker's %s identity answered no token.", provider),
+			Reason: noToken(provider, err),
 		}
 	}
 	cred, err := azidentity.NewClientAssertionCredential(x.TenantId, x.ClientId,
@@ -112,6 +112,18 @@ func (e *Exchanger) Exchange(ctx context.Context, x wire.RunSpecAzureExchange) (
 	return map[string]string{OIDCToken: tok}, nil
 }
 
+// noToken is the reason of an exchange whose identity of provider p
+// answered no token but err. A Kubernetes source's error is about the
+// Pod's own file and says what its deployment lacks; another's may quote a
+// platform's whole response, so the reason leaves it out.
+func noToken(p workeridentity.Provider, err error) string {
+	reason := fmt.Sprintf("the worker's %s identity answered no token", p)
+	if p == workeridentity.KubernetesServiceAccount {
+		reason += ": " + err.Error()
+	}
+	return reason + "."
+}
+
 // ErrRefused is what an *AzureFailed of an exchange Entra refused or did
 // not answer unwraps to, in place of azidentity's error, whose text
 // quotes the whole response.
@@ -120,9 +132,20 @@ var ErrRefused = errors.New("entra refused the exchange")
 // aadsts is an AADSTS code at the start of an error description.
 var aadsts = regexp.MustCompile(`AADSTS\d+`)
 
+// federatedAssertion is Entra's refusal of a token that was itself
+// obtained with a federated identity credential, as a managed identity's
+// is on AKS.
+const federatedAssertion = "AADSTS700231"
+
+// useServiceAccount tells the owner of a pool on AKS which identity Entra
+// accepts from it.
+const useServiceAccount = " The workers of a pool on AKS hold no managed identity Entra ID accepts here: " +
+	"declare the pool's identity as KUBERNETES_SERVICE_ACCOUNT, with the cluster's OIDC issuer and the service account's subject."
+
 // refused is err, Entra's answer to an exchange of x, as an *AzureFailed
 // naming the AADSTS code Entra answered, from its error_codes or the
-// start of its error_description, and Entra's description.
+// start of its error_description, and Entra's description, and pointing a
+// managed identity on AKS at the identity to declare instead.
 func refused(x wire.RunSpecAzureExchange, err error) *AzureFailed {
 	f := &AzureFailed{
 		Integration: x.Integration, Err: ErrRefused,
@@ -147,6 +170,9 @@ func refused(x wire.RunSpecAzureExchange, err error) *AzureFailed {
 	}
 	if f.Code != "" {
 		f.Reason = "Entra ID refused it: " + kernel.Refusal(f.Code, answer.Description) + "."
+		if f.Code == federatedAssertion && workeridentity.Provider(x.IdentityProvider) == workeridentity.AzureManaged {
+			f.Reason += useServiceAccount
+		}
 	} else if rerr == nil && json.Valid(body) {
 		f.Reason = "Entra ID refused it with " + kernel.Refusal(strconv.Itoa(ae.RawResponse.StatusCode), answer.Description) + "."
 	}

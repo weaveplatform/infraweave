@@ -700,6 +700,26 @@ func TestUnitAnAzurePoolNeedsATokenAudience(t *testing.T) {
 	}
 }
 
+// A cluster projects its workers' service account token for one audience,
+// so Google Cloud is presented that token whatever audience the
+// integration sets for a managed identity.
+func TestUnitAKubernetesPoolPresentsItsProjectedTokensAudience(t *testing.T) {
+	for _, audience := range []string{"", "api://infraweave-gcp"} {
+		u := newGCPUnit(t, false)
+		in := workerInput()
+		in.Audience = audience
+		if _, err := u.svc.SetGCP(t.Context(), u.p, "infra", in); err != nil {
+			t.Fatal(err)
+		}
+		u.onPool(t, workersapi.IdentityKubernetesServiceAccount)
+		ph, err := u.svc.ForPhase(t.Context(), cloudapi.PhaseRequest{Account: u.st.Account, Stack: u.st.ID, Scope: cloudapi.ScopeRead})
+		if err != nil || ph.GCPExchange == nil || ph.GCPExchange.TokenAudience != TokenExchangeAudience ||
+			ph.GCPExchange.Provider != cloudapi.IdentityKubernetesServiceAccount {
+			t.Fatalf("audience %q: ForPhase = %+v, %v", audience, ph, err)
+		}
+	}
+}
+
 func TestUnitSwitchingAnIntegrationsModeIsRefused(t *testing.T) {
 	u := newGCPUnit(t, true)
 	ctx := t.Context()

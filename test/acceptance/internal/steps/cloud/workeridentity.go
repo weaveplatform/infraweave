@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -25,9 +27,10 @@ const identityHeader = "acceptance-identity-header"
 func (e *entraSteps) registerWorkerIdentity(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the launchers hold the Azure managed identity "([^"]+)" and the Google service account "(\d+)"$`,
 		e.workerIdentity)
+	harness.ProcessOnly(sc, `^the launchers' cluster projects them the token of the service account "([^"]+)"$`, e.projected)
 	sc.Step(`^the application of the Azure integration "(\w+)" trusts the worker identities:$`, e.trustsWorkers)
 	sc.Step(`^Entra ID issued the application of the Azure integration "(\w+)" tokens for the launchers' `+
-		`(Azure managed identity|Google service account)$`, e.issuedWorker)
+		`(Azure managed identity|Google service account|Kubernetes service account)$`, e.issuedWorker)
 	sc.Step(`^the launchers' (Azure managed identity|Google service account) answered (\d+) tokens?$`, e.answered)
 	harness.ProcessOnly(sc, `^no token of the launchers' identities is in an answer, a server's log, the database or any of at least `+
 		`(\d+) objects of the scenario's bucket$`, e.identityNowhere)
@@ -35,8 +38,11 @@ func (e *entraSteps) registerWorkerIdentity(sc *godog.ScenarioContext) {
 
 // platformOf is the fake's platform of the identity the scenario names.
 func platformOf(kind string) string {
-	if kind == "Google service account" {
+	switch kind {
+	case "Google service account":
 		return identityfake.GCP
+	case "Kubernetes service account":
+		return identityfake.Kubernetes
 	}
 	return identityfake.Azure
 }
@@ -87,6 +93,24 @@ func (e *entraSteps) workerIdentity(oid, uid string) error {
 		e.w.SetLauncherEnv(k, v)
 	}
 	e.fake.SetIssuerClient(e.issuerClient())
+	return nil
+}
+
+// projected writes a token of the Kubernetes service account subject to
+// the file AZURE_FEDERATED_TOKEN_FILE names in the environment of the
+// launchers and worker controllers the scenario starts from now on, as
+// the workload identity webhook mounts it, and keeps the cluster's issuer
+// as identity.kubernetes.
+func (e *entraSteps) projected(subject string) error {
+	if e.identity == nil {
+		return fmt.Errorf("%w: the launchers' platform is not served", harness.ErrStep)
+	}
+	file := filepath.Join(e.w.Dir, "azure-identity-token")
+	if err := os.WriteFile(file, []byte(e.identity.Project(subject)), 0o600); err != nil {
+		return fmt.Errorf("%w: write the projected token: %w", harness.ErrStep, err)
+	}
+	e.w.IDs["identity.kubernetes"] = e.identity.Issuer(identityfake.Kubernetes)
+	e.w.SetLauncherEnv("AZURE_FEDERATED_TOKEN_FILE", file)
 	return nil
 }
 

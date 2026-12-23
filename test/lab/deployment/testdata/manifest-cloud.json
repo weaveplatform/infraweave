@@ -52,9 +52,9 @@
       "capacity": 1,
       "kubeconfig": "/lab/run/azure/kubeconfig.json",
       "identity": {
-        "provider": "AZURE_MANAGED_IDENTITY",
-        "issuer": "https://login.microsoftonline.com/33333333-3333-3333-3333-333333333333/v2.0",
-        "subject": "44444444-4444-4444-4444-444444444444",
+        "provider": "KUBERNETES_SERVICE_ACCOUNT",
+        "issuer": "https://oidc.example.test/33333333-3333-3333-3333-333333333333/",
+        "subject": "system:serviceaccount:iw-workers:workers-worker-controller",
         "awsPrincipalArn": "arn:aws:iam::123456789012:role/infraweave-azure/infraweave-azure-launcher"
       }
     },
