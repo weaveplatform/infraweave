@@ -112,23 +112,13 @@ func (s *standIn) Open(_ context.Context, directory, origin string) (string, fun
 	}, nil
 }
 
-// resolved is a resolver that knows every name.
-type resolved struct{}
-
-func (resolved) Name() string { return "a stand-in resolver" }
-func (resolved) Resolves(context.Context, string) (bool, string, error) {
-	return true, "NOERROR", nil
-}
-
 // reached proves the stand-in tunnel as tunnel.Reach does, unless the
 // tunnel is one of the unreached.
 func (s *standIn) reached(ctx context.Context, public string, serve func(http.Handler)) error {
 	if s.tunnels <= s.unreached {
 		return tunnel.ErrUnreachable
 	}
-	return tunnel.Reach{
-		Resolvers: []tunnel.Resolver{resolved{}}, Client: s.server.Client(), Bound: time.Second, Poll: 10 * time.Millisecond,
-	}.ProveServed(ctx, public, serve) //nolint:wrapcheck // the stand-in adds nothing
+	return reachedOnLoopback(s.server.Client())(ctx, public, serve)
 }
 
 // host stands in for Terraform and the Docker CLI on the services root:
