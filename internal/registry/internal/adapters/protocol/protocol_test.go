@@ -61,8 +61,8 @@ func (f *fakes) Reads(context.Context, kernel.Principal, port.Module) (bool, err
 	return f.read, f.authzErr
 }
 
-func (f *fakes) SignGetFor(context.Context, objectstore.Name, string, time.Duration) (objectstore.Signed, error) {
-	return objectstore.Signed{URL: "https://store.test/c.tar.gz"}, f.signErr
+func (f *fakes) SignGetFor(_ context.Context, _ objectstore.Name, _ string, ttl time.Duration) (objectstore.Signed, error) {
+	return objectstore.Signed{URL: "https://store.test/c.tar.gz?ttl=" + ttl.String()}, f.signErr
 }
 
 func (f *fakes) RunAccess(context.Context, kernel.AccountID, kernel.ULID) (accessapi.RunAccess, error) {
@@ -138,6 +138,9 @@ func TestUnitProtocolAnswersEachFault(t *testing.T) {
 			}
 			if c.status == 503 && rec.Header().Get("Retry-After") == "" {
 				t.Error("a 503 carries no Retry-After")
+			}
+			if got := rec.Header().Get("Content-Type"); c.status == 404 && got != "text/plain; charset=utf-8" {
+				t.Errorf("a 404 is labelled %q, want plain text", got)
 			}
 		})
 	}

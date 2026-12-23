@@ -64,6 +64,38 @@ func (s *Store) RecordApproval(ctx context.Context, account kernel.AccountID, id
 	return nil
 }
 
+// NeedApproval reads which of acct's stacks have a run whose current gate
+// lacks an approval, or a tracked run that a rejection ended: the gates by
+// which Approvals finds a run waiting. A rejected run counts only while it
+// is the tracked one, so a later run's end clears it.
+func (s *Store) NeedApproval(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]bool, error) {
+	fail := func(err error) (map[kernel.ULID]bool, error) {
+		return nil, fmt.Errorf("runs: read which stacks need an approval: %w", sql.Unavailable(err))
+	}
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT r.stack_id
+		FROM runs r JOIN run_approval_gates g ON g.account_id=r.account_id AND g.run_id=r.id
+			AND g.state_version=r.state_version AND g.state=r.state
+		WHERE r.account_id=$1 AND r.stack_id=ANY($2) AND r.state IN ('QUEUED','UNCONFIRMED','PENDING_REVIEW')
+			AND g.has_policies AND g.outcome<>'APPROVE'
+		UNION SELECT t.stack_id
+		FROM stack_run_state t JOIN runs r ON r.account_id=t.account_id AND r.id=t.tracked_run_id
+			JOIN run_approval_gates g ON g.account_id=r.account_id AND g.run_id=r.id
+				AND g.state_version=r.state_version-1
+		WHERE t.account_id=$1 AND t.stack_id=ANY($2) AND r.state='FAILED' AND g.outcome='REJECT'`, acct, stacks)
+	if err != nil {
+		return fail(err)
+	}
+	out := map[kernel.ULID]bool{}
+	var stack kernel.ULID
+	if _, err := pgx.ForEachRow(rows, []any{&stack}, func() error {
+		out[stack] = true
+		return nil
+	}); err != nil {
+		return fail(err)
+	}
+	return out, nil
+}
+
 // Approvals excludes historical states and scopes both sides of the join. The
 // gate a rejection failed the run at stays its current one, so the run still
 // says it lacks an approval.

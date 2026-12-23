@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/registry/filetoken"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 )
 
 // proxied is every neighbour of a handler in proxy mode, each failing
@@ -128,6 +130,54 @@ func TestUnitProtocolDownloadInProxyMode(t *testing.T) {
 					rec.Header().Get("X-Terraform-Get"), c.status)
 			}
 		})
+	}
+}
+
+// TestUnitProviderFileURLsLiveTheirOwnLifetime checks that the three file
+// URLs of a provider's package live the providers' lifetime in either
+// mode, while a module version's download lives the modules', so a
+// shorter provider link never shortens a module's.
+//
+// ref: decision 0014 § "Signed file URLs"; C389
+func TestUnitProviderFileURLsLiveTheirOwnLifetime(t *testing.T) {
+	const module, link = 10 * time.Minute, time.Minute
+	for _, mode := range []string{Presigned, Proxy} {
+		p := &proxied{fakes: fakes{read: true}}
+		c := &catalogue{provider: port.Provider{Type: "widgets", Public: true}}
+		h := New(Deps{
+			Store: p, Accounts: p, Rule: p, Features: p, Signer: p, Files: p, Keys: p, Providers: c, Mode: mode,
+			URLTTL: module, ProviderURLTTL: link, PublicURL: "https://registry.test",
+		})
+		r := chi.NewRouter()
+		h.Routes(r)
+		get := func(path string) *httptest.ResponseRecorder {
+			rec := httptest.NewRecorder()
+			ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{Kind: kernel.PrincipalUser, AccountID: kernel.NewAccountID()})
+			r.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
+			return rec
+		}
+		lives := func(of, u string, want time.Duration) {
+			t.Helper()
+			if mode == Presigned {
+				if !strings.HasSuffix(u, "?ttl="+want.String()) {
+					t.Errorf("%s: %s is %q, want one that lives %s", mode, of, u, want)
+				}
+				return
+			}
+			token, _, _ := strings.Cut(strings.TrimPrefix(u, "https://registry.test/registry/files/"), "/")
+			f, err := filetoken.OpenFile(p, time.Now(), token)
+			if left := time.Until(f.Expires); err != nil || left > want || left < want-10*time.Second {
+				t.Errorf("%s: %s lives %s, %v; want %s", mode, of, left, err, want)
+			}
+		}
+		lives("the module's archive", get(downloadPath).Header().Get("X-Terraform-Get"), module)
+		var doc packageDocument
+		if err := json.Unmarshal(get(ProvidersBase+"acme/widgets/1.0.0/download/linux/amd64").Body.Bytes(), &doc); err != nil {
+			t.Fatal(err)
+		}
+		lives("the package's archive", doc.DownloadURL, link)
+		lives("the package's checksums", doc.ShasumsURL, link)
+		lives("the package's signature", doc.ShasumsSignatureURL, link)
 	}
 }
 

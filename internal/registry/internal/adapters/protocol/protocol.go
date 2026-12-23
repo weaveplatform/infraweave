@@ -92,20 +92,24 @@ type Rule interface {
 
 // Deps are what the handlers read: the store, the access domain's
 // accounts, whose slug is a module's namespace, the read rule, and the
-// signer of a download's URL, which lives URLTTL; a download answers 503
+// signer of a download's URL, which lives URLTTL, or ProviderURLTTL for a
+// file of a provider's package; a download answers 503
 // while Signer is nil. In Proxy mode a download answers a URL under
 // PublicURL instead, sealed under Keys, and the file route streams the
 // object through Files; Mode is Presigned when empty.
 type Deps struct {
-	Store     Store
-	Accounts  accessapi.AccountsBySlug
-	Rule      Rule
-	Signer    Signer
-	URLTTL    time.Duration
-	Mode      string
-	PublicURL string
-	Keys      filetoken.Keys
-	Files     Files
+	Store    Store
+	Accounts accessapi.AccountsBySlug
+	Rule     Rule
+	Signer   Signer
+	URLTTL   time.Duration
+	// ProviderURLTTL is apart from URLTTL because Spacelift's provider
+	// links live a tenth as long as its module links.
+	ProviderURLTTL time.Duration
+	Mode           string
+	PublicURL      string
+	Keys           filetoken.Keys
+	Files          Files
 	// Features decides whether the caller's organization has modules;
 	// nil admits every caller.
 	Features featuresapi.Options
@@ -131,7 +135,7 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get(OtherPattern, unknown)
 	r.Get(ProviderVersionsPattern, h.providerVersions)
 	r.Get(ProviderDownloadPattern, h.providerDownload)
-	r.Get(OtherProvidersPattern, unknownProviderPath)
+	r.Get(OtherProvidersPattern, unknown)
 	r.Get(FilesPattern, h.file)
 }
 
@@ -365,11 +369,16 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 //
 // ref: decision 0014 § "Signed file URLs"
 func (h *Handler) FileURL(ctx context.Context, key string) (string, error) {
+	return h.fileURL(ctx, key, h.d.URLTTL)
+}
+
+// fileURL is FileURL for a URL that lives ttl.
+func (h *Handler) fileURL(ctx context.Context, key string, ttl time.Duration) (string, error) {
 	if h.d.Mode != Proxy {
 		if h.d.Signer == nil {
 			return "", fmt.Errorf("%w: no object store signs file URLs", kernel.ErrUnavailable)
 		}
-		s, err := h.d.Signer.SignGetFor(ctx, objectstore.Modules, key, h.d.URLTTL)
+		s, err := h.d.Signer.SignGetFor(ctx, objectstore.Modules, key, ttl)
 		return s.URL, err //nolint:wrapcheck // the object store names the key
 	}
 	if h.d.Keys == nil || h.d.Files == nil {
@@ -382,7 +391,7 @@ func (h *Handler) FileURL(ctx context.Context, key string) (string, error) {
 	if !live {
 		return "", fmt.Errorf("%w: %s", objectstore.ErrNotFound, key)
 	}
-	token, err := filetoken.SealFile(h.d.Keys, objectstore.Modules, key, time.Now().Add(h.d.URLTTL))
+	token, err := filetoken.SealFile(h.d.Keys, objectstore.Modules, key, time.Now().Add(ttl))
 	if err != nil {
 		return "", err //nolint:wrapcheck // the token names its sealing
 	}
@@ -470,10 +479,11 @@ func (h *Handler) allowed(w http.ResponseWriter, r *http.Request, feature string
 	return false
 }
 
-// unknown answers a path under Base that names no operation of the
-// protocol, as Terraform's registry protocol shapes an error.
+// unknown answers a path under Base or ProvidersBase that names no
+// operation of its protocol, to every caller: the JSON of Terraform's
+// registry protocol, labelled as plain text as Spacelift labels it.
 //
-// ref: decision 0014 § "Routes and packages"
+// ref: decision 0014 § "Routes and packages"; C386
 func unknown(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusNotFound, map[string][]map[string]string{"errors": {{"message": "not found"}}})
+	http.Error(w, `{"errors":[{"message":"not found"}]}`, http.StatusNotFound)
 }

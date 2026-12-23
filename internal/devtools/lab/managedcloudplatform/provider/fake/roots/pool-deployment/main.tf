@@ -149,8 +149,8 @@ output "hosting" {
 }
 
 # The identity the real deployment roots print for the launcher variable,
-# told apart by a key only its cloud's shape has; the azure issuer names
-# the fake tenant.
+# told apart by a key only its cloud's shape has; the azure pool declares
+# its controller's service account under a fake cluster's issuer.
 output "launcher_identity" {
   value = var.launcher == null ? null : (
     can(var.launcher.web_identity_issuer) ? {
@@ -159,9 +159,9 @@ output "launcher_identity" {
       subject           = var.launcher.role_arn
       aws_principal_arn = var.launcher.role_arn
       } : can(var.launcher.identity_id) ? {
-      provider          = "AZURE_MANAGED_IDENTITY"
-      issuer            = "https://login.microsoftonline.com/fake/v2.0"
-      subject           = var.launcher.principal_id
+      provider          = "KUBERNETES_SERVICE_ACCOUNT"
+      issuer            = "https://oidc.example.test/fake/"
+      subject           = "system:serviceaccount:iw-workers:workers-worker-controller"
       aws_principal_arn = var.launcher.aws_role_arn
       } : {
       provider          = "GCP_SERVICE_ACCOUNT"

@@ -36,6 +36,8 @@
 // identity or Google service account, and the service account it may
 // impersonate, and check that every exchange took a verified token of
 // that identity.
+// A cluster's projected service account token is a file in the scenario's
+// directory that the launchers' AZURE_FEDERATED_TOKEN_FILE names.
 // On a deployed target the grant steps act as a customer's administrator
 // against the clouds' own endpoints: on Azure as the grant principal the
 // manifest names, signed in with the federated token the lab keeps in

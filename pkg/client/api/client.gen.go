@@ -3046,9 +3046,10 @@ func (e WorkerPoolKind) Valid() bool {
 
 // Defines values for WorkerPoolIdentityProvider.
 const (
-	AWSIAMROLE           WorkerPoolIdentityProvider = "AWS_IAM_ROLE"
-	AZUREMANAGEDIDENTITY WorkerPoolIdentityProvider = "AZURE_MANAGED_IDENTITY"
-	GCPSERVICEACCOUNT    WorkerPoolIdentityProvider = "GCP_SERVICE_ACCOUNT"
+	AWSIAMROLE               WorkerPoolIdentityProvider = "AWS_IAM_ROLE"
+	AZUREMANAGEDIDENTITY     WorkerPoolIdentityProvider = "AZURE_MANAGED_IDENTITY"
+	GCPSERVICEACCOUNT        WorkerPoolIdentityProvider = "GCP_SERVICE_ACCOUNT"
+	KUBERNETESSERVICEACCOUNT WorkerPoolIdentityProvider = "KUBERNETES_SERVICE_ACCOUNT"
 )
 
 // Valid indicates whether the value is a known member of the WorkerPoolIdentityProvider enum.
@@ -3059,6 +3060,8 @@ func (e WorkerPoolIdentityProvider) Valid() bool {
 	case AZUREMANAGEDIDENTITY:
 		return true
 	case GCPSERVICEACCOUNT:
+		return true
+	case KUBERNETESSERVICEACCOUNT:
 		return true
 	default:
 		return false
@@ -10735,7 +10738,7 @@ type StackIntegrationGcp struct {
 
 // StackIntegrationGcpCreateRequest The arguments of stackIntegrationGcpCreate not carried in the path.
 type StackIntegrationGcpCreateRequest struct {
-	// Audience The audience the worker requests its identity's token for when the stack's worker pool declares AZURE_MANAGED_IDENTITY: an application ID URI of an Entra application. The provider's allowed audiences name the aud of the token Entra issues for it, which for an application that accepts v2.0 tokens is the application's client ID and not the URI: fb60f99c-7a34-4190-8149-302f77469936, in every tenant, for api://AzureADTokenExchange. Refused unless generateCredentialsInWorker is true; a run of a stack whose pool declares AZURE_MANAGED_IDENTITY fails in preparation without it.
+	// Audience The audience the worker requests its identity's token for when the stack's worker pool declares AZURE_MANAGED_IDENTITY: an application ID URI of an Entra application. The provider's allowed audiences name the aud of the token Entra issues for it, which for an application that accepts v2.0 tokens is the application's client ID and not the URI: fb60f99c-7a34-4190-8149-302f77469936, in every tenant, for api://AzureADTokenExchange. Refused unless generateCredentialsInWorker is true; a run of a stack whose pool declares AZURE_MANAGED_IDENTITY fails in preparation without it. The worker of a pool that declares KUBERNETES_SERVICE_ACCOUNT ignores it and presents its projected token, so the provider allows the audience api://AzureADTokenExchange and trusts the cluster's issuer.
 	Audience *string `json:"audience,omitempty"`
 
 	// GenerateCredentialsInWorker Whether the stack's private worker generates each run's access token instead of the installation. With true, the installation creates no service account and needs no Google Cloud project of its own: before each phase the worker exchanges its pool's identity at Google's Security Token Service through workloadIdentityProvider, impersonates serviceAccountEmail with tokenScopes and hands the run GOOGLE_OAUTH_ACCESS_TOKEN. Switching an existing integration between the modes is refused; delete it first.
@@ -12312,17 +12315,17 @@ type WorkerPoolCreateRequest struct {
 
 // WorkerPoolIdentity The platform identity the pool's workers hold, which an Azure integration whose credentialType is WORKER_IDENTITY trusts: its Entra application holds one federated identity credential for each identity of the pools its attached stacks run on, with this issuer, this subject and the audience api://AzureADTokenExchange. Before each phase the worker obtains a token of this identity for that audience, exchanges it at Entra ID for the customer's tenant, and hands the run the token in ARM_OIDC_TOKEN. A change reaches the integrations' applications when an integration or attachment is next written, or within the hour.
 type WorkerPoolIdentity struct {
-	// Issuer The iss of the identity's tokens, an http or https URL.
+	// Issuer The iss of the identity's tokens, an http or https URL, kept and matched exactly as given.
 	Issuer string `json:"issuer"`
 
-	// Provider Where the workers obtain their identity token. AZURE_MANAGED_IDENTITY is the managed identity of the workers' Azure host, a virtual machine, Container Apps or AKS workload identity, whose issuer is https://login.microsoftonline.com/{tenant}/v2.0 of the identity's tenant and whose subject is its object ID. GCP_SERVICE_ACCOUNT is the service account of the workers' Google Cloud host, from the metadata server, whose issuer is https://accounts.google.com and whose subject is the account's unique ID. AWS_IAM_ROLE is the IAM role of the workers' AWS host, whose tokens AWS's outbound identity federation issues through sts:GetWebIdentityToken once the account enables it, whose issuer is the account's https://{id}.tokens.sts.global.api.aws and whose subject is the role's ARN.
+	// Provider Where the workers obtain their identity token. AZURE_MANAGED_IDENTITY is the managed identity of the workers' Azure host, a virtual machine or Container Apps, whose issuer is https://login.microsoftonline.com/{tenant}/v2.0 of the identity's tenant and whose subject is its object ID. Workers on AKS declare KUBERNETES_SERVICE_ACCOUNT instead, because Entra ID refuses a managed identity's token obtained through AKS workload identity with AADSTS700231. GCP_SERVICE_ACCOUNT is the service account of the workers' Google Cloud host, from the metadata server, whose issuer is https://accounts.google.com and whose subject is the account's unique ID. AWS_IAM_ROLE is the IAM role of the workers' AWS host, whose tokens AWS's outbound identity federation issues through sts:GetWebIdentityToken once the account enables it, whose issuer is the account's https://{id}.tokens.sts.global.api.aws and whose subject is the role's ARN. KUBERNETES_SERVICE_ACCOUNT is the service account of the workers' Pod, whose token the cluster projects into the Pod for the audience api://AzureADTokenExchange, as the Azure workload identity webhook does, whose issuer is the cluster's OIDC issuer URL exactly as its tokens carry it, a trailing slash included, and whose subject is system:serviceaccount:{namespace}:{name}.
 	Provider WorkerPoolIdentityProvider `json:"provider"`
 
-	// Subject The sub of the identity's tokens: a managed identity's object ID, a GUID, a service account's unique ID, its digits, or an IAM role's ARN.
+	// Subject The sub of the identity's tokens: a managed identity's object ID, a GUID, a Google service account's unique ID, its digits, an IAM role's ARN, or a Kubernetes service account's system:serviceaccount:{namespace}:{name}.
 	Subject string `json:"subject"`
 }
 
-// WorkerPoolIdentityProvider Where the workers obtain their identity token. AZURE_MANAGED_IDENTITY is the managed identity of the workers' Azure host, a virtual machine, Container Apps or AKS workload identity, whose issuer is https://login.microsoftonline.com/{tenant}/v2.0 of the identity's tenant and whose subject is its object ID. GCP_SERVICE_ACCOUNT is the service account of the workers' Google Cloud host, from the metadata server, whose issuer is https://accounts.google.com and whose subject is the account's unique ID. AWS_IAM_ROLE is the IAM role of the workers' AWS host, whose tokens AWS's outbound identity federation issues through sts:GetWebIdentityToken once the account enables it, whose issuer is the account's https://{id}.tokens.sts.global.api.aws and whose subject is the role's ARN.
+// WorkerPoolIdentityProvider Where the workers obtain their identity token. AZURE_MANAGED_IDENTITY is the managed identity of the workers' Azure host, a virtual machine or Container Apps, whose issuer is https://login.microsoftonline.com/{tenant}/v2.0 of the identity's tenant and whose subject is its object ID. Workers on AKS declare KUBERNETES_SERVICE_ACCOUNT instead, because Entra ID refuses a managed identity's token obtained through AKS workload identity with AADSTS700231. GCP_SERVICE_ACCOUNT is the service account of the workers' Google Cloud host, from the metadata server, whose issuer is https://accounts.google.com and whose subject is the account's unique ID. AWS_IAM_ROLE is the IAM role of the workers' AWS host, whose tokens AWS's outbound identity federation issues through sts:GetWebIdentityToken once the account enables it, whose issuer is the account's https://{id}.tokens.sts.global.api.aws and whose subject is the role's ARN. KUBERNETES_SERVICE_ACCOUNT is the service account of the workers' Pod, whose token the cluster projects into the Pod for the audience api://AzureADTokenExchange, as the Azure workload identity webhook does, whose issuer is the cluster's OIDC issuer URL exactly as its tokens carry it, a trailing slash included, and whose subject is system:serviceaccount:{namespace}:{name}.
 type WorkerPoolIdentityProvider string
 
 // WorkerPoolManagement Immutable Kubernetes resource identity; carrying it grants no permission.

@@ -150,9 +150,9 @@ func TestAccModuleSharesPurgedWithTheirTargetAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := q.Exec(ctx, `INSERT INTO module_version_consumers (account_id, module_id, version_id,
-			consumer_account_id, stack_id, run_id, recorded_at, used, consumer)
-		VALUES ($1, $2, $3, $4, gen_random_uuid(), gen_random_uuid(), now(), true, true),
-			($1, $2, $3, $5, gen_random_uuid(), gen_random_uuid(), now(), true, true)`,
+			consumer_account_id, stack_id, run_id, recorded_at)
+		VALUES ($1, $2, $3, $4, gen_random_uuid(), gen_random_uuid(), now()),
+			($1, $2, $3, $5, gen_random_uuid(), gen_random_uuid(), now())`,
 		owner, module, release, consumer, kept); err != nil {
 		t.Fatal(err)
 	}

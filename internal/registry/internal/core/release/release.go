@@ -33,9 +33,10 @@ type Store interface {
 	// HighestActiveVersion reads acct's module's ACTIVE version of the
 	// highest number; version.ErrNotFound when it has none.
 	HighestActiveVersion(ctx context.Context, acct kernel.AccountID, module kernel.ULID) (version.Version, error)
-	// ActiveVersionBelow reads acct's module's ACTIVE version of the
-	// highest number below n; version.ErrNotFound when it has none.
-	ActiveVersionBelow(ctx context.Context, acct kernel.AccountID, module kernel.ULID, n version.Number) (version.Version, error)
+	// HighestActiveBefore reads the version that was acct's module's
+	// ACTIVE one of the highest number when its version id became ACTIVE;
+	// version.ErrNotFound when it had none.
+	HighestActiveBefore(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (version.Version, error)
 	// ConsumingStacks reads the IDs of acct's stacks that consume v, and
 	// how many stacks of any account do.
 	ConsumingStacks(ctx context.Context, acct kernel.AccountID, v version.Version) (stacks []kernel.ULID, all int, err error)
@@ -113,8 +114,9 @@ func (s *Service) Settled(ctx context.Context, v version.Version) error {
 }
 
 // Release reads account's module's version for its module's trigger
-// policies, with the stacks of the account that consume the highest ACTIVE
-// version below it.
+// policies, with the stacks of the account that consume the version that
+// was the module's highest ACTIVE one before the release, whichever number
+// the release has.
 //
 // ref: report 15 § 8; capture C55
 func (s *Service) Release(ctx context.Context, account kernel.AccountID, module, id kernel.ULID) (policyapi.ModuleRelease, error) {
@@ -139,7 +141,7 @@ func (s *Service) Release(ctx context.Context, account kernel.AccountID, module,
 	if out.Version, err = s.version(ctx, m, v); err != nil {
 		return policyapi.ModuleRelease{}, err
 	}
-	previous, err := s.d.Store.ActiveVersionBelow(ctx, account, module, v.Number)
+	previous, err := s.d.Store.HighestActiveBefore(ctx, account, module, id)
 	if errors.Is(err, version.ErrNotFound) {
 		return out, nil
 	} else if err != nil {

@@ -202,7 +202,8 @@ the hosting environment's row is absent.
 ### Launcher identities
 
 Each worker pool cloud's launchers, the worker controller's Pods, run as
-one identity that outlives every run, built as the product's
+one identity that outlives every run, but on `azure`, where the pools
+declare the run's own cluster's service account; each is built as the product's
 `deploy/terraform/examples/<cloud>/worker-pool-launcher-identity` builds a
 customer's, which the worker pool deployment binds to the controller's
 service account and passes to the product worker module as
@@ -211,7 +212,7 @@ service account and passes to the product worker module as
 | Launchers on | Identity | Bound by | Reaches AWS as |
 |---|---|---|---|
 | `aws` | the role `iw-workers-launcher` | an EKS Pod Identity association, which the deployment's teardown removes | the role itself, which may assume the `iw-lab-*-fed-*` roles and asks for web identity tokens for Entra ID and the federation project's `worker-aws` providers alone; it sits outside the stage boundary, and CI may only pass and read it |
-| `azure` | the user-assigned identity `infraweave-lab-launcher` | a federated identity credential named for the run's owner, for the cluster's OIDC issuer; the reaper removes one whose run is gone | the `infraweave-azure-launcher` role from `aws/cross-cloud-role`, `audience` the operator application's client ID |
+| `azure` | the controller's Kubernetes service account, by the run's cluster's OIDC issuer, which Azure and Google Cloud trust; the user-assigned identity `infraweave-lab-launcher` for AWS | the workload identity webhook, which projects the service account's token; for AWS, a federated identity credential named for the run's owner, for that issuer and service account; the reaper removes one whose run is gone | the `infraweave-azure-launcher` role from `aws/cross-cloud-role`, `audience` the operator application's client ID |
 | `gcp` | the service account `infraweave-lab-launcher` | Workload Identity Federation for GKE, which grants it to `iw-workers/workers-worker-controller` alone | the `infraweave-gcp-launcher` role from `aws/cross-cloud-role` |
 
 The worker pool deployment outputs the launchers' provider, issuer,

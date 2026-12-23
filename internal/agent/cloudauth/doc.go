@@ -45,14 +45,17 @@
 // present as the azurerm provider does, and the token Entra issued is
 // dropped. A failure is an *AzureFailed naming the integration and
 // Entra's AADSTS code, from its error_codes or its error_description,
-// with Entra's description, and never the token.
+// with Entra's description, and never the token; AADSTS700231, its refusal
+// of a managed identity's token from AKS, also names
+// KUBERNETES_SERVICE_ACCOUNT, the identity such a pool declares.
 //
 // GCPExchanger.Exchange obtains a token of the worker's own identity from
 // the workeridentity source of the provider the pool declares: for an AWS
 // role or a Google service account with the audience https: and the
 // workload identity provider's audience, for an Azure managed identity
 // with the integration's tokenAudience, since Entra ID issues a token
-// only for a registered application. It exchanges that token at the
+// only for a registered application, and for a Kubernetes service account
+// with the audience its token is projected for. It exchanges that token at the
 // Security Token Service's /v1/token for a federated token with the
 // cloud-platform scope, uses it once to call IAM Credentials'
 // generateAccessToken on the customer's service account with the

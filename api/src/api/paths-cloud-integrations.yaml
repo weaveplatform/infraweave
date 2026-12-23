@@ -407,7 +407,10 @@ components:
             api://AzureADTokenExchange. Refused
             unless generateCredentialsInWorker is true; a run of a stack
             whose pool declares AZURE_MANAGED_IDENTITY fails in preparation
-            without it.
+            without it. The worker of a pool that declares
+            KUBERNETES_SERVICE_ACCOUNT ignores it and presents its projected
+            token, so the provider allows the audience
+            api://AzureADTokenExchange and trusts the cluster's issuer.
           maxLength: 2048
           type: string
         generateCredentialsInWorker:

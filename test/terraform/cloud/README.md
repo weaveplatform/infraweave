@@ -309,8 +309,10 @@ name that never changes. Each is built as the product's
 `deploy/terraform/examples/<cloud>/worker-pool-launcher-identity` builds a
 customer's: on aws the role `iw-workers-launcher`, bound to the
 controller's service account by an EKS Pod Identity association; on azure
-the user-assigned identity `infraweave-lab-launcher`, through a federated
-credential named for the run's owner for the cluster's OIDC issuer; on gcp
+the user-assigned identity `infraweave-lab-launcher`, which reaches AWS,
+through a federated credential named for the run's owner for the cluster's
+OIDC issuer, while the pools declare the controller's Kubernetes service
+account, which that run's Azure and Google Cloud relying parties trust; on gcp
 the service account `infraweave-lab-launcher`, through Workload Identity
 Federation for GKE. The `workers/<cloud>/deployment` stage makes the
 binding, passes it to the worker module as `launcher_identity`, which

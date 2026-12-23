@@ -12,7 +12,6 @@ import (
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/gcpfake"
-	"github.com/weaveplatform/infraweave/internal/cloud/identityfake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 )
 
@@ -27,12 +26,12 @@ const gcpAudiencePrefix = "https://iam.googleapis.com/"
 // the launchers' identity, and the service accounts they may impersonate.
 func (g *gcpIntegrationSteps) registerWorker(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the launchers reach Google Cloud's Security Token Service and IAM Credentials$`, g.serveLaunchers)
-	sc.Step(`^Google Cloud's provider "([^"]+)" trusts the launchers' (AWS role|Azure managed identity|Google service account)`+
+	sc.Step(`^Google Cloud's provider "([^"]+)" trusts the launchers' (AWS role|Azure managed identity|Google service account|Kubernetes service account)`+
 		`(?: for the audience "([^"]+)")?$`, g.trustLaunchers)
 	sc.Step(`^Google Cloud holds the service account "([^"]+)", kept as "(\w+)", which (the launchers' (?:AWS role|Azure managed `+
-		`identity|Google service account) through the provider "[^"]+"|no one) may impersonate$`, g.customerAccount)
+		`identity|Google service account|Kubernetes service account) through the provider "[^"]+"|no one) may impersonate$`, g.customerAccount)
 	sc.Step(`^every exchange at Google Cloud's Security Token Service took a verified token of the launchers' `+
-		`(AWS role|Azure managed identity|Google service account) for the provider "([^"]+)", and there was one$`, g.exchangedLaunchers)
+		`(AWS role|Azure managed identity|Google service account|Kubernetes service account) for the provider "([^"]+)", and there was one$`, g.exchangedLaunchers)
 	harness.ProcessOnly(sc, `^the servers hold no Google Cloud project or credential$`, g.serversHoldNone)
 }
 
@@ -69,10 +68,7 @@ func (g *gcpIntegrationSteps) launcherIdentity(kind string) (issuer, subject str
 	if id == nil {
 		return "", "", fmt.Errorf("%w: the launchers hold no identity", harness.ErrStep)
 	}
-	platform := identityfake.Azure
-	if kind == "Google service account" {
-		platform = identityfake.GCP
-	}
+	platform := platformOf(kind)
 	return id.Issuer(platform), id.Subject(platform), nil
 }
 

@@ -65,9 +65,8 @@ assembles from what each domain contributes. All of them are described in
 Any other path under `/registry/modules/v1/` or `/registry/providers/v1/`,
 including the module root, the namespace, `search` and the latest-version
 download, answers 404 with `{"errors":[{"message":"not found"}]}`, whatever
-credential the request carries. The provider protocol labels that body
-`text/plain`, as Spacelift does (C386), and the module protocol
-`application/json`.
+credential the request carries. Both protocols label that body
+`text/plain`, as Spacelift does (C386).
 
 ### Host and discovery
 
@@ -115,12 +114,14 @@ credential the request carries. The provider protocol labels that body
   `unauthorized` and no `WWW-Authenticate` header, even for an unknown
   provider (C386). With credentials, an unknown provider and a namespace
   that names no account answer 404 with the `text/plain` body `not found`
-  (C385), and so does a provider the caller may not read (C387 is open). A
+  (C385), and so does a provider the caller may not read, as observed for a
+  run whose stack's space does not reach the provider's; what another
+  account's key is answered is not observed (C387). A
   readable provider with no published version answers 200 with an empty
   `versions` array.
-- **Public providers** answer without credentials, and to another account's
-  caller. This is infraweave's choice: no observation has answered capture
-  C135, and it follows from `public` meaning "usable by anyone".
+- **Public providers** answer every caller, as Spacelift's do: one without
+  credentials, one with a bearer that does not verify (C135), and another
+  account's.
 
 ### Module protocol
 
@@ -160,15 +161,17 @@ credential the request carries. The provider protocol labels that body
 ### Provider protocol
 
 - **Versions.** 200 with `{"versions":[{"version","protocols","platforms":[{"os","arch"}]}]}`,
-  listing `PUBLISHED` versions only.
+  listing `PUBLISHED` versions only, in ascending order.
 - **Download.** 200 with `protocols`, `os`, `arch`,
   `filename` (`terraform-provider-<type>_<version>_<os>_<arch>.zip`),
   `download_url`, `shasums_url`, `shasums_signature_url`, `shasum` (the
   registered `archiveChecksum`) and
   `signing_keys.gpg_public_keys[]` (`key_id`, `ascii_armor`) from the
-  version's GPG key. A draft or revoked version, and an unknown version or
-  platform, answer 404 with the `text/plain` body `not found`. What
-  Spacelift answers for a published version is not observed (C388).
+  version's GPG key. A draft, revoked or unknown version answers 404 with
+  the `text/plain` body `not found`, and a platform the version was not
+  built for 404 with `platform not supported`. The order, the members and
+  both bodies are Spacelift's; what it answers for a draft or a revoked
+  version is not observed (C388).
 - **One artifact.** `terraformProviderVersionArtifactDownloadUrl` of the
   served API answers a signed URL of one file the version's `artifacts`
   lists, whatever the version's status, to a caller who reads the
@@ -184,8 +187,13 @@ so every file URL the registry hands out is signed and short-lived.
 | `presigned` (default) | A signed `GET` URL from the object store driver's `SignURL` (decision 0005); on `fs` it points at infraweave's own `/blobs/{token}/{name}`, whose `name` is the archive key's last segment, so its path ends `<version ULID>.tar.gz` | Terraform clients can reach the store's endpoint |
 | `proxy` | `<base>/registry/files/<token>/<name>`, where the token names the object key and expiry and carries an HMAC-SHA256 under `crypt.DeriveKey("registry-file-url")` of decision 0013, as 0010's state upload tokens do; `<name>` is the key's last segment, so the path ends `<version ULID>.tar.gz`, and the token serves no other name | A store that Terraform clients cannot reach |
 
-`registry.download.url_ttl` sets the lifetime, default 10 minutes, close to
-the roughly ten minutes Spacelift's signed URLs live. An expired or forged
+`registry.download.url_ttl` sets the lifetime of a module archive's URL,
+default 10 minutes, close to the roughly ten minutes Spacelift's signed URLs
+live. `registry.download.provider_url_ttl` sets that of the three URLs a
+provider download answers, default 1 minute, as Spacelift's links to them
+expire within a minute (C389); Terraform fetches the files at once. The URL
+of one artifact that the served API answers lives `url_ttl`. An expired or
+forged
 token answers 403. In `proxy` mode an unreachable store answers 503 with
 `Retry-After: 5`.
 
@@ -329,12 +337,18 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
   which is why `registry` imports `stacks`. The stack view's
   `moduleVersionsUsed` reads the rows through
   `stacksapi.ModuleVersionsUsed`, a back edge `registry` implements. A stack
-  is a consumer of a version once a tracked run of the stack that resolved
-  it has applied, and stops being one when a later tracked run that resolved
-  another version applies; a proposed run, and a tracked run that did not
-  apply, change nothing (C380). `moduleVersionsUsed` lists what the latest
-  tracked run to initialize resolved, whether or not it applied; which other
-  runs change it is open (C381). `consumers` lists the caller's account's
+  consumes the versions its latest tracked run resolved, from the end of
+  that run's initialization and for as long as the run waits, works or has
+  finished, with changes to apply or without. When the run ends in any other
+  state, the stack consumes the versions of its last finished run again, or
+  none before one finished. `moduleVersionsUsed` lists what the latest
+  tracked run to initialize resolved, however it ended. A run that ends
+  before it initialized, a proposed run and a task change neither (C380,
+  C381). Spacelift was observed for a discarded and a failed run; infraweave
+  treats a stopped and a canceled one alike. `module_consumers` names each
+  stack's latest initialized and last finished run, and the runs domain
+  tells `registry` of every end of a tracked run from the one place a run
+  changes state (0008). `consumers` lists the caller's account's
   stacks in spaces the caller reads, by ID, and `consumerCount` counts every
   account's. A report names any address it likes, so an entry is recorded
   only when it names an `ACTIVE` version of a module of the run's account, a
@@ -352,10 +366,17 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
   deleting a version append none. The notification policies that read it
   arrive with the notification sinks.
 - **Triggers.** Reaching `ACTIVE` also evaluates the module's trigger
-  policies once ([0009](0009-policy-engine-opa.md)). Until capture C55 their input is `module`,
+  policies once ([0009](0009-policy-engine-opa.md)). Their input is `module`,
   with the version in `module.version`, and `stacks`: the stacks of the
-  module's account that consume the highest `ACTIVE` version below the
-  released one, each with its `queued_runs`. The list is the same for every
+  module's account that consume the version that was the module's highest
+  `ACTIVE` one until the release, whichever number the release has, each
+  with its `queued_runs`. A release of 1.0.1 while 2.0.0 exists lists the
+  stacks on 2.0.0. This is Spacelift's documentation, by which `stacks` are
+  the consumers of "the previously newest version", and its published policy
+  contract, which gives each entry an integer `queued_runs`; no evaluation
+  on a release has been observed (C55). `module_versions.activated_at` tells
+  which versions were `ACTIVE` before the release, as the policies are
+  evaluated after it. The list is the same for every
   policy attached to the module. A policy that names a stack its space does
   not reach starts nothing.
 
@@ -511,13 +532,14 @@ While billing is off, only a switch-off refuses.
 | `registry.providers.max_docs_size` | 10 MiB decoded, at most 1,000 files, 1 MiB each |
 | `registry.download.mode` | `presigned` |
 | `registry.download.url_ttl` | 10m |
+| `registry.download.provider_url_ttl` | 1m |
 
 Protocol requests draw from 0003's `standard` cost class.
 
 ### Storage
 
 The tables are report 28's `modules`, `module_versions`,
-`module_version_consumers`, `module_shares`, `terraform_providers`,
+`module_version_consumers` with `module_consumers`, `module_shares`, `terraform_providers`,
 `provider_versions`, `provider_version_platforms` and `gpg_keys`, plus
 `provider_version_docs (version, key)` holding each file's type and object
 key, and five tables for what attaches to a module:
@@ -564,9 +586,6 @@ only when the version itself is deleted.
   Spacelift a failed verification blocks neither publishing nor use, so a
   bad upload surfaces only when Terraform installs the provider
   ([15 section 10.5](../reference/15-module-and-provider-registry.md#105-verification)).
-- **Departure from Spacelift:** the module protocol serves the JSON body of
-  a path it does not serve as `application/json`, where Spacelift labels it
-  `text/plain`.
 - **Departure from Spacelift:** `gpgKeyCreate` refuses an armoured private
   key block, where Spacelift accepts one and registers the key. The
   registry needs only the public half, and refusing the block keeps a

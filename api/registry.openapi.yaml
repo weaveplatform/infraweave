@@ -104,27 +104,15 @@ paths:
       tags: [Modules]
       summary: Answer any other path as not found
       description: >-
-        Every path under the module protocol that names no other operation, such as the protocol's root, a namespace, a module without its versions or a search, which the registry does not serve. The path is the router's pattern, matching any rest of the path.
+        Every path under the module protocol that names no other operation, such as the protocol's root, a namespace, a module without its versions or a search, which the registry does not serve. The body is a JSON document, answered as plain text. The path is the router's pattern, matching any rest of the path.
       responses:
         '404':
           description: No such operation.
           content:
-            application/json:
+            text/plain:
               schema:
-                type: object
-                additionalProperties: false
-                required: [errors]
-                properties:
-                  errors:
-                    type: array
-                    items:
-                      type: object
-                      additionalProperties: false
-                      required: [message]
-                      properties:
-                        message:
-                          type: string
-                          enum: [not found]
+                type: string
+                enum: ["{\"errors\":[{\"message\":\"not found\"}]}\n"]
   /registry/modules/v1/{namespace}/{name}/{provider}/versions:
     get:
       operationId: registryModuleVersions
@@ -214,7 +202,7 @@ paths:
       tags: [Providers]
       summary: List a provider's versions
       description: >-
-        Answers the provider's PUBLISHED versions with the protocols each speaks and the platforms each is built for, and an empty list for a provider with none. A public provider is answered to every caller. Of any other, a caller with no credential, or with one that does not verify, is answered unauthorized, whether or not the provider exists, and a caller who may not read the provider's space is answered not found, as for a provider or an account that does not exist.
+        Answers the provider's PUBLISHED versions, lowest number first, with the protocols each speaks and the platforms each is built for, and an empty list for a provider with none. A public provider is answered to every caller, one whose credential does not verify included. Of any other, a caller with no credential, or with one that does not verify, is answered unauthorized, whether or not the provider exists, and a caller who may not read the provider's space is answered not found, as for a provider or an account that does not exist.
       parameters:
         - $ref: '#/components/parameters/ProviderNamespace'
         - $ref: '#/components/parameters/ProviderType'
@@ -239,7 +227,7 @@ paths:
       tags: [Providers]
       summary: Find a provider version's package for a platform
       description: >-
-        Answers the package a PUBLISHED version has for the platform: the archive's file name and checksum, a URL each of the archive, the version's SHA256SUMS file and its signature, signed to be read with no credential for the configured lifetime, and the key that made the signature. A draft or revoked version, an unknown one and a platform the version was not built for are answered not found. Who is answered is as for the provider's versions.
+        Answers the package a PUBLISHED version has for the platform: the archive's file name and checksum, a URL each of the archive, the version's SHA256SUMS file and its signature, signed to be read with no credential for the configured lifetime, and the key that made the signature. A draft or revoked version and an unknown one are answered not found, and a platform the version was not built for is answered as not supported. Who is answered is as for the provider's versions.
       parameters:
         - $ref: '#/components/parameters/ProviderNamespace'
         - $ref: '#/components/parameters/ProviderType'
@@ -273,7 +261,13 @@ paths:
         '403':
           $ref: '#/components/responses/FeatureRefused'
         '404':
-          $ref: '#/components/responses/ProviderNotFound'
+          description: >-
+            No provider or version the caller may read, or a version that was not built for the platform.
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: ["not found\n", "platform not supported\n"]
         '503':
           $ref: '#/components/responses/Unavailable'
   /terraform-login:
@@ -455,7 +449,7 @@ components:
           schema:
             type: object
     ProviderNotFound:
-      description: No provider, version or platform the caller may read.
+      description: No provider the caller may read.
       content:
         text/plain:
           schema:

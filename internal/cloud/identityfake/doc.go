@@ -11,7 +11,10 @@
 // oid, AzureTenant as tid and AzureClientID as azp, as every v2.0 token of
 // Entra ID names its client, under an issuer of Entra ID's v2.0 form,
 // and a service account's ID token its unique ID as sub, each with the
-// audience the request asks for. The servers' tests host them on Azure
+// audience the request asks for. A Kubernetes cluster has no endpoint a
+// worker asks: Project answers the token it projects for a service
+// account, for ProjectedAudience, under an issuer with a trailing slash,
+// as AKS writes it. The servers' tests host them on Azure
 // with it too, where AWS STS's fake trusts its Azure issuer as an IAM
 // OIDC provider. It records every call, after
 // answering it, with the platform, the audience, the answer's status and
@@ -33,7 +36,8 @@
 // /computeMetadata/v1/instance/service-accounts/default/token, answering
 // the default service account's access token, the one AccessToken names,
 // as JSON, and recording the scopes asked for as the call's audience. Azure's issuer is the fake's URL followed by
-// /azure/{AzureTenant}/v2.0, and Google's by /gcp.
+// /azure/{AzureTenant}/v2.0, Google's by /gcp, and the cluster's by
+// /kubernetes/, whose discovery document and JWKS it serves too.
 //
 // # Dependencies
 //

@@ -23,6 +23,9 @@ type Store interface {
 	// stacks drifted, keyed by stack ID; a stack that is not drifted is
 	// absent.
 	Drifted(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]kernel.ULID, error)
+	// NeedApproval reads which of acct's stacks have a run that waits for
+	// an approval, or a tracked run rejected for want of one.
+	NeedApproval(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]bool, error)
 	// DriftedResources reads the resources of acct's stack that are
 	// marked drifted, in the order of their addresses.
 	DriftedResources(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) ([]runsapi.DriftedResource, error)
@@ -93,6 +96,18 @@ func (s *Service) Drifted(ctx context.Context, acct kernel.AccountID, stacks []k
 		return map[kernel.ULID]kernel.ULID{}, nil
 	}
 	return s.store.Drifted(ctx, acct, stacks) //nolint:wrapcheck // the store names the read
+}
+
+// NeedApproval answers which of acct's stacks need an approval: one of
+// their runs waits for it, or their tracked run was rejected and still
+// lacks it.
+//
+// ref: Spacelift as observed, 2026-12-23
+func (s *Service) NeedApproval(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]bool, error) {
+	if len(stacks) == 0 {
+		return map[kernel.ULID]bool{}, nil
+	}
+	return s.store.NeedApproval(ctx, acct, stacks) //nolint:wrapcheck // the store names the read
 }
 
 // DriftedResources answers the resources of acct's stack that are marked

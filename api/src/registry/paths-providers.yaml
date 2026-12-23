@@ -5,9 +5,11 @@ paths:
       tags: [Providers]
       summary: List a provider's versions
       description: >-
-        Answers the provider's PUBLISHED versions with the protocols each
-        speaks and the platforms each is built for, and an empty list for a
-        provider with none. A public provider is answered to every caller.
+        Answers the provider's PUBLISHED versions, lowest number first, with
+        the protocols each speaks and the platforms each is built for, and
+        an empty list for a provider with none. A public provider is
+        answered to every caller, one whose credential does not verify
+        included.
         Of any other, a caller with no credential, or with one that does not
         verify, is answered unauthorized, whether or not the provider
         exists, and a caller who may not read the provider's space is
@@ -41,9 +43,10 @@ paths:
         archive's file name and checksum, a URL each of the archive, the
         version's SHA256SUMS file and its signature, signed to be read with
         no credential for the configured lifetime, and the key that made
-        the signature. A draft or revoked version, an unknown one and a
-        platform the version was not built for are answered not found. Who
-        is answered is as for the provider's versions.
+        the signature. A draft or revoked version and an unknown one are
+        answered not found, and a platform the version was not built for is
+        answered as not supported. Who is answered is as for the provider's
+        versions.
       parameters:
         - $ref: '#/components/parameters/ProviderNamespace'
         - $ref: '#/components/parameters/ProviderType'
@@ -77,7 +80,14 @@ paths:
         '403':
           $ref: '#/components/responses/FeatureRefused'
         '404':
-          $ref: '#/components/responses/ProviderNotFound'
+          description: >-
+            No provider or version the caller may read, or a version that
+            was not built for the platform.
+          content:
+            text/plain:
+              schema:
+                type: string
+                enum: ["not found\n", "platform not supported\n"]
         '503':
           $ref: '#/components/responses/Unavailable'
   /registry/providers/v1/*:
@@ -109,7 +119,7 @@ components:
             type: string
             enum: ["unauthorized\n"]
     ProviderNotFound:
-      description: No provider, version or platform the caller may read.
+      description: No provider the caller may read.
       content:
         text/plain:
           schema:

@@ -229,9 +229,12 @@ func (s *Store) SetParseFailed(ctx context.Context, acct kernel.AccountID, modul
 }
 
 // SetVersionState moves acct's module's version id from PENDING to st, and
-// reports whether it was PENDING.
+// reports whether it was PENDING. An ACTIVE one keeps when it became so by
+// the clock and not by the transaction's start, which a version that was
+// ACTIVE before this one may be later than.
 func (s *Store) SetVersionState(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, st version.State) (bool, error) {
-	tag, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE module_versions SET state = $4
+	tag, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE module_versions
+		SET state = $4, activated_at = CASE WHEN $4 = 'ACTIVE' THEN clock_timestamp() END
 		WHERE account_id = $1 AND module_id = $2 AND id = $3 AND state = 'PENDING'`, acct, module, id, string(st))
 	if err != nil {
 		return false, fmt.Errorf("registry: set the state of version %s: %w", id, sql.Unavailable(err))
@@ -293,10 +296,12 @@ func (s *Store) HighestActiveVersion(ctx context.Context, acct kernel.AccountID,
 	return s.firstVersion(ctx, acct, module, "latest", `v.state = 'ACTIVE'`, `v.number_order DESC`)
 }
 
-// ActiveVersionBelow reads acct's module's ACTIVE version of the highest
-// number below n.
-func (s *Store) ActiveVersionBelow(ctx context.Context, acct kernel.AccountID, module kernel.ULID, n version.Number) (version.Version, error) {
-	return s.firstVersion(ctx, acct, module, "ACTIVE version below "+n.String(), `v.state = 'ACTIVE' AND v.number_order < $3`, `v.number_order DESC`, n.Order())
+// HighestActiveBefore reads the version that was acct's module's ACTIVE
+// one of the highest number when id became ACTIVE.
+func (s *Store) HighestActiveBefore(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (version.Version, error) {
+	return s.firstVersion(ctx, acct, module, "latest before "+id.String(), `v.state = 'ACTIVE' AND v.activated_at <
+		(SELECT r.activated_at FROM module_versions r WHERE r.account_id = $1 AND r.module_id = $2 AND r.id = $3)`,
+		`v.number_order DESC`, id)
 }
 
 // firstVersion reads the first of acct's module's versions where where

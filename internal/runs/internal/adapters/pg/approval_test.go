@@ -111,3 +111,51 @@ func TestAccApprovalScanPagesFromAbsentCursor(t *testing.T) {
 		t.Fatalf("approval scan crossed account: %+v %v", foreign, err)
 	}
 }
+
+// TestAccNeedApproval checks which stacks need an approval: one with a run
+// waiting for it, not one whose run is approved or has moved on, and one
+// whose tracked run a rejection ended, until another run is tracked, but
+// not one whose rejected run was never tracked. Another account's are none
+// of them.
+func TestAccNeedApproval(t *testing.T) {
+	w := newWorld(t)
+	check := func(when string, want bool) {
+		t.Helper()
+		got, err := w.store.NeedApproval(t.Context(), w.acct, []kernel.ULID{w.stack})
+		if err != nil || got[w.stack] != want {
+			t.Errorf("%s: NeedApproval = %v, %v; want %t", when, got, err, want)
+		}
+	}
+	gate := func(r lifecycle.Run, outcome policyapi.Outcome) {
+		t.Helper()
+		if err := w.in(t, func(ctx context.Context) error {
+			return w.store.RecordApproval(ctx, w.acct, r.ID, evidence.Approval{
+				State: r.State, StateVersion: r.Version, HasPolicies: true, Outcome: outcome, At: w.now,
+			})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("no run", false)
+	proposed := mustCreate(t, w, kernel.RunTypeProposed, "proposed")
+	check("a run no policy gates", false)
+	gate(proposed, policyapi.Undecided)
+	check("an undecided run", true)
+	if got, err := w.store.NeedApproval(t.Context(), kernel.NewAccountID(), []kernel.ULID{w.stack}); err != nil || len(got) != 0 {
+		t.Errorf("another account's NeedApproval = %v, %v", got, err)
+	}
+	gate(proposed, policyapi.Approve)
+	check("an approved run", false)
+	gate(proposed, policyapi.Reject)
+	w.mustMove(t, proposed, kernel.RunStateFailed, machine.DriverApproval)
+	check("a rejected proposed run", false)
+
+	tracked := mustCreate(t, w, kernel.RunTypeTracked, "tracked")
+	gate(tracked, policyapi.Reject)
+	w.mustMove(t, tracked, kernel.RunStateFailed, machine.DriverApproval)
+	check("a rejected tracked run", true)
+	later := mustCreate(t, w, kernel.RunTypeTracked, "later")
+	check("a rejected tracked run beside a queued one", true)
+	w.mustMove(t, later, kernel.RunStateDiscarded, machine.DriverAPI)
+	check("a later tracked run that ended otherwise", false)
+}

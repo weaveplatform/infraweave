@@ -263,11 +263,11 @@ variable "launcher_identity" {
 
   validation {
     condition = try(var.launcher_identity.pool_identity, null) == null ? true : (
-      contains(["AWS_IAM_ROLE", "AZURE_MANAGED_IDENTITY", "GCP_SERVICE_ACCOUNT"], var.launcher_identity.pool_identity.provider) &&
+      contains(["AWS_IAM_ROLE", "AZURE_MANAGED_IDENTITY", "GCP_SERVICE_ACCOUNT", "KUBERNETES_SERVICE_ACCOUNT"], var.launcher_identity.pool_identity.provider) &&
       can(regex("^https://[^/?#@ ]+(/[^?#@ ]*)?$", var.launcher_identity.pool_identity.issuer)) &&
       var.launcher_identity.pool_identity.subject != ""
     )
-    error_message = "launcher_identity.pool_identity.provider must be AWS_IAM_ROLE, AZURE_MANAGED_IDENTITY or GCP_SERVICE_ACCOUNT, its issuer an HTTPS URL and its subject set."
+    error_message = "launcher_identity.pool_identity.provider must be AWS_IAM_ROLE, AZURE_MANAGED_IDENTITY, GCP_SERVICE_ACCOUNT or KUBERNETES_SERVICE_ACCOUNT, its issuer an HTTPS URL and its subject set."
   }
   validation {
     condition = try(var.launcher_identity.aws, null) == null ? true : (

@@ -170,7 +170,7 @@ type WorkerIdentity struct {
 }
 
 // workerIdentityProviders are the WorkerPool identity providers.
-var workerIdentityProviders = []string{"AWS_IAM_ROLE", "AZURE_MANAGED_IDENTITY", "GCP_SERVICE_ACCOUNT"}
+var workerIdentityProviders = []string{"AWS_IAM_ROLE", "AZURE_MANAGED_IDENTITY", "GCP_SERVICE_ACCOUNT", "KUBERNETES_SERVICE_ACCOUNT"}
 
 // Platform is the platform a managed cloud suite, or the deployed suite on
 // Docker services, deployed and the organization and account onboarding

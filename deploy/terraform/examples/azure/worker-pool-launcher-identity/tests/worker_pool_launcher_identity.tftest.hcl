@@ -133,20 +133,23 @@ run "renders_the_launcher_identity_into_the_worker_module" {
 
   assert {
     condition = output.launcher_identity == {
-      service_account_annotations = { "azure.workload.identity/client-id" = "00000000-0000-0000-0000-0000000000d1" }
-      pod_labels                  = { "azure.workload.identity/use" = "true" }
+      service_account_annotations = {
+        "azure.workload.identity/client-id"                        = "00000000-0000-0000-0000-0000000000d1"
+        "azure.workload.identity/service-account-token-expiration" = "28800"
+      }
+      pod_labels = { "azure.workload.identity/use" = "true" }
       aws = {
         identity = "azure"
         role_arn = "arn:aws:iam::111111111111:role/infraweave-worker-launcher"
         audience = "00000000-0000-0000-0000-0000000000c1"
       }
       pool_identity = {
-        provider = "AZURE_MANAGED_IDENTITY"
-        issuer   = "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000003/v2.0"
-        subject  = "00000000-0000-0000-0000-0000000000e1"
+        provider = "KUBERNETES_SERVICE_ACCOUNT"
+        issuer   = "https://oidc.example.com/00000000-0000-0000-0000-000000000003/"
+        subject  = "system:serviceaccount:iw-workers:workers-worker-controller"
       }
     }
-    error_message = "The worker module's launcher_identity binds the controller to the managed identity, assumes the AWS role with its token for the Entra application, and declares it as the pools' AZURE_MANAGED_IDENTITY."
+    error_message = "The worker module's launcher_identity binds the controller to the managed identity, assumes the AWS role with its token for the Entra application, and declares the controller's service account, by the cluster's issuer with its trailing slash, as the pools' KUBERNETES_SERVICE_ACCOUNT."
   }
   assert {
     condition     = output.pool_identity == output.launcher_identity.pool_identity && output.aws_role_arn == "arn:aws:iam::111111111111:role/infraweave-worker-launcher"

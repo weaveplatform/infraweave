@@ -266,8 +266,8 @@ func launcherIdentity(l map[string]string) any {
 		return map[string]any{"provider": "AWS_IAM_ROLE", "issuer": l["web_identity_issuer"], "subject": l["role_arn"], "aws_principal_arn": l["role_arn"]}
 	case l["identity_id"] != "":
 		return map[string]any{
-			"provider": "AZURE_MANAGED_IDENTITY", "issuer": "https://login.microsoftonline.com/fake/v2.0",
-			"subject": l["principal_id"], "aws_principal_arn": l["aws_role_arn"],
+			"provider": "KUBERNETES_SERVICE_ACCOUNT", "issuer": "https://oidc.example.test/fake/",
+			"subject": "system:serviceaccount:iw-workers:workers-worker-controller", "aws_principal_arn": l["aws_role_arn"],
 		}
 	}
 	return map[string]any{"provider": "GCP_SERVICE_ACCOUNT", "issuer": "https://accounts.google.com", "subject": l["unique_id"], "aws_principal_arn": l["aws_role_arn"]}

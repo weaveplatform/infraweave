@@ -2897,7 +2897,7 @@ confirmation
    domain's contribution. `login.v1` (`/terraform-login`,
    `POST /terraform/token`) in `access`. Tests:
    `TestUnitVersionNumberRules`, `TestUnitVersionSegmentParse`. Records
-   DV-052 and DV-054. The runner merges the in-run token, live from
+   DV-052. The runner merges the in-run token, live from
    `INITIALIZING`, into the run's `~/.terraformrc` and sets
    `TG_TF_REGISTRY_TOKEN` to it on every run, so `tfr://` sources resolve
    ([20 section 6.4](../research/reference/20-vendors.md#64-state-workspaces-and-caching)).
@@ -2942,13 +2942,14 @@ confirmation
   C129 by Spacelift's documentation, and C277, the wizard's steps, is
   settled. C131 (`versionPush`), C134 (a US account's host), C293 (a tag on
   a commit whose file names a number, and a push policy on a module) and
-  C55 (`queued_runs` on module-version events) are open observations of
+  C55 (a trigger policy's evaluation on a release) are open observations of
   live Spacelift: each is recorded, or accepted by the maintainer as
-  unobtainable, before the work it gates merges.
+  unobtainable, before the work it gates merges. The input C55 asks about,
+  `queued_runs` included, is documented.
 - `make gate` passes at 95% in total and 90% per package.
 
-C55's module-version `queued_runs` capture is a P17 trigger-input gate;
-run-only P13 captures do not resolve it.
+C55's module-version capture belongs to P17's trigger input, which follows
+Spacelift's documentation; run-only P13 captures do not resolve it.
 
 ## P17b: Provider registry and GPG keys
 

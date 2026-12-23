@@ -135,6 +135,38 @@ for its own session. A `WORKER_IDENTITY` Azure integration on a pool
 that declares `AWS_IAM_ROLE` calls the region's STS endpoint for
 `sts:GetWebIdentityToken` before each phase.
 
+On AKS, a pool that serves `WORKER_IDENTITY` Azure integrations declares
+the controller's own service account:
+
+```yaml
+controller:
+  podLabels:
+    azure.workload.identity/use: "true"
+serviceAccount:
+  annotations:
+    azure.workload.identity/service-account-token-expiration: "28800"
+pools:
+  - name: build
+    spec:
+      identity:
+        provider: KUBERNETES_SERVICE_ACCOUNT
+        issuer: https://<region>.oic.prod-aks.azure.com/<tenant>/<id>/
+        subject: system:serviceaccount:<namespace>:<release>-worker-controller
+```
+
+The issuer is what `az aks show --query oidcIssuerProfile.issuerUrl`
+prints, trailing slash included. The label has the workload identity
+webhook project the service account's token for
+`api://AzureADTokenExchange`, which the controller reads before each phase
+and hands the run. The run presents that token until its phase ends, and
+the kubelet replaces it once a fifth of its lifetime is left, so the
+expiration is at least five times the run timeout: 28800 seconds leave 96
+minutes, where the webhook's default hour leaves 12. No managed identity
+is needed; one declared as `AZURE_MANAGED_IDENTITY` fails on AKS with
+Entra ID's `AADSTS700231`. The same token serves Google Cloud
+integrations. AWS integrations use the managed identity `cloud.aws` names
+above, whatever the pool declares.
+
 A stack's Google Cloud integration that generates its credentials in the
 worker has the controller, before each phase, obtain a token of the
 identity the pool declares, exchange it at Google's Security Token
@@ -142,7 +174,9 @@ Service through the customer's workload identity provider, and
 impersonate the customer's service account through IAM Credentials,
 handing the run `GOOGLE_OAUTH_ACCESS_TOKEN`, which its log masks. The
 customer's provider trusts the pool's identity and the service account
-grants it `roles/iam.workloadIdentityUser`; the chart holds no Google Cloud
+grants it `roles/iam.workloadIdentityUser`; for a pool that declares
+`KUBERNETES_SERVICE_ACCOUNT` the provider allows the audience
+`api://AzureADTokenExchange`. The chart holds no Google Cloud
 credential. `cloud.gcp.stsEndpoint` and `cloud.gcp.iamCredentialsEndpoint`,
 https URLs, are Google's `https://sts.googleapis.com` and
 `https://iamcredentials.googleapis.com` when empty, and `trust` adds the
