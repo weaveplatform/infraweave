@@ -367,6 +367,14 @@ func TestUnitAFailedPreparationsLogCarriesWhatTheCloudSaid(t *testing.T) {
 	if got := preparationFailure("run-1", wrapped); !slices.Equal(got, []any{"run", "run-1", "error", error(wrapped), "detail", "Incorrect token audience"}) {
 		t.Errorf("a refused assumption logs %v", got)
 	}
+	token := &cloudauth.Presented{Issuer: "https://issuer.example", Audience: "seen", Asked: "asked"}
+	google := &cloudauth.GCPFailed{Integration: "gcp:infra", Stage: cloudauth.StageExchange, Code: "invalid_grant", Detail: "The issuer does not match", Presented: token}
+	if got := preparationFailure("run-3", google); !slices.Equal(got, []any{
+		"run", "run-3", "error", error(google), "detail", "The issuer does not match",
+		"token_issuer", "https://issuer.example", "token_audience", "seen", "asked_audience", "asked",
+	}) {
+		t.Errorf("a refused exchange logs %v", got)
+	}
 	plain := errors.New("no container runtime")
 	if got := preparationFailure("run-2", plain); !slices.Equal(got, []any{"run", "run-2", "error", plain}) {
 		t.Errorf("another failure logs %v", got)

@@ -64,14 +64,18 @@ type GCPEndpoints struct {
 // GCPFailed is a Google Cloud exchange that failed: Integration names the
 // integration, Stage is StageExchange or StageImpersonate, Code is
 // Google's OAuth error or error.status when it answered one, and Reason
-// says what failed. It never holds a token, nor Google's description,
-// which echoes the identity token's claims.
+// says what failed. Detail is Google's message as one bounded line, which
+// can echo the identity token's claims, and Presented what the refused
+// token says of itself: Error leaves both out, for the worker's log
+// alone. It never holds a token.
 type GCPFailed struct {
 	Integration    string
 	Stage          string
 	ServiceAccount string
 	Code           string
 	Reason         string
+	Detail         string
+	Presented      *Presented
 	Err            error
 }
 
@@ -138,9 +142,10 @@ func (e *GCPExchanger) Exchange(ctx context.Context, x wire.RunSpecGcpExchange) 
 			Reason: fmt.Sprintf("the worker's %s identity answered no token.", provider),
 		}
 	}
-	federated, err := e.federate(ctx, x, subject)
-	if err != nil {
-		return nil, err
+	federated, refused := e.federate(ctx, x, subject)
+	if refused != nil {
+		refused.Presented = presented(subject, audience)
+		return nil, refused
 	}
 	token, err := e.impersonate(ctx, x, federated)
 	if err != nil {
@@ -151,7 +156,7 @@ func (e *GCPExchanger) Exchange(ctx context.Context, x wire.RunSpecGcpExchange) 
 
 // federate exchanges subject at the Security Token Service for a
 // federated access token of x's provider.
-func (e *GCPExchanger) federate(ctx context.Context, x wire.RunSpecGcpExchange, subject string) (string, error) {
+func (e *GCPExchanger) federate(ctx context.Context, x wire.RunSpecGcpExchange, subject string) (string, *GCPFailed) {
 	form := url.Values{
 		"grant_type": {grantTokenExchange}, "audience": {x.Audience}, "scope": {cloudPlatformScope},
 		"requested_token_type": {tokenTypeAccess}, "subject_token_type": {tokenTypeJWT}, "subject_token": {subject},
@@ -159,6 +164,7 @@ func (e *GCPExchanger) federate(ctx context.Context, x wire.RunSpecGcpExchange, 
 	var answer struct {
 		AccessToken string `json:"access_token"` //nolint:tagliatelle // the Security Token Service's spelling
 		Error       string `json:"error"`
+		Description string `json:"error_description"` //nolint:tagliatelle // as above
 	}
 	status, err := e.call(ctx, e.endpoints.STS+"/v1/token", "application/x-www-form-urlencoded",
 		[]byte(form.Encode()), "", &answer)
@@ -167,7 +173,7 @@ func (e *GCPExchanger) federate(ctx context.Context, x wire.RunSpecGcpExchange, 
 	case err != nil:
 		f.Reason = "Google's Security Token Service gave no answer."
 	case status != http.StatusOK && answer.Error != "":
-		f.Code = answer.Error
+		f.Code, f.Detail = answer.Error, oneLine(answer.Description)
 		f.Reason = fmt.Sprintf("Google's Security Token Service refused it with %d %s.", status, answer.Error)
 	case status != http.StatusOK || answer.AccessToken == "":
 		f.Reason = "Google's Security Token Service answered " + strconv.Itoa(status) + " without a token."
@@ -187,7 +193,8 @@ func (e *GCPExchanger) impersonate(ctx context.Context, x wire.RunSpecGcpExchang
 	var answer struct {
 		AccessToken string `json:"accessToken"`
 		Error       struct {
-			Status string `json:"status"`
+			Status  string `json:"status"`
+			Message string `json:"message"`
 		} `json:"error"`
 	}
 	u := e.endpoints.IAMCredentials + "/v1/projects/-/serviceAccounts/" + url.PathEscape(x.ServiceAccount) +
@@ -200,7 +207,7 @@ func (e *GCPExchanger) impersonate(ctx context.Context, x wire.RunSpecGcpExchang
 	case err != nil:
 		f.Reason = "IAM Credentials gave no answer."
 	case status != http.StatusOK && answer.Error.Status != "":
-		f.Code = answer.Error.Status
+		f.Code, f.Detail = answer.Error.Status, oneLine(answer.Error.Message)
 		f.Reason = fmt.Sprintf("IAM Credentials refused it with %d %s.", status, answer.Error.Status)
 	case status != http.StatusOK || answer.AccessToken == "":
 		f.Reason = "IAM Credentials answered " + strconv.Itoa(status) + " without a token."

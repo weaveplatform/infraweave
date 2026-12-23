@@ -120,7 +120,7 @@ func TestUnitAzureIdentityRefused(t *testing.T) {
 }
 
 func TestUnitHostTokenEmpty(t *testing.T) {
-	empty := hostToken{&HostRole{Src: emptySource{}}}
+	empty := hostToken{h: &HostRole{Src: emptySource{}}}
 	if _, err := empty.GetIdentityToken(); !errors.Is(err, workeridentity.ErrEmpty) {
 		t.Fatalf("GetIdentityToken = %v", err)
 	}
@@ -143,5 +143,8 @@ func TestUnitAHostIdentitySTSRefusesKeepsWhatSTSSaid(t *testing.T) {
 	}
 	if tok := host.Calls()[0].Token; tok == "" || strings.Contains(failed.Detail, tok) || strings.Contains(err.Error(), failed.Detail) {
 		t.Fatalf("the detail %q holds the token, or the failure's text holds the detail: %v", failed.Detail, err)
+	}
+	if p := failed.Presented; p == nil || p.Issuer != host.Issuer(identityfake.Azure) || p.Audience == "" || p.Asked == "" {
+		t.Fatalf("the failure describes the refused token as %+v", p)
 	}
 }

@@ -152,6 +152,12 @@ func TestUnitARefusedExchangeNamesTheIntegrationAndHoldsNoToken(t *testing.T) {
 	if err.Error() != want {
 		t.Fatalf("Error() = %q, want %q", err, want)
 	}
+	if failed.Detail == "" || strings.Contains(err.Error(), failed.Detail) {
+		t.Fatalf("Google's words are %q, for the log alone: %v", failed.Detail, err)
+	}
+	if p := failed.Presented; p == nil || p.Issuer != w.host.Issuer(identityfake.GCP) || p.Audience != p.Asked || p.Audience != "https:"+x.Audience {
+		t.Fatalf("the failure describes the refused token as %+v", p)
+	}
 	for _, c := range w.host.Calls() {
 		if c.Token != "" && strings.Contains(err.Error(), c.Token) {
 			t.Fatal("the failure holds the identity's token")

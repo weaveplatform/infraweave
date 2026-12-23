@@ -138,7 +138,8 @@
 // its Store, by default worker.json in launcher.cache_dir, and the tool
 // binaries and the runs' workspaces there, and the host files a run's
 // scoped extra mounts name. It logs registration, each failed preparation
-// with, for a cloud role STS refused, STS's own message as detail, each
+// with, for an identity AWS or Google Cloud refused, the cloud's own
+// message as detail and the refused token's issuer and audience, each
 // run's start and what its container executes, signals, drain changes, timeout kills and end, each line of the runner's output
 // as "runner output", each workspace it cannot remove, each failed call
 // with its retry, and each signed URL the store refuses with its retry.

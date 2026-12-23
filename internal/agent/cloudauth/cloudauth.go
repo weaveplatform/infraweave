@@ -7,10 +7,9 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
-	"unicode"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -66,7 +65,9 @@ type Failed struct {
 	Code        string
 	Reason      string
 	Detail      string
-	Err         error
+	// Presented describes the token STS refused, nil for a signed call.
+	Presented *Presented
+	Err       error
 }
 
 func (f *Failed) Error() string {
@@ -100,6 +101,8 @@ type Assumer struct {
 	load func(context.Context) (aws.Config, error)
 	opts []func(*sts.Options)
 	host *HostRole
+	// hostSeen is what the host's last token for its role says of itself.
+	hostSeen atomic.Pointer[Presented]
 
 	mu  sync.Mutex
 	cfg *aws.Config
@@ -154,7 +157,11 @@ const tokenTimeout = 30 * time.Second
 
 // hostToken is the host's token for its role's audience, as stscreds'
 // IdentityTokenRetriever takes it.
-type hostToken struct{ h *HostRole }
+type hostToken struct {
+	h *HostRole
+	// seen, when set, keeps what the last token says of itself.
+	seen *atomic.Pointer[Presented]
+}
 
 func (g hostToken) GetIdentityToken() ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), tokenTimeout)
@@ -166,6 +173,9 @@ func (g hostToken) GetIdentityToken() ([]byte, error) {
 	if tok == "" {
 		return nil, workeridentity.ErrEmpty
 	}
+	if g.seen != nil {
+		g.seen.Store(presented(tok, g.h.Audience))
+	}
 	return []byte(tok), nil
 }
 
@@ -175,10 +185,11 @@ func (g hostToken) GetIdentityToken() ([]byte, error) {
 // not unwrap to STS's error, which is not the integration's role
 // refusing.
 type HostRefused struct {
-	Holder string
-	Role   string
-	Code   string
-	Detail string
+	Holder    string
+	Role      string
+	Code      string
+	Detail    string
+	Presented *Presented
 }
 
 func (g *HostRefused) Error() string {
@@ -210,7 +221,7 @@ func (a *Assumer) config(ctx context.Context) (aws.Config, error) {
 			o.Region = cmp.Or(cfg.Region, defaultRegion)
 		}}, a.opts...)...)
 		cfg.Credentials = aws.NewCredentialsCache(stscreds.NewWebIdentityRoleProvider(
-			web, a.host.RoleARN, hostToken{a.host},
+			web, a.host.RoleARN, hostToken{a.host, &a.hostSeen},
 			func(o *stscreds.WebIdentityRoleOptions) { o.RoleSessionName = hostSession }))
 	}
 	a.cfg = &cfg
@@ -226,7 +237,11 @@ func (a *Assumer) Assume(ctx context.Context, as []wire.RunSpecCloudAssumption, 
 	for _, as := range as {
 		c, err := a.assume(ctx, as, runToken)
 		if err != nil {
-			return nil, failed(as, err)
+			f := failed(as, err)
+			if as.AssumeWith == wire.RUNTOKEN {
+				f.Presented = presented(runToken, "")
+			}
+			return nil, f
 		}
 		out = map[string]string{
 			AccessKeyID: aws.ToString(c.AccessKeyId), SecretAccessKey: aws.ToString(c.SecretAccessKey),
@@ -299,7 +314,7 @@ func (a *Assumer) identity(ctx context.Context, cfg aws.Config) error {
 	var api smithy.APIError
 	switch {
 	case err != nil && a.host != nil && errors.As(err, &api):
-		return &HostRefused{Holder: a.host.Holder, Role: a.host.RoleARN, Code: api.ErrorCode(), Detail: stsDetail(api)}
+		return &HostRefused{Holder: a.host.Holder, Role: a.host.RoleARN, Code: api.ErrorCode(), Detail: stsDetail(api), Presented: a.hostSeen.Load()}
 	case err != nil && a.host != nil:
 		return &HostRefused{Holder: a.host.Holder, Role: a.host.RoleARN}
 	case err != nil || !v.HasKeys():
@@ -308,24 +323,10 @@ func (a *Assumer) identity(ctx context.Context, cfg aws.Config) error {
 	return nil
 }
 
-// detailLimit bounds the message of STS's a failure keeps.
-const detailLimit = 500
-
 // stsDetail is STS's message for the error it answered, as one line of at
 // most detailLimit bytes. STS writes it about the caller, the role and
 // the token's claims; it holds no credential.
-func stsDetail(api smithy.APIError) string {
-	line := strings.Join(strings.Fields(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, api.ErrorMessage())), " ")
-	if len(line) > detailLimit {
-		line = strings.ToValidUTF8(line[:detailLimit], "")
-	}
-	return line
-}
+func stsDetail(api smithy.APIError) string { return oneLine(api.ErrorMessage()) }
 
 // failed is err, the failure of assuming as, as a *Failed: STS's
 // AccessDenied with the trust text, another STS error code, no answer, or
@@ -336,7 +337,7 @@ func failed(as wire.RunSpecCloudAssumption, err error) *Failed {
 	var host *HostRefused
 	switch {
 	case errors.As(err, &host):
-		f.Code, f.Reason, f.Detail = host.Code, host.Error()+".", host.Detail
+		f.Code, f.Reason, f.Detail, f.Presented = host.Code, host.Error()+".", host.Detail, host.Presented
 	case errors.As(err, &api) && api.ErrorCode() == accessDenied:
 		f.Code, f.Reason, f.Detail = accessDenied, accessDenied+": "+TrustDetail+".", stsDetail(api)
 	case errors.As(err, &api):
