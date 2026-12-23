@@ -1,6 +1,7 @@
 package onboard
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -158,7 +160,8 @@ func (f *fake) config() Config {
 	pool := x509.NewCertPool()
 	pool.AddCert(f.platform.Certificate())
 	pool.AddCert(f.provider.Certificate())
-	return Config{Platform: Platform{PublicURL: f.platform.URL, Issuer: f.provider.URL}, Secrets: testSecrets, RootCAs: pool}
+	instant := clock{now: time.Now, sleep: func(ctx context.Context, _ time.Duration) error { return ctx.Err() }}
+	return Config{Platform: Platform{PublicURL: f.platform.URL, Issuer: f.provider.URL}, Secrets: testSecrets, RootCAs: pool, clock: instant}
 }
 
 func (f *fake) next(prefix string) string {
