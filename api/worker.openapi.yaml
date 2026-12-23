@@ -1412,7 +1412,7 @@ components:
           type: string
           enum: [archive]
           description: >-
-            archive: url is a pre-signed GET of the run's source archive, the commit of the stack's repository with a shallow .git that names no remote, or a local preview's upload.
+            archive: url is a pre-signed GET of the run's source archive. A stack run's archive holds the commit's whole tree and a shallow .git that names no remote. A module run's archive holds only the module root's tree, with no .git. A local preview's upload is an archive too.
         url:
           type: string
           description: The URL the worker downloads the archive from.

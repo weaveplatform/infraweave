@@ -4,7 +4,7 @@ Each diagram is one draw.io source (`.drawio`) with an SVG export (`.drawio.svg`
 
 ## Naming
 
-- **Folder:** the scope the diagram describes. `system/` holds views of the whole product. `access/`, `runs/`, `stacks/` and `workers/` take the name of the `internal/` domain that owns the behaviour. `test/` holds the test architecture, with one subfolder per provisioned test infrastructure (`local-k3s-cluster/`, `hosted-vcs-providers/`, `managed-cloud-platform/`, `bootstrapped-cloud-resources/`).
+- **Folder:** the scope the diagram describes. `system/` holds views of the whole product. `access/`, `registry/`, `runs/`, `stacks/`, `vcs/` and `workers/` take the name of the `internal/` domain that owns the behaviour. `test/` holds the test architecture, with one subfolder per provisioned test infrastructure (`local-k3s-cluster/`, `hosted-vcs-providers/`, `managed-cloud-platform/`, `bootstrapped-cloud-resources/`).
 - **File:** a lowercase, hyphenated subject in the product's vocabulary. The folder already says the scope, so the file name does not repeat it, and no name starts with `infraweave-`. A flow or lifecycle ends in `-flow`. Related diagrams share a prefix, such as `integration-context` and `integration-containers`.
 - **One page, one export:** every diagram is a single-page `<name>.drawio` with exactly one export, `<name>.drawio.svg`. A view that needs several pages is several diagrams.
 - **Page names** are short titles without numbers.
@@ -13,13 +13,13 @@ Each diagram is one draw.io source (`.drawio`) with an SVG export (`.drawio.svg`
 
 Integration: every system infraweave talks to, the protocol and which side starts the connection.
 
-- [integration-context](system/integration-context.drawio.svg): infraweave as one system with clients, identity providers, version control, worker pools, cloud accounts, upstreams and the cloud platform it runs on. Planned integrations are dashed.
-- [integration-containers](system/integration-containers.drawio.svg): the serve and scheduler roles, the listener's surfaces, the scheduler's jobs, PostgreSQL, the platform stores and the worker side.
+- [integration-context](system/integration-context.drawio.svg): infraweave as one system with clients, identity providers, version control, worker pools, cloud accounts, upstreams and the cloud platform it runs on. The server fetches each run's source from version control; planned integrations are dashed.
+- [integration-containers](system/integration-containers.drawio.svg): the serve and scheduler roles, the listener's surfaces, the scheduler's jobs, PostgreSQL, the platform stores and the worker side, which downloads each run's source archive with a signed GET and holds no Git credential.
 
 Domains: the domains under `internal/` and the data each one owns.
 
-- [domain-map](system/domain-map.drawio.svg): each domain's responsibility and tables, the domains it reads, the ports app binds between domains, and the domain events they exchange through the outbox.
-- [data-model](system/data-model.drawio.svg): the tenancy chain and each domain's tables, with their key fields and references.
+- [domain-map](system/domain-map.drawio.svg): each domain's responsibility and tables, including registry and schedules, the domains it reads, the ports app binds between domains, and the domain events they exchange through the outbox.
+- [data-model](system/data-model.drawio.svg): the tenancy chain and each domain's tables, with their key fields and references, including the registry's modules, versions and test runs.
 
 - [api-surfaces](system/api-surfaces.drawio.svg): the four surfaces one listener serves, each with its own credentials and contract.
 
@@ -27,14 +27,27 @@ Domains: the domains under `internal/` and the data each one owns.
 
 - [account-deletion-flow](access/account-deletion-flow.drawio.svg): account and organization deletion: the event each domain consumes to purge its rows, and the nightly check.
 
+## Registry
+
+- [version-flow](registry/version-flow.drawio.svg): a module version from versionCreate or versionTrigger through PENDING, the archive job and its delete guard, and the test runs to ACTIVE or FAILED; yank and delete.
+- [test-run-flow](registry/test-run-flow.drawio.svg): a test case's TESTING run: its states, no confirmation, the destroy after every apply, skipped dependants, negative cases, and the rule that sets the version's outcome.
+- [protocol-flow](registry/protocol-flow.drawio.svg): service discovery, the versions list without yanked versions, the download through a signed URL, the credentials the registry accepts, and last_pulled_at.
+
 ## Runs
 
 - [reports-flow](runs/reports-flow.drawio.svg): a claimed run's phase reports and uploads. The bytes go to the object store through signed URLs.
-- [specification](runs/specification.drawio.svg): a run's specification at handover, with its secrets sealed to the pool's key.
+- [specification](runs/specification.drawio.svg): a run's specification at handover: the source archive vcs builds on the first handover, the signed GET URL the specification carries, and the secrets sealed to the pool's key.
 
 ## Stacks
 
 - [worker-pools](stacks/worker-pools.drawio.svg): which private worker pools a stack can name, and where the default runner images live.
+
+## VCS
+
+- [events-flow](vcs/events-flow.drawio.svg): a provider's webhook into infraweave, the stored delivery, what each event starts for a stack, and the feedback posted back. No Git event starts anything for a module.
+- [run-source-flow](vcs/run-source-flow.drawio.svg): the server fetching a run's commit on its first handover, the archive and its size limit, the signed URL the worker downloads without a Git credential, stack and module archive contents, deletion when the run ends, and the planned VCS agent pool.
+- [providers](vcs/providers.drawio.svg): GitHub App, GitLab, Bitbucket Cloud, Bitbucket Data Center, Azure DevOps and raw Git: API authentication, the Git fetch credential, webhook setup and verification, and what each reports.
+- [commit-feedback-flow](vcs/commit-feedback-flow.drawio.svg): check and status names, the run state each maps to, the native states per provider, deployments, pull request comments, and what posts nothing.
 
 ## Workers
 
