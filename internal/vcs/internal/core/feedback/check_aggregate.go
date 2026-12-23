@@ -17,6 +17,7 @@ type aggregateFacts struct {
 	caps  []CheckBinding
 	slugs map[kernel.ULID]string
 	owner checkOwner
+	tests []moduleTest
 }
 
 func (s *Service) aggregateFacts(ctx context.Context, b CheckBinding) (aggregateFacts, error) {
@@ -27,6 +28,14 @@ func (s *Service) aggregateFacts(ctx context.Context, b CheckBinding) (aggregate
 	}
 	if !found {
 		return out, nil
+	}
+	if out.tests, err = s.moduleTests(ctx, b, use); err != nil {
+		return out, fmt.Errorf("VCS aggregate modules: %w", err)
+	}
+	for _, t := range out.tests {
+		if candidate := (checkOwner{ID: t.run.ID, CreatedAt: t.run.CreatedAt}); newerCheckOwner(candidate, out.owner) {
+			out.owner = candidate
+		}
 	}
 	stacks, err := s.checks.Stacks.ByVCSRepository(ctx, b.Account, use, b.Namespace, b.Repository)
 	if err != nil {
@@ -96,6 +105,9 @@ func (s *Service) aggregateReport(ctx context.Context, b CheckBinding, name stri
 	}
 	concluded := aggregateConcluded(facts, kernel.RunTypeTracked) || aggregateConcluded(facts, kernel.RunTypeProposed)
 	if name == "infraweave/modules" {
+		if len(facts.tests) > 0 {
+			return modulesReport(report, facts.tests), facts.owner, 0, true, nil
+		}
 		if !concluded {
 			return report, facts.owner, 0, false, nil
 		}

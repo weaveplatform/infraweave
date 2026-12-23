@@ -1,6 +1,7 @@
 package read
 
 import (
+	"context"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -58,6 +59,32 @@ func RetryBlocker(r lifecycle.Run, st stacksapi.Settings) string {
 		return needsRetryTracked
 	}
 	return ""
+}
+
+// NeedsRetryVersion is why a module's run that tests a version cannot be
+// retried, in Spacelift's words.
+//
+// ref: capture C358
+const NeedsRetryVersion = "cannot retry a module testing run that belongs to a version"
+
+// ModuleRetryBlocker is why the module's run r cannot be retried: one
+// that tests a version never is, and any other by the type rule.
+func (s *Service) ModuleRetryBlocker(ctx context.Context, r lifecycle.Run) (string, error) {
+	versions, err := s.versionsOf(ctx, r.Account, []lifecycle.Run{r})
+	if err != nil {
+		return "", err
+	}
+	return moduleRetryBlocker(r, stacksapi.Settings{}, versions), nil
+}
+
+// moduleRetryBlocker is why r, a run of the stack st or of a module,
+// cannot be retried, over versions, the versions of the module runs
+// being read: a module's run has no stack, so st is zero for it.
+func moduleRetryBlocker(r lifecycle.Run, st stacksapi.Settings, versions map[kernel.ULID]kernel.ULID) string {
+	if _, ok := versions[r.ID]; ok {
+		return NeedsRetryVersion
+	}
+	return RetryBlocker(r, st)
 }
 
 // PromoteBlocker is why r, a run of the stack st, cannot be promoted,

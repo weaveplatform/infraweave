@@ -323,7 +323,7 @@ var UpdatedSchema = []byte(`{
 				"drift_detection", "triggered_by"],
 			"properties": {
 				"id": {"type": "string", "minLength": 26, "maxLength": 26},
-				"type": {"enum": ["PROPOSED", "TRACKED", "TASK", "TESTING", "DESTROY"]},
+				"type": {"enum": ["PROPOSED", "TRACKED", "TASK", "TESTING", "DESTROY", "PARSE"]},
 				"state": {"type": "string", "minLength": 1},
 				"commit": {
 					"type": "object",

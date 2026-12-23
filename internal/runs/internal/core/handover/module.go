@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
@@ -61,6 +62,16 @@ func (s *Service) moduleHandover(ctx context.Context, r lifecycle.Run) (workersa
 	if err != nil {
 		return workersapi.Handover{}, err
 	}
+	if r.Type == kernel.RunTypeParse {
+		// A PARSE run reads the module's source and runs no tool, so the
+		// launcher mounts no release for it.
+		if tool != nil {
+			tool.Download = false
+		}
+		if tg != nil {
+			tg.Download = false
+		}
+	}
 	spec := workersapi.Spec{
 		Run: workersapi.SpecRun{
 			Account: r.Account, ID: r.ID, Type: r.Type, State: r.State, StateVersion: r.Version,
@@ -99,11 +110,7 @@ func (s *Service) moduleHandover(ctx context.Context, r lifecycle.Run) (workersa
 			return workersapi.Handover{}, err
 		}
 	}
-	src, err := s.modules.Source(ctx, r.Account, m.ID, r.ID, s.sourceRequest(r, &spec))
-	if err != nil {
-		return workersapi.Handover{}, sourceError(err)
-	}
-	if err := s.signSource(ctx, src, &spec); err != nil {
+	if err := s.moduleSource(ctx, r, &spec); err != nil {
 		return workersapi.Handover{}, err
 	}
 	tok, err := s.tokens.InRunToken(ctx, accessapi.InRunRequest{Account: r.Account, Run: r.ID, Slug: m.Slug})
@@ -171,10 +178,15 @@ func moduleEnvironment(elements []runsapi.ConfigElement, spec *workersapi.Spec, 
 // moduleFederation puts in sec the OIDC federation token of r, a module's
 // run, minted for the module when r's account has
 // featuresapi.OIDCFederation; a run of an account without it receives
-// none and goes on. A module's run carries no extra audience.
+// none and goes on, as does a PARSE run, which runs no command and for
+// which the access domain mints none. A module's run carries no extra
+// audience.
 //
 // ref: decision 0006 § "OIDC federation token"
 func (s *Service) moduleFederation(ctx context.Context, r lifecycle.Run, sec *secrets) error {
+	if r.Type == kernel.RunTypeParse {
+		return nil
+	}
 	err := s.federated(ctx, r)
 	if _, refused := errors.AsType[*featuresapi.Refusal](err); refused {
 		return nil
@@ -198,4 +210,27 @@ func moduleFederationRequest(r lifecycle.Run) accessapi.FederationRequest {
 		CallerType: accessapi.FederationModule, Caller: r.Module.Slug, Space: r.Module.Space,
 		Phase: r.State, Labels: slices.Clone(r.Module.Labels),
 	}
+}
+
+// moduleSource names module run r's source in spec: a local preview's
+// uploaded archive, as a stack's preview names it, with
+// TF_VAR_infraweave_local_preview true, or the archive of the module's
+// commit the vcs domain builds.
+//
+// ref: report 15 § 5.2
+func (s *Service) moduleSource(ctx context.Context, r lifecycle.Run, spec *workersapi.Spec) error {
+	if r.LocalPreview() {
+		if err := s.source(ctx, r, spec); err != nil {
+			return err
+		}
+		on := strconv.FormatBool(true)
+		spec.Environment = append(spec.Environment, workersapi.Variable{Name: "TF_VAR_infraweave_local_preview", Value: &on})
+		slices.SortFunc(spec.Environment, func(a, b workersapi.Variable) int { return strings.Compare(a.Name, b.Name) })
+		return nil
+	}
+	src, err := s.modules.Source(ctx, r.Account, r.Module.ID, r.ID, s.sourceRequest(r, spec))
+	if err != nil {
+		return sourceError(err)
+	}
+	return s.signSource(ctx, src, spec)
 }

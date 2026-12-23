@@ -541,7 +541,10 @@ ref: [0015, fan-out](0015-events-notifications-webhooks-audit.md#one-event-model
   repository and commit. Open at its first run; conclude when all have
   ended, failure if any failed, success otherwise, with per-stack counts.
   When a kind concludes, a kind with no runs concludes skipped with
-  “0 runs”; modules stay skipped until P17. A later run updates that check;
+  “0 runs”. The modules aggregate reads the test runs of the newest module
+  version at the commit, one summary line each, and counts a negative case
+  whose run failed as expected as a success; a commit with no module test
+  run concludes it skipped as above. A later run updates that check;
   if the provider explicitly refuses to reopen it, create another under the
   same name. An uncertain server failure is retried through native recovery,
   never treated as permission to create another GitHub check generation.

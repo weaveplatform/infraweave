@@ -92,7 +92,7 @@ func TestUnitPhaseAssumption(t *testing.T) {
 
 // TestUnitAssumeFailed holds each failure of an assumption at a handover
 // to the detail the run fails with: the integration, the role and STS's
-// code, the trust text for a refusal, and an unknown failure as it is.
+// code and message, the trust text for a refusal, and an unknown failure as it is.
 func TestUnitAssumeFailed(t *testing.T) {
 	i := Integration{Name: "Deploy", RoleARN: "arn:aws:iam::222222222222:role/deploy"}
 	prefix := "AWS integration Deploy could not assume role arn:aws:iam::222222222222:role/deploy: "
@@ -101,8 +101,8 @@ func TestUnitAssumeFailed(t *testing.T) {
 		err  error
 		want string
 	}{
-		{&Refused{Message: "User: x is not authorized"}, prefix + "AccessDenied: " + TrustDetail + "."},
-		{&Upstream{Code: "Throttling", Err: broken}, prefix + "AWS STS failed: Throttling."},
+		{&Refused{Message: "User: x is not authorized"}, prefix + "AccessDenied: " + TrustDetail + ": User: x is not authorized."},
+		{&Upstream{Code: "Throttling", Message: "Rate exceeded", Err: broken}, prefix + "AWS STS failed: Throttling: Rate exceeded."},
 		{&Upstream{Err: broken}, prefix + "AWS STS failed: no answer."},
 		{
 			&Upstream{Code: "InvalidIdentityToken", Identity: true, Err: broken},
@@ -112,7 +112,7 @@ func TestUnitAssumeFailed(t *testing.T) {
 		{ErrUnsupported, prefix + "the installation holds no AWS credentials."},
 	} {
 		inv, ok := errors.AsType[*kernel.Invalid](assumeFailed(i, tc.err))
-		if !ok || inv.Detail != tc.want || strings.Contains(inv.Detail, "not authorized") {
+		if !ok || inv.Detail != tc.want {
 			t.Errorf("%v: %v, want %q", tc.err, inv, tc.want)
 		}
 	}

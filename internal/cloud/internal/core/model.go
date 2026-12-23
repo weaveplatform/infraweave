@@ -150,11 +150,12 @@ var ErrUnsupported = errors.New("cloud: the installation has no AWS credentials"
 // Upstream is an STS failure other than a customer's role refusing the
 // installation: an outage, a throttle, an answer that does not parse,
 // or, with Identity, STS refusing the installation's own identity before
-// any customer's role is reached. Code is STS's error code when it gave
-// one, and Integration names the integration whose request met it, once
+// any customer's role is reached. Code and Message are STS's error
+// code and message when it gave them, and Integration names the integration whose request met it, once
 // named sets it.
 type Upstream struct {
 	Code        string
+	Message     string
 	Identity    bool
 	Integration string
 	Err         error
@@ -162,10 +163,15 @@ type Upstream struct {
 
 func (e *Upstream) Error() string { return "cloud: AWS STS: " + e.Err.Error() }
 
-// IdentityDetail says that STS refused the installation's own identity,
-// with its error code, or that it gave no answer.
-func IdentityDetail(code string) string {
-	return "AWS STS refused the installation's own identity: " + cmp.Or(code, "no answer")
+// Detail is the failure as a problem's detail or a run's note tells it:
+// whose request STS refused, with STS's error code and message, or that
+// STS gave no answer.
+func (e *Upstream) Detail() string {
+	answer := cmp.Or(kernel.Refusal(e.Code, e.Message), "no answer")
+	if e.Identity {
+		return "AWS STS refused the installation's own identity: " + answer
+	}
+	return "AWS STS failed: " + answer
 }
 
 func (e *Upstream) Unwrap() error { return e.Err }

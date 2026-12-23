@@ -12,9 +12,11 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
@@ -91,7 +93,7 @@ func (s *Service) Archive(ctx context.Context, job queue.Job) error {
 	if v.State != StatePending || v.ArchiveKey != "" {
 		return nil
 	}
-	key, obj, md, err := s.build(ctx, v)
+	key, obj, md, err := s.build(ctx, v, v.ParseRun == nil)
 	switch {
 	case unbuildable(err):
 		return s.fail(ctx, job, v, true)
@@ -120,8 +122,10 @@ func (s *Service) Archive(ctx context.Context, job queue.Job) error {
 		if err := s.objects.Commit(ctx, objectstore.Modules, key); err != nil {
 			return fmt.Errorf("registry: commit the archive of version %s: %w", v.ID, err)
 		}
-		if err := s.store.SetMetadata(ctx, v.Account, v.Module, v.ID, md); err != nil {
-			return err //nolint:wrapcheck // as above
+		if v.ParseRun == nil {
+			if err := s.store.SetMetadata(ctx, v.Account, v.Module, v.ID, md); err != nil {
+				return err //nolint:wrapcheck // as above
+			}
 		}
 		if err := s.archived(ctx, v); err != nil {
 			return err
@@ -131,16 +135,17 @@ func (s *Service) Archive(ctx context.Context, job queue.Job) error {
 }
 
 // build fetches v's tree, writes its archive to a temporary file bounded
-// by the largest archive and puts it, pending, in the modules store, and
-// describes the same tree, so the source is fetched once.
-func (s *Service) build(ctx context.Context, v Version) (string, objectstore.Object, Metadata, error) {
+// by the largest archive and puts it, pending, in the modules store, and,
+// when describe is set, describes the same tree, so the source is
+// fetched once. A version whose PARSE run describes it is not described.
+func (s *Service) build(ctx context.Context, v Version, describe bool) (string, objectstore.Object, modulemetadata.Metadata, error) {
 	m, err := s.modules.ByID(ctx, v.Account, v.Module)
 	if err != nil {
-		return "", objectstore.Object{}, Metadata{}, err //nolint:wrapcheck // the store names the read
+		return "", objectstore.Object{}, modulemetadata.Metadata{}, err //nolint:wrapcheck // the store names the read
 	}
 	src, err := s.source()
 	if err != nil {
-		return "", objectstore.Object{}, Metadata{}, err
+		return "", objectstore.Object{}, modulemetadata.Metadata{}, err
 	}
 	root := ""
 	if m.ProjectRoot != nil {
@@ -148,30 +153,32 @@ func (s *Service) build(ctx context.Context, v Version) (string, objectstore.Obj
 	}
 	t, err := src.Tree(ctx, v.Account, m.ID, v.Commit.Hash, root, s.maxArchive)
 	if err != nil {
-		return "", objectstore.Object{}, Metadata{}, err //nolint:wrapcheck // the vcs domain names the fetch
+		return "", objectstore.Object{}, modulemetadata.Metadata{}, err //nolint:wrapcheck // the vcs domain names the fetch
 	}
 	defer t.Close() //nolint:errcheck // removing the fetched tree
 	f, err := os.CreateTemp("", "module-archive-*.tar.gz")
 	if err != nil {
-		return "", objectstore.Object{}, Metadata{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
+		return "", objectstore.Object{}, modulemetadata.Metadata{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
 	}
 	defer os.Remove(f.Name()) //nolint:errcheck // a temporary file
 	defer f.Close()           //nolint:errcheck // as above
 	size, err := writeArchive(f, t, s.maxArchive)
 	if err != nil {
-		return "", objectstore.Object{}, Metadata{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
+		return "", objectstore.Object{}, modulemetadata.Metadata{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
 	}
-	md, err := Describe(t, m.Name)
-	if err != nil {
-		return "", objectstore.Object{}, Metadata{}, fmt.Errorf("registry: describe version %s: %w", v.ID, err)
+	var md modulemetadata.Metadata
+	if describe {
+		if md, err = modulemetadata.Describe(t, m.Name); err != nil {
+			return "", objectstore.Object{}, modulemetadata.Metadata{}, fmt.Errorf("registry: describe version %s: %w", v.ID, err)
+		}
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return "", objectstore.Object{}, Metadata{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
+		return "", objectstore.Object{}, modulemetadata.Metadata{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
 	}
 	key := ArchiveKey(v.Account, m.ID, v.ID)
 	obj, err := s.objects.Put(ctx, objectstore.Modules, key, f, size)
 	if err != nil {
-		return "", objectstore.Object{}, Metadata{}, fmt.Errorf("registry: store the archive of version %s: %w", v.ID, err)
+		return "", objectstore.Object{}, modulemetadata.Metadata{}, fmt.Errorf("registry: store the archive of version %s: %w", v.ID, err)
 	}
 	return key, obj, md, nil
 }
@@ -209,11 +216,22 @@ func (s *Service) fail(ctx context.Context, job queue.Job, v Version, complete b
 //
 // ref: decision 0014 § "Module versions"; report 15 § 4, § 5.1
 func (s *Service) archived(ctx context.Context, v Version) error {
+	if v.ParseRun != nil {
+		// The PARSE run may have recorded the metadata since v was read.
+		locked, err := s.store.LockVersion(ctx, v.Account, v.Module, v.ID)
+		if err != nil {
+			return err //nolint:wrapcheck // the store names the read
+		}
+		v = locked
+	}
 	cases, err := s.store.TestCases(ctx, v.Account, v.Module, v.ID)
 	if err != nil {
 		return err //nolint:wrapcheck // the store names the read
 	}
 	if len(cases) == 0 {
+		if !parsed(v) {
+			return nil
+		}
 		return s.store.SetVersionState(ctx, v.Account, v.Module, v.ID, StateActive) //nolint:wrapcheck // the store names the write
 	}
 	var ready []int
@@ -222,7 +240,7 @@ func (s *Service) archived(ctx context.Context, v Version) error {
 			ready = append(ready, i)
 		}
 	}
-	return s.startTests(ctx, v, cases, ready)
+	return s.startTests(ctx, suite{v: v}, cases, ready)
 }
 
 // Failures of an archive that no retry mends.
@@ -232,10 +250,10 @@ var (
 	errLinkLeaves      = errors.New("a symbolic link leaves the project root")
 )
 
-// leaves reports a link at name whose target is absolute or resolves
-// outside the tree's root.
+// leaves reports a link at name whose target, written with slashes, is
+// absolute, names a volume or resolves outside the tree's root.
 func leaves(name, target string) bool {
-	if path.IsAbs(target) {
+	if path.IsAbs(target) || filepath.VolumeName(target) != "" {
 		return true
 	}
 	p := path.Join(path.Dir(name), target)
@@ -280,6 +298,10 @@ func writeArchive(f *os.File, t registryapi.Tree, limit int64) (int64, error) {
 			if err != nil {
 				return err //nolint:wrapcheck // the tree names the read
 			}
+			// Windows answers a link's target with backslashes, which
+			// leaves would take for part of a name and a worker could
+			// not follow.
+			target = filepath.ToSlash(target)
 			if leaves(name, target) {
 				return fmt.Errorf("%w: %s links to %s", errLinkLeaves, name, target)
 			}

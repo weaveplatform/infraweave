@@ -401,7 +401,7 @@ func TestUnitEachRefusedStepNamesTheStepAndStatusButNoSecret(t *testing.T) {
 		t.Run(c.step, func(t *testing.T) {
 			f := newFake(t)
 			f.fail[c.request] = c.status
-			r := onboardRun(t, f)
+			r := onboardRun(t, f, func(c *Config) { c.clock, _ = fakeClock(time.Millisecond) })
 			var refused *Refused
 			if !errors.As(r.err, &refused) || r.err.Error() != c.step+" answered "+strconv.Itoa(c.status) {
 				t.Fatalf("err = %v", r.err)
@@ -536,6 +536,57 @@ func TestUnitADroppedReadIsSentAgainAndADroppedWriteIsNot(t *testing.T) {
 				t.Fatalf("sent %d, err %v", sent, err)
 			}
 		})
+	}
+}
+
+func TestUnitAnAnswerAnotherAttemptCanChangeIsAskedForAgain(t *testing.T) {
+	read := func(b *browser) error {
+		_, err := b.call("identity provider list", func() (*http.Response, error) {
+			return b.api.OrganizationIdentityProviders(context.Background())
+		}, http.StatusOK)
+		return err
+	}
+	keyed := func(b *browser) error {
+		_, err := b.call("identity provider create", func() (*http.Response, error) {
+			return b.api.OidcCreate(context.Background(), nil, api.OidcCreateRequest{})
+		}, http.StatusOK)
+		return err
+	}
+	form := func(b *browser) error {
+		_, err := b.postForm(context.Background(), "identity provider password", "https://platform.test/login", nil, http.StatusOK)
+		return err
+	}
+	for _, c := range []struct {
+		name    string
+		answers []any
+		send    func(*browser) error
+		sent    int
+		passed  bool
+	}{
+		{"a read a gateway failed", []any{503, 200}, read, 2, true},
+		{"a read a gateway keeps failing", []any{504}, read, readAttempts, false},
+		{"a read that is absent", []any{404, 200}, read, 1, false},
+		{"a read the server failed", []any{500, 200}, read, 1, false},
+		{"a keyed write a gateway failed", []any{502, 200}, keyed, 2, true},
+		{"a write without a key a gateway failed", []any{502, 200}, form, 1, false},
+		{"a write the rate limit refused", []any{429, 200}, form, 2, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			sent := 0
+			clk, sleeps := fakeClock(time.Millisecond)
+			cfg := Config{Platform: Platform{PublicURL: "https://platform.test"}, transport: sequence(t, &sent, c.answers...), clock: clk}
+			if err := c.send(cfg.browser()); (err == nil) != c.passed || sent != c.sent || *sleeps != sent-1 {
+				t.Errorf("sent %d, slept %d: %v", sent, *sleeps, err)
+			}
+		})
+	}
+}
+
+func TestUnitARetryAfterIsHonouredUpToItsCap(t *testing.T) {
+	for value, want := range map[string]time.Duration{"7": 7 * time.Second, "900": longestAsked, "": 0, "-1": 0, "soon": 0} {
+		if got := asked(http.Header{"Retry-After": {value}}); got != want {
+			t.Errorf("Retry-After %q waits %s, want %s", value, got, want)
+		}
 	}
 }
 

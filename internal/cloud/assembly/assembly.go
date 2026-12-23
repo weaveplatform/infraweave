@@ -318,11 +318,11 @@ func mapped(err error) error {
 	case errors.Is(err, aws.ErrNoCredentials):
 		return fmt.Errorf("%w: %w", core.ErrUnsupported, err)
 	case errors.As(err, &identity):
-		return &core.Upstream{Code: identity.Code, Identity: true, Err: err}
+		return &core.Upstream{Code: identity.Code, Message: aws.Message(identity.Err), Identity: true, Err: err}
 	case errors.As(err, &refused):
 		return &core.Refused{Message: refused.Message}
 	}
-	return &core.Upstream{Code: aws.Code(err), Err: err}
+	return &core.Upstream{Code: aws.Code(err), Message: aws.Message(err), Err: err}
 }
 
 // PurgeBatch is how many rows one statement of Purge deletes, so no

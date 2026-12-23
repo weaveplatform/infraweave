@@ -38,6 +38,8 @@ func (r *runSteps) register(sc *godog.ScenarioContext) {
 		r.eventually,
 	)
 	sc.Step(`^the answer's (items|edges) are the runs "([^"]*)"$`, r.lists)
+	sc.Step(`^the answer's edge of the run "(\w+)" is '([^']*)'$`, r.edge)
+	sc.Step(`^the answer's edge nodes are '([^']*)'$`, r.nodes)
 	sc.Step(`^the answer's batch runs name "([^"]+)"$`, r.batch)
 	sc.Step(`^the answer's first run names "(\w+)"$`, r.first)
 	sc.Step(`^the answer's comment bodies are '([^']*)'$`, r.comments)

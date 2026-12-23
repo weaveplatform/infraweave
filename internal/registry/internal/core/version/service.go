@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"path"
+	"slices"
 	"sync"
 	"time"
 
@@ -31,6 +33,14 @@ type Deps struct {
 	Jobs    Jobs
 	// MaxArchive is the largest archive, and fetched tree, of a version.
 	MaxArchive int64
+	// Uploads holds the local workspaces a module's proposal tests; a
+	// proposal is refused as unavailable while it is nil.
+	Uploads Uploads
+	// Fetch fetches a pushed version's tarball within FetchTimeout,
+	// DefaultFetchTimeout when it is 0; a push is refused as unavailable
+	// while it is nil.
+	Fetch        *http.Client
+	FetchTimeout time.Duration
 }
 
 // Service is the registry's module version logic.
@@ -40,9 +50,12 @@ type Service struct {
 	db      tx.Beginner
 	now     func() time.Time
 
-	objects    Objects
-	jobs       Jobs
-	maxArchive int64
+	objects      Objects
+	uploads      Uploads
+	fetch        *http.Client
+	fetchTimeout time.Duration
+	jobs         Jobs
+	maxArchive   int64
 
 	mu sync.RWMutex
 	// sources reads a module's repository; nil until BindSources.
@@ -57,9 +70,14 @@ func New(d Deps) *Service {
 	if now == nil {
 		now = time.Now
 	}
+	timeout := d.FetchTimeout
+	if timeout == 0 {
+		timeout = DefaultFetchTimeout
+	}
 	return &Service{
 		store: d.Store, modules: d.Modules, db: d.DB, now: now,
-		objects: d.Objects, jobs: d.Jobs, maxArchive: d.MaxArchive,
+		objects: d.Objects, uploads: d.Uploads, jobs: d.Jobs, maxArchive: d.MaxArchive,
+		fetch: d.Fetch, fetchTimeout: timeout,
 	}
 }
 
@@ -285,7 +303,7 @@ func (s *Service) CreateVersion(ctx context.Context, nv registryapi.NewVersion) 
 	} else if err != nil {
 		return Version{}, err //nolint:wrapcheck // the vcs domain names the read
 	}
-	v, err := s.release(ctx, m, src, commit, nv.Number, nv.TriggeredBy)
+	v, err := s.release(ctx, m, src, commit, nv.Number, nv.TriggeredBy, false)
 	if _, ok := errors.AsType[*InUseError](err); ok {
 		// Spacelift names the commit the refused request resolved to, not
 		// the holder's.
@@ -325,14 +343,17 @@ func (s *Service) TriggerVersion(ctx context.Context, acct kernel.AccountID, mod
 	if err != nil {
 		return Version{}, err
 	}
-	return s.release(ctx, m, src, failed.Commit, failed.Number.String(), by)
+	return s.release(ctx, m, src, failed.Commit, failed.Number.String(), by, true)
 }
 
 // release records a PENDING version of m at commit, numbered number or,
 // when it is empty, by m's configuration file, with the file's test
 // cases, and enqueues its archive job. An *InUseError, with the version's
-// number, answers while another version holds the number.
-func (s *Service) release(ctx context.Context, m port.Module, src registryapi.ModuleSources, commit registryapi.Commit, number, by string) (Version, error) {
+// number, answers while another version holds the number; a retry of a
+// FAILED version is held by PENDING and ACTIVE versions alone.
+//
+// ref: capture C361
+func (s *Service) release(ctx context.Context, m port.Module, src registryapi.ModuleSources, commit registryapi.Commit, number, by string, retry bool) (Version, error) {
 	fileNumber, tests, err := s.readFile(ctx, src, m, commit.Hash, number != "")
 	if err != nil {
 		return Version{}, err
@@ -366,7 +387,13 @@ func (s *Service) release(ctx context.Context, m port.Module, src registryapi.Mo
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the read
 		}
+		if retry {
+			held = slices.DeleteFunc(held, func(h Held) bool { return h.State == StateFailed })
+		}
 		if err := Free(held, n); err != nil {
+			return err
+		}
+		if err := s.startParse(ctx, m, &v); err != nil {
 			return err
 		}
 		if err := s.store.CreateVersion(ctx, v); err != nil {
@@ -395,4 +422,10 @@ func invalidAt(pointer, reason, message string) *kernel.Invalid {
 		Detail: message,
 		Errors: []kernel.FieldError{{Pointer: pointer, Reason: reason, Message: message}},
 	}
+}
+
+// CommitTestRuns reads the test runs of the newest version of each of
+// acct's modules whose commit is sha.
+func (s *Service) CommitTestRuns(ctx context.Context, acct kernel.AccountID, modules []kernel.ULID, sha string) ([]TestRun, error) {
+	return s.store.CommitTestRuns(ctx, acct, modules, sha) //nolint:wrapcheck // the store names the read
 }

@@ -10,6 +10,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/control"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
@@ -346,6 +347,25 @@ func TestAccSearch(t *testing.T) {
 				t.Errorf("space suggestions = %+v", f.Nodes)
 			}
 		}
+	}
+	c, _ := w.internalCreator()
+	m := vpcModule(w, w.stacks.settings[first.Stack].Space, nil)
+	var test runsapi.CreatedRun
+	w.quiet(t, func() {
+		if test, err = w.createThrough(t, c, w.moduleRequest(m, kernel.RunTypeTesting)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	found, err = r.Search(ctx, p, search.Input{Predicates: []search.Predicate{{
+		Field: "type", Constraint: search.Constraint{EnumEquals: []string{"TESTING"}},
+	}}})
+	if err != nil || found.Total != 1 || len(found.Result.Edges) != 1 ||
+		found.Result.Edges[0].Node != (read.Hit{Run: test.ID, Stack: "terraform-aws-vpc", IsModule: true}) {
+		t.Errorf("Search of the module's run = %+v, %v", found, err)
+	}
+	a.reach = []kernel.ULID{kernel.NewULID()}
+	if found, err = r.Search(ctx, p, search.Input{}); err != nil || found.Total != 0 {
+		t.Errorf("Search reaching neither the stack's nor the module's space = %+v, %v", found, err)
 	}
 	a.reach = nil
 	if found, err = r.Search(ctx, p, search.Input{}); err != nil || found.Total != 0 ||

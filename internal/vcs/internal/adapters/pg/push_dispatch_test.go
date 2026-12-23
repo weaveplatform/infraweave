@@ -131,11 +131,11 @@ type dispatchSource struct {
 	files []string
 }
 
-func (s *dispatchSource) PrepareTag(ctx context.Context, _ kernel.AccountID, _ kernel.ULID, _ string, event vcsapi.Event) (stacksapi.Commit, error) {
+func (s *dispatchSource) PrepareTag(ctx context.Context, _ kernel.AccountID, _ kernel.ULID, _ string, event vcsapi.Event) (port.PreparedPush, error) {
 	if tx.In(ctx) {
-		return stacksapi.Commit{}, errors.New("tag provider read under transaction")
+		return port.PreparedPush{}, errors.New("tag provider read under transaction")
 	}
-	return stacksapi.Commit{Hash: event.Head, Tag: event.Tag}, nil
+	return port.PreparedPush{Commit: stacksapi.Commit{Hash: event.Head, Tag: event.Tag}}, nil
 }
 
 func (s *dispatchSource) PreparePush(ctx context.Context, _ kernel.AccountID, _ kernel.ULID, _ string, event vcsapi.Event) (port.PreparedPush, error) {

@@ -399,7 +399,9 @@ func TestUnitAzureFailures(t *testing.T) {
 func TestUnitGraphDetail(t *testing.T) {
 	for g, want := range map[*core.GraphFailure]string{
 		{Err: errBroken}: "Microsoft Graph could not be reached; retry later.",
-		{Status: 503, Code: "serviceNotAvailable", Err: errBroken}:                             "Microsoft Graph failed: 503 serviceNotAvailable; retry later.",
+		{Status: 503, Code: "serviceNotAvailable", Err: errBroken}:                                                                        "Microsoft Graph failed: 503 serviceNotAvailable; retry later.",
+		{Status: 403, Code: "Authorization_RequestDenied", Message: "Insufficient privileges to complete the operation.", Err: errBroken}: "Microsoft Graph failed: 403 Authorization_RequestDenied: Insufficient privileges to complete the operation; retry later.",
+		{Status: 401, Code: "AADSTS700213", Message: "AADSTS700213: No matching record.", SignIn: true, Err: errBroken}:                   "Entra ID refused the installation's own sign-in: AADSTS700213: No matching record.",
 		{Status: 502, Err: errBroken}:                                                          "Microsoft Graph failed: 502; retry later.",
 		{Status: 401, Code: "AADSTS700213", SignIn: true, Err: errBroken}:                      "Entra ID refused the installation's own sign-in: AADSTS700213.",
 		{Status: 400, SignIn: true, Err: errBroken}:                                            "Entra ID refused the installation's own sign-in: 400.",

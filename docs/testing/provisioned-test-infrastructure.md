@@ -458,7 +458,9 @@ repository in eight steps:
    `LAB_GITHUB_ADMIN_TOKEN`, as `TF_VAR_organization` and `TF_VAR_token`
    in its environment, never in its variables file. Its `sources` output,
    held to that name, is journalled with its inventory under the hosting
-   environment and becomes the manifest's `sources` section. Each
+   environment and becomes the manifest's `sources` section. The run
+   then waits up to two minutes for the repository to read present, since
+   GitHub can answer 404 for a new one. Each
    capability profile's go test reads the repository from the manifest's
    `sources` section, the App from `LAB_GITHUB_APP_ID` and
    `LAB_GITHUB_APP_PRIVATE_KEY`, and pushes as `x-access-token` with
@@ -468,6 +470,26 @@ repository in eight steps:
    The deployment's server fetches each run's commit through the App
    with an installation token narrowed to the repository, which no run
    receives, and never sees the admin token.
+
+### Failed attempts
+
+A stage's apply or destroy runs up to three times, 30 and then 60 seconds
+apart, all within the stage's one bound, when every error Terraform
+printed is one a later attempt can pass. Each retried attempt prints a
+progress line with its reason.
+
+| Failure | Action |
+| --- | --- |
+| a rate limit (429, or a 403 that names one) | wait as long as the service asks; fail when that is longer than the time left |
+| a server error, a dropped or timed out connection | retry |
+| a 404 for a resource the same apply was creating, on a request other than its create | retry |
+| a new role, principal or application the cloud has yet to replicate | retry |
+| any other 400, 401, 403, 404 or 422 | fail at once |
+
+A stage whose state could not be saved is not attempted again. A version
+control provider's stage follows the same rules through its own loop.
+Onboarding sends a request the rate limit refused again, and after a 502,
+503 or 504 a read or a write with an idempotency key, three times in all.
 
 ### Worker pools
 
@@ -563,6 +585,14 @@ that one alone, on a deployment of its own. In order:
    - it runs its own features, tags and gherkin placement against the
      shared manifest and checks its census, writing its `coverage/`,
      `evidence/` and `result.json`;
+   - when its tests fail, `refusals.json` records what the clouds and
+     providers refused: each distinct refusal's message, how often it was
+     seen and, for a refused worker token, whether its issuer is the one
+     the pools declare and its audience the one the worker asked for. IDs
+     are replaced, because it is the one part of a capability profile's
+     evidence uploaded from a public repository's runner; a source that
+     could not be read is listed under `unread`. It is written before
+     coverage restarts the worker controllers, whose logs it reads;
    - after a failure, the deployment's diagnostics go to its `evidence/`,
      then the health gate: Dex answers through the tunnel, the deployment
      and Dex are ready within 60 seconds, and the running vCPUs are

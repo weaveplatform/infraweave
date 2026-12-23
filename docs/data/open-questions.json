@@ -1831,8 +1831,8 @@
       "id": "C131",
       "kind": "capture",
       "area": "Module and provider registry (report 15)",
-      "question": "What is `versionPush` for, and who calls it? Answered by Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md): Decision 0014 implements versionPush as an archive-based version path: it fetches the tarball URL with a 64 MiB cap and a 30-second timeout and uses it as the version's archive. Its upstream purpose is still undocumented",
-      "howToCapture": "Ask Spacelift",
+      "question": "What is `versionPush` for, and who calls it? Answered by Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md): Decision 0014 implements versionPush as an archive-based version path: it fetches the tarball URL with a 64 MiB cap and a 30-second timeout and uses it as the version's archive. Its upstream purpose is still undocumented. Observed on 2026-12-23: `commitSha` must be a full 40-character SHA, and a short one is refused with \"Commit SHA must be a valid 40 character commit SHA (<sha>)\"; a SHA that names no commit is accepted and kept as the commit's hash, and the commit's URL is the tarball URL; a tarball URL that sends no Content-Length is refused with \"could not read repository contents: tarball URL must provide Content-Length header\"; a tarball whose files sit under one top-level directory releases with that directory stripped, and one with files at its top is refused with \"could not generate repository metadata: no module found in the root directory\"; the version is ACTIVE at once with its metadata parsed from the tarball, its runs are empty although the tarball names test cases, and no PARSE run starts; the download serves a repacked archive with the files at its top",
+      "howToCapture": "Call `versionPush` with a short and a full SHA, a SHA that names no commit, a tarball URL with and without Content-Length, and tarballs with and without one top-level directory; read the version, its runs and its download",
       "blocks": "whether an archive-based version path is needed",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
@@ -4765,6 +4765,138 @@
       "question": "Does a download through the registry protocol move Module.lastPulledAt, which Spacelift's schema describes as when any version of the module was most recently downloaded? Observed twice on 2026-12-19: a download set the version's lastPulledAt and Module.lastPulledAt stayed null, and after a consumer stack's applied run Module.lastPulledAt stayed null while the version's was set. Observed on 2026-12-22 at Unix 1797979180: a test case of module iwcmod 0.3.0 downloaded version 0.2.0 through the registry protocol with the run's token, which set Version(0.2.0).lastPulledAt to 1797979180, while Module.lastPulledAt and versions 0.3.0 and 0.1.0 stayed null. Re-read on 2026-12-23 at Unix 1798001645, about six hours later, which the maintainer accepted in place of a full day: unchanged. A download moves only that version's lastPulledAt; the module's stays null",
       "howToCapture": "read module.lastPulledAt again a day after a download of one of its versions",
       "blocks": "the module's lastPulledAt after a download",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C352",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which version does a module's push policy release, and does it release one on another branch, on a tag, or under `propose` alone, and what does `input.module.current_version` read? Unobtainable: on the free account used on 2026-12-23 no push policy is evaluated. A GIT_PUSH policy `ignore if true`, in REGO_V0 and in REGO_V1, attached to a module and, as a control, to an ordinary stack, left no evaluation record, and both acted on the push anyway: the module released its version and the stack started a tracked run. Spacelift's push policy page says \"This feature is only available to paid Spacelift accounts.\" The maintainer accepted the observation as unobtainable on 2026-12-23; the documented behaviour holds: the policy's `module_version` is used when set, and `current_version` is the latest version number",
+      "howToCapture": "On a paid account, attach a GIT_PUSH policy that sets `track` and `module_version` to a module and push to its tracked branch, another branch and a tag",
+      "blocks": "the number a module's push policy releases",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C353",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does a push to a module's tracked branch leave when its file's `module_version` is not a version number? Observed on 2026-12-23 with `module_version: banana`: no version record, not even a failed one, and a commit status with the module's context in the failure state, described \"could not parse module version: invalid semantic version\"",
+      "howToCapture": "Push a commit whose `module_version` is `banana`; read `versions(includeFailed: true)` and the commit's statuses",
+      "blocks": "what a push whose number is no version reports",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C354",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does a module's local preview do after its workspace is uploaded? Observed on 2026-12-23: with `localPreviewEnabled` false the upload succeeds and `versionProposeLocalWorkspace` refuses with \"you have to enable local preview on this Module before you can trigger local workspace based Runs\"; with it true one TESTING run starts per test case, titled by the case's name, running QUEUED, READY, PREPARING, INITIALIZING, PLANNING, APPLYING, DESTROYING and FINISHED with triggeredBy set, and no version record is created; a `testIds` entry the file lacks starts no run and is no error; a machine session is refused both calls with \"not available for machine sessions\"",
+      "howToCapture": "Upload a workspace for a module with local preview off and on, propose it with and without a `testIds` entry the file lacks, with a person's session and with an API key; read the runs and `versions(includeFailed: true)`",
+      "blocks": "what a module's local preview refuses and starts",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C355",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which action authorizes `versionPush`? Observed on 2026-12-23: a role holding `MODULE_TRIGGER_VERSION` and `SPACE_READ` is authorized; a space reader alone is refused with \"unauthorized: you need 'Module trigger version' permission or Space admin role to trigger version for this module\"",
+      "howToCapture": "Call `versionPush` with a role holding `MODULE_TRIGGER_VERSION` and `SPACE_READ`, and as a space reader",
+      "blocks": "the action `versionPush` decides",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C356",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which value of `TG_TF_REGISTRY_TOKEN` does a run see when its stack sets the variable, and what does the run's `~/.terraformrc` hold when the stack mounts `extra.terraformrc`? Observed on 2026-12-23: the stack's value wins over the runner's; the file holds the runner's own `credentials` blocks first, two of them, one for `spacelift.io`, then the mounted file's block",
+      "howToCapture": "On a stack with `TG_TF_REGISTRY_TOKEN=mine` and a mounted `extra.terraformrc`, print `$TG_TF_REGISTRY_TOKEN` and `cat ~/.terraformrc` in a `before_init` hook",
+      "blocks": "the order of the run's environment and of its `~/.terraformrc`",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C357",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Do `run(id)` and `runStack(runId)` answer a module's test run, and where are its logs read? Observed on 2026-12-23: both answer not found; the run and its logs are read only through `module(id) { run(id) { logs } }`",
+      "howToCapture": "Query `run`, `runStack` and `module { run { logs } }` with a module test run's ID",
+      "blocks": "the run and run-log routes for a module's test run",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C358",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does `searchSchedulableRuns` answer for a module's test run waiting on a private pool with no worker, and what do the pool's `users` and `pendingRuns` answer? Observed on 2026-12-23: position 1; `stackId` and `stackName` are the module's; `isModule` true, the module's provider and space; the run `TESTING` in `READY`; `version` the version's ID; `users` lists the module with `isModule` true and `pendingRuns` is 1",
+      "howToCapture": "Create a module on a private pool with no worker, release a version with a test case, and query the pool's `searchSchedulableRuns`, `users` and `pendingRuns`",
+      "blocks": "the queue row of a module's test run and the pool's users",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C359",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does `starSet` answer for a module? Observed on 2026-12-23: the module's `id` and `name`, typed `Stack`; the module's `starred` is then true",
+      "howToCapture": "Call `starSet(id: <module id>, star: true)` selecting `id` and `name`, then read `module { starred }`",
+      "blocks": "the body `starSet` answers for a module",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C360",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Does a module with symbolic links and no runner image get a PARSE run? Observed on 2026-12-23: no; `metadataParsingRun` is null and the version is ACTIVE at once, with its metadata",
+      "howToCapture": "On a module with no `runnerImage`, release a version whose project root holds a symbolic link to a file inside it and another to a file outside it; read `metadataParsingRun`, `state` and `metadata`",
+      "blocks": "when a version is parsed by a PARSE run",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C361",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does a failed PARSE run do to its version? Observed on 2026-12-23: the run goes QUEUED>READY>PREPARING>FAILED; the version is FAILED with no metadata; `versionTrigger` answers a new PENDING version with the same number, while a later `versionCreate` of that number is refused as already existing",
+      "howToCapture": "Create a module whose `runnerImage` cannot be pulled, call `versionCreate`, wait for the PARSE run to end, read the version, then call `versionCreate` with the same number and `versionTrigger` on the failed version",
+      "blocks": "the state of a version whose PARSE run failed, and whether its number is free",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C362",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Do a version's test runs wait for its PARSE run? Observed on 2026-12-23: no; the PARSE and TESTING runs start in the same second, and the version is ACTIVE once both have finished",
+      "howToCapture": "On a module with `runnerImage` set and one test case, call `versionCreate` and compare the runs' histories and the version's state as each ends",
+      "blocks": "the order of a version's PARSE run and its test runs",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
       ],

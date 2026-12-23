@@ -2,6 +2,7 @@ package report
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -343,6 +344,12 @@ func (s *Service) reportCurrent(ctx context.Context, run lifecycle.Run, r worker
 			return workersapi.Step{}, err
 		}
 	}
+	var metadata json.RawMessage
+	if parsed(run, r) {
+		if metadata, err = s.moduleMetadata(ctx, run); err != nil {
+			return workersapi.Step{}, err
+		}
+	}
 	if destroyed(run, r) {
 		// The stack's resources are gone, and its outputs and drift marks
 		// with them.
@@ -369,8 +376,32 @@ func (s *Service) reportCurrent(ctx context.Context, run lifecycle.Run, r worker
 		To: to, Driver: machine.DriverWorkerReport, Actor: actor, Note: note, FailedIn: failedIn,
 		Destroyed: run.Type == kernel.RunTypeTesting && run.State == kernel.RunStateDestroying &&
 			r.Event == workersapi.ReportSucceeded && !run.DestroySkipped,
-		DestroySkipped: skipped,
+		DestroySkipped: skipped, Metadata: metadata,
 	})
+}
+
+// moduleMetadata is the module metadata document run, a PARSE run in
+// PERFORMING, recorded at its state version; ErrNoModuleMetadata when it
+// recorded none, or one the server cannot read.
+func (s *Service) moduleMetadata(ctx context.Context, run lifecycle.Run) (json.RawMessage, error) {
+	ok, err := s.d.Store.Recorded(ctx, run, run.Version, workersapi.UploadArtifact, ModuleMetadataDocument)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	if !ok {
+		return nil, fmt.Errorf("%w: run %s", workersapi.ErrNoModuleMetadata, run.ID)
+	}
+	var doc []byte
+	if err := s.read(ctx, key(run, ModuleMetadataDocument), func(r io.Reader) (err error) {
+		doc, err = io.ReadAll(r)
+		return err //nolint:wrapcheck // the object names the read
+	}); err != nil {
+		return nil, fmt.Errorf("%w: run %s: %w", workersapi.ErrNoModuleMetadata, run.ID, err)
+	}
+	if !json.Valid(doc) {
+		return nil, fmt.Errorf("%w: run %s: the document is not JSON", workersapi.ErrNoModuleMetadata, run.ID)
+	}
+	return doc, nil
 }
 
 // skippedNote is the note of a test case's move into a DESTROYING that
@@ -500,10 +531,12 @@ func Decision(t kernel.RunType, d kernel.PlanDelta, st stacksapi.Settings) kerne
 }
 
 // The documents a run records that the server reads: the plan's JSON
-// while planning, and the outputs' JSON while applying.
+// while planning, the outputs' JSON while applying, and a PARSE run's
+// module metadata while performing.
 const (
-	PlanDocument    = "plan.json"
-	OutputsDocument = "outputs.json"
+	PlanDocument           = "plan.json"
+	OutputsDocument        = "outputs.json"
+	ModuleMetadataDocument = "module-metadata.json"
 )
 
 // applied reports whether r is a succeeded report of a tracked run's
@@ -511,6 +544,14 @@ const (
 func applied(run lifecycle.Run, r workersapi.Report) bool {
 	return run.Type == kernel.RunTypeTracked && run.State == kernel.RunStateApplying &&
 		r.State == kernel.RunStateApplying && r.Event == workersapi.ReportSucceeded
+}
+
+// parsed reports whether r is a succeeded report of a PARSE run's
+// PERFORMING, which its runner reports after it records the module's
+// metadata.
+func parsed(run lifecycle.Run, r workersapi.Report) bool {
+	return run.Type == kernel.RunTypeParse && run.State == kernel.RunStatePerforming &&
+		r.State == kernel.RunStatePerforming && r.Event == workersapi.ReportSucceeded
 }
 
 // destroyed reports whether r is a succeeded report of a destroy run's

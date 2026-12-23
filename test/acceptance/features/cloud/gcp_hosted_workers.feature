@@ -76,13 +76,13 @@ Feature: Workers hosted on Google Cloud sign in to AWS and Azure as their servic
     Then token "h" eventually reads the run "other" in the state "FAILED" through B
     And the answer's history is the states "QUEUED, READY, PREPARING, FAILED"
     And the answer's last state transition's note contains 'AWS integration Deploy could not assume role arn:aws:iam::222222222222:role/deploy: the launcher'
-    And the answer's last state transition's note contains 'Google service account could not assume its AWS role arn:aws:iam::333333333333:role/gcp-workers: AccessDenied.'
+    And the answer's last state transition's note contains 'Google service account could not assume its AWS role arn:aws:iam::333333333333:role/gcp-workers: AccessDenied: '
     And AWS STS issued the run "other" credentials with the external IDs "" alone
     Given the launchers' AWS role trusts the service account "112233445566778899000" for the audience "https://infraweave.example.com"
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
     And the answer's id names "audience"
     Then token "h" eventually reads the run "audience" in the state "FAILED" through A
     And the answer's last state transition's note contains 'AWS integration Deploy could not assume role arn:aws:iam::222222222222:role/deploy: the launcher'
-    And the answer's last state transition's note contains 'Google service account could not assume its AWS role arn:aws:iam::333333333333:role/gcp-workers: AccessDenied.'
+    And the answer's last state transition's note contains 'Google service account could not assume its AWS role arn:aws:iam::333333333333:role/gcp-workers: AccessDenied: '
     And AWS STS issued the run "audience" credentials with the external IDs "" alone
     And no token of the launchers' identities is in an answer, a server's log, the database or any of at least 0 objects of the scenario's bucket

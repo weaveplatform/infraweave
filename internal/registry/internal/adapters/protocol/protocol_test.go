@@ -13,6 +13,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
+	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
@@ -146,11 +147,11 @@ func TestUnitProtocolAnswersEachFault(t *testing.T) {
 // providers of its root and of each submodule, the root's path empty,
 // and a version with no metadata yet lists no providers.
 func TestUnitProtocolListsMetadata(t *testing.T) {
-	md := &version.Metadata{
-		Root: version.ModuleMetadata{Path: ".", ProviderDependencies: []version.ModuleProviderDependency{
+	md := &modulemetadata.Metadata{
+		Root: modulemetadata.ModuleMetadata{Path: ".", ProviderDependencies: []modulemetadata.ModuleProviderDependency{
 			{Name: "aws", Namespace: "hashicorp", Source: "hashicorp/aws", Version: ">= 5.0"},
 		}},
-		Submodules: []version.ModuleMetadata{{Path: "modules/x"}},
+		Submodules: []modulemetadata.ModuleMetadata{{Path: "modules/x"}},
 	}
 	f := fakes{read: true, versions: []version.Version{
 		{Number: version.Number{Major: 1}, Metadata: md}, {Number: version.Number{Major: 2}},

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/testcase"
@@ -30,9 +31,16 @@ type Version struct {
 	ArchiveKey    string
 	ArchiveSHA256 string
 	ArchiveSize   int64
-	// Metadata is what the archive job read from the version's source;
-	// nil until it has.
-	Metadata *Metadata
+	// Metadata is what the archive job read from the version's source,
+	// or what its PARSE run recorded; nil until either has.
+	Metadata *modulemetadata.Metadata
+	// ParseRun is the PARSE run that parses the version's metadata on a
+	// worker, nil for a module that names no runner image, whose version
+	// the archive job describes.
+	ParseRun *kernel.ULID
+	// ParseFailed is whether the version is FAILED because its PARSE run
+	// did not finish.
+	ParseFailed bool
 	// Notes are a writer's notes on the version; nil when none.
 	Notes *string
 	// YankedAt is when the version was last marked as bad, nil while it
@@ -53,13 +61,15 @@ type Version struct {
 	LastPulledAt *time.Time
 }
 
-// TestRun is a version's test run: the run the runs domain created for
+// TestRun is a version's test run, or a proposed local workspace's when
+// Workspace is set and Version is not: the run the runs domain created for
 // the case at Index of the version's test cases, the case's ID, name and
 // whether it is negative, and whether it passed, nil until its run ends.
 type TestRun struct {
 	Account   kernel.AccountID
 	Module    kernel.ULID
 	Version   kernel.ULID
+	Workspace kernel.ULID
 	Run       kernel.ULID
 	Index     int
 	ID        string
@@ -71,7 +81,7 @@ type TestRun struct {
 
 // Held is v as the number rule reads it.
 func (v Version) Held() Held {
-	return Held{ID: v.ID, Number: v.Number, State: v.State, Commit: v.Commit.Hash}
+	return Held{ID: v.ID, Number: v.Number, State: v.State, Commit: v.Commit.Hash, ParseFailed: v.ParseFailed}
 }
 
 // Page is a read of a module's versions: FAILED ones too when
@@ -131,7 +141,7 @@ type Store interface {
 	ArchiveKeys(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]string, error)
 	// SetMetadata records what was read from acct's module's version
 	// id's source.
-	SetMetadata(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, md Metadata) error
+	SetMetadata(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, md modulemetadata.Metadata) error
 	// TestCases opens the test cases acct's module's version id was
 	// released with; none when it has none.
 	TestCases(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) ([]testcase.Case, error)
@@ -139,15 +149,36 @@ type Store interface {
 	AddTestRun(ctx context.Context, r TestRun) error
 	// TestRuns reads acct's module's version id's test runs, oldest first.
 	TestRuns(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) ([]TestRun, error)
+	// CommitTestRuns reads the test runs of the newest version of each of
+	// acct's modules whose commit is sha, by module and case order.
+	CommitTestRuns(ctx context.Context, acct kernel.AccountID, modules []kernel.ULID, sha string) ([]TestRun, error)
 	// TestRunOf reads acct's test run of run; ErrNotFound when no version
 	// names it.
 	TestRunOf(ctx context.Context, acct kernel.AccountID, run kernel.ULID) (TestRun, error)
 	// LockVersion reads acct's module's version id, holding its row until
 	// the transaction ends; ErrNotFound when the module lacks it.
 	LockVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Version, error)
+	// LockParsedVersion reads acct's module's version whose PARSE run is
+	// run, holding its row until the transaction ends; ErrNotFound when
+	// no version of the module names it.
+	LockParsedVersion(ctx context.Context, acct kernel.AccountID, module, run kernel.ULID) (Version, error)
+	// SetParseFailed makes acct's module's version id FAILED because its
+	// PARSE run did not finish.
+	SetParseFailed(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) error
 	// SetTestPassed records whether acct's test run of run passed, and
 	// reports whether it was unrecorded until then.
 	SetTestPassed(ctx context.Context, acct kernel.AccountID, run kernel.ULID, passed bool) (bool, error)
+	// AddWorkspace records w.
+	AddWorkspace(ctx context.Context, w Workspace) error
+	// Workspace reads acct's module's proposed local workspace id, its
+	// test cases opened; ErrNotFound when the module lacks it.
+	Workspace(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Workspace, error)
+	// LockWorkspace reads as Workspace does, holding the row until the
+	// transaction ends.
+	LockWorkspace(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Workspace, error)
+	// WorkspaceTestRuns reads acct's module's workspace id's test runs,
+	// oldest first.
+	WorkspaceTestRuns(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) ([]TestRun, error)
 }
 
 // Order is n's bytes in semantic version precedence: two numbers' Order

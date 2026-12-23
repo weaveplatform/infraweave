@@ -140,6 +140,9 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 	// An issuer with a path serves its discovery routes under it too, which
 	// only the access domain's settings know.
 	maps.Copy(ops, federationDiscoveryOperations(d.Access.FederationDiscoveryPatterns()))
+	if d.Registry != nil {
+		g.Modules = d.Registry.ModuleIDs()
+	}
 	r := Guarded(log, c, ops, g,
 		byPrefix{
 			api: d.Auth, operator: d.OperatorAuth, worker: d.WorkerAuth, state: d.StateAuth,

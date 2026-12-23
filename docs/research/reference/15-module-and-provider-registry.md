@@ -337,6 +337,12 @@ version (observed 2026-12-20, C341).
 | On self-hosted v7.0.0, proposed and module test runs left in `READY` with no worker are cancelled after 2 days (other runs after 7). Whether SaaS applies the same rule is *(unverified)* (C129). | [D] sh-changelog |
 | A version's metadata may be produced by a separate parsing run (`Version.metadataParsingRun`), populated only when parsing happens on a worker. | [G] |
 | A module also takes tasks: `taskCreate` with a module's ID as the stack runs a `TASK` run, which `searchRuns` answers with the module in the `stack` slot and `isModule: true`. | Observed 2026-12-20 (C328) |
+| `run(id)` and `runStack(runId)` answer not found for a module's test run; the run and its logs are read only through `module(id) { run(id) { logs } }`. | Observed 2026-12-23 (C357) |
+| A test run waiting on a private pool with no worker is in `searchSchedulableRuns` at position 1, with the module's `stackId` and `stackName`, `isModule: true`, the module's provider and space, the run `TESTING` and `READY`, and `version` the version's ID; the pool's `users` lists the module with `isModule: true`, and its `pendingRuns` is 1. | Observed 2026-12-23 (C358) |
+| `starSet(id: <module id>, star: true)` answers the module's `id` and `name`, typed `Stack`, and the module's `starred` is then true. | Observed 2026-12-23 (C359) |
+| A module with symbolic links and no `runnerImage` gets no `PARSE` run: `metadataParsingRun` is null and the version is `ACTIVE` at once, with its metadata. | Observed 2026-12-23 (C360) |
+| A `PARSE` run that fails goes `QUEUED>READY>PREPARING>FAILED`; its version is `FAILED` with no metadata. `versionTrigger` answers a new `PENDING` version with the same number, while a later `versionCreate` of that number is refused as already existing. | Observed 2026-12-23 (C361) |
+| A version's `PARSE` and `TESTING` runs start in the same second; the test runs do not wait, and the version is `ACTIVE` once both have finished. | Observed 2026-12-23 (C362) |
 | The `run_updated` notification input of a module's test run could not be sampled: the account records no notification policy evaluation. | Attempted 2026-12-20 (C329) |
 
 ### 5.2 Local preview
@@ -348,6 +354,14 @@ uploads the archive to the returned `uploadUrl` with `uploadHeaders`, then calls
 [S] [ctl-module local_preview.go](https://github.com/spacelift-io/spacectl/blob/6bf167cb62a6/internal/cmd/module/local_preview.go#L62).
 `testIds` restricts the run to selected test cases (`--tests`) [S]. The module must have
 `localPreviewEnabled` [D] module-registry.
+
+The upload succeeds whatever `localPreviewEnabled` says; the proposal then refuses with
+"you have to enable local preview on this Module before you can trigger local workspace
+based Runs". With it on, one `TESTING` run starts per test case, titled by the case's
+name, from `QUEUED` through `FINISHED` with `triggeredBy` set, and no version record is
+created. A `testIds` entry the file lacks starts no run and is no error. A machine
+session is refused both calls with "not available for machine sessions" (observed
+2026-12-23, C354).
 
 | Field | Type | Meaning [G] |
 |---|---|---|
@@ -430,9 +444,26 @@ and treats `ACTIVE` as success, `FAILED` as an error, and anything else as still
 `versionFind` of a number that only `FAILED` versions carry answers the first created of
 them, not the most recent (observed 2026-12-20, C345).
 
+A push to the tracked branch whose `module_version` is not a version number, such as
+`banana`, creates no version record and fails the commit's status for the module with
+"could not parse module version: invalid semantic version" (observed 2026-12-23, C353).
+Which number a module's push policy releases is unobserved: the account's plan evaluates
+no push policy (C352).
+
 `versionPush(module, commitSha, commitMessage, version, tarballURL)` creates a version
 from an archive URL; the schema gives it no description and no client in the sources
 calls it *(unverified purpose)* (C131) [G].
+
+Observed on 2026-12-23 (C131): `commitSha` must be a full 40-character SHA, though one
+that names no commit is accepted and kept as the commit's hash, whose URL is the tarball
+URL. The tarball URL must answer with a Content-Length. The tarball's files sit under one
+top-level directory, which is stripped; a tarball with files at its top is refused with
+"could not generate repository metadata: no module found in the root directory". The
+version is `ACTIVE` at once with its metadata parsed from the tarball, runs no test case
+and starts no PARSE run, and its download is a repacked archive with the files at its
+top. `MODULE_TRIGGER_VERSION` with space read authorizes the call, and a space reader is
+refused with "unauthorized: you need 'Module trigger version' permission or Space admin
+role to trigger version for this module" (C355).
 
 ### 6.5 Marking a version as bad
 
@@ -703,7 +734,7 @@ inferred [I]. Whether a public provider answers without credentials is *(unverif
 
 | Client | Mechanism | Evidence |
 |---|---|---|
-| Runs inside Spacelift | Automatically authenticated to the registry while the run is in progress. During the preparing phase Spacelift writes `~/.terraformrc` with the credentials; mounted files whose names end in `.terraformrc` are appended. OpenTofu reads the same file when no `.tofurc` exists, so a mounted `.tofurc` would hide the credentials. | [D] provider-registry; [D] cli-configuration |
+| Runs inside Spacelift | Automatically authenticated to the registry while the run is in progress. During the preparing phase Spacelift writes `~/.terraformrc` with the credentials; mounted files whose names end in `.terraformrc` are appended. OpenTofu reads the same file when no `.tofurc` exists, so a mounted `.tofurc` would hide the credentials. The file holds the worker's own `credentials` blocks first, two of them, one for `spacelift.io`, and then the mounted file's; a `TG_TF_REGISTRY_TOKEN` the stack sets wins over the worker's (C356). | [D] provider-registry; [D] cli-configuration; observed on a live account, 2026-12-23 |
 | Interactive | `terraform login spacelift.io`: browser login, credentials stored in `~/.terraform.d/credentials.tfrc.json`. Since 2026-10-12 this session is independent of the web and spacectl sessions. What the authorization page shows, the token answer's members and lifetime, whether the token reads the API beyond the registry, and whether a second login or a browser logout ends it are not yet observed (C363). | [D] module-registry; [RN] |
 | Automation | A Spacelift API key: `credentials "spacelift.io" { token = "<token>" }` in `.terraformrc`, where the token is base64 of `api:<API_KEY_ID>:<API_KEY_SECRET>` without padding; the API key's credentials file contains a ready-made block. | [D] module-registry |
 | Dependabot | `terraform-registry` registry with `url: https://app.spacelift.io` and the token above | [D] module-registry |

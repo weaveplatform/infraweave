@@ -169,7 +169,7 @@ func checkEvaluation(req policyapi.EvaluationRequest) error {
 			return nil
 		}
 	case policyapi.Plan, policyapi.Approval, policyapi.Push, policyapi.Trigger, policyapi.Task, policyapi.Initialization:
-		if req.Target.Kind == policyapi.StackTarget {
+		if req.Target.Kind == policyapi.StackTarget || req.Type == policyapi.Push && req.Target.Kind == policyapi.ModuleTarget {
 			return nil
 		}
 	}
@@ -177,6 +177,9 @@ func checkEvaluation(req policyapi.EvaluationRequest) error {
 }
 
 func (s *Service) selectPolicies(ctx context.Context, req policyapi.EvaluationRequest) ([]Policy, kernel.ULID, error) {
+	if req.Target.Kind == policyapi.ModuleTarget {
+		return s.modulePolicies(ctx, req)
+	}
 	space := req.Target.ID
 	var stack *kernel.ULID
 	names := []string{}

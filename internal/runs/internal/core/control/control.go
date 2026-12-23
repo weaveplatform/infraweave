@@ -10,6 +10,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
@@ -127,6 +128,22 @@ type Service struct {
 	d       Deps
 	mu      sync.RWMutex
 	sources stacksapi.StackSources
+	modules runsapi.ModuleOwners
+}
+
+// BindModuleOwners binds the registry's reads of the module a {stackId}
+// names, through which a cancel, a stop and a retry find a module's run.
+func (s *Service) BindModuleOwners(m runsapi.ModuleOwners) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.modules = m
+}
+
+// moduleOwners is the bound ModuleOwners, nil before BindModuleOwners.
+func (s *Service) moduleOwners() runsapi.ModuleOwners {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.modules
 }
 
 // New returns the service over d. A retry is unavailable until
@@ -155,7 +172,7 @@ func (s *Service) BindSources(src stacksapi.StackSources) {
 //
 // ref: decision 0008 § "Who drives each transition"
 func (s *Service) Cancel(ctx context.Context, p kernel.Principal, slug, raw, note string) (read.View, error) {
-	return s.act(ctx, p, slug, raw, func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
+	return s.actOwned(ctx, p, slug, raw, func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
 		holder, held, err := s.d.Store.Holder(ctx, p.AccountID, st.ID)
 		if err != nil {
 			return r, err //nolint:wrapcheck // the store names the read
@@ -329,6 +346,10 @@ func (s *Service) Stop(ctx context.Context, p kernel.Principal, slug, raw, note 
 	return s.signal(ctx, p, slug, raw, note, state, workersapi.SignalStop)
 }
 
+// owned reports whether an action of kind takes a module's run: a stop
+// does, a kill does not.
+func owned(kind workersapi.Signal) bool { return kind == workersapi.SignalStop }
+
 // Kill asks the worker of p's run raw of stack slug to kill its
 // container, after a stop that did not end it: liveness then fails the
 // run with the note "killed", through the edge out of the state it is in.
@@ -344,7 +365,7 @@ func (s *Service) Kill(ctx context.Context, p kernel.Principal, slug, raw, note 
 
 // signal records p's request of kind for the run, as Stop and Kill say.
 func (s *Service) signal(ctx context.Context, p kernel.Principal, slug, raw, note string, state kernel.RunState, kind workersapi.Signal) (read.View, error) {
-	return s.act(ctx, p, slug, raw, func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
+	return s.actOn(ctx, p, slug, raw, owned(kind), func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
 		asked, ok, needs, blocking := r.Stop, r.Stoppable(), needsStop,
 			accessapi.ActionRunStopBlocking
 		if kind == workersapi.SignalKill {
@@ -391,15 +412,39 @@ func (s *Service) signal(ctx context.Context, p kernel.Principal, slug, raw, not
 
 // act locks p's run raw of stack slug in one transaction, or the run that
 // holds the stack's run lock when raw is empty, hands it to f, and answers
-// the run f answers: the run as f leaves it, or another f made.
+// the run f answers: the run as f leaves it, or another f made. A module's
+// run is read.ErrNotFound.
 func (s *Service) act(
 	ctx context.Context,
 	p kernel.Principal,
 	slug, raw string,
 	f func(context.Context, stacksapi.Stack, lifecycle.Run) (lifecycle.Run, error),
 ) (read.View, error) {
+	return s.actOn(ctx, p, slug, raw, false, f)
+}
+
+// actOwned is act for an action that also takes a module's run, when slug
+// names a module and raw is one of its runs: f gets the module as a stack
+// with its ID, slug and space.
+func (s *Service) actOwned(
+	ctx context.Context,
+	p kernel.Principal,
+	slug, raw string,
+	f func(context.Context, stacksapi.Stack, lifecycle.Run) (lifecycle.Run, error),
+) (read.View, error) {
+	return s.actOn(ctx, p, slug, raw, true, f)
+}
+
+// actOn is act, taking a module's run when modules is set.
+func (s *Service) actOn(
+	ctx context.Context,
+	p kernel.Principal,
+	slug, raw string,
+	modules bool,
+	f func(context.Context, stacksapi.Stack, lifecycle.Run) (lifecycle.Run, error),
+) (read.View, error) {
 	var v read.View
-	err := s.in(ctx, p, slug, raw, func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) error {
+	err := s.inOn(ctx, p, slug, raw, modules, func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) error {
 		r, err := f(ctx, st, r)
 		if err != nil {
 			return err
@@ -413,6 +458,15 @@ func (s *Service) act(
 // in locks p's run raw of stack slug in one transaction, or the run that
 // holds the stack's run lock when raw is empty, and hands it to f.
 func (s *Service) in(ctx context.Context, p kernel.Principal, slug, raw string, f func(context.Context, stacksapi.Stack, lifecycle.Run) error) error {
+	return s.inOn(ctx, p, slug, raw, false, f)
+}
+
+// inOn is in, which, when modules is set and slug names no stack, locks
+// raw when it is a run of the module slug names, holding the module's
+// space; read.ErrNotFound when it is not, and when slug names neither.
+//
+// ref: report 15 § 5.1
+func (s *Service) inOn(ctx context.Context, p kernel.Principal, slug, raw string, modules bool, f func(context.Context, stacksapi.Stack, lifecycle.Run) error) error {
 	var id kernel.ULID
 	if raw != "" {
 		var err error
@@ -422,6 +476,11 @@ func (s *Service) in(ctx context.Context, p kernel.Principal, slug, raw string, 
 	}
 	err := tx.Do(ctx, s.d.DB, tx.Options{}, func(ctx context.Context) error {
 		st, err := s.d.Stacks.BySlug(ctx, p.AccountID, slug)
+		if errors.Is(err, stacksapi.ErrNotFound) && modules && raw != "" {
+			if m := s.moduleOwners(); m != nil {
+				return s.inModule(ctx, p, m, slug, id, f)
+			}
+		}
 		if err != nil {
 			return err //nolint:wrapcheck // the stacks domain names the read
 		}
@@ -457,4 +516,36 @@ func (s *Service) in(ctx context.Context, p kernel.Principal, slug, raw string, 
 		return f(ctx, st, r)
 	})
 	return err //nolint:wrapcheck // each step names itself
+}
+
+// inModule locks p's run id when it is a run of the module slug, holding
+// the module's space, and hands it to f with the module as a stack.
+func (s *Service) inModule(
+	ctx context.Context,
+	p kernel.Principal,
+	m runsapi.ModuleOwners,
+	slug string,
+	id kernel.ULID,
+	f func(context.Context, stacksapi.Stack, lifecycle.Run) error,
+) error {
+	ref, err := m.BySlug(ctx, p.AccountID, slug)
+	if errors.Is(err, runsapi.ErrNoModule) {
+		return fmt.Errorf("%w: %s", read.ErrNotFound, slug)
+	}
+	if err != nil {
+		return err //nolint:wrapcheck // the registry names the read
+	}
+	if s.d.Spaces != nil {
+		if err := s.d.Spaces.Hold(ctx, p.AccountID, ref.Space); err != nil {
+			return err //nolint:wrapcheck // the owner names the failing operation
+		}
+	}
+	r, err := s.d.Store.Lock(ctx, p.AccountID, id)
+	if errors.Is(err, lifecycle.ErrNotFound) || err == nil && (r.Module == nil || r.Module.ID != ref.ID) {
+		return fmt.Errorf("%w: %s on %s", read.ErrNotFound, id, slug)
+	}
+	if err != nil {
+		return err //nolint:wrapcheck // the store names the read
+	}
+	return f(ctx, stacksapi.Stack{Account: p.AccountID, ID: ref.ID, Slug: slug, Space: ref.Space}, r)
 }

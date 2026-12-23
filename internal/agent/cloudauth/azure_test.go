@@ -169,8 +169,8 @@ func TestUnitAzureExchangeRefused(t *testing.T) {
 	if !errors.As(err, &failed) || failed.Code != "AADSTS700213" || failed.Integration != "Deploy" {
 		t.Fatalf("Exchange = %v", err)
 	}
-	want := "Azure integration Deploy could not exchange the worker's identity: Entra ID refused it: AADSTS700213."
-	if err.Error() != want {
+	want := "Azure integration Deploy could not exchange the worker's identity: Entra ID refused it: AADSTS700213: "
+	if !strings.HasPrefix(err.Error(), want) {
 		t.Fatalf("Error() = %q, want %q", err, want)
 	}
 	for _, c := range f.host.Calls() {
@@ -226,12 +226,12 @@ func TestUnitAzureRefusals(t *testing.T) {
 		{
 			"codes", 400,
 			`{"error":"unauthorized_client","error_description":"AADSTS700016: no such application","error_codes":[700016]}`,
-			"AADSTS700016", "Entra ID refused it: AADSTS700016.",
+			"AADSTS700016", "Entra ID refused it: AADSTS700016: no such application.",
 		},
 		{
 			"description", 401,
 			`{"error":"invalid_client","error_description":"AADSTS700024: Client assertion is not within its valid time range.","error_codes":[]}`,
-			"AADSTS700024", "Entra ID refused it: AADSTS700024.",
+			"AADSTS700024", "Entra ID refused it: AADSTS700024: Client assertion is not within its valid time range.",
 		},
 		{"no code", 400, `{"error":"invalid_request"}`, "", "Entra ID refused it with 400."},
 		{"not JSON", 502, `<html>bad gateway</html>`, "", "Entra ID answered 502 without an error."},

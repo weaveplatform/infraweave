@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/apisearch"
@@ -320,7 +321,16 @@ func versionMissing(id string) error {
 
 // metadataView is md as the API answers it; nil until the version's
 // source is read.
-func metadataView(md *version.Metadata) *api.ModuleRepositoryMetadata {
+// parseRunView names the PARSE run that parses a version's metadata, nil
+// for a version the server describes.
+func parseRunView(run *kernel.ULID) *api.RunRef {
+	if run == nil {
+		return nil
+	}
+	return &api.RunRef{Id: run.String()}
+}
+
+func metadataView(md *modulemetadata.Metadata) *api.ModuleRepositoryMetadata {
 	if md == nil {
 		return nil
 	}
@@ -338,7 +348,7 @@ func metadataView(md *version.Metadata) *api.ModuleRepositoryMetadata {
 	return &out
 }
 
-func moduleMetadataView(m version.ModuleMetadata) api.ModuleMetadata {
+func moduleMetadataView(m modulemetadata.ModuleMetadata) api.ModuleMetadata {
 	out := api.ModuleMetadata{
 		Path: m.Path, Name: m.Name, Readme: m.Readme, Changelog: m.Changelog, Empty: m.Empty,
 		Inputs:               make([]api.ModuleInput, len(m.Inputs)),
@@ -390,8 +400,8 @@ func (s Server) versionView(ctx context.Context, m port.Module, v version.Versio
 		runs[i] = api.RunRef{Id: id.String()}
 	}
 	return api.Version{
-		Metadata: metadataView(v.Metadata),
-		Id:       v.ID.String(), Number: v.Number.String(), State: api.VersionState(v.State),
+		Metadata: metadataView(v.Metadata), MetadataParsingRun: parseRunView(v.ParseRun),
+		Id: v.ID.String(), Number: v.Number.String(), State: api.VersionState(v.State),
 		Commit: api.Commit{
 			Hash: v.Commit.Hash, Tag: v.Commit.Tag, Url: v.Commit.URL, Message: v.Commit.Message,
 			AuthorName: v.Commit.AuthorName, AuthorLogin: v.Commit.AuthorLogin,

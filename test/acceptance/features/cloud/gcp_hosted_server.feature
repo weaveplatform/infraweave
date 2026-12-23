@@ -58,18 +58,18 @@ Feature: Servers hosted on Google Cloud sign in to AWS and Entra ID as their ser
     And the AWS role "arn:aws:iam::222222222222:role/deploy" trusts the installation with the external ID "acme@{prod}@infra@*"
     When token "h" sends "PUT /api/v1/stacks/infra/aws-integrations/{prod}" with '{"read":true,"write":false}' through B
     Then it answers a 502 problem "upstream-error"
-    And the problem's detail names "AWS integration Prod: AWS STS refused the installation's own identity: AccessDenied."
+    And the problem's detail names "AWS integration Prod: AWS STS refused the installation's own identity: AccessDenied: "
     When token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Deploy","space":"legacy","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through A
     Then it answers a 503 problem "service-unavailable"
-    And the problem's detail names "Azure integration Deploy: Entra ID refused the installation's own sign-in: AADSTS700213."
+    And the problem's detail names "Azure integration Deploy: Entra ID refused the installation's own sign-in: AADSTS700213: "
     And Microsoft Graph holds 0 Entra applications
     Given the installation's AWS role and Entra application trust the service account "100000000000000000001" for the audiences "https://infraweave.example.com" and "api://infraweave"
     When token "h" sends "PUT /api/v1/stacks/infra/aws-integrations/{prod}" with '{"read":true,"write":false}' through A
     Then it answers a 502 problem "upstream-error"
-    And the problem's detail names "AWS integration Prod: AWS STS refused the installation's own identity: AccessDenied."
+    And the problem's detail names "AWS integration Prod: AWS STS refused the installation's own identity: AccessDenied: "
     When token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Deploy","space":"legacy","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through B
     Then it answers a 503 problem "service-unavailable"
-    And the problem's detail names "Azure integration Deploy: Entra ID refused the installation's own sign-in: AADSTS700212."
+    And the problem's detail names "Azure integration Deploy: Entra ID refused the installation's own sign-in: AADSTS700212: "
     And Microsoft Graph holds 0 Entra applications
     And no token of the servers' service account is in an answer, a server's log or the database
 

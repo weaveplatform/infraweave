@@ -21,6 +21,16 @@ type tagSource struct {
 	commit vcsapi.Commit
 	err    error
 	calls  int
+	// files is what AffectedFiles answers, and diffed the base and head
+	// it was asked for.
+	files    []string
+	filesErr error
+	diffed   [2]string
+}
+
+func (s *tagSource) AffectedFiles(_ context.Context, _ port.Repository, base, head string, _ ...port.DiffMode) ([]string, error) {
+	s.diffed = [2]string{base, head}
+	return s.files, s.filesErr
 }
 
 func (s *tagSource) ResolveRef(ctx context.Context, repo port.Repository, ref string) (vcsapi.Commit, error) {
@@ -65,7 +75,8 @@ func TestUnitPrepareTagImmutableMetadata(t *testing.T) {
 			var asked *kernel.ULID
 			s := New(Deps{Providers: map[string]port.Source{"TEST": src}, Integrations: integrations{in: port.Integration{ID: id}, found: true, asked: &asked}})
 			event := vcsapi.Event{Type: "tag", Tag: "delivered-v1", Head: strings.Repeat("a", 40), Repository: vcsapi.Repository{Namespace: "acme", Name: "infra"}}
-			got, err := s.PrepareTag(t.Context(), kernel.NewAccountID(), id, "TEST", event)
+			prepared, err := s.PrepareTag(t.Context(), kernel.NewAccountID(), id, "TEST", event)
+			got := prepared.Commit
 			want := stackCommit(commit)
 			want.Tag = "delivered-v1"
 			if err != nil || !reflect.DeepEqual(got, want) || provider.ref != event.Head || provider.calls != 1 || provider.repo.Namespace != "acme" ||
@@ -118,6 +129,36 @@ func TestUnitPrepareTagRefusals(t *testing.T) {
 			}
 			if fault != "source" && provider.calls != 0 {
 				t.Fatal("refused/invalid immutable head performed provider work")
+			}
+		})
+	}
+}
+
+// TestUnitPrepareTagListsTheTaggedCommitsOwnFiles checks that a tag's
+// files are those its commit changed from its first parent, which decide
+// whether it touches a module's project root, and that a root commit, which
+// has no parent, changed none.
+//
+// ref: report 15 § 6.4: "the tagged commit must touch a file under it or the push policy is skipped"
+func TestUnitPrepareTagListsTheTaggedCommitsOwnFiles(t *testing.T) {
+	head := strings.Repeat("b", 40)
+	for _, tc := range []struct {
+		name string
+		err  error
+		want []string
+	}{
+		{name: "a commit with a parent", want: []string{"network/main.tf"}},
+		{name: "a root commit", err: port.ErrNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			provider := &tagSource{commit: vcsapi.Commit{Hash: head}, files: tc.want, filesErr: tc.err}
+			id := kernel.NewULID()
+			var asked *kernel.ULID
+			s := New(Deps{Providers: map[string]port.Source{"TEST": provider}, Integrations: integrations{in: port.Integration{ID: id}, found: true, asked: &asked}})
+			event := vcsapi.Event{Type: "tag", Tag: "v1.4.0", Head: head, Repository: vcsapi.Repository{Namespace: "acme", Name: "infra"}}
+			got, err := s.PrepareTag(t.Context(), kernel.NewAccountID(), id, "TEST", event)
+			if err != nil || !reflect.DeepEqual(got.Files, tc.want) || provider.diffed != [2]string{head + "^", head} {
+				t.Fatalf("PrepareTag = %v files %v after diffing %v, want %v against the first parent", err, got.Files, provider.diffed, tc.want)
 			}
 		})
 	}

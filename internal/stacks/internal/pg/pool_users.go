@@ -2,6 +2,7 @@ package pg
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -18,22 +19,39 @@ import (
 
 var _ core.UserStore = (*Store)(nil)
 
-// userColumn is the SQL of each of core.UserFields. A stack is never a
-// module; its space orders by the space's ID, since the tree's slugs
-// belong to the access domain.
+// userColumn is the SQL of each of core.UserFields over userSearch's
+// rows. A space orders by the space's ID, since the tree's slugs belong
+// to the access domain.
 var userColumn = map[string]sqlsearch.Column{
-	"isModule": {Expr: "false", Cast: "boolean"},
-	"label":    stackColumn["label"],
-	"name":     {Expr: "s.name", Cast: "text", Text: true},
-	"slug":     {Expr: "s.slug", Cast: "text", Text: true},
-	"space":    {Expr: "s.space_id", Cast: "uuid", SpaceTree: true},
+	"isModule": {Expr: "u.is_module", Cast: "boolean"},
+	"label":    {Expr: "u.labels", Many: true, Text: true},
+	"name":     {Expr: "u.name", Cast: "text", Text: true},
+	"slug":     {Expr: "u.slug", Cast: "text", Text: true},
+	"space":    {Expr: "u.space_id", Cast: "uuid", SpaceTree: true},
 }
 
-// userSearch is the stacks table as core.UserFields search it.
+// userSearch is the stacks that select a pool and the modules the scope
+// hands in, as core.UserFields search them in one order, so one cursor
+// pages through both. $2 is a private pool, NULL for the public pool,
+// which a stack that names no private pool selects. The modules arrive as
+// $3, a JSON array, because their rows belong to the registry, which this
+// domain does not read. Stack and module slugs are unique only within
+// their kind, so the tie-breaker marks a module's.
 var userSearch = func() sqlsearch.Entity {
 	e := sqlsearch.Entity{
-		List: "pool-users", From: "stacks s",
-		Select: refColumns, Space: "s.space_id", ID: "s.slug",
+		List: "pool-users",
+		From: `(SELECT s.slug, s.name, s.space_id, false AS is_module,
+				ARRAY(SELECT l.label FROM stack_labels l
+					WHERE l.account_id = s.account_id AND l.stack_id = s.id) AS labels
+			FROM stacks s
+			WHERE s.account_id = $1 AND (s.worker_pool_id = $2::uuid
+				OR $2::uuid IS NULL AND s.worker_pool_id IS NULL)
+			UNION ALL
+			SELECT m.slug, m.name, m."spaceId", true, m.labels
+			FROM jsonb_to_recordset($3::jsonb) AS m(slug text, name text, "spaceId" uuid, labels text[])
+		) u`,
+		Select: "u.slug, u.name, u.space_id, u.is_module", Space: "u.space_id",
+		ID:    "(u.slug || CASE WHEN u.is_module THEN ' module' ELSE '' END)",
 		Order: []search.Order{{Field: "slug"}},
 	}
 	for _, f := range core.UserFields {
@@ -46,29 +64,47 @@ var userSearch = func() sqlsearch.Entity {
 
 // usersScope is scope as the search of acct's stacks that select u's pool
 // reads it.
-func usersScope(acct kernel.AccountID, u core.Users, scope core.Scope) sqlsearch.Scope {
+func usersScope(acct kernel.AccountID, u core.Users, scope core.Scope) (sqlsearch.Scope, error) {
 	spaces := make([]sqlsearch.SpaceNode, len(scope.Spaces))
 	for i, n := range scope.Spaces {
 		spaces[i] = sqlsearch.SpaceNode{Space: n.ID, Parent: n.Parent, ID: n.Slug, Display: n.Name}
 	}
-	out := sqlsearch.Scope{
-		Where:     "s.account_id = $1 AND s.worker_pool_id IS NULL",
-		Args:      []any{acct},
+	type moduleRow struct {
+		Slug   string   `json:"slug"`
+		Name   string   `json:"name"`
+		Space  string   `json:"spaceId"`
+		Labels []string `json:"labels"`
+	}
+	rows := make([]moduleRow, len(u.Modules))
+	for i, m := range u.Modules {
+		rows[i] = moduleRow{Slug: m.Slug, Name: m.Name, Space: m.Space.UUID(), Labels: m.Labels}
+		if rows[i].Labels == nil {
+			rows[i].Labels = []string{}
+		}
+	}
+	modules, err := json.Marshal(rows)
+	if err != nil {
+		return sqlsearch.Scope{}, fmt.Errorf("stacks: encode the pool's modules: %w", err)
+	}
+	return sqlsearch.Scope{
+		Args:      []any{acct, u.Pool, string(modules)},
 		Reachable: scope.Reachable,
 		Spaces:    spaces,
-	}
-	if u.Pool != nil {
-		out.Where, out.Args = "s.account_id = $1 AND s.worker_pool_id = $2", append(out.Args, *u.Pool)
-	}
-	return out
+	}, nil
 }
 
 // SearchUsers reads a page of acct's stacks in the scope that select u's
-// pool and that in keeps.
-func (s *Store) SearchUsers(ctx context.Context, acct kernel.AccountID, u core.Users, in search.Input, scope core.Scope) (search.Result[stacksapi.Stack], error) {
-	out, err := sqlsearch.Find(ctx, tx.Q(ctx, s.db), userSearch, usersScope(acct, u, scope), in,
-		func(row pgx.Row, extra ...any) (stacksapi.Stack, error) {
-			return scanRef(acct, keyedRow{row, extra})
+// pool, and of u's modules, that in keeps.
+func (s *Store) SearchUsers(ctx context.Context, acct kernel.AccountID, u core.Users, in search.Input, scope core.Scope) (search.Result[stacksapi.User], error) {
+	sc, err := usersScope(acct, u, scope)
+	if err != nil {
+		return search.Result[stacksapi.User]{}, err
+	}
+	out, err := sqlsearch.Find(ctx, tx.Q(ctx, s.db), userSearch, sc, in,
+		func(row pgx.Row, extra ...any) (stacksapi.User, error) {
+			var got stacksapi.User
+			err := row.Scan(append([]any{&got.Slug, &got.Name, &got.Space, &got.IsModule}, extra...)...)
+			return got, err //nolint:wrapcheck // Find names the read
 		})
 	if err != nil {
 		return out, fmt.Errorf("stacks: %w", err)
@@ -77,24 +113,17 @@ func (s *Store) SearchUsers(ctx context.Context, acct kernel.AccountID, u core.U
 }
 
 // SuggestUsers lists the values acct's stacks in the scope that select
-// u's pool and that in keeps hold.
+// u's pool, and u's modules, that in keeps hold.
 func (s *Store) SuggestUsers(ctx context.Context, acct kernel.AccountID, u core.Users, in search.SuggestionsInput, scope core.Scope) (search.Suggestions, error) {
-	out, err := sqlsearch.Suggest(ctx, tx.Q(ctx, s.db), userSearch, usersScope(acct, u, scope), in)
+	sc, err := usersScope(acct, u, scope)
+	if err != nil {
+		return search.Suggestions{}, err
+	}
+	out, err := sqlsearch.Suggest(ctx, tx.Q(ctx, s.db), userSearch, sc, in)
 	if err != nil {
 		return out, fmt.Errorf("stacks: %w", err)
 	}
 	return out, nil
-}
-
-// keyedRow is a row whose Scan reads a stack reference's columns and then
-// extra.
-type keyedRow struct {
-	pgx.Row
-	extra []any
-}
-
-func (k keyedRow) Scan(dest ...any) error {
-	return k.Row.Scan(append(dest, k.extra...)...) //nolint:wrapcheck // scanRef's caller names the read
 }
 
 // PoolUsers lists acct's stacks in reachable that name each of pools, by

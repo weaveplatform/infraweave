@@ -94,7 +94,12 @@ func (s Server) searchQueue(ctx context.Context, q read.Queue, in search.Input) 
 			Run:      api.RunRef{Id: v.Run.ID.String()},
 			Space:    api.SpaceRef{Id: v.Space},
 			StackId:  v.Stack.Slug, StackName: v.Stack.Name,
+			IsModule: v.IsModule,
 		}}
+		if v.Version != nil {
+			version := v.Version.String()
+			out.Edges[i].Node.Version = &version
+		}
 	}
 	return out, nil
 }

@@ -27,6 +27,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/hostidentity"
+	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
 // The public cloud's endpoints, which Settings' empty fields mean.
@@ -198,18 +199,17 @@ func (e *GraphError) Unwrap() error { return e.Err }
 
 // ErrSignIn is Entra ID refusing the operator's application's own
 // sign-in, before Graph is reached: a GraphError's Err wraps it, with
-// Entra's AADSTS code as the GraphError's Code and Entra's status as its
-// Status. Entra's description is left out, since it echoes the
-// assertion's claims.
+// Entra's AADSTS code as the GraphError's Code, Entra's description as its
+// Message and Entra's status as its Status.
 var ErrSignIn = errors.New("entra id refused the operator's sign-in")
 
 // aadsts is an AADSTS code at the start of an error description.
 var aadsts = regexp.MustCompile(`^AADSTS\d+`)
 
-// signInCode is the AADSTS code of Entra's refusal resp, from its
-// error_codes or the start of its error_description, or "" when it
-// answered none.
-func signInCode(resp *http.Response) string {
+// signInRefusal is the AADSTS code of Entra's refusal resp, from its
+// error_codes or the start of its error_description, and that
+// description, each "" when it answered none.
+func signInRefusal(resp *http.Response) (code, message string) {
 	body, err := runtime.Payload(resp)
 	var answer struct {
 		Codes       []int  `json:"error_codes"`       //nolint:tagliatelle // Entra's spelling
@@ -217,11 +217,11 @@ func signInCode(resp *http.Response) string {
 	}
 	switch {
 	case err != nil || json.Unmarshal(body, &answer) != nil:
-		return ""
+		return "", ""
 	case len(answer.Codes) > 0:
-		return "AADSTS" + strconv.Itoa(answer.Codes[0])
+		return "AADSTS" + strconv.Itoa(answer.Codes[0]), answer.Description
 	}
-	return aadsts.FindString(answer.Description)
+	return aadsts.FindString(answer.Description), answer.Description
 }
 
 // Options change how a Client reaches Entra and Graph, for a test.
@@ -648,9 +648,10 @@ func (c *Client) send(ctx context.Context, pl *runtime.Pipeline, op, method, pat
 	resp, err := pl.Do(req)
 	if auth, ok := errors.AsType[*azidentity.AuthenticationFailedError](err); ok && auth.RawResponse != nil &&
 		auth.RawResponse.StatusCode < http.StatusInternalServerError {
-		code := signInCode(auth.RawResponse)
+		code, message := signInRefusal(auth.RawResponse)
 		return nil, &GraphError{
-			Op: op, Status: auth.RawResponse.StatusCode, Code: code, Err: fmt.Errorf("%w: %s", ErrSignIn, cmp.Or(code, "no code")),
+			Op: op, Status: auth.RawResponse.StatusCode, Code: code, Message: message,
+			Err: fmt.Errorf("%w: %s", ErrSignIn, cmp.Or(kernel.Refusal(code, message), "no code")),
 		}
 	}
 	if err != nil {
@@ -738,7 +739,7 @@ func failure(err error) error {
 	}
 	f := &core.GraphFailure{Err: err}
 	if g, ok := errors.AsType[*GraphError](err); ok {
-		f.Status, f.Code, f.SignIn = g.Status, g.Code, errors.Is(g.Err, ErrSignIn)
+		f.Status, f.Code, f.Message, f.SignIn = g.Status, g.Code, g.Message, errors.Is(g.Err, ErrSignIn)
 	}
 	return f
 }

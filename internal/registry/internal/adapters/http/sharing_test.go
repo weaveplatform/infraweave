@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
@@ -44,6 +45,10 @@ func (s *sharedModules) Search(context.Context, kernel.AccountID, search.Input, 
 	}, s.f.call()
 }
 
+func (s *sharedModules) Starred(context.Context, kernel.AccountID, kernel.ULID, port.Actor) (bool, error) {
+	return false, s.f.call()
+}
+
 func (s *sharedModules) Suggest(context.Context, kernel.AccountID, search.SuggestionsInput, port.Scope) (search.Suggestions, error) {
 	return search.Suggestions{Count: 1}, s.f.call()
 }
@@ -73,16 +78,16 @@ func (s *sharedModules) PurgeSharesTo(context.Context, kernel.AccountID, int) (b
 	return true, s.f.call()
 }
 
-// oneVersion is a version store in which every module has v, counting
+// heldVersion is a version store in which every module has v, counting
 // each call in f; an ID or number that is not v's is not found.
-type oneVersion struct {
+type heldVersion struct {
 	version.Store
 
 	v version.Version
 	f *faults
 }
 
-func (s *oneVersion) byID(id kernel.ULID) (version.Version, error) {
+func (s *heldVersion) byID(id kernel.ULID) (version.Version, error) {
 	if err := s.f.call(); err != nil {
 		return version.Version{}, err
 	}
@@ -92,54 +97,54 @@ func (s *oneVersion) byID(id kernel.ULID) (version.Version, error) {
 	return s.v, nil
 }
 
-func (s *oneVersion) Version(_ context.Context, _ kernel.AccountID, _, id kernel.ULID) (version.Version, error) {
+func (s *heldVersion) Version(_ context.Context, _ kernel.AccountID, _, id kernel.ULID) (version.Version, error) {
 	return s.byID(id)
 }
 
-func (s *oneVersion) FindVersion(_ context.Context, _ kernel.AccountID, _ kernel.ULID, _ *kernel.ULID, number string) (version.Version, error) {
+func (s *heldVersion) FindVersion(_ context.Context, _ kernel.AccountID, _ kernel.ULID, _ *kernel.ULID, number string) (version.Version, error) {
 	if number != s.v.Number.String() {
 		return s.byID(kernel.ULID{})
 	}
 	return s.byID(s.v.ID)
 }
 
-func (s *oneVersion) CountVersions(context.Context, kernel.AccountID, kernel.ULID, version.State) (int, error) {
+func (s *heldVersion) CountVersions(context.Context, kernel.AccountID, kernel.ULID, version.State) (int, error) {
 	return 1, s.f.call()
 }
 
-func (s *oneVersion) Versions(context.Context, kernel.AccountID, kernel.ULID, version.Page) ([]version.Version, error) {
+func (s *heldVersion) Versions(context.Context, kernel.AccountID, kernel.ULID, version.Page) ([]version.Version, error) {
 	return []version.Version{s.v, s.v}, s.f.call()
 }
 
-func (s *oneVersion) AnnotateVersion(_ context.Context, _ kernel.AccountID, _, id kernel.ULID, _ *string) (version.Version, error) {
+func (s *heldVersion) AnnotateVersion(_ context.Context, _ kernel.AccountID, _, id kernel.ULID, _ *string) (version.Version, error) {
 	return s.byID(id)
 }
 
-func (s *oneVersion) YankVersion(_ context.Context, _ kernel.AccountID, _, id kernel.ULID, _ time.Time, _ string, _ *string) (version.Version, error) {
+func (s *heldVersion) YankVersion(_ context.Context, _ kernel.AccountID, _, id kernel.ULID, _ time.Time, _ string, _ *string) (version.Version, error) {
 	return s.byID(id)
 }
 
-func (s *oneVersion) DeleteVersion(_ context.Context, _ kernel.AccountID, _, id kernel.ULID) (version.Version, error) {
+func (s *heldVersion) DeleteVersion(_ context.Context, _ kernel.AccountID, _, id kernel.ULID) (version.Version, error) {
 	return s.byID(id)
 }
 
-func (s *oneVersion) NewestVersion(context.Context, kernel.AccountID, kernel.ULID) (version.Version, error) {
+func (s *heldVersion) NewestVersion(context.Context, kernel.AccountID, kernel.ULID) (version.Version, error) {
 	return s.v, s.f.call()
 }
 
-func (s *oneVersion) HighestActiveVersion(context.Context, kernel.AccountID, kernel.ULID) (version.Version, error) {
+func (s *heldVersion) HighestActiveVersion(context.Context, kernel.AccountID, kernel.ULID) (version.Version, error) {
 	return s.v, s.f.call()
 }
 
-func (s *oneVersion) TestRuns(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) ([]version.TestRun, error) {
+func (s *heldVersion) TestRuns(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) ([]version.TestRun, error) {
 	return []version.TestRun{{Run: kernel.NewULID()}}, s.f.call()
 }
 
-func (s *oneVersion) SearchVersions(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID, search.Input) (search.Result[version.Version], error) {
+func (s *heldVersion) SearchVersions(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID, search.Input) (search.Result[version.Version], error) {
 	return search.Result[version.Version]{Edges: []search.Edge[version.Version]{{Cursor: "c", Node: s.v}}, End: "c"}, s.f.call()
 }
 
-func (s *oneVersion) SuggestVersions(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID, search.SuggestionsInput) (search.Suggestions, error) {
+func (s *heldVersion) SuggestVersions(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID, search.SuggestionsInput) (search.Suggestions, error) {
 	return search.Suggestions{Count: 1}, s.f.call()
 }
 
@@ -174,7 +179,7 @@ func newSharingFixture(t *testing.T, f *faults) *sharingFixture {
 		},
 		version: version.Version{
 			ID: kernel.NewULID(), Number: version.Number{Major: 1}, State: version.StateActive,
-			YankedAt: &yanked, YankedBy: "bob", Metadata: &version.Metadata{},
+			YankedAt: &yanked, YankedBy: "bob", Metadata: &modulemetadata.Metadata{},
 		},
 	}
 	for range 2 {
@@ -183,7 +188,7 @@ func newSharingFixture(t *testing.T, f *faults) *sharingFixture {
 		}})
 	}
 	svc := module.New(module.Deps{Store: out.store, DB: db{}, Spaces: access, Authz: access, Pools: pools{}})
-	versions := version.New(version.Deps{Store: &oneVersion{v: out.version, f: f}, Modules: out.store, DB: db{}})
+	versions := version.New(version.Deps{Store: &heldVersion{v: out.version, f: f}, Modules: out.store, DB: db{}})
 	out.srv = registryhttp.New(svc, access, access, accounts, registryhttp.Attached{}, "registry.example.com").
 		WithVersions(versions).
 		WithSharing(sharing.New(sharing.Deps{

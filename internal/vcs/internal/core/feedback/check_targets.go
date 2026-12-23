@@ -16,8 +16,22 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
+// eligibleCheck reports whether r's commit hears of it: a stack's tracked
+// or proposed run, or a module's test run, which only the modules
+// aggregate reports.
 func eligibleCheck(r runsapi.CheckRun) bool {
-	return (r.Type == kernel.RunTypeTracked || r.Type == kernel.RunTypeProposed) && !r.Local && !r.DriftDetection && port.ValidCommit(r.CommitSHA)
+	kind := r.Module.IsZero() && (r.Type == kernel.RunTypeTracked || r.Type == kernel.RunTypeProposed) ||
+		!r.Module.IsZero() && r.Type == kernel.RunTypeTesting
+	return kind && !r.Local && !r.DriftDetection && port.ValidCommit(r.CommitSHA)
+}
+
+// checkOwnerOf is the stack or the module r belongs to, which a binding
+// keeps as its Stack.
+func checkOwnerOf(r runsapi.CheckRun) kernel.ULID {
+	if !r.Module.IsZero() {
+		return r.Module
+	}
+	return r.Stack
 }
 
 func (s *Service) checkTargets(ctx context.Context, event outbox.Event) ([]vcsapi.FeedbackTarget, error) {
@@ -37,7 +51,9 @@ func (s *Service) checkTargets(ctx context.Context, event outbox.Event) ([]vcsap
 	if err != nil {
 		return nil, fmt.Errorf("VCS check run facts: %w", err)
 	}
-	if !eligibleCheck(fact) || fact.Stack != update.Stack.ULID || fact.Type != update.Run.Type || fact.CommitSHA != update.Run.Commit.Hash || fact.Sequence < event.Sequence {
+	if !eligibleCheck(fact) || checkOwnerOf(fact) != update.Stack.ULID || update.IsModule == fact.Module.IsZero() || fact.Type != update.Run.Type ||
+		fact.CommitSHA != update.Run.Commit.Hash ||
+		fact.Sequence < event.Sequence {
 		return nil, nil
 	}
 	valid, err := s.checkHistory(ctx, account, fact, event.Sequence, update.State)
@@ -82,6 +98,12 @@ func checkRequests(binding CheckBinding, fact runsapi.CheckRun, sequence int64) 
 	}
 
 	requests := []CheckRequest{}
+	if binding.Module {
+		if binding.Policy.Mode == "AGGREGATED" || binding.Policy.Mode == "ALL" {
+			requests = append(requests, CheckRequest{Binding: binding, Name: "infraweave/modules", Aggregate: true, Sequence: sequence})
+		}
+		return requests
+	}
 	if binding.Policy.Mode == "INDIVIDUAL" || binding.Policy.Mode == "ALL" {
 		if individualCheck(state, fact.Delta, binding.Policy.FailuresOnly, binding.Policy.SkipUnchanged) && !sharedNameCollision(binding) {
 			requests = append(requests, CheckRequest{Binding: binding, Name: individualName(binding), Sequence: sequence})
@@ -117,6 +139,9 @@ func (s *Service) checkHistory(ctx context.Context, account kernel.AccountID, fa
 
 func (s *Service) selectCheck(ctx context.Context, account kernel.AccountID, r runsapi.CheckRun) (CheckBinding, error) {
 	d := s.checks
+	if !r.Module.IsZero() {
+		return s.selectModuleCheck(ctx, account, r)
+	}
 	stack, err := d.Stacks.Settings(ctx, account, r.Stack)
 	if errors.Is(err, stacksapi.ErrNotFound) || err == nil && (stack.VCSDetached || stack.Provider == "GIT") {
 		return CheckBinding{}, ErrNoCheck
@@ -195,11 +220,21 @@ func (s *Service) verifyCheckSource(ctx context.Context, account kernel.AccountI
 	return nil
 }
 
+// reportedType reports whether b's run is of a type its owner's checks
+// report: a stack's tracked and proposed runs, and a module's test runs,
+// which no run limit caps.
+func reportedType(b CheckBinding) bool {
+	if b.Module {
+		return b.Type == kernel.RunTypeTesting && !b.Cap
+	}
+	return b.Type == kernel.RunTypeTracked || b.Type == kernel.RunTypeProposed
+}
+
 func validCheckBinding(b CheckBinding) bool {
 	return !b.Account.IsZero() && b.Key != "" && !b.Stack.IsZero() && b.Slug != "" && !b.Integration.IsZero() && b.Provider != "" && b.NativeHost != "" && b.Namespace != "" &&
 		b.Repository != "" &&
 		port.ValidCommit(b.Commit) &&
-		(b.Type == kernel.RunTypeTracked || b.Type == kernel.RunTypeProposed) &&
+		reportedType(b) &&
 		!b.CreatedAt.IsZero() &&
 		(b.Policy.Mode == "INDIVIDUAL" || b.Policy.Mode == "AGGREGATED" || b.Policy.Mode == "ALL") &&
 		(b.Cap && b.Push == nil && b.Run.IsZero() && b.Limit > 0 || !b.Cap && b.Push != nil && b.Run.IsZero() && strings.HasPrefix(b.Key, "push:") || !b.noRun() && !b.Run.IsZero() && b.Key == checkBindingKey(b.Run))
@@ -207,6 +242,11 @@ func validCheckBinding(b CheckBinding) bool {
 
 func validCheckRequest(r CheckRequest) bool {
 	b := r.Binding
+	if b.Module {
+		return validCheckBinding(b) && r.Sequence > 0 &&
+			(b.Push == nil && r.Aggregate && r.Name == "infraweave/modules" && (b.Policy.Mode == "AGGREGATED" || b.Policy.Mode == "ALL") ||
+				b.Push != nil && !r.Aggregate && r.Name == individualName(b))
+	}
 	return validCheckBinding(b) && r.Sequence > 0 &&
 		(!r.Aggregate && r.Name == individualName(b) && (b.Policy.Mode == "INDIVIDUAL" || b.Policy.Mode == "ALL") || r.Aggregate && (r.Name == "infraweave/tracked" || r.Name == "infraweave/proposed" || r.Name == "infraweave/modules") && (b.Policy.Mode == "AGGREGATED" || b.Policy.Mode == "ALL"))
 }
@@ -223,10 +263,10 @@ func (s *Service) enqueueCheck(ctx context.Context, target vcsapi.FeedbackTarget
 	if !found {
 		return nil
 	}
-	if err := s.checks.Stacks.Hold(ctx, request.Binding.Account, request.Binding.Stack); errors.Is(err, stacksapi.ErrNotFound) {
+	if err := s.holdCheckOwner(ctx, request.Binding); errors.Is(err, ErrNoCheck) {
 		return nil
 	} else if err != nil {
-		return fmt.Errorf("VCS check stack hold: %w", err)
+		return err
 	}
 	_, err = s.checks.Store.CheckBinding(ctx, request.Binding.Account, request.Binding.Key)
 	if errors.Is(err, ErrNoCheck) {
@@ -294,6 +334,9 @@ func checkClass(aggregate bool) string {
 // source under the integration fence before its first immutable binding, so a
 // rename between selection reads cannot downgrade a known ID to a stale path.
 func (s *Service) refreshCheckSource(ctx context.Context, b CheckBinding) (CheckBinding, error) {
+	if b.Module {
+		return s.refreshModuleCheckSource(ctx, b)
+	}
 	stack, err := s.checks.Stacks.Settings(ctx, b.Account, b.Stack)
 	if errors.Is(err, stacksapi.ErrNotFound) || err == nil && stack.VCSDetached {
 		return b, ErrNoCheck

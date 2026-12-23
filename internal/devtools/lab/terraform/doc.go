@@ -22,6 +22,11 @@
 // returns a Failure: the first error Terraform printed, with the first
 // sentence of its detail, and the log excerpt around it, redacted, which
 // the stage also prints as a progress line and a log group.
+// Retryable is the one policy of which failures a later attempt can pass:
+// a rate limit, for as long as the service asks, a service's or the
+// network's failure, a resource the same command created that is not
+// readable yet, and a new identity that has not propagated. Retrier runs
+// an operation again by it within the operation's bound.
 //
 // # Input and output
 //

@@ -22,12 +22,15 @@ type versionSteps struct{ w *harness.World }
 
 func (s *versionSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's id is kept as the version "(\w+)"$`, s.keep)
+	sc.Step(`^the answer's metadataParsingRun is kept as the run "(\w+)", and its commit's message as "(\w+)"$`, s.keepParseRun)
 	sc.Step(`^the answer's (triggeredBy|yankedBy) is the login of the (\w+) key$`, s.login)
 	sc.Step(`^the answer lists the versions "([^"]*)"$`, s.lists)
 	sc.Step(`^the answer lists the version "([^"]+)" as "([A-Z]+)"$`, s.listsAs)
 	sc.Step(`^the versions' next cursor is kept as "(\w+)"$`, s.keepCursor)
 	sc.Step(`^the problem's detail names '([^']+)'$`, s.detailNames)
 	sc.Step(`^token "(\w+)" eventually reads the version "(\w+)" of "([^"]+)" as "([A-Z]+)" through ([AB])$`, s.eventually)
+	sc.Step(`^token "(\w+)" eventually lists the version "([\w.-]+)" of "([^"]+)" at the commit "(\w+)" with no triggeredBy, `+
+		`kept as the version "(\w+)", through ([AB])$`, s.eventuallyListed)
 	sc.Step(`^the answer's ([\w.]+) lists the (name|path) "([^"]+)"$`, s.listsMember)
 	sc.Step(`^the login of the (\w+) key is kept as "(\w+)"$`, s.keepLogin)
 	sc.Step(`^token "(\w+)" searches the versions of "([^"]+)" with '([^']*)' through ([AB])$`, s.search)
@@ -359,6 +362,26 @@ func (s *versionSteps) member(name string) (string, error) {
 	return v, nil
 }
 
+// keepParseRun keeps the ID of the run that parses the answered version
+// as {run}, and the message of the version's commit, which titles that
+// run, as {message}.
+func (s *versionSteps) keepParseRun(run, message string) error {
+	r := s.w.Last()
+	var body struct {
+		MetadataParsingRun *struct {
+			ID string `json:"id"`
+		} `json:"metadataParsingRun"`
+		Commit struct {
+			Message string `json:"message"`
+		} `json:"commit"`
+	}
+	if err := json.Unmarshal(r.Body, &body); err != nil || body.MetadataParsingRun == nil || body.MetadataParsingRun.ID == "" {
+		return fmt.Errorf("%w: the version names no PARSE run: %d %s", harness.ErrStep, r.Status, r.Body)
+	}
+	s.w.IDs[run], s.w.IDs[message] = body.MetadataParsingRun.ID, body.Commit.Message
+	return nil
+}
+
 // keep keeps the answered version's ID as {name}.
 func (s *versionSteps) keep(name string) error {
 	id, err := s.member("id")
@@ -384,4 +407,42 @@ func (s *versionSteps) login(ctx context.Context, member, tenant string) error {
 		return fmt.Errorf("%w: %s is %q, want the %s key %q", harness.ErrStep, member, got, tenant, t.Key)
 	}
 	return nil
+}
+
+// eventuallyListed waits until module's versions, failed ones too, list
+// number at the commit kept as commit with no triggeredBy, as a push
+// releases one, and keeps its ID as {name}.
+func (s *versionSteps) eventuallyListed(ctx context.Context, token, number, module, commit, name, replica string) error {
+	target := "/api/v1/modules/" + module + "/versions?includeFailed=true"
+	return deps.Eventually(ctx, "version "+number+" of "+module, func(ctx context.Context) (bool, error) {
+		r, err := s.w.Do(ctx, replica, token, http.MethodGet, target, nil)
+		if err != nil {
+			return false, err //nolint:wrapcheck // the harness names the request
+		}
+		var p struct {
+			Items []struct {
+				ID          string  `json:"id"`
+				Number      string  `json:"number"`
+				TriggeredBy *string `json:"triggeredBy"`
+				Commit      struct {
+					Hash string `json:"hash"`
+				} `json:"commit"`
+			} `json:"items"`
+		}
+		if r.Status != http.StatusOK || json.Unmarshal(r.Body, &p) != nil {
+			return false, fmt.Errorf("%w: not a page of versions: %d %s", harness.ErrStep, r.Status, r.Body)
+		}
+		for _, v := range p.Items {
+			if v.Number != number {
+				continue
+			}
+			if v.Commit.Hash != s.w.IDs[commit] || v.TriggeredBy != nil {
+				return false, fmt.Errorf("%w: version %s is at %s by %v, want %s by nobody",
+					harness.ErrStep, number, v.Commit.Hash, v.TriggeredBy, s.w.IDs[commit])
+			}
+			s.w.IDs[name] = v.ID
+			return true, nil
+		}
+		return false, fmt.Errorf("%w: the versions list no %s: %s", harness.ErrStep, number, r.Body)
+	})
 }

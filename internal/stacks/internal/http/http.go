@@ -345,13 +345,30 @@ func (s Server) StackUnlock(ctx context.Context, req api.StackUnlockRequestObjec
 
 // StarSet stars or unstars a stack for the caller alone.
 func (s Server) StarSet(ctx context.Context, req api.StarSetRequestObject) (api.StarSetResponseObject, error) {
-	st, err := s.change(ctx, req.StackId, func(p kernel.Principal) (core.Stack, error) {
-		return s.stacks.SetStar(ctx, p, req.StackId, req.Body.Star)
-	})
+	p, err := principal(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return api.StarSet200JSONResponse{Body: st}, nil
+	st, err := s.stacks.SetStar(ctx, p, req.StackId, req.Body.Star)
+	if errors.Is(err, stacksapi.ErrNotFound) {
+		// A stack and a module share IDs, so an ID that names no stack
+		// may name a module, which the answer names by its ID and name
+		// alone.
+		// ref: capture C359
+		name, merr := s.stacks.SetModuleStar(ctx, p, req.StackId, req.Body.Star)
+		if merr == nil {
+			return api.StarSet200JSONResponse{Body: api.Stack{Id: req.StackId, Name: name}}, nil
+		}
+		err = merr
+	}
+	if err != nil {
+		return nil, stackError(err, req.StackId)
+	}
+	v, err := s.view(ctx, p, st)
+	if err != nil {
+		return nil, err
+	}
+	return api.StarSet200JSONResponse{Body: v}, nil
 }
 
 // change runs one of the service's changes to the stack slug for the

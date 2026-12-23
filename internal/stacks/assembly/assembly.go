@@ -237,6 +237,14 @@ func (d *Domain) StackIDs() stacksapi.StackIDs { return d.stacks }
 // asks whether a module holds its slug.
 func (d *Domain) BindModuleIDs(m stacksapi.ModuleIDs) { d.stacks.BindModuleIDs(m) }
 
+// BindPoolModules binds the registry's reads of the modules that run on
+// private worker pools, which a pool's users list beside its stacks.
+func (d *Domain) BindPoolModules(m stacksapi.PoolModules) { d.stacks.BindPoolModules(m) }
+
+// BindModuleStars binds the registry's star on a module, which a star on
+// an ID that names no stack sets.
+func (d *Domain) BindModuleStars(m stacksapi.ModuleStars) { d.stacks.BindModuleStars(m) }
+
 // SpaceOf finds a stack's space by its slug, which internal/app registers
 // with the access domain for Entity.
 func (d *Domain) SpaceOf() accessapi.SpaceOf { return d.stacks.SpaceOf }

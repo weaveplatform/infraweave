@@ -151,11 +151,14 @@ func (e Edge) clone() Edge {
 	return e
 }
 
-// all is every run type that is created: the register's "all". PARSE is
-// served and never created, and UNKNOWN is no type.
+// all is every run type that is created: the register's "all". A PARSE
+// run parses a module's metadata on a worker: it is created, queued,
+// handed over and ended early as any run is, performs after its
+// preparation (T49) and ends as a task does (T42, T43). UNKNOWN is no
+// type.
 var all = []kernel.RunType{
 	kernel.RunTypeProposed, kernel.RunTypeTracked, kernel.RunTypeTask,
-	kernel.RunTypeTesting, kernel.RunTypeDestroy,
+	kernel.RunTypeTesting, kernel.RunTypeDestroy, kernel.RunTypeParse,
 }
 
 const (
@@ -164,6 +167,7 @@ const (
 	task     = kernel.RunTypeTask
 	test     = kernel.RunTypeTesting
 	destroy  = kernel.RunTypeDestroy
+	parse    = kernel.RunTypeParse
 
 	queued          = kernel.RunStateQueued
 	ready           = kernel.RunStateReady
@@ -219,7 +223,10 @@ var edges = []Edge{
 	{ID: "T7", From: ready, To: preparing, Types: all, Drivers: by(DriverWorkerClaim)},
 	{ID: "T8", From: ready, To: discarded, Types: all, Drivers: by(DriverAPI)},
 	{ID: "T9", From: ready, To: canceled, Types: all, Drivers: by(DriverAPI, DriverScheduler, DriverTimers)},
-	{ID: "T10", From: preparing, To: initializing, Types: all, Drivers: by(DriverWorkerReport)},
+	{
+		ID: "T10", From: preparing, To: initializing, Types: types(proposed, tracked, task, test, destroy),
+		Drivers: by(DriverWorkerReport),
+	},
 	{
 		ID: "T11", From: preparing, To: failed, Types: all,
 		Drivers: by(DriverWorkerReport, DriverLiveness),
@@ -342,11 +349,11 @@ var edges = []Edge{
 		Drivers: by(DriverWorkerReport, DriverLiveness),
 	},
 	{
-		ID: "T42", From: performing, To: finished, Types: types(task),
+		ID: "T42", From: performing, To: finished, Types: types(task, parse),
 		Drivers: by(DriverWorkerReport),
 	},
 	{
-		ID: "T43", From: performing, To: failed, Types: types(task),
+		ID: "T43", From: performing, To: failed, Types: types(task, parse),
 		Drivers: by(DriverWorkerReport, DriverLiveness),
 	},
 	{
@@ -365,4 +372,7 @@ var edges = []Edge{
 		ID: "T48", From: preparingApply, To: destroying, Types: types(destroy),
 		Drivers: by(DriverWorkerReport),
 	},
+	// A PARSE run's runner parses the module in its runner image, with no
+	// tool to initialize.
+	{ID: "T49", From: preparing, To: performing, Types: types(parse), Drivers: by(DriverWorkerReport)},
 }

@@ -14,6 +14,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
+	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/registry/filetoken"
@@ -264,7 +265,7 @@ func listedOf(v version.Version) listedVersion {
 
 // directory is md as versions lists it; the root with no providers when
 // md is nil.
-func directory(md *version.ModuleMetadata) listedDirectory {
+func directory(md *modulemetadata.ModuleMetadata) listedDirectory {
 	d := listedDirectory{Dependencies: []struct{}{}, Providers: []listedProvider{}}
 	if md == nil {
 		return d

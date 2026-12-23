@@ -141,7 +141,7 @@ Feature: Runs receive an access token of their stack's Google Cloud service acco
     And the answer's id names "refused"
     Then token "h" eventually reads the run "refused" in the state "FAILED" through B
     And the answer's history is the states "QUEUED, READY, PREPARING, FAILED"
-    And the answer's last state transition's note contains 'Google Cloud integration of stack infra could not mint a token for {sa}: Google Cloud answered 403 PERMISSION_DENIED.'
+    And the answer's last state transition's note contains 'Google Cloud integration of stack infra could not mint a token for {sa}: Google Cloud answered 403 PERMISSION_DENIED: '
     And Google Cloud issued the service account "sa" no token after the 0 it issued
 
   @op:stackIntegrationGcpCreate @op:stackIntegrationGcpDelete @case:failure

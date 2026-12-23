@@ -59,6 +59,13 @@ func (s *Service) Prepare(ctx context.Context, delivery intake.Delivery, events 
 			return nil, err //nolint:wrapcheck // the stack boundary names the metadata read
 		}
 		out.noSources = len(repositories) == 0
+		if out.noSources && s.d.Modules != nil {
+			modules, err := s.d.Modules.UsersOfIntegration(ctx, delivery.Account, use.Integration, defaults(use))
+			if err != nil {
+				return nil, err //nolint:wrapcheck // the registry names the read
+			}
+			out.noSources = len(modules) == 0
+		}
 	}
 	for _, event := range selected {
 		if !s.d.Now().Before(delivery.Deadline) {
@@ -109,10 +116,12 @@ func (s *Service) Prepare(ctx context.Context, delivery intake.Delivery, events 
 			prepared.Commit.Branch = event.Branch
 			prepared.Files = pushAffectedFiles(prepared.Files, event.Commits)
 		} else {
-			prepared.Commit, err = s.d.Sources.PrepareTag(ctx, delivery.Account, delivery.Integration, delivery.Provider, event)
+			var tagged port.PreparedPush
+			tagged, err = s.d.Sources.PrepareTag(ctx, delivery.Account, delivery.Integration, delivery.Provider, event)
 			if err != nil {
-				return nil, fmt.Errorf("vcs: prepare ignored tag: %w", err)
+				return nil, fmt.Errorf("vcs: prepare tag: %w", err)
 			}
+			prepared.Commit, prepared.Files = tagged.Commit, tagged.Files
 		}
 		out.events = append(out.events, prepared)
 	}
@@ -160,14 +169,14 @@ func (p *plan) Commit(ctx context.Context) error {
 	if len(events) == 0 {
 		return nil
 	}
-	admitted, targets, err := p.selectTargets(ctx, use, events)
+	admitted, targets, modules, err := p.selectTargets(ctx, use, events)
 	if err != nil {
 		return err
 	}
 	if p.noSources {
 		// A stack/default binding can appear after the repository-only preflight.
 		// Retry outside the transaction rather than publish missing native facts.
-		if len(targets) != 0 {
+		if len(targets) != 0 || len(modules) != 0 {
 			return fmt.Errorf("%w: repository users appeared after preparation", kernel.ErrUnavailable)
 		}
 		return nil
@@ -175,12 +184,7 @@ func (p *plan) Commit(ctx context.Context) error {
 	if err := p.s.d.Store.PutPrepared(ctx, p.delivery.Account, p.delivery.ID, admitted); err != nil {
 		return err //nolint:wrapcheck // the store names the prepared write
 	}
-	ids := make([]kernel.ULID, 0, len(targets))
-	for id := range targets {
-		ids = append(ids, id)
-	}
-	slices.SortFunc(ids, func(a, b kernel.ULID) int { return bytes.Compare(a[:], b[:]) })
-	for _, stack := range ids {
+	for _, stack := range sortedIDs(targets) {
 		payload := Evaluation{Account: p.delivery.Account, Delivery: p.delivery.ID, Stack: stack, Deadline: p.delivery.Deadline, Replays: p.delivery.Replays}
 		if _, err := p.s.d.Jobs.EnqueueTx(
 			ctx,
@@ -195,21 +199,54 @@ func (p *plan) Commit(ctx context.Context) error {
 			return err //nolint:wrapcheck // the queue names the bounded child write
 		}
 	}
+	for _, module := range sortedIDs(modules) {
+		payload := Evaluation{Account: p.delivery.Account, Delivery: p.delivery.ID, Module: module, Deadline: p.delivery.Deadline, Replays: p.delivery.Replays}
+		if _, err := p.s.d.Jobs.EnqueueTx(
+			ctx,
+			Evaluate,
+			payload,
+			queue.Account(p.delivery.Account.ULID),
+			queue.UniqueKey(intake.EvaluationKey(p.delivery.ID, p.delivery.Replays, module)),
+			queue.OrderingKey("module:"+module.String()),
+		); err != nil {
+			return err //nolint:wrapcheck // the queue names the bounded child write
+		}
+	}
 	return nil
 }
 
-// selectTargets keeps explicit action targets separate from repository fanout.
+// sortedIDs is the IDs of set in order.
+func sortedIDs(set map[kernel.ULID]bool) []kernel.ULID {
+	ids := make([]kernel.ULID, 0, len(set))
+	for id := range set {
+		ids = append(ids, id)
+	}
+	slices.SortFunc(ids, func(a, b kernel.ULID) int { return bytes.Compare(a[:], b[:]) })
+	return ids
+}
+
+// defaults is the provider spellings whose modules naming no integration
+// use u's integration: none unless it is its provider's default.
+func defaults(u stacksapi.Use) []string {
+	if !u.Default {
+		return []string{}
+	}
+	return append([]string{u.Provider}, u.Aliases...)
+}
+
+// selectTargets keeps explicit action targets separate from repository fanout,
+// and answers the stacks and the modules each push reaches.
 //
 //nolint:wrapcheck // the VCS/store ports already name the failed boundary
-func (p *plan) selectTargets(ctx context.Context, use stacksapi.Use, events []Prepared) ([]Prepared, map[kernel.ULID]bool, error) {
-	targets := map[kernel.ULID]bool{}
+func (p *plan) selectTargets(ctx context.Context, use stacksapi.Use, events []Prepared) ([]Prepared, map[kernel.ULID]bool, map[kernel.ULID]bool, error) {
+	targets, modules := map[kernel.ULID]bool{}, map[kernel.ULID]bool{}
 	repositories := map[vcsapi.Repository][]stacksapi.Stack{}
 	admitted := make([]Prepared, 0, len(events))
 	for _, prepared := range events {
 		if prepared.Event.Type == "check_action" {
 			stack, reason, err := p.s.actionTarget(ctx, p.delivery, prepared.Event, use)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			if prepared.Action == nil || p.s.d.Actions == nil {
 				reason = actionSourceChanged
@@ -217,7 +254,7 @@ func (p *plan) selectTargets(ctx context.Context, use stacksapi.Use, events []Pr
 			if reason == "" {
 				current, err := p.s.d.Actions.CurrentCheckAction(ctx, p.delivery.Account, p.delivery.Integration, p.delivery.Provider, prepared.Event.Repository, *prepared.Action)
 				if err != nil {
-					return nil, nil, err
+					return nil, nil, nil, err
 				}
 				if !current {
 					reason = actionSourceChanged
@@ -236,7 +273,7 @@ func (p *plan) selectTargets(ctx context.Context, use stacksapi.Use, events []Pr
 			var err error
 			stacks, err = p.s.d.Stacks.ByVCSRepository(ctx, p.delivery.Account, use, prepared.Event.Repository.Namespace, prepared.Event.Repository.Name)
 			if err != nil {
-				return nil, nil, err //nolint:wrapcheck // the called boundary names the failed operation
+				return nil, nil, nil, err //nolint:wrapcheck // the called boundary names the failed operation
 			}
 			repositories[prepared.Event.Repository] = stacks
 		}
@@ -245,14 +282,47 @@ func (p *plan) selectTargets(ctx context.Context, use stacksapi.Use, events []Pr
 			targets[stack.ID] = true
 			settings, err := p.s.d.Stacks.Settings(ctx, p.delivery.Account, stack.ID)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
-			if affected(settings, prepared.Files) {
+			if affected(StackProject(settings), prepared.Files) {
 				affectedCount++
 			}
 		}
 		prepared.AffectedStacksCount = &affectedCount
 		admitted = append(admitted, prepared)
+		if prepared.Event.Type != "push" && prepared.Event.Type != "tag" || p.s.d.Modules == nil {
+			continue
+		}
+		ms, err := p.s.d.Modules.ByRepository(ctx, p.delivery.Account, use.Integration, defaults(use),
+			prepared.Event.Repository.Namespace, prepared.Event.Repository.Name)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		for _, m := range ms {
+			touched, err := p.tagTouches(ctx, prepared, m.ID)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			if touched {
+				modules[m.ID] = true
+			}
+		}
 	}
-	return admitted, targets, nil
+	return admitted, targets, modules, nil
+}
+
+// tagTouches reports whether prepared reaches module: a push always, and a
+// tag only when its commit changed a file under the module's project root,
+// so the module's push policies are not evaluated for it otherwise.
+//
+// ref: report 15 § 6.4: "the tagged commit must touch a file under it or the push policy is skipped"
+func (p *plan) tagTouches(ctx context.Context, prepared Prepared, module kernel.ULID) (bool, error) {
+	if prepared.Event.Type != "tag" {
+		return true, nil
+	}
+	src, err := p.s.d.Modules.Source(ctx, p.delivery.Account, module)
+	if err != nil {
+		return false, err //nolint:wrapcheck // the registry names the read
+	}
+	return affected(Project{Root: &src.ProjectRoot}, prepared.Files), nil
 }

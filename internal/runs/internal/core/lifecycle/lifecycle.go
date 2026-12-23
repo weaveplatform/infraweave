@@ -380,8 +380,9 @@ type Approvals interface {
 //
 // ref: decision 0008 § "One entry point"
 type Lifecycle struct {
-	d     Deps
-	tests []runsapi.TestHook
+	d      Deps
+	tests  []runsapi.TestHook
+	parses []runsapi.ParseHook
 }
 
 // New returns the lifecycle over d.
@@ -400,6 +401,13 @@ func (l *Lifecycle) BindSources(s runsapi.RunSources) { l.d.Sources = s }
 // in its transaction. It runs during construction, before a run moves.
 func (l *Lifecycle) BindTestHooks(hooks ...runsapi.TestHook) {
 	l.tests = append(l.tests, hooks...)
+}
+
+// BindParseHooks binds the domains told of each module's PARSE run's
+// end, in its transaction. It runs during construction, before a run
+// moves.
+func (l *Lifecycle) BindParseHooks(hooks ...runsapi.ParseHook) {
+	l.parses = append(l.parses, hooks...)
 }
 
 // BindChain binds the dependency chain, which a tracked run's creation
@@ -439,6 +447,9 @@ type Request struct {
 	// Destroyed is set by a test case's destroy that succeeded, which its
 	// end tells the module's owner.
 	Destroyed bool
+	// Metadata is the module metadata a PARSE run that finishes recorded,
+	// which its end tells the module's owner.
+	Metadata json.RawMessage
 	// DestroySkipped is set by a test case's move into a DESTROYING that
 	// destroys nothing, its environment skipping the destroy.
 	DestroySkipped bool
@@ -519,6 +530,9 @@ func (l *Lifecycle) Transition(ctx context.Context, req Request) (Run, error) {
 		return Run{}, err
 	}
 	if err := l.testEnded(ctx, run, req.Destroyed); err != nil {
+		return Run{}, err
+	}
+	if err := l.parseEnded(ctx, run, req.Metadata); err != nil {
 		return Run{}, err
 	}
 	if from.OnWorker() {
@@ -716,7 +730,8 @@ func (l *Lifecycle) Create(ctx context.Context, n NewRun) (Run, bool, error) {
 
 // owner reads and checks the owner n's run is created for, and answers
 // the pool the run waits in: a stack's, whose row it locks first, or the
-// module's as n carries it, which no stack's row orders.
+// module's as n carries it, which no stack's row orders. A PARSE run is
+// a module's alone.
 func (l *Lifecycle) owner(ctx context.Context, n NewRun) (*kernel.ULID, error) {
 	if n.Module != nil {
 		if !n.Stack.IsZero() || n.Module.ID.IsZero() {
@@ -728,6 +743,9 @@ func (l *Lifecycle) owner(ctx context.Context, n NewRun) (*kernel.ULID, error) {
 			pool = &clone
 		}
 		return pool, nil
+	}
+	if n.Type == kernel.RunTypeParse {
+		return nil, fmt.Errorf("%w: a PARSE run belongs to a module", ErrRefused)
 	}
 	st, err := l.d.Stacks.LockForRun(ctx, n.Account, n.Stack)
 	if err != nil {
@@ -847,6 +865,24 @@ func (l *Lifecycle) testEnded(ctx context.Context, run Run, destroyed bool) erro
 	for _, h := range l.tests {
 		if err := h.Ended(ctx, e); err != nil {
 			return fmt.Errorf("runs: tell the end of test run %s: %w", run.ID, err)
+		}
+	}
+	return nil
+}
+
+// parseEnded tells each bound parse hook how run ended once a module's
+// PARSE run ends, with metadata for one that finished.
+func (l *Lifecycle) parseEnded(ctx context.Context, run Run, metadata json.RawMessage) error {
+	if !run.State.Terminal() || run.Module == nil || run.Type != kernel.RunTypeParse {
+		return nil
+	}
+	e := runsapi.ParseEnded{Account: run.Account, Module: run.Module.ID, Run: run.ID, State: run.State}
+	if run.State == kernel.RunStateFinished {
+		e.Metadata = metadata
+	}
+	for _, h := range l.parses {
+		if err := h.Ended(ctx, e); err != nil {
+			return fmt.Errorf("runs: tell the end of PARSE run %s: %w", run.ID, err)
 		}
 	}
 	return nil

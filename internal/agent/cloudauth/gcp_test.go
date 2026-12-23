@@ -109,8 +109,8 @@ func TestUnitGCPIdentityRefused(t *testing.T) {
 		t.Fatalf("another service account = %v", err)
 	}
 	want := "AWS integration Worker could not assume role " + roleARN + ": the launcher's Google service account " +
-		"could not assume its AWS role " + gcpRoleARN + ": AccessDenied."
-	if err.Error() != want {
+		"could not assume its AWS role " + gcpRoleARN + ": AccessDenied: "
+	if !strings.HasPrefix(err.Error(), want) {
 		t.Fatalf("error = %q", err)
 	}
 	if tok := host.Calls()[0].Token; tok == "" || strings.Contains(err.Error(), tok) {

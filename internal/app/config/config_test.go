@@ -158,6 +158,35 @@ func TestUnitLoadRegistry(t *testing.T) {
 	}
 }
 
+// TestUnitLoadRegistryCAFile checks that the certificate authorities a
+// pushed version's tarball fetch trusts are none by default, and are
+// named by the file or the environment.
+//
+// ref: decision 0014 § "Constraints"
+func TestUnitLoadRegistryCAFile(t *testing.T) {
+	c, err := loadArgs(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Modules.CAFile; got != "" {
+		t.Errorf("default tarball CA file %q, want none", got)
+	}
+	file := writeFile(t, "registry:\n  modules:\n    ca_file: /etc/infraweave/registry-ca.pem\n")
+	if c, err = loadArgs(t, "--config", file); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Modules.CAFile; got != "/etc/infraweave/registry-ca.pem" {
+		t.Errorf("tarball CA file from the file %q", got)
+	}
+	t.Setenv("INFRAWEAVE_REGISTRY_MODULES_CA_FILE", "/run/ca.pem")
+	if c, err = loadArgs(t, "--config", file); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Modules.CAFile; got != "/run/ca.pem" {
+		t.Errorf("tarball CA file from the environment %q", got)
+	}
+}
+
 // TestUnitLoadRegistryDownload checks that a download's signed URL lives
 // 10 minutes with no file, is set by the environment and is refused at 0
 // or below, naming its key.

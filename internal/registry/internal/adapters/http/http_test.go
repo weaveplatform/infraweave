@@ -53,6 +53,10 @@ func (s *store) err() error {
 	return nil
 }
 
+func (s *store) Starred(context.Context, kernel.AccountID, kernel.ULID, port.Actor) (bool, error) {
+	return false, s.err()
+}
+
 func (s *store) Create(_ context.Context, m port.Module) error {
 	if s.down {
 		return errDown

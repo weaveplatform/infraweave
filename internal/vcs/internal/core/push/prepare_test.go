@@ -64,7 +64,7 @@ type pushSource struct {
 	wrongHead bool
 }
 
-func (s *pushSource) PrepareTag(ctx context.Context, _ kernel.AccountID, _ kernel.ULID, _ string, event vcsapi.Event) (stacksapi.Commit, error) {
+func (s *pushSource) PrepareTag(ctx context.Context, _ kernel.AccountID, _ kernel.ULID, _ string, event vcsapi.Event) (port.PreparedPush, error) {
 	if tx.In(ctx) {
 		s.t.Fatal("tag lookup held a transaction")
 	}
@@ -72,7 +72,7 @@ func (s *pushSource) PrepareTag(ctx context.Context, _ kernel.AccountID, _ kerne
 		s.t.Fatal("tag lookup has no delivery budget")
 	}
 	s.tags = append(s.tags, event.Head)
-	return stacksapi.Commit{Hash: event.Head, Tag: event.Tag}, s.err
+	return port.PreparedPush{Commit: stacksapi.Commit{Hash: event.Head, Tag: event.Tag}}, s.err
 }
 
 func (s *pushSource) PreparePush(ctx context.Context, _ kernel.AccountID, _ kernel.ULID, _ string, event vcsapi.Event) (port.PreparedPush, error) {

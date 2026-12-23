@@ -138,8 +138,8 @@ func TestAccForPhaseComputedAndLegacy(t *testing.T) {
 }
 
 // TestAccForPhaseRefused checks that a role that refuses the server at a
-// handover answers a *kernel.Invalid naming the integration, STS's code
-// and the trust text, never STS's message, and that a scope that is
+// handover answers a *kernel.Invalid naming the integration, STS's code,
+// the trust text and STS's message, and that a scope that is
 // neither side and each failed read are errors.
 func TestAccForPhaseRefused(t *testing.T) {
 	f := newFixture(t)
@@ -150,7 +150,7 @@ func TestAccForPhaseRefused(t *testing.T) {
 	_, err := f.phase(t, f.web.ID, run, cloudapi.ScopeRead)
 	inv, ok := errors.AsType[*kernel.Invalid](err)
 	if !ok || !strings.Contains(inv.Detail, "AWS integration deploy") || !strings.Contains(inv.Detail, "AccessDenied") ||
-		!strings.Contains(inv.Detail, core.TrustDetail) || strings.Contains(inv.Detail, "not authorized") {
+		!strings.Contains(inv.Detail, core.TrustDetail) || !strings.Contains(inv.Detail, "not authorized") {
 		t.Fatalf("err = %v", err)
 	}
 	if _, err := f.phase(t, f.web.ID, run, "admin"); err == nil {

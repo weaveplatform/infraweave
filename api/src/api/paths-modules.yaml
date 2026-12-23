@@ -2574,7 +2574,12 @@ paths:
       x-rest-style: action
   /modules/{moduleId}/versions/propose-local-workspace:
     post:
-      description: Create Version test run based on provided local workspace.
+      description: >-
+        Create Version test run based on provided local workspace: one
+        TESTING run of each of the module's test cases that the workspace's
+        configuration file names, narrowed to testIds when given, on the
+        uploaded workspace. The module must allow local previews. No version
+        is created.
       operationId: versionProposeLocalWorkspace
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_PROPOSE_LOCAL_WORKSPACE
@@ -2632,16 +2637,25 @@ paths:
         field: versionProposeLocalWorkspace
         operation: mutation
         type: Mutation
-      x-infraweave-cost: standard
+      x-infraweave-cost: expensive
       x-infraweave-divergence:
         - idempotency-key
         - rate-limit
       x-rest-style: action
   /modules/{moduleId}/versions/push:
     post:
+      description: >-
+        Release a version from a gzipped tarball a caller packaged, at an
+        https URL that answers with its Content-Length. The tarball's files
+        sit under one top-level directory, which is unwrapped; they are
+        repacked as the version's archive and described as its metadata.
+        The version is ACTIVE at once and runs no test case. commitSha is a
+        full 40-character SHA, recorded as given, and the commit's URL is
+        the tarball's.
       operationId: versionPush
       x-infraweave-feature: modules
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: MODULE_TRIGGER_VERSION
+      x-infraweave-forbidden: "unauthorized: you need 'Module trigger version' permission or Space admin role to trigger version for this module"
       x-infraweave-subject: path:moduleId:module
       parameters:
         - in: path
@@ -2656,7 +2670,7 @@ paths:
           application/json:
             example:
               commitMessage: Release v1.0.0
-              commitSha: abc1234
+              commitSha: 4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d
               tarballURL: https://example.com/module-v1.0.0.tar.gz
               version: 1.0.0
             schema:
@@ -2696,7 +2710,7 @@ paths:
         field: versionPush
         operation: mutation
         type: Mutation
-      x-infraweave-cost: standard
+      x-infraweave-cost: expensive
       x-infraweave-divergence:
         - idempotency-key
         - rate-limit

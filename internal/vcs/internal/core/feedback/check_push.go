@@ -65,6 +65,9 @@ func pushCheckContent(p *PushCheck) (port.CheckState, string, string) {
 	if p.Failed {
 		state, title = port.CheckFailure, "Push policy failed"
 	}
+	if p.Reason != "" {
+		title = p.Reason
+	}
 	summary := p.Message
 	if p.Policies != "" {
 		summary = "Policies: " + p.Policies + ".\n" + summary

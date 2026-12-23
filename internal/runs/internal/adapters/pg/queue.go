@@ -31,26 +31,25 @@ var queueColumn = map[string]sqlsearch.Column{
 	"isPrioritized":    {Expr: "(q.priority = 'high')", Cast: "boolean"},
 	"position":         {Expr: "q.position", Cast: "bigint"},
 	"priorityPreset":   {Expr: "q.priority", Cast: "text"},
-	"stackName":        {Expr: "q.stack_name", Cast: "text", Text: true},
+	"stackName":        {Expr: "q.owner_name", Cast: "text", Text: true},
 	"state":            {Expr: "q.state", Cast: "text"},
 	"type":             {Expr: "q.type", Cast: "text"},
 }
 
 // queueSearch is a queue's runs as read.QueueFields search them. Its rows
-// number the scope's runs in the claim's order, which orders a private
-// pool's tiers first and the public pool by creation alone, so a run's
-// position counts only runs the caller may read. $1 is the account, $2 to
-// $5 the scope's stacks' IDs, spaces, slugs and names, $6 the states, and
-// a private pool's $7 the pool.
+// number the scope's runs, a stack's or a module's, in the claim's order,
+// which orders a private pool's tiers first and the public pool by
+// creation alone, so a run's position counts only runs the caller may
+// read. $1 is the account, $2 to $5 the scope's stacks' IDs, spaces, slugs
+// and names, $6 the states, $7 and $8 the reachable spaces as ownedRuns
+// binds them, and a private pool's $9 the pool.
 func queueSearch(pool, order string) sqlsearch.Entity {
 	e := sqlsearch.Entity{
 		List: "pool-queue",
-		From: `(SELECT r.*, st.space AS stack_space, st.name AS stack_name,
-				row_number() OVER (ORDER BY ` + order + `) AS position
-			FROM runs r JOIN unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[])
-				AS st(stack, space, slug, name) ON st.stack = r.stack_id
-			WHERE r.account_id = $1 AND r.state = ANY($6) AND ` + pool + `) q`,
-		Select: runColumns + ", position", Space: "q.stack_space", ID: "q.id::text",
+		From: `(SELECT r.*, row_number() OVER (ORDER BY ` + order + `) AS position
+			FROM ` + ownedRuns("unnest($7::uuid[], $8::text[])") + ` r
+			WHERE r.state = ANY($6) AND ` + pool + `) q`,
+		Select: runColumns + ", position", Space: "q.owner_space", ID: "q.id::text",
 		Order: []search.Order{{Field: "position"}},
 	}
 	for _, f := range read.QueueFields {
@@ -62,7 +61,7 @@ func queueSearch(pool, order string) sqlsearch.Entity {
 }
 
 var (
-	privateQueue = queueSearch("r.worker_pool_id = $7", "r.priority_tier, r.created_at, r.id")
+	privateQueue = queueSearch("r.worker_pool_id = $9", "r.priority_tier, r.created_at, r.id")
 	publicQueue  = queueSearch(publicQueued, "r.created_at, r.id")
 )
 
@@ -73,15 +72,10 @@ func queueScope(acct kernel.AccountID, q read.Queue, states []kernel.RunState, s
 	for i, n := range scope.Spaces {
 		spaces[i] = sqlsearch.SpaceNode{Space: n.ID, Parent: n.Parent, ID: n.Slug, Display: n.Name}
 	}
-	ids := make([]kernel.ULID, len(scope.Stacks))
-	homes := make([]kernel.ULID, len(scope.Stacks))
-	slugs := make([]string, len(scope.Stacks))
-	titles := make([]string, len(scope.Stacks))
-	for i, st := range scope.Stacks {
-		ids[i], homes[i], slugs[i], titles[i] = st.ID, st.Space, st.Slug, st.Name
-	}
+	ids, homes, slugs, titles := stackArgs(scope)
+	reach, reachText := reachArgs(scope)
 	out := sqlsearch.Scope{
-		Args:      []any{acct, ids, homes, slugs, titles, names(states)},
+		Args:      []any{acct, ids, homes, slugs, titles, names(states), reach, reachText},
 		Reachable: scope.Reachable,
 		Spaces:    spaces,
 	}
@@ -143,13 +137,14 @@ func stackIDs(scope read.Scope) []kernel.ULID {
 	return ids
 }
 
-// CountQueues counts acct's runs in states on scope's stacks for each of
-// pools.
+// CountQueues counts acct's runs in states on scope's stacks, and of the
+// modules in the spaces scope reaches, for each of pools.
 func (s *Store) CountQueues(ctx context.Context, acct kernel.AccountID, pools []kernel.ULID, states []kernel.RunState, scope read.Scope) (map[kernel.ULID]int, error) {
+	_, reach := reachArgs(scope)
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT r.worker_pool_id, count(*) FROM runs r
-		WHERE r.account_id = $1 AND r.stack_id = ANY($2) AND r.state = ANY($3)
-			AND r.worker_pool_id = ANY($4)
-		GROUP BY r.worker_pool_id`, acct, stackIDs(scope), names(states), pools)
+		WHERE r.account_id = $1 AND r.state = ANY($3) AND r.worker_pool_id = ANY($4)
+			AND (r.stack_id = ANY($2) OR r.module->>'space' = ANY($5))
+		GROUP BY r.worker_pool_id`, acct, stackIDs(scope), names(states), pools, reach)
 	if err != nil {
 		return nil, fmt.Errorf("runs: count the pools' queues: %w", sql.Unavailable(err))
 	}

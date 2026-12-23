@@ -115,7 +115,7 @@ facts shape the design.
   | `runRetry` | a new run of the retried run's type on its commit, with the runtime configuration the retried run recorded at its first handover (its hooks and settings as they were, not the stack's current ones) and its overrides; variables and files are read afresh, for a `PROPOSED` or `TRACKED` run that has ended other than in `FINISHED`, whose source still exists and, for a tracked run, whose commit is still the stack's tracked commit, as Spacelift's console retries ([32 section 17.3](../reference/32-spacelift-console-survey.md#173-run-states-discard-retry-and-targeted-replan)); a run without a record resolves afresh; `canRetry` and `retryBlocker` say whether and why not; a retry never triggers dependants, and a tracked run needs `RUN_RETRY_BLOCKING` as well | T1 |
   | `DESTROY` run | plans the destroy, as the `runDestroyTrigger` description states: `INITIALIZING` to `PLANNING`, then the plan decision destroys in the planning container, or a plan policy's warning holds it in `UNCONFIRMED` until it is confirmed and its restored workspace destroys after `PREPARING_APPLY` | T12, T47, T20, T48 |
   | The `state` argument of `runStop` and `runKill` | the state the caller saw; a run that has left it answers `409` `invalid-state` with its current state | none |
-  | `PARSE` run type | created for each version of a module that names a runner image, to parse the module's metadata on a worker, as Spacelift runs one: `QUEUED`, `READY`, `PREPARING`, `PERFORMING`, `FINISHED`, with the commit's message as its title and no command ([0014](0014-module-and-provider-registry.md#module-versions)) | an edge from `PREPARING` to `PERFORMING` for the type, then T42 or T43 |
+  | `PARSE` run type | created for each version of a module that names a runner image, to parse the module's metadata on a worker, as Spacelift runs one: `QUEUED`, `READY`, `PREPARING`, `PERFORMING`, `FINISHED`, with the commit's message as its title and no command ([0014](0014-module-and-provider-registry.md#module-versions)) | T49 from `PREPARING` to `PERFORMING`, then T42 or T43 |
 
 ### Who drives each transition
 
@@ -666,9 +666,9 @@ and OIDC token settings ([0006](0006-authentication-and-tokens.md)).
   runner masks the new token, writes it to `.infraweave.oidc.next` and
   renames that over the file, so a reader never sees a partial token, and
   `INFRAWEAVE_OIDC_TOKEN` keeps the phase start's.
-  P17 adds `TG_TF_REGISTRY_TOKEN` with
-  the module registry's in-run credential, which
-  [0014](0014-module-and-provider-registry.md) has the runner write into
+  The runner sets `TG_TF_REGISTRY_TOKEN` on every run, Terragrunt or not,
+  to the module registry's in-run credential, which
+  [0014](0014-module-and-provider-registry.md) has it write into
   `~/.terraformrc`; P18b adds the trace context.
 
 - **Secrets are sealed to the pool.** The server opens the sealed values

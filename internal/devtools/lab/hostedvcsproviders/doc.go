@@ -16,7 +16,7 @@
 // through its public URL arrives at the listener's address, within
 // tunnel.ReachBound), its run repositories a day old are swept, and its root
 // under test/terraform/hosted-vcs-providers is applied with the run's owner and repository
-// suffix, retrying the failures Transient finds. Before each plan an
+// suffix, retrying the failures terraform.Retryable finds. Before each plan an
 // Adopter names the run's repositories the service holds and the state
 // lacks, which its root imports rather than creates. The provider's source
 // contract, TestE2E<Provider>SourceContract, runs in its adapter's package, and each

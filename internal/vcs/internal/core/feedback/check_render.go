@@ -55,6 +55,9 @@ func (s *Service) checkReport(ctx context.Context, b CheckBinding, r CheckReques
 			report.Title = "No changes"
 		}
 	}
+	if b.Module {
+		return report, owner, sequence, true, nil
+	}
 	stack, err := s.checks.Stacks.Settings(ctx, b.Account, b.Stack)
 	if errors.Is(err, stacksapi.ErrNotFound) {
 		return report, owner, sequence, false, nil
@@ -73,6 +76,9 @@ func (s *Service) checkReport(ctx context.Context, b CheckBinding, r CheckReques
 
 func (s *Service) runURL(b CheckBinding) string {
 	base := strings.TrimSuffix(s.checks.Public, "/") + "/api/v1/"
+	if b.Module {
+		return base + "modules/" + url.PathEscape(b.Slug)
+	}
 	if b.noRun() {
 		return base + "stacks/" + url.PathEscape(b.Slug)
 	}

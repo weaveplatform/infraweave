@@ -103,11 +103,14 @@ var waiting = []kernel.RunState{
 // them: the 30-day rule first, which never notifies, so a run that old
 // ends quietly whatever else timed it out.
 //
+// A module's PARSE run blocks no stack, so it is picked up within the
+// time a proposed run or a test run is.
+//
 // ref: report 08 § "Timers"
 func (s Settings) rules() []rule {
 	every := []kernel.RunType{
 		kernel.RunTypeProposed, kernel.RunTypeTracked, kernel.RunTypeTask,
-		kernel.RunTypeTesting, kernel.RunTypeDestroy,
+		kernel.RunTypeTesting, kernel.RunTypeDestroy, kernel.RunTypeParse,
 	}
 	confirmed := []kernel.RunType{kernel.RunTypeTracked, kernel.RunTypeDestroy}
 	return []rule{
@@ -117,7 +120,7 @@ func (s Settings) rules() []rule {
 		},
 		{
 			timer:  runsapi.TimerPickupProposed,
-			types:  []kernel.RunType{kernel.RunTypeProposed, kernel.RunTypeTesting},
+			types:  []kernel.RunType{kernel.RunTypeProposed, kernel.RunTypeTesting, kernel.RunTypeParse},
 			states: []kernel.RunState{kernel.RunStateQueued, kernel.RunStateReady},
 			after:  s.PickupProposed, note: "not picked up within " + span(s.PickupProposed),
 		},

@@ -812,6 +812,9 @@ type RunSpec struct {
 	// Refusal A repository runtime configuration refusal naming its key's path. The runner logs it and fails INITIALIZING before any hook or command, including a task that skips initialization.
 	Refusal *string `json:"refusal,omitempty"`
 
+	// RegistryHost The module registry's host as server.public_url names it, its port included unless it is 443, which the runner writes the in-run token's credentials block for in ~/.terraformrc.
+	RegistryHost string `json:"registryHost"`
+
 	// Run The run.
 	Run RunSpecRun `json:"run"`
 

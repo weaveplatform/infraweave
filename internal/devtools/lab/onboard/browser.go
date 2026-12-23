@@ -34,6 +34,8 @@ const (
 	// sent: the load balancer in front of a cloud platform drops an
 	// occasional connection.
 	readAttempts = 3
+	// longestAsked caps the wait a Retry-After asks for.
+	longestAsked = 60 * time.Second
 	// unsentWindow is how long a request that was never sent, because its
 	// host did not resolve or refused the connection, is sent again
 	// whatever its method: readiness passes on the first resolver that
@@ -156,7 +158,8 @@ func (b *browser) Do(req *http.Request) (*http.Response, error) {
 }
 
 // send sends req, again while its host is unresolved or refuses the
-// connection, and a read again after any other transport failure.
+// connection, and a read again after any other transport failure or an
+// answer another attempt can change.
 func (b *browser) send(req *http.Request) (*http.Response, error) {
 	until := b.clock.now().Add(b.unsent)
 	for attempt := 1; ; {
@@ -169,7 +172,16 @@ func (b *browser) send(req *http.Request) (*http.Response, error) {
 		}
 		resp, err := b.http.Do(req) //nolint:gosec // the request goes to the platform or its identity provider
 		if err == nil {
-			return resp, nil
+			if attempt == readAttempts || b.unsent < 0 || !sendAgain(req, resp.StatusCode) {
+				return resp, nil
+			}
+			pause := max(asked(resp.Header), time.Duration(attempt)*time.Second)
+			if werr := b.clock.sleep(req.Context(), pause); werr != nil {
+				return resp, nil //nolint:nilerr // the answer says more than the end of the wait
+			}
+			_ = resp.Body.Close()
+			attempt++
+			continue
 		}
 		err = fmt.Errorf("send: %w", err)
 		switch {
@@ -190,6 +202,28 @@ func (b *browser) send(req *http.Request) (*http.Response, error) {
 			attempt++
 		}
 	}
+}
+
+// sendAgain reports whether req is sent again after the answer status: any
+// request the rate limit refused, and after a gateway's failure one that
+// cannot act twice, a read or a write with an idempotency key.
+func sendAgain(req *http.Request, status int) bool {
+	switch status {
+	case http.StatusTooManyRequests:
+		return true
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return req.Method == http.MethodGet || req.Header.Get("Idempotency-Key") != ""
+	}
+	return false
+}
+
+// asked is the wait of h's Retry-After in seconds, at most longestAsked.
+func asked(h http.Header) time.Duration {
+	n, err := strconv.Atoi(h.Get("Retry-After"))
+	if err != nil || n < 0 {
+		return 0
+	}
+	return min(time.Duration(n)*time.Second, longestAsked)
 }
 
 // unsent reports whether err means the request never left: its host did

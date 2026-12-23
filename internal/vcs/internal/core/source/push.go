@@ -3,11 +3,11 @@ package source
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
-	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
@@ -98,24 +98,26 @@ func recoveryHead(ctx context.Context, source port.Source, repo port.Repository,
 
 // PrepareTag resolves only the delivered immutable head, never the tag's
 // mutable current name. Providers may peel a tag object to its canonical commit;
-// the resolved hash is retained alongside the delivered tag's name.
-func (s *Service) PrepareTag(ctx context.Context, acct kernel.AccountID, id kernel.ULID, provider string, event vcsapi.Event) (stacksapi.Commit, error) {
+// the resolved hash is retained alongside the delivered tag's name. Its
+// files are those the commit changed from its first parent, none for a root
+// commit.
+func (s *Service) PrepareTag(ctx context.Context, acct kernel.AccountID, id kernel.ULID, provider string, event vcsapi.Event) (port.PreparedPush, error) {
 	if len(event.Head) != 40 && len(event.Head) != 64 || port.ZeroCommit(event.Head) {
-		return stacksapi.Commit{}, fmt.Errorf("%w: invalid delivered tag head", kernel.ErrUnavailable)
+		return port.PreparedPush{}, fmt.Errorf("%w: invalid delivered tag head", kernel.ErrUnavailable)
 	}
 	if _, err := hex.DecodeString(event.Head); err != nil {
-		return stacksapi.Commit{}, fmt.Errorf("%w: invalid delivered tag head", kernel.ErrUnavailable)
+		return port.PreparedPush{}, fmt.Errorf("%w: invalid delivered tag head", kernel.ErrUnavailable)
 	}
 	source := s.providers[provider]
 	if source == nil {
-		return stacksapi.Commit{}, fmt.Errorf("%w: tag source provider", kernel.ErrUnavailable)
+		return port.PreparedPush{}, fmt.Errorf("%w: tag source provider", kernel.ErrUnavailable)
 	}
 	in, found, err := s.integrations.Use(ctx, acct, provider, &id)
 	if err != nil {
-		return stacksapi.Commit{}, fmt.Errorf("vcs: prepare tag integration: %w", err)
+		return port.PreparedPush{}, fmt.Errorf("vcs: prepare tag integration: %w", err)
 	}
 	if !found {
-		return stacksapi.Commit{}, port.ErrNoIntegration
+		return port.PreparedPush{}, port.ErrNoIntegration
 	}
 	repo := port.Repository{Namespace: event.Repository.Namespace, Name: event.Repository.Name, Integration: &in}
 	resolve := source.ResolveRef
@@ -124,9 +126,15 @@ func (s *Service) PrepareTag(ctx context.Context, acct kernel.AccountID, id kern
 	}
 	commit, err := resolve(ctx, repo, event.Head)
 	if err != nil {
-		return stacksapi.Commit{}, fmt.Errorf("vcs: prepare tagged commit: %w", err)
+		return port.PreparedPush{}, fmt.Errorf("vcs: prepare tagged commit: %w", err)
 	}
 	out := stackCommit(commit)
 	out.Tag = event.Tag
-	return out, nil
+	files, err := source.AffectedFiles(ctx, repo, commit.Hash+"^", commit.Hash)
+	if errors.Is(err, port.ErrNotFound) {
+		files = nil
+	} else if err != nil {
+		return port.PreparedPush{}, fmt.Errorf("vcs: prepare tagged commit files: %w", err)
+	}
+	return port.PreparedPush{Commit: out, Files: files}, nil
 }

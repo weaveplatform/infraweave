@@ -119,11 +119,19 @@ func (s *Service) DiscardAll(ctx context.Context, p kernel.Principal, slug, note
 // never triggers dependants. A run read.RetryBlocker blocks, or whose
 // commit the stack's repository no longer has, is a *Refused. The route
 // has decided RUN_RETRY on the stack's space, and a tracked run also
-// needs RUN_RETRY_BLOCKING there, else a *Blocked.
+// needs RUN_RETRY_BLOCKING there, else a *Blocked. A module's run is
+// refused with read's ModuleRetryBlocker.
 //
 // ref: decision 0008 § "The state machine is the authority"
 func (s *Service) Retry(ctx context.Context, p kernel.Principal, slug, raw string) (read.View, error) {
-	return s.act(ctx, p, slug, raw, func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
+	return s.actOwned(ctx, p, slug, raw, func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
+		if r.Module != nil {
+			why, err := s.d.Views.ModuleRetryBlocker(ctx, r)
+			if err != nil {
+				return r, err //nolint:wrapcheck // the registry names the read
+			}
+			return r, &Refused{Run: r.ID, State: r.State, Needs: why}
+		}
 		// The tracked commit cannot change between the guard and creation.
 		settings, err := s.d.Stacks.LockForRun(ctx, p.AccountID, st.ID)
 		if err != nil {

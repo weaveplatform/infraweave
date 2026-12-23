@@ -22,8 +22,8 @@ func Keys() []integrity.Key {
 // Held are the registry columns that hold other domains' rows: a
 // module's account, space, worker pool and VCS integration, and the
 // context or the policy each of its attachments names, the run of each
-// test run of its versions, and the space or account a share of a module
-// names.
+// test run of its versions and of each version's PARSE run, and the space or
+// account a share of a module names.
 func Held() []integrity.Held {
 	return []integrity.Held{
 		{Entity: "account", Table: "modules", Columns: []string{"account_id"}},
@@ -54,6 +54,7 @@ func Held() []integrity.Held {
 		{Entity: "run", Table: "module_version_test_runs", Columns: []string{"account_id", "run_id"}},
 		{Entity: "space", Table: "module_shares", Columns: []string{"account_id", "target_space_id"}},
 		{Entity: "account", Table: "module_shares", Columns: []string{"target_account_id"}},
+		{Entity: "run", Table: "module_versions", Columns: []string{"account_id", "parse_run_id"}},
 	}
 }
 

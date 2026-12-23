@@ -125,6 +125,9 @@ type Engine struct {
 	// heartbeat and refreshInterval are zero in a run, which takes
 	// command.HeartbeatInterval and RefreshInterval.
 	heartbeat, refreshInterval time.Duration
+	// now and wait are the clock of the retries; nil is the system's.
+	now  func() time.Time
+	wait func(ctx context.Context, d time.Duration) error
 }
 
 // cloud is the journal entry a stage is recorded under: its own cloud, or
@@ -236,10 +239,11 @@ func (e *Engine) refresh(ctx context.Context) error {
 
 // Apply renews every provider's credentials, then initializes, plans and
 // applies st with variables within Bounds.ProvisionSeconds and returns
-// its output. The store receives the stage's variables before init and,
-// on the local backend, its state after the apply, passed or failed; a
-// copy that fails fails the stage, which then stops while its directory
-// still holds what a teardown needs. The journal records the stage as
+// its output, all of it again within the same bound while
+// terraform.Retryable says a later attempt can pass. The store receives
+// the stage's variables before init and, on the local backend, its state
+// after each apply, passed or failed; a copy that fails fails the stage,
+// which then stops while its directory still holds what a teardown needs. The journal records the stage as
 // applying before the apply starts and as applied once it has passed; a
 // stage that fails stays applying, so its teardown reads it back.
 func (e *Engine) Apply(ctx context.Context, st Stage, variables any) (json.RawMessage, error) {
@@ -248,27 +252,34 @@ func (e *Engine) Apply(ctx context.Context, st Stage, variables any) (json.RawMe
 	if output == "" {
 		return nil, fmt.Errorf("%s: %w", name, ErrNoOutput)
 	}
-	if err := e.refresh(ctx); err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
-	}
-	ts, err := e.stage(st)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
-	}
 	cloud, role, key := e.cloud(st), string(st.Role), st.Key(e.Journal.Owner())
-	raw, err := ts.Up(ctx, terraform.Up{
-		Variables: variables,
-		Bound:     time.Duration(e.Bounds.ProvisionSeconds) * time.Second,
-		Output:    output,
-		Written: func() error {
-			if variables == nil {
-				return nil
-			}
-			return e.save(ctx, key, ts.Directory, terraform.VariablesFile)
-		},
-		Applying:  func() error { return e.Journal.Stage(cloud, role, StatusApplying, nil) },
-		Applied:   func() error { return e.Journal.Stage(cloud, role, StatusApplied, nil) },
-		Attempted: func() error { return e.saveState(ctx, key, ts) },
+	var (
+		raw   json.RawMessage
+		saved error
+	)
+	err := e.retry(ctx, st, time.Duration(e.Bounds.ProvisionSeconds)*time.Second, func(left time.Duration) error {
+		if err := e.refresh(ctx); err != nil {
+			return err
+		}
+		ts, err := e.stage(st)
+		if err != nil {
+			return err
+		}
+		raw, err = ts.Up(ctx, terraform.Up{
+			Variables: variables,
+			Bound:     left,
+			Output:    output,
+			Written: func() error {
+				if variables == nil {
+					return nil
+				}
+				return e.save(ctx, key, ts.Directory, terraform.VariablesFile)
+			},
+			Applying:  func() error { return e.Journal.Stage(cloud, role, StatusApplying, nil) },
+			Applied:   func() error { return e.Journal.Stage(cloud, role, StatusApplied, nil) },
+			Attempted: func() error { saved = e.saveState(ctx, key, ts); return saved },
+		})
+		return unsaved(err, saved)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)

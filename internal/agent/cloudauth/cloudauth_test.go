@@ -18,7 +18,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
-	"github.com/aws/smithy-go"
 	"github.com/go-chi/chi/v5"
 	jose "github.com/go-jose/go-jose/v4"
 
@@ -132,8 +131,8 @@ func TestUnitAssumeRefused(t *testing.T) {
 	if !errors.As(err, &failed) || failed.Code != accessDenied {
 		t.Fatalf("err = %v, want AccessDenied", err)
 	}
-	want := "AWS integration Worker could not assume role " + roleARN + ": AccessDenied: " + TrustDetail + "."
-	if err.Error() != want || strings.Contains(err.Error(), workerARN) {
+	want := "AWS integration Worker could not assume role " + roleARN + ": AccessDenied: " + TrustDetail + ": "
+	if !strings.HasPrefix(err.Error(), want) || !strings.Contains(err.Error(), workerARN) {
 		t.Fatalf("err = %q, want %q", err, want)
 	}
 }
@@ -159,7 +158,7 @@ func TestUnitAssumeFailures(t *testing.T) {
 	a := f.assumer(static())
 	f.fake.FailRole(roleARN, awsfake.FaultServerError)
 	_, err := a.Assume(t.Context(), []wire.RunSpecCloudAssumption{worker("ours")}, "")
-	if err == nil || !strings.HasSuffix(err.Error(), ": AWS STS failed: InternalFailure.") {
+	if err == nil || !strings.Contains(err.Error(), ": AWS STS failed: InternalFailure") {
 		t.Fatalf("err = %v", err)
 	}
 	f.fake.FailRole(roleARN, awsfake.FaultNone)
@@ -370,11 +369,11 @@ func TestUnitAssumeWithRunToken(t *testing.T) {
 
 	_, err = f.assumer(nil).Assume(t.Context(), []wire.RunSpecCloudAssumption{runToken(tokenRole)},
 		is.sign(t, "space:legacy:stack:other:run_type:TRACKED:scope:write"))
-	if err == nil || !strings.HasSuffix(err.Error(), ": AccessDenied: "+TrustDetail+".") {
+	if err == nil || !strings.Contains(err.Error(), ": AccessDenied: "+TrustDetail+": ") {
 		t.Fatalf("another stack's token: err = %v", err)
 	}
 	_, err = f.assumer(nil).Assume(t.Context(), []wire.RunSpecCloudAssumption{runToken(tokenRole)}, "not.a.jwt")
-	if err == nil || !strings.HasSuffix(err.Error(), ": AWS STS failed: InvalidIdentityToken.") {
+	if err == nil || !strings.Contains(err.Error(), ": AWS STS failed: InvalidIdentityToken") {
 		t.Fatalf("a malformed token: err = %v", err)
 	}
 	before := len(f.fake.Calls())
@@ -385,40 +384,20 @@ func TestUnitAssumeWithRunToken(t *testing.T) {
 }
 
 // STS's code alone does not say which principal a role's trust refused or
-// which claim of a web identity it rejected; its message does, and is kept
-// for the worker's log beside a failure whose text stays the same.
-func TestUnitARefusedAssumptionKeepsWhatSTSSaid(t *testing.T) {
+// which claim of a web identity it rejected; its message does.
+func TestUnitARefusedAssumptionSaysWhatSTSSaid(t *testing.T) {
 	f := newFixture(t)
 	_, err := f.assumer(static()).Assume(t.Context(), []wire.RunSpecCloudAssumption{worker("acme@x@infra@read")}, "")
 	var failed *Failed
-	if !errors.As(err, &failed) || !strings.Contains(failed.Detail, "is not authorized to perform: sts:AssumeRole") ||
-		!strings.Contains(failed.Detail, workerARN) {
-		t.Fatalf("a role that refuses the worker: detail %q of %v", failed.Detail, err)
-	}
-	if want := "AWS integration Worker could not assume role " + roleARN + ": AccessDenied: " + TrustDetail + "."; err.Error() != want {
-		t.Fatalf("err = %q, want %q", err, want)
+	prefix := "AWS integration Worker could not assume role " + roleARN + ": AccessDenied: " + TrustDetail + ": "
+	if !errors.As(err, &failed) || !strings.HasPrefix(err.Error(), prefix) || !strings.Contains(err.Error(), workerARN) ||
+		!strings.Contains(err.Error(), "is not authorized to perform: sts:AssumeRole") {
+		t.Fatalf("a role that refuses the worker: %v", err)
 	}
 	const tokenRole = "arn:aws:iam::222222222222:role/token"
 	f.trustRunTokens(t, newIssuer(t), tokenRole)
 	_, err = f.assumer(nil).Assume(t.Context(), []wire.RunSpecCloudAssumption{runToken(tokenRole)}, "not.a.jwt")
-	if !errors.As(err, &failed) || failed.Code != "InvalidIdentityToken" || failed.Detail == "" || strings.Contains(err.Error(), failed.Detail) {
-		t.Fatalf("a malformed token: detail %q of %v", failed.Detail, err)
-	}
-	_, err = f.assumer(nil).Assume(t.Context(), []wire.RunSpecCloudAssumption{runToken(tokenRole)}, "")
-	if !errors.As(err, &failed) || failed.Detail != "" {
-		t.Fatalf("a failure STS never answered has the detail %q: %v", failed.Detail, err)
-	}
-}
-
-func TestUnitSTSsMessageIsKeptAsOneBoundedLine(t *testing.T) {
-	for in, want := range map[string]string{
-		"Incorrect token audience":       "Incorrect token audience",
-		"two\nlines\tand\x00 a control":  "two lines and a control",
-		strings.Repeat("é", detailLimit): strings.Repeat("é", detailLimit/2),
-		"":                               "",
-	} {
-		if got := stsDetail(&smithy.GenericAPIError{Code: "InvalidIdentityToken", Message: in}); got != want {
-			t.Errorf("stsDetail(%q) = %q, want %q", in, got, want)
-		}
+	if !errors.As(err, &failed) || failed.Code != "InvalidIdentityToken" || !strings.Contains(err.Error(), ": AWS STS failed: InvalidIdentityToken: ") {
+		t.Fatalf("a malformed token: %v", err)
 	}
 }

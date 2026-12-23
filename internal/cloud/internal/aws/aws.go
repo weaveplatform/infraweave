@@ -346,6 +346,19 @@ func Code(err error) string {
 	return ""
 }
 
+// Message is STS's message in err's chain, or "" when err carries none.
+func Message(err error) string {
+	var refused *Refused
+	if errors.As(err, &refused) {
+		return refused.Message
+	}
+	var api smithy.APIError
+	if errors.As(err, &api) {
+		return api.ErrorMessage()
+	}
+	return ""
+}
+
 func wrap(op string, err error) error {
 	if code := Code(err); code != "" {
 		return fmt.Errorf("aws: %s: %s: %w", op, code, err)
