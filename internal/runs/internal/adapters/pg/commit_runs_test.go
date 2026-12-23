@@ -154,3 +154,34 @@ type queryPlan struct {
 func commitIndex(plan queryPlan) bool {
 	return plan.Index == "runs_commit" && strings.Contains(plan.Cond, "hash") || slices.ContainsFunc(plan.Plans, commitIndex)
 }
+
+// TestAccModuleTestsOnCommits checks that a module's test runs on the
+// commits are read, newest first, and that its other runs, a local
+// workspace's, another module's and a stack's are not.
+func TestAccModuleTestsOnCommits(t *testing.T) {
+	db := pool(t)
+	store := pg.New(db, nil)
+	account, module := kernel.NewAccountID(), kernel.NewULID()
+	hash := strings.Repeat("a", 40)
+	add := func(owner string, id kernel.ULID, typ kernel.RunType, commit string, workspace *string) kernel.ULID {
+		t.Helper()
+		run := kernel.NewULID()
+		if _, err := db.Exec(t.Context(), `INSERT INTO runs(account_id,id,`+owner+`,type,state,commit,triggered_by,local_workspace,module)
+			VALUES($1,$2,$3,$4,'FINISHED',jsonb_build_object('hash',$5::text),'',$6,
+			CASE WHEN '`+owner+`'='module_id' THEN '{}'::jsonb END)`, account, run, id, typ, commit, workspace); err != nil {
+			t.Fatal(err)
+		}
+		return run
+	}
+	first := add("module_id", module, kernel.RunTypeTesting, hash, nil)
+	second := add("module_id", module, kernel.RunTypeTesting, hash, nil)
+	add("module_id", module, kernel.RunTypeTesting, hash, new("upload"))
+	add("module_id", module, kernel.RunTypeTesting, strings.Repeat("b", 40), nil)
+	add("module_id", module, kernel.RunTypeParse, hash, nil)
+	add("module_id", kernel.NewULID(), kernel.RunTypeTesting, hash, nil)
+	add("stack_id", module, kernel.RunTypeProposed, hash, nil)
+	got, err := store.ModuleTestsOnCommits(t.Context(), account, module, []string{hash})
+	if err != nil || len(got) != 2 || got[0].ID != second || got[1].ID != first || got[0].CommitSHA != hash {
+		t.Fatalf("ModuleTestsOnCommits = %+v, %v; want %s then %s", got, err, second, first)
+	}
+}

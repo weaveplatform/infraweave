@@ -25,7 +25,7 @@ var _ runsapi.Creator = (*Service)(nil)
 // ErrCreationInput for one it cannot, and ErrLocalWorkspace for a local
 // workspace on a run other than a module's test run.
 func creationInput(in runsapi.CreateRequest) error {
-	if in.Account.IsZero() || in.Commit.Hash == "" || in.TriggeredBy == "" || !creationOwner(in) ||
+	if in.Account.IsZero() || in.Commit.Hash == "" || in.TriggeredBy == "" && (in.Module == nil || in.Type != kernel.RunTypeTesting) || !creationOwner(in) ||
 		(in.Mode != runsapi.None && in.Mode != runsapi.OncePerCommit) || !creationShape(in) {
 		return runsapi.ErrCreationInput
 	}

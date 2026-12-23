@@ -521,6 +521,10 @@ func (d *Domain) API() RegistryAPI {
 // is constructed.
 func (d *Domain) BindIntegrations(i registryapi.ModuleIntegrations) { d.svc.BindIntegrations(i) }
 
+// BindPullRequests binds the vcs domain's read of modules' open pull
+// requests.
+func (d *Domain) BindPullRequests(r registryapi.PullRequestReader) { d.svc.BindPullRequests(r) }
+
 // BindSources binds the vcs domain's reads of a module's repository,
 // the back edge internal/app binds once that domain is constructed.
 func (d *Domain) BindSources(m registryapi.ModuleSources) {

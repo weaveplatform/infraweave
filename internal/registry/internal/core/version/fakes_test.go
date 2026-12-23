@@ -183,6 +183,22 @@ func (s *store) WorkspaceTestRuns(context.Context, kernel.AccountID, kernel.ULID
 	return nil, s.err("WorkspaceTestRuns")
 }
 
+func (s *store) AddChange(context.Context, version.Change) (bool, error) {
+	return true, s.err("AddChange")
+}
+
+func (s *store) Change(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (version.Change, error) {
+	return version.Change{Tests: s.cases}, s.err("Change")
+}
+
+func (s *store) LockChange(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (version.Change, error) {
+	return version.Change{Account: s.v.Account, Module: s.v.Module, ID: s.run.Change}, s.err("LockChange")
+}
+
+func (s *store) ChangeTestRuns(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) ([]version.TestRun, error) {
+	return nil, s.err("ChangeTestRuns")
+}
+
 func (s *store) TestRunOf(context.Context, kernel.AccountID, kernel.ULID) (version.TestRun, error) {
 	return s.run, s.err("TestRunOf")
 }

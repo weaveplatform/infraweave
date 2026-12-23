@@ -254,6 +254,95 @@ Feature: Repository runs report native checks and deployments
       | Bitbucket DC    | SUCCESSFUL | FAILED  |
       | Azure DevOps    | succeeded  | failed  |
 
+  # ref: decision 0012 § "Checks, comments and deployments"; Spacelift as observed, 2026-12-19 and 2026-12-23 (C382)
+  @case:module-checks
+  Scenario Outline: A module's test cases report one check each
+    Given a "<provider>" check module "vpc" using "<vendor>" with mode "INDIVIDUAL" and the cases:
+      | name      | configuration    | negative |
+      | default   | one resource     | false    |
+      | applyfail | an apply failing | false    |
+      | negapply  | an apply failing | true     |
+    And the launcher "l" is killed
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.3.0","commitSha":"{checkCommit}"}' through A
+    Then it answers 201
+    And the answer's id is kept as the version "failing"
+    And token "h" eventually reads the version "failing" of "terraform-aws-vpc" naming 3 runs through B
+    And the answer's run 1 is kept as "default"
+    And the answer's run 2 is kept as "applyfail"
+    And the answer's run 3 is kept as "negapply"
+    And the commit "checkCommit" of the check repository eventually has the checks:
+      | name                                   | state    | text   | link                                         |
+      | infraweave/terraform-aws-vpc/default   | <queued> | READY  | /modules/terraform-aws-vpc/run?id={default}   |
+      | infraweave/terraform-aws-vpc/applyfail | <queued> | READY  | /modules/terraform-aws-vpc/run?id={applyfail} |
+      | infraweave/terraform-aws-vpc/negapply  | <queued> | READY  | /modules/terraform-aws-vpc/run?id={negapply}  |
+    And the commit "checkCommit" of the check repository has no check named "infraweave/terraform-aws-vpc"
+    When the launcher "l" starts again and resumes its worker
+    Then token "h" eventually reads the version "failing" of "terraform-aws-vpc" as "FAILED" through A
+    And the commit "checkCommit" of the check repository eventually has the checks:
+      | name                                   | state     | text                                     | link                                            |
+      | infraweave/terraform-aws-vpc/default   | <success> | 1 resource successfully created          | /modules/terraform-aws-vpc/run?id={default}      |
+      | infraweave/terraform-aws-vpc/applyfail | <failure> | Job has failed.                          | /modules/terraform-aws-vpc/run?id={applyfail}    |
+      | infraweave/terraform-aws-vpc/negapply  | <success> | Job has failed as expected               | /modules/terraform-aws-vpc/run?id={negapply}     |
+      | infraweave/terraform-aws-vpc           | <failure> | Version 0.3.0 of module "vpc" has failed | /modules/terraform-aws-vpc/version?id={failing}  |
+    And the commit "checkCommit" of the check repository has no check named "infraweave/modules"
+    When the check integration uses mode "ALL" and options '{}'
+    And the check module using "<vendor>" commits the cases:
+      | name    | configuration | negative |
+      | default | one resource  | false    |
+      | empty   | no resource   | false    |
+      | pair    | two resources | false    |
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.2.0","commitSha":"{checkCommit}"}' through B
+    Then it answers 201
+    And the answer's id is kept as the version "passing"
+    And token "h" eventually reads the version "passing" of "terraform-aws-vpc" as "ACTIVE" through A
+    And the commit "checkCommit" of the check repository eventually has the checks:
+      | name                                 | state     | text                                    | link                                           |
+      | infraweave/terraform-aws-vpc/default | <success> | 1 resource successfully created         |                                                |
+      | infraweave/terraform-aws-vpc/empty   | <neutral> | 0 resources successfully created        |                                                |
+      | infraweave/terraform-aws-vpc/pair    | <success> | 2 resources successfully created        |                                                |
+      | infraweave/terraform-aws-vpc         | <success> | Version 0.2.0 of module "vpc" published | /modules/terraform-aws-vpc/version?id={passing} |
+      | infraweave/modules                   | <success> | terraform-aws-vpc/default: FINISHED     |                                                |
+
+    @terraform @terraform-vcs
+    Examples:
+      | provider        | vendor    | queued     | success    | neutral    | failure |
+      | GitHub          | terraform | queued     | success    | neutral    | failure |
+      | GitLab          | terraform | pending    | success    | success    | failed  |
+      | Bitbucket Cloud | terraform | INPROGRESS | SUCCESSFUL | SUCCESSFUL | FAILED  |
+      | Bitbucket DC    | terraform | INPROGRESS | SUCCESSFUL | SUCCESSFUL | FAILED  |
+      | Azure DevOps    | terraform | pending    | succeeded  | succeeded  | failed  |
+
+    @tofu
+    Examples:
+      | provider | vendor   | queued  | success | neutral | failure |
+      | GitLab   | opentofu | pending | success | success | failed  |
+
+  # ref: Spacelift as observed, 2026-12-19: a proposed commit has the test cases' checks and no version check
+  @tofu
+  Scenario: A proposed change's test cases report on its commit
+    Given a "GitLab" check module "vpc" using "opentofu" with mode "ALL" and the cases:
+      | name     | configuration    | negative |
+      | default  | one resource     | false    |
+      | negapply | an apply failing | true     |
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0","commitSha":"{checkCommit}"}' through B
+    Then it answers 201
+    And the answer's id is kept as the version "released"
+    And token "h" eventually reads the version "released" of "terraform-aws-vpc" as "ACTIVE" through A
+    When GitLab pushes a changed commit to the check repository's branch "feature", kept as "proposed"
+    Then the commit "proposed" of the check repository eventually has the checks:
+      | name                                  | state   | text                                | link |
+      | infraweave/terraform-aws-vpc/default  | success | 1 resource successfully created     |      |
+      | infraweave/terraform-aws-vpc/negapply | success | Job has failed as expected          |      |
+      | infraweave/modules                    | success | terraform-aws-vpc/default: FINISHED |      |
+    And the commit "proposed" of the check repository has no check named "infraweave/terraform-aws-vpc"
+    And token "h" eventually lists the TESTING runs titled "negapply, default" of the module "terraform-aws-vpc" at the commit "proposed" on "feature", the first kept as "negapply", through B
+    When token "h" sends "POST /api/v1/stacks/terraform-aws-vpc/runs/{negapply}/retry" through A
+    Then it answers 200
+    And the answer's id names "retry"
+    And the commit "proposed" of the check repository eventually has the checks:
+      | name                                  | state   | text                       | link           |
+      | infraweave/terraform-aws-vpc/negapply | success | Job has failed as expected | /run?id={retry} |
+
   # ref: decision 0012 D10/D11/DV047 and decision 0016
   @terraform @terraform-vcs
   Scenario: GitHub ALL exposes per-run checks and promotion actions beside shared aggregates

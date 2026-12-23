@@ -13,6 +13,7 @@ import (
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/intake"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
@@ -21,8 +22,8 @@ import (
 // by the module's push policies or the default rule, and completes the job
 // in the same transaction. A push the module refuses fails the module's
 // commit check with the reason. A module that is gone or no longer uses
-// the delivery's integration expires the job; pull requests and check
-// actions are no module's.
+// the delivery's integration expires the job; a pull request reaches a
+// module only when it opens, and check actions are no module's.
 //
 // ref: decision 0012 § "Processing"; decision 0009 § "Evaluation points"
 func (s *Service) evaluateModule(ctx context.Context, job queue.Job, input Evaluation) error {
@@ -65,21 +66,18 @@ func (s *Service) evaluateModule(ctx context.Context, job queue.Job, input Evalu
 	project := Project{Branch: src.Branch, Root: &src.ProjectRoot}
 	matched := false
 	for _, event := range events {
-		if event.Event.Type != "push" && event.Event.Type != "tag" || event.Event.Repository.Namespace != src.Namespace || event.Event.Repository.Name != src.Repository {
+		if !moduleEvent(event.Event, src.Branch) || event.Event.Repository.Namespace != src.Namespace || event.Event.Repository.Name != src.Repository {
 			continue
 		}
 		if !s.d.Now().Before(meta.Deadline) {
 			return errExpired
 		}
 		matched = true
-		decision, number, err := s.modulePushDecision(ctx, input, meta.Integration, event, project)
+		push, err := s.modulePush(ctx, input, meta.Integration, event, project)
 		if err != nil {
 			return err
 		}
-		err = s.d.Modules.Pushed(ctx, registryapi.Push{
-			Account: input.Account, Module: input.Module, Branch: event.Event.Branch, Tag: event.Event.Tag,
-			Commit: event.Commit.Hash, Outcome: moduleOutcome(decision), ModuleVersion: number,
-		})
+		err = s.d.Modules.Pushed(ctx, push)
 		if refused, ok := errors.AsType[*registryapi.PushRefused](err); ok {
 			if s.d.PolicyChecks == nil {
 				return fmt.Errorf("%w: VCS push check owner is unavailable", kernel.ErrUnavailable)
@@ -99,6 +97,69 @@ func (s *Service) evaluateModule(ctx context.Context, job queue.Job, input Evalu
 		return errExpired
 	}
 	return s.d.Jobs.CompleteTx(ctx, job) //nolint:wrapcheck // the queue names the atomic completion
+}
+
+// moduleEvent reports whether e reaches a module that tracks branch: a
+// push, a tag, and a pull request as it is opened into branch from one of
+// the repository's own branches. A fork's code is not tested unasked.
+//
+// ref: DV-130
+func moduleEvent(e vcsapi.Event, branch string) bool {
+	switch e.Type {
+	case "push", "tag":
+		return true
+	case "pull_request":
+		return e.Action == "opened" && e.Head != "" && e.PullRequest != nil && e.PullRequest.BaseBranch == branch && !e.PullRequest.Fork
+	}
+	return false
+}
+
+// modulePush is what event asks of input's module. An opened pull request
+// proposes its head when none of the module's runs tested it, which an
+// attached push policy leaves to its own decisions of the pushes.
+func (s *Service) modulePush(ctx context.Context, input Evaluation, integration kernel.ULID, event Prepared, project Project) (registryapi.Push, error) {
+	push := registryapi.Push{
+		Account: input.Account, Module: input.Module, Branch: event.Event.Branch, Tag: event.Event.Tag, Commit: event.Commit.Hash,
+	}
+	if event.Event.Type == "pull_request" {
+		push.Branch, push.Commit, push.Untested, push.Outcome = event.Event.PullRequest.HeadBranch, event.Event.Head, true, registryapi.PushPropose
+		decided, err := s.hasModulePolicies(ctx, input)
+		if decided {
+			push.Outcome = registryapi.PushIgnore
+		}
+		return push, err
+	}
+	decision, number, err := s.modulePushDecision(ctx, input, integration, event, project)
+	push.Outcome, push.ModuleVersion = moduleOutcome(decision), number
+	return push, err
+}
+
+// hasModulePolicies reports whether push policies the account has a right
+// to are attached to input's module.
+func (s *Service) hasModulePolicies(ctx context.Context, input Evaluation) (bool, error) {
+	if s.d.PolicyAllowed == nil || s.d.PolicySelection == nil {
+		return false, fmt.Errorf("%w: VCS policy selection is unavailable", kernel.ErrUnavailable)
+	}
+	allowed, err := s.d.PolicyAllowed(ctx, input.Account)
+	if err != nil || !allowed {
+		return false, err
+	}
+	return s.d.PolicySelection.HasPolicies(ctx, policyapi.SelectionRequest{ //nolint:wrapcheck // the policy owner names the read
+		Account: input.Account, Type: policyapi.Push, Target: policyapi.Target{Kind: policyapi.ModuleTarget, ID: input.Module},
+	})
+}
+
+// moduleDefault is the default rule's decision of event for a module: a
+// stack's, except that creating a branch proposes whatever files it
+// changes.
+//
+// ref: Spacelift as observed, 2026-12-19: "Creating the branch ref itself started one too"
+func moduleDefault(event Prepared, project Project) Decision {
+	e := event.Event
+	if e.Type == "push" && e.Branch != project.Branch && port.ZeroCommit(e.Before) && !port.ZeroCommit(e.Head) {
+		return Decision{Outcome: Propose}
+	}
+	return Default(e, project, event.Files)
 }
 
 // moduleUses reports whether a module whose source is src reaches its
@@ -151,7 +212,7 @@ func (s *Service) modulePushDecision(ctx context.Context, input Evaluation, inte
 		}
 	}
 	if !evaluation.HasPolicies {
-		return Default(event.Event, project, event.Files), "", nil
+		return moduleDefault(event, project), "", nil
 	}
 	p := evaluation.Push
 	switch {

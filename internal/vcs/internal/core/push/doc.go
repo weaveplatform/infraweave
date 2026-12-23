@@ -23,6 +23,11 @@
 // silent above debug. Provider diagnostics remain inside intake's safe failure
 // boundary rather than becoming retained delivery errors.
 //
+// A module's child hands each push, tag and opened pull request to the
+// registry with its decided outcome: creating a branch proposes whatever
+// files it changes, and a request asks for its head's test only where no
+// run of the module tested it. The registry creates the runs.
+//
 // Limits reads nullable account settings without a replica cache. Set validates
 // the operator bound and commits the setting with its caller-attributed audit
 // while holding account ownership. Conditional slot reservation belongs to the

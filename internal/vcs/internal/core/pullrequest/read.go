@@ -23,45 +23,79 @@ func (s *Service) PullRequests(ctx context.Context, acct kernel.AccountID, stack
 		if stack.VCSDetached {
 			continue
 		}
-		in, found, err := s.d.Integrations.Binding(ctx, acct, stack.Provider, stack.VCSIntegration)
+		target := target{
+			ID: stack.ID, Provider: stack.Provider, Integration: stack.VCSIntegration,
+			Namespace: stack.Namespace, Repository: stack.Repository, Branch: stack.Branch,
+		}
+		if s.d.Runs != nil {
+			target.Runs = s.d.Runs.OnCommits
+		}
+		views, err := s.requests(ctx, acct, target)
 		if err != nil {
-			return nil, fmt.Errorf("vcs: resolve stack request binding: %w", err)
+			return nil, err
 		}
-		if !found {
-			continue
+		out[stack.ID] = append(out[stack.ID], views...)
+	}
+	return out, nil
+}
+
+// target is a stack or a module as its requests are read: its repository,
+// its tracked branch, and Runs, the runs of its that make a request on
+// their commits its own.
+type target struct {
+	ID          kernel.ULID
+	Provider    string
+	Integration *kernel.ULID
+	Namespace   string
+	Repository  string
+	Branch      string
+	Runs        func(ctx context.Context, acct kernel.AccountID, owner kernel.ULID, hashes []string) ([]runsapi.CommitRun, error)
+}
+
+// requests reads at most Limit open requests that target t's branch and
+// have a run of t's on one of their heads.
+func (s *Service) requests(ctx context.Context, acct kernel.AccountID, t target) ([]stacksapi.PullRequest, error) {
+	in, found, err := s.d.Integrations.Binding(ctx, acct, t.Provider, t.Integration)
+	if err != nil {
+		return nil, fmt.Errorf("vcs: resolve request binding: %w", err)
+	}
+	if !found {
+		return nil, nil
+	}
+	var (
+		out   []stacksapi.PullRequest
+		after *Cursor
+	)
+	for len(out) < Limit {
+		page, err := s.d.Store.Candidates(ctx, acct, in.ID, t.Namespace, t.Repository, t.Branch, after, Batch)
+		if err != nil {
+			return nil, fmt.Errorf("vcs: read request candidates: %w", err)
 		}
-		var after *Cursor
-		for len(out[stack.ID]) < Limit {
-			page, err := s.d.Store.Candidates(ctx, acct, in.ID, stack.Namespace, stack.Repository, stack.Branch, after, Batch)
-			if err != nil {
-				return nil, fmt.Errorf("vcs: read stack request candidates: %w", err)
-			}
-			if len(page) == 0 {
-				break
-			}
-			eligible, err := s.match(ctx, acct, stack.ID, page)
-			if err != nil {
-				return nil, err
-			}
-			out[stack.ID] = append(out[stack.ID], eligible[:min(len(eligible), Limit-len(out[stack.ID]))]...)
-			last := page[len(page)-1]
-			after = &Cursor{UpdatedAt: last.UpdatedAt, ID: last.ID}
-			if len(page) < Batch {
-				break
-			}
+		if len(page) == 0 {
+			break
+		}
+		eligible, err := s.match(ctx, acct, t, page)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, eligible[:min(len(eligible), Limit-len(out))]...)
+		last := page[len(page)-1]
+		after = &Cursor{UpdatedAt: last.UpdatedAt, ID: last.ID}
+		if len(page) < Batch {
+			break
 		}
 	}
 	return out, nil
 }
 
-func (s *Service) match(ctx context.Context, acct kernel.AccountID, stack kernel.ULID, page []Request) ([]stacksapi.PullRequest, error) {
+func (s *Service) match(ctx context.Context, acct kernel.AccountID, t target, page []Request) ([]stacksapi.PullRequest, error) {
 	ids := make([]kernel.ULID, 0, len(page))
 	for _, request := range page {
 		ids = append(ids, request.ID)
 	}
 	heads, err := s.d.Store.Heads(ctx, acct, ids)
 	if err != nil {
-		return nil, fmt.Errorf("vcs: read stack request heads: %w", err)
+		return nil, fmt.Errorf("vcs: read request heads: %w", err)
 	}
 	unique := map[string]bool{}
 	for _, hashes := range heads {
@@ -79,12 +113,12 @@ func (s *Service) match(ctx context.Context, acct kernel.AccountID, stack kernel
 	if len(hashes) == 0 {
 		return nil, nil
 	}
-	if s.d.Runs == nil {
+	if t.Runs == nil {
 		return nil, kernel.ErrUnavailable
 	}
-	runs, err := s.d.Runs.OnCommits(ctx, acct, stack, hashes)
+	runs, err := t.Runs(ctx, acct, t.ID, hashes)
 	if err != nil {
-		return nil, fmt.Errorf("vcs: read stack request runs: %w", err)
+		return nil, fmt.Errorf("vcs: read request runs: %w", err)
 	}
 	bySHA := map[string][]runsapi.CommitRun{}
 	for _, run := range runs {

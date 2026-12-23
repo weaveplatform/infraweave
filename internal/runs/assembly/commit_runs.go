@@ -16,4 +16,9 @@ func (d *Domain) OnCommits(ctx context.Context, account kernel.AccountID, stack 
 	return d.store.OnCommits(ctx, account, stack, hashes) //nolint:wrapcheck // the store names the read
 }
 
+// ModuleTestsOnCommits reads a module's test runs as OnCommits does a stack's.
+func (d *Domain) ModuleTestsOnCommits(ctx context.Context, account kernel.AccountID, module kernel.ULID, hashes []string) ([]runsapi.CommitRun, error) {
+	return d.store.ModuleTestsOnCommits(ctx, account, module, hashes) //nolint:wrapcheck // the store names the read
+}
+
 var _ runsapi.CommitRuns = (*Domain)(nil)

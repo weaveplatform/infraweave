@@ -1314,7 +1314,7 @@
       "id": "DV-130",
       "group": "VCS: decision 0012",
       "spacelift": "A pull request event proposes on the pull request's commit",
-      "infraweave": "Pull request events record the request and create no run; branch pushes propose",
+      "infraweave": "Pull request events record the request and create no run of a stack; branch pushes propose. For a module, opening a request tests a head that no run tested, as Spacelift does",
       "why": "One event path creates runs and PR events maintain association state",
       "impact": "Opening a pull request does not create a second run; branch pushes need no request",
       "source": "[0012 Rationale](../research/decisions/0012-vcs-integration-model.md#rationale)"

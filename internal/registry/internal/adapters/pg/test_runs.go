@@ -37,6 +37,16 @@ var workspaceCasesValue = crypt.Column{
 	Key:   []string{"account_id", "module_id", "id"},
 }
 
+// changeCasesValue is a proposed change's test cases, sealed to its row as
+// a version's are.
+//
+// ref: decision 0013
+var changeCasesValue = crypt.Column{
+	Table: "module_changes",
+	Name:  "test_cases_sealed",
+	Key:   []string{"account_id", "module_id", "id"},
+}
+
 // caseJSON is a test case as test_cases_sealed keeps it.
 type caseJSON struct {
 	Name      string         `json:"name"`
@@ -167,20 +177,80 @@ func (s *Store) WorkspaceTestRuns(ctx context.Context, acct kernel.AccountID, mo
 	return out, nil
 }
 
+// AddChange records c, its test cases sealed to its row, unless c's
+// module already has a change of its branch and commit.
+func (s *Store) AddChange(ctx context.Context, c version.Change) (bool, error) {
+	sealed, err := s.sealCases(ctx, changeCasesValue, c.Account, c.Module, c.ID, c.Tests)
+	if err != nil {
+		return false, err
+	}
+	tag, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO module_changes
+		(account_id, module_id, id, branch, commit_sha, commit, test_cases_sealed, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (account_id, module_id, branch, commit_sha) DO NOTHING`,
+		c.Account, c.Module, c.ID, c.Branch, c.Commit.Hash, toCommitJSON(c.Commit), sealed, c.CreatedAt)
+	if err != nil {
+		return false, fmt.Errorf("registry: record the proposed change %s of module %s: %w", c.Commit.Hash, c.Module, sql.Unavailable(err))
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// Change reads acct's module's proposed change id.
+func (s *Store) Change(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (version.Change, error) {
+	return s.change(ctx, acct, module, id, "")
+}
+
+// LockChange reads acct's module's proposed change id FOR UPDATE.
+func (s *Store) LockChange(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (version.Change, error) {
+	return s.change(ctx, acct, module, id, " FOR UPDATE")
+}
+
+func (s *Store) change(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, lock string) (version.Change, error) {
+	c := version.Change{Account: acct, Module: module, ID: id}
+	var (
+		commit commitJSON
+		sealed []byte
+	)
+	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT branch, commit, test_cases_sealed, created_at
+		FROM module_changes WHERE account_id = $1 AND module_id = $2 AND id = $3`+lock, acct, module, id).
+		Scan(&c.Branch, &commit, &sealed, &c.CreatedAt)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return version.Change{}, fmt.Errorf("%w: proposed change %s", version.ErrNotFound, id)
+	case err != nil:
+		return version.Change{}, fmt.Errorf("registry: read the proposed change %s: %w", id, sql.Unavailable(err))
+	}
+	c.Commit = commit.commit()
+	c.Tests, err = s.openCases(ctx, changeCasesValue, acct, module, id, sealed)
+	return c, err
+}
+
+// ChangeTestRuns reads acct's module's proposed change id's test runs,
+// oldest first.
+func (s *Store) ChangeTestRuns(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) ([]version.TestRun, error) {
+	// A failed Query returns rows that carry its error to CollectRows.
+	rows, _ := tx.Q(ctx, s.db).Query(ctx, `SELECT `+testRunColumns+` FROM module_version_test_runs
+		WHERE account_id = $1 AND module_id = $2 AND change_id = $3 ORDER BY created_at, test_index`, acct, module, id)
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (version.TestRun, error) { return scanTestRun(row) })
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the test runs of proposed change %s: %w", id, sql.Unavailable(err))
+	}
+	return out, nil
+}
+
 // testRunColumns are a test run's columns as scanTestRun reads them.
-const testRunColumns = `account_id, module_id, version_id, workspace_id, run_id, test_index, test_id, name, negative, passed, created_at`
+const testRunColumns = `account_id, module_id, version_id, workspace_id, change_id, run_id, test_index, test_id, name, negative, passed, created_at`
 
 func scanTestRun(row pgx.Row) (version.TestRun, error) {
 	var r version.TestRun
-	err := row.Scan(&r.Account, &r.Module, &r.Version, &r.Workspace, &r.Run, &r.Index, &r.ID, &r.Name, &r.Negative, &r.Passed, &r.CreatedAt)
+	err := row.Scan(&r.Account, &r.Module, &r.Version, &r.Workspace, &r.Change, &r.Run, &r.Index, &r.ID, &r.Name, &r.Negative, &r.Passed, &r.CreatedAt)
 	return r, err //nolint:wrapcheck // callers name the read
 }
 
 // AddTestRun records r.
 func (s *Store) AddTestRun(ctx context.Context, r version.TestRun) error {
 	if _, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO module_version_test_runs (`+testRunColumns+`)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-		r.Account, r.Module, r.Version, r.Workspace, r.Run, r.Index, r.ID, r.Name, r.Negative, r.Passed, r.CreatedAt); err != nil {
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		r.Account, r.Module, r.Version, r.Workspace, r.Change, r.Run, r.Index, r.ID, r.Name, r.Negative, r.Passed, r.CreatedAt); err != nil {
 		return fmt.Errorf("registry: record the test run %s of module %s: %w", r.Run, r.Module, sql.Unavailable(err))
 	}
 	return nil
@@ -204,7 +274,7 @@ func (s *Store) TestRunOf(ctx context.Context, acct kernel.AccountID, run kernel
 		WHERE account_id = $1 AND run_id = $2`, acct, run))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return version.TestRun{}, fmt.Errorf("%w: no version names run %s", version.ErrNotFound, run)
+		return version.TestRun{}, fmt.Errorf("%w: no test run %s", version.ErrNotFound, run)
 	case err != nil:
 		return version.TestRun{}, fmt.Errorf("registry: read the test run %s: %w", run, sql.Unavailable(err))
 	}
@@ -212,7 +282,7 @@ func (s *Store) TestRunOf(ctx context.Context, acct kernel.AccountID, run kernel
 }
 
 // VersionsOf maps each of acct's runs that tests a version to the
-// version; a local workspace's run is in no version and not in the map.
+// version; a proposal's run is in no version and not in the map.
 func (s *Store) VersionsOf(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID]kernel.ULID, error) {
 	// A failed Query returns rows that carry its error to ForEachRow.
 	rows, _ := tx.Q(ctx, s.db).Query(ctx, `SELECT run_id, version_id FROM module_version_test_runs
@@ -268,16 +338,22 @@ func (s *Store) SetTestPassed(ctx context.Context, acct kernel.AccountID, run ke
 	return tag.RowsAffected() == 1, nil
 }
 
-// CommitTestRuns reads the test runs of the newest version of each of
-// acct's modules whose commit is sha, by module and case order.
+// CommitTestRuns reads the test runs of the newest version or proposed
+// change of each of acct's modules whose commit is sha, the newest run of
+// each case, by module and case order.
 func (s *Store) CommitTestRuns(ctx context.Context, acct kernel.AccountID, modules []kernel.ULID, sha string) ([]version.TestRun, error) {
 	// A failed Query returns rows that carry its error to CollectRows.
-	rows, _ := tx.Q(ctx, s.db).Query(ctx, `SELECT `+prefixed("t.", testRunColumns)+` FROM module_version_test_runs t
-		JOIN (SELECT DISTINCT ON (module_id) account_id, module_id, id FROM module_versions
-			WHERE account_id = $1 AND module_id = ANY($2) AND commit->>'hash' = $3
-			ORDER BY module_id, created_at DESC, id DESC) v
-		ON v.account_id = t.account_id AND v.module_id = t.module_id AND v.id = t.version_id
-		ORDER BY t.module_id, t.test_index`, acct, modules, sha)
+	rows, _ := tx.Q(ctx, s.db).Query(ctx, `SELECT DISTINCT ON (t.module_id, t.test_index) `+prefixed("t.", testRunColumns)+`
+		FROM module_version_test_runs t
+		JOIN (SELECT DISTINCT ON (module_id) account_id, module_id, id FROM (
+				SELECT account_id, module_id, id, created_at FROM module_versions
+				WHERE account_id = $1 AND module_id = ANY($2) AND commit->>'hash' = $3
+				UNION ALL
+				SELECT account_id, module_id, id, created_at FROM module_changes
+				WHERE account_id = $1 AND module_id = ANY($2) AND commit_sha = $3) owners
+			ORDER BY module_id, created_at DESC, id DESC) o
+		ON o.account_id = t.account_id AND o.module_id = t.module_id AND o.id = COALESCE(t.version_id, t.change_id)
+		ORDER BY t.module_id, t.test_index, t.created_at DESC, t.run_id DESC`, acct, modules, sha)
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (version.TestRun, error) { return scanTestRun(row) })
 	if err != nil {
 		return nil, fmt.Errorf("registry: read the test runs of commit %s: %w", sha, sql.Unavailable(err))

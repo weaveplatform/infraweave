@@ -290,7 +290,7 @@ func (p *plan) selectTargets(ctx context.Context, use stacksapi.Use, events []Pr
 		}
 		prepared.AffectedStacksCount = &affectedCount
 		admitted = append(admitted, prepared)
-		if prepared.Event.Type != "push" && prepared.Event.Type != "tag" || p.s.d.Modules == nil {
+		if p.s.d.Modules == nil {
 			continue
 		}
 		ms, err := p.s.d.Modules.ByRepository(ctx, p.delivery.Account, use.Integration, defaults(use),
@@ -299,7 +299,7 @@ func (p *plan) selectTargets(ctx context.Context, use stacksapi.Use, events []Pr
 			return nil, nil, nil, err
 		}
 		for _, m := range ms {
-			touched, err := p.tagTouches(ctx, prepared, m.ID)
+			touched, err := p.reaches(ctx, prepared, m.ID)
 			if err != nil {
 				return nil, nil, nil, err
 			}
@@ -311,18 +311,25 @@ func (p *plan) selectTargets(ctx context.Context, use stacksapi.Use, events []Pr
 	return admitted, targets, modules, nil
 }
 
-// tagTouches reports whether prepared reaches module: a push always, and a
-// tag only when its commit changed a file under the module's project root,
-// so the module's push policies are not evaluated for it otherwise.
+// reaches reports whether prepared reaches module: a push always, a pull
+// request as it is opened into the module's branch, and a tag only when its
+// commit changed a file under the module's project root, so the module's
+// push policies are not evaluated for it otherwise.
 //
 // ref: report 15 § 6.4: "the tagged commit must touch a file under it or the push policy is skipped"
-func (p *plan) tagTouches(ctx context.Context, prepared Prepared, module kernel.ULID) (bool, error) {
-	if prepared.Event.Type != "tag" {
+func (p *plan) reaches(ctx context.Context, prepared Prepared, module kernel.ULID) (bool, error) {
+	if prepared.Event.Type == "push" {
 		return true, nil
 	}
 	src, err := p.s.d.Modules.Source(ctx, p.delivery.Account, module)
 	if err != nil {
 		return false, err //nolint:wrapcheck // the registry names the read
+	}
+	if !moduleEvent(prepared.Event, src.Branch) {
+		return false, nil
+	}
+	if prepared.Event.Type == "pull_request" {
+		return true, nil
 	}
 	return affected(Project{Root: &src.ProjectRoot}, prepared.Files), nil
 }

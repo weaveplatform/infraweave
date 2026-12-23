@@ -17,8 +17,7 @@ import (
 )
 
 // eligibleCheck reports whether r's commit hears of it: a stack's tracked
-// or proposed run, or a module's test run, which only the modules
-// aggregate reports.
+// or proposed run, or a module's test run.
 func eligibleCheck(r runsapi.CheckRun) bool {
 	kind := r.Module.IsZero() && (r.Type == kernel.RunTypeTracked || r.Type == kernel.RunTypeProposed) ||
 		!r.Module.IsZero() && r.Type == kernel.RunTypeTesting
@@ -70,47 +69,28 @@ func (s *Service) checkTargets(ctx context.Context, event outbox.Event) ([]vcsap
 	if err != nil {
 		return nil, err
 	}
-	requests := checkRequests(binding, fact, event.Sequence)
-	targets := make([]vcsapi.FeedbackTarget, 0, len(requests))
-	for _, request := range requests {
-		body, err := json.Marshal(request)
-		if err != nil {
-			return nil, fmt.Errorf("VCS check target: %w", err)
-		}
-		targets = append(
-			targets,
-			vcsapi.FeedbackTarget{
-				Account: event.Account,
-				EventID: event.ID,
-				Key:     "check:" + binding.Key + ":" + checkClass(request.Aggregate) + ":" + request.Name,
-				Job:     ReportCheck.Name,
-				Payload: body,
-			},
-		)
-	}
-	return targets, nil
+	return checkFeedback(event, checkRequests(binding, fact, event.Sequence))
 }
 
 func checkRequests(binding CheckBinding, fact runsapi.CheckRun, sequence int64) []CheckRequest {
-	state, ok := checkState(fact.State, fact.Delta)
+	state, _, ok := runCheck(binding, fact)
 	if !ok {
 		return nil
 	}
 
 	requests := []CheckRequest{}
-	if binding.Module {
-		if binding.Policy.Mode == "AGGREGATED" || binding.Policy.Mode == "ALL" {
-			requests = append(requests, CheckRequest{Binding: binding, Name: "infraweave/modules", Aggregate: true, Sequence: sequence})
-		}
-		return requests
-	}
 	if binding.Policy.Mode == "INDIVIDUAL" || binding.Policy.Mode == "ALL" {
-		if individualCheck(state, fact.Delta, binding.Policy.FailuresOnly, binding.Policy.SkipUnchanged) && !sharedNameCollision(binding) {
+		if individualCheck(state, fact.Delta, binding.Policy.FailuresOnly, binding.Policy.SkipUnchanged) && !sharedNameCollision(binding) &&
+			(!binding.Module || binding.Case != nil) {
 			requests = append(requests, CheckRequest{Binding: binding, Name: individualName(binding), Sequence: sequence})
 		}
 	}
 	if binding.Policy.Mode == "AGGREGATED" || binding.Policy.Mode == "ALL" {
-		for _, name := range []string{"infraweave/tracked", "infraweave/proposed", "infraweave/modules"} {
+		aggregates := []string{"infraweave/tracked", "infraweave/proposed", "infraweave/modules"}
+		if binding.Module {
+			aggregates = []string{"infraweave/modules"}
+		}
+		for _, name := range aggregates {
 			requests = append(requests, CheckRequest{Binding: binding, Name: name, Aggregate: true, Sequence: sequence})
 		}
 	}
@@ -237,15 +217,30 @@ func validCheckBinding(b CheckBinding) bool {
 		reportedType(b) &&
 		!b.CreatedAt.IsZero() &&
 		(b.Policy.Mode == "INDIVIDUAL" || b.Policy.Mode == "AGGREGATED" || b.Policy.Mode == "ALL") &&
-		(b.Cap && b.Push == nil && b.Run.IsZero() && b.Limit > 0 || !b.Cap && b.Push != nil && b.Run.IsZero() && strings.HasPrefix(b.Key, "push:") || !b.noRun() && !b.Run.IsZero() && b.Key == checkBindingKey(b.Run))
+		reportsOne(b)
+}
+
+// reportsOne reports whether b, keyed as its kind is, reports exactly one
+// of a run, a run limit's cap, a push's decision and a module version.
+func reportsOne(b CheckBinding) bool {
+	if !b.Run.IsZero() {
+		return !b.noRun() && b.Key == checkBindingKey(b.Run)
+	}
+	switch {
+	case b.Cap:
+		return b.Push == nil && b.Version == nil && b.Limit > 0
+	case b.Push != nil:
+		return b.Version == nil && strings.HasPrefix(b.Key, "push:")
+	}
+	return b.Version != nil && b.Module && b.Key == versionBindingKey(b.Version.ID)
 }
 
 func validCheckRequest(r CheckRequest) bool {
 	b := r.Binding
 	if b.Module {
 		return validCheckBinding(b) && r.Sequence > 0 &&
-			(b.Push == nil && r.Aggregate && r.Name == "infraweave/modules" && (b.Policy.Mode == "AGGREGATED" || b.Policy.Mode == "ALL") ||
-				b.Push != nil && !r.Aggregate && r.Name == individualName(b))
+			(!b.noRun() && r.Aggregate && r.Name == "infraweave/modules" && (b.Policy.Mode == "AGGREGATED" || b.Policy.Mode == "ALL") ||
+				!r.Aggregate && r.Name == individualName(b) && (b.noRun() || b.Case != nil && (b.Policy.Mode == "INDIVIDUAL" || b.Policy.Mode == "ALL")))
 	}
 	return validCheckBinding(b) && r.Sequence > 0 &&
 		(!r.Aggregate && r.Name == individualName(b) && (b.Policy.Mode == "INDIVIDUAL" || b.Policy.Mode == "ALL") || r.Aggregate && (r.Name == "infraweave/tracked" || r.Name == "infraweave/proposed" || r.Name == "infraweave/modules") && (b.Policy.Mode == "AGGREGATED" || b.Policy.Mode == "ALL"))

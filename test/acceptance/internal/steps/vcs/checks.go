@@ -644,6 +644,15 @@ func (s *checkSteps) push(ctx context.Context) error {
 	if s.provider != "GitLab" {
 		return fmt.Errorf("%w: push proof requires GitLab", harness.ErrStep)
 	}
+	before := s.w.IDs["checkCommit"]
+	head := s.repo.Commit("main", "event check changes", deploymentFiles("two"))
+	s.w.IDs["checkPushCommit"] = head
+	return s.deliverPush(ctx, "main", before, head)
+}
+
+// deliverPush delivers GitLab's push of branch from before to head to the
+// check integration's webhook.
+func (s *checkSteps) deliverPush(ctx context.Context, branch, before, head string) error {
 	r, err := s.w.Do(ctx, "A", "h", http.MethodGet, s.path+"/"+s.integration, nil)
 	if err != nil {
 		return err
@@ -655,10 +664,7 @@ func (s *checkSteps) push(ctx context.Context) error {
 	if err := hooks.keepSecret(); err != nil {
 		return err
 	}
-	before := s.w.IDs["checkCommit"]
-	head := s.repo.Commit("main", "event check changes", deploymentFiles("two"))
-	s.w.IDs["checkPushCommit"] = head
-	delivery, err := s.gitlab.fake.PushWebhook(s.namespace, "infra", "main", before, head)
+	delivery, err := s.gitlab.fake.PushWebhook(s.namespace, "infra", branch, before, head)
 	if err != nil {
 		return err
 	}

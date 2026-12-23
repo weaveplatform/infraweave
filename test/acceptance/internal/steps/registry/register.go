@@ -23,4 +23,5 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	(&providerVersionSteps{w: w}).register(sc)
 	(&tarballSteps{w: w}).register(sc)
 	(&runFrontSteps{w: w}).register(sc)
+	(&proposedChangeSteps{w: w}).register(sc)
 }

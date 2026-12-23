@@ -93,6 +93,9 @@ type Store interface {
 	// Overrides opens run's environment variable overrides, none for a run
 	// without.
 	Overrides(ctx context.Context, run lifecycle.Run) ([]lifecycle.Override, error)
+	// ConfigElements opens the environment a module's run was created with,
+	// none for a run without.
+	ConfigElements(ctx context.Context, run lifecycle.Run) ([]runsapi.ConfigElement, error)
 	// Comment records c on run.
 	Comment(ctx context.Context, run lifecycle.Run, c read.Comment) error
 	// SetTargets records targets as the addresses of run's targeted
@@ -129,6 +132,7 @@ type Service struct {
 	mu      sync.RWMutex
 	sources stacksapi.StackSources
 	modules runsapi.ModuleOwners
+	retries runsapi.TestRetries
 }
 
 // BindModuleOwners binds the registry's reads of the module a {stackId}
@@ -144,6 +148,21 @@ func (s *Service) moduleOwners() runsapi.ModuleOwners {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.modules
+}
+
+// BindTestRetries binds the registry's record of the run that retries a
+// module's test run; such a retry is unavailable before it.
+func (s *Service) BindTestRetries(t runsapi.TestRetries) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.retries = t
+}
+
+// testRetries is the bound TestRetries, nil before BindTestRetries.
+func (s *Service) testRetries() runsapi.TestRetries {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.retries
 }
 
 // New returns the service over d. A retry is unavailable until

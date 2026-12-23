@@ -78,7 +78,10 @@ type Service struct {
 	// integration a write names until then.
 	integrations registryapi.ModuleIntegrations
 	// sources reads a module's repository; nil until BindSources.
-	sources  registryapi.ModuleSources
+	sources registryapi.ModuleSources
+	// requests reads a module's open pull requests; nil, for none, until
+	// BindPullRequests.
+	requests registryapi.PullRequestReader
 	versions Versions
 	runs     runsapi.ModuleRuns
 	// accountShares writes a module's account shares; nil until

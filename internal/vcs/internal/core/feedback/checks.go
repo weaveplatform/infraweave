@@ -49,6 +49,11 @@ type CheckBinding struct {
 	// Module is true when Stack names the module whose test run the
 	// binding reports, and Slug is the module's.
 	Module bool `json:"module,omitempty"`
+	// Case is the test case the module's run tests, nil for a run whose
+	// commit has a newer one of the case.
+	Case *TestCase `json:"case,omitempty"`
+	// Version is the module version whose outcome the binding reports.
+	Version *VersionCheck `json:"version,omitempty"`
 }
 
 // PushCheck retains only the bounded public content of an ignored decision.
@@ -60,7 +65,7 @@ type PushCheck struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-func (b CheckBinding) noRun() bool { return b.Cap || b.Push != nil }
+func (b CheckBinding) noRun() bool { return b.Cap || b.Push != nil || b.Version != nil }
 
 // CheckRequest carries only a binding and the transition that requested a
 // refresh. A worker reads current run facts; it never presents today's delta
@@ -144,6 +149,8 @@ func individualName(b CheckBinding) string {
 	name := "infraweave/" + b.Slug
 	if b.Type == kernel.RunTypeTracked {
 		name += "/tracked"
+	} else if b.Case != nil {
+		name += "/" + b.Case.Name
 	}
 	return name
 }

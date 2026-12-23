@@ -411,6 +411,10 @@ func TestAccPullRequestIntegrationDeletionCascades(t *testing.T) {
 
 type localWorkspaceRuns struct{ called bool }
 
+func (*localWorkspaceRuns) ModuleTestsOnCommits(context.Context, kernel.AccountID, kernel.ULID, []string) ([]runsapi.CommitRun, error) {
+	return nil, errDown
+}
+
 func (r *localWorkspaceRuns) OnCommits(context.Context, kernel.AccountID, kernel.ULID, []string) ([]runsapi.CommitRun, error) {
 	r.called = true
 	return []runsapi.CommitRun{{ID: kernel.NewULID(), CommitSHA: ""}}, nil
@@ -474,6 +478,10 @@ type renamedRequestRuns struct {
 	account    kernel.AccountID
 	stack, run kernel.ULID
 	head       string
+}
+
+func (renamedRequestRuns) ModuleTestsOnCommits(context.Context, kernel.AccountID, kernel.ULID, []string) ([]runsapi.CommitRun, error) {
+	return nil, errDown
 }
 
 func (r renamedRequestRuns) OnCommits(_ context.Context, acct kernel.AccountID, stack kernel.ULID, _ []string) ([]runsapi.CommitRun, error) {

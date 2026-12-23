@@ -16,7 +16,8 @@ import (
 // number, a disabled module and a file that does not parse release nothing
 // and answer nil, so the push is neither retried nor reported. A number
 // that is no version releases nothing and answers a *PushRefused, which
-// the push's commit reports. Only p's commit is read.
+// the push's commit reports. A proposing push tests p's commit and
+// releases nothing. Only p's commit is read.
 //
 // ref: decision 0014 § "Module versions"; the maintainer's decision 8c of 2026-12-19
 // ref: Spacelift as observed, 2026-12-19: "created nothing while 0.1.0 was held (silently)"
@@ -33,8 +34,11 @@ func (s *Service) Pushed(ctx context.Context, p registryapi.Push) error {
 			return err //nolint:wrapcheck // the store names the write
 		}
 	}
-	if p.Outcome != registryapi.PushTrack || m.Disabled {
+	if m.Disabled || p.Outcome != registryapi.PushTrack && p.Outcome != registryapi.PushPropose {
 		return nil
+	}
+	if p.Outcome == registryapi.PushPropose {
+		return s.proposed(ctx, m, p)
 	}
 	src, err := s.source()
 	if err != nil {

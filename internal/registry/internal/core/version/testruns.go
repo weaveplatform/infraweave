@@ -77,14 +77,18 @@ func checkCases(rc runsapi.RuntimeConfigs, cases []testcase.Case) error {
 // suite is what a set of test runs tests: v, a version, or, with
 // workspace set, a proposed local workspace of v's module, whose runs
 // carry v's commit and releaser and test the upload in place of the
-// commit's tree. A workspace's v has no ID.
+// commit's tree, or, with change set, a proposed change of it, whose runs
+// are on branch and name no releaser. A workspace's v and a change's have
+// no ID.
 type suite struct {
 	v         Version
 	workspace kernel.ULID
+	change    kernel.ULID
+	branch    string
 }
 
 // key is the uploads store's key of s's local workspace; empty for a
-// version.
+// version and a change.
 func (s suite) key() string {
 	if s.workspace.IsZero() {
 		return ""
@@ -94,6 +98,10 @@ func (s suite) key() string {
 
 // cases opens s's test cases.
 func (s suite) cases(ctx context.Context, st Store) ([]testcase.Case, error) {
+	if !s.change.IsZero() {
+		c, err := st.Change(ctx, s.v.Account, s.v.Module, s.change)
+		return c.Tests, err //nolint:wrapcheck // the store names the read
+	}
 	if s.workspace.IsZero() {
 		return st.TestCases(ctx, s.v.Account, s.v.Module, s.v.ID) //nolint:wrapcheck // the store names the read
 	}
@@ -103,21 +111,24 @@ func (s suite) cases(ctx context.Context, st Store) ([]testcase.Case, error) {
 
 // runs reads s's test runs, oldest first.
 func (s suite) runs(ctx context.Context, st Store) ([]TestRun, error) {
+	if !s.change.IsZero() {
+		return st.ChangeTestRuns(ctx, s.v.Account, s.v.Module, s.change) //nolint:wrapcheck // the store names the read
+	}
 	if s.workspace.IsZero() {
 		return st.TestRuns(ctx, s.v.Account, s.v.Module, s.v.ID) //nolint:wrapcheck // the store names the read
 	}
 	return st.WorkspaceTestRuns(ctx, s.v.Account, s.v.Module, s.workspace) //nolint:wrapcheck // as above
 }
 
-// newTestRun is the creation request of the run of c, a test case of v,
-// a version of m, carrying elements, m's configuration elements, with
+// newTestRun is the creation request of the run of c, a test case of u,
+// a suite of m, carrying elements, m's configuration elements, with
 // c's variables over those of the same name: a module's run carries its
 // environment as elements alone. The module tracks no commit the run
 // names.
 //
 // ref: plan § "P17: Module registry", task 5
 // ref: Spacelift as observed, 2026-12-19: one TESTING run per test case, titled by its name
-func newTestRun(rc runsapi.RuntimeConfigs, m port.Module, v Version, c testcase.Case, elements []runsapi.ConfigElement) (runsapi.CreateRequest, error) {
+func newTestRun(rc runsapi.RuntimeConfigs, m port.Module, u suite, c testcase.Case, elements []runsapi.ConfigElement) (runsapi.CreateRequest, error) {
 	checked, err := checkCase(rc, c)
 	if err != nil {
 		return runsapi.CreateRequest{}, err
@@ -139,8 +150,8 @@ func newTestRun(rc runsapi.RuntimeConfigs, m port.Module, v Version, c testcase.
 	mod := runModule(m)
 	negative := c.Negative
 	return runsapi.CreateRequest{
-		Account: v.Account, Type: kernel.RunTypeTesting, Mode: runsapi.None, TriggeredBy: runTriggeredBy(v),
-		Commit: runCommit(m, v),
+		Account: u.v.Account, Type: kernel.RunTypeTesting, Mode: runsapi.None, TriggeredBy: u.triggeredBy(),
+		Commit: u.commit(m),
 		Module: &mod, ConfigElements: out, Title: c.Name, ExpectFailure: &negative, RuntimeConfig: checked.Stored,
 	}, nil
 }
@@ -170,6 +181,24 @@ func runCommit(m port.Module, v Version) runsapi.Commit {
 		AuthorName: v.Commit.AuthorName, AuthorLogin: v.Commit.AuthorLogin, Timestamp: v.Commit.Timestamp,
 		Branch: m.Branch,
 	}
+}
+
+// commit is the commit a run of s, a suite of m, works on, on m's branch
+// or the change's.
+func (s suite) commit(m port.Module) runsapi.Commit {
+	c := runCommit(m, s.v)
+	if !s.change.IsZero() {
+		c.Branch = s.branch
+	}
+	return c
+}
+
+// triggeredBy is who a run of s is triggered by, nobody for a change's.
+func (s suite) triggeredBy() string {
+	if !s.change.IsZero() {
+		return ""
+	}
+	return runTriggeredBy(s.v)
 }
 
 // runTriggeredBy is who a run of v is triggered by: its releaser, or the
@@ -209,7 +238,7 @@ func (s *Service) startTest(ctx context.Context, u suite, cases []testcase.Case,
 		return kernel.ULID{}, err
 	}
 	c := cases[i]
-	req, err := newTestRun(d.Runtime, m, v, c, elements)
+	req, err := newTestRun(d.Runtime, m, u, c, elements)
 	if err != nil {
 		return kernel.ULID{}, err
 	}
@@ -219,7 +248,7 @@ func (s *Service) startTest(ctx context.Context, u suite, cases []testcase.Case,
 		return kernel.ULID{}, fmt.Errorf("registry: create the test run %q of module %s: %w", c.Name, v.Module, err)
 	}
 	if err := s.store.AddTestRun(ctx, TestRun{
-		Account: v.Account, Module: v.Module, Version: v.ID, Workspace: u.workspace, Run: created.ID, Index: i,
+		Account: v.Account, Module: v.Module, Version: v.ID, Workspace: u.workspace, Change: u.change, Run: created.ID, Index: i,
 		ID: c.ID, Name: c.Name, Negative: c.Negative, CreatedAt: s.now(),
 	}); err != nil {
 		return kernel.ULID{}, err //nolint:wrapcheck // the store names the write

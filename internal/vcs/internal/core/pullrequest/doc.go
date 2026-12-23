@@ -1,5 +1,6 @@
 // Package pullrequest maintains provider request snapshots and head history,
-// and resolves the requests whose recorded commits have runs on a stack.
+// and resolves the requests whose recorded commits have runs on a stack
+// or a module.
 // Upkeep joins the inbox processor's fenced completion transaction. It never
 // creates a run; runs become associated dynamically by their commit SHA.
 //
@@ -13,7 +14,7 @@
 //
 // # Dependencies
 //
-// This private VCS core package imports kernel, platform transactions, Runs and
-// stacks APIs, and the VCS intake/integration ports. VCS assembly constructs it;
+// This private VCS core package imports kernel, platform transactions, the Runs,
+// stacks and registry APIs, and the VCS intake/integration ports. VCS assembly constructs it;
 // adapters implement its store and provider author lookup.
 package pullrequest

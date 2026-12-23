@@ -618,6 +618,10 @@ func (d *Domain) BindModuleOwners(m runsapi.ModuleOwners) {
 // test run tests.
 func (d *Domain) BindVersionRuns(v runsapi.VersionRuns) { d.read.BindVersionRuns(v) }
 
+// BindTestRetries binds the registry's record of the run that retries a
+// module's test run.
+func (d *Domain) BindTestRetries(t runsapi.TestRetries) { d.control.BindTestRetries(t) }
+
 // ModuleRuns lists and deletes a module's runs, the forward edge
 // internal/app hands the registry, which owns modules.
 func (d *Domain) ModuleRuns() runsapi.ModuleRuns { return core.NewModuleRuns(d.store) }

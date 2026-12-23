@@ -20,7 +20,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
-// selectModuleCheck binds a module's test run to the integration, the
+// selectModuleCheck binds a module's test run, with the case it tests, or
+// the commit of a push or a version where r has no ID, to the integration, the
 // repository and the commit of the module's source. A module without an
 // integration, or detached from one, reports nothing.
 func (s *Service) selectModuleCheck(ctx context.Context, account kernel.AccountID, r runsapi.CheckRun) (CheckBinding, error) {
@@ -56,7 +57,10 @@ func (s *Service) selectModuleCheck(ctx context.Context, account kernel.AccountI
 	if err != nil {
 		return CheckBinding{}, fmt.Errorf("VCS check repository selection: %w", err)
 	}
-	return binding, nil
+	if !r.ID.IsZero() {
+		binding.Case, err = s.testCase(ctx, account, r)
+	}
+	return binding, err
 }
 
 // moduleSource reads module and its source; ErrNoCheck for a module that is

@@ -53,7 +53,8 @@ type Commit struct {
 // testing or task run of a module, on a resolved commit. Exactly one of
 // Stack and Module names the run's owner.
 // Commit.Branch remains the caller's source branch. TriggeredBy identifies the
-// trigger, for example vcs/commit or the user who pressed a provider action.
+// trigger, for example vcs/commit or the user who pressed a provider action;
+// only a module's test run may leave it empty, for a run nobody triggered.
 // BeforeCreate is an optional transactional admission check: it runs only after
 // stack refusals and deduplication, immediately before a new run is inserted.
 // It must use the supplied context for its database work and make no external

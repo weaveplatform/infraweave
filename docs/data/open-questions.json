@@ -5123,6 +5123,30 @@
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
       ]
+    },
+    {
+      "id": "C382",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "How is the check of a module's test run titled for a resource count other than one? Observed on 2026-12-23: `0 resources successfully created`, `1 resource successfully created` and `2 resources successfully created`; the zero case's check has the conclusion `neutral` and the others `success`; the version with the zero case became ACTIVE and its own check was `success`",
+      "howToCapture": "Release a version whose test cases create no resource, one and two, and read each check on its commit",
+      "blocks": "the titles and conclusions of a test run's check",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C383",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does opening a pull request do for a module whose runs tested none of its commits? Observed on 2026-12-23 with a branch pushed while the module was disabled: about 6 seconds after the request was opened, one TESTING run per test case started at its head commit and `module.pullRequests` listed the request with those runs. A request whose head already had its test runs started none. Whether an untested request would be listed is not observable, since none stays untested",
+      "howToCapture": "Disable a module, push a branch, enable the module and open a pull request from the branch; read the module's runs and `pullRequests`",
+      "blocks": "what a pull request event does for a module",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
     }
 
   ]

@@ -135,6 +135,9 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 	if err := s.moduleShares(ctx, m, &v); err != nil {
 		return api.Module{}, err
 	}
+	if err := s.pullRequests(ctx, m, &v); err != nil {
+		return api.Module{}, err
+	}
 	return v, nil
 }
 

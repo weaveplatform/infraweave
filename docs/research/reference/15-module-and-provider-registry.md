@@ -343,6 +343,8 @@ version (observed 2026-12-20, C341).
 | A module with symbolic links and no `runnerImage` gets no `PARSE` run: `metadataParsingRun` is null and the version is `ACTIVE` at once, with its metadata. | Observed 2026-12-23 (C360) |
 | A `PARSE` run that fails goes `QUEUED>READY>PREPARING>FAILED`; its version is `FAILED` with no metadata. `versionTrigger` answers a new `PENDING` version with the same number, while a later `versionCreate` of that number is refused as already existing. | Observed 2026-12-23 (C361) |
 | A version's `PARSE` and `TESTING` runs start in the same second; the test runs do not wait, and the version is `ACTIVE` once both have finished. | Observed 2026-12-23 (C362) |
+| A test run's check is titled `0 resources successfully created`, `1 resource successfully created` or `2 resources successfully created`. The zero case's check concludes `neutral` and the others `success`; the version is `ACTIVE` all the same and its own check is `success`. | Observed 2026-12-23 (C382) |
+| A pull request opened from a branch whose head no run tested starts one `TESTING` run per test case at the head within seconds, and `pullRequests` lists it with them; one whose head already has its test runs starts none. | Observed 2026-12-23 (C383) |
 | The `run_updated` notification input of a module's test run could not be sampled: the account records no notification policy evaluation. | Attempted 2026-12-20 (C329) |
 
 ### 5.2 Local preview

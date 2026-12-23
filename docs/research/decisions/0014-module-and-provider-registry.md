@@ -275,7 +275,9 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
   versions, yanked ones included.
 - **Other branches.** A push to a branch other than the tracked one creates
   no version and starts one `TESTING` run for each test case, which belongs
-  to no version. Opening a pull request starts none.
+  to no version; creating a branch does so too. Opening a pull request
+  starts them only when its head has none (C383). Such a run can be retried,
+  which starts a new run of the same test case.
 - **Policies on test runs.** A module's plan, approval and initialization
   policies are evaluated on its test runs. An approval policy that neither
   approves nor rejects holds the run in `QUEUED`, and its version

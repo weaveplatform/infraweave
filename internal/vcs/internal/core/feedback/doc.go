@@ -4,7 +4,8 @@
 //
 // # Input and output
 //
-// Kinds names run_updated through runsapi. Targets takes its outbox event.
+// Kinds names run_updated through runsapi and module_version through
+// registryapi. Targets takes either's outbox event.
 // Enqueue validates a target and joins the active transaction; it creates a
 // VCS job with an account-scoped delivery identity and performs no provider
 // request. Deployment eligibility reads the runs domain's transition history
@@ -43,7 +44,9 @@
 // removed identity without falling back to a reused path. Stack deletion removes bindings and queued requests while
 // historical native cursors remain to fence old work. Account purge removes
 // all three tables. Cap failures enqueue in the evaluator's completing
-// transaction and never create a synthetic run.
+// transaction and never create a synthetic run. A module version's outcome
+// binds a check of its own to the version's commit.
+//
 // # Plan comments
 //
 // A tracked or proposed run leaving PLANNING selects every open current head
@@ -64,7 +67,8 @@
 //
 // # Dependencies
 //
-// It implements vcsapi.Feedback using runsapi, stacksapi, provider ports,
+// It implements vcsapi.Feedback using runsapi, stacksapi, registryapi for a
+// module's source and its commits' test cases, provider ports,
 // platform/outbox, queue and tx.
 // VCS assembly constructs it; events calls only its vcsapi port.
 package feedback

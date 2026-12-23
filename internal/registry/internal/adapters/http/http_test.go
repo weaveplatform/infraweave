@@ -237,6 +237,8 @@ type fixture struct {
 	contexts    *contexts
 	environment *environment
 	policies    *policies
+	requests    *requests
+	svc         *module.Service
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -248,8 +250,10 @@ func newFixture(t *testing.T) *fixture {
 		contexts:    &contexts{},
 		environment: &environment{},
 		policies:    &policies{},
+		requests:    &requests{},
 	}
 	svc := module.New(module.Deps{Store: f.store, DB: db{}, Spaces: f.access, Authz: f.access, Pools: pools{}})
+	f.svc = svc
 	f.srv = http.New(svc, f.access, f.access, f.accounts, http.Attached{
 		Contexts: f.contexts, Environment: f.environment, Policies: f.policies,
 	}, "registry.example.com")
@@ -346,6 +350,10 @@ func TestUnitFailures(t *testing.T) {
 		"contexts":    {func(f *fixture) { f.contexts.down = true }, false},
 		"environment": {func(f *fixture) { f.environment.down = true }, false},
 		"policies":    {func(f *fixture) { f.policies.down = true }, false},
+		"requests": {func(f *fixture) {
+			f.requests.down = true
+			f.svc.BindPullRequests(f.requests)
+		}, false},
 	} {
 		ctx := signedIn(t)
 		f := newFixture(t)

@@ -234,13 +234,7 @@ func (s *Service) archived(ctx context.Context, v Version) error {
 		}
 		return s.settled(ctx, v, StateActive)
 	}
-	var ready []int
-	for i, c := range cases {
-		if len(c.DependsOn) == 0 {
-			ready = append(ready, i)
-		}
-	}
-	return s.startTests(ctx, suite{v: v}, cases, ready)
+	return s.startTests(ctx, suite{v: v}, cases, independent(cases))
 }
 
 // Failures of an archive that no retry mends.
