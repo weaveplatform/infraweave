@@ -258,3 +258,464 @@ Feature: Terraform providers
     Then it answers 200
     When token "h" sends "DELETE /api/v1/terraform-providers/widgets" through B
     Then it answers a 404 problem "not-found"
+
+  # A publisher creates a draft version with the inputs Spacelift takes and,
+  # beside each checksum, the size of the file it names, and receives a URL
+  # for each checksum file that takes the declared bytes alone. The signing
+  # key may be named by its ID in either case or by a signing subkey's ID
+  # (C359's fallback).
+  # ref: decision 0014 § "Provider versions", § "GPG keys"; decision 0005 § "Object storage"; DV-147; C359
+  @op:terraformProviderVersionCreate @op:terraformProviderVersion @case:success
+  Scenario: A publisher creates a draft version and uploads its checksum files
+    Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And it answers 201
+    And the GPG key fixture "subkey-signs" is kept as "subkey"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{subkey}"}' through A
+    And it answers 201
+    And the provider file "sums" holds '0000000000000000000000000000000000000000000000000000000000000000  terraform-provider-widgets_1.2.0_linux_amd64.zip\n'
+    And the provider file "sig" holds 'a detached signature'
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["5.0","6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{sums.sha256}","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through A
+    Then it answers 201
+    And the answer's version.status is '"DRAFT"'
+    And the answer's version.number is '"1.2.0"'
+    And the answer's version.signingKeyId is '"B50361E549F7E95C"'
+    And the answer's version.protocolVersions is '["5.0","6.0"]'
+    And the answer's version.platforms is '[]'
+    And the answer's version.verifiedAt is 'null'
+    And the answer's version.verificationFailure is 'null'
+    And the answer's provider version is kept as "v"
+    And the answer's sha256SumsUploadURL is kept as the upload "sumsURL"
+    And the answer's sha256SumsSigUploadURL is kept as the upload "sigURL"
+    When the provider file "sums", changed in one byte, put at the upload "sumsURL" answers 422
+    Then the provider file "sums" put at the upload "sumsURL" answers a status below 300
+    When the provider file "sig" with one byte more put at the upload "sigURL" answers 413
+    Then the provider file "sig" put at the upload "sigURL" answers a status below 300
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=1.2.0" through B
+    Then it answers 200
+    And the answer's id is '"{v}"'
+    And the answer's status is '"DRAFT"'
+    And the answer's signingKeyId is '"B50361E549F7E95C"'
+    And the answer's protocolVersions is '["5.0","6.0"]'
+    And the answer has no member "sha256SumsUploadURL"
+    And the answer has no member "sha256SumsSigUploadURL"
+    When token "h" sends "GET /api/v1/terraform-providers/widgets" through B
+    Then it answers 200
+    And the answer's versions lists the provider versions "1.2.0"
+    And the answer has no member "latestVersionNumber"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.3.0","protocolVersions":["6.0"],"signingKeyId":"b50361e549f7e95c","shaSumsFileSHA":"{sums.sha256}","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through B
+    Then it answers 201
+    And the answer's version.signingKeyId is '"B50361E549F7E95C"'
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.4.0","protocolVersions":["6.0"],"signingKeyId":"DA6C33A10C7B8D0F","shaSumsFileSHA":"{sums.sha256}","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through A
+    Then it answers 201
+    And the answer's version.signingKeyId is '"B50361E549F7E95C"'
+
+  # The same uploads on the S3-compatible store, which refuses a body that
+  # is not the declared one itself, with a status of its own.
+  # ref: decision 0005 § "Object storage"; DV-147
+  @objectstore @op:terraformProviderVersionCreate @op:terraformProviderVersion @case:success
+  Scenario: A publisher creates a draft version and uploads its checksum files to the S3-compatible store
+    Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And it answers 201
+    And the GPG key fixture "subkey-signs" is kept as "subkey"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{subkey}"}' through A
+    And it answers 201
+    And the provider file "sums" holds '0000000000000000000000000000000000000000000000000000000000000000  terraform-provider-widgets_1.2.0_linux_amd64.zip\n'
+    And the provider file "sig" holds 'a detached signature'
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["5.0","6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{sums.sha256}","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through A
+    Then it answers 201
+    And the answer's version.status is '"DRAFT"'
+    And the answer's provider version is kept as "v"
+    And the answer's sha256SumsUploadURL is kept as the upload "sumsURL"
+    And the answer's sha256SumsSigUploadURL is kept as the upload "sigURL"
+    When the provider file "sums", changed in one byte, put at the upload "sumsURL" answers a status of 400 or more
+    Then the provider file "sums" put at the upload "sumsURL" answers a status below 300
+    When the provider file "sig" with one byte more put at the upload "sigURL" answers a status of 400 or more
+    Then the provider file "sig" put at the upload "sigURL" answers a status below 300
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=1.2.0" through B
+    Then it answers 200
+    And the answer's id is '"{v}"'
+    And the answer has no member "sha256SumsUploadURL"
+
+  # Each rule is Spacelift's own text: the key "must be registered with the
+  # Spacelift account, and may not be revoked"; the number is "Semantically
+  # versioned" and "unique for this provider"; each checksum is
+  # "Hex-encoded SHA 256". A pre-release is accepted, and a two-part
+  # number, a leading v and build metadata are refused (C358's fallback);
+  # no refusal asserts Spacelift's words until C359 and C360 record them.
+  # ref: decision 0014 § "Provider versions"; C358; C359; C360
+  @op:terraformProviderVersionCreate @op:terraformProviderVersion @case:failure
+  Scenario: A draft with an unusable key, a taken or malformed number or a malformed checksum is refused
+    Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And it answers 201
+    And the GPG key fixture "subkey-signs" is kept as "subkey"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{subkey}"}' through A
+    And it answers 201
+    And the GPG key fixture "primary-signs" is kept as "primary"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"old","asciiArmor":"{primary}"}' through A
+    And it answers 201
+    And the answer's id is kept as the version "oldKey"
+    And token "h" sends "POST /api/v1/gpg-keys/{oldKey}/revoke" through A
+    And it answers 200
+    And the provider file "sums" holds 'sums'
+    And the provider file "sig" holds 'signature'
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"0123456789ABCDEF","shaSumsFileSHA":"{sums.sha256}","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/input/signingKeyId"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"{oldKey}","shaSumsFileSHA":"{sums.sha256}","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/input/signingKeyId"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{sums.sha256}","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through A
+    Then it answers 201
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{sums.sha256}","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through B
+    Then it answers a 409 problem "already-exists"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"not-a-version","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{sums.sha256}","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/input/number"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{sums.sha256}","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/input/number"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"v1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{sums.sha256}","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/input/number"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0+build.5","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{sums.sha256}","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/input/number"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.3.0-rc.1","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{sums.sha256}","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through B
+    Then it answers 201
+    And the answer's version.number is '"1.3.0-rc.1"'
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.4.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"not-a-checksum","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/input/shaSumsFileSHA"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"nosuch","input":{"number":"1.4.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{sums.sha256}","signatureFileSHA":"{sig.sha256}","shaSumsFileSize":{sums.size},"signatureFileSize":{sig.size}}}' through B
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=9.9.9" through A
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version" through B
+    Then it answers a 400 problem "invalid-request"
+
+  # A SHA256SUMS file is at most registry.providers.max_sums_size, 1 MiB by
+  # default, and its signature at most 64 KiB; a size over either is
+  # refused before any upload is declared.
+  # ref: decision 0014 § "Settings"; DV-147
+  @op:terraformProviderVersionCreate @case:failure
+  Scenario: A checksum file or signature over its size limit is refused
+    Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And it answers 201
+    And the GPG key fixture "subkey-signs" is kept as "subkey"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{subkey}"}' through A
+    And it answers 201
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.0.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1048577,"signatureFileSize":1}}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/input/shaSumsFileSize"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.0.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":65537}}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/input/signatureFileSize"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.0.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1048576,"signatureFileSize":65536}}' through A
+    Then it answers 201
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.1.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","signatureFileSize":1}}' through B
+    Then it answers a 400 problem "invalid-request"
+    And the problem refuses the field "/input/shaSumsFileSize"
+
+  # A version is authorized on its provider's space. Its allowedActions
+  # are the caller's actions there among the five that act on a version
+  # that exists; a version-level list was not observed on Spacelift, so the
+  # five stand under C362's fallback, as does a space writer's create.
+  # ref: decision 0007; decision 0014 § "Provider versions"; DV-084; C362
+  @op:terraformProviderVersion @op:terraformProviderVersionCreate @op:terraformProviderVersionRegisterPlatformV2 @op:terraformProviderVersionUpdate @op:terraformProviderVersionPatch @op:terraformProviderVersionDelete @case:denial
+  Scenario: A space reader reads a provider's versions and changes none
+    Given token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "team"
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"open","space":"legacy"}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"closed","space":"{team}"}' through A
+    And it answers 201
+    And the GPG key fixture "subkey-signs" is kept as "subkey"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{subkey}"}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"open","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    And it answers 201
+    And the answer's provider version is kept as "openV"
+    And token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"closed","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    And it answers 201
+    And the answer's provider version is kept as "closedV"
+    And the noRole key is space-reader on the space "legacy"
+    When token "h" sends "GET /api/v1/terraform-providers/open/version?number=1.2.0" through B
+    Then it answers 200
+    And the answer's allowedActions holds exactly "TERRAFORM_PROVIDER_VERSION_UPDATE,TERRAFORM_PROVIDER_VERSION_DELETE,TERRAFORM_PROVIDER_VERSION_PUBLISH,TERRAFORM_PROVIDER_VERSION_REVOKE,TERRAFORM_PROVIDER_VERSION_REGISTER_PLATFORM"
+    When token "m" sends "GET /api/v1/terraform-providers/open/version?number=1.2.0" through B
+    Then it answers 200
+    And the answer's allowedActions is '[]'
+    When token "m" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"open","input":{"number":"1.3.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"TERRAFORM_PROVIDER_VERSION_CREATE"'
+    When token "m" sends "POST /api/v1/terraform-provider-versions/{openV}/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"{64 × c}","binaryChecksum":"{64 × d}","archiveSize":1}' through B
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"TERRAFORM_PROVIDER_VERSION_REGISTER_PLATFORM"'
+    When token "m" sends "PUT /api/v1/terraform-provider-versions/{openV}" with '{"description":"x"}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"TERRAFORM_PROVIDER_VERSION_UPDATE"'
+    When token "m" sends "PATCH /api/v1/terraform-provider-versions/{openV}" with '{"description":"x"}' through B
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"TERRAFORM_PROVIDER_VERSION_UPDATE"'
+    When token "m" sends "DELETE /api/v1/terraform-provider-versions/{openV}" through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"TERRAFORM_PROVIDER_VERSION_DELETE"'
+    When token "m" sends "GET /api/v1/terraform-providers/closed/version?number=1.2.0" through B
+    Then it answers a 404 problem "not-found"
+    When token "m" sends "POST /api/v1/terraform-provider-versions/{closedV}/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"{64 × c}","binaryChecksum":"{64 × d}","archiveSize":1}' through A
+    Then it answers a 404 problem "not-found"
+    When token "m" sends "PUT /api/v1/terraform-provider-versions/{closedV}" with '{"description":"x"}' through B
+    Then it answers a 404 problem "not-found"
+    When token "m" sends "PATCH /api/v1/terraform-provider-versions/{closedV}" with '{"description":"x"}' through A
+    Then it answers a 404 problem "not-found"
+    When token "m" sends "DELETE /api/v1/terraform-provider-versions/{closedV}" through B
+    Then it answers a 404 problem "not-found"
+    When the noRole key is space-writer on the space "legacy"
+    And token "m" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"open","input":{"number":"1.3.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    Then it answers 201
+    When the noRole key is space-admin on the space "legacy"
+    And token "m" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"closed","input":{"number":"1.3.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through B
+    Then it answers a 404 problem "not-found"
+    When the noRole key is space-reader on the space "{team}"
+    And token "m" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"closed","input":{"number":"1.3.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"TERRAFORM_PROVIDER_VERSION_CREATE"'
+
+  # Registering a platform answers a signed URL with its headers that takes
+  # the declared archive alone. Registering it again is idempotent; a new
+  # declaration for the same OS and architecture replaces the old while the
+  # version is a draft (C361's fallback). Neither the OS nor the
+  # architecture is validated.
+  # ref: decision 0014 § "Provider versions"; decision 0005 § "Object storage"; DV-147; C361
+  @op:terraformProviderVersionRegisterPlatformV2 @case:success
+  Scenario: A publisher registers a platform once per OS and architecture and uploads its archive
+    Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And it answers 201
+    And the GPG key fixture "subkey-signs" is kept as "subkey"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{subkey}"}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    And it answers 201
+    And the answer's provider version is kept as "v"
+    And the provider archive "linux" holds the binary "terraform-provider-widgets_v1.2.0"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v}/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"{linux.sha256}","binaryChecksum":"{linux.binary}","archiveSize":{linux.size}}' through B
+    Then it answers 200
+    And the answer's uploadUrl is kept as the upload "first"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v}/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"{linux.sha256}","binaryChecksum":"{linux.binary}","archiveSize":{linux.size}}' through A
+    Then it answers 200
+    And the answer's uploadUrl is kept as the upload "again"
+    And the provider file "linux", changed in one byte, put at the upload "first" answers a status of 400 or more
+    And the provider file "linux" put at the upload "again" answers a status below 300
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=1.2.0" through B
+    Then the answer's platforms is '[{"architecture":"amd64","os":"linux"}]'
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v}/register-platform" with '{"os":"plan9","architecture":"mips","archiveChecksum":"{linux.sha256}","binaryChecksum":"{linux.binary}","archiveSize":{linux.size}}' through A
+    Then it answers 200
+    Given the provider archive "rebuilt" holds the binary "terraform-provider-widgets_v1.2.0_rebuilt"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v}/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"{rebuilt.sha256}","binaryChecksum":"{rebuilt.binary}","archiveSize":{rebuilt.size}}' through B
+    Then it answers 200
+    And the answer's uploadUrl is kept as the upload "rebuiltURL"
+    And the provider file "rebuilt" put at the upload "rebuiltURL" answers a status below 300
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=1.2.0" through A
+    Then the answer's platforms is '[{"architecture":"amd64","os":"linux"},{"architecture":"mips","os":"plan9"}]'
+
+  # The same registration on the S3-compatible store.
+  # ref: decision 0005 § "Object storage"; DV-147
+  @objectstore @op:terraformProviderVersionRegisterPlatformV2 @case:success
+  Scenario: A publisher registers a platform and uploads its archive to the S3-compatible store
+    Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And it answers 201
+    And the GPG key fixture "subkey-signs" is kept as "subkey"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{subkey}"}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    And it answers 201
+    And the answer's provider version is kept as "v"
+    And the provider archive "linux" holds the binary "terraform-provider-widgets_v1.2.0"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v}/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"{linux.sha256}","binaryChecksum":"{linux.binary}","archiveSize":{linux.size}}' through B
+    Then it answers 200
+    And the answer's uploadUrl is kept as the upload "first"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v}/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"{linux.sha256}","binaryChecksum":"{linux.binary}","archiveSize":{linux.size}}' through A
+    Then it answers 200
+    And the answer's uploadUrl is kept as the upload "again"
+    And the provider file "linux", changed in one byte, put at the upload "first" answers a status of 400 or more
+    And the provider file "linux" put at the upload "again" answers a status below 300
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=1.2.0" through B
+    Then the answer's platforms is '[{"architecture":"amd64","os":"linux"}]'
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v}/register-platform" with '{"os":"plan9","architecture":"mips","archiveChecksum":"{linux.sha256}","binaryChecksum":"{linux.binary}","archiveSize":{linux.size}}' through A
+    Then it answers 200
+    Given the provider archive "rebuilt" holds the binary "terraform-provider-widgets_v1.2.0_rebuilt"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v}/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"{rebuilt.sha256}","binaryChecksum":"{rebuilt.binary}","archiveSize":{rebuilt.size}}' through B
+    Then it answers 200
+    And the answer's uploadUrl is kept as the upload "rebuiltURL"
+    And the provider file "rebuilt" put at the upload "rebuiltURL" answers a status below 300
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=1.2.0" through A
+    Then the answer's platforms is '[{"architecture":"amd64","os":"linux"},{"architecture":"mips","os":"plan9"}]'
+
+  # A platform archive is at most registry.providers.max_archive_size, 512
+  # MiB by default, and its checksum is "Hex-encoded SHA 256 checksum of the
+  # zip archive."; a platform of an unknown version is not found, as
+  # Spacelift answered it.
+  # ref: decision 0014 § "Settings"; Spacelift as observed, 2026-12-19
+  @op:terraformProviderVersionRegisterPlatformV2 @case:failure
+  Scenario: A platform with a malformed checksum or on an unknown version is refused
+    Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And it answers 201
+    And the GPG key fixture "subkey-signs" is kept as "subkey"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{subkey}"}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    And it answers 201
+    And the answer's provider version is kept as "v"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v}/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"not-a-checksum","binaryChecksum":"{64 × d}","archiveSize":1}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/archiveChecksum"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/01KAAAAAAAAAAAAAAAAAAAAAAA/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"{64 × c}","binaryChecksum":"{64 × d}","archiveSize":1}' through A
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v}/register-platform" with '{"architecture":"amd64","archiveChecksum":"{64 × c}","binaryChecksum":"{64 × d}","archiveSize":1}' through B
+    Then it answers a 400 problem "invalid-request"
+    And the problem refuses the field "/os"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v}/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"{64 × c}","binaryChecksum":"{64 × d}"}' through A
+    Then it answers a 400 problem "invalid-request"
+    And the problem refuses the field "/archiveSize"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v}/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"{64 × c}","binaryChecksum":"{64 × d}","archiveSize":536870913}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/archiveSize"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v}/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"{64 × c}","binaryChecksum":"{64 × d}","archiveSize":536870912}' through A
+    Then it answers 200
+
+  # A version's description is Markdown, such as release notes; a PUT
+  # replaces it and a merge patch's null clears it.
+  # ref: decision 0022; DV-085; DV-086; DV-088
+  @op:terraformProviderVersionUpdate @op:terraformProviderVersionPatch @case:success
+  Scenario: A publisher describes a version
+    Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And it answers 201
+    And the GPG key fixture "subkey-signs" is kept as "subkey"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{subkey}"}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    And it answers 201
+    And the answer's provider version is kept as "v"
+    And token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=1.2.0" through A
+    And the answer's updatedAt is kept as "created"
+    And the clock passes the second kept as "created"
+    When token "h" sends "PUT /api/v1/terraform-provider-versions/{v}" with '{"description":"## 1.2.0\n- first"}' through B
+    Then it answers 200
+    And the answer's description is '"## 1.2.0\n- first"'
+    And the answer's updatedAt is later than the one kept as "created"
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=1.2.0" through A
+    Then the answer's description is '"## 1.2.0\n- first"'
+    When token "h" sends "PATCH /api/v1/terraform-provider-versions/{v}" with '{"description":null}' through A
+    Then it answers 200
+    And the answer has no member "description"
+    When token "h" sends "PATCH /api/v1/terraform-provider-versions/{v}" with '{"description":"patched"}' through B
+    Then it answers 200
+    And the answer's description is '"patched"'
+
+  @op:terraformProviderVersionUpdate @op:terraformProviderVersionPatch @case:failure
+  Scenario: A description for an unknown version, or under a stale ETag, is refused
+    Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And it answers 201
+    And the GPG key fixture "subkey-signs" is kept as "subkey"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{subkey}"}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    And it answers 201
+    And the answer's provider version is kept as "v"
+    When token "h" sends "PUT /api/v1/terraform-provider-versions/01KAAAAAAAAAAAAAAAAAAAAAAA" with '{"description":"x"}' through B
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "PATCH /api/v1/terraform-provider-versions/01KAAAAAAAAAAAAAAAAAAAAAAA" with '{"description":"x"}' through A
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "PUT /api/v1/terraform-provider-versions/{v}" with '{}' through B
+    Then it answers a 400 problem "invalid-request"
+    And the problem refuses the field "/description"
+    When token "h" sends "PUT /api/v1/terraform-provider-versions/{v}" with '{"description":"x","number":"2.0.0"}' through A
+    Then it answers a 400 problem "invalid-request"
+    And the problem refuses the field "/number"
+    When token "h" sends "PUT /api/v1/terraform-provider-versions/{v}" with '{"description":"one"}' through A
+    Then it answers 200
+    And the answer's ETag is kept as "one"
+    When token "h" sends "PUT /api/v1/terraform-provider-versions/{v}" with '{"description":"two"}' if matching the ETag "one" through B
+    Then it answers 200
+    When token "h" sends "PUT /api/v1/terraform-provider-versions/{v}" with '{"description":"three"}' if matching the ETag "one" through A
+    Then it answers a 412 problem "precondition-failed"
+    When token "h" sends "PATCH /api/v1/terraform-provider-versions/{v}" with '{"description":"three"}' if matching the ETag "one" through B
+    Then it answers a 412 problem "precondition-failed"
+
+  # Deleting a draft answers it with deleted true and frees its number, as
+  # Spacelift's documentation says; its files leave with it. An unknown
+  # version is not found, the route's answer for the null Spacelift gave.
+  # ref: report 15 § 10.2; decision 0014 § "Storage"; Spacelift as observed, 2026-12-19
+  @op:terraformProviderVersionDelete @case:success
+  Scenario: A publisher deletes a draft and reuses its number
+    Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And it answers 201
+    And the GPG key fixture "subkey-signs" is kept as "subkey"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{subkey}"}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    And it answers 201
+    And the answer's provider version is kept as "v"
+    And token "h" sends "POST /api/v1/terraform-provider-versions/{v}/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"{64 × c}","binaryChecksum":"{64 × d}","archiveSize":1}' through A
+    And it answers 200
+    When token "h" sends "DELETE /api/v1/terraform-provider-versions/{v}" through B
+    Then it answers 200
+    And the answer's id is '"{v}"'
+    And the answer's number is '"1.2.0"'
+    And the answer's deleted is 'true'
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=1.2.0" through A
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through B
+    Then it answers 201
+
+  @op:terraformProviderVersionDelete @case:failure
+  Scenario: Deleting an unknown version, or under a stale ETag, is refused
+    Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And it answers 201
+    And the GPG key fixture "subkey-signs" is kept as "subkey"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{subkey}"}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    And it answers 201
+    And the answer's provider version is kept as "v"
+    When token "h" sends "DELETE /api/v1/terraform-provider-versions/01KAAAAAAAAAAAAAAAAAAAAAAA" through B
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "PUT /api/v1/terraform-provider-versions/{v}" with '{"description":"one"}' through A
+    And the answer's ETag is kept as "one"
+    And token "h" sends "PUT /api/v1/terraform-provider-versions/{v}" with '{"description":"two"}' through B
+    And it answers 200
+    When token "h" sends "DELETE /api/v1/terraform-provider-versions/{v}" if matching the ETag "one" through A
+    Then it answers a 412 problem "precondition-failed"
+    When token "h" sends "DELETE /api/v1/terraform-provider-versions/{v}" through B
+    Then it answers 200
+    When token "h" sends "DELETE /api/v1/terraform-provider-versions/{v}" through A
+    Then it answers a 404 problem "not-found"
+
+  # Deleting a provider deletes its drafts with their platforms and files.
+  # Spacelift's answer for a provider with versions was not observed; this
+  # is C363's fallback.
+  # ref: decision 0014 § "Storage"; C363
+  @op:terraformProviderDelete @case:success
+  Scenario: A space admin deletes a provider with a draft and starts again
+    Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And it answers 201
+    And the GPG key fixture "subkey-signs" is kept as "subkey"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{subkey}"}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    And it answers 201
+    And the answer's provider version is kept as "old"
+    And token "h" sends "POST /api/v1/terraform-provider-versions/{old}/register-platform" with '{"os":"linux","architecture":"amd64","archiveChecksum":"{64 × c}","binaryChecksum":"{64 × d}","archiveSize":1}' through A
+    And it answers 200
+    When token "h" sends "DELETE /api/v1/terraform-providers/widgets" through B
+    Then it answers 200
+    And the answer's deleted is 'true'
+    When token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    Then it answers 201
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.2.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"{64 × a}","signatureFileSHA":"{64 × b}","shaSumsFileSize":1,"signatureFileSize":1}}' through B
+    Then it answers 201
+    And the answer's provider version is kept as "new"
+    When token "h" sends "GET /api/v1/terraform-providers/widgets" through A
+    Then the answer's versions lists the provider versions "1.2.0"
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=1.2.0" through B
+    Then the answer's id is '"{new}"'

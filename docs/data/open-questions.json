@@ -4836,6 +4836,90 @@
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
       ]
+    },
+    {
+      "id": "C358",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "Which provider version numbers does terraformProviderVersionCreate accept, and what does it answer for each of 1.2, v1.2.0, 1.3.0-rc.1, 1.2.0+build.5 and not-a-version? Spacelift's schema says only \"Semantically versioned number\". Until observed, infraweave accepts 1.3.0-rc.1 as sent and refuses the other four with 422 at /input/number. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), create a version with each number; record the number each answers or its error text",
+      "blocks": "the provider version number rule",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C359",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What does terraformProviderVersionCreate answer for a signingKeyId that is unregistered, a revoked key's, a registered key's ID in lower case and a registered key's signing subkey ID, and which signingKeyId does the version read back? Spacelift's schema says \"This key must be registered with the Spacelift account, and may not be revoked.\" Until observed, decision 0014 § \"GPG keys\" stands: either case and a signing subkey's ID name the key, the version reads back the registered key's id, and an unregistered or revoked key answers 422 at /input/signingKeyId with infraweave's own text. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), create a version naming each key ID; record each answer or error text and the version's signingKeyId",
+      "blocks": "the signing key a version names and its refusal texts",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C360",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What error text does terraformProviderVersionCreate answer for a number its provider already has? Spacelift's schema says the number is \"unique for this provider\". Until observed, infraweave answers 409 already-exists and no detail is asserted. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), create one number twice for one provider; record the error text",
+      "blocks": "the duplicate number's detail",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C361",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What does terraformProviderVersionRegisterPlatformV2 answer when a draft's OS and architecture are registered again with the same archiveChecksum, and with another, and what does the version's platforms then hold? Spacelift's request docs say \"This call is idempotent so registering the same platform multiple times will not create multiple copies\". Until observed, infraweave answers the same upload for the same declaration and lets a new declaration replace the old while the version is a draft, the pair listed once. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), register linux/amd64 twice with one archiveChecksum, then with another; record each answer and the version's platforms",
+      "blocks": "a platform registered again with another archive",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C362",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "May a writer, not an admin, of a provider's space create a version and register its platforms, and which allowedActions does a version list for an admin and for a writer? Report 15 § 10.7 says the version actions \"fall back to Writer\" and § 10.3 that the publishing key \"must be admin of the provider's space\". Until observed, a writer may, and a version lists the caller's actions among the catalogue's five that act on a version that exists: TERRAFORM_PROVIDER_VERSION_UPDATE, _DELETE, _PUBLISH, _REVOKE and _REGISTER_PLATFORM. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), with an API key that is a writer of the provider's space, call terraformProviderVersionCreate and terraformProviderVersionRegisterPlatformV2; read the version as the admin and as the writer and record each allowedActions",
+      "blocks": "who publishes a provider version and a version's allowedActions",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C363",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What does terraformProviderDelete answer for a provider that has a draft, a published or a revoked version, and can the provider and the same number be created again afterwards? Until observed, the delete removes the provider's versions, whatever their status, with their platforms and files, and frees their numbers. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), delete a provider that has a draft, create it again and create the same number; repeat with a published version and with a revoked one; record each answer",
+      "blocks": "deleting a provider that has versions",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C364",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "When an account that holds a draft provider version moves to a plan without provider versions, what do terraformProviderVersionUpdate and terraformProviderVersionDelete answer on the draft? Until observed, decision 0014 § \"Features\" stands: creating a version is the only operation the tier gates. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), create a draft, move the account to a plan without provider versions if the plan can be changed, then call terraformProviderVersionUpdate and terraformProviderVersionDelete on the draft; record each answer",
+      "blocks": "which provider version writes the tier gates",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
     }
   ]
 }

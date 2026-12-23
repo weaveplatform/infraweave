@@ -32,6 +32,16 @@ type Service struct {
 	spaces accessapi.Spaces
 	authz  accessapi.Authorizer
 	now    func() time.Time
+	// versions deletes a provider's versions before it; nil while no
+	// versions service is wired.
+	versions *Versions
+}
+
+// WithVersions has s delete a provider's versions through v before the
+// provider.
+func (s *Service) WithVersions(v *Versions) *Service {
+	s.versions = v
+	return s
 }
 
 // New returns the service over d.
@@ -148,9 +158,9 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, typ string, ex
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
 
-// Delete deletes acct's provider typ when expect accepts its version and
-// answers it as it was. Its type is free again at once. The route has
-// decided TERRAFORM_PROVIDER_DELETE on the provider's space.
+// Delete deletes acct's provider typ when expect accepts its version, with
+// its versions, and answers it as it was. Its type is free again at once.
+// The route has decided TERRAFORM_PROVIDER_DELETE on the provider's space.
 func (s *Service) Delete(ctx context.Context, acct kernel.AccountID, typ string, expect kernel.Expect) (port.Provider, error) {
 	var out port.Provider
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
@@ -164,6 +174,11 @@ func (s *Service) Delete(ctx context.Context, acct kernel.AccountID, typ string,
 			return err //nolint:wrapcheck // kernel.ErrStale is the answer
 		}
 		out = cur
+		if s.versions != nil {
+			if err := s.versions.deleteOf(ctx, acct, typ); err != nil {
+				return err
+			}
+		}
 		return s.store.DeleteProvider(ctx, acct, typ, cur.Version) //nolint:wrapcheck // the store names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself

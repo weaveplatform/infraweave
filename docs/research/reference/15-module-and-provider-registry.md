@@ -828,6 +828,13 @@ Whether a `DRAFT` can be revoked or a `REVOKED` version deleted is *(unverified)
 presigned upload URL; once a platform is registered its binary must be uploaded [G].
 Spacelift does not validate the OS, architecture or protocol versions; Terraform does [G].
 
+The free tier refuses every version create, so these are *(unverified)*: which numbers a
+version accepts beyond "Semantically versioned number" (C358); the answers for an
+unregistered, revoked, lower-case or subkey `signingKeyId` (C359); the text for a number
+used twice (C360); a platform registered again with another archive (C361); whether a
+space writer publishes, and a version's `allowedActions` (C362); deleting a provider that
+has versions (C363); and which version writes the tier gates after a plan change (C364).
+
 ### 10.3 Publishing flow
 
 `spacectl provider create-version --type <type>` is designed for CI and runs these steps

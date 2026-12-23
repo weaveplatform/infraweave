@@ -29,16 +29,17 @@ import (
 // the caller cannot read; a create decides its own, on the space it
 // resolves.
 type Server struct {
-	svc       *module.Service
-	keys      *gpg.Service
-	providers *provider.Service
-	versions  *version.Service
-	sharing   *sharing.Service
-	authz     accessapi.Authorizer
-	spaces    accessapi.Spaces
-	accounts  accessapi.Accounts
-	attached  Attached
-	host      string
+	svc              *module.Service
+	keys             *gpg.Service
+	providers        *provider.Service
+	providerVersions *provider.Versions
+	versions         *version.Service
+	sharing          *sharing.Service
+	authz            accessapi.Authorizer
+	spaces           accessapi.Spaces
+	accounts         accessapi.Accounts
+	attached         Attached
+	host             string
 }
 
 // Attached reads what other domains attach to a module, for its view:

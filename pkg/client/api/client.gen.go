@@ -11350,8 +11350,14 @@ type TerraformProviderVersionInput struct {
 	// ShaSumsFileSHA Hex-encoded SHA 256 checksum of the checksums file.
 	ShaSumsFileSHA string `json:"shaSumsFileSHA"`
 
+	// ShaSumsFileSize Size of the checksums file in bytes.
+	ShaSumsFileSize int64 `json:"shaSumsFileSize"`
+
 	// SignatureFileSHA Hex-encoded SHA 256 checksum of the checksums signature file.
 	SignatureFileSHA string `json:"signatureFileSHA"`
+
+	// SignatureFileSize Size of the checksums signature file in bytes.
+	SignatureFileSize int64 `json:"signatureFileSize"`
 
 	// SigningKeyId ID of the GPG key used to sign the provider binaries. This key must be
 	// registered with the account, and may not be revoked.
@@ -11366,6 +11372,9 @@ type TerraformProviderVersionPlatformInput struct {
 
 	// ArchiveChecksum Hex-encoded SHA 256 checksum of the zip archive.
 	ArchiveChecksum string `json:"archiveChecksum"`
+
+	// ArchiveSize Size of the zip archive in bytes.
+	ArchiveSize int64 `json:"archiveSize"`
 
 	// BinaryChecksum Hex-encoded SHA 256 checksum of the archived binary.
 	BinaryChecksum string `json:"binaryChecksum"`

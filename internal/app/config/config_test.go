@@ -823,3 +823,55 @@ func TestUnitLoadKEK(t *testing.T) {
 		}
 	}
 }
+
+// TestUnitLoadRegistryProviders checks the limits of a provider
+// version's files: a SHA256SUMS file of at most 1 MiB and a platform
+// archive of at most 512 MiB with no file, loaded from the file and
+// overridden by the environment, and each refused at 0, naming its key.
+//
+// ref: decision 0014 § "Settings"
+func TestUnitLoadRegistryProviders(t *testing.T) {
+	c, err := loadArgs(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Providers.MaxSumsSize; got != 1<<20 {
+		t.Errorf("default largest SHA256SUMS file %d, want 1048576", got)
+	}
+	if got := c.Registry.Providers.MaxArchiveSize; got != 512<<20 {
+		t.Errorf("default largest platform archive %d, want 536870912", got)
+	}
+	file := writeFile(t, "registry:\n  providers:\n    max_sums_size: 2048\n    max_archive_size: 8192\n")
+	if c, err = loadArgs(t, "--config", file); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Providers.MaxSumsSize; got != 2048 {
+		t.Errorf("largest SHA256SUMS file from the file %d, want 2048", got)
+	}
+	if got := c.Registry.Providers.MaxArchiveSize; got != 8192 {
+		t.Errorf("largest platform archive from the file %d, want 8192", got)
+	}
+	t.Setenv("INFRAWEAVE_REGISTRY_PROVIDERS_MAX_SUMS_SIZE", "4096")
+	if c, err = loadArgs(t, "--config", file); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Providers.MaxSumsSize; got != 4096 {
+		t.Errorf("largest SHA256SUMS file from the environment %d, want 4096", got)
+	}
+	t.Setenv("INFRAWEAVE_REGISTRY_PROVIDERS_MAX_SUMS_SIZE", "0")
+	if _, err := loadArgs(t); err == nil || !strings.Contains(err.Error(), "registry.providers.max_sums_size") {
+		t.Errorf("a largest SHA256SUMS file of 0: %v", err)
+	}
+	t.Setenv("INFRAWEAVE_REGISTRY_PROVIDERS_MAX_SUMS_SIZE", "")
+	t.Setenv("INFRAWEAVE_REGISTRY_PROVIDERS_MAX_ARCHIVE_SIZE", "16384")
+	if c, err = loadArgs(t, "--config", file); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Providers.MaxArchiveSize; got != 16384 {
+		t.Errorf("largest platform archive from the environment %d, want 16384", got)
+	}
+	t.Setenv("INFRAWEAVE_REGISTRY_PROVIDERS_MAX_ARCHIVE_SIZE", "0")
+	if _, err := loadArgs(t); err == nil || !strings.Contains(err.Error(), "registry.providers.max_archive_size") {
+		t.Errorf("a largest platform archive of 0: %v", err)
+	}
+}

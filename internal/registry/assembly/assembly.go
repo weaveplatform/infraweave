@@ -42,6 +42,10 @@ const Entity = "module"
 // access domain's subjects name it.
 const ProviderEntity = "terraform_provider"
 
+// ProviderVersionEntity is the kind of the registry's Terraform provider
+// versions, as the access domain's subjects name it.
+const ProviderVersionEntity = "terraform_provider_version"
+
 // Stream is the registry domain's migration stream.
 func Stream() migrate.Stream { return pg.Stream() }
 
@@ -100,18 +104,29 @@ type Deps struct {
 }
 
 // Objects is the object store a version's archive is kept in and signed
-// for download from; blobs.Objects is one.
+// for download from, and a provider version's files
+// are uploaded to; blobs.Objects is one.
 type Objects interface {
 	version.Objects
 	protocol.Signer
 	protocol.Files
+	provider.Objects
 }
 
 // Settings are the registry's settings, under registry in the
 // configuration file.
 type Settings struct {
-	Modules  ModuleSettings   `mapstructure:"modules"`
-	Download DownloadSettings `mapstructure:"download"`
+	Modules   ModuleSettings   `mapstructure:"modules"`
+	Providers ProviderSettings `mapstructure:"providers"`
+	Download  DownloadSettings `mapstructure:"download"`
+}
+
+// ProviderSettings are the settings of Terraform provider versions.
+type ProviderSettings struct {
+	// MaxSumsSize bounds a version's SHA256SUMS file, in bytes.
+	MaxSumsSize int64 `mapstructure:"max_sums_size"`
+	// MaxArchiveSize bounds a version's platform archive, in bytes.
+	MaxArchiveSize int64 `mapstructure:"max_archive_size"`
 }
 
 // DownloadSettings are the settings of a module version's download.
@@ -130,23 +145,26 @@ type ModuleSettings struct {
 	MaxArchiveSize int64 `mapstructure:"max_archive_size"`
 }
 
-// DefaultSettings bound a version's archive at 64 MiB and hand out the
-// object store's signed URL, living 10 minutes, for a download.
+// DefaultSettings bound a version's archive at 64 MiB, a provider
+// version's SHA256SUMS file at 1 MiB and its platform archive at 512 MiB,
+// and hand out the object store's signed URL, living 10 minutes, for a
+// download.
 //
 // ref: decision 0014 § "Archive", § "Signed file URLs"
 func DefaultSettings() Settings {
 	return Settings{
-		Modules:  ModuleSettings{MaxArchiveSize: 64 << 20},
-		Download: DownloadSettings{Mode: protocol.Presigned, URLTTL: 10 * time.Minute},
+		Modules:   ModuleSettings{MaxArchiveSize: 64 << 20},
+		Providers: ProviderSettings{MaxSumsSize: 1 << 20, MaxArchiveSize: 512 << 20},
+		Download:  DownloadSettings{Mode: protocol.Presigned, URLTTL: 10 * time.Minute},
 	}
 }
 
 // ErrConfig reports a registry setting the server could not start with.
 var ErrConfig = errors.New("invalid registry configuration")
 
-// Validate rejects a largest archive of 0 bytes or below, a download mode
-// that is neither presigned nor proxy and a download URL lifetime that is
-// not positive.
+// Validate rejects a largest archive, SHA256SUMS file or platform archive
+// of 0 bytes or below, a download mode that is neither presigned nor proxy
+// and a download URL lifetime that is not positive.
 func (s Settings) Validate() error {
 	if s.Modules.MaxArchiveSize <= 0 {
 		return fmt.Errorf("%w: registry.modules.max_archive_size %d is not above 0", ErrConfig, s.Modules.MaxArchiveSize)
@@ -154,6 +172,12 @@ func (s Settings) Validate() error {
 	if s.Download.Mode != protocol.Presigned && s.Download.Mode != protocol.Proxy {
 		return fmt.Errorf("%w: registry.download.mode %q is not %s or %s", ErrConfig, s.Download.Mode,
 			protocol.Presigned, protocol.Proxy)
+	}
+	if s.Providers.MaxSumsSize <= 0 {
+		return fmt.Errorf("%w: registry.providers.max_sums_size %d is not above 0", ErrConfig, s.Providers.MaxSumsSize)
+	}
+	if s.Providers.MaxArchiveSize <= 0 {
+		return fmt.Errorf("%w: registry.providers.max_archive_size %d is not above 0", ErrConfig, s.Providers.MaxArchiveSize)
 	}
 	if s.Download.URLTTL <= 0 {
 		return fmt.Errorf("%w: registry.download.url_ttl %s is not above 0", ErrConfig, s.Download.URLTTL)
@@ -166,6 +190,7 @@ type Domain struct {
 	svc   *module.Service
 	keys  *gpg.Service
 	prov  *provider.Service
+	pver  *provider.Versions
 	ver   *version.Service
 	share *sharing.Service
 	store *pg.Store
@@ -193,11 +218,17 @@ func New(d Deps) *Domain {
 		PoolMetadata: d.PoolMetadata, StackIDs: d.StackIDs, Changes: changes(d), Versions: ver, Runs: d.ModuleRuns,
 	})
 	keys := gpg.New(store, d.DB, nil)
+	pver := provider.NewVersions(provider.VersionDeps{
+		Store: store, Providers: store, DB: d.DB, Keys: keys, Authz: d.Authz, Objects: objectsOf(d),
+		MaxSums:    d.Settings.Providers.MaxSumsSize,
+		MaxArchive: d.Settings.Providers.MaxArchiveSize,
+	})
 	prov := provider.New(provider.Deps{Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz})
 	share := sharing.New(sharing.Deps{
 		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz, Accounts: d.Owners, Features: d.Features,
 	})
 	svc.BindAccountShares(share)
+	prov.WithVersions(pver)
 	owners := moduleOwners{store: store, svc: svc, contexts: d.Contexts, environment: d.Environment}
 	td := version.TestRunDeps{Creator: d.Runs, Runtime: d.RuntimeConfigs, Elements: owners.elements}
 	if d.Runs == nil || d.RuntimeConfigs == nil {
@@ -205,7 +236,7 @@ func New(d Deps) *Domain {
 	}
 	ver.BindTestRuns(td)
 	return &Domain{
-		svc: svc, keys: keys, prov: prov, ver: ver, share: share, store: store, contexts: d.Contexts, environment: d.Environment,
+		svc: svc, keys: keys, prov: prov, pver: pver, ver: ver, share: share, store: store, contexts: d.Contexts, environment: d.Environment,
 		protocol: protocol.New(protocol.Deps{
 			Store: store, Accounts: d.Owners, Rule: share, Signer: d.Objects,
 			URLTTL: d.Settings.Download.URLTTL, Features: d.Features,
@@ -214,7 +245,7 @@ func New(d Deps) *Domain {
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
 			Integrations: d.Integrations,
-		}, host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithVersions(ver).WithSharing(share),
+		}, host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithProviderVersions(pver).WithVersions(ver).WithSharing(share),
 	}
 }
 
@@ -290,6 +321,11 @@ func (d *Domain) SpaceOf() accessapi.SpaceOf { return d.svc.SpaceOf }
 // lookup internal/app registers for ProviderEntity with the access domain.
 func (d *Domain) ProviderSpaceOf() accessapi.SpaceOf { return d.prov.SpaceOf }
 
+// ProviderVersionSpaceOf is the space of a Terraform provider version by its
+// ID, its provider's, the lookup internal/app registers for
+// ProviderVersionEntity with the access domain.
+func (d *Domain) ProviderVersionSpaceOf() accessapi.SpaceOf { return d.pver.SpaceOf }
+
 // Held are the registry's columns that hold other domains' rows, which
 // internal/app counts for orphans.
 func Held() []integrity.Held { return pg.Held() }
@@ -311,15 +347,20 @@ func (d *Domain) Jobs() []queue.Registration {
 // Purge deletes, so no transaction holds an account's every row at once.
 const PurgeBatch = 500
 
-// Purge deletes the deleted account acct's modules, GPG keys and
-// Terraform providers, and the shares of other accounts' modules to it.
-// internal/app runs it for each accessapi.Deleted.
+// Purge deletes the deleted account acct's modules, Terraform provider
+// versions, GPG keys and Terraform providers, versions before the keys
+// that sign them and the providers they belong to, and the shares of
+// other accounts' modules to it. internal/app runs it for each
+// accessapi.Deleted.
 func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
 	if err := d.share.Purge(ctx, acct, PurgeBatch); err != nil {
 		return err //nolint:wrapcheck // the store names the purge
 	}
 	if err := d.svc.Purge(ctx, acct, PurgeBatch); err != nil {
 		return err //nolint:wrapcheck // the store names the purge
+	}
+	if err := d.pver.Purge(ctx, acct, PurgeBatch); err != nil {
+		return err //nolint:wrapcheck // as above
 	}
 	if err := d.keys.Purge(ctx, acct, PurgeBatch); err != nil {
 		return err //nolint:wrapcheck // as above
@@ -410,4 +451,13 @@ func (d *Domain) BindIntegrations(i registryapi.ModuleIntegrations) { d.svc.Bind
 func (d *Domain) BindSources(m registryapi.ModuleSources) {
 	d.svc.BindSources(m)
 	d.ver.BindSources(m)
+}
+
+// objectsOf is d's object store as the provider version service takes
+// it: nil, refusing every upload, when d has none.
+func objectsOf(d Deps) provider.Objects {
+	if d.Objects == nil {
+		return nil
+	}
+	return d.Objects
 }
