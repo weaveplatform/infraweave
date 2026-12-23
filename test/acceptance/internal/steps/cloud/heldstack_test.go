@@ -28,6 +28,8 @@ type attachedAPI struct {
 	mu      sync.Mutex
 	stacks  []string
 	deletes []string
+	// busy is how many times an integration's delete is answered 503.
+	busy int
 }
 
 func (a *attachedAPI) router() http.Handler {
@@ -38,6 +40,10 @@ func (a *attachedAPI) router() http.Handler {
 		c, id := chi.URLParam(r, "collection"), chi.URLParam(r, "id")
 		a.deletes = append(a.deletes, c+"/"+id)
 		switch {
+		case c == "azure-integrations" && a.busy > 0:
+			a.busy--
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"status":503,"detail":"Microsoft Graph failed: 403 Authorization_RequestDenied; retry later."}`))
 		case c == "contexts" && len(a.stacks) > 0:
 			w.WriteHeader(http.StatusUnprocessableEntity)
 			_, _ = w.Write([]byte(`{"status":422,"detail":"context still has attachments"}`))
@@ -49,6 +55,30 @@ func (a *attachedAPI) router() http.Handler {
 		}
 	})
 	return r
+}
+
+func TestUnitAHeldIntegrationsUnavailableDeleteIsSentAgain(t *testing.T) {
+	const integration = "azure-integrations/entra"
+	for busy, want := range map[int]struct {
+		sent int
+		ok   bool
+	}{2: {3, true}, 100: {releaseTries, false}} {
+		api := &attachedAPI{busy: busy}
+		srv := httptest.NewServer(api.router())
+		t.Cleanup(srv.Close)
+		w := harness.StepWorld(t, harness.Process, &deployment.Manifest{})
+		w.Servers = append(w.Servers, &harness.Server{URL: srv.URL})
+		w.Tokens[relyingPartyToken] = "token"
+		r := &relyingPartySteps{w: w, held: &heldStack{
+			slug: "fed-azure-worker-ungranted", context: "context", integrations: []string{"/api/v1/" + integration},
+			release: func() {}, retryEvery: time.Millisecond,
+		}}
+		err := r.releaseStack(t.Context())
+		sent := len(slices.DeleteFunc(slices.Clone(api.deletes), func(d string) bool { return d != integration }))
+		if sent != want.sent || (err == nil) != want.ok || api.deletes[len(api.deletes)-1] != "contexts/context" {
+			t.Errorf("after %d refusals: deleted %v, %v", busy, api.deletes, err)
+		}
+	}
 }
 
 func TestUnitAHeldStackIsDeletedBeforeTheContextAttachedToIt(t *testing.T) {

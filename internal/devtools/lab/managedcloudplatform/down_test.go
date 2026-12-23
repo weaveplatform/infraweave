@@ -544,7 +544,8 @@ func TestUnitAFailedOnboardingIsStillOffboardedAndTheHostingDeploymentDestroyed(
 }
 
 // A failed offboarding still destroys the hosting deployment, fails the
-// cleanup and keeps the secrets, with which a retry offboards.
+// cleanup and keeps the secrets. A retry finds the platform destroyed,
+// and its organizations with it, so it signs in to nothing and passes.
 func TestUnitAFailedOffboardingDestroysTheHostingDeploymentAndFailsTheRun(t *testing.T) {
 	r := newTeardownRun(t)
 	r.up(t)
@@ -562,15 +563,12 @@ func TestUnitAFailedOffboardingDestroysTheHostingDeploymentAndFailsTheRun(t *tes
 	if _, err := os.Stat(filepath.Join(r.directory, SecretsFile)); err != nil {
 		t.Errorf("the secrets went with a failed cleanup: %v", err)
 	}
-	r.onboarder.mu.Lock()
-	r.onboarder.offboardErr = nil
-	r.onboarder.mu.Unlock()
 	again, err := r.down(t, DownOptions{})
-	if err != nil || again.Platform.Offboarding != Offboarded {
+	if err != nil || again.Platform.Offboarding != PlatformDestroyed {
 		t.Fatalf("the retry %+v %v", again.Platform, err)
 	}
-	if n := len(r.onboarder.offboards()); n != 2 {
-		t.Errorf("offboarded %d times, want the failure and the retry", n)
+	if n := len(r.onboarder.offboards()); n != 1 {
+		t.Errorf("offboarded %d times, want the failure alone", n)
 	}
 }
 

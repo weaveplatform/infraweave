@@ -1185,6 +1185,9 @@ func (s *Service) PoolInUse(ctx context.Context, acct kernel.AccountID, id kerne
 	return s.store.PoolInUse(ctx, acct, id) //nolint:wrapcheck // the store names the read
 }
 
+// SpaceEntities implements accessapi.SpaceEntities.
+func (*Service) SpaceEntities() string { return "stacks" }
+
 // SpaceInUse reports whether a stack lives in space, which refuses its
 // deletion.
 func (s *Service) SpaceInUse(ctx context.Context, acct kernel.AccountID, space kernel.ULID) (bool, error) {

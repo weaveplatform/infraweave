@@ -21642,7 +21642,7 @@ type ClientInterface interface {
 
 	// SpaceDelete Delete Space
 	//
-	// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
+	// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities, whose kinds the answer names, are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
 	//
 	// Corresponds with DELETE /spaces/{spaceId} (the `SpaceDelete` operationId).
 	SpaceDelete(ctx context.Context, spaceId string, params *SpaceDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -32712,7 +32712,7 @@ func (c *Client) SearchSpacesSuggestions(ctx context.Context, body SearchSpacesS
 
 // SpaceDelete Delete Space
 //
-// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
+// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities, whose kinds the answer names, are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
 //
 // Corresponds with DELETE /spaces/{spaceId} (the `SpaceDelete` operationId).
 func (c *Client) SpaceDelete(ctx context.Context, spaceId string, params *SpaceDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -71346,7 +71346,7 @@ type ClientWithResponsesInterface interface {
 
 	// SpaceDeleteWithResponse Delete Space
 	//
-	// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
+	// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities, whose kinds the answer names, are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -135849,7 +135849,7 @@ func (c *ClientWithResponses) SearchSpacesSuggestionsWithResponse(ctx context.Co
 
 // SpaceDeleteWithResponse Delete Space
 //
-// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
+// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities, whose kinds the answer names, are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
 //
 // Returns a wrapper object for the known response body format(s).
 //

@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/cucumber/godog"
 
@@ -87,6 +88,8 @@ type heldStack struct {
 	slug, context string
 	integrations  []string
 	release       func()
+	// retryEvery is the wait between tries of a delete.
+	retryEvery time.Duration
 }
 
 // relyingPartyFixture is one relying party a fake cloud holds: what a
@@ -460,9 +463,14 @@ func (r *relyingPartySteps) holdStack(ctx context.Context, slug string) error {
 	case <-ctx.Done():
 		return fmt.Errorf("%w: waiting for the stack %s: %w", harness.ErrStep, slug, ctx.Err())
 	}
-	r.held = &heldStack{slug: slug, release: func() { <-slot }}
+	r.held = &heldStack{slug: slug, release: func() { <-slot }, retryEvery: 10 * time.Second}
 	return nil
 }
+
+// releaseTries is how often a delete the server answers 503 is sent. An
+// Azure integration's delete needs Microsoft Graph, and one left behind
+// refuses the next scenario of its name and the run space's deletion.
+const releaseTries = 6
 
 // releaseStack deletes the held stack, its integrations and then its
 // context, which the server refuses to delete while a stack is attached
@@ -482,6 +490,11 @@ func (r *relyingPartySteps) releaseStack(ctx context.Context) error {
 			continue
 		}
 		resp, err := r.w.Do(ctx, "A", relyingPartyToken, http.MethodDelete, path, nil)
+		for try := 1; err == nil && resp.Status == http.StatusServiceUnavailable && try < releaseTries; try++ {
+			if err = sleep(ctx, h.retryEvery); err == nil {
+				resp, err = r.w.Do(ctx, "A", relyingPartyToken, http.MethodDelete, path, nil)
+			}
+		}
 		if err == nil && resp.Status != http.StatusOK && resp.Status != http.StatusNoContent && resp.Status != http.StatusNotFound {
 			err = fmt.Errorf("%w: deleting %s answered %d %s", harness.ErrStep, path, resp.Status, resp.Body)
 		}

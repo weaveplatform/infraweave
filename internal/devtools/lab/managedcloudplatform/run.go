@@ -382,11 +382,11 @@ func (w *wholeRun) profileManifest(shared string, d capabilityprofile.Definition
 const LeftoversFile = "leftovers.json"
 
 // ErrLeftovers fails a capability profile whose gherkin feature scenarios
-// left a space, a stack or a context in the run space.
-var ErrLeftovers = errors.New("gherkin feature scenarios left spaces, stacks or contexts behind")
+// left a space, a stack, a context or an integration in the run space.
+var ErrLeftovers = errors.New("gherkin feature scenarios left spaces, stacks, contexts or integrations behind")
 
 // leftovers lists, with the accountAdmin key, the spaces below the run
-// space, and the stacks and contexts in or below it, whose names carry
+// space, and the stacks, contexts and integrations in or below it, whose names carry
 // the prefix of a gherkin feature scenario's names: what a cleanup did
 // not delete, which offboarding's deletion of the run space would
 // otherwise refuse only at teardown, naming no capability profile. It
@@ -413,7 +413,7 @@ func (w *wholeRun) leftovers(ctx context.Context, name string) error {
 		return fmt.Errorf("%w: the leftover check: %w", ErrRun, err)
 	}
 	if len(names) > 0 {
-		w.line(name + " left " + strconv.Itoa(len(names)) + " spaces, stacks or contexts in the run space")
+		w.line(name + " left " + strconv.Itoa(len(names)) + " spaces, stacks, contexts or integrations in the run space")
 		return fmt.Errorf("%w: %s left %s in the run space; %s/%s/%s lists them",
 			ErrLeftovers, name, strings.Join(names, ", "), evidence.Directory, name, LeftoversFile)
 	}

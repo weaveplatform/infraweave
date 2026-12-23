@@ -98,8 +98,11 @@ func TestUnitLeftoversNameThePrefixedStacksAndContextsInOrBelowTheRunSpace(t *te
 	f.addEntity(contextsRoute, AccountSlug, "acc-ffffffff-elsewhere", runSpaceParent)
 	f.addEntity(stacksRoute, AccountSlug, "acc-0a1b2c3d-web", runSpace)
 	f.addEntity(stacksRoute, AccountSlug, "acc-ffffffff-elsewhere", runSpaceParent)
+	f.addEntity(azureRoute, AccountSlug, "fed-azure-worker-ungranted", runSpace)
+	f.addEntity(awsRoute, AccountSlug, "acc-0a1b2c3d-role", "acc-0a1b2c3d-Team")
 	got, err := Leftovers(context.Background(), f.config(), keyFile, runSpace)
 	want := []string{
+		"aws integration acc-0a1b2c3d-role", "azure integration fed-azure-worker-ungranted",
 		"context acc-0a1b2c3d-fed-aws-server", "context acc-0a1b2c3d-inner", "space acc-0a1b2c3d-Team", "stack acc-0a1b2c3d-web",
 	}
 	if err != nil || !slices.Equal(got, want) {

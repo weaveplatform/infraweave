@@ -111,7 +111,7 @@ type Cleanup struct {
 	// offboarding of the run's organizations.
 	Platform *Cleanup `json:"platform,omitempty"`
 	// Offboarding is how the platform's offboarding ended: offboarded,
-	// never-onboarded, unreachable, skipped-resumed or failed.
+	// never-onboarded, unreachable, skipped-resumed, platform-destroyed or failed.
 	Offboarding string `json:"offboarding,omitempty"`
 	// Externals are what the run owns outside every cloud, each read back.
 	Externals []External `json:"externals,omitempty"`

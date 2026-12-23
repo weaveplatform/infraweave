@@ -74,6 +74,9 @@ func (s *Service) SpaceGuard() SpaceGuard { return SpaceGuard{s} }
 // StackGuard is the service as a stacksapi.StackGuard.
 func (s *Service) StackGuard() StackGuard { return StackGuard{s} }
 
+// SpaceEntities implements accessapi.SpaceEntities.
+func (SpaceGuard) SpaceEntities() string { return "AWS or Azure integrations" }
+
 // SpaceInUse reports whether an AWS or an Azure integration lives in
 // space, which refuses its deletion.
 func (g SpaceGuard) SpaceInUse(ctx context.Context, acct kernel.AccountID, space kernel.ULID) (bool, error) {
