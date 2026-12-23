@@ -2045,7 +2045,9 @@ components:
           description: Key of the policy input.
           type: string
         outcome:
-          description: Outcome of evaluating policy.
+          description: |-
+            Outcome of evaluating policy, warn for a plan policy that warns and
+            does not deny.
           type: string
         timestamp:
           description: Unix timestamp of policy evaluation.
@@ -2779,7 +2781,10 @@ components:
           description: Globally unique ID of this policy receipt.
           type: string
         outcome:
-          description: Basic string representation of the policy's evaluation result.
+          description: |-
+            Basic string representation of the policy's evaluation result: ALLOW,
+            WARN, DENY, APPROVE, REJECT, UNDECIDED, IGNORE, PUSH, TRIGGER or
+            NOTIFY. A plan policy that warns and does not deny answers WARN.
           type: string
         policyDeleted:
           description: Indicates whether the policy was deleted.

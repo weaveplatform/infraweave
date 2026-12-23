@@ -151,6 +151,9 @@ type ProviderSettings struct {
 	MaxSumsSize int64 `mapstructure:"max_sums_size"`
 	// MaxArchiveSize bounds a version's platform archive, in bytes.
 	MaxArchiveSize int64 `mapstructure:"max_archive_size"`
+	// MaxDocsSize bounds a version's documentation archive, in bytes once
+	// decoded from base64.
+	MaxDocsSize int64 `mapstructure:"max_docs_size"`
 }
 
 // DownloadSettings are the settings of a module version's download.
@@ -181,16 +184,16 @@ type ModuleSettings struct {
 }
 
 // DefaultSettings bound a version's archive at 64 MiB, a provider
-// version's SHA256SUMS file at 1 MiB and its platform archive at 512 MiB,
-// and hand out the object store's signed URL for a download, living 10
+// version's SHA256SUMS file at 1 MiB, its platform archive at 512 MiB and
+// its documentation archive at 10 MiB, and hand out the object store's signed URL for a download, living 10
 // minutes for a module version's archive and 1 minute for a provider's
 // files.
 //
-// ref: decision 0014 § "Archive", § "Signed file URLs"
+// ref: decision 0014 § "Archive", § "Signed file URLs", § "Settings"
 func DefaultSettings() Settings {
 	return Settings{
 		Modules:   ModuleSettings{MaxArchiveSize: 64 << 20, FetchTimeout: version.DefaultFetchTimeout},
-		Providers: ProviderSettings{MaxSumsSize: 1 << 20, MaxArchiveSize: 512 << 20},
+		Providers: ProviderSettings{MaxSumsSize: 1 << 20, MaxArchiveSize: 512 << 20, MaxDocsSize: 10 << 20},
 		Download:  DownloadSettings{Mode: protocol.Presigned, URLTTL: 10 * time.Minute, ProviderURLTTL: time.Minute},
 	}
 }
@@ -198,8 +201,8 @@ func DefaultSettings() Settings {
 // ErrConfig reports a registry setting the server could not start with.
 var ErrConfig = errors.New("invalid registry configuration")
 
-// Validate rejects a largest archive, SHA256SUMS file or platform archive
-// of 0 bytes or below, a download mode that is neither presigned nor proxy
+// Validate rejects a largest archive, SHA256SUMS file, platform archive or
+// documentation archive of 0 bytes or below, a download mode that is neither presigned nor proxy
 // and a download URL lifetime, a module's or a provider's, that is not
 // positive.
 func (s Settings) Validate() error {
@@ -215,6 +218,9 @@ func (s Settings) Validate() error {
 	}
 	if s.Providers.MaxArchiveSize <= 0 {
 		return fmt.Errorf("%w: registry.providers.max_archive_size %d is not above 0", ErrConfig, s.Providers.MaxArchiveSize)
+	}
+	if s.Providers.MaxDocsSize <= 0 {
+		return fmt.Errorf("%w: registry.providers.max_docs_size %d is not above 0", ErrConfig, s.Providers.MaxDocsSize)
 	}
 	if s.Download.URLTTL <= 0 {
 		return fmt.Errorf("%w: registry.download.url_ttl %s is not above 0", ErrConfig, s.Download.URLTTL)
@@ -237,6 +243,8 @@ type Domain struct {
 	rel   *release.Service
 	store *pg.Store
 	api   http.Server
+	// maxDocs is the largest documentation archive, in bytes once decoded.
+	maxDocs int64
 	// protocol serves the module registry protocol.
 	protocol *protocol.Handler
 	// contexts and environment resolve a module's elements for its runs.
@@ -278,6 +286,7 @@ func New(d Deps) *Domain {
 		Store: store, Providers: store, DB: d.DB, Keys: keys, Authz: d.Authz, Objects: objectsOf(d),
 		MaxSums:    d.Settings.Providers.MaxSumsSize,
 		MaxArchive: d.Settings.Providers.MaxArchiveSize,
+		MaxDocs:    d.Settings.Providers.MaxDocsSize,
 	})
 	prov := provider.New(provider.Deps{Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz})
 	share := sharing.New(sharing.Deps{
@@ -303,6 +312,7 @@ func New(d Deps) *Domain {
 	return &Domain{
 		svc: svc, keys: keys, prov: prov, pver: pver, ver: ver, share: share, cons: cons, rel: rel, store: store, contexts: d.Contexts, environment: d.Environment,
 		protocol: proto,
+		maxDocs:  d.Settings.Providers.MaxDocsSize,
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
 			Integrations: d.Integrations,
@@ -385,6 +395,22 @@ func (d *Domain) Routes(r chi.Router) {
 	if d != nil {
 		d.protocol.Routes(r)
 	}
+}
+
+// docsEnvelope is the room a documentation upload's body has beside its
+// base64 archive, for the JSON around it.
+const docsEnvelope = 4 << 10
+
+// MaxDocsBody is how many bytes the body of a documentation upload may
+// carry: the largest archive in base64 and its envelope, which internal/app
+// bounds the operation by before anything reads it. A nil domain bounds it
+// by the default.
+func (d *Domain) MaxDocsBody() int64 {
+	limit := DefaultSettings().Providers.MaxDocsSize
+	if d != nil {
+		limit = d.maxDocs
+	}
+	return (limit+2)/3*4 + docsEnvelope
 }
 
 // Discovery is the domain's entries of the service discovery document,

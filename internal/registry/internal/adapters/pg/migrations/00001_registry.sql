@@ -484,3 +484,21 @@ CREATE TABLE provider_version_platforms (
     PRIMARY KEY (account_id, version_id, os, arch),
     FOREIGN KEY (account_id, version_id) REFERENCES provider_versions (account_id, id)
 );
+
+-- A documentation file of a provider version. key is its path in the
+-- archive it was uploaded in, which the API names it by, filename its last
+-- path element and type what its path makes it. Its content is an object
+-- of the modules store under object_key, of size bytes. An upload replaces
+-- every row of its version.
+-- ref: decision 0014 § "Documentation", § "Storage"
+CREATE TABLE provider_version_docs (
+    account_id uuid   NOT NULL,
+    version_id uuid   NOT NULL,
+    key        text   NOT NULL,
+    filename   text   NOT NULL,
+    type       text   NOT NULL CHECK (type IN ('UNKNOWN', 'OVERVIEW', 'RESOURCE', 'DATA_SOURCE')),
+    object_key text   NOT NULL,
+    size       bigint NOT NULL,
+    PRIMARY KEY (account_id, version_id, key),
+    FOREIGN KEY (account_id, version_id) REFERENCES provider_versions (account_id, id)
+);

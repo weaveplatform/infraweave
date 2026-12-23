@@ -11,13 +11,16 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/idempotency"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/fs"
+	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
 )
 
 // TestUnitBoundedBodies checks server.max_body_bytes on an operation of
 // each surface: a body over it answers 413 payload-too-large whether it
 // declares its length or arrives chunked, with an Idempotency-Key or
-// without, while a body at the bound passes it; and the fs driver's blob
-// PUT is bounded by its signed URL, not by it.
+// without, while a body at the bound passes it; the fs driver's blob
+// PUT is bounded by its signed URL, not by it; and a documentation
+// upload's body by its own bound, before any of it is read when it declares
+// its length and at the bound when it does not.
 func TestUnitBoundedBodies(t *testing.T) {
 	c := config.Defaults().Server
 	c.MaxBodyBytes = 64
@@ -25,11 +28,13 @@ func TestUnitBoundedBodies(t *testing.T) {
 		Domains{Auth: byAddress{}, OperatorAuth: byAddress{}, WorkerAuth: byAddress{}},
 		Platform{}, Blobs{Routes: (&fs.Bucket{}).Routes})
 	sent := 0
+	unread := 0
 	post := func(method, target string, size int, chunked bool, key string) *httptest.ResponseRecorder {
 		// Each request is its own caller, so no budget runs out.
 		sent++
 		body := `{"x":"` + strings.Repeat("x", size-8) + `"}`
-		r := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
+		source := strings.NewReader(body)
+		r := httptest.NewRequestWithContext(t.Context(), method, target, source)
 		r.RemoteAddr = fmt.Sprintf("198.51.100.%d:1", sent)
 		r.Header.Set("Content-Type", "application/json")
 		if chunked {
@@ -40,6 +45,7 @@ func TestUnitBoundedBodies(t *testing.T) {
 		}
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, r)
+		unread = source.Len()
 		return rec
 	}
 	for _, target := range []string{
@@ -60,6 +66,29 @@ func TestUnitBoundedBodies(t *testing.T) {
 				t.Errorf("%s, chunked %v: a body at the bound answered %s", target, chunked,
 					rec.Body)
 			}
+		}
+	}
+	// The documentation upload carries an archive in its JSON body, so its
+	// own bound, over the default limit of one here, stands in for
+	// server.max_body_bytes.
+	docs := BaseURL + "/terraform-provider-versions/01KAAAAAAAAAAAAAAAAAAAAAAA/upload-docs"
+	docsBound := int((*registryassembly.Domain)(nil).MaxDocsBody())
+	if rec := post(http.MethodPost, docs, 65, false, ""); rec.Code == http.StatusRequestEntityTooLarge {
+		t.Errorf("a documentation upload over server.max_body_bytes answered %s", rec.Body)
+	}
+	const past = 64 << 10
+	for _, c := range []struct {
+		chunked    bool
+		size, read int
+	}{
+		{false, docsBound + 1, 0},
+		// One byte past the bound tells a body over it from one at it.
+		{true, docsBound + past, docsBound + 1},
+	} {
+		rec := post(http.MethodPost, docs, c.size, c.chunked, "")
+		wantProblem(t, rec, http.StatusRequestEntityTooLarge, fmt.Sprintf("at most %d bytes", docsBound))
+		if read := c.size - unread; read != c.read {
+			t.Errorf("a documentation upload of %d bytes, chunked %v, had %d read, want %d", c.size, c.chunked, read, c.read)
 		}
 	}
 	wantTyped(t, post(http.MethodPut, "/blobs/not-a-token", 65, false, ""), problem.Forbidden)

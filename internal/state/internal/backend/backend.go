@@ -78,8 +78,8 @@ func Unserved(r chi.Router) {
 func mount(r chi.Router, get, post, lock, unlock http.HandlerFunc) {
 	chi.RegisterMethod(stateapi.MethodLock)
 	chi.RegisterMethod(stateapi.MethodUnlock)
-	bound := r.With(middleware.LimitBodies(core.MaxLockInfo, func(*http.Request) bool {
-		return false
+	bound := r.With(middleware.LimitBodies(func(*http.Request) int64 {
+		return core.MaxLockInfo
 	}))
 	for _, p := range []string{stateapi.StackPattern, stateapi.WorkspacePattern} {
 		r.Get(p, get)

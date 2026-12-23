@@ -205,16 +205,19 @@ func (s *Store) PutPlatform(ctx context.Context, p port.ProviderPlatform) error 
 }
 
 // PurgeProviderVersions deletes up to batch of the deleted account acct's
-// versions with their platforms in one statement and answers the keys of
-// their uploads.
+// versions with their platforms and documentation in one statement and
+// answers the keys of their files.
 func (s *Store) PurgeProviderVersions(ctx context.Context, acct kernel.AccountID, batch int) ([]string, bool, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `WITH v AS (
 			SELECT id FROM provider_versions WHERE account_id = $1 LIMIT $2),
 		p AS (DELETE FROM provider_version_platforms
 			WHERE account_id = $1 AND version_id IN (SELECT id FROM v) RETURNING archive_key),
+		o AS (DELETE FROM provider_version_docs
+			WHERE account_id = $1 AND version_id IN (SELECT id FROM v) RETURNING object_key),
 		d AS (DELETE FROM provider_versions
 			WHERE account_id = $1 AND id IN (SELECT id FROM v) RETURNING sums_key, signature_key)
 		SELECT archive_key FROM p
+		UNION ALL SELECT object_key FROM o
 		UNION ALL SELECT sums_key FROM d
 		UNION ALL SELECT signature_key FROM d`, acct, batch)
 	if err != nil {

@@ -42,7 +42,7 @@ var EvaluatedSchema = []byte(`{
  "policyVersion":{"type":"integer","minimum":1},
  "type":{"enum":["APPROVAL","GIT_PUSH","INITIALIZATION","INTENT","LOGIN","NOTIFICATION","PLAN","TASK","TRIGGER"]},
  "engineType":{"enum":["REGO_V0","REGO_V1"]},
- "outcome":{"enum":["ALLOW","DENY","APPROVE","REJECT","UNDECIDED","IGNORE","PUSH","TRIGGER","NOTIFY"]},
+ "outcome":{"enum":["ALLOW","WARN","DENY","APPROVE","REJECT","UNDECIDED","IGNORE","PUSH","TRIGGER","NOTIFY"]},
  "target":{"$ref":"#/$defs/target"},"run":{"type":"string","minLength":26,"maxLength":26},"failure":{"$ref":"#/$defs/failure"}},
  "$defs":{
  "target":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{"kind":{"enum":["stack","space","module","intent_project"]},"id":{"type":"string","minLength":26,"maxLength":26}}},

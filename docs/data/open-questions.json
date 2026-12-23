@@ -1891,7 +1891,7 @@
       "id": "C136",
       "kind": "capture",
       "area": "Module and provider registry (report 15)",
-      "question": "Can a `DRAFT` provider version be revoked, and a `REVOKED` one deleted? Answered by Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md): Revoking a DRAFT or REVOKED provider version, or deleting a REVOKED one, answers 409 invalid-state (infraweave's choice)",
+      "question": "Can a `DRAFT` provider version be revoked, and a `REVOKED` one deleted? Accepted as unobtainable by maintainer decision 2026-12-23: Spacelift offers provider publishing on Business and above, and the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); infraweave's choice, in Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md), is that revoking a `DRAFT` or `REVOKED` version, or deleting a `REVOKED` one, answers 409 `invalid-state`",
       "howToCapture": "Try both mutations",
       "blocks": "the provider version state machine",
       "reports": [
@@ -1903,8 +1903,8 @@
       "id": "C137",
       "kind": "capture",
       "area": "Module and provider registry (report 15)",
-      "question": "How does `terraformProviderVersionUploadDocs` sort archive files into `OVERVIEW`, `RESOURCE`, `DATA_SOURCE` and `UNKNOWN`? Answered by Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md): Docs-archive files are classified by path, following the Terraform Registry layout. index.md is OVERVIEW, resources/* is RESOURCE, data-sources/* (including the website/docs/r and website/docs/d forms) is DATA_SOURCE, and anything else is UNKNOWN",
-      "howToCapture": "Upload a standard `docs/` archive and read `docs.files`",
+      "question": "How does `terraformProviderVersionUploadDocs` sort archive files into `OVERVIEW`, `RESOURCE`, `DATA_SOURCE` and `UNKNOWN`, what does a second upload do to the first, which statuses take documentation, and what does `docs.content` answer for a key no file has? Accepted as unobtainable by maintainer decision 2026-12-23: Spacelift offers provider publishing on Business and above, and the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); infraweave keeps its own choices, in Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md): a file is typed by its path alone, `index.md` at the root or under `docs/` being `OVERVIEW`, a file directly in `resources/`, `docs/resources/` or `website/docs/r/` being `RESOURCE`, one directly in `data-sources/`, `docs/data-sources/` or `website/docs/d/` being `DATA_SOURCE`, and anything else `UNKNOWN`; a second upload replaces the first; draft, published and revoked versions all accept documentation; an unknown key answers 404 `not-found`",
+      "howToCapture": "On an account whose plan includes provider versions, upload a standard `docs/` archive and read `docs.files`",
       "blocks": "documentation rendering",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
@@ -1915,12 +1915,13 @@
       "id": "C138",
       "kind": "capture",
       "area": "Module and provider registry (report 15)",
-      "question": "Which RBAC action gates `terraformProviderVersionVerify` and `terraformProviderVersionUploadDocs`?",
+      "question": "Which RBAC action gates `terraformProviderVersionVerify` and `terraformProviderVersionUploadDocs`? Spacelift's `Action` enum, read on 2026-12-23, names `TERRAFORM_PROVIDER_VERSION_CREATE`, `_DELETE`, `_PUBLISH`, `_REGISTER_PLATFORM`, `_REVOKE` and `_UPDATE` for a version, and none for either operation. Accepted as unobtainable by maintainer decision 2026-12-23: Spacelift offers provider publishing on Business and above, and the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); infraweave's choice is that both need `TERRAFORM_PROVIDER_VERSION_UPDATE`",
       "howToCapture": "Call both with single-action roles",
       "blocks": "the permission model",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C139",
@@ -5219,6 +5220,5 @@
       ],
       "status": "resolved"
     }
-
   ]
 }

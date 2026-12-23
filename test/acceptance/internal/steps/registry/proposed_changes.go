@@ -21,7 +21,7 @@ type proposedChangeSteps struct{ w *harness.World }
 
 func (s *proposedChangeSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^token "(\w+)" eventually lists the TESTING runs titled "([^"]*)" of the module "([^"]+)" at the commit "(\w+)" on "([^"]+)", `+
-		`the first kept as "(\w+)", through ([AB])$`, s.eventually)
+		`the first kept as "(\w+)"(?: and the second as "(\w+)")?, through ([AB])$`, s.eventually)
 	sc.Step(`^token "(\w+)" lists (\d+) TESTING runs? of the module "([^"]+)" through ([AB])$`, s.count)
 	sc.Step(`^token "(\w+)" eventually lists the pull requests "([^"]*)" of the module "([^"]+)" with the runs "([^"]*)" through ([AB])$`, s.requests)
 }
@@ -57,7 +57,9 @@ func (s *proposedChangeSteps) tests(ctx context.Context, token, module, replica 
 
 // eventually waits for the module's test runs on branch at the commit to be
 // those titled titles, newest first, each triggered by nobody.
-func (s *proposedChangeSteps) eventually(ctx context.Context, token, titles, module, commit, branch, name, replica string) error {
+// It keeps the first as name and, unless second is empty, the second as
+// that.
+func (s *proposedChangeSteps) eventually(ctx context.Context, token, titles, module, commit, branch, name, second, replica string) error {
 	var last string
 	err := deps.Eventually(ctx, "the module's test runs on "+branch, func(ctx context.Context) (bool, error) {
 		runs, err := s.tests(ctx, token, module, replica)
@@ -77,6 +79,12 @@ func (s *proposedChangeSteps) eventually(ctx context.Context, token, titles, mod
 			return false, nil
 		}
 		s.w.IDs[name] = runs[0].ID
+		if second != "" {
+			if len(runs) < 2 {
+				return false, fmt.Errorf("%w: one run is titled %q", harness.ErrStep, titles)
+			}
+			s.w.IDs[second] = runs[1].ID
+		}
 		return true, nil
 	})
 	if err != nil {

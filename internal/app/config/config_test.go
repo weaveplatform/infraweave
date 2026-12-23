@@ -865,8 +865,9 @@ func TestUnitLoadKEK(t *testing.T) {
 }
 
 // TestUnitLoadRegistryProviders checks the limits of a provider
-// version's files: a SHA256SUMS file of at most 1 MiB and a platform
-// archive of at most 512 MiB with no file, loaded from the file and
+// version's files: a SHA256SUMS file of at most 1 MiB, a platform
+// archive of at most 512 MiB and a documentation archive of at most 10 MiB
+// with no file, loaded from the file and
 // overridden by the environment, and each refused at 0, naming its key.
 //
 // ref: decision 0014 § "Settings"
@@ -881,7 +882,10 @@ func TestUnitLoadRegistryProviders(t *testing.T) {
 	if got := c.Registry.Providers.MaxArchiveSize; got != 512<<20 {
 		t.Errorf("default largest platform archive %d, want 536870912", got)
 	}
-	file := writeFile(t, "registry:\n  providers:\n    max_sums_size: 2048\n    max_archive_size: 8192\n")
+	if got := c.Registry.Providers.MaxDocsSize; got != 10<<20 {
+		t.Errorf("default largest documentation archive %d, want 10485760", got)
+	}
+	file := writeFile(t, "registry:\n  providers:\n    max_sums_size: 2048\n    max_archive_size: 8192\n    max_docs_size: 1024\n")
 	if c, err = loadArgs(t, "--config", file); err != nil {
 		t.Fatal(err)
 	}
@@ -890,6 +894,9 @@ func TestUnitLoadRegistryProviders(t *testing.T) {
 	}
 	if got := c.Registry.Providers.MaxArchiveSize; got != 8192 {
 		t.Errorf("largest platform archive from the file %d, want 8192", got)
+	}
+	if got := c.Registry.Providers.MaxDocsSize; got != 1024 {
+		t.Errorf("largest documentation archive from the file %d, want 1024", got)
 	}
 	t.Setenv("INFRAWEAVE_REGISTRY_PROVIDERS_MAX_SUMS_SIZE", "4096")
 	if c, err = loadArgs(t, "--config", file); err != nil {
@@ -913,5 +920,17 @@ func TestUnitLoadRegistryProviders(t *testing.T) {
 	t.Setenv("INFRAWEAVE_REGISTRY_PROVIDERS_MAX_ARCHIVE_SIZE", "0")
 	if _, err := loadArgs(t); err == nil || !strings.Contains(err.Error(), "registry.providers.max_archive_size") {
 		t.Errorf("a largest platform archive of 0: %v", err)
+	}
+	t.Setenv("INFRAWEAVE_REGISTRY_PROVIDERS_MAX_ARCHIVE_SIZE", "")
+	t.Setenv("INFRAWEAVE_REGISTRY_PROVIDERS_MAX_DOCS_SIZE", "2048")
+	if c, err = loadArgs(t, "--config", file); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Registry.Providers.MaxDocsSize; got != 2048 {
+		t.Errorf("largest documentation archive from the environment %d, want 2048", got)
+	}
+	t.Setenv("INFRAWEAVE_REGISTRY_PROVIDERS_MAX_DOCS_SIZE", "0")
+	if _, err := loadArgs(t); err == nil || !strings.Contains(err.Error(), "registry.providers.max_docs_size") {
+		t.Errorf("a largest documentation archive of 0: %v", err)
 	}
 }

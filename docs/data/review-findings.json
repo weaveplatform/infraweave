@@ -10791,7 +10791,7 @@
           "file": "docs/research/decisions/0014-module-and-provider-registry.md",
           "present": [
             "0005's `modules` store, under `<account>/<module ULID>/<version ULID>.tar.gz`",
-            "Captures C129 to C138 may change the choices marked as infraweave's"
+            "Several behaviours rest on captures C129 to C138"
           ]
         }
       ]

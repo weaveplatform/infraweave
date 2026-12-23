@@ -851,7 +851,8 @@ login policies, non-admin keys must be allowed and granted `space_read` by the p
 | any | `terraformProviderVersionUpdate(version, description)` | Same status; sets the description (release notes) | [G] |
 | any | `terraformProviderVersionUploadDocs(version, archive)` | Same status; replaces `docs` | [G] |
 
-Whether a `DRAFT` can be revoked or a `REVOKED` version deleted is *(unverified)* (C136).
+Whether a `DRAFT` can be revoked or a `REVOKED` version deleted is *(unverified)*: Spacelift
+answers it on a plan that publishes provider versions only (C136).
 
 | Field | Type | Meaning [G] |
 |---|---|---|
@@ -973,7 +974,9 @@ out-of-order publish or a revoke (C379).
 `terraformProviderVersionUploadDocs(version, archive)` takes a base64-encoded gzipped tar
 archive (`spacectl provider upload-docs --docs-archive`) [S]
 [upload_docs.go](https://github.com/spacelift-io/spacectl/blob/6bf167cb62a6/internal/cmd/provider/upload_docs.go).
-How files in the archive are classified into the doc types is *(unverified)* (C137).
+How files in the archive are classified into the doc types, what a second upload does to
+the first, which statuses take one and what an unknown key answers are *(unverified)*, since
+no version is creatable on the free tier (C137).
 
 | Field | Type | Meaning [G] |
 |---|---|---|
@@ -1022,8 +1025,9 @@ RBAC actions and legacy fallbacks [D] rbac: `TERRAFORM_PROVIDER_CREATE`,
 `TERRAFORM_PROVIDER_DELETE`, `TERRAFORM_PROVIDER_SET_VISIBILITY` and
 `TERRAFORM_PROVIDER_UPDATE` fall back to Admin; `TERRAFORM_PROVIDER_VERSION_CREATE`,
 `_DELETE`, `_PUBLISH`, `_REGISTER_PLATFORM`, `_REVOKE` and `_UPDATE` fall back to Writer
-[G] `Action`. No action names verification or documentation upload *(unverified which
-action gates them)* (C138).
+[G] `Action`. No action names verification or documentation upload, and which one gates
+them is *(unverified)*, since no version is creatable on the free tier; infraweave decides
+both on `TERRAFORM_PROVIDER_VERSION_UPDATE` (C138).
 
 ## 11. External modules
 

@@ -111,7 +111,12 @@ func TestUnitLimitBodies(t *testing.T) {
 		read int
 		err  error
 	)
-	h := RequestID(LimitBodies(8, func(r *http.Request) bool { return r.URL.Path == "/exempt" })(
+	h := RequestID(LimitBodies(func(r *http.Request) int64 {
+		if r.URL.Path == "/exempt" {
+			return 0
+		}
+		return 8
+	})(
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var b []byte
 			b, err = io.ReadAll(r.Body)

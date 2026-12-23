@@ -329,7 +329,10 @@ evaluation rather than leaving a rule undefined.
 - **Receipts.** Every evaluation about a run writes a `run_policy_receipts` row (report
   [28 section 12.3](../reference/28-data-model.md#123-stacks-and-runs)): policy, type,
   outcome, flags, `sampled`, engine type and error, in the same transaction as the
-  transition it caused.
+  transition it caused. Each receipt says what its own policy decided: a plan policy
+  that warns and does not deny has `WARN`, one that denies has `DENY` whether or not it
+  also warns, and any other has `ALLOW`. `WARN` is a receipt's outcome only: the
+  evaluation stays allowed, and the run reads the warnings from the decision.
 - **Flags.** Flags live in `run_flags (run_id, flag, policy_id)`, one row per owner. An
   evaluation applies its `reset_flag` entries first, deleting only its own ownership rows,
   then inserts its `flag` entries ([09 section 5](../reference/09-policies.md#5-flags-flag-reset-and-sampling)).

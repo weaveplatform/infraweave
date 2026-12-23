@@ -44,7 +44,7 @@ Feature: GitOps policy decisions reach real workers and native feedback
     And token "h" eventually reads the run "run" in the state "FINISHED" through B
     And the answer's flags is '["planned","pushed"]'
     And the answer's plan policy outcomes are '[{"deny":[],"warn":["Review real proposed plan"]}]'
-    And the answer's PLAN receipt outcomes are "ALLOW"
+    And the answer's PLAN receipt outcomes are "WARN"
     And the committed workflow update of run "run" matches the public policy snapshot
     And stack "infra" has exactly 1 event runs for commit "seed"
     And comment events for run "run" have settled

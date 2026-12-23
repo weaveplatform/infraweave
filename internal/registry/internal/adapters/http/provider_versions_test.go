@@ -46,6 +46,7 @@ func (s *faultyProviders) DeleteProvider(ctx context.Context, acct kernel.Accoun
 type providerVersions struct {
 	rows      []port.ProviderVersion
 	platforms []port.ProviderPlatform
+	docs      []port.ProviderDoc
 	f         *faults
 }
 
@@ -137,6 +138,32 @@ func (s *providerVersions) PurgeProviderVersions(_ context.Context, _ kernel.Acc
 	return keys, n == 0, s.f.call()
 }
 
+func (s *providerVersions) ReplaceDocs(_ context.Context, _ kernel.AccountID, _ kernel.ULID, docs []port.ProviderDoc) ([]string, error) {
+	if err := s.f.call(); err != nil {
+		return nil, err
+	}
+	replaced := make([]string, 0, len(s.docs))
+	for _, d := range s.docs {
+		replaced = append(replaced, d.Object)
+	}
+	s.docs = docs
+	return replaced, nil
+}
+
+func (s *providerVersions) Docs(context.Context, kernel.AccountID, kernel.ULID) ([]port.ProviderDoc, error) {
+	return slices.Clone(s.docs), s.f.call()
+}
+
+func (s *providerVersions) Doc(_ context.Context, _ kernel.AccountID, _ kernel.ULID, key string) (port.ProviderDoc, error) {
+	if err := s.f.call(); err != nil {
+		return port.ProviderDoc{}, err
+	}
+	if i := slices.IndexFunc(s.docs, func(d port.ProviderDoc) bool { return d.Key == key }); i >= 0 {
+		return s.docs[i], nil
+	}
+	return port.ProviderDoc{}, port.ErrNotFound
+}
+
 // signingKeys resolves every key ID to key, counting each call in f.
 type signingKeys struct {
 	key port.GPGKey
@@ -150,11 +177,13 @@ func (k *signingKeys) Resolve(context.Context, kernel.AccountID, string) (port.G
 // versionFiles is an object store that has every declared upload's
 // bytes unless absent, counting each call in f.
 type versionFiles struct {
-	live    map[string]bool
-	deleted []string
-	absent  bool
-	gone    bool
-	f       *faults
+	live       map[string]bool
+	deleted    []string
+	absent     bool
+	gone       bool
+	putFails   bool
+	unreadable bool
+	f          *faults
 }
 
 func (o *versionFiles) Begin(context.Context, objectstore.Name, string, int64, []byte) error {
@@ -200,9 +229,34 @@ func (o *versionFiles) FileURL(_ context.Context, key string) (string, error) {
 	return "https://store.example.com/" + key, nil
 }
 
+// Put reads r whole; its key is live once Commit names it. It counts no
+// call in f, as an archive's files are written at once, in no fixed order;
+// putFails fails it instead.
+func (o *versionFiles) Put(_ context.Context, _ objectstore.Name, _ string, r io.Reader, size int64) (objectstore.Object, error) {
+	if o.putFails {
+		return objectstore.Object{}, errDown
+	}
+	b, err := io.ReadAll(r)
+	if err != nil || int64(len(b)) != size {
+		return objectstore.Object{}, objectstore.ErrSize
+	}
+	return objectstore.Object{}, nil
+}
+
+func (o *versionFiles) Commit(_ context.Context, _ objectstore.Name, key string) error {
+	if err := o.f.call(); err != nil {
+		return err
+	}
+	o.live[key] = true
+	return nil
+}
+
 func (o *versionFiles) Open(context.Context, objectstore.Name, string) (io.ReadCloser, error) {
 	if err := o.f.call(); err != nil {
 		return nil, err
+	}
+	if o.unreadable {
+		return nil, objectstore.ErrNotFound
 	}
 	return io.NopCloser(&faultyReader{r: bytes.NewReader([]byte("unsigned")), f: o.f}), nil
 }
@@ -249,7 +303,7 @@ func newVersionFixture(f *faults) *versionFixture {
 	}
 	out.svc = provider.NewVersions(provider.VersionDeps{
 		Store: out.store, Providers: rows, DB: db{}, Keys: out.keys, Authz: access, Objects: out.files,
-		MaxSums: 1 << 10, MaxArchive: 1 << 10,
+		MaxSums: 1 << 10, MaxArchive: 1 << 10, MaxDocs: 4 << 20,
 	})
 	svc := provider.New(provider.Deps{Store: rows, DB: db{}, Spaces: access, Authz: access}).WithVersions(out.svc)
 	out.srv = registryhttp.New(nil, access, access, &faultyAccounts{f: f}, registryhttp.Attached{}, "registry.example.com").
@@ -306,6 +360,26 @@ func (v *versionFixture) artifact(ctx context.Context, id, filename string) (str
 	return res.(api.TerraformProviderVersionArtifactDownloadUrl200JSONResponse).Body, nil
 }
 
+func (v *versionFixture) document(ctx context.Context, id, archive string) (api.TerraformProviderVersion, error) {
+	res, err := v.srv.TerraformProviderVersionUploadDocs(ctx, api.TerraformProviderVersionUploadDocsRequestObject{
+		TerraformProviderVersionId: id, Body: &api.TerraformProviderVersionUploadDocsRequest{Archive: archive},
+	})
+	if err != nil {
+		return api.TerraformProviderVersion{}, err //nolint:wrapcheck // the handler's answer
+	}
+	return res.(api.TerraformProviderVersionUploadDocs200JSONResponse).Body, nil
+}
+
+func (v *versionFixture) content(ctx context.Context, id, key string) (string, error) {
+	res, err := v.srv.TerraformProviderVersionDocsContent(ctx, api.TerraformProviderVersionDocsContentRequestObject{
+		TerraformProviderVersionId: id, Params: api.TerraformProviderVersionDocsContentParams{Key: key},
+	})
+	if err != nil {
+		return "", err //nolint:wrapcheck // the handler's answer
+	}
+	return res.(api.TerraformProviderVersionDocsContent200JSONResponse).Body, nil
+}
+
 // operations are every handler's call on the version id, by operation.
 func (v *versionFixture) operations(ctx context.Context, id string) map[string]func() error {
 	result := func(_ any, err error) error { return err }
@@ -330,9 +404,11 @@ func (v *versionFixture) operations(ctx context.Context, id string) map[string]f
 		"Delete": func() error {
 			return result(v.srv.TerraformProviderVersionDelete(ctx, api.TerraformProviderVersionDeleteRequestObject{TerraformProviderVersionId: id}))
 		},
-		"Artifact": func() error { return result(v.artifact(ctx, id, "terraform-provider-widgets_1.0.0_linux_amd64.zip")) },
-		"Publish":  func() error { return result(v.publish(ctx, id)) },
-		"Verify":   func() error { return result(v.verify(ctx, id)) },
+		"UploadDocs":  func() error { return result(v.document(ctx, id, archiveOf("docs/guides/start.md", "# Start"))) },
+		"DocsContent": func() error { return result(v.content(ctx, id, "docs/guides/start.md")) },
+		"Artifact":    func() error { return result(v.artifact(ctx, id, "terraform-provider-widgets_1.0.0_linux_amd64.zip")) },
+		"Publish":     func() error { return result(v.publish(ctx, id)) },
+		"Verify":      func() error { return result(v.verify(ctx, id)) },
 		"Revoke": func() error {
 			return result(v.srv.TerraformProviderVersionRevoke(ctx, api.TerraformProviderVersionRevokeRequestObject{TerraformProviderVersionId: id}))
 		},
@@ -414,6 +490,11 @@ func TestUnitProviderVersionFailures(t *testing.T) {
 	for name := range newVersionFixture(&faults{}).operations(t.Context(), "") {
 		operations["Version"+name] = func(t *testing.T, f *faults) func() error {
 			v, id := drafted(t, f, name == "Revoke" || name == "Artifact")
+			if name == "DocsContent" {
+				if _, err := v.document(signedIn(t), id, archiveOf("docs/guides/start.md", "# Start")); err != nil {
+					t.Fatal(err)
+				}
+			}
 			return v.operations(signedIn(t), id)[name]
 		}
 	}

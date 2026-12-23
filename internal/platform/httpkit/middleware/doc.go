@@ -10,8 +10,8 @@
 // re-raises http.ErrAbortHandler. AccessLog logs one line per request.
 // Uncacheable marks every answer Cache-Control: no-store and
 // X-Content-Type-Options: nosniff, those of the controls behind it too.
-// LimitBodies bounds every request body to server.max_body_bytes
-// (DefaultMaxBody by default) but those of the routes it exempts: a larger
+// LimitBodies bounds each request body to the bytes its caller names,
+// server.max_body_bytes (DefaultMaxBody by default) for most routes: a larger
 // Content-Length answers 413 payload-too-large at once, and any other body
 // stops at the bound with an *http.MaxBytesError, which problem answers
 // with the same 413.

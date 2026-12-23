@@ -32,6 +32,10 @@ type Objects interface {
 	CommitUpload(ctx context.Context, store objectstore.Name, key string) (objectstore.Object, error)
 	Live(ctx context.Context, store objectstore.Name, key string) (bool, error)
 	Open(ctx context.Context, store objectstore.Name, key string) (io.ReadCloser, error)
+	// Put and Commit write a file the server read itself, a documentation
+	// file, and make it live with the change that records it.
+	Put(ctx context.Context, store objectstore.Name, key string, r io.Reader, size int64) (objectstore.Object, error)
+	Commit(ctx context.Context, store objectstore.Name, key string) error
 }
 
 // Keys resolves the GPG key a provider version names; gpg.Service is
@@ -56,7 +60,10 @@ type VersionDeps struct {
 	MaxSums int64
 	// MaxArchive bounds the archive a platform declares, in bytes.
 	MaxArchive int64
-	Now        func() time.Time
+	// MaxDocs bounds a documentation archive, in bytes once decoded from
+	// base64.
+	MaxDocs int64
+	Now     func() time.Time
 }
 
 // Versions is the registry's Terraform provider version logic.
@@ -69,6 +76,7 @@ type Versions struct {
 	objects    Objects
 	maxSums    int64
 	maxArchive int64
+	maxDocs    int64
 	now        func() time.Time
 }
 
@@ -80,7 +88,7 @@ func NewVersions(d VersionDeps) *Versions {
 	}
 	return &Versions{
 		store: d.Store, providers: d.Providers, db: d.DB, keys: d.Keys, authz: d.Authz,
-		objects: d.Objects, maxSums: d.MaxSums, maxArchive: d.MaxArchive, now: now,
+		objects: d.Objects, maxSums: d.MaxSums, maxArchive: d.MaxArchive, maxDocs: d.MaxDocs, now: now,
 	}
 }
 
@@ -169,9 +177,15 @@ func (s *Versions) Create(ctx context.Context, p kernel.Principal, typ string, i
 // ref: decision 0014 § "Provider versions"
 func (*Versions) upload(v port.ProviderVersion, sum string, size int64) port.Upload {
 	return port.Upload{
-		Key:    v.Account.String() + "/" + v.ID.String() + "/" + kernel.NewULID().String(),
-		SHA256: strings.ToLower(sum), Size: size,
+		Key: objectKey(v.Account, v.ID), SHA256: strings.ToLower(sum), Size: size,
 	}
+}
+
+// objectKey is a new object key beneath the prefix of acct's version id.
+//
+// ref: decision 0014 § "Storage"
+func objectKey(acct kernel.AccountID, id kernel.ULID) string {
+	return acct.String() + "/" + id.String() + "/" + kernel.NewULID().String()
 }
 
 // declare records u's upload as pending in the modules store and signs
@@ -479,10 +493,10 @@ func (s *Versions) Describe(ctx context.Context, acct kernel.AccountID, id kerne
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
 
-// Delete deletes acct's version id with its platforms, when expect
-// accepts its version and its status lets it be deleted, and marks its
-// files for deletion in the same transaction. It answers the version and
-// platforms as they were. The route has decided
+// Delete deletes acct's version id with its platforms and documentation,
+// when expect accepts its version and its status lets it be deleted, and
+// marks its files for deletion in the same transaction. It answers the
+// version and platforms as they were. The route has decided
 // TERRAFORM_PROVIDER_VERSION_DELETE on the version's provider's space.
 //
 // ref: decision 0014 § "Provider versions", § "Storage"
@@ -505,10 +519,7 @@ func (s *Versions) Delete(ctx context.Context, acct kernel.AccountID, id kernel.
 		if platforms, err = s.store.Platforms(ctx, acct, id); err != nil {
 			return err //nolint:wrapcheck // the store names the read
 		}
-		if err := s.store.DeleteProviderVersion(ctx, acct, id, v.Version); err != nil {
-			return err //nolint:wrapcheck // the store names the write
-		}
-		return s.forget(ctx, filesOf(v, platforms))
+		return s.drop(ctx, v, platforms)
 	})
 	if err != nil {
 		return port.ProviderVersion{}, nil, err //nolint:wrapcheck // each step in the transaction names itself
@@ -516,8 +527,22 @@ func (s *Versions) Delete(ctx context.Context, acct kernel.AccountID, id kernel.
 	return v, platforms, nil
 }
 
-// Purge deletes the deleted account acct's versions with their platforms,
-// batch at a time, and marks their files for deletion.
+// drop deletes v with its platforms and its documentation and marks all
+// their files for deletion, in the caller's transaction, which holds v's
+// row.
+func (s *Versions) drop(ctx context.Context, v port.ProviderVersion, platforms []port.ProviderPlatform) error {
+	docs, err := s.store.ReplaceDocs(ctx, v.Account, v.ID, nil)
+	if err != nil {
+		return err //nolint:wrapcheck // the store names the write
+	}
+	if err := s.store.DeleteProviderVersion(ctx, v.Account, v.ID, v.Version); err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	return s.forget(ctx, append(filesOf(v, platforms), docs...))
+}
+
+// Purge deletes the deleted account acct's versions with their platforms
+// and documentation, batch at a time, and marks their files for deletion.
 func (s *Versions) Purge(ctx context.Context, acct kernel.AccountID, batch int) error {
 	for {
 		var done bool
@@ -574,9 +599,10 @@ func (s *Versions) keep(ctx context.Context, keys ...string) error {
 }
 
 // deleteOf deletes every version of acct's provider typ, whatever its
-// status, with its platforms, and marks their files for deletion, in the
-// caller's transaction, which holds the provider's row. Spacelift's answer
-// for a provider with versions was not observed; this is C374's fallback.
+// status, with its platforms and documentation, and marks their files for
+// deletion, in the caller's transaction, which holds the provider's row.
+// Spacelift's answer for a provider with versions was not observed; this is
+// C374's fallback.
 //
 // ref: C374
 func (s *Versions) deleteOf(ctx context.Context, acct kernel.AccountID, typ string) error {
@@ -589,10 +615,7 @@ func (s *Versions) deleteOf(ctx context.Context, acct kernel.AccountID, typ stri
 		if err != nil {
 			return err //nolint:wrapcheck // as above
 		}
-		if err := s.store.DeleteProviderVersion(ctx, acct, v.ID, v.Version); err != nil {
-			return err //nolint:wrapcheck // the store names the write
-		}
-		if err := s.forget(ctx, filesOf(v, platforms)); err != nil {
+		if err := s.drop(ctx, v, platforms); err != nil {
 			return err
 		}
 	}

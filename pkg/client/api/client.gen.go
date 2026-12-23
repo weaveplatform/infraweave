@@ -7358,7 +7358,8 @@ type PolicyEvaluationRecord struct {
 	// Key Key of the policy input.
 	Key string `json:"key"`
 
-	// Outcome Outcome of evaluating policy.
+	// Outcome Outcome of evaluating policy, warn for a plan policy that warns and
+	// does not deny.
 	Outcome string `json:"outcome"`
 
 	// Timestamp Unix timestamp of policy evaluation.
@@ -7392,7 +7393,7 @@ type PolicyEvaluationSample struct {
 	// Libraries List of libraries used while evaluating the policy.
 	Libraries []SampledPolicyLibrary `json:"libraries"`
 
-	// Outcome Synthetic (single-word) representation of the policy outcome.
+	// Outcome Synthetic (single-word) representation of the policy outcome, such as allow, warn or deny.
 	Outcome string `json:"outcome"`
 
 	// Print Captured policy print output, protected by the same root-space administration check as input.
@@ -8246,7 +8247,9 @@ type RunPolicyReceipt struct {
 	// Id Globally unique ID of this policy receipt.
 	Id string `json:"id"`
 
-	// Outcome Basic string representation of the policy's evaluation result.
+	// Outcome Basic string representation of the policy's evaluation result: ALLOW,
+	// WARN, DENY, APPROVE, REJECT, UNDECIDED, IGNORE, PUSH, TRIGGER or
+	// NOTIFY. A plan policy that warns and does not deny answers WARN.
 	Outcome string `json:"outcome"`
 
 	// PolicyDeleted Indicates whether the policy was deleted.
@@ -14789,6 +14792,12 @@ type TerraformProviderVersionUpdateParams struct {
 type TerraformProviderVersionArtifactDownloadUrlParams struct {
 	// Filename The artifact's filename, as the version's artifacts lists it.
 	Filename string `form:"filename" json:"filename"`
+}
+
+// TerraformProviderVersionDocsContentParams defines parameters for TerraformProviderVersionDocsContent.
+type TerraformProviderVersionDocsContentParams struct {
+	// Key The file's key, as the version's docs lists it.
+	Key string `form:"key" json:"key"`
 }
 
 // TerraformProviderVersionPublishParams defines parameters for TerraformProviderVersionPublish.
@@ -23328,6 +23337,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /terraform-provider-versions/{terraformProviderVersionId}/artifact-download-url (the `TerraformProviderVersionArtifactDownloadUrl` operationId).
 	TerraformProviderVersionArtifactDownloadUrl(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionArtifactDownloadUrlParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TerraformProviderVersionDocsContent Provider Version Docs Content
+	//
+	// Get the content of one of the version's documentation files, as text and unrendered, whatever the
+	// version's status.
+	//
+	// Corresponds with GET /terraform-provider-versions/{terraformProviderVersionId}/docs/content (the `TerraformProviderVersionDocsContent` operationId).
+	TerraformProviderVersionDocsContent(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionDocsContentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TerraformProviderVersionPublish Publish Provider Version
 	//
@@ -36333,6 +36350,24 @@ func (c *Client) TerraformProviderVersionUpdate(ctx context.Context, terraformPr
 // Corresponds with GET /terraform-provider-versions/{terraformProviderVersionId}/artifact-download-url (the `TerraformProviderVersionArtifactDownloadUrl` operationId).
 func (c *Client) TerraformProviderVersionArtifactDownloadUrl(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionArtifactDownloadUrlParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewTerraformProviderVersionArtifactDownloadUrlRequest(c.Server, terraformProviderVersionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TerraformProviderVersionDocsContent Provider Version Docs Content
+//
+// Get the content of one of the version's documentation files, as text and unrendered, whatever the
+// version's status.
+//
+// Corresponds with GET /terraform-provider-versions/{terraformProviderVersionId}/docs/content (the `TerraformProviderVersionDocsContent` operationId).
+func (c *Client) TerraformProviderVersionDocsContent(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionDocsContentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTerraformProviderVersionDocsContentRequest(c.Server, terraformProviderVersionId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -62959,6 +62994,63 @@ func NewTerraformProviderVersionArtifactDownloadUrlRequest(server string, terraf
 	return req, nil
 }
 
+// NewTerraformProviderVersionDocsContentRequest constructs an http.Request for the TerraformProviderVersionDocsContent method
+func NewTerraformProviderVersionDocsContentRequest(server string, terraformProviderVersionId string, params *TerraformProviderVersionDocsContentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "terraformProviderVersionId", terraformProviderVersionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/terraform-provider-versions/" + pathParam0 + "/docs/content"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "key", params.Key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewTerraformProviderVersionPublishRequest constructs an http.Request for the TerraformProviderVersionPublish method
 func NewTerraformProviderVersionPublishRequest(server string, terraformProviderVersionId string, params *TerraformProviderVersionPublishParams) (*http.Request, error) {
 	var err error
@@ -73154,6 +73246,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /terraform-provider-versions/{terraformProviderVersionId}/artifact-download-url (the `TerraformProviderVersionArtifactDownloadUrl` operationId).
 	TerraformProviderVersionArtifactDownloadUrlWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionArtifactDownloadUrlParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionArtifactDownloadUrlResponse, error)
+
+	// TerraformProviderVersionDocsContentWithResponse Provider Version Docs Content
+	//
+	// Get the content of one of the version's documentation files, as text and unrendered, whatever the
+	// version's status.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /terraform-provider-versions/{terraformProviderVersionId}/docs/content (the `TerraformProviderVersionDocsContent` operationId).
+	TerraformProviderVersionDocsContentWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionDocsContentParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionDocsContentResponse, error)
 
 	// TerraformProviderVersionPublishWithResponse Publish Provider Version
 	//
@@ -121347,6 +121449,101 @@ func (r TerraformProviderVersionArtifactDownloadUrlResponse) ContentType() strin
 	return ""
 }
 
+// TerraformProviderVersionDocsContentResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderVersionDocsContent
+type TerraformProviderVersionDocsContentResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionDocsContentResponse429Headers the declared response headers of an HTTP 429 response for TerraformProviderVersionDocsContent
+type TerraformProviderVersionDocsContentResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TerraformProviderVersionDocsContentResponse503Headers the declared response headers of an HTTP 503 response for TerraformProviderVersionDocsContent
+type TerraformProviderVersionDocsContentResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TerraformProviderVersionDocsContentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *string
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TerraformProviderVersionDocsContentResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TerraformProviderVersionDocsContentResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TerraformProviderVersionDocsContentResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TerraformProviderVersionDocsContentResponse) GetJSON200() *string {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TerraformProviderVersionDocsContentResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TerraformProviderVersionDocsContentResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TerraformProviderVersionDocsContentResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TerraformProviderVersionDocsContentResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TerraformProviderVersionDocsContentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TerraformProviderVersionDocsContentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TerraformProviderVersionDocsContentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TerraformProviderVersionDocsContentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // TerraformProviderVersionPublishResponse200Headers the declared response headers of an HTTP 200 response for TerraformProviderVersionPublish
 type TerraformProviderVersionPublishResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -138824,6 +139021,22 @@ func (c *ClientWithResponses) TerraformProviderVersionArtifactDownloadUrlWithRes
 		return nil, err
 	}
 	return ParseTerraformProviderVersionArtifactDownloadUrlResponse(rsp)
+}
+
+// TerraformProviderVersionDocsContentWithResponse Provider Version Docs Content
+//
+// Get the content of one of the version's documentation files, as text and unrendered, whatever the
+// version's status.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /terraform-provider-versions/{terraformProviderVersionId}/docs/content (the `TerraformProviderVersionDocsContent` operationId).
+func (c *ClientWithResponses) TerraformProviderVersionDocsContentWithResponse(ctx context.Context, terraformProviderVersionId string, params *TerraformProviderVersionDocsContentParams, reqEditors ...RequestEditorFn) (*TerraformProviderVersionDocsContentResponse, error) {
+	rsp, err := c.TerraformProviderVersionDocsContent(ctx, terraformProviderVersionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTerraformProviderVersionDocsContentResponse(rsp)
 }
 
 // TerraformProviderVersionPublishWithResponse Publish Provider Version
@@ -200756,6 +200969,128 @@ func ParseTerraformProviderVersionArtifactDownloadUrlResponse(rsp *http.Response
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers TerraformProviderVersionArtifactDownloadUrlResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTerraformProviderVersionDocsContentResponse parses an HTTP response from a TerraformProviderVersionDocsContentWithResponse call
+func ParseTerraformProviderVersionDocsContentResponse(rsp *http.Response) (*TerraformProviderVersionDocsContentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TerraformProviderVersionDocsContentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest string
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TerraformProviderVersionDocsContentResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TerraformProviderVersionDocsContentResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TerraformProviderVersionDocsContentResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

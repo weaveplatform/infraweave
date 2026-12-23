@@ -97,13 +97,13 @@ Feature: Hosted providers keep native checks, plan comments and policy evidence
     Then the live request has the current pushed head before planning completes
     And the live native check for run "policyRun" is pending before its worker reports
     And token "h" eventually reads the run "policyRun" in the state "FINISHED" through A
-    And the answer's PLAN receipt outcomes are "ALLOW, ALLOW"
+    And the answer's PLAN receipt outcomes are "WARN, WARN"
     And the answer's plan policy outcomes are '[{"deny":[],"warn":["Review actual live plan V0","Review actual live plan V1"]}]'
     And the live run "policyRun" retains these policy owners and receipts:
       | policy     | name         | type     | engine  | outcome | flag         |
       | livePush   | Live push    | GIT_PUSH | REGO_V1 | PUSH    | live-push    |
-      | livePlanV0 | Live plan V0 | PLAN     | REGO_V0 | ALLOW   | live-plan-v0 |
-      | livePlanV1 | Live plan V1 | PLAN     | REGO_V1 | ALLOW   | live-plan-v1 |
+      | livePlanV0 | Live plan V0 | PLAN     | REGO_V0 | WARN    | live-plan-v0 |
+      | livePlanV1 | Live plan V1 | PLAN     | REGO_V1 | WARN    | live-plan-v1 |
     And the live native check for run "policyRun" reaches success in its original resource
     And the live request has exactly one native plan comment for run "policyRun"
 
@@ -154,7 +154,7 @@ Feature: Hosted providers keep native checks, plan comments and policy evidence
     Then the live signed push creates exactly one "TRACKED" run kept as "livePrior"
     And the live native check for run "livePrior" is pending before its worker reports
     And token "h" eventually reads the run "livePrior" in the state "UNCONFIRMED" through B
-    And the answer's PLAN receipt outcomes are "ALLOW"
+    And the answer's PLAN receipt outcomes are "WARN"
     And token "h" sends "POST /api/v1/policies" with '{"name":"Live terminal target","type":"TRIGGER","space":"{space}","engineType":"REGO_V1","body":"package infraweave\ntrigger contains \"{prefix}lab-target\" if { input.run.id == \"{livePrior}\"; input.run.state == \"DISCARDED\"; \"live-plan-v0\" in input.run.flags; some target in input.stacks; target.id == \"{prefix}lab-target\" }\nflag contains \"live-trigger\" if count(trigger) > 0\n"}' through A
     And it answers 201
     And the answer's id names "liveTrigger"
@@ -166,7 +166,7 @@ Feature: Hosted providers keep native checks, plan comments and policy evidence
     And the live native check for run "liveReplacement" is pending before its worker reports
     And token "h" eventually reads the run "liveReplacement" in the state "UNCONFIRMED" through B
     And the answer's priorityPreset is '"high"'
-    And the answer's PLAN receipt outcomes are "ALLOW"
+    And the answer's PLAN receipt outcomes are "WARN"
     And token "h" eventually reads the single policy-triggered run of stack "{prefix}lab-target" from stack "{prefix}lab" run "livePrior" as "liveChild" through A
     And token "h" eventually reads the run "liveChild" in the state "FINISHED" through B
     And the answer's commit hash is "{liveTargetHead}"
@@ -176,7 +176,7 @@ Feature: Hosted providers keep native checks, plan comments and policy evidence
     And the live run "livePrior" retains these policy owners and receipts:
       | policy      | name                 | type     | engine  | outcome | flag         |
       | livePush    | Live replacement     | GIT_PUSH | REGO_V1 | PUSH    | live-push    |
-      | livePlanV0  | Live OpenTofu plan   | PLAN     | REGO_V0 | ALLOW   | live-plan-v0 |
+      | livePlanV0  | Live OpenTofu plan   | PLAN     | REGO_V0 | WARN    | live-plan-v0 |
       | liveTrigger | Live terminal target | TRIGGER  | REGO_V1 | TRIGGER | live-trigger |
     When token "h" sends "POST /api/v1/stacks/{prefix}lab/runs/discard" with '{"run":"{liveReplacement}"}' through B
     Then it answers 200

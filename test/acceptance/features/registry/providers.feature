@@ -1204,3 +1204,217 @@ Feature: Terraform providers
     And the problem refuses the field "#/query/filename"
     When token "h" sends "GET /api/v1/terraform-provider-versions/01KAAAAAAAAAAAAAAAAAAAAAAA/artifact-download-url?filename=x" through B
     Then it answers a 404 problem "not-found"
+
+  # Each file is typed by its path alone, and named by its last path
+  # element. An upload replaces the version's whole documentation, and
+  # every status takes one: publishing fixes the files a provider installs,
+  # and its documentation is not one of them.
+  # ref: decision 0014 § "Documentation"; C137; report 15 § 10.6
+  @op:terraformProviderVersionUploadDocs @case:success
+  Scenario: A publisher uploads a version's documentation and reads it classified
+    Given a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And token "h" drafts the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And the documentation archive "docs" holds in its directory "docs" the files:
+      | index.md               | # Widgets\n |
+      | resources/widget.md    | # widget\n  |
+      | data-sources/widget.md | # widgets\n |
+      | guides/start.md        | # Café\n    |
+    And the documentation archive "one" holds the files:
+      | index.md | # Second\n |
+    And the documentation archive "plain" holds the files:
+      | README.md | # Readme\n |
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=1.1.0" through B
+    Then the answer's docs lists 0 files
+    And the answer's docs.overviewContent is '""'
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{docs}"}' through A
+    Then it answers 200
+    And the answer's status is '"DRAFT"'
+    And the answer's docs lists in the directory "docs" the files:
+      | data-sources/widget.md | widget.md | DATA_SOURCE |
+      | guides/start.md        | start.md  | UNKNOWN     |
+      | index.md               | index.md  | OVERVIEW    |
+      | resources/widget.md    | widget.md | RESOURCE    |
+    And the answer's docs.overviewContent is '"# Widgets\n"'
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=1.1.0" through B
+    Then the answer's docs lists 4 files
+    And the answer's docs.overviewContent is '"# Widgets\n"'
+    When token "h" sends "GET /api/v1/terraform-providers/widgets" through B
+    Then it answers 200
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{one}"}' through B
+    Then it answers 200
+    And the answer's docs lists the files:
+      | index.md | index.md | OVERVIEW |
+    And the answer's docs.overviewContent is '"# Second\n"'
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/publish" through A
+    And token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{plain}"}' through A
+    Then it answers 200
+    And the answer's status is '"PUBLISHED"'
+    And the answer's docs lists the files:
+      | README.md | README.md | UNKNOWN |
+    And the answer's docs.overviewContent is '""'
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/revoke" through B
+    And token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{docs}"}' through B
+    Then it answers 200
+    And the answer's status is '"REVOKED"'
+    And the answer's docs lists 4 files
+
+  # The upload's body is bounded by registry.providers.max_docs_size, 10 MiB
+  # decoded, whatever server.max_body_bytes, 1 MiB, is.
+  # ref: decision 0014 § "Settings"
+  @op:terraformProviderVersionUploadDocs @case:failure
+  Scenario: A documentation archive of several megabytes is accepted and one over the limit is not
+    Given a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And token "h" drafts the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And the documentation archive "large" holds 3 files of 921600 bytes
+    And the documentation archive "over" is 10485761 bytes that are no archive
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{large}"}' through A
+    Then it answers 200
+    And the answer's docs lists 3 files
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{over}"}' through B
+    Then it answers a 413 problem "payload-too-large"
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=1.1.0" through B
+    Then the answer's docs lists 3 files
+
+  # Nothing is stored before the whole archive has passed, so a refusal
+  # leaves the documentation the version had.
+  # ref: decision 0014 § "Settings"
+  @op:terraformProviderVersionUploadDocs @case:failure
+  Scenario: A malformed, oversized or unsafe documentation archive is refused and nothing is stored
+    Given a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And token "h" drafts the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And the documentation archive "largest" holds 1 file of 1048576 bytes named "index.md"
+    And the documentation archive "most" holds 1000 files of 1 bytes
+    And the documentation archive "many" holds 1001 files of 1 bytes
+    And the documentation archive "large" holds 1 file of 1048577 bytes named "large.md"
+    And the documentation archive "plain" is 64 bytes that are no archive
+    And the documentation archive "outside" holds the files:
+      | ../outside.md | x |
+    And the documentation archive "link" holds the symbolic link "link.md" to "index.md"
+    And the documentation archive "twice" holds the files:
+      | index.md | one |
+      | index.md | two |
+    And the documentation archive "latin" holds "latin.md", which is not UTF-8
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{largest}"}' through A
+    Then it answers 200
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{most}"}' through B
+    Then it answers 200
+    And the answer's docs lists 1000 files
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"not base64!"}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/archive"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{plain}"}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/archive"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{many}"}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/archive"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{large}"}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/archive"
+    And the problem's detail names 'large.md'
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{outside}"}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/archive"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{link}"}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/archive"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{twice}"}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/archive"
+    When token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{latin}"}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/archive"
+    And the problem's detail names 'latin.md'
+    When token "h" sends "POST /api/v1/terraform-provider-versions/01KAAAAAAAAAAAAAAAAAAAAAAA/upload-docs" with '{"archive":"{most}"}' through A
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "GET /api/v1/terraform-providers/widgets/version?number=1.1.0" through A
+    Then the answer's docs lists 1000 files
+
+  # The action that updates a version uploads its documentation: the
+  # catalogue names none for the upload.
+  # ref: decision 0007 § "Roles and the action catalogue"; C138; DV-084
+  @op:terraformProviderVersionUploadDocs @case:denial
+  Scenario: A role holding only the documenting action uploads documentation, and a reader does not
+    Given a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Apart","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "apart"
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"closed","space":"{apart}"}' through A
+    And token "h" drafts the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And token "h" drafts the version "2.1.0" of the provider "closed" for "linux/amd64" signed by the key "release" through A
+    And token "h" sends "POST /api/v1/roles" with '{"name":"Documenters","actions":["SPACE_READ","TERRAFORM_PROVIDER_VERSION_UPDATE"]}' through B
+    And the documentation archive "docs" holds the files:
+      | index.md | # Widgets\n |
+    And the noRole key is space-reader on the space "legacy"
+    When token "m" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{docs}"}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"TERRAFORM_PROVIDER_VERSION_UPDATE"'
+    When token "m" sends "POST /api/v1/terraform-provider-versions/{v2.1.0}/upload-docs" with '{"archive":"{docs}"}' through B
+    Then it answers a 404 problem "not-found"
+    When the noRole key is documenters on the space "legacy"
+    And token "m" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{docs}"}' through B
+    Then it answers 200
+    And the answer's docs lists 1 files
+
+  # ref: report 15 § 10.6
+  @op:terraformProviderVersionDocsContent @case:success
+  Scenario: A reader reads one documentation file by its key
+    Given a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And token "h" drafts the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And the documentation archive "docs" holds in its directory "docs" the files:
+      | resources/widget.md | # widget\n |
+      | guides/start.md     | # Café\n   |
+    And token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{docs}"}' through A
+    And the noRole key is space-reader on the space "legacy"
+    When token "m" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/docs/content?key=docs%2Fresources%2Fwidget.md" through A
+    Then the answer is the documentation file "resources/widget.md" in the directory "docs" of the archive "docs"
+    When token "m" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/docs/content?key=docs%2Fguides%2Fstart.md" through B
+    Then the answer is the documentation file "guides/start.md" in the directory "docs" of the archive "docs"
+
+  # ref: DV-084
+  @op:terraformProviderVersionDocsContent @case:denial
+  Scenario: A caller who cannot read the provider's space reads no documentation file
+    Given the otherAccount key is exchanged through B for token "s"
+    And a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Apart","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "apart"
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"{apart}"}' through A
+    And token "h" drafts the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And the documentation archive "docs" holds the files:
+      | index.md | # Widgets\n |
+    And token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{docs}"}' through A
+    And the noRole key is space-reader on the space "legacy"
+    When token "m" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/docs/content?key=index.md" through B
+    Then it answers a 404 problem "not-found"
+    When token "s" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/docs/content?key=index.md" through A
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/docs/content?key=index.md" through B
+    Then the answer is the documentation file "index.md" of the archive "docs"
+
+  # ref: C137
+  @op:terraformProviderVersionDocsContent @case:failure
+  Scenario: A documentation file that does not exist, or no key, is refused
+    Given a generated signing key is kept as "release" with its key ID as "releaseID"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"release","asciiArmor":"{release}"}' through A
+    And token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And token "h" drafts the version "1.1.0" of the provider "widgets" for "linux/amd64" signed by the key "release" through A
+    And the documentation archive "docs" holds the files:
+      | index.md | # Widgets\n |
+    And token "h" sends "POST /api/v1/terraform-provider-versions/{v1.1.0}/upload-docs" with '{"archive":"{docs}"}' through A
+    When token "h" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/docs/content?key=other.md" through A
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "GET /api/v1/terraform-provider-versions/{v1.1.0}/docs/content" through B
+    Then it answers a 400 problem "invalid-request"
+    And the problem refuses the field "#/query/key"
+    When token "h" sends "GET /api/v1/terraform-provider-versions/01KAAAAAAAAAAAAAAAAAAAAAAA/docs/content?key=index.md" through B
+    Then it answers a 404 problem "not-found"

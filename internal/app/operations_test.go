@@ -145,6 +145,22 @@ func TestUnitAPIOperations(t *testing.T) {
 			t.Errorf("%s: OwnBodyBound %v; only blob/state transfers and webhook intake bound their own bodies", key, op.OwnBodyBound)
 		}
 	}
+	// The documentation upload alone has a bound of its own in place of
+	// server.max_body_bytes: 10 MiB in base64 and 4 KiB for the JSON around it.
+	upload := http.MethodPost + " " + BaseURL + "/terraform-provider-versions/{terraformProviderVersionId}/upload-docs"
+	bounded := withDocsBody(ops, (*registryassembly.Domain)(nil).MaxDocsBody())
+	for key, op := range bounded {
+		want := int64(0)
+		if key == upload {
+			want = 13_985_112
+		}
+		if op.MaxBody != want {
+			t.Errorf("%s: MaxBody %d, want %d", key, op.MaxBody, want)
+		}
+	}
+	if ops[upload].MaxBody != 0 {
+		t.Error("withDocsBody changed the shared route table")
+	}
 	// State URL operations and provider-delivery identities ignore Idempotency-Key.
 	for key, op := range ops {
 		want := key == "POST "+BaseURL+"/state/upload-url" ||
