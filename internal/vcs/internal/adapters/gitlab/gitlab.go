@@ -370,26 +370,33 @@ func all[T any](ctx context.Context, what string, list func(...gitlab.RequestOpt
 	return out, nil
 }
 
+// providerName is the provider as a kernel.ProviderFailure names it.
+const providerName = "GitLab"
+
 // classify maps a GitLab failure to the port's errors: a missing
 // resource is port.ErrNotFound; a rate limit is a *port.RateLimited; a
 // refused token is ErrCredential; a host that fails or does not answer
 // is kernel.ErrUnavailable.
 func classify(resp *gitlab.Response, err error, what string) error {
 	if resp == nil || resp.Response == nil || resp.StatusCode < http.StatusBadRequest {
-		return fmt.Errorf("%w: gitlab: %s: %w", kernel.ErrUnavailable, what, err)
+		return fmt.Errorf("%w: gitlab: %s: %w: %w", kernel.ErrUnavailable, what, kernel.NoAnswer(providerName, err), err)
 	}
 	if rl := rateLimit(resp.Response); rl != nil {
 		return rl
+	}
+	failure := &kernel.ProviderFailure{Provider: providerName, Status: resp.StatusCode}
+	if answer, ok := errors.AsType[*gitlab.ErrorResponse](err); ok {
+		failure.Message = answer.Message
 	}
 	switch s := resp.StatusCode; {
 	case s == http.StatusNotFound:
 		return fmt.Errorf("%w: gitlab: %s: %w", port.ErrNotFound, what, err)
 	case s == http.StatusUnauthorized || s == http.StatusForbidden:
-		return fmt.Errorf("%w: %s: %w", ErrCredential, what, err)
+		return fmt.Errorf("%w: %s: %w: %w", ErrCredential, what, failure, err)
 	case s >= http.StatusInternalServerError:
-		return fmt.Errorf("%w: gitlab: %s: %w", kernel.ErrUnavailable, what, err)
+		return fmt.Errorf("%w: gitlab: %s: %w: %w", kernel.ErrUnavailable, what, failure, err)
 	}
-	return fmt.Errorf("gitlab: %s: %w", what, err)
+	return fmt.Errorf("gitlab: %s: %w: %w", what, failure, err)
 }
 
 // rateLimit is resp's rate limit, from RateLimit-Reset, or from

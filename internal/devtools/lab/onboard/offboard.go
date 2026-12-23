@@ -39,7 +39,7 @@ var ErrLeftovers = errors.New("gherkin feature scenarios left stacks, contexts o
 // removal back as 404. For each organization whose provider was enabled
 // it signs the test user in, and in each account lists the stacks, the
 // contexts and the Azure and AWS integrations whose names carry
-// ScenarioPrefix, hands everything found so far to
+// ScenarioPrefix or RelyingPartyPrefix, hands everything found so far to
 // Config.RecordLeftovers, then deletes those stacks, then those contexts,
 // then those integrations, then the run space and every key the record
 // names. Then the operator deletes each organization, after
@@ -268,13 +268,13 @@ func (c *Config) removeLeftovers(ctx context.Context, b *browser, account string
 }
 
 // listLeftovers reads every page of k in b's account session and returns
-// those whose names carry ScenarioPrefix.
+// those a gherkin feature scenario named.
 func listLeftovers(ctx context.Context, b *browser, k leftoverKind) ([]named, error) {
 	all, err := listNamed(b, k.name+" list", func(cursor *string) (*http.Response, error) { return k.list(ctx, b, cursor) })
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(all, func(item named) bool { return !strings.HasPrefix(item.Name, ScenarioPrefix) }), nil
+	return slices.DeleteFunc(all, func(item named) bool { return !scenarios(item.Name) }), nil
 }
 
 // listNamed reads every page list answers for step.

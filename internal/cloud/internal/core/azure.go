@@ -362,7 +362,7 @@ func (s *Service) CreateAzure(ctx context.Context, p kernel.Principal, in AzureI
 	if i.Credential == CredentialClientSecret {
 		pw, err := s.addSecret(ctx, i, now)
 		if err != nil {
-			s.abandon(ctx, app.ObjectID)
+			s.abandon(ctx, i)
 			return AzureIntegration{}, err
 		}
 		secret, i.SecretKeyID, i.SecretAt = &pw, pw.KeyID, &pw.At
@@ -380,7 +380,7 @@ func (s *Service) CreateAzure(ctx context.Context, p kernel.Principal, in AzureI
 		return s.auditAzure(ctx, p, AzureActionCreate, "CREATE", i, nil, in)
 	})
 	if err != nil {
-		s.abandon(ctx, app.ObjectID)
+		s.abandon(ctx, i)
 		return AzureIntegration{}, err //nolint:wrapcheck // each step in the transaction names itself
 	}
 	return i, nil
@@ -390,13 +390,13 @@ func (s *Service) CreateAzure(ctx context.Context, p kernel.Principal, in AzureI
 // stored, which outlives a request already past its deadline.
 const abandonTimeout = 30 * time.Second
 
-// abandon deletes the application id, which no stored integration names.
+// abandon deletes i's application, which no stored integration names.
 // A failure leaves it in the installation's tenant under its display
 // name, which names the integration's ULID, for the operator to delete.
-func (s *Service) abandon(ctx context.Context, id string) {
+func (s *Service) abandon(ctx context.Context, i AzureIntegration) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), abandonTimeout)
 	defer cancel()
-	_ = s.apps.Delete(ctx, id) // the create's own error is the answer
+	_ = s.appsOf(i.CreatedAt).Delete(ctx, i.ObjectID) // the create's own error is the answer
 }
 
 // UpdateAzure replaces the fields of p's account's Azure integration id
@@ -464,7 +464,7 @@ func (s *Service) DeleteAzure(ctx context.Context, p kernel.Principal, id string
 	if s.apps == nil {
 		return AzureIntegration{}, ErrAzureUnsupported
 	}
-	if err := s.apps.Delete(ctx, i.ObjectID); err != nil {
+	if err := s.appsOf(i.CreatedAt).Delete(ctx, i.ObjectID); err != nil {
 		return AzureIntegration{}, err //nolint:wrapcheck // the adapter's errors are the answers
 	}
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
@@ -579,7 +579,7 @@ func (s *Service) PurgeAzure(ctx context.Context, acct kernel.AccountID, batch i
 	}
 	for _, i := range all {
 		if s.apps != nil {
-			if err := s.apps.Delete(ctx, i.ObjectID); err != nil {
+			if err := s.appsOf(i.CreatedAt).Delete(ctx, i.ObjectID); err != nil {
 				return false, err //nolint:wrapcheck // the adapter's errors are the answers
 			}
 		}

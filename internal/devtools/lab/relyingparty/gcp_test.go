@@ -296,7 +296,8 @@ func (x gcpExample) run(space, stack, runType, scope string) gtoken {
 
 // launcher is the token cloud's launcher presents for a relying party:
 // on EKS and GKE for the provider's default audience, https: and its full
-// resource name; on AKS for the integration's audience.
+// resource name; on AKS the token the cluster projects, whose one
+// audience the relying party names.
 // ref: internal/agent/cloudauth/gcp.go
 func (g gcpEval) launcher(cloud string, rp relyingparty.RelyingParty) gtoken {
 	w := g.x.workers[cloud]
@@ -372,7 +373,7 @@ func TestUnitTheGCPRelyingPartiesPairEachPathWithARefusal(t *testing.T) {
 		"server":             {project: "fake-hosting-project", bucket: g.x.owner + "-fed-server"},
 		"server-ungranted":   {project: "fake-hosting-project", bucket: g.x.owner + "-fed-server-ungranted"},
 		"worker-aws":         {provider: wifName("worker-aws"), account: sa("worker"), audience: g.x.workers["aws"].audience},
-		"worker-azure":       {provider: wifName("worker-azure"), account: sa("worker"), audience: "api://infraweave-lab-workers"},
+		"worker-azure":       {provider: wifName("worker-azure"), account: sa("worker"), audience: "api://AzureADTokenExchange"},
 		"worker-gcp":         {provider: wifName("worker-gcp"), account: sa("worker"), audience: g.x.workers["gcp"].audience},
 		"worker-untrusted":   {provider: wifName("worker-untrusted"), account: sa("worker"), audience: "https://iam.googleapis.com/" + wifName("worker-untrusted")},
 	}

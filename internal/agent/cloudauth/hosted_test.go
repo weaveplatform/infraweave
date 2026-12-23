@@ -33,8 +33,8 @@ func newApp() string {
 }
 
 // managedFixture is a fake STS whose account holds an IAM OIDC provider of
-// the host's managed identity issuer for app, whose launcher role trusts
-// workersMI for it and whose customer's role trusts the launcher role
+// the host's managed identity issuer listing the identity's client ID, whose launcher role trusts
+// workersMI for app and whose customer's role trusts the launcher role
 // with the external ID "ours", and the launcher's host, whose managed
 // identity is mi.
 func managedFixture(t *testing.T, mi, app string) (*fixture, *identityfake.Fake) {
@@ -50,11 +50,11 @@ func managedFixture(t *testing.T, mi, app string) (*fixture, *identityfake.Fake)
 	f := newFixture(t)
 	f.fake.SetIssuerClient(&http.Client{Timeout: 10 * time.Second})
 	issuer := host.Issuer(identityfake.Azure)
-	provider := f.fake.AddOIDCProvider("333333333333", awsfake.OIDCProvider{URL: issuer, ClientIDs: []string{app}})
+	provider := f.fake.AddOIDCProvider("333333333333", awsfake.OIDCProvider{URL: issuer, ClientIDs: []string{identityfake.AzureClientID}})
 	h := strings.TrimPrefix(issuer, "http://")
 	if err := f.fake.TrustWebIdentity(azureRoleARN, []byte(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow",
 	  "Principal":{"Federated":"`+provider+`"},"Action":"sts:AssumeRoleWithWebIdentity",
-	  "Condition":{"StringEquals":{"`+h+`:sub":"`+workersMI+`","`+h+`:aud":"`+app+`"}}}]}`)); err != nil {
+	  "Condition":{"StringEquals":{"`+h+`:sub":"`+workersMI+`","`+h+`:aud":"`+identityfake.AzureClientID+`","`+h+`:oaud":"`+app+`"}}}]}`)); err != nil {
 		t.Fatal(err)
 	}
 	f.fake.AddRole(awsfake.Role{ARN: roleARN, Trusted: []string{azureRoleARN}, ExternalID: "ours", MaxDuration: 12 * time.Hour})
@@ -96,7 +96,7 @@ func TestUnitAzureIdentityRefused(t *testing.T) {
 		code          string
 	}{
 		"another identity": {"bbbbbbbb-0000-4000-8000-000000000002", false, "AccessDenied"},
-		"another audience": {workersMI, true, "InvalidIdentityToken"},
+		"another audience": {workersMI, true, "AccessDenied"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			app := newApp()
@@ -130,13 +130,14 @@ type emptySource struct{}
 
 func (emptySource) Token(context.Context, string) (string, error) { return "", nil }
 
-// The launcher's own role refusing its host identity's token is STS
-// rejecting an issuer, an audience or a subject, which only its message
-// tells apart.
+// STS refuses a token whose azp its provider does not list, although the
+// provider lists its aud, and only the token's own claims tell that from
+// another refusal.
 func TestUnitAHostIdentitySTSRefusesSaysWhatSTSSaid(t *testing.T) {
 	app := newApp()
 	f, host := managedFixture(t, workersMI, app)
-	_, err := f.azureAssumer(newApp()).Assume(t.Context(), []wire.RunSpecCloudAssumption{worker("ours")}, "")
+	f.fake.AddOIDCProvider("333333333333", awsfake.OIDCProvider{URL: host.Issuer(identityfake.Azure), ClientIDs: []string{app}})
+	_, err := f.azureAssumer(app).Assume(t.Context(), []wire.RunSpecCloudAssumption{worker("ours")}, "")
 	var failed *Failed
 	if !errors.As(err, &failed) || failed.Code != "InvalidIdentityToken" || !strings.Contains(err.Error(), ": InvalidIdentityToken: ") {
 		t.Fatalf("Assume = %v", err)
@@ -144,7 +145,8 @@ func TestUnitAHostIdentitySTSRefusesSaysWhatSTSSaid(t *testing.T) {
 	if tok := host.Calls()[0].Token; tok == "" || strings.Contains(err.Error(), tok) {
 		t.Fatalf("the failure holds the token: %v", err)
 	}
-	if p := failed.Presented; p == nil || p.Issuer != host.Issuer(identityfake.Azure) || p.Audience == "" || p.Asked == "" {
+	if p := failed.Presented; p == nil || p.Issuer != host.Issuer(identityfake.Azure) || p.Audience != app || p.Asked != app ||
+		p.AuthorizedParty != identityfake.AzureClientID || p.Version != "2.0" {
 		t.Fatalf("the failure describes the refused token as %+v", p)
 	}
 }

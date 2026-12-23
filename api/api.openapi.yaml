@@ -3996,7 +3996,7 @@ paths:
   /aws-integrations/{awsIntegrationId}/external-id-for-stack:
     get:
       description: >-
-        The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. An installation without AWS credentials answers installation-unsupported.
+        The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. A role whose caller's session carries tags, as an EKS Pod Identity session's does or tagAssumeRole sets, also needs a separate statement that allows the same principal sts:TagSession without the external ID. An installation without AWS credentials answers installation-unsupported.
       operationId: awsIntegrationExternalIdForStack
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_READ
@@ -17980,7 +17980,7 @@ paths:
   /spaces/{spaceId}:
     delete:
       description: >-
-        Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
+        Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities, whose kinds the answer names, are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
       operationId: spaceDelete
       parameters:
         - in: path
@@ -43327,7 +43327,7 @@ components:
       properties:
         audience:
           description: >-
-            The audience the worker requests its identity's token for when the stack's worker pool declares AZURE_MANAGED_IDENTITY: an application ID URI of an Entra application, which the workload identity provider names among its allowed audiences. Refused unless generateCredentialsInWorker is true; a run of a stack whose pool declares AZURE_MANAGED_IDENTITY fails in preparation without it. The worker of a pool that declares KUBERNETES_SERVICE_ACCOUNT ignores it and presents its projected token, so the provider allows the audience api://AzureADTokenExchange and trusts the cluster's issuer.
+            The audience the worker requests its identity's token for when the stack's worker pool declares AZURE_MANAGED_IDENTITY: an application ID URI of an Entra application. The provider's allowed audiences name the aud of the token Entra issues for it, which for an application that accepts v2.0 tokens is the application's client ID and not the URI: fb60f99c-7a34-4190-8149-302f77469936, in every tenant, for api://AzureADTokenExchange. Refused unless generateCredentialsInWorker is true; a run of a stack whose pool declares AZURE_MANAGED_IDENTITY fails in preparation without it. The worker of a pool that declares KUBERNETES_SERVICE_ACCOUNT ignores it and presents its projected token, so the provider allows the audience api://AzureADTokenExchange and trusts the cluster's issuer.
           maxLength: 2048
           type: string
         generateCredentialsInWorker:

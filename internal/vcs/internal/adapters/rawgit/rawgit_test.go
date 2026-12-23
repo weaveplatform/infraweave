@@ -382,13 +382,14 @@ func TestUnitSourceUnavailable(t *testing.T) {
 		_, err := src.ResolveRef(t.Context(), port.Repository{URL: url}, "main")
 		return err
 	}
-	if err := resolve(srv.URL + "/down.git"); !errors.Is(err, kernel.ErrUnavailable) {
+	err := resolve(srv.URL + "/down.git")
+	if failure, ok := errors.AsType[*kernel.ProviderFailure](err); !errors.Is(err, kernel.ErrUnavailable) || !ok || failure.Status < http.StatusInternalServerError {
 		t.Errorf("a 502 = %v", err)
 	}
 	if err := resolve(srv.URL + "/private.git"); !errors.Is(err, port.ErrNotFound) {
 		t.Errorf("a 401 = %v", err)
 	}
-	err := resolve(srv.URL + "/garbage.git")
+	err = resolve(srv.URL + "/garbage.git")
 	if err == nil || errors.Is(err, kernel.ErrUnavailable) || errors.Is(err, port.ErrNotFound) {
 		t.Errorf("an answer that is not Git's = %v", err)
 	}

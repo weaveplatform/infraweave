@@ -8,7 +8,8 @@
 // discovery document and JWKS verify the tokens it issues, so Entra ID's
 // fake matches a federated identity credential to a token as Entra does.
 // A managed identity's token names the identity's object ID as sub and
-// oid and AzureTenant as tid, under an issuer of Entra ID's v2.0 form,
+// oid, AzureTenant as tid and AzureClientID as azp, as every v2.0 token of
+// Entra ID names its client, under an issuer of Entra ID's v2.0 form,
 // and a service account's ID token its unique ID as sub, each with the
 // audience the request asks for. A Kubernetes cluster has no endpoint a
 // worker asks: Project answers the token it projects for a service

@@ -35,6 +35,9 @@ clusters run untrusted workloads under the same names shares the grant.
 - An AWS integration with `WORKER_CREDENTIALS`: its role's trust names
   `aws_role_arn`, with the `sts:ExternalId` condition the integration
   shows.
+  An integration that tags its sessions also needs a separate statement
+  that allows the same principal `sts:TagSession` without that condition,
+  which is no condition key of `sts:TagSession`.
 - A `WORKER_IDENTITY` relying party you write: `pool_identity`,
   `https://accounts.google.com` and the account's unique ID as `sub`.
 

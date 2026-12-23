@@ -32,8 +32,9 @@ var ErrNative = errors.New("vcs lab: native provider verification failed")
 var errStatusNotFound = fmt.Errorf("status%d", http.StatusNotFound)
 
 // Native is the lab's verification client, independent of product adapters.
-// GitHub uses the existing repository-administration token for lab mutations;
-// the served integration independently authenticates through the dedicated App.
+// On GitHub its API requests carry the dedicated App's installation token,
+// since the organization's admin token holds neither Checks nor Pull
+// requests; Git pushes carry the credentials each is given.
 type Native struct {
 	Provider, Host, Namespace, Repository, User string
 	// HookURL is the webhook URL of the scenario's integration. On Azure DevOps
@@ -49,12 +50,18 @@ type Native struct {
 	// repository is cloned from and pushed to, for a stand-in Git server.
 	GitOrigin string
 	token     string
-	client    *http.Client
+	// tokens replaces token with one valid now, for a GitHub App's.
+	tokens func(context.Context) (string, error)
+	client *http.Client
 }
 
 // NativeConfig names one disposable first repository and its existing lab token.
 // Formatting must not be used for this credential-bearing configuration.
-type NativeConfig struct{ Provider, Host, Namespace, Repository, User, Token, CAFile string }
+type NativeConfig struct {
+	Provider, Host, Namespace, Repository, User, Token, CAFile string
+	// Tokens answers the token of each GitHub API request, instead of Token.
+	Tokens func(context.Context) (string, error)
+}
 
 func (NativeConfig) String() string             { return "[native lab configuration]" }
 func (NativeConfig) Format(s fmt.State, _ rune) { _, _ = s.Write([]byte("[native lab configuration]")) }
@@ -65,7 +72,7 @@ func (Native) Format(s fmt.State, _ rune)       { _, _ = s.Write([]byte("[native
 // Redirects are refused so an unexpected Location cannot forward credentials.
 func NewNative(tb testing.TB, in NativeConfig) (*Native, error) {
 	tb.Helper()
-	if in.Namespace == "" || in.Repository == "" || in.Token == "" {
+	if in.Namespace == "" || in.Repository == "" || in.Token == "" && in.Tokens == nil {
 		return nil, ErrNative
 	}
 	base := strings.TrimRight(in.Host, "/")
@@ -104,6 +111,7 @@ func NewNative(tb testing.TB, in NativeConfig) (*Native, error) {
 		Repository: in.Repository,
 		User:       in.User,
 		token:      in.Token,
+		tokens:     in.Tokens,
 		client:     &http.Client{Transport: tr, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}, nil
 }
@@ -141,7 +149,13 @@ func (n *Native) send(ctx context.Context, method, path string, body, out any) e
 	req.Header.Set("Content-Type", "application/json")
 	switch n.Provider {
 	case "github":
-		req.Header.Set("Authorization", "Bearer "+n.token)
+		token := n.token
+		if n.tokens != nil {
+			if token, err = n.tokens(ctx); err != nil {
+				return fmt.Errorf("%w: %w", ErrNative, err)
+			}
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("X-GitHub-Api-Version", "2026-03-10")
 	case "gitlab":
 		req.Header.Set("PRIVATE-TOKEN", n.token)

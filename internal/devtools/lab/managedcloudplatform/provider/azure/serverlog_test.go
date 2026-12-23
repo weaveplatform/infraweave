@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/azure"
@@ -52,6 +53,10 @@ func TestUnitServerLogContract(t *testing.T) {
 	providertest.RunServerLog(t, providertest.ServerLogSubject{
 		Provider: coverageAdapter(a), Deployment: serverLogDeployment(t),
 		Arrange: func(_ *testing.T, r bool) { refused = r },
+		Whole: func(since time.Time) bool {
+			q := flag(a.calls[len(a.calls)-1], "--analytics-query")
+			return strings.Contains(q, "TimeGenerated >= datetime("+since.Format(time.RFC3339)+")") && !strings.Contains(q, "has '")
+		},
 	})
 	if flag(a.calls[0], "--ids") != workspaceID || flag(a.calls[1], "--workspace") != workspaceCustomer {
 		t.Errorf("az %q then %q", a.calls[0], a.calls[1])
@@ -64,10 +69,10 @@ func TestUnitServerLogContract(t *testing.T) {
 
 func TestUnitAServerLogNeedsAWorkspaceAndItsCustomerID(t *testing.T) {
 	a := &apps{answer: func([]string, int) (string, string, int) { return `""`, "", 0 }}
-	if _, err := coverageAdapter(a).ServerLog(t.Context(), coverageDeployment(t)); !errors.Is(err, azure.ErrServerLogDeployment) || len(a.calls) != 0 {
+	if _, err := coverageAdapter(a).ServerLog(t.Context(), coverageDeployment(t), time.Time{}); !errors.Is(err, azure.ErrServerLogDeployment) || len(a.calls) != 0 {
 		t.Errorf("ServerLog without a workspace = %v after %v", err, a.calls)
 	}
-	if _, err := coverageAdapter(a).ServerLog(t.Context(), serverLogDeployment(t)); !errors.Is(err, provider.ErrUnavailable) {
+	if _, err := coverageAdapter(a).ServerLog(t.Context(), serverLogDeployment(t), time.Time{}); !errors.Is(err, provider.ErrUnavailable) {
 		t.Errorf("ServerLog of a workspace without a customer ID = %v", err)
 	}
 }

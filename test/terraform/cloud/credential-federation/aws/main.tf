@@ -56,7 +56,7 @@ locals {
     Action    = ["sts:AssumeRoleWithWebIdentity"]
   }
   assume_trust = {
-    Action = ["sts:AssumeRole", "sts:TagSession"]
+    Action = ["sts:AssumeRole"]
   }
 
   # Every relying party by its key, which names its role, its parameter
@@ -172,14 +172,31 @@ resource "aws_ssm_parameter" "value" {
 
 # A role-chained session lasts an hour at most, so no role asks for more
 # than IAM's default max_session_duration.
+#
+# An EKS launcher's session carries EKS Pod Identity's transitive tags, so
+# STS authorizes sts:TagSession beside its sts:AssumeRole. sts:ExternalId
+# is no condition key of sts:TagSession, so one statement allowing both
+# under it denies every tagged caller, whatever external ID it gives. The
+# tag statement grants no session by itself: the external ID alone decides.
+# ref: https://docs.aws.amazon.com/eks/latest/userguide/pod-id-abac.html
+# ref: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_session-tags.html § "Permissions required to add session tags"
 resource "aws_iam_role" "party" {
   for_each             = local.parties
   name                 = "${local.owner}-fed-${each.key}"
   path                 = local.role_path
   permissions_boundary = local.role_boundary
   assume_role_policy = jsonencode({
-    Version   = "2012-10-17"
-    Statement = [merge({ Effect = "Allow" }, each.value.trust)]
+    Version = "2012-10-17"
+    Statement = concat(
+      [merge({ Effect = "Allow" }, each.value.trust)],
+      [
+        for principal in [lookup(each.value.trust.Principal, "AWS", null)] : {
+          Effect    = "Allow"
+          Action    = ["sts:TagSession"]
+          Principal = { AWS = principal }
+        } if principal != null
+      ],
+    )
   })
 }
 

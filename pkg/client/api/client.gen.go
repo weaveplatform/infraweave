@@ -10741,7 +10741,7 @@ type StackIntegrationGcp struct {
 
 // StackIntegrationGcpCreateRequest The arguments of stackIntegrationGcpCreate not carried in the path.
 type StackIntegrationGcpCreateRequest struct {
-	// Audience The audience the worker requests its identity's token for when the stack's worker pool declares AZURE_MANAGED_IDENTITY: an application ID URI of an Entra application, which the workload identity provider names among its allowed audiences. Refused unless generateCredentialsInWorker is true; a run of a stack whose pool declares AZURE_MANAGED_IDENTITY fails in preparation without it. The worker of a pool that declares KUBERNETES_SERVICE_ACCOUNT ignores it and presents its projected token, so the provider allows the audience api://AzureADTokenExchange and trusts the cluster's issuer.
+	// Audience The audience the worker requests its identity's token for when the stack's worker pool declares AZURE_MANAGED_IDENTITY: an application ID URI of an Entra application. The provider's allowed audiences name the aud of the token Entra issues for it, which for an application that accepts v2.0 tokens is the application's client ID and not the URI: fb60f99c-7a34-4190-8149-302f77469936, in every tenant, for api://AzureADTokenExchange. Refused unless generateCredentialsInWorker is true; a run of a stack whose pool declares AZURE_MANAGED_IDENTITY fails in preparation without it. The worker of a pool that declares KUBERNETES_SERVICE_ACCOUNT ignores it and presents its projected token, so the provider allows the audience api://AzureADTokenExchange and trusts the cluster's issuer.
 	Audience *string `json:"audience,omitempty"`
 
 	// GenerateCredentialsInWorker Whether the stack's private worker generates each run's access token instead of the installation. With true, the installation creates no service account and needs no Google Cloud project of its own: before each phase the worker exchanges its pool's identity at Google's Security Token Service through workloadIdentityProvider, impersonates serviceAccountEmail with tokenScopes and hands the run GOOGLE_OAUTH_ACCESS_TOKEN. Switching an existing integration between the modes is refused; delete it first.
@@ -18570,7 +18570,7 @@ type ClientInterface interface {
 
 	// AwsIntegrationExternalIdForStack Aws integration external id for stack
 	//
-	// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. An installation without AWS credentials answers installation-unsupported.
+	// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. A role whose caller's session carries tags, as an EKS Pod Identity session's does or tagAssumeRole sets, also needs a separate statement that allows the same principal sts:TagSession without the external ID. An installation without AWS credentials answers installation-unsupported.
 	//
 	// Corresponds with GET /aws-integrations/{awsIntegrationId}/external-id-for-stack (the `AwsIntegrationExternalIdForStack` operationId).
 	AwsIntegrationExternalIdForStack(ctx context.Context, awsIntegrationId string, params *AwsIntegrationExternalIdForStackParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -21654,7 +21654,7 @@ type ClientInterface interface {
 
 	// SpaceDelete Delete Space
 	//
-	// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
+	// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities, whose kinds the answer names, are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
 	//
 	// Corresponds with DELETE /spaces/{spaceId} (the `SpaceDelete` operationId).
 	SpaceDelete(ctx context.Context, spaceId string, params *SpaceDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -26048,7 +26048,7 @@ func (c *Client) AwsIntegrationAttachedStack(ctx context.Context, awsIntegration
 
 // AwsIntegrationExternalIdForStack Aws integration external id for stack
 //
-// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. An installation without AWS credentials answers installation-unsupported.
+// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. A role whose caller's session carries tags, as an EKS Pod Identity session's does or tagAssumeRole sets, also needs a separate statement that allows the same principal sts:TagSession without the external ID. An installation without AWS credentials answers installation-unsupported.
 //
 // Corresponds with GET /aws-integrations/{awsIntegrationId}/external-id-for-stack (the `AwsIntegrationExternalIdForStack` operationId).
 func (c *Client) AwsIntegrationExternalIdForStack(ctx context.Context, awsIntegrationId string, params *AwsIntegrationExternalIdForStackParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -32732,7 +32732,7 @@ func (c *Client) SearchSpacesSuggestions(ctx context.Context, body SearchSpacesS
 
 // SpaceDelete Delete Space
 //
-// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
+// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities, whose kinds the answer names, are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
 //
 // Corresponds with DELETE /spaces/{spaceId} (the `SpaceDelete` operationId).
 func (c *Client) SpaceDelete(ctx context.Context, spaceId string, params *SpaceDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -68017,7 +68017,7 @@ type ClientWithResponsesInterface interface {
 
 	// AwsIntegrationExternalIdForStackWithResponse Aws integration external id for stack
 	//
-	// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. An installation without AWS credentials answers installation-unsupported.
+	// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. A role whose caller's session carries tags, as an EKS Pod Identity session's does or tagAssumeRole sets, also needs a separate statement that allows the same principal sts:TagSession without the external ID. An installation without AWS credentials answers installation-unsupported.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -71441,7 +71441,7 @@ type ClientWithResponsesInterface interface {
 
 	// SpaceDeleteWithResponse Delete Space
 	//
-	// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
+	// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities, whose kinds the answer names, are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -130465,7 +130465,7 @@ func (c *ClientWithResponses) AwsIntegrationAttachedStackWithResponse(ctx contex
 
 // AwsIntegrationExternalIdForStackWithResponse Aws integration external id for stack
 //
-// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. An installation without AWS credentials answers installation-unsupported.
+// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. A role whose caller's session carries tags, as an EKS Pod Identity session's does or tagAssumeRole sets, also needs a separate statement that allows the same principal sts:TagSession without the external ID. An installation without AWS credentials answers installation-unsupported.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -136049,7 +136049,7 @@ func (c *ClientWithResponses) SearchSpacesSuggestionsWithResponse(ctx context.Co
 
 // SpaceDeleteWithResponse Delete Space
 //
-// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
+// Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities, whose kinds the answer names, are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
 //
 // Returns a wrapper object for the known response body format(s).
 //

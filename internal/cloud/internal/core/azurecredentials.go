@@ -123,12 +123,13 @@ func credentialName(issuer, subject, audience string) string {
 	return credentialPrefix + hex.EncodeToString(sum[:20])
 }
 
-// graph is the Graph client, or ErrAzureUnsupported without cloud.azure.
-func (s *Service) graph() (Applications, error) {
+// graph is the Graph client for the calls on i's application, or
+// ErrAzureUnsupported without cloud.azure.
+func (s *Service) graph(i AzureIntegration) (Applications, error) {
 	if s.apps == nil {
 		return nil, ErrAzureUnsupported
 	}
-	return s.apps, nil
+	return s.appsOf(i.CreatedAt), nil
 }
 
 // wantedCredentials are the federated credentials i's application needs
@@ -311,7 +312,7 @@ func (s *Service) trustAttachments(ctx context.Context, i AzureIntegration) erro
 // syncCredentials makes i's application hold the credentials want and no
 // other credential the installation added.
 func (s *Service) syncCredentials(ctx context.Context, i AzureIntegration, want []FederatedCredential) error {
-	apps, err := s.graph()
+	apps, err := s.graph(i)
 	if err != nil {
 		return err
 	}
@@ -363,7 +364,7 @@ func azureLock(i AzureIntegration) Lock {
 // addSecret adds a password to i's application, stored at now; the
 // caller stores it.
 func (s *Service) addSecret(ctx context.Context, i AzureIntegration, now time.Time) (ClientSecret, error) {
-	apps, err := s.graph()
+	apps, err := s.graph(i)
 	if err != nil {
 		return ClientSecret{}, err
 	}
@@ -388,7 +389,7 @@ func (s *Service) switchCredential(ctx context.Context, i *AzureIntegration, nex
 	if next == i.Credential {
 		return s.trustIfPasswordless(ctx, *i)
 	}
-	apps, err := s.graph()
+	apps, err := s.graph(*i)
 	if err != nil {
 		return err
 	}
@@ -419,19 +420,19 @@ func (s *Service) switchCredential(ctx context.Context, i *AzureIntegration, nex
 	i.Credential, i.SecretKeyID, i.SecretAt = next, pw.KeyID, &pw.At
 	i.PreviousKeyID, i.PreviousReplacedAt, i.RotationFailing = "", nil, nil
 	if err := s.azure.SetCredential(ctx, *i, &pw); err != nil {
-		s.dropSecret(ctx, i.ObjectID, pw.KeyID)
+		s.dropSecret(ctx, *i, pw.KeyID)
 		return err //nolint:wrapcheck // the store names the write
 	}
 	return nil
 }
 
-// dropSecret removes the password key of the application id, which no
+// dropSecret removes the password key of i's application, which no
 // stored integration names, within a deadline of its own. A failure
 // leaves it to expire SecretLifetime after it was added.
-func (s *Service) dropSecret(ctx context.Context, id, key string) {
+func (s *Service) dropSecret(ctx context.Context, i AzureIntegration, key string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), abandonTimeout)
 	defer cancel()
-	_ = s.apps.RemovePassword(ctx, id, key) // the caller's own error is the answer
+	_ = s.appsOf(i.CreatedAt).RemovePassword(ctx, i.ObjectID, key) // the caller's own error is the answer
 }
 
 // azurePhase is what a phase on side of the stack or the module tg
@@ -705,7 +706,7 @@ func (s *Service) maintainAzure(ctx context.Context, i AzureIntegration, now tim
 		return s.heldAs(ctx, i, s.trustIfPasswordless)
 	}
 	if i.PreviousKeyID != "" && !now.Before(i.PreviousReplacedAt.Add(PreviousLifetime)) {
-		if err := s.apps.RemovePassword(ctx, i.ObjectID, i.PreviousKeyID); err != nil {
+		if err := s.appsOf(i.CreatedAt).RemovePassword(ctx, i.ObjectID, i.PreviousKeyID); err != nil {
 			return err //nolint:wrapcheck // the adapter's errors are the answers
 		}
 		err := s.heldAs(ctx, i, func(ctx context.Context, held AzureIntegration) error {
@@ -735,7 +736,7 @@ func (s *Service) maintainAzure(ctx context.Context, i AzureIntegration, now tim
 		return s.azure.Rotate(ctx, held, pw) //nolint:wrapcheck // the store names the write
 	})
 	if !stored || err != nil {
-		s.dropSecret(ctx, i.ObjectID, pw.KeyID)
+		s.dropSecret(ctx, i, pw.KeyID)
 	}
 	return err
 }

@@ -85,7 +85,7 @@ func TestUnitOffboardDeletesStacksThenIntegrationsThenTheOrganization(t *testing
 	stack := f.addEntity(stacksRoute, AccountSlug, "acc-0a1b2c3d-web", runSpace)
 	f.addEntity(stacksRoute, AccountSlug, "kept", runSpaceParent)
 	azure := f.addEntity(azureRoute, AccountSlug, "acc-0a1b2c3d-entra", runSpace)
-	aws := f.addEntity(awsRoute, AccountSlug, "acc-0a1b2c3d-role", runSpace)
+	aws := f.addEntity(awsRoute, AccountSlug, "fed-aws-server", runSpace)
 	far := f.addEntity(stacksRoute, OtherOrgAccount, "acc-0a1b2c3d-far", OtherOrgAccount)
 
 	rec := &recorder{f: f}
@@ -118,7 +118,7 @@ func TestUnitOffboardDeletesStacksThenIntegrationsThenTheOrganization(t *testing
 
 	leftovers := []string{
 		"stack acc-0a1b2c3d-web in " + AccountSlug, "azure integration acc-0a1b2c3d-entra in " + AccountSlug,
-		"aws integration acc-0a1b2c3d-role in " + AccountSlug, "stack acc-0a1b2c3d-far in " + OtherOrgAccount,
+		"aws integration fed-aws-server in " + AccountSlug, "stack acc-0a1b2c3d-far in " + OtherOrgAccount,
 	}
 	if !slices.Equal(done.Leftovers, leftovers) || !slices.Contains(done.Absent, "stack "+stack) ||
 		!slices.Contains(done.Absent, "azure integration "+azure) || !slices.Contains(done.Absent, "aws integration "+aws) ||

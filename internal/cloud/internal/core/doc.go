@@ -42,7 +42,8 @@
 // AdminConsentURL asks for. Graph is called outside the transaction that
 // stores the integration, and an application whose row is not written is
 // deleted again; DeleteAzure deletes the application before the row, so a
-// Graph failure keeps the integration. Without Applications the
+// Graph failure keeps the integration. Each call on an application just
+// created is retried while Entra may not have replicated it or its owner. Without Applications the
 // installation has no cloud.azure, and a create or delete answers
 // ErrAzureUnsupported. SetConsent records an admin's statement that
 // consent was granted, or no longer is, with its actor and time, never

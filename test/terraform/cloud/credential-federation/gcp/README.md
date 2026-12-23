@@ -49,8 +49,10 @@ A worker provider is created only for a pool cloud whose
 attached, with no provider, no impersonation grant and no relying party.
 On EKS and GKE the launcher requests its token for the provider's default
 audience, `https://iam.googleapis.com/<provider's resource name>`, so the
-`aws` and `gcp` entries' `audience` is that; on AKS it requests the
-integration's audience, the entry's `audience`.
+`aws` and `gcp` entries' `audience` is that; on AKS it presents the
+Kubernetes service account token the cluster projects, whose issuer is the
+cluster's and whose one audience, the entry's `audience`, is
+`api://AzureADTokenExchange`.
 
 ## The federation project
 

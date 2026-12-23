@@ -30,8 +30,8 @@
 // launcher identity with no credentials, the launcher's host identity
 // refused its own role, *HostRefused naming it and STS's code, or a RUN_TOKEN
 // assumption for a phase without a federation token. A code comes with STS's own message.
-// It never holds a credential or a token; Presented keeps the issuer and
-// audience of a refused token for the log of the worker that asked.
+// It never holds a credential or a token; Presented keeps the issuer,
+// audience, authorized party and version of a refused token for the log of the worker that asked.
 //
 // Exchanger.Exchange obtains a token of the worker's own identity for
 // api://AzureADTokenExchange from the workeridentity source of the

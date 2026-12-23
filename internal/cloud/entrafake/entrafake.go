@@ -266,6 +266,14 @@ func (f *Fake) DelayReplication(n int) {
 	f.replicas = n
 }
 
+// HideApplication makes the application whose object ID is id answer 404
+// to its next n requests, as a replica that does not hold it yet does.
+func (f *Fake) HideApplication(id string, n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.unreplied[id] = n
+}
+
 // addApplication makes app exist, numbered after every application created before
 // it; the caller holds f.mu.
 func (f *Fake) addApplication(app *Application) {

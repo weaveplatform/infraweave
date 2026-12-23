@@ -88,6 +88,35 @@ func TestUnitNativeLabPullRequestAndCommentWireContracts(t *testing.T) {
 	}
 }
 
+// The organization's admin token holds neither Checks nor Pull requests,
+// so every GitHub API request carries the App's installation token.
+func TestUnitGitHubRequestsCarryTheAppsInstallationToken(t *testing.T) {
+	var sent []string
+	r := chi.NewRouter()
+	r.Get("/*", func(w http.ResponseWriter, req *http.Request) {
+		sent = append(sent, req.Header.Get("Authorization"))
+		_, _ = w.Write([]byte(`{}`))
+	})
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+	n, err := NewNative(t, NativeConfig{
+		Provider: "github", Namespace: "group", Repository: "repository", User: "42",
+		Tokens: func(context.Context) (string, error) { return "installation", nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.Host, n.client = srv.URL, srv.Client()
+	if err := n.send(t.Context(), http.MethodGet, n.repoPath(), nil, nil); err != nil || len(sent) != 1 || sent[0] != "Bearer installation" {
+		t.Fatalf("sent %v, %v", sent, err)
+	}
+	refused := errors.New("GitHub answered 422")
+	n.tokens = func(context.Context) (string, error) { return "", refused }
+	if err := n.send(t.Context(), http.MethodGet, n.repoPath(), nil, nil); !errors.Is(err, ErrNative) || !errors.Is(err, refused) || len(sent) != 1 {
+		t.Fatalf("a request without a token = %v, sent %d", err, len(sent))
+	}
+}
+
 func TestUnitNativeLabConfiguredFailureAndRedirectRemainFailures(t *testing.T) {
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusFound} {
 		t.Run(http.StatusText(status), func(t *testing.T) {

@@ -878,8 +878,9 @@ func (e *environmentControls) leftBehind(ctx context.Context) (err error) {
 		return fmt.Errorf("%w: a teardown with a resource left under the owner's label passed", errUnmet)
 	}
 	var cc CloudCleanup
+	recorded := p.publicRedactor(directory, d).Redact(cluster.ID)
 	if json.Unmarshal(c.Clouds[cloud], &cc) != nil || cc.Readback == nil || !slices.ContainsFunc(cc.Readback.Inventory, func(i InventoryOutcome) bool {
-		return i.ID == cluster.ID && i.Outcome == Present
+		return i.ID == recorded && i.Outcome == Present
 	}) {
 		return fmt.Errorf("the failed teardown does not name %s %s present: %w", planted.Kind, planted.ID, err)
 	}

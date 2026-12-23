@@ -298,13 +298,17 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 			return err
 		}
 	}
-	nativeToken := l.Token
-	if provider == "github" {
-		nativeToken = os.Getenv("SEED_TOKEN")
+	native := lab.NativeConfig{
+		Provider: provider, Host: l.Host, Namespace: l.Namespace, Repository: l.Repository, User: l.User, Token: l.Token, CAFile: l.CAFile,
 	}
-	s.native, err = lab.NewNative(s.w.Suite.T,
-		lab.NativeConfig{Provider: provider, Host: l.Host, Namespace: l.Namespace, Repository: l.Repository, User: l.User, Token: nativeToken, CAFile: l.CAFile},
-	)
+	if provider == "github" {
+		// l.User and l.Token are the App's ID and private key.
+		native.Token = ""
+		if native.Tokens, err = githubapp.InstallationTokens(l.User, []byte(l.Token), l.Namespace, l.Repository); err != nil {
+			return err
+		}
+	}
+	s.native, err = lab.NewNative(s.w.Suite.T, native)
 	if err != nil {
 		return err
 	}

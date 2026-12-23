@@ -79,6 +79,7 @@ Feature: A stack's tracked commit
     Then it answers 201
     When token "h" sends "POST /api/v1/stacks/gone/sync-commit" through A
     Then it answers a 503 problem "service-unavailable"
+    And the problem's detail names "did not answer"
     When token "h" sends "POST /api/v1/stacks/gone/set-current-commit" with '{"sha":"{seed}"}' through B
     Then it answers a 503 problem "service-unavailable"
 

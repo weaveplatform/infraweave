@@ -7,7 +7,8 @@
 // Type.New builds a Problem, and Write sends one, with an instance of
 // urn:infraweave:request: and the X-Request-Id the response carries. Failure
 // answers an unexpected error: Unavailable's 503 with Retry-After for
-// kernel.ErrUnavailable, otherwise Internal's generic 500. RequestError and
+// kernel.ErrUnavailable, a version control provider's own status and
+// message for a *kernel.ProviderFailure, otherwise Internal's generic 500. RequestError and
 // ResponseError are the strict server's error handlers: an *Error answers
 // with the problem it carries, a NotImplementedError with a 501 naming the
 // operation, a *kernel.Invalid, such as a refused search or vendor

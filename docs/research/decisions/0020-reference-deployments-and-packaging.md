@@ -372,10 +372,15 @@ adds a PEM bundle to the roots they are trusted with. No key file is read. A man
 v2.0 token when the application's manifest sets
 `requestedAccessTokenVersion: 2`: its `iss` is
 `https://login.microsoftonline.com/<tenant>/v2.0`, its `aud` the
-application's client ID and its `sub` the identity's object ID. The IAM
-OIDC provider pins that v2.0 issuer, never the v1
-`https://sts.windows.net/<tenant>/` form (RV-31), and lists the application's
-client ID:
+application's client ID, its `azp` the identity's own client ID and its
+`sub` the identity's object ID. STS matches a token's `azp`, when it has
+one, against the IAM OIDC provider's client IDs and the trust's `aud` key,
+and its `aud` claim against `oaud`
+([IAM's condition keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html)).
+The provider pins that v2.0 issuer, never the v1
+`https://sts.windows.net/<tenant>/` form (RV-31), and lists the identity's
+client ID; one that lists the application alone answers
+`InvalidIdentityToken`:
 
 ```json
 {
@@ -386,7 +391,8 @@ client ID:
     "Action": "sts:AssumeRoleWithWebIdentity",
     "Condition": {"StringEquals": {
       "login.microsoftonline.com/<tenant>/v2.0:sub": "<object ID>",
-      "login.microsoftonline.com/<tenant>/v2.0:aud": "<application client ID>"
+      "login.microsoftonline.com/<tenant>/v2.0:aud": "<identity client ID>",
+      "login.microsoftonline.com/<tenant>/v2.0:oaud": "<application client ID>"
     }}
   }]
 }

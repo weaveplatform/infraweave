@@ -31,7 +31,7 @@ mock_provider "aws" {
     defaults = { arn = "arn:aws:iam::111111111111:oidc-provider/login.microsoftonline.com/00000000-0000-0000-0000-000000000003/v2.0" }
   }
   mock_data "aws_iam_openid_connect_provider" {
-    defaults = { client_id_list = ["00000000-0000-0000-0000-0000000000c1"] }
+    defaults = { client_id_list = ["00000000-0000-0000-0000-0000000000d1"] }
   }
 }
 
@@ -181,6 +181,10 @@ run "trusts_the_tenants_existing_oidc_provider" {
   assert {
     condition     = length(module.aws_role[0].oidc_provider_arns) == 1 && values(module.aws_role[0].oidc_provider_arns)[0] == "arn:aws:iam::111111111111:oidc-provider/login.microsoftonline.com/00000000-0000-0000-0000-000000000003/v2.0"
     error_message = "Given the tenant's existing provider, the launchers' role trusts it."
+  }
+  assert {
+    condition     = output.launcher_client_id == "00000000-0000-0000-0000-0000000000d1"
+    error_message = "The example outputs the identity's client ID, which the existing provider's owner lists."
   }
 }
 

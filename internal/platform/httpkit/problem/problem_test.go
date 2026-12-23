@@ -269,6 +269,33 @@ func TestUnitResponseErrorUnavailable(t *testing.T) {
 	}
 }
 
+func TestUnitAProvidersFailureIsAnsweredWithItsStatusAndMessage(t *testing.T) {
+	failure := &kernel.ProviderFailure{Provider: "Azure DevOps", Status: 503, Message: "TF400898: An internal error occurred."}
+	refused := &kernel.ProviderFailure{Provider: "Azure DevOps", Status: 401, Message: "TF400813: Not authorized."}
+	for _, c := range []struct {
+		err          error
+		status       int
+		retry        string
+		kind, detail string
+	}{
+		{
+			fmt.Errorf("vcs: resolve main: %w: https://private.example: %w", kernel.ErrUnavailable, failure), http.StatusServiceUnavailable, "2",
+			"service-unavailable", "Azure DevOps answered 503: TF400898: An internal error occurred; retry later.",
+		},
+		{
+			fmt.Errorf("vcs: resolve main: %w", refused), http.StatusBadGateway, "",
+			"upstream-error", "Azure DevOps answered 401: TF400813: Not authorized.",
+		},
+	} {
+		rec := httptest.NewRecorder()
+		ResponseError(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), c.err)
+		p := decode(t, rec)
+		if rec.Code != c.status || rec.Header().Get("Retry-After") != c.retry || p.Type != TypePrefix+c.kind || p.Detail != c.detail {
+			t.Errorf("%v: %d %v %+v", c.err, rec.Code, rec.Header(), p)
+		}
+	}
+}
+
 // TestUnitProblemMembers checks the extension members of the feature, tier
 // and limit refusals and of field errors, and that a limit of 0 still names
 // its value.

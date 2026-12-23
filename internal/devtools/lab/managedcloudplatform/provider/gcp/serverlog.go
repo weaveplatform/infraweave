@@ -7,15 +7,16 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 )
 
-// ServerLog reads the Cloud Run service's entries whose msg is
-// provider.ServerStartMessage from Cloud Logging, oldest first, through
+// ServerLog reads the Cloud Run service's entries since since, or those
+// whose msg is provider.ServerStartMessage for a zero since, from Cloud Logging, oldest first, through
 // gcloud logging read. Cloud Run keeps a JSON line the server writes as
 // the entry's jsonPayload, which ServerLog writes back compacted to one line.
-func (p *Provider) ServerLog(ctx context.Context, d provider.Deployment) (io.ReadCloser, error) {
+func (p *Provider) ServerLog(ctx context.Context, d provider.Deployment, since time.Time) (io.ReadCloser, error) {
 	var platform struct {
 		Service string `json:"service"`
 	}
@@ -26,8 +27,12 @@ func (p *Provider) ServerLog(ctx context.Context, d provider.Deployment) (io.Rea
 	if m == nil || m[1] != d.Identifiers[ProjectIDKey] {
 		return nil, ErrCoverageDeployment
 	}
-	filter := fmt.Sprintf(`resource.type="cloud_run_revision" AND resource.labels.service_name=%q AND resource.labels.location=%q AND jsonPayload.msg=%q`,
-		m[3], m[2], provider.ServerStartMessage)
+	which := fmt.Sprintf(`jsonPayload.msg=%q`, provider.ServerStartMessage)
+	if !since.IsZero() {
+		which = fmt.Sprintf(`timestamp>=%q`, since.UTC().Format(time.RFC3339))
+	}
+	filter := fmt.Sprintf(`resource.type="cloud_run_revision" AND resource.labels.service_name=%q AND resource.labels.location=%q AND %s`,
+		m[3], m[2], which)
 	var entries []struct {
 		JSONPayload json.RawMessage `json:"jsonPayload"`
 		TextPayload string          `json:"textPayload"`

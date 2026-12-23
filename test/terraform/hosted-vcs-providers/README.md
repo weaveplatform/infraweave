@@ -59,10 +59,12 @@ repositories.
     fine-grained token on the organization with repository
     Administration write;
   - a GitHub App owned by the organization, registered through the API
-    as the lab account's default GitHub App integration, with read access to
-    contents and metadata, installed on all the
-    organization's repositories; the lab holds nothing else for it to
-    reach.
+    as the lab account's default GitHub App integration, with the permissions
+    [its webhook setup](#one-time-github-app-webhook-setup-and-key-rotation)
+    lists, installed on all the organization's repositories; the lab holds
+    nothing else for it to reach. The lab opens and comments on pull
+    requests and reads check runs with a token of this installation, so the
+    owner's token needs neither permission.
 - **GitLab:** nothing on the local machine. GitLab.com offers group and
   project access tokens only on paid tiers, so a local run starts GitLab
   Community Edition, which offers them on every tier, and makes its

@@ -983,7 +983,7 @@ type RunSpecGcpExchange struct {
 	// ServiceAccount The email of the customer's service account the worker impersonates.
 	ServiceAccount string `json:"serviceAccount"`
 
-	// TokenAudience The audience of the identity token an AZURE_MANAGED_IDENTITY pool's worker presents: an application ID URI the provider allows, or api://AzureADTokenExchange, the audience a KUBERNETES_SERVICE_ACCOUNT pool's token is projected for. Absent for the other providers.
+	// TokenAudience The audience of the identity token an AZURE_MANAGED_IDENTITY pool's worker requests: an application ID URI. The token's aud, which the provider allows, is the application's client ID when the application accepts v2.0 tokens. For a KUBERNETES_SERVICE_ACCOUNT pool, api://AzureADTokenExchange, the audience its token is projected for and carries. Absent for the other providers.
 	TokenAudience *string `json:"tokenAudience,omitempty"`
 }
 

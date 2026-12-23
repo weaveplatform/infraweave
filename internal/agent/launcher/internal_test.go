@@ -359,8 +359,8 @@ func TestUnitNewClient(t *testing.T) {
 // Whether a cloud refused a token for its issuer or its audience is read
 // from what the token said of itself, which the run's note leaves out.
 func TestUnitAFailedPreparationsLogDescribesTheRefusedToken(t *testing.T) {
-	token := &cloudauth.Presented{Issuer: "https://issuer.example", Audience: "seen", Asked: "asked"}
-	described := []any{"token_issuer", "https://issuer.example", "token_audience", "seen", "asked_audience", "asked"}
+	token := &cloudauth.Presented{Issuer: "https://issuer.example", Audience: "seen", AuthorizedParty: "client", Version: "2.0", Asked: "asked"}
+	described := []any{"token_issuer", "https://issuer.example", "token_audience", "seen", "asked_audience", "asked", "token_authorized_party", "client", "token_version", "2.0"}
 	for _, err := range []error{
 		fmt.Errorf("the preparing deadline passed: %w", &cloudauth.Failed{Integration: "Worker", Reason: "refused", Presented: token}),
 		&cloudauth.GCPFailed{Integration: "gcp:infra", Stage: cloudauth.StageExchange, Reason: "refused", Presented: token},

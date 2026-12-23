@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/gcp"
@@ -34,6 +35,10 @@ func TestUnitServerLogContract(t *testing.T) {
 	providertest.RunServerLog(t, providertest.ServerLogSubject{
 		Provider: coverageAdapter(c), Deployment: coverageDeployment(t),
 		Arrange: func(_ *testing.T, r bool) { refused = r },
+		Whole: func(since time.Time) bool {
+			f := c.calls[len(c.calls)-1][2]
+			return strings.Contains(f, `timestamp>="`+since.Format(time.RFC3339)+`"`) && !strings.Contains(f, "jsonPayload.msg")
+		},
 	})
 	args := c.calls[0]
 	filter := `resource.type="cloud_run_revision" AND resource.labels.service_name="` + runService + `" AND resource.labels.location="` + where +
@@ -47,11 +52,11 @@ func TestUnitAServerLogOfAnotherProjectsServiceIsRefused(t *testing.T) {
 	c := &cloudRun{answer: func([]string, int) (string, string, int) { return "", "", 2 }}
 	d := coverageDeployment(t)
 	d.Platform = json.RawMessage(`{"service":"projects/other-project-1/locations/` + where + `/services/` + runService + `"}`)
-	if _, err := coverageAdapter(c).ServerLog(t.Context(), d); !errors.Is(err, gcp.ErrCoverageDeployment) || len(c.calls) != 0 {
+	if _, err := coverageAdapter(c).ServerLog(t.Context(), d, time.Time{}); !errors.Is(err, gcp.ErrCoverageDeployment) || len(c.calls) != 0 {
 		t.Errorf("ServerLog = %v after %v", err, c.calls)
 	}
 	c = &cloudRun{answer: func([]string, int) (string, string, int) { return `[{"jsonPayload":{"msg":`, "", 0 }}
-	if _, err := coverageAdapter(c).ServerLog(t.Context(), coverageDeployment(t)); !errors.Is(err, provider.ErrUnavailable) ||
+	if _, err := coverageAdapter(c).ServerLog(t.Context(), coverageDeployment(t), time.Time{}); !errors.Is(err, provider.ErrUnavailable) ||
 		strings.Contains(err.Error(), project) {
 		t.Errorf("ServerLog of a malformed answer = %v", err)
 	}

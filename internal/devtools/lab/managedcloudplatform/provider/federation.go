@@ -22,13 +22,11 @@ const (
 // in; the gcp adapter's identifier keys carry it under this name.
 const GCPFederationProjectNumberKey = "federation_project_number"
 
-// AzureLauncherTokenAudience is the audience an Azure managed identity's
-// token is requested for when a launcher on AKS presents it to a Google
-// workload identity provider: Entra issues a managed identity's token only
-// for a resource, and this is the identifier URI of the token exchange
-// application every tenant knows. A gcp relying party's worker provider
-// for an azure pool allows exactly this audience, and an integration that
-// proves the path sets it as its token audience.
+// AzureLauncherTokenAudience is the one audience AKS projects a
+// launcher's Kubernetes service account token for, which an azure pool's
+// launcher presents to Entra ID and to a Google workload identity
+// provider. The token carries it as its aud, so a gcp relying party's
+// worker provider for an azure pool allows exactly this audience.
 const AzureLauncherTokenAudience = "api://AzureADTokenExchange" //nolint:gosec // an audience URI, no credential
 
 // gcpWorkerAudience is the audience the product's worker exchange presents

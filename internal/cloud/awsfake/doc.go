@@ -26,8 +26,9 @@
 // another, chaining them, is held to an hour. The call records the token's
 // claims, whether they verified, and its principal and transitive tags.
 // An IAM OIDC provider of an Entra tenant's v2.0 issuer takes a managed
-// identity's tokens as any other provider's, its client IDs deciding
-// their aud. GetWebIdentityToken is AWS's outbound identity federation:
+// identity's tokens as any other provider's: its client IDs decide the
+// token's azp, the identity's own client ID, and a trust's oaud condition
+// the application the token is for. GetWebIdentityToken is AWS's outbound identity federation:
 // once EnableOutboundFederation turns it on for an account, a signed
 // caller of that account gets a JWT under the account's issuer, whose
 // sub is the ARN of its role, or its own ARN when it is no role's

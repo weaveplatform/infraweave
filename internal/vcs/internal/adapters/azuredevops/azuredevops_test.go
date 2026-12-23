@@ -616,8 +616,9 @@ func TestUnitStatus(t *testing.T) {
 func TestUnitUnavailable(t *testing.T) {
 	l := newLab(t)
 	l.fake.Fail(azuredevopsfake.ServerError, 0)
-	if _, err := l.az.ReadFile(t.Context(), l.repo.Repo, "main", "main.tf"); !errors.Is(
-		err, kernel.ErrUnavailable) {
+	_, err := l.az.ReadFile(t.Context(), l.repo.Repo, "main", "main.tf")
+	if failure, ok := errors.AsType[*kernel.ProviderFailure](err); !errors.Is(err, kernel.ErrUnavailable) || !ok ||
+		failure.Provider != "Azure DevOps" || failure.Status < http.StatusInternalServerError {
 		t.Errorf("a failing host = %v", err)
 	}
 	if _, err := l.az.Repositories(t.Context(), l.in); !errors.Is(err, kernel.ErrUnavailable) {

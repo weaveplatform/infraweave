@@ -17,12 +17,24 @@ import (
 // test/acceptance/internal/harness's scenarioPrefix.
 const ScenarioPrefix = "acc-"
 
+// RelyingPartyPrefix starts the name of each stack a cloud's
+// credential-federation root trusts, fed-<cloud>-<relying party>, and of
+// the integration a gherkin feature scenario creates for it: the trust
+// names the stack exactly, so no scenario's prefix can go before it.
+const RelyingPartyPrefix = "fed-"
+
+// scenarios reports whether a gherkin feature scenario gave name.
+func scenarios(name string) bool {
+	return strings.HasPrefix(name, ScenarioPrefix) || strings.HasPrefix(name, RelyingPartyPrefix)
+}
+
 // keyFileLimit bounds a key file, which holds one ID and one secret.
 const keyFileLimit = 4 << 10
 
 // Leftovers lists, through the platform of c with the key in keyFile,
-// every space below runSpace, and every stack and context in runSpace or
-// below it, whose name starts with ScenarioPrefix: what a gherkin feature
+// every space below runSpace, and every stack, context, AWS and Azure
+// integration in runSpace or below it, whose name starts with
+// ScenarioPrefix or RelyingPartyPrefix: what a gherkin feature
 // scenario created there and its cleanup did not delete. It returns each
 // as its kind and name, sorted. A key file it cannot read, a
 // refused exchange or a refused or malformed page fails, so a check that
@@ -49,7 +61,7 @@ func Leftovers(ctx context.Context, c Config, keyFile, runSpace string) ([]strin
 	}
 	var names []string
 	for _, s := range spaces {
-		if strings.HasPrefix(s.Name, ScenarioPrefix) && below(parent, s.Id, runSpace) {
+		if scenarios(s.Name) && below(parent, s.Id, runSpace) {
 			names = append(names, "space "+s.Name)
 		}
 	}
@@ -61,7 +73,7 @@ func Leftovers(ctx context.Context, c Config, keyFile, runSpace string) ([]strin
 			return nil, err
 		}
 		for _, item := range items {
-			if strings.HasPrefix(item.Name, ScenarioPrefix) && (item.Space == runSpace || below(parent, item.Space, runSpace)) {
+			if scenarios(item.Name) && (item.Space == runSpace || below(parent, item.Space, runSpace)) {
 				names = append(names, k.name+" "+item.Name)
 			}
 		}
@@ -82,6 +94,12 @@ var spacedKinds = []struct {
 	}},
 	{"context", func(ctx context.Context, b *browser, cursor *string, token string) (*http.Response, error) {
 		return b.api.Contexts(ctx, &api.ContextsParams{Cursor: cursor}, bearer(token))
+	}},
+	{"azure integration", func(ctx context.Context, b *browser, cursor *string, token string) (*http.Response, error) {
+		return b.api.AzureIntegrations(ctx, &api.AzureIntegrationsParams{Cursor: cursor}, bearer(token))
+	}},
+	{"aws integration", func(ctx context.Context, b *browser, cursor *string, token string) (*http.Response, error) {
+		return b.api.AwsIntegrations(ctx, &api.AwsIntegrationsParams{Cursor: cursor}, bearer(token))
 	}},
 }
 

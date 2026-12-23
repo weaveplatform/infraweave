@@ -112,6 +112,10 @@ const (
 	Unreachable       = "unreachable"
 	SkippedResumed    = "skipped-resumed"
 	OffboardingFailed = "failed"
+	// PlatformDestroyed is a repeated cleanup after one whose offboarding
+	// failed and whose hosting deployment was destroyed: the organizations
+	// went with the platform's database, and nothing answers a sign-in.
+	PlatformDestroyed = "platform-destroyed"
 )
 
 // The outcomes a readback records for a resource. Borrowed is a resource
@@ -225,7 +229,8 @@ func (p *Platform) Down(ctx context.Context, r testinfrastructure.Run) (journal.
 // Each destroy runs within its role's destroyBound or the time left,
 // whichever is shorter. Each failure is recorded and the rest still run.
 // Only a cleanup that passed removes the run's
-// private files and its run state. It always writes cleanup.json, and
+// private files and its run state. It always writes cleanup.json, which
+// a workflow prints and uploads and which so names no account, and
 // returns an error wrapping ErrCleanup when the cleanup did not pass.
 func (p *Platform) DownWith(ctx context.Context, r testinfrastructure.Run, o DownOptions) (journal.Cleanup, error) {
 	t, err := p.openTeardown(ctx, r, o)
@@ -233,12 +238,15 @@ func (p *Platform) DownWith(ctx context.Context, r testinfrastructure.Run, o Dow
 		c := journal.Cleanup{Owner: r.Owner, Error: err.Error()}
 		return c, writeCleanup(r.Directory, &c, err)
 	}
+	// A cleanup that passes removes the secrets the redactor reads.
+	public := p.publicRedactor(r.Directory, t.d)
 	c, err := t.run(ctx)
 	if err != nil {
 		c.Error = t.e.Redactor.Scrub(err.Error())
-		err = fmt.Errorf("%w: %w", ErrCleanup, err)
+		err = fmt.Errorf("%w: %w", ErrCleanup, public.ScrubError(err))
 	}
-	return c, writeCleanup(r.Directory, &c, err)
+	c, cerr := publicCleanup(public, c)
+	return c, writeCleanup(r.Directory, &c, errors.Join(err, cerr))
 }
 
 // writeCleanup writes c as the run's cleanup.json, passed exactly when err
@@ -746,7 +754,8 @@ func (t *teardown) drain(cloud string) func(context.Context) error {
 
 // hosting offboards the platform's organizations and destroys the hosting
 // deployment. A failed offboarding still destroys the hosting deployment,
-// and fails the cleanup.
+// and fails the cleanup; the journal then records the platform destroyed,
+// so a repeated cleanup signs in to nothing.
 func (t *teardown) hosting(ctx context.Context) (*journal.Cleanup, error) {
 	cloud := t.d.HostingEnvironment
 	pc := &journal.Cleanup{Owner: t.owner}
@@ -754,6 +763,9 @@ func (t *teardown) hosting(ctx context.Context) (*journal.Cleanup, error) {
 	st, err := t.p.hostingStage(cloud)
 	if err == nil {
 		err = t.destroy(ctx, cloud, st, nil)
+	}
+	if err == nil && offboarded != nil {
+		err = t.recordPlatformDestroyed(cloud)
 	}
 	t.mu.Lock()
 	t.hostingDestroyed = err == nil
@@ -764,6 +776,26 @@ func (t *teardown) hosting(ctx context.Context) (*journal.Cleanup, error) {
 		pc.Error = t.e.Redactor.Scrub(offboarded.Error())
 	}
 	return pc, errors.Join(offboarded, err)
+}
+
+// recordPlatformDestroyed journals the onboarding record as going with its
+// platform, unless it is offboarded already.
+func (t *teardown) recordPlatformDestroyed(cloud string) error {
+	var failed error
+	err := t.j.Record(cloud, func(c *journal.Cloud) {
+		var record onboard.Record
+		if failed = json.Unmarshal(c.Onboarding, &record); failed != nil || record.Status == Offboarded {
+			return
+		}
+		record.Status = PlatformDestroyed
+		if raw, err := json.Marshal(record); err == nil {
+			c.Onboarding = raw
+		}
+	})
+	if err = errors.Join(failed, err); err != nil {
+		return fmt.Errorf("%w: offboarding journal: %w", ErrCleanup, err)
+	}
+	return nil
 }
 
 // readHostingCloudBack reads the hosting cloud back once both its hosting
@@ -782,7 +814,8 @@ func (t *teardown) readHostingCloudBack(ctx context.Context) error {
 // offboard removes what onboarding created, as far as the journal's
 // record goes, and records how it ended in pc. It needs the platform's
 // output and the run's secrets; a record without them is unreachable.
-// A resumed cleanup skips it, and a record already offboarded is done.
+// A resumed cleanup skips it, and a record already offboarded, or whose
+// platform an earlier cleanup destroyed, is done.
 // Offboarding records the stacks and integrations gherkin feature
 // scenarios left in evidence/leftovers.json before it deletes them; when
 // it found any, the record is offboarded, since nothing is left to
@@ -803,8 +836,8 @@ func (t *teardown) offboard(ctx context.Context, pc *journal.Cleanup) error {
 		pc.Offboarding = OffboardingFailed
 		return fmt.Errorf("%w: offboarding: the journal's onboarding record: %w", ErrCleanup, err)
 	}
-	if record.Status == Offboarded {
-		pc.Offboarding = Offboarded
+	if record.Status == Offboarded || record.Status == PlatformDestroyed {
+		pc.Offboarding = record.Status
 		return nil
 	}
 	var out PlatformOutput

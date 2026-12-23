@@ -91,7 +91,7 @@ variable "azure_tenant_id" {
 }
 
 variable "azure_application_client_id" {
-  description = "The client ID of the Entra operator application the managed identities' tokens are for: the IAM OIDC provider's one client ID and the processes' cloud.aws.audience, workers-identity/azure's operator_application.client_id. It issues v2.0 access tokens."
+  description = "The client ID of the Entra operator application the managed identities' tokens are for: the audience each role's trust holds oaud to and the processes' cloud.aws.audience, workers-identity/azure's operator_application.client_id. It issues v2.0 access tokens."
   type        = string
   default     = null
 
@@ -111,6 +111,19 @@ variable "azure_managed_identities" {
       for name, id in var.azure_managed_identities : can(regex("^[a-z][a-z0-9-]{0,40}$", name)) && can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", id))
     ])
     error_message = "azure_managed_identities maps lowercase role names to lowercase object ID GUIDs."
+  }
+}
+
+variable "azure_managed_identity_client_ids" {
+  description = "The client IDs of azure_managed_identities, by the same names, which the IAM OIDC provider lists: workers-identity/azure's server_identity.client_id under server, and its launcher_identity.client_id under launcher. A v2.0 token names its identity's client ID as azp, which STS matches instead of aud."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = toset(keys(var.azure_managed_identity_client_ids)) == toset(keys(var.azure_managed_identities)) && alltrue([
+      for id in values(var.azure_managed_identity_client_ids) : can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", id))
+    ])
+    error_message = "azure_managed_identity_client_ids maps exactly the names of azure_managed_identities to lowercase client ID GUIDs."
   }
 }
 

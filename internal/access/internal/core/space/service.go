@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -449,14 +450,23 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 		case sp.Slug == LegacySlug:
 			return refuse("the %s space cannot be deleted", LegacySlug)
 		}
+		var held []string
+		inUse := false
 		for _, g := range guards {
 			used, err := g.SpaceInUse(ctx, p.AccountID, sp.ID)
 			if err != nil {
 				return fmt.Errorf("check deleting space %s: %w", sp.Slug, err)
 			}
-			if used {
-				return refuse("space %s still holds entities", sp.Slug)
+			inUse = inUse || used
+			if named, ok := g.(accessapi.SpaceEntities); ok && used {
+				held = append(held, named.SpaceEntities())
 			}
+		}
+		switch {
+		case len(held) > 0:
+			return refuse("space %s still holds entities: %s", sp.Slug, strings.Join(held, "; "))
+		case inUse:
+			return refuse("space %s still holds entities", sp.Slug)
 		}
 		gone = sp
 		return nil

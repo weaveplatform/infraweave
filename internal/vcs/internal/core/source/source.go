@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -39,6 +40,7 @@ type Service struct {
 	archiver     port.Archiver
 	objects      Objects
 	now          func() time.Time
+	retryEvery   time.Duration
 }
 
 var _ vcsapi.Sources = (*Service)(nil)
@@ -66,6 +68,39 @@ func New(d Deps) *Service {
 	return &Service{
 		db: d.DB, identities: d.Identities, stacks: d.Stacks, providers: d.Providers, integrations: d.Integrations,
 		fetcher: d.Fetcher, archiver: d.Archiver, objects: d.Objects, now: d.Now,
+		retryEvery: retryEvery,
+	}
+}
+
+// Resolve tries a provider that fails or drops its call resolveTries times
+// in all, retryEvery apart: it answers a person's request, which nothing
+// else retries, and a resolve only reads.
+const (
+	resolveTries = 3
+	retryEvery   = 500 * time.Millisecond
+)
+
+// resolve is src's ResolveRef, tried again after a transient failure of
+// its provider while ctx lasts. A spent rate limit is a
+// *kernel.ProviderFailure too, so its answer says when it lifts.
+func (s *Service) resolve(ctx context.Context, src port.Source, repo port.Repository, ref string) (vcsapi.Commit, error) {
+	for try := 1; ; try++ {
+		c, err := src.ResolveRef(ctx, repo, ref)
+		if rl, ok := errors.AsType[*port.RateLimited](err); ok {
+			return c, fmt.Errorf("%w: %w: %w", kernel.ErrUnavailable, &kernel.ProviderFailure{
+				Provider: "The provider", Status: http.StatusTooManyRequests,
+				Message: "its rate limit refuses the call until " + rl.Reset.UTC().Format(time.RFC3339),
+			}, err)
+		}
+		failure, ok := errors.AsType[*kernel.ProviderFailure](err)
+		if !ok || !failure.Transient() || try == resolveTries {
+			return c, err //nolint:wrapcheck // Resolve names it
+		}
+		select {
+		case <-ctx.Done():
+			return c, err //nolint:wrapcheck // as above
+		case <-time.After(s.retryEvery):
+		}
 	}
 }
 
@@ -75,7 +110,7 @@ func (s *Service) Resolve(ctx context.Context, acct kernel.AccountID, stack kern
 	if err != nil {
 		return vcsapi.Commit{}, err
 	}
-	c, err := src.ResolveRef(ctx, repo, ref)
+	c, err := s.resolve(ctx, src, repo, ref)
 	if errors.Is(err, port.ErrNotFound) {
 		return vcsapi.Commit{}, fmt.Errorf("%w: %s", vcsapi.ErrRefNotFound, ref)
 	}

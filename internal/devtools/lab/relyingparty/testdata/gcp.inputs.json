@@ -20,9 +20,9 @@
       "audience": "https://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/iwfed-4f27ed7b8e/providers/worker-aws"
     },
     "azure": {
-      "issuer": "https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0",
-      "subject": "00000000-0000-4000-8000-0000000a2e01",
-      "audience": "api://infraweave-lab-workers"
+      "issuer": "https://northeurope.oic.prod-aks.example/11111111-2222-3333-4444-555555555555/22222222-3333-4444-8555-666666666666/",
+      "subject": "system:serviceaccount:iw-workers:iw-workers-worker-controller",
+      "audience": "api://AzureADTokenExchange"
     },
     "gcp": {
       "issuer": "https://accounts.google.com",

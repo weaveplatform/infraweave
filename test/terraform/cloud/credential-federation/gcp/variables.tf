@@ -109,7 +109,7 @@ variable "space_id" {
 }
 
 variable "worker_identities" {
-  description = "What the launcher of each worker pool cloud presents to Google, by worker pool cloud: exactly the keys aws, azure and gcp, each null for a pool that is not attached, whose provider is not created, or {issuer, subject, audience}, its token's iss, sub and aud. A launcher on EKS presents the JWT AWS's outbound identity federation issues for its role, on AKS its managed identity's Entra token for a registered application's identifier URI, and on GKE its service account's ID token."
+  description = "What the launcher of each worker pool cloud presents to Google, by worker pool cloud: exactly the keys aws, azure and gcp, each null for a pool that is not attached, whose provider is not created, or {issuer, subject, audience}, its token's iss, sub and aud. A launcher on EKS presents the JWT AWS's outbound identity federation issues for its role, on AKS the Kubernetes service account token the cluster projects for api://AzureADTokenExchange, whose issuer is the cluster's, and on GKE its service account's ID token."
   type = map(object({
     issuer   = string
     subject  = string
