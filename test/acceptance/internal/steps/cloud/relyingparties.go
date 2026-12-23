@@ -464,8 +464,9 @@ func (r *relyingPartySteps) holdStack(ctx context.Context, slug string) error {
 	return nil
 }
 
-// releaseStack deletes the held stack's context, the stack and its
-// integrations, then lets another scenario take the slug.
+// releaseStack deletes the held stack, its integrations and then its
+// context, which the server refuses to delete while a stack is attached
+// to it, then lets another scenario take the slug.
 func (r *relyingPartySteps) releaseStack(ctx context.Context) error {
 	h := r.held
 	if h == nil {
@@ -474,7 +475,7 @@ func (r *relyingPartySteps) releaseStack(ctx context.Context) error {
 	r.held = nil
 	defer h.release()
 	var errs []error
-	for _, path := range append([]string{"/api/v1/contexts/" + h.context, "/api/v1/stacks/" + h.slug}, h.integrations...) {
+	for _, path := range append(append([]string{"/api/v1/stacks/" + h.slug}, h.integrations...), "/api/v1/contexts/"+h.context) {
 		if strings.HasSuffix(path, "/") {
 			continue
 		}
