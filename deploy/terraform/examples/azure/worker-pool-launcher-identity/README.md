@@ -18,7 +18,8 @@ integrations with `WORKER_IDENTITY` and to workload identity providers you
 write. With `aws_role`, its AWS role trusts exactly the identity's
 principal ID, through an IAM OIDC provider of the tenant's v2.0 issuer
 (its own, or the account's existing one with `aws_role.existing_oidc_provider_arn`)
-admitting `entra_audience_client_id`, and may only assume, and tag the
+listing the identity's client ID, with a token issued for
+`entra_audience_client_id`, and may only assume, and tag the
 sessions of, `aws_role.worker_integration_role_arns`.
 
 The identity holds no role assignment and no Microsoft Graph permission,
@@ -57,7 +58,7 @@ The launcher's own:
 | Name | Default | Meaning |
 |---|---|---|
 | `launcher` | `{}` | The identity's `name` (`infraweave-worker-launcher`), `resource_group_name` and `location`, by default the cluster's. |
-| `aws_role` | `null` | `{account_id, region, name_prefix, role_scope, worker_integration_role_arns, existing_oidc_provider_arn}` for a pool that serves AWS integrations. `existing_oidc_provider_arn` names the tenant's IAM OIDC provider when the account already holds one, such as an Azure-hosted server's `oidc_provider_arns` from `aws/cross-cloud-role`, and must already list `entra_audience_client_id` among its client IDs. |
+| `aws_role` | `null` | `{account_id, region, name_prefix, role_scope, worker_integration_role_arns, existing_oidc_provider_arn}` for a pool that serves AWS integrations. `existing_oidc_provider_arn` names the tenant's IAM OIDC provider when the account already holds one, such as an Azure-hosted server's `oidc_provider_arns` from `aws/cross-cloud-role`, and must list the launcher identity's own client ID: the first apply creates the identity and stops at the provider, whose owner then adds `launcher_client_id`. |
 | `entra_audience_client_id` | `null` | The client ID of the Entra application the identity's tokens for AWS are issued for. Required with `aws_role`. |
 
 ## Outputs
@@ -67,6 +68,7 @@ The launcher's own:
 | `pool_identity` | `{provider = "AZURE_MANAGED_IDENTITY", issuer, subject}`, the identity each pool declares |
 | `aws_role_arn` | the launchers' AWS role, or null |
 | `launcher_identity` | what the example passes the worker module |
+| `launcher_client_id` | the identity's client ID, which the tenant's IAM OIDC provider lists |
 | `hosting` | the worker module's `hosting` output |
 
 `make terraform-test-deploy-modules` runs `tests/` against mock providers.

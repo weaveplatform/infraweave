@@ -106,7 +106,9 @@ run's log masks. How it assumes follows the integration's
   `controller.podLabels` adds any other label the controller Pod needs), and have
   the role trust an IAM OIDC provider of
   `https://login.microsoftonline.com/{tenant}/v2.0`, whose client ID is
-  that application's, with the identity's object ID as `sub`. Grant
+  the identity's own, with the identity's object ID as `sub`, its client
+  ID as `aud`, which STS matches to the token's `azp`, and the
+  application's client ID as `oaud`. Grant
   that IAM role `sts:AssumeRole` and `sts:TagSession` on each
   integration's role, and name it in each integration role's trust policy
   in a statement that allows `sts:AssumeRole` with the `sts:ExternalId`

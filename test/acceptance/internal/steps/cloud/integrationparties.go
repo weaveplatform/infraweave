@@ -97,7 +97,7 @@ func (r *relyingPartySteps) identities(ctx context.Context) error {
 	r.launcherURI = s.fake.AddSession(base, launcherSession, launcherRole, "i-0123456789abcdef0")
 	r.w.IDs["identity.aws"] = s.fake.EnableOutboundFederation(launcherAccount, base)
 	provider := s.fake.AddOIDCProvider(launcherAccount, awsfake.OIDCProvider{
-		URL: id.Issuer(identityfake.Azure), ClientIDs: []string{launcherAWSAudience},
+		URL: id.Issuer(identityfake.Azure), ClientIDs: []string{identityfake.AzureClientID},
 	})
 	azureTrust := entraTrust(provider, id.Issuer(identityfake.Azure), id.Subject(identityfake.Azure), launcherAWSAudience)
 	if err := s.fake.TrustWebIdentity(launcherAzureRole, azureTrust); err != nil {

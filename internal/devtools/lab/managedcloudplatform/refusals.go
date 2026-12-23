@@ -53,11 +53,15 @@ type Refusal struct {
 	Message string `json:"message"`
 	// Issuer is whether the refused token's issuer is the one the worker
 	// pools' identity declares, which the relying parties trust, and
-	// Audience whether its audience is the one the worker asked for. Both
-	// are empty for a refusal that presented no token.
-	Issuer   string `json:"issuer,omitempty"`
-	Audience string `json:"audience,omitempty"`
-	Count    int    `json:"count"`
+	// Audience whether its audience is the one the worker asked for. AuthorizedParty
+	// is whether its azp is that audience, which AWS STS matches instead of
+	// the audience when a token has one, and TokenVersion its ver. All are
+	// empty for a refusal that presented no token.
+	Issuer          string `json:"issuer,omitempty"`
+	Audience        string `json:"audience,omitempty"`
+	AuthorizedParty string `json:"authorized_party,omitempty"` //nolint:tagliatelle // the evidence's spelling
+	TokenVersion    string `json:"token_version,omitempty"`    //nolint:tagliatelle // as above
+	Count           int    `json:"count"`
 }
 
 // Refusals is RefusalsFile.
@@ -169,9 +173,11 @@ func workerRefusal(line []byte, workers deployment.WorkerHosting) (Refusal, bool
 	var entry struct {
 		Msg      string  `json:"msg"`
 		Error    string  `json:"error"`
-		Issuer   *string `json:"token_issuer"`   //nolint:tagliatelle // the log attribute's key
-		Audience string  `json:"token_audience"` //nolint:tagliatelle // as above
-		Asked    string  `json:"asked_audience"` //nolint:tagliatelle // as above
+		Issuer   *string `json:"token_issuer"`           //nolint:tagliatelle // the log attribute's key
+		Audience string  `json:"token_audience"`         //nolint:tagliatelle // as above
+		Asked    string  `json:"asked_audience"`         //nolint:tagliatelle // as above
+		Party    string  `json:"token_authorized_party"` //nolint:tagliatelle // as above
+		Version  string  `json:"token_version"`          //nolint:tagliatelle // as above
 	}
 	if json.Unmarshal(line, &entry) != nil || entry.Msg != preparationFailedMessage {
 		return Refusal{}, false
@@ -185,6 +191,7 @@ func workerRefusal(line []byte, workers deployment.WorkerHosting) (Refusal, bool
 			declared = workers.Identity.Issuer
 		}
 		r.Issuer, r.Audience = compare(*entry.Issuer, declared), compare(entry.Audience, entry.Asked)
+		r.AuthorizedParty, r.TokenVersion = compare(entry.Party, entry.Asked), entry.Version
 	}
 	return r, true
 }

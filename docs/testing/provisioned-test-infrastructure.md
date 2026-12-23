@@ -590,7 +590,8 @@ that one alone, on a deployment of its own. In order:
    - when its tests fail, `refusals.json` records what the clouds and
      providers refused: each distinct refusal's message, how often it was
      seen and, for a refused worker token, whether its issuer is the one
-     the pools declare and its audience the one the worker asked for. IDs
+     the pools declare and its audience and authorized party the one the worker asked for,
+     with the token's version. IDs
      are replaced, because it is the one part of a capability profile's
      evidence uploaded from a public repository's runner; a source that
      could not be read is listed under `unread`. It is written before

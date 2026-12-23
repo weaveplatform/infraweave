@@ -32,16 +32,22 @@ func TestUnitAWorkersRefusalSaysWhetherItsTokenMatchesTheConfiguration(t *testin
 		name, line       string
 		found            bool
 		issuer, audience string
+		party, version   string
 	}{
-		{"a token of another issuer", preparationLine(`,"error":"e","token_issuer":"https://sts.example/","token_audience":"a","asked_audience":"a"`), true, comparisonDiffers, comparisonMatches},
-		{"a token for another audience", preparationLine(`,"error":"e","token_issuer":"` + someIssuer + `","token_audience":"b","asked_audience":"a"`), true, comparisonMatches, comparisonDiffers},
-		{"a run's own token", preparationLine(`,"error":"e","token_issuer":"https://platform.example","token_audience":"b","asked_audience":""`), true, comparisonUnknown, comparisonUnknown},
-		{"a refusal without a token", preparationLine(`,"error":"e"`), true, "", ""},
-		{"another line", `{"msg":"started run"}`, false, "", ""},
-		{"no JSON", "panic: x", false, "", ""},
+		{
+			"a v2.0 token of another client than its audience",
+			preparationLine(`,"error":"e","token_issuer":"` + someIssuer + `","token_audience":"a","asked_audience":"a","token_authorized_party":"b","token_version":"2.0"`),
+			true, comparisonMatches, comparisonMatches, comparisonDiffers, "2.0",
+		},
+		{"a token of another issuer", preparationLine(`,"error":"e","token_issuer":"https://sts.example/","token_audience":"a","asked_audience":"a"`), true, comparisonDiffers, comparisonMatches, comparisonUnknown, ""},
+		{"a token for another audience", preparationLine(`,"error":"e","token_issuer":"` + someIssuer + `","token_audience":"b","asked_audience":"a"`), true, comparisonMatches, comparisonDiffers, comparisonUnknown, ""},
+		{"a run's own token", preparationLine(`,"error":"e","token_issuer":"https://platform.example","token_audience":"b","asked_audience":""`), true, comparisonUnknown, comparisonUnknown, comparisonUnknown, ""},
+		{"a refusal without a token", preparationLine(`,"error":"e"`), true, "", "", "", ""},
+		{"another line", `{"msg":"started run"}`, false, "", "", "", ""},
+		{"no JSON", "panic: x", false, "", "", "", ""},
 	} {
 		got, ok := workerRefusal([]byte(c.line), workers)
-		if ok != c.found || got.Issuer != c.issuer || got.Audience != c.audience {
+		if ok != c.found || got.Issuer != c.issuer || got.Audience != c.audience || got.AuthorizedParty != c.party || got.TokenVersion != c.version {
 			t.Errorf("%s: %+v, %v", c.name, got, ok)
 		}
 	}

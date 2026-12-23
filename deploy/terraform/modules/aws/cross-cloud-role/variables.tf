@@ -30,12 +30,13 @@ variable "integration_role_arns" {
 }
 
 variable "identities" {
-  description = "The foreign identities to give an AWS role, by name: a server's or launcher's identity on Azure (provider azure: the tenant's v2.0 issuer, the identity's object ID and the Entra application its tokens are issued for) or on Google Cloud (provider gcp: https://accounts.google.com and the service account's unique ID as both subject and audience), as their hosting modules output them."
+  description = "The foreign identities to give an AWS role, by name: a server's or launcher's identity on Azure (provider azure: the tenant's v2.0 issuer, the identity's object ID, its own client ID as client_id, and as audience the Entra application its tokens are issued for) or on Google Cloud (provider gcp: https://accounts.google.com and the service account's unique ID as both subject and audience), as their hosting modules output them."
   type = map(object({
-    provider = string
-    issuer   = string
-    subject  = string
-    audience = string
+    provider  = string
+    issuer    = string
+    subject   = string
+    client_id = optional(string)
+    audience  = string
   }))
 
   validation {
@@ -58,10 +59,14 @@ variable "identities" {
     condition     = alltrue([for id in values(var.identities) : id.subject != "" && id.audience != ""])
     error_message = "Every identity needs a subject and an audience."
   }
+  validation {
+    condition     = alltrue([for id in values(var.identities) : id.provider != "azure" || try(length(id.client_id) > 0, false)])
+    error_message = "An azure identity needs its client_id, the azp of its v2.0 tokens, which STS matches against the OIDC provider's client IDs."
+  }
 }
 
 variable "existing_oidc_provider_arns" {
-  description = "IAM OIDC providers the account already holds, by the azure issuer they serve, https://login.microsoftonline.com/<tenant>/v2.0, as another module's oidc_provider_arns output gives them: the module creates no provider for these issuers and trusts these. Each must already list every audience of its tenant's identities here."
+  description = "IAM OIDC providers the account already holds, by the azure issuer they serve, https://login.microsoftonline.com/<tenant>/v2.0, as another module's oidc_provider_arns output gives them: the module creates no provider for these issuers and trusts these. Each must already list the client ID of each of its tenant's identities here."
   type        = map(string)
   default     = {}
 
@@ -75,5 +80,19 @@ variable "existing_oidc_provider_arns" {
   validation {
     condition     = alltrue([for issuer in keys(var.existing_oidc_provider_arns) : contains([for id in values(var.identities) : id.issuer if id.provider == "azure"], issuer)])
     error_message = "Every existing_oidc_provider_arns entry must name the issuer of an azure identity."
+  }
+}
+
+variable "further_client_ids" {
+  description = "Client IDs the module's own IAM OIDC providers list besides their identities', by azure issuer: those of the tenant's other installation identities in this account, whose roles another call creates with this one's oidc_provider_arns."
+  type        = map(list(string))
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for issuer in keys(var.further_client_ids) :
+      contains([for id in values(var.identities) : id.issuer if id.provider == "azure"], issuer) && !contains(keys(var.existing_oidc_provider_arns), issuer)
+    ])
+    error_message = "Every further_client_ids entry must name the issuer of an azure identity whose provider the module creates."
   }
 }

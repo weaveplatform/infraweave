@@ -4,7 +4,7 @@ Feature: Servers hosted on Azure assume AWS roles as their managed identity
   their own AWS role, cloud.aws.role_arn, with their managed identity's
   token for the Entra application cloud.aws.audience names, whose v2.0
   issuer an IAM OIDC provider of the role's account trusts with that
-  application as its client ID, and assume each integration's role from
+  identity's client ID, and assume each integration's role from
   that session. A role that trusts another identity or another
   application refuses the servers, and the answer names the integration
   and the cloud's code, never a token. The servers run as the managed

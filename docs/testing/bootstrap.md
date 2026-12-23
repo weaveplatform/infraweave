@@ -555,7 +555,8 @@ for `workers-identity/gcp`.
 4. `workers-identity/aws` again, with `azure_tenant_id`,
    `azure_application_client_id`, the operator application's client ID,
    `azure_managed_identities = { server = ..., launcher =
-   <launcher_identity.principal_id> }`, `gcp_service_accounts = { server =
+   <launcher_identity.principal_id> }`, the same names' client IDs in
+   `azure_managed_identity_client_ids`, `gcp_service_accounts = { server =
    ..., launcher = <launcher_service_account.unique_id> }` and
    `gcp_server_provider`, adds the `infraweave-azure-server` and
    `infraweave-gcp-server` roles and the `infraweave-azure-launcher` and

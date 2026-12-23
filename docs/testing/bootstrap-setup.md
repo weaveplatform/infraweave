@@ -1105,7 +1105,8 @@ echo "$GITHUB_OIDC_PROVIDER_ARN $RUN_STATE_ROLE_ARN"
 ```
 
 The optional cross-cloud inputs (`gcp_service_accounts`,
-`azure_tenant_id`, `azure_managed_identities`, `entra_web_identity_roles`
+`azure_tenant_id`, `azure_managed_identities`,
+`azure_managed_identity_client_ids`, `entra_web_identity_roles`
 and `azure_application_client_id`, `workers-identity/azure`'s
 `operator_application.client_id`, among others) come from the other
 `workers-identity` roots and the hosting deployments, so they're empty on

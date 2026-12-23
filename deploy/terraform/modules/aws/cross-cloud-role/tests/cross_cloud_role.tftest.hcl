@@ -4,7 +4,7 @@
 mock_provider "aws" {
   mock_data "aws_iam_openid_connect_provider" {
     defaults = {
-      client_id_list = ["00000000-0000-0000-0000-0000000000c1"]
+      client_id_list = ["00000000-0000-0000-0000-0000000000d1", "00000000-0000-0000-0000-0000000000d2"]
     }
   }
   mock_resource "aws_iam_openid_connect_provider" {
@@ -18,16 +18,18 @@ variables {
   name_prefix = "infraweave-"
   identities = {
     "azure-serve" = {
-      provider = "azure"
-      issuer   = "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0"
-      subject  = "00000000-0000-0000-0000-0000000000b1"
-      audience = "00000000-0000-0000-0000-0000000000c1"
+      provider  = "azure"
+      issuer    = "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0"
+      subject   = "00000000-0000-0000-0000-0000000000b1"
+      client_id = "00000000-0000-0000-0000-0000000000d1"
+      audience  = "00000000-0000-0000-0000-0000000000c1"
     }
     "azure-scheduler" = {
-      provider = "azure"
-      issuer   = "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0"
-      subject  = "00000000-0000-0000-0000-0000000000b2"
-      audience = "00000000-0000-0000-0000-0000000000c1"
+      provider  = "azure"
+      issuer    = "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0"
+      subject   = "00000000-0000-0000-0000-0000000000b2"
+      client_id = "00000000-0000-0000-0000-0000000000d2"
+      audience  = "00000000-0000-0000-0000-0000000000c1"
     }
     "gcp-serve" = {
       provider = "gcp"
@@ -52,12 +54,13 @@ run "trusts_exactly_the_given_subject" {
       Principal = { Federated = "arn:aws:iam::111111111111:oidc-provider/login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0" }
       Condition = {
         StringEquals = {
-          "login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0:sub" = "00000000-0000-0000-0000-0000000000b1"
-          "login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0:aud" = "00000000-0000-0000-0000-0000000000c1"
+          "login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0:sub"  = "00000000-0000-0000-0000-0000000000b1"
+          "login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0:aud"  = "00000000-0000-0000-0000-0000000000d1"
+          "login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0:oaud" = "00000000-0000-0000-0000-0000000000c1"
         }
       }
     }]
-    error_message = "An Azure identity's role trusts the tenant's OIDC provider for exactly its object ID and application."
+    error_message = "An Azure identity's role trusts the tenant's OIDC provider for exactly its object ID, its client ID, which STS matches aud to, and the application, which STS matches oaud to."
   }
   assert {
     condition = jsondecode(aws_iam_role.this["gcp-serve"].assume_role_policy).Statement == [{
@@ -81,9 +84,9 @@ run "trusts_exactly_the_given_subject" {
   assert {
     condition = (
       aws_iam_openid_connect_provider.azure["azure-scheduler"].client_id_list
-      == toset(["00000000-0000-0000-0000-0000000000c1"])
+      == toset(["00000000-0000-0000-0000-0000000000d1", "00000000-0000-0000-0000-0000000000d2"])
     )
-    error_message = "The OIDC provider lists the audiences of its tenant's identities."
+    error_message = "The OIDC provider lists the client IDs of its tenant's identities."
   }
   assert {
     condition     = alltrue([for r in aws_iam_role.this : r.max_session_duration == 3600])
@@ -140,10 +143,11 @@ run "refuses_a_non_https_issuer" {
   variables {
     identities = {
       plain = {
-        provider = "azure"
-        issuer   = "http://login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0"
-        subject  = "00000000-0000-0000-0000-0000000000b1"
-        audience = "00000000-0000-0000-0000-0000000000c1"
+        provider  = "azure"
+        issuer    = "http://login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0"
+        subject   = "00000000-0000-0000-0000-0000000000b1"
+        client_id = "00000000-0000-0000-0000-0000000000d1"
+        audience  = "00000000-0000-0000-0000-0000000000c1"
       }
     }
   }
@@ -157,10 +161,11 @@ run "refuses_the_v1_entra_issuer" {
   variables {
     identities = {
       v1 = {
-        provider = "azure"
-        issuer   = "https://sts.windows.net/00000000-0000-0000-0000-00000000000a/"
-        subject  = "00000000-0000-0000-0000-0000000000b1"
-        audience = "00000000-0000-0000-0000-0000000000c1"
+        provider  = "azure"
+        issuer    = "https://sts.windows.net/00000000-0000-0000-0000-00000000000a/"
+        subject   = "00000000-0000-0000-0000-0000000000b1"
+        client_id = "00000000-0000-0000-0000-0000000000d1"
+        audience  = "00000000-0000-0000-0000-0000000000c1"
       }
     }
   }
@@ -181,24 +186,30 @@ run "keys_each_provider_by_its_tenants_first_identity_name" {
   command = apply
 
   variables {
+    further_client_ids = {
+      "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0" = ["00000000-0000-0000-0000-0000000000d9"]
+    }
     identities = {
       "server-serve" = {
-        provider = "azure"
-        issuer   = "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0"
-        subject  = "00000000-0000-0000-0000-0000000000b1"
-        audience = "00000000-0000-0000-0000-0000000000c1"
+        provider  = "azure"
+        issuer    = "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0"
+        subject   = "00000000-0000-0000-0000-0000000000b1"
+        client_id = "00000000-0000-0000-0000-0000000000d1"
+        audience  = "00000000-0000-0000-0000-0000000000c1"
       }
       "server-scheduler" = {
-        provider = "azure"
-        issuer   = "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0"
-        subject  = "00000000-0000-0000-0000-0000000000b2"
-        audience = "00000000-0000-0000-0000-0000000000c2"
+        provider  = "azure"
+        issuer    = "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0"
+        subject   = "00000000-0000-0000-0000-0000000000b2"
+        client_id = "00000000-0000-0000-0000-0000000000d2"
+        audience  = "00000000-0000-0000-0000-0000000000c2"
       }
       "other-tenant" = {
-        provider = "azure"
-        issuer   = "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000d/v2.0"
-        subject  = "00000000-0000-0000-0000-0000000000b3"
-        audience = "00000000-0000-0000-0000-0000000000c3"
+        provider  = "azure"
+        issuer    = "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000d/v2.0"
+        subject   = "00000000-0000-0000-0000-0000000000b3"
+        client_id = "00000000-0000-0000-0000-0000000000d3"
+        audience  = "00000000-0000-0000-0000-0000000000c3"
       }
     }
   }
@@ -210,11 +221,11 @@ run "keys_each_provider_by_its_tenants_first_identity_name" {
   assert {
     condition = (
       aws_iam_openid_connect_provider.azure["server-scheduler"].url == "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0"
-      && aws_iam_openid_connect_provider.azure["server-scheduler"].client_id_list == toset(["00000000-0000-0000-0000-0000000000c1", "00000000-0000-0000-0000-0000000000c2"])
+      && aws_iam_openid_connect_provider.azure["server-scheduler"].client_id_list == toset(["00000000-0000-0000-0000-0000000000d1", "00000000-0000-0000-0000-0000000000d2", "00000000-0000-0000-0000-0000000000d9"])
       && aws_iam_openid_connect_provider.azure["other-tenant"].url == "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000d/v2.0"
-      && aws_iam_openid_connect_provider.azure["other-tenant"].client_id_list == toset(["00000000-0000-0000-0000-0000000000c3"])
+      && aws_iam_openid_connect_provider.azure["other-tenant"].client_id_list == toset(["00000000-0000-0000-0000-0000000000d3"])
     )
-    error_message = "Each tenant's provider serves its tenant's issuer and lists its identities' audiences."
+    error_message = "Each tenant's provider serves its tenant's issuer and lists its identities' client IDs and the further ones it is given."
   }
   assert {
     condition = output.oidc_provider_arns == {
@@ -255,7 +266,7 @@ run "trusts_an_existing_provider_and_creates_none" {
   }
 }
 
-run "refuses_an_existing_provider_missing_an_audience" {
+run "refuses_an_existing_provider_missing_a_client_id" {
   command = plan
 
   variables {
@@ -296,4 +307,33 @@ run "refuses_an_existing_provider_no_identity_uses" {
   }
 
   expect_failures = [var.existing_oidc_provider_arns]
+}
+
+run "refuses_an_azure_identity_without_its_client_id" {
+  command = plan
+
+  variables {
+    identities = {
+      serve = {
+        provider = "azure"
+        issuer   = "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000a/v2.0"
+        subject  = "00000000-0000-0000-0000-0000000000b1"
+        audience = "00000000-0000-0000-0000-0000000000c1"
+      }
+    }
+  }
+
+  expect_failures = [var.identities]
+}
+
+run "refuses_further_client_ids_of_an_issuer_it_makes_no_provider_for" {
+  command = plan
+
+  variables {
+    further_client_ids = {
+      "https://login.microsoftonline.com/00000000-0000-0000-0000-00000000000d/v2.0" = ["00000000-0000-0000-0000-0000000000d9"]
+    }
+  }
+
+  expect_failures = [var.further_client_ids]
 }

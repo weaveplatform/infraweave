@@ -191,9 +191,11 @@ func elevenAudiences() url.Values {
 }
 
 // TestUnitWebIdentityEntra checks that an IAM OIDC provider of a managed
-// identity's v2.0 issuer admits its token for the application the
-// provider's client IDs name, and that another subject or another
-// audience is refused.
+// identity's v2.0 issuer admits its token once the provider lists the
+// identity's own client ID, the token's azp, and the trust holds oaud to
+// the application, and that another subject or another application is
+// refused. A provider that lists the application alone refuses the token
+// although its aud matches.
 func TestUnitWebIdentityEntra(t *testing.T) {
 	const objectID, app = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "11111111-2222-3333-4444-555555555555"
 	host := identityfake.New(objectID, "header", "1")
@@ -202,11 +204,11 @@ func TestUnitWebIdentityEntra(t *testing.T) {
 	issuer := host.Issuer(identityfake.Azure)
 	f := awsfake.New()
 	f.SetIssuerClient(&http.Client{Timeout: 10 * time.Second})
-	arn := f.AddOIDCProvider(outboundAccount, awsfake.OIDCProvider{URL: issuer, ClientIDs: []string{app}})
+	arn := f.AddOIDCProvider(outboundAccount, awsfake.OIDCProvider{URL: issuer, ClientIDs: []string{identityfake.AzureClientID}})
 	h := strings.TrimPrefix(issuer, "http://")
 	trust := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Federated":"` + arn +
 		`"},"Action":"sts:AssumeRoleWithWebIdentity","Condition":{"StringEquals":{"` + h + `:sub":"` + objectID +
-		`","` + h + `:aud":"` + app + `"}}}]}`
+		`","` + h + `:aud":"` + identityfake.AzureClientID + `","` + h + `:oaud":"` + app + `"}}}]}`
 	if err := f.TrustWebIdentity(outboundRole, []byte(trust)); err != nil {
 		t.Fatal(err)
 	}
@@ -239,9 +241,14 @@ func TestUnitWebIdentityEntra(t *testing.T) {
 	if err := assume(token(app)); err != nil {
 		t.Fatal(err)
 	}
-	if err := assume(token("api://AzureADTokenExchange")); stsCode(err) != "InvalidIdentityToken" {
+	if err := assume(token("api://AzureADTokenExchange")); stsCode(err) != "AccessDenied" {
 		t.Fatalf("another audience = %v", err)
 	}
+	f.AddOIDCProvider(outboundAccount, awsfake.OIDCProvider{URL: issuer, ClientIDs: []string{app}})
+	if err := assume(token(app)); stsCode(err) != "InvalidIdentityToken" {
+		t.Fatalf("a provider listing the aud and not the azp = %v", err)
+	}
+	f.AddOIDCProvider(outboundAccount, awsfake.OIDCProvider{URL: issuer, ClientIDs: []string{identityfake.AzureClientID}})
 	other := `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Federated":"` + arn +
 		`"},"Action":"sts:AssumeRoleWithWebIdentity","Condition":{"StringEquals":{"` + h +
 		`:sub":"ffffffff-bbbb-cccc-dddd-eeeeeeeeeeee"}}}]}`

@@ -2,9 +2,9 @@
 # product's aws/cross-cloud-role module: a server or a launcher whose only
 # identity is a managed identity, or an AKS workload identity, assumes its
 # role with the identity's token for the operator application, through an
-# IAM OIDC provider of the tenant's v2.0 issuer that lists the
-# application's client ID, so neither holds an AWS key. Each role trusts
-# one identity by its object ID and may only assume the roles of
+# IAM OIDC provider of the tenant's v2.0 issuer that lists each
+# identity's own client ID, so neither holds an AWS key. Each role trusts
+# one identity by its object ID and client ID and may only assume the roles of
 # azure_assumable_roles from its session, chained, so for an hour at most.
 #
 # The server's role and the tenant's provider come from one module call,
@@ -20,10 +20,11 @@ locals {
   azure_assumable = coalescelist(var.azure_assumable_roles, [local.federation_roles])
   azure_identities = var.azure_tenant_id == null ? {} : {
     for name, object_id in var.azure_managed_identities : name => {
-      provider = "azure"
-      issuer   = local.azure_issuer
-      subject  = object_id
-      audience = var.azure_application_client_id
+      provider  = "azure"
+      issuer    = local.azure_issuer
+      subject   = object_id
+      client_id = lookup(var.azure_managed_identity_client_ids, name, null)
+      audience  = var.azure_application_client_id
     }
   }
   azure_server    = { for name, id in local.azure_identities : name => id if name == "server" }
@@ -38,6 +39,7 @@ module "azure_server_role" {
   role_scope            = { path = "/infraweave-azure/" }
   integration_role_arns = local.azure_assumable
   identities            = local.azure_server
+  further_client_ids    = length(local.azure_server) == 0 ? {} : { (local.azure_issuer) = [for id in values(local.azure_processes) : id.client_id] }
 }
 
 module "azure_process_roles" {
@@ -48,6 +50,10 @@ module "azure_process_roles" {
   integration_role_arns       = local.azure_assumable
   identities                  = local.azure_processes
   existing_oidc_provider_arns = length(local.azure_processes) == 0 ? {} : module.azure_server_role.oidc_provider_arns
+
+  # The provider's ARN never changes, so without this a plan that adds a
+  # process reads the provider before its client ID is listed, and refuses it.
+  depends_on = [module.azure_server_role]
 }
 
 # The tenant's provider and the roles outlive the move onto the module:
