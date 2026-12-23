@@ -420,17 +420,11 @@ func (w *wholeRun) leftovers(ctx context.Context, name string) error {
 	return nil
 }
 
-// healthy is the gate after a capability profile: after a failure, Dex
-// answering through the tunnel, the deployment and Dex ready within
-// HealthReadyBound, and the running vCPUs within the bound; after a pass,
+// healthy is the gate after a capability profile: after a failure, the
+// deployment and Dex ready within HealthReadyBound, and the running vCPUs within the bound; after a pass,
 // the running vCPUs alone.
 func (w *wholeRun) healthy(ctx context.Context, j journal.Deployment, passed bool) error {
 	if !passed {
-		if v, ok := w.p.running.Load(w.r.Owner); ok {
-			if err := v.(*IdentityProvider).Healthy(ctx); err != nil { //nolint:forcetypeassert // only keepIdentityProvider stores
-				return err
-			}
-		}
 		if v, ok := w.p.hosted.Load(w.r.Owner); ok {
 			if err := w.p.onboarder().WaitReady(ctx, v.(onboard.Config), w.p.now().Add(HealthReadyBound)); err != nil { //nolint:forcetypeassert // only Up stores
 				return fmt.Errorf("the deployment is not ready: %w", err)

@@ -14,6 +14,8 @@ output "platform" {
     # server.public_url. Its certificate is Google-managed, so every
     # caller trusts it through the system roots.
     public_url = local.public_url
+    # The issuer the run's organization signs in through, null without one.
+    issuer = length(local.identity_provider) > 0 ? local.issuer : null
     endpoints = {
       api      = "${local.public_url}/api/v1"
       operator = "${local.public_url}/operator/v1"
@@ -51,6 +53,8 @@ output "platform" {
     }
     network = local.network
   }
+
+  depends_on = [google_cloud_run_v2_service.dex]
 }
 
 # Every resource the root creates, for cleanup readback. The readback
@@ -87,6 +91,8 @@ output "inventory" {
       [for n in google_compute_network.platform : { kind = "network", id = n.id }],
       [for n in google_compute_subnetwork.platform : { kind = "subnetwork", id = n.id }],
       [for a in google_compute_global_address.services : { kind = "global-address", id = a.id }],
+      [for s in google_secret_manager_secret.dex : { kind = "secret", id = "secrets/${s.secret_id}" }],
+      [for s in google_cloud_run_v2_service.dex : { kind = "cloud-run-service", id = s.id }],
       [for c in google_service_networking_connection.services : { kind = "service-networking-connection", id = c.id }],
       ) : merge(r, {
         scope     = "projects/${var.project_id}"

@@ -31,7 +31,7 @@ var (
 // coverageDeployment is an aws hosting deployment as the journal holds it.
 func coverageDeployment(t *testing.T) provider.Deployment {
 	t.Helper()
-	platform, err := json.Marshal(map[string]any{"bucket": map[string]any{"name": bucket, "region": "eu-west-1"}})
+	platform, err := json.Marshal(map[string]any{"service": ecsService, "bucket": map[string]any{"name": bucket, "region": "eu-west-1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func coverageDeployment(t *testing.T) provider.Deployment {
 	}
 	return provider.Deployment{
 		Owner: "iw-lab-owner", Identifiers: ids, Platform: platform,
-		Inventory: []json.RawMessage{entry("s3:bucket", "arn:aws:s3:::"+bucket), entry("ecs:cluster", ecsCluster), entry("ecs:service", ecsService)},
+		Inventory: []json.RawMessage{entry("s3:bucket", "arn:aws:s3:::"+bucket), entry("ecs:cluster", ecsCluster), entry("ecs:service", ecsService), entry("ecs:service", arn("ecs", "service/iwlab-0123456789/dex"))},
 	}
 }
 
@@ -195,8 +195,11 @@ func TestUnitFlushIsWiredAndFailsWhatItCannotFlush(t *testing.T) {
 		text       string
 	}{
 		"no service": {
-			deployment: func(d provider.Deployment) provider.Deployment { d.Inventory = d.Inventory[:2]; return d },
-			want:       aws.ErrCoverageDeployment,
+			deployment: func(d provider.Deployment) provider.Deployment {
+				d.Platform = json.RawMessage(`{"bucket":{"name":"` + bucket + `"}}`)
+				return d
+			},
+			want: aws.ErrCoverageDeployment,
 		},
 		"no platform output": {
 			deployment: func(d provider.Deployment) provider.Deployment { d.Platform = nil; return d },

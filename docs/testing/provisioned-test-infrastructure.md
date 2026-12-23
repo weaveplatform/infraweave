@@ -100,8 +100,8 @@ has the details per provider.
 **Stands up.** The hosting environment's cloud deployment in its
 dedicated account, then, in each of the three clouds' dedicated accounts
 and in parallel, the worker pool's cluster, a TLS check and its
-deployment, with the runner's Dex behind the run's tunnel as the
-deployment's identity provider. `infraweave-lab` registers it, from
+deployment, with a Dex beside the hosting deployment as its identity
+provider. `infraweave-lab` registers it, from
 `internal/devtools/lab/managedcloudplatform`, with the `aws`, `azure` and
 `gcp` providers; `up` provisions it from `--cloud-inputs`,
 `--worker-artifacts`, `--server-image` and `--run-state`, and refuses a
@@ -109,7 +109,8 @@ run without any of them, naming it.
 
 **Terraform roots.** In the order a run applies them, each under its
 role in `environment.yaml`: `test/terraform/local-docker-services`
-(`runner-services`, for Dex alone), `test/terraform/cloud/<cloud>` for
+(`runner-services`, the PostgreSQL, object store and Gitea the manifest's
+services section names), `test/terraform/cloud/<cloud>` for
 the hosting environment's deployment (`hosting-deployment`:
 `test/terraform/cloud/aws`, `test/terraform/cloud/azure` or
 `test/terraform/cloud/gcp`), `test/terraform/hosted-vcs-providers/github-run-sources`
@@ -130,8 +131,8 @@ workers and the hosting deployment.
 `cloud-controls` job runs
 [`infraweave-lab controls managed-cloud-platform`](infraweave-lab.md#infraweave-lab-controls-managed-cloud-platform)
 for `aws`, `azure` and `gcp` on the fake provider: real Terraform applies
-the fixture roots and the runner services root, and no cloud, secret or
-quick tunnel is reached. The plan selects it for a change under
+the fixture roots and the runner services root, and no cloud or
+secret is reached. The plan selects it for a change under
 `test/lab/hosting-environments/aws`, `azure` or `gcp`, the fake
 provider's fixture roots or `test/terraform/local-docker-services`, and
 for a changed source of a package below
@@ -259,10 +260,10 @@ taggable resource carries `io.infraweave.lab.owner` and
   ([`publications choose`](infraweave-lab.md#infraweave-lab-publications-choose)).
   A coverage run on `main` also deploys the `-cover` images that the same
   calls publish.
-- **Dex.** One Dex serves every hosting environment: the runner's Dex
-  container, from `test/terraform/local-docker-services`, which the run's
-  `cloudflared` tunnel exposes. The cloud deployment trusts that issuer
-  for onboarding. No cloud root runs Dex.
+- **Dex.** Each cloud hosting root runs a Dex beside the server, which the
+  deployment trusts for onboarding. A run on the runner starts Dex from
+  `test/terraform/local-docker-services`. Both run the image `test/deps`
+  pins.
 
 ### Inputs
 
@@ -354,41 +355,35 @@ problem with them is reported together.
 
 ### Identity provider
 
-The cloud deployment fetches its issuer's discovery document itself, over
-the internet, so Dex's issuer is the public URL of the run's quick tunnel.
-That URL exists only once the tunnel opens, and the deployment trusts one
-issuer for its life, so `internal/devtools/lab/managedcloudplatform`
-starts Dex in this order:
+The cloud deployment fetches its issuer's discovery document itself, and
+the acceptance runner signs in at the same issuer, so Dex answers at a
+public HTTPS address. The hosting root runs it in the hosting cloud, at an
+address the root knows before Dex starts:
 
-1. A front: a plain HTTP listener on a free loopback port, the tunnel's
-   origin, which answers 503 until Dex exists.
-2. The quick tunnel (`tunnel.Quick`, the opener the hosted version control
-   providers use too) to the front, its session in `<run>/tunnel`.
-   Within five minutes its hostname must resolve through 1.1.1.1 and
-   8.8.8.8 and carry a probe to the front (`tunnel.Reach`). Some quick
-   tunnels' names never appear in public DNS, so one that is not reached
-   is stopped and another opened, up to three; the evidence keeps each
-   abandoned one's `cloudflared-<n>.log`. The reached tunnel's URL is the
-   issuer.
-3. The services root, applied in `<run>/services` with Dex alone and no
-   server container: Dex's issuer is the tunnel's URL, its client
-   `infraweave-lab`, its redirect URI the deployment's callback, and its
-   secrets in the private `dex.json`. The services journal records the
-   issuer before the apply.
-4. The front proxies to Dex's HTTPS port, verifying Dex's certificate
-   against the run's CA.
-5. The issuer's discovery document is read through the tunnel until it
-   answers 200 naming the tunnel's URL as its issuer, for up to two
-   minutes.
+| Hosting cloud | Dex | Issuer |
+|---|---|---|
+| `aws` | an ECS service of one task, behind the platform's load balancer and certificate | `https://<domain>:8443/dex` |
+| `azure` | a Container App in the platform's environment | `https://dex.<the environment's default domain>/dex` |
+| `gcp` | a Cloud Run service | `https://<service>-<project number>.<region>.run.app/dex` |
 
-A quick tunnel's URL changes when its process restarts, so a tunnel that
-dies mid-run is fatal: the identity provider's health check reads the
-discovery document again, and a failure fails the run, which cleans up.
-Stopping the identity provider stops the tunnel and the front; the run's
-teardown destroys the services root. The PostgreSQL, object store and
-Gitea containers the services root also starts go unused on a cloud run.
-`TestAccIdentityProviderServesDiscoveryThroughItsFront` proves the order
-with a real Dex container and a stand-in tunnel on loopback.
+None needs a DNS record or certificate beyond the platform's. Dex keeps
+its state in memory, so each runs one instance.
+
+`internal/devtools/lab/managedcloudplatform` composes one configuration for
+every cloud: the client `infraweave-lab` with the deployment's callback as
+its redirect URI, and the run's test user. Each root adds the issuer, the
+one value that differs, and names it in its `platform` output. The
+configuration holds the client secret and the user's bcrypt hash, so it
+reaches Terraform as the sensitive variable `identity_provider`, in the
+environment of the hosting stage's commands alone and never in the
+variables file. It stays in the stage's state and in Dex's own service for
+the life of the run, and both credentials are generated for that run and
+open only its Dex. A root applied without `identity_provider` runs no Dex,
+which is also how a cleanup in a fresh process, without the run's secrets,
+destroys one.
+
+`TestAccDexServesTheConfigurationARunGivesTheHostingRoot` starts the pinned
+Dex on that configuration and signs the test user in.
 
 ### Bring-up
 
@@ -402,21 +397,23 @@ repository in eight steps:
    hash. Each secret is 32 random bytes in base64url, and
    both hashes are computed in process. Every secret is added to the
    run's redactor; a failed hash names its scheme, never the password.
-2. **Dex.** The runner's Dex starts behind the tunnel, as
-   [Identity provider](#identity-provider) describes, with the redirect
-   URI `https://<domain>/auth/oidc/callback`. The run's journal records
-   Dex's issuer and the `runner-services` stage: `applied` once its
+2. **Runner services.** The runner's PostgreSQL, object store and Gitea
+   start from the services root, in `<run>/services`. The run's journal
+   records the `runner-services` stage: `applied` once its
    `readiness.json` passed, `applying` while what it applied may remain.
 3. **Variables.** The hosting root takes the inputs' `hosting` object, the
    run's `ownership`, the pinned server `image`, `domain_name`, the owner's
    short ID in the test DNS zone, and `operator_keys`, the operator key's
    ID and the hex SHA-256 of its secret. No secret, password or hash of a
-   password reaches a Terraform variable.
+   password reaches the variables file; Dex's configuration, with the
+   redirect URI `https://<domain>/auth/oidc/callback`, goes to the stage's
+   environment, as [Identity provider](#identity-provider) describes.
 4. **Apply.** The `hosting-deployment` stage applies, and its `platform`
    output must be schema 1 of kind `platform`, name the run's owner and
    hosting environment, and give `public_url` as exactly
-   `https://<domain>`, with no path, query or credentials. The journal
-   records it as the hosting environment's `platform`.
+   `https://<domain>`, with no path, query or credentials, and `issuer` as
+   an HTTPS URL at another origin. The journal records the output as the
+   hosting environment's `platform`, and Dex's issuer.
 5. **Inventory.** The root's `inventory` output, held to the run's owner,
    is journalled as `platformInventory`.
 6. **Readiness.** The deployment's and Dex's discovery documents must both
@@ -426,11 +423,11 @@ repository in eight steps:
    a `readinessSeconds` below 930: a resolver may cache the new name as
    absent for 900 seconds on Route 53 and 300 on the Azure and Google
    zones.
-7. **Onboarding.** Onboarding signs in through the tunnel's issuer and
+7. **Onboarding.** Onboarding signs in through Dex's issuer and
    writes each tenant's key into `<run>/onboarding`; the journal records
    the onboarding record each time it grows, so a failed onboarding is
-   still offboarded. Dex keeps running after a failure, for offboarding's
-   sign-in. Right after creating each organization, onboarding puts it on
+   still offboarded. Dex stays up until the hosting deployment is destroyed, for
+   offboarding's sign-in. Right after creating each organization, onboarding puts it on
    the `Enterprise` tier and turns billing on, since a limit is enforced
    only there. Enterprise is the one seeded tier holding
    `multiple-vcs-integrations`, which each gherkin feature scenario needs
@@ -599,7 +596,7 @@ that one alone, on a deployment of its own. In order:
      could not be read is listed under `unread`. It is written before
      coverage restarts the worker controllers, whose logs it reads;
    - after a failure, the deployment's diagnostics go to its `evidence/`,
-     then the health gate: Dex answers through the tunnel, the deployment
+     then the health gate: the deployment
      and Dex are ready within 60 seconds, and the running vCPUs are
      within the bound; after a pass, the running vCPUs alone.
 5. **Down**, once, on every path on which Up journalled the run, with
@@ -699,11 +696,11 @@ direct deletes and readback, and its job's 110 minutes hold it.
 | 4. **Setup removal.** Delete the Secrets setup created and, when setup owns it, the namespace, reporting what holds a terminating namespace while it waits and, past the bound, as the error. | A namespace held by a finalizer keeps cloud resources its controller owns. | `setup: namespace iw-workers still terminating after …: <blockers>`; past the bound the cloud fails naming them, and its cluster is kept. |
 | 4a. **Unverified removal.** When kubectl cannot verify the removal, the cluster is kept and the cloud fails; with `AbandonSetup`, the cluster goes and the journal records `abandoned-with-cluster`. | A retry can still remove what the setup's objects own while the cluster exists. | `…; the cluster is kept so a retry can remove what the setup's objects own`. |
 | 4b. **Node pools.** On a cloud whose provider is a `NodePoolDrainer`, gcp's, the instance groups of the node pools of every cluster labelled with the run's owner are scaled to 0 and read back stable or gone before the worker cluster's destroy, within that stage's bound; the destroy has what the drain left of it. The cluster is found by its label, so a cluster whose apply failed on its node pool, which the journal never recorded, is drained too. | A node pool's delete waits on an instance group whose zone cannot supply its machines: the group stays unstable while its target size is above 0, GKE's delete ends `InstanceGroupManager is unstable`, and a destroy past it hangs; at size 0 the group settles and the delete takes seconds. | `node pools: the node pool instance groups are not stable: <zone>/<group>`, naming each group; the cluster is not destroyed and is read back as `kept`. |
-| 5. **Offboarding.** Unless resumed, a run with an onboarding record, a platform and its secrets offboards, through the platform's API as the test user and never its database. In each organization the record names, and in each of its accounts: list the stacks, the contexts and the Azure and AWS integrations whose names start `acc-`, and record everything found so far in `evidence/leftovers.json`; delete those stacks, each deletion taking the stack's Google Cloud integration and service account with it; delete those contexts; delete those integrations, each Azure deletion taking its Entra application with it; then delete the run space and the keys. Then the operator deletes each organization. Each deletion is read back as 404, and whatever is already absent counts as done, so a repeated teardown passes. Offboarding never waits on an organization's purge. `platform.offboarding` is `offboarded`, `never-onboarded`, `unreachable`, `skipped-resumed` or `failed`. | The test organizations live in the platform, not in any state; a fresh process has lost the tunnel the issuer needs. Each stack and integration goes through its own call before its organization, so nothing a run created in Entra or in the Google Cloud integration project is left for the organization's purge, and the record comes before the deletion, so cleaning up never hides a leak. | A failed offboarding still destroys the hosting deployment, fails the run and keeps the secrets for a retry; a stack that refuses its deletion, such as one with an active run, is named with the answer. When `evidence/leftovers.json` names anything, offboarding deletes it and is `offboarded`, and the cleanup still fails, its `error` naming each leftover. |
+| 5. **Offboarding.** Unless resumed, a run with an onboarding record, a platform and its secrets offboards, through the platform's API as the test user and never its database. In each organization the record names, and in each of its accounts: list the stacks, the contexts and the Azure and AWS integrations whose names start `acc-`, and record everything found so far in `evidence/leftovers.json`; delete those stacks, each deletion taking the stack's Google Cloud integration and service account with it; delete those contexts; delete those integrations, each Azure deletion taking its Entra application with it; then delete the run space and the keys. Then the operator deletes each organization. Each deletion is read back as 404, and whatever is already absent counts as done, so a repeated teardown passes. Offboarding never waits on an organization's purge. `platform.offboarding` is `offboarded`, `never-onboarded`, `unreachable`, `skipped-resumed` or `failed`. | The test organizations live in the platform, not in any state; a fresh process has lost the credentials the sign-in needs. Each stack and integration goes through its own call before its organization, so nothing a run created in Entra or in the Google Cloud integration project is left for the organization's purge, and the record comes before the deletion, so cleaning up never hides a leak. | A failed offboarding still destroys the hosting deployment, fails the run and keeps the secrets for a retry; a stack that refuses its deletion, such as one with an active run, is named with the answer. When `evidence/leftovers.json` names anything, offboarding deletes it and is `offboarded`, and the cleanup still fails, its `error` naming each leftover. |
 | 6. **Hosting.** Destroy the hosting deployment once every pool deployment is gone and offboarding has ended, then, once the hosting cloud's own worker cluster is gone too, read the hosting cloud back. | The deployment goes after everything that reaches the platform through it: the pool deployments, whose pools deregister through it, and offboarding. The hosting cloud's owner search lists what either its deployment or its cluster left. | The hosting cloud's `error` and `readback`. |
 | 7. **Readback.** Every 15 seconds until the deadline: the owner search is empty, an owned cluster is absent, and every inventory entry of a kind the owner search cannot list is absent by `Present`. Inventory the run does not own is `borrowed`. | Owner searches lag behind deletes; some kinds carry no labels. Every provider's credentials are renewed every 4 minutes until the teardown ends, as during `up`: a readback can wait for most of the cleanup bound, and a cloud CLI that starts a session from a token file older than its token is refused. | `still present at the deadline`, listing what remains; an answer the cloud cannot give is `unknown` at once, never absent, naming the cloud's answer, such as `ExpiredTokenException`. |
 | 8. **Outside the clouds.** Every owned entry of a kind an `External` reads, and the run's source repository by name, polled until absent; an entry of such a kind is seen present before its stage is destroyed. | A credential that cannot see a private repository is told it is absent. | `externals` records `present` or `unknown` with the error; an owned kind nothing reads fails, naming it. |
-| 9. **Runner.** Stop the identity provider and its tunnel, then remove the runner's services. | Dex and the tunnel live on the runner, not in a cloud. | `runner.error`. |
+| 9. **Runner.** Remove the runner's services. | They live on the runner, not in a cloud. | `runner.error`. |
 | 10. **Private files.** Only when everything passed: `secrets.json`, `onboarding/`, every `kubeconfig.json` and each stage's variables, plan and state backup go. | A retry needs them while anything remains. | `privateInputsRemoved` is false and the files stay. |
 | 11. **Run state.** Only when everything passed: everything below `runs/<owner>/` is deleted. | A fresh process cleans the run up from it. | The store keeps the run. |
 | 12. **Record.** `cleanup.json` is always written, and a cleanup that did not pass fails. | The record is the proof, and the reaper's input. | `passed: false` and `error`. |
@@ -952,7 +949,7 @@ failed before it, and the errors come back together.
 | `deployment.json`, `review.json`, `acceptance.json`, `cleanup.json` | the journal, the preflight review, the deployment manifest with each key file named by its base name and the Postgres credentials removed, and the cleanup record; each when the run wrote it |
 | `<stage directory>/terraform.log`, `outputs.json` | the log of every stage the journal records past `pending`, with private key blocks removed, and, for an `applied` stage, its outputs, each output Terraform marks sensitive shown only as `[sensitive]`; the stage directories are `hosting/`, `<cloud>/cluster/`, `<cloud>/pool-deployment/` and `<cloud>/<role>/` |
 | `<cloud>-kubernetes-<phase>.log`, `<cloud>/namespace-blockers.txt` | each worker pool cloud's namespace read through its kubeconfig, `provision` before a cleanup record exists and `cleanup` after, and for a namespace that is terminating what holds it |
-| `services/terraform.log`, `tunnel/result.json` | the runner services' Terraform log and how the tunnel's session ended, without its session ID |
+| `services/terraform.log` | the runner services' Terraform log |
 
 Everything goes through one redactor: the journal's account identifiers,
 each cloud's required identifiers, the run's generated secrets and their

@@ -97,29 +97,6 @@ func newReachFixture(t *testing.T, resolvers ...tunnel.Resolver) *reachFixture {
 	return f
 }
 
-// An origin that already has a server keeps it: that server records the
-// probe itself, and no second listener opens.
-func TestUnitAServedOriginIsProvedByItsOwnServer(t *testing.T) {
-	f := newReachFixture(t, &lateResolver{name: "Cloudflare 1.1.1.1", after: 2})
-	var handler http.Handler
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
-	t.Cleanup(server.Close)
-	f.address = server.Listener.Addr().String()
-	f.reach.Listen = func(context.Context, string) (net.Listener, error) {
-		t.Error("a second listener was opened")
-		return nil, net.ErrClosed
-	}
-	if err := f.reach.ProveServed(t.Context(), reachPublic, func(h http.Handler) { handler = h }); err != nil {
-		t.Fatalf("ProveServed = %v", err)
-	}
-	if f.waited != tunnel.ReachPoll || f.probes != 1 {
-		t.Errorf("waited %s and sent %d probes", f.waited, f.probes)
-	}
-	if err := f.reach.ProveServed(t.Context(), "http://plain.example", nil); !errors.Is(err, tunnel.ErrUnreachable) {
-		t.Errorf("a URL that is not https = %v", err)
-	}
-}
-
 // A hostname the public resolvers learn late is waited for; the probe is
 // sent once every resolver resolves it, and its arrival at the listener
 // ends the wait.

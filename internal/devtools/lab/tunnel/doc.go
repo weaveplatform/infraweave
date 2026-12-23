@@ -1,7 +1,6 @@
 // Package tunnel runs the account-free cloudflared quick tunnel through
-// which the internet reaches a run: the webhook path from a hosted version
-// control provider to the run's local ingress, and the issuer of the
-// runner's Dex that a cloud deployment signs users in through.
+// which the internet reaches a run on the runner: the webhook path from a
+// hosted version control provider to the run's local ingress.
 //
 // Install copies the checksum-pinned Linux cloudflared to a new file.
 // Process builds the child that tunnels to a loopback origin, with an empty

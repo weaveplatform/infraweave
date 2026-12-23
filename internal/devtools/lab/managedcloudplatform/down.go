@@ -137,8 +137,8 @@ var (
 // a cleanup from a fresh process sets Resumed, and the reaper, which
 // nobody retries after, sets AbandonSetup.
 type DownOptions struct {
-	// Resumed skips offboarding, which signs in through the runner's Dex,
-	// whose tunnel ended with the process that opened it; the hosting
+	// Resumed skips offboarding, which signs in with credentials that
+	// only the run's own directory holds; the hosting
 	// deployment's destroy removes the organizations' database anyway. A
 	// journal that Resume rebuilt is resumed without it.
 	Resumed bool
@@ -845,14 +845,10 @@ func (t *teardown) offboard(ctx context.Context, pc *journal.Cleanup) error {
 	return nil
 }
 
-// runner stops the runner's identity provider, when this process started
-// it, and removes the runner's services through their own platform.
+// runner removes the runner's services through their own platform.
 func (t *teardown) runner(ctx context.Context) (*journal.Cleanup, error) {
 	rc := &journal.Cleanup{Owner: t.owner}
 	var errs []error
-	if idp := t.p.takeIdentityProvider(t.owner); idp != nil {
-		errs = append(errs, idp.Stop(context.WithoutCancel(ctx)))
-	}
 	directory := filepath.Join(t.r.Directory, ServicesDirectory)
 	if _, err := os.Stat(filepath.Join(directory, journal.File)); err == nil {
 		sc, err := t.p.services().Down(ctx, testinfrastructure.Run{

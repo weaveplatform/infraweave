@@ -127,6 +127,10 @@ func inventory(r Record, owner, lifecycle string) []any {
 	}}
 }
 
+// Issuer is where the hosting fixture root says it serves the run's Dex
+// for a deployment at domain.
+func Issuer(domain string) string { return "https://" + domain + ":8443/dex" }
+
 // apply returns what the fixture root of kind creates and prints for v,
 // as its main.tf does.
 func apply(kind string, v variables) (applied, error) {
@@ -138,6 +142,7 @@ func apply(kind string, v variables) (applied, error) {
 			"platform": map[string]any{
 				"schema": 1, "kind": "platform", "provider": v.ProviderName, "owner": owner,
 				"hosting_environment": v.Ownership.HostingEnvironment, "public_url": "https://" + v.DomainName,
+				"issuer": Issuer(v.DomainName),
 			},
 			"inventory": inventory(r, owner, "deployment"),
 		}}, nil

@@ -39,7 +39,7 @@ func (p *Platform) externals() []External {
 	if p.Externals != nil {
 		return p.Externals
 	}
-	return []External{githubRepository{getenv: p.getenv(), client: &http.Client{Timeout: discoveryRequestBound}}}
+	return []External{githubRepository{getenv: p.getenv(), client: &http.Client{Timeout: externalRequestBound}}}
 }
 
 // githubRepository reads a repository of the run's GitHub organization by its
@@ -234,20 +234,4 @@ func suffix(message string) string {
 		return ""
 	}
 	return ": " + message
-}
-
-// keepIdentityProvider holds the identity provider the run of owner
-// started, which its teardown stops.
-func (p *Platform) keepIdentityProvider(owner string, idp *IdentityProvider) {
-	p.running.Store(owner, idp)
-}
-
-// takeIdentityProvider returns and forgets the identity provider this
-// process started for owner, nil when it started none.
-func (p *Platform) takeIdentityProvider(owner string) *IdentityProvider {
-	v, ok := p.running.LoadAndDelete(owner)
-	if !ok {
-		return nil
-	}
-	return v.(*IdentityProvider) //nolint:forcetypeassert // only keepIdentityProvider stores
 }

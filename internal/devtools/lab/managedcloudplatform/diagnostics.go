@@ -47,7 +47,7 @@ var ErrNoRoot = errors.New("the hosting environment has no root for the stage")
 //     providers, whose names are fixed in those packages and must match
 //     theirs.
 var neverPublished = []string{
-	SecretsFile, DexSecretsFile, OnboardingDirectory, KubeconfigFile,
+	SecretsFile, OnboardingDirectory, KubeconfigFile,
 	terraform.VariablesFile, terraform.PlanFile, terraform.StateFile, terraform.StateFile + ".backup", terraform.DataDirectory,
 	runstate.BackendFile, runstate.JournalObject, runstate.NoStateObject,
 	"aws-web-identity-token", "federated-token",
@@ -58,8 +58,6 @@ const (
 	deploymentEvidence = journal.File
 	acceptanceEvidence = acceptancerun.ManifestFile
 	outputsEvidence    = "outputs.json"
-	// tunnelResult is the tunnel session's outcome, in its directory.
-	tunnelResult = "result.json"
 )
 
 // The evidence's provisioning and cleanup phases: what the cluster
@@ -150,8 +148,8 @@ func (w evidenceWriter) file(source, name string) error {
 // there is one; each started stage's Terraform log and, once applied, its
 // outputs; the Kubernetes diagnostics of each worker pool cloud whose
 // own cluster the cleanup has not destroyed and, for a
-// namespace stuck terminating, what holds it; the runner services' logs and
-// the tunnel session's result. Everything goes through one redactor, whose
+// namespace stuck terminating, what holds it; and the runner services'
+// logs. Everything goes through one redactor, whose
 // patterns are the last line of defence, and never through a name in neverPublished.
 //
 // Nothing missing stops the rest: every piece is tried, and the errors are
@@ -189,7 +187,7 @@ func (p *Platform) diagnostics(ctx context.Context, r testinfrastructure.Run, in
 		}
 		errs = append(errs, p.clusterEvidence(ctx, r, d, cloud, phase, w))
 	}
-	errs = append(errs, p.servicesEvidence(ctx, r, w), tunnelEvidence(r, w))
+	errs = append(errs, p.servicesEvidence(ctx, r, w))
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("diagnostics: %w", redactor.ScrubError(err))
 	}
@@ -444,22 +442,4 @@ func stageOf(m *capabilityprofile.ManagedCloudPlatform, mErr error, cloud, role 
 		return stages.Stage{}, fmt.Errorf("%w: %s of %q", ErrNoRoot, role, cloud)
 	}
 	return stages.Stage{Cloud: cloud, Role: r, Root: root.Path}, nil
-}
-
-// tunnelEvidence publishes how the tunnel's session ended, without its
-// session ID, which authorizes a stop request.
-func tunnelEvidence(r testinfrastructure.Run, w evidenceWriter) error {
-	raw, err := os.ReadFile(filepath.Join(r.Directory, TunnelDirectory, tunnelResult)) //nolint:gosec // the run's own session
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	var result map[string]any
-	if err == nil {
-		err = json.Unmarshal(raw, &result)
-	}
-	if err != nil {
-		return fmt.Errorf("the tunnel's result: %w", err)
-	}
-	delete(result, "id")
-	return w.json(path.Join(TunnelDirectory, tunnelResult), result)
 }

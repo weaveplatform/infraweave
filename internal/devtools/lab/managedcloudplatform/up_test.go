@@ -43,7 +43,6 @@ func refusedOnWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		e.tunnel.close()
 		e.github.server.close()
 		for _, api := range e.apis {
 			api.close()
@@ -75,7 +74,6 @@ func newUpRun(t *testing.T, failing ...string) *upRun {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		e.tunnel.close()
 		e.github.server.close()
 		for _, api := range e.apis {
 			api.close()

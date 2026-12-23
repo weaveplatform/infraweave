@@ -65,7 +65,6 @@ func newManifestFixture(t *testing.T) *manifestFixture {
 		Postgres:          deployment.Postgres{Container: strings.Repeat("a", 64), DSN: "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"},
 		ObjectStore:       deployment.ObjectStore{Container: strings.Repeat("b", 64), Endpoint: "http://127.0.0.1:9000"},
 		Gitea:             deployment.Gitea{Container: strings.Repeat("c", 64), URL: "https://127.0.0.1:3000", CAFile: filepath.Join(pki, "gitea-ca.pem")},
-		Dex:               &deployment.Dex{Container: strings.Repeat("e", 64), Endpoint: "https://127.0.0.1:5556", Issuer: "https://stale.example.test"},
 	})
 	platform, err := json.Marshal(PlatformOutput{PublicURL: manifestPublicURL})
 	if err != nil {
@@ -131,8 +130,8 @@ func TestUnitAttachBuildsTheManifestFromTheJournalAlone(t *testing.T) {
 	if m.Schema != deployment.Schema || m.Owner != f.run.Owner || m.CapabilityProfile != "aws/cross-cloud-workers" || m.DeployedOn != "" {
 		t.Errorf("envelope: %+v", m)
 	}
-	if m.Services == nil || m.Services.Dex == nil || m.Services.Dex.Issuer != manifestIssuer {
-		t.Errorf("Dex's issuer is not the journalled tunnel issuer: %+v", m.Services)
+	if m.Services == nil || m.Services.Dex != nil {
+		t.Errorf("the runner's services: %+v", m.Services)
 	}
 	providers := make([]string, 0, len(m.Workers))
 	for _, w := range m.Workers {
@@ -199,7 +198,6 @@ func TestUnitManifestMatchesTheCommittedCloudFixturesShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newManifestFixture(t)
-	f.platform.attach(f.run.Owner, func() deployment.Services { s, _ := f.platform.attachedServices(f.run.Owner); s.Dex = nil; return s }())
 	raw, err := json.Marshal(f.attach(t))
 	if err != nil {
 		t.Fatal(err)

@@ -1287,10 +1287,9 @@ func TestUnitTheRunsSourceRepositoryIsReadBackByName(t *testing.T) {
 	}
 }
 
-// The runner's identity provider this process started is stopped, its
-// tunnel with it, and the runner's services are removed through their
-// own platform; a later cleanup has no identity provider left to stop.
-func TestUnitDownStopsTheIdentityProviderAndTheRunnersServices(t *testing.T) {
+// The runner's services are removed through their own platform, and a
+// later cleanup finds them gone.
+func TestUnitDownRemovesTheRunnersServices(t *testing.T) {
 	h := newHosting(t)
 	fc := &fake.Cloud{Directory: t.TempDir()}
 	registry := &provider.Registry{}
@@ -1307,9 +1306,6 @@ func TestUnitDownStopsTheIdentityProviderAndTheRunnersServices(t *testing.T) {
 	c, err := h.platform.Down(t.Context(), h.run)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if !h.tunnel.stopped.Load() {
-		t.Error("the tunnel outlived the cleanup")
 	}
 	if c.Runner == nil || !c.Runner.Passed || c.Runner.EmptyState == nil {
 		t.Errorf("the runner's cleanup %+v", c.Runner)

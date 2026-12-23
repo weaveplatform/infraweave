@@ -121,8 +121,8 @@ type Deployment struct {
 	// ExpiresAt is in UTC, to the second.
 	ExpiresAt                     time.Time `json:"expiresAt,omitzero"`
 	ProvisionedTestInfrastructure string    `json:"provisionedTestInfrastructure,omitempty"`
-	// Issuer is the issuer of the runner's Dex that a deployment outside
-	// the runner signs users in through; empty when the run applied none.
+	// Issuer is the issuer of the Dex beside a cloud deployment, which it
+	// signs users in through; empty until the hosting root is applied.
 	Issuer string            `json:"issuer,omitempty"`
 	Clouds map[string]*Cloud `json:"clouds,omitempty"`
 	// Resumed marks a journal a fresh process rebuilt from the run-state

@@ -62,9 +62,6 @@ var (
 	// ErrOutput is returned for a services output that does not decode or
 	// names another owner or capability profile.
 	ErrOutput = errors.New("the services output")
-	// ErrIdentityProvider is returned when the IdentityProvider fails to
-	// prepare Dex's inputs.
-	ErrIdentityProvider = errors.New("the identity provider")
 	// ErrNotUp is returned by Attach for a journal Up did not return.
 	ErrNotUp = errors.New("the platform did not provision this journal's owner")
 	// ErrForeign is returned by Down for a journal it does not own.
@@ -113,12 +110,10 @@ type Provisioner struct {
 	// the services, and Deployed builds the server's image, starts and
 	// onboards it, and finishes it before Down.
 	Deployed Deployed
-	// IdentityProvider, when set and Deployed is not, applies Dex alone
-	// beside the services, for a deployment outside this runner that signs
-	// users in through it: IdentityProvider sets the root's dex variable,
-	// the root creates no server container, and the journal records Dex's
-	// issuer.
-	IdentityProvider IdentityProvider
+	// ServicesAlone applies the services with no server beside them,
+	// whatever the capability profile's target: its deployment runs outside
+	// this runner. Deployed is then unused.
+	ServicesAlone bool
 
 	mu        sync.Mutex
 	services  map[string]Services
@@ -165,15 +160,6 @@ type Deployed interface {
 	// Remove removes what r made outside the root once Down has verified
 	// its absence: the server's image and the run's private inputs.
 	Remove(ctx context.Context, r testinfrastructure.Run) error
-}
-
-// IdentityProvider is what a deployment outside the runner adds to the
-// services: Dex, at an issuer that deployment reaches.
-type IdentityProvider interface {
-	// Prepare readies Dex's inputs before the root is applied, once the
-	// run's PKI directory holds Dex's certificate, and sets the dex
-	// variable in v.
-	Prepare(ctx context.Context, r testinfrastructure.Run, v *Variables) error
 }
 
 // Name is the platform this is: local-k3s-cluster with a Cluster, vcs with a
@@ -364,14 +350,10 @@ func (p *Provisioner) Up(ctx context.Context, r testinfrastructure.Run) (journal
 
 func (p *Provisioner) up(ctx context.Context, r testinfrastructure.Run, j *journal.Deployment) error {
 	directory := filepath.Join(r.Directory, PKIDirectory)
-	identity := p.identityProvider()
-	deploys := p.deploys(r) && !identity
+	deploys := p.deploys(r)
 	var front []string
-	switch {
-	case deploys:
+	if deploys {
 		front = []string{pki.Dex, pki.Server}
-	case identity:
-		front = []string{pki.Dex}
 	}
 	if err := pki.Issue(directory, front...); err != nil {
 		return fmt.Errorf("services TLS fixture: %w", err)
@@ -385,11 +367,6 @@ func (p *Provisioner) up(ctx context.Context, r testinfrastructure.Run, j *journ
 	if deploys {
 		if err := p.Deployed.Prepare(ctx, r, &vars); err != nil {
 			return fmt.Errorf("deployed server: %w", err)
-		}
-	}
-	if identity {
-		if err := p.prepareIdentityProvider(ctx, r, &vars, j); err != nil {
-			return err
 		}
 	}
 	stage, err := p.stage(ctx, r.Directory, j.Terraform, r)
@@ -407,10 +384,7 @@ func (p *Provisioner) up(ctx context.Context, r testinfrastructure.Run, j *journ
 	if (services.Kubernetes != nil) != (p.Cluster != nil) {
 		return fmt.Errorf("%w: platform %s, and the output has a kubernetes section: %t", ErrOutput, p.Name(), services.Kubernetes != nil)
 	}
-	switch {
-	case identity && (services.Dex == nil || services.Server != nil):
-		return fmt.Errorf("%w: Dex alone was applied, and the output has Dex %t and a server %t", ErrOutput, services.Dex != nil, services.Server != nil)
-	case !identity && (services.Dex != nil || services.Server != nil) != deploys:
+	if (services.Dex != nil || services.Server != nil) != deploys {
 		return fmt.Errorf("%w: capability profile %s, and the output has Dex %t and a server %t", ErrOutput, j.CapabilityProfile, services.Dex != nil, services.Server != nil)
 	}
 	if err := p.ready(ctx, r, services); err != nil {
@@ -449,33 +423,10 @@ func (p *Provisioner) up(ctx context.Context, r testinfrastructure.Run, j *journ
 	return nil
 }
 
-// identityProvider reports whether the root applies Dex alone, for a
-// deployment outside the runner.
-func (p *Provisioner) identityProvider() bool {
-	return p.IdentityProvider != nil && p.Deployed == nil
-}
-
-// prepareIdentityProvider has IdentityProvider set the dex variable in v
-// and records its issuer in the journal before anything is applied, so
-// the run knows which issuer its deployment trusts.
-func (p *Provisioner) prepareIdentityProvider(ctx context.Context, r testinfrastructure.Run, v *Variables, j *journal.Deployment) error {
-	if err := p.IdentityProvider.Prepare(ctx, r, v); err != nil {
-		return fmt.Errorf("%w: %w", ErrIdentityProvider, err)
-	}
-	if v.Dex == nil {
-		return fmt.Errorf("%w set no dex variable", ErrIdentityProvider)
-	}
-	j.Issuer = v.Dex.Issuer
-	if err := journal.Write(r.Directory, j); err != nil {
-		return fmt.Errorf("deployment journal: %w", err)
-	}
-	return nil
-}
-
 // deploys reports whether r's capability profile runs against a server the platform
 // deploys.
-func (*Provisioner) deploys(r testinfrastructure.Run) bool {
-	return r.Suite.Target == capabilityprofile.TargetDeployed
+func (p *Provisioner) deploys(r testinfrastructure.Run) bool {
+	return !p.ServicesAlone && r.Suite.Target == capabilityprofile.TargetDeployed
 }
 
 // readiness is readiness.json: the services passed readiness, and the

@@ -52,7 +52,7 @@ The sections below apply them; a section cites a decision by its label.
 | D-R | The server and worker images are built with `-cover`. Each provisioned test infrastructure copies `GOCOVERDIR` out of its containers and pods before Down. `deployed-server-journeys` on `local-machine` feeds a pull request's gate; the cloud hosting environments' runs and `vcs-provider-integration`'s nightly run feed `main`'s baseline when they run. |
 | D-E | One harness path per target. `TestAccFeatures` serves provisioned test infrastructure `local-testcontainers` only and refuses `INFRAWEAVE_LAB_MANIFEST`; every run against a deployment manifest goes through `TestE2EFeatures`. `infraweave-lab` is the only acceptance entry point, and `make accept` calls `infraweave-lab run`. |
 | D-G | Dex is used only by onboarding: it signs the test user in to create the organization and the account, as a customer would. Gherkin feature scenarios on a deployed target authenticate with tenant key files only. Dex is a container in the `test/terraform/local-docker-services` root. |
-| D-Y | One Dex serves every platform hosting environment. Cloud onboarding uses the runner's Dex container, which the run's `cloudflared` tunnel exposes, and the cloud deployment trusts that issuer. No cloud root runs Dex. |
+| D-Y | Dex runs beside the server it signs in to: on the runner for a local deployment, and in the hosting cloud, from the hosting root, for a cloud deployment. Its issuer is an address the root knows before Dex starts, on the platform's own certificate or the cloud's. A public tunnel to a Dex on the runner is not used: a new tunnel's name can take over twenty minutes to appear in public DNS. |
 | D-H | Gherkin feature scenarios create everything in the run space, `{space}`: the run space the manifest names on a deployed target, the top space on a process target. |
 | D-J | "Lab" names only the `infraweave-lab` tool and its data under `test/lab`. A run proves one platform capability profile on one platform hosting environment (`local-machine`, `aws`, `azure` or `gcp`); "platform" names only the infraweave under test. What `infraweave-lab` stands up before tests is the provisioned test infrastructure: `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform` or `bootstrapped-cloud-resources`. Capability profile files live in `test/lab/hosting-environments/<hosting-environment>/<capability-profile>.yaml`. The cloud roots live in `test/terraform/cloud`, the Docker services root in `test/terraform/local-docker-services`, the version control providers' roots in `test/terraform/hosted-vcs-providers`, and the version control providers' workflow is `vcs-provider-integration.yml`. The cloud ID is `gcp` everywhere; `google` appears only where Terraform's provider name requires it. | <!-- vocabulary:allow -->
 | D-X | `test/deps` only starts dependencies. The deployment manifest's type and validation, the Kubernetes namespace rule, owner-label verification and the worker-hosting schema are in the public package `test/lab/deployment`. `test/deps` does not import `test/lab/capabilityprofile`. |
@@ -324,11 +324,10 @@ where the contract checks it instead.
 - **Tenants and sign-in on a deployed target.** Onboarding creates the
   deployed platform's organization, account and tenants through the
   public API, as a customer would: Dex, the OIDC provider of
-  `infraweave-lab`'s runs, signs the test user in for it. Dex runs as a
-  container in the `test/terraform/local-docker-services` root on the
-  runner; a cloud deployment reaches the same container through the run's
-  `cloudflared` tunnel and trusts it as an issuer, and no cloud root runs
-  Dex (D-Y). Onboarding writes each
+  `infraweave-lab`'s runs, signs the test user in for it. On the
+  runner Dex is a container of the `test/terraform/local-docker-services`
+  root; in a cloud the hosting root runs it beside the server, at a public
+  HTTPS issuer (D-Y). Onboarding writes each
   tenant's API key to a private file that the manifest names.
   Gherkin feature scenarios on a deployed target authenticate with those key files
   only; none signs in through Dex, seeds data through SQL or holds the
@@ -1018,7 +1017,7 @@ its parallel job partition's tags select:
   `worker-assumed-cloud-role`) from runs on every worker pool cloud into
   every run deploys into cloud
   ([test strategy](../../testing/cloud-credential-federation.md)). Onboarding signs in
-  through the runner's Dex over the run's tunnel (D-Y). These platform
+  through the Dex the hosting root runs (D-Y). These platform
   capability profiles need the one-time roots under
   `test/terraform/cloud`, whose state is remote and which
   `infraweave-lab bootstrap` applies (D15;

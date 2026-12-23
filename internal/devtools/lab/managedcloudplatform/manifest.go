@@ -113,7 +113,7 @@ type clusterRecord struct {
 
 // Attach builds the deployment manifest of the run in r from its journal
 // j: the runner's services, which this process started and so still
-// holds, Dex naming the journalled tunnel issuer; one workers entry per
+// holds; one workers entry per
 // worker pool cloud of the capability profile, in the catalogue's order,
 // from the journalled cluster and hosting; and the platform section with
 // the onboarded organization and account, the key files in the run's
@@ -139,11 +139,6 @@ func (p *Platform) Attach(_ context.Context, r testinfrastructure.Run, j journal
 	}
 	if err := json.Unmarshal(host.Onboarding, &record); err != nil || record.Status != onboard.StatusOnboarded {
 		return deployment.Manifest{}, fmt.Errorf("%w: the journal records no completed onboarding", ErrManifest)
-	}
-	if dex := services.Dex; dex != nil && j.Issuer != "" {
-		issued := *dex
-		issued.Issuer = j.Issuer
-		services.Dex = &issued
 	}
 	platform := record.PlatformSection(j.HostingEnvironment, out.PublicURL, filepath.Join(r.Directory, OnboardingDirectory))
 	platform.CAFile = services.Gitea.CAFile
