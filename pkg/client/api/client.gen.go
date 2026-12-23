@@ -10738,7 +10738,7 @@ type StackIntegrationGcp struct {
 
 // StackIntegrationGcpCreateRequest The arguments of stackIntegrationGcpCreate not carried in the path.
 type StackIntegrationGcpCreateRequest struct {
-	// Audience The audience the worker requests its identity's token for when the stack's worker pool declares AZURE_MANAGED_IDENTITY: an application ID URI of an Entra application, which the workload identity provider names among its allowed audiences. Refused unless generateCredentialsInWorker is true; a run of a stack whose pool declares AZURE_MANAGED_IDENTITY fails in preparation without it.
+	// Audience The audience the worker requests its identity's token for when the stack's worker pool declares AZURE_MANAGED_IDENTITY: an application ID URI of an Entra application, which the workload identity provider names among its allowed audiences. Refused unless generateCredentialsInWorker is true; a run of a stack whose pool declares AZURE_MANAGED_IDENTITY fails in preparation without it. The worker of a pool that declares KUBERNETES_SERVICE_ACCOUNT ignores it and presents its projected token, so the provider allows the audience api://AzureADTokenExchange and trusts the cluster's issuer.
 	Audience *string `json:"audience,omitempty"`
 
 	// GenerateCredentialsInWorker Whether the stack's private worker generates each run's access token instead of the installation. With true, the installation creates no service account and needs no Google Cloud project of its own: before each phase the worker exchanges its pool's identity at Google's Security Token Service through workloadIdentityProvider, impersonates serviceAccountEmail with tokenScopes and hands the run GOOGLE_OAUTH_ACCESS_TOKEN. Switching an existing integration between the modes is refused; delete it first.

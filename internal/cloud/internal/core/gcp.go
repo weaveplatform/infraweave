@@ -479,7 +479,8 @@ var errNoPools = errors.New("cloud: the service reads no worker pool's identity"
 // worker-generated integration i: its provider's audience, the
 // customer's account, the scopes and one hour, with the identity
 // provider the stack's pool declares and, for an Azure managed identity,
-// the integration's audience. A stack on the public pool, on a pool that
+// the integration's audience, or for a Kubernetes service account the
+// audience its cluster projects its token for. A stack on the public pool, on a pool that
 // declares no identity, or on an AZURE_MANAGED_IDENTITY pool while i
 // names no audience, is a *kernel.Invalid naming the integration, which
 // fails the run in preparation, since no identity its worker holds can
@@ -521,6 +522,10 @@ func (s *Service) gcpExchange(ctx context.Context, i GCPIntegration, stack stack
 				"of worker pool %s, which Entra ID issues a token for only with an audience, and the integration sets none.", name, pool)}
 		}
 		x.TokenAudience = i.Audience
+	}
+	if provider == cloudapi.IdentityKubernetesServiceAccount {
+		// The Pod holds one projected token, whose audience is Entra ID's.
+		x.TokenAudience = TokenExchangeAudience
 	}
 	return x, nil
 }
