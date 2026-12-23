@@ -259,8 +259,10 @@ const (
 	DefaultDeadline = 30 * time.Second
 )
 
-// replicationRetries is how many 404s a delete of an application retries
-// before it takes the application as deleted already.
+// replicationRetries is how many 404s a call on an application that may
+// have just been created retries before it takes Graph's answer: a delete
+// then takes the application as deleted already, and a read or a write
+// of its credentials fails as not found.
 const replicationRetries = 4
 
 // Client creates and deletes Entra applications through Graph as the
