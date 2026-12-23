@@ -58,7 +58,7 @@ func TestUnitAWorkersRefusalSaysWhetherItsTokenMatchesTheConfiguration(t *testin
 
 func TestUnitRefusalsAreCountedOnceEachAndHoldNoIdentifier(t *testing.T) {
 	r := &evidence.Redactor{}
-	forms(r)
+	publicForms(r)
 	l := &refusalLog{redactor: r}
 	for range 2 {
 		l.add(Refusal{Message: "role arn:aws:iam::123456789012:role/r: tenant " + someTenant + " account 210987654321 of someone@example.com"})

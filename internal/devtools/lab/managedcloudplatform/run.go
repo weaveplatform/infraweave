@@ -108,7 +108,7 @@ func (p *Platform) RunSuite(ctx context.Context, l acceptancerun.Lab, o acceptan
 	p.Settings.FIPS = o.FIPS
 	p.Settings.RunDeploysIntoClouds = o.Dimensions[capabilityprofile.DimensionRunDeploysIntoCloud]
 	p.Settings.VersionControlProviders = o.Dimensions[capabilityprofile.DimensionVersionControlProvider]
-	err = w.run(ctx)
+	err = w.public.ScrubError(w.run(ctx))
 	err = errors.Join(err, w.write(err == nil))
 	if err == nil && !result.Passed {
 		err = fmt.Errorf("%w: %s did not pass; %s lists each capability profile", ErrRun, env.Name, ProfilesFile)
@@ -175,6 +175,9 @@ type wholeRun struct {
 	// manifest is the deployment manifest attach wrote, which each
 	// capability profile reads under its own name.
 	manifest deployment.Manifest
+	// public redacts what the run prints and records of its tests and
+	// failures once it has a journal, and nothing before.
+	public *evidence.Redactor
 }
 
 func (w *wholeRun) line(message string) {
@@ -193,13 +196,21 @@ func (w *wholeRun) run(ctx context.Context) error {
 	w.result.TerraformVersion = pre.TerraformVersion
 	j, err := w.p.Up(ctx, w.r)
 	owned := j.Owner != "" && j.Owner == w.r.Owner
+	if owned {
+		w.public = w.p.publicRedactor(w.r.Directory, &j)
+		if w.l.Out != nil {
+			out := &publicWriter{next: w.l.Out, redactor: w.public}
+			defer out.flush()
+			w.l.Out = out
+		}
+	}
 	var manifest string
 	if err == nil {
 		manifest, err = w.attach(ctx, j)
 	}
 	if err != nil {
 		err = fmt.Errorf("%w: provisioning: %w", ErrRun, err)
-		w.result.Error = err.Error()
+		w.result.Error = w.public.Scrub(err.Error())
 		w.skip(0, SkippedProvisioning)
 		if owned {
 			err = errors.Join(err, w.p.Diagnostics(context.WithoutCancel(ctx), w.r))
@@ -209,7 +220,7 @@ func (w *wholeRun) run(ctx context.Context) error {
 		if w.o.FIPS {
 			ferr := w.fips(context.WithoutCancel(ctx), j, manifest)
 			if ferr != nil && w.result.Error == "" {
-				w.result.Error = ferr.Error()
+				w.result.Error = w.public.Scrub(ferr.Error())
 			}
 			err = errors.Join(err, ferr)
 		}
@@ -330,13 +341,13 @@ func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabili
 		}
 	}
 	if err != nil {
-		res.Error = err.Error()
+		res.Error = w.public.Scrub(err.Error())
 		err = errors.Join(err, w.p.diagnostics(context.WithoutCancel(ctx), w.r, directory))
 	}
 	res.Passed = err == nil
 	if werr := journal.WriteJSON(filepath.Join(directory, journal.ResultFile), res); werr != nil {
 		res.Passed = false
-		res.Error = errors.Join(err, werr).Error()
+		res.Error = w.public.Scrub(errors.Join(err, werr).Error())
 	}
 	w.record(d.Name, res, "")
 	return res.Passed
@@ -478,7 +489,7 @@ func (w *wholeRun) down(ctx context.Context) error {
 		w.result.Cleanup = &record
 		return nil
 	}
-	w.result.CleanupError = err.Error()
+	w.result.CleanupError = w.public.Scrub(err.Error())
 	return errors.Join(fmt.Errorf("%w: teardown: %w", ErrRun, err), w.p.Diagnostics(context.WithoutCancel(ctx), w.r))
 }
 

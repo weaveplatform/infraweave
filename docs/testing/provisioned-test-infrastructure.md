@@ -708,7 +708,7 @@ direct deletes and readback, and its job's 110 minutes hold it.
 | 9. **Runner.** Remove the runner's services. | They live on the runner, not in a cloud. | `runner.error`. |
 | 10. **Private files.** Only when everything passed: `secrets.json`, `onboarding/`, every `kubeconfig.json` and each stage's variables, plan and state backup go. | A retry needs them while anything remains. | `privateInputsRemoved` is false and the files stay. |
 | 11. **Run state.** Only when everything passed: everything below `runs/<owner>/` is deleted. | A fresh process cleans the run up from it. | The store keeps the run. |
-| 12. **Record.** `cleanup.json` is always written, and a cleanup that did not pass fails. | The record is the proof, and the reaper's input. | `passed: false` and `error`. |
+| 12. **Record.** `cleanup.json` is always written, its account, subscription, tenant and project identifiers replaced, because `down` prints it and the workflow uploads it, and a cleanup that did not pass fails. | The record is the proof, and the reaper's input. | `passed: false` and `error`. |
 
 The credential token files the providers write are not removed by
 `down`: each cloud's provider places them where its constructor says,

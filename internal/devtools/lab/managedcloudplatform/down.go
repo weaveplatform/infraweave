@@ -229,7 +229,8 @@ func (p *Platform) Down(ctx context.Context, r testinfrastructure.Run) (journal.
 // Each destroy runs within its role's destroyBound or the time left,
 // whichever is shorter. Each failure is recorded and the rest still run.
 // Only a cleanup that passed removes the run's
-// private files and its run state. It always writes cleanup.json, and
+// private files and its run state. It always writes cleanup.json, which
+// a workflow prints and uploads and which so names no account, and
 // returns an error wrapping ErrCleanup when the cleanup did not pass.
 func (p *Platform) DownWith(ctx context.Context, r testinfrastructure.Run, o DownOptions) (journal.Cleanup, error) {
 	t, err := p.openTeardown(ctx, r, o)
@@ -237,12 +238,15 @@ func (p *Platform) DownWith(ctx context.Context, r testinfrastructure.Run, o Dow
 		c := journal.Cleanup{Owner: r.Owner, Error: err.Error()}
 		return c, writeCleanup(r.Directory, &c, err)
 	}
+	// A cleanup that passes removes the secrets the redactor reads.
+	public := p.publicRedactor(r.Directory, t.d)
 	c, err := t.run(ctx)
 	if err != nil {
 		c.Error = t.e.Redactor.Scrub(err.Error())
-		err = fmt.Errorf("%w: %w", ErrCleanup, err)
+		err = fmt.Errorf("%w: %w", ErrCleanup, public.ScrubError(err))
 	}
-	return c, writeCleanup(r.Directory, &c, err)
+	c, cerr := publicCleanup(public, c)
+	return c, writeCleanup(r.Directory, &c, errors.Join(err, cerr))
 }
 
 // writeCleanup writes c as the run's cleanup.json, passed exactly when err

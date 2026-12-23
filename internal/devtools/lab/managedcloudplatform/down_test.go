@@ -1180,9 +1180,15 @@ func TestUnitAnExternalResourceIsReadBackUntilAbsent(t *testing.T) {
 	if elapsed != 2*ReadbackInterval {
 		t.Errorf("the readback took %s, want two intervals", elapsed)
 	}
-	if !slices.Contains(c.Externals, journal.External{Kind: KindGitHubRepository, ID: id, Outcome: Absent}) {
+	if !slices.Contains(c.Externals, journal.External{Kind: KindGitHubRepository, ID: publicID(id), Outcome: Absent}) {
 		t.Errorf("the externals %+v", c.Externals)
 	}
+}
+
+// publicID is a repository of the lab's organization as a cleanup record
+// names it.
+func publicID(id string) string {
+	return strings.Replace(id, labOrganization, "[LAB_GITHUB_ORGANIZATION]", 1)
 }
 
 // An answer outside the clouds that cannot be read is unknown, never
@@ -1214,10 +1220,10 @@ func TestUnitAnExternalNeverSeenPresentIsUnknown(t *testing.T) {
 	r.journalEntry(t, "aws", repository(r.owner, id))
 	c, err := r.down(t, DownOptions{})
 	errorIs(t, err, ErrCleanup, ErrExternal)
-	if !strings.Contains(c.Error, id) {
-		t.Errorf("the error %q does not name %s", c.Error, id)
+	if !strings.Contains(c.Error, publicID(id)) {
+		t.Errorf("the error %q does not name %s", c.Error, publicID(id))
 	}
-	i := slices.IndexFunc(c.Externals, func(x journal.External) bool { return x.ID == id })
+	i := slices.IndexFunc(c.Externals, func(x journal.External) bool { return x.ID == publicID(id) })
 	if i < 0 || c.Externals[i].Outcome != Unknown || !strings.Contains(c.Externals[i].Error, "never seen present") {
 		t.Errorf("the externals %+v", c.Externals)
 	}
@@ -1235,7 +1241,7 @@ func TestUnitAnOwnedInventoryKindNothingReadsFailsCleanup(t *testing.T) {
 	r.journalEntry(t, "aws", map[string]any{"kind": "github:team", "id": labOrganization + "/team", "scope": "global", "owned": true, "owner": r.owner, "lifecycle": "deployment"})
 	c, err := r.down(t, DownOptions{})
 	errorIs(t, err, ErrCleanup, ErrExternal)
-	if !slices.Contains(c.Externals, journal.External{Kind: "github:team", ID: labOrganization + "/team", Outcome: Unknown, Error: "nothing reads kind github:team"}) {
+	if !slices.Contains(c.Externals, journal.External{Kind: "github:team", ID: publicID(labOrganization + "/team"), Outcome: Unknown, Error: "nothing reads kind github:team"}) {
 		t.Errorf("the externals %+v", c.Externals)
 	}
 	if !strings.Contains(c.Error, "github:team") {
@@ -1269,7 +1275,7 @@ func TestUnitTheRunsSourceRepositoryIsReadBackByName(t *testing.T) {
 	var err error
 	synctest.Test(t, func(t *testing.T) { c, err = r.down(t, DownOptions{}) })
 	errorIs(t, err, ErrCleanup, ErrExternal)
-	if !slices.Contains(c.Externals, journal.External{Kind: KindGitHubRepository, ID: r.sourcesID(), Outcome: Present}) {
+	if !slices.Contains(c.Externals, journal.External{Kind: KindGitHubRepository, ID: publicID(r.sourcesID()), Outcome: Present}) {
 		t.Errorf("the externals %+v", c.Externals)
 	}
 	if !slices.Contains(r.external.questions(), r.sourcesID()) {

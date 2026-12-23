@@ -93,12 +93,8 @@ var (
 		regexp.MustCompile(`(?:Microsoft Graph failed|(?:Entra ID|AWS STS) refused the installation's own [\w-]+): (?:[^"\\\n]|\\")+`),
 		regexp.MustCompile(`(?:AWS|Azure|Google Cloud) integration [^"\n]+? could not (?:[^"\\\n]|\\")+`),
 	}
-	// anyGUID and accountNumber find what no configuration
-	// names, such as another tenant a cloud's message quotes.
-	anyGUID       = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
 	entraV2Issuer = regexp.MustCompile(`^https://login\.microsoftonline\.com/[^/]+/v2\.0$`)
 	entraV1Issuer = regexp.MustCompile(`^https://sts\.windows\.net/[^/]+/$`)
-	accountNumber = regexp.MustCompile(`\b[0-9]{12,}\b`)
 )
 
 // refusalLog collects distinct refusals in the order first seen.
@@ -125,7 +121,7 @@ func (l *refusalLog) unread(source string, err error) {
 }
 
 func (l *refusalLog) clean(text string) string {
-	return accountNumber.ReplaceAllString(anyGUID.ReplaceAllString(l.redactor.Scrub(text), "[id]"), "[number]")
+	return l.redactor.Scrub(text)
 }
 
 // refusals writes RefusalsFile into the failed capability profile's
@@ -138,7 +134,7 @@ func (w *wholeRun) refusals(ctx context.Context, directory string, since time.Ti
 	if err != nil {
 		return fmt.Errorf("refusals: %w", err)
 	}
-	l := &refusalLog{redactor: w.p.evidenceRedactor(w.r.Directory, j.Value()), out: Refusals{Refusals: []Refusal{}}}
+	l := &refusalLog{redactor: w.p.publicRedactor(w.r.Directory, j.Value()), out: Refusals{Refusals: []Refusal{}}}
 	for _, workers := range w.manifest.Workers {
 		if err := w.p.workerRefusals(ctx, l, workers, since); err != nil {
 			l.unread(workers.Provider+" "+refusalFromWorkers, err)
