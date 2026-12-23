@@ -57,7 +57,7 @@ var launcherClouds = inputs.Clouds{
 
 // launcherProviders are the WorkerPool identity provider each worker pool
 // cloud's pools declare.
-var launcherProviders = map[string]string{"aws": "AWS_IAM_ROLE", "azure": "AZURE_MANAGED_IDENTITY", "gcp": "GCP_SERVICE_ACCOUNT"}
+var launcherProviders = map[string]string{"aws": "AWS_IAM_ROLE", "azure": "KUBERNETES_SERVICE_ACCOUNT", "gcp": "GCP_SERVICE_ACCOUNT"}
 
 // controllerServiceAccount is the controller's service account as the
 // worker module's hosting output names it.
@@ -161,11 +161,17 @@ func launcherBinding(t *testing.T, cloud, root string, files []rootFile, identit
 		c, ok := block(files, "resource", "azurerm_federated_identity_credential", "launcher")
 		if !ok || exprText(files, c.Body.Attributes["name"].Expr) != "var.ownership.owner" ||
 			exprText(files, c.Body.Attributes["user_assigned_identity_id"].Expr) != "var.launcher.identity_id" ||
-			exprText(files, c.Body.Attributes["subject"].Expr) != `"system:serviceaccount:${var.namespace.name}:${local.controller_service_account}"` ||
+			exprText(files, c.Body.Attributes["subject"].Expr) != "local.controller_subject" ||
+			exprText(files, local(t, files, root, "controller_subject")) != `"system:serviceaccount:${var.namespace.name}:${local.controller_service_account}"` ||
 			!strings.HasSuffix(exprText(files, c.Body.Attributes["issuer"].Expr), ".oidc_issuer_url") {
 			t.Errorf("%s makes no federated credential named for the owner for the controller's service account", root)
 		}
-		for _, want := range []string{`"azure.workload.identity/client-id" = var.launcher.client_id`, `"azure.workload.identity/use" = "true"`} {
+		for _, want := range []string{
+			`"azure.workload.identity/client-id"                        = var.launcher.client_id`,
+			`"azure.workload.identity/service-account-token-expiration" = "28800"`, `"azure.workload.identity/use" = "true"`,
+			// The pools' identity and the credential name one issuer and subject.
+			`issuer   = data.azurerm_kubernetes_cluster.launcher[0].oidc_issuer_url`, `subject  = local.controller_subject`,
+		} {
 			if !strings.Contains(identity, want) {
 				t.Errorf("%s does not set %s", root, want)
 			}

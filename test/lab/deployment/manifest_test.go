@@ -547,7 +547,7 @@ func TestUnitASourcesSectionNamesAPrivateGitHubRepository(t *testing.T) {
 func TestUnitAWorkersEntryWithAnIdentityDeclaresAllOfIt(t *testing.T) {
 	t.Parallel()
 	d := fixture(t, "manifest-cloud.json")
-	if id := d.Workers[1].Identity; id == nil || id.Provider != "AZURE_MANAGED_IDENTITY" || id.Subject != "44444444-4444-4444-4444-444444444444" ||
+	if id := d.Workers[1].Identity; id == nil || id.Provider != "KUBERNETES_SERVICE_ACCOUNT" || id.Subject != "system:serviceaccount:iw-workers:workers-worker-controller" ||
 		id.AWSPrincipalARN != "arn:aws:iam::123456789012:role/infraweave-azure/infraweave-azure-launcher" {
 		t.Errorf("azure identity = %+v", id)
 	}

@@ -64,9 +64,14 @@ func TestUnitAttachRecordsEachPoolsLauncherIdentity(t *testing.T) {
 		"gcp": {"service_account": testLauncherAccount, "unique_id": testLauncherUnique, "aws_role_arn": testGCPHostRole},
 	}
 	wantIdentity := map[string]deployment.WorkerIdentity{
-		"aws":   {Provider: "AWS_IAM_ROLE", Issuer: testIssuer, Subject: testLauncherRole, AWSPrincipalARN: testLauncherRole},
-		"azure": {Provider: "AZURE_MANAGED_IDENTITY", Issuer: "https://login.microsoftonline.com/fake/v2.0", Subject: testLauncherObject, AWSPrincipalARN: testAzureHostRole},
-		"gcp":   {Provider: "GCP_SERVICE_ACCOUNT", Issuer: "https://accounts.google.com", Subject: testLauncherUnique, AWSPrincipalARN: testGCPHostRole},
+		"aws": {Provider: "AWS_IAM_ROLE", Issuer: testIssuer, Subject: testLauncherRole, AWSPrincipalARN: testLauncherRole},
+		"azure": {
+			Provider:        "KUBERNETES_SERVICE_ACCOUNT",
+			Issuer:          "https://oidc.example.test/fake/",
+			Subject:         "system:serviceaccount:iw-workers:workers-worker-controller",
+			AWSPrincipalARN: testAzureHostRole,
+		},
+		"gcp": {Provider: "GCP_SERVICE_ACCOUNT", Issuer: "https://accounts.google.com", Subject: testLauncherUnique, AWSPrincipalARN: testGCPHostRole},
 	}
 	d, _ := a.journal(t)
 	for cloud, want := range wantIdentity {
@@ -111,7 +116,7 @@ func TestUnitAttachGivesALauncherWithoutAnIdentityNone(t *testing.T) {
 
 func TestUnitALauncherIdentityOutputIsHeldToItsDeclaration(t *testing.T) {
 	const pools = `{"namespace":{"name":"iw-workers","uid":"u1"},"pools":[{"resource_name":"a"}]}`
-	identity := `{"provider":"AZURE_MANAGED_IDENTITY","issuer":"https://login.microsoftonline.com/t/v2.0","subject":"s","aws_principal_arn":"arn:aws:iam::123456789012:role/r"}`
+	identity := `{"provider":"KUBERNETES_SERVICE_ACCOUNT","issuer":"https://oidc.example.test/t/","subject":"s","aws_principal_arn":"arn:aws:iam::123456789012:role/r"}`
 	for name, c := range map[string]struct {
 		identity, cloud string
 		declared        bool
@@ -120,9 +125,10 @@ func TestUnitALauncherIdentityOutputIsHeldToItsDeclaration(t *testing.T) {
 		"given and printed none":          {"null", "azure", true, "printed none"},
 		"printed and not given":           {identity, "azure", false, "it was not given"},
 		"another cloud's provider":        {identity, "gcp", true, "provider is not gcp's"},
+		"a managed identity on AKS":       {strings.Replace(identity, "KUBERNETES_SERVICE_ACCOUNT", "AZURE_MANAGED_IDENTITY", 1), "azure", true, "provider is not azure's"},
 		"a missing key":                   {`{"provider":"AWS_IAM_ROLE","issuer":"https://i","subject":"s"}`, "aws", true, "exactly the keys"},
 		"an empty subject":                {strings.Replace(identity, `"subject":"s"`, `"subject":""`, 1), "azure", true, "subject is not a string"},
-		"a number for the issuer":         {strings.Replace(identity, `"https://login.microsoftonline.com/t/v2.0"`, "1", 1), "azure", true, "issuer is not a string"},
+		"a number for the issuer":         {strings.Replace(identity, `"https://oidc.example.test/t/"`, "1", 1), "azure", true, "issuer is not a string"},
 		"an output that is not an object": {`[]`, "azure", true, "is not an object"},
 	} {
 		if _, err := hostingRecord(json.RawMessage(pools), json.RawMessage(c.identity), c.cloud, c.declared); !errors.Is(err, ErrWorkers) ||

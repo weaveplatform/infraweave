@@ -346,8 +346,8 @@ var launcherIdentities = map[string]map[string]any{
 			"audience": "00000000-0000-0000-0000-000000000004",
 		},
 		"pool_identity": map[string]any{
-			"provider": "AZURE_MANAGED_IDENTITY", "issuer": "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000003/v2.0",
-			"subject": "00000000-0000-0000-0000-000000000006",
+			"provider": "KUBERNETES_SERVICE_ACCOUNT", "issuer": "https://oidc.example.com/00000000-0000-0000-0000-000000000003/",
+			"subject": "system:serviceaccount:iw-workers:workers-worker-controller",
 		},
 	},
 	"gcp": {

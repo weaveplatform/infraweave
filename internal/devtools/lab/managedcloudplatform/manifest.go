@@ -39,7 +39,7 @@ type HostingRecord struct {
 // launcherProviders are the WorkerPool identity provider of each worker
 // pool cloud's launchers.
 var launcherProviders = map[string]string{
-	"aws": "AWS_IAM_ROLE", "azure": "AZURE_MANAGED_IDENTITY", "gcp": "GCP_SERVICE_ACCOUNT",
+	"aws": "AWS_IAM_ROLE", "azure": "KUBERNETES_SERVICE_ACCOUNT", "gcp": "GCP_SERVICE_ACCOUNT",
 }
 
 // launcherIdentity decodes a launcher_identity output: null when declared

@@ -67,8 +67,7 @@ output "server_inputs" {
   }
 }
 
-# The identity every AKS worker pool's launchers run as: the subject of
-# the AZURE_MANAGED_IDENTITY identity each AKS pool declares,
+# The identity every AKS worker pool's launchers reach AWS with:
 # workers-identity/aws's azure_managed_identities.launcher and
 # reaper-identity/azure's launcher_identity_id.
 output "launcher_identity" {

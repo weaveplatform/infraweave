@@ -37,7 +37,8 @@ controller:
   cacheSizeLimit: 12Gi
   nodeSelector: {}
   # podLabels are added to the controller Pod's labels, such as
-  # azure.workload.identity/use for AKS's workload identity webhook; the
+  # azure.workload.identity/use for AKS's workload identity webhook, which
+  # a pool whose identity is KUBERNETES_SERVICE_ACCOUNT needs; the
   # chart's own app.kubernetes.io and helm.sh labels cannot be replaced.
   podLabels: {}
   tolerations: []
@@ -86,7 +87,8 @@ cloud:
     iamCredentialsEndpoint: ""
 
 # serviceAccount.annotations are set on the controller's service account,
-# such as iam.gke.io/gcp-service-account or eks.amazonaws.com/role-arn.
+# such as iam.gke.io/gcp-service-account, eks.amazonaws.com/role-arn or
+# azure.workload.identity/service-account-token-expiration.
 serviceAccount:
   annotations: {}
 
