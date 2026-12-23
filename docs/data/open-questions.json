@@ -4817,6 +4817,18 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C356",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which value of `TG_TF_REGISTRY_TOKEN` does a run see when its stack sets the variable, and what does the run's `~/.terraformrc` hold when the stack mounts `extra.terraformrc`? Observed on 2026-12-23: the stack's value wins over the runner's; the file holds the runner's own `credentials` blocks first, two of them, one for `spacelift.io`, then the mounted file's block",
+      "howToCapture": "On a stack with `TG_TF_REGISTRY_TOKEN=mine` and a mounted `extra.terraformrc`, print `$TG_TF_REGISTRY_TOKEN` and `cat ~/.terraformrc` in a `before_init` hook",
+      "blocks": "the order of the run's environment and of its `~/.terraformrc`",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
     }
   ]
 }

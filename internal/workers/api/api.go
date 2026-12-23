@@ -157,6 +157,9 @@ type Spec struct {
 	// RuntimeConfig is the runtime configuration the run's trigger gave,
 	// nil when it gave none.
 	RuntimeConfig json.RawMessage
+	// RegistryHost is the module registry's host, which the runner writes
+	// the in-run token's credentials block for.
+	RegistryHost string
 	// RunnerImage is the runtime configuration's or the stack's image;
 	// nil when neither names one.
 	RunnerImage *string

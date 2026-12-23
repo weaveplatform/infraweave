@@ -6,6 +6,7 @@ import (
 	"fmt"
 	nethttp "net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -215,7 +216,7 @@ func New(d Deps) *Domain {
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
 			Integrations: d.Integrations,
-		}, host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithVersions(ver).WithRunViews(d.RunViews),
+		}, Host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithVersions(ver).WithRunViews(d.RunViews),
 	}
 }
 
@@ -231,14 +232,15 @@ func changes(d Deps) []module.Changes {
 	return out
 }
 
-// host is the host of the public URL u, which a module's source address
-// starts with; empty for a URL that does not parse.
-func host(u string) string {
+// Host is the registry host of the public URL u, its port included unless
+// it is 443, which Terraform and OpenTofu leave out of a host they
+// normalize; empty for a URL that does not parse.
+func Host(u string) string {
 	parsed, err := url.Parse(u)
 	if err != nil {
 		return ""
 	}
-	return parsed.Host
+	return strings.TrimSuffix(parsed.Host, ":443")
 }
 
 // ModulesBase is the base path of the module registry protocol.

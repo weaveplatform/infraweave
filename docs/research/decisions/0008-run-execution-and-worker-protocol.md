@@ -666,9 +666,9 @@ and OIDC token settings ([0006](0006-authentication-and-tokens.md)).
   runner masks the new token, writes it to `.infraweave.oidc.next` and
   renames that over the file, so a reader never sees a partial token, and
   `INFRAWEAVE_OIDC_TOKEN` keeps the phase start's.
-  P17 adds `TG_TF_REGISTRY_TOKEN` with
-  the module registry's in-run credential, which
-  [0014](0014-module-and-provider-registry.md) has the runner write into
+  The runner sets `TG_TF_REGISTRY_TOKEN` on every run, Terragrunt or not,
+  to the module registry's in-run credential, which
+  [0014](0014-module-and-provider-registry.md) has it write into
   `~/.terraformrc`; P18b adds the trace context.
 
 - **Secrets are sealed to the pool.** The server opens the sealed values

@@ -2008,3 +2008,152 @@ Feature: Modules
     And the answer's detail is '"Commit SHA must be a valid 40 character commit SHA (abc1234)"'
     When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/push" with '{"commitSha":"4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d","commitMessage":"Packaged by CI","tarballURL":"https://example.com/vpc.tar.gz"}' through B
     Then it answers a 400 problem "invalid-request"
+
+  @vcs @docker @op:registryModuleVersions @op:registryModuleDownload @case:success
+  Scenario Outline: A stack's run installs a registry module with the run's own credential
+    Given the release indexes serve the recorded fixtures
+    And two infraweave servers, A and B, on one database, behind the registry's HTTPS front that runs reach
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the <versions> versions through A as the fixture's stable releases newest first
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "legacy" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And a commit to "main" of "infra" writing "main.tf":
+      """
+      module "m" {
+        source  = "{registry.host}/acme/vpc/aws"
+        version = "1.0.0"
+      }
+      """
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"<vendor>":{}},"beforeInit":["echo \"credentials: $(grep -c ^credentials ~/.terraformrc)\"","echo \"tool variables: $(env | grep -c -e ^TF_TOKEN_ -e ^TF_CLI_CONFIG_FILE= || true)\""],"afterInit":["cat ~/.terraformrc"]},"manageState":false}' through B
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "Downloading {registry.host}/acme/vpc/aws 1.0.0 for m..." and not "Error"
+    And token "h" reads the run "run"'s INITIALIZING log through B, which holds "credentials: 1\ntool variables: 0" and not "Error"
+    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "credentials \"{registry.host}\" {\n  token = \"*****\"\n}" and not "Error"
+
+    @tofu
+    Examples: OpenTofu
+      | versions | vendor   |
+      | OpenTofu | opentofu |
+
+    @terraform
+    Examples: Terraform
+      | versions  | vendor    |
+      | Terraform | terraform |
+
+  @vcs @docker @tofu @op:registryModuleVersions @case:denial
+  Scenario: A stack reads no module its space cannot read
+    Given the release indexes serve the recorded fixtures
+    And two infraweave servers, A and B, on one database, behind the registry's HTTPS front that runs reach
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "team"
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"{top}","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "legacy" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And a commit to "main" of "infra" writing "main.tf":
+      """
+      module "m" {
+        source  = "{registry.host}/acme/vpc/aws"
+        version = "1.0.0"
+      }
+      """
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"{team}","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"beforeInit":["echo \"credentials: $(grep -c ^credentials ~/.terraformrc)\""]},"manageState":false}' through B
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FAILED" through B
+    And the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, FAILED"
+    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "credentials: 1" and not "Downloading"
+    And token "h" reads the run "run"'s INITIALIZING log through B, which holds "Module has no versions" and not "for m..."
+
+  @vcs @docker @tofu @op:registryModuleVersions @case:success
+  Scenario: A run's registry token is its API token, unless the stack sets its own
+    Given the release indexes serve the recorded fixtures
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"beforeInit":["test -n \"$TG_TF_REGISTRY_TOKEN\"","echo \"registry token is the API token: $(test \"$TG_TF_REGISTRY_TOKEN\" = \"$INFRAWEAVE_API_TOKEN\" && echo yes || echo no)\"","echo \"registry token: $TG_TF_REGISTRY_TOKEN\""]},"manageState":false}' through B
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "own"
+    Then token "h" eventually reads the run "own" in the state "FINISHED" through B
+    And token "h" reads the run "own"'s INITIALIZING log through A, which holds "registry token is the API token: yes\nregistry token: *****" and not "Error"
+    Given token "h" sends "POST /api/v1/stacks/infra/configs" with '{"id":"TG_TF_REGISTRY_TOKEN","type":"ENVIRONMENT_VARIABLE","value":"mine","writeOnly":false}' through B
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "stacks"
+    Then token "h" eventually reads the run "stacks" in the state "FINISHED" through B
+    And token "h" reads the run "stacks"'s INITIALIZING log through B, which holds "registry token is the API token: no\nregistry token: mine" and not "Error"
+
+  @vcs @docker @tofu @terragrunt @op:registryModuleVersions @op:registryModuleDownload @case:success
+  Scenario: A Terragrunt stack's run installs a registry module through tfr
+    Given the release indexes serve the recorded fixtures
+    And two infraweave servers, A and B, on one database, behind the registry's HTTPS front that runs reach
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "legacy" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And a commit to "main" of "infra" writing "terragrunt.hcl":
+      """
+      terraform {
+        source = "tfr://{registry.host}/acme/vpc/aws?version=1.0.0"
+      }
+      """
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"terragrunt":{"tool":"OPEN_TOFU","useRunAll":false,"useSmartSanitization":false,"useStateManagement":false}},"beforeInit":["test -n \"$TG_TF_REGISTRY_TOKEN\"","test \"$TG_TF_REGISTRY_TOKEN\" = \"$INFRAWEAVE_API_TOKEN\""]},"manageState":false}' through B
+    And it answers 201
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "infraweave: working on commit" and not "Error"
+
+  @vcs @docker @tofu @op:registryModuleVersions @op:registryModuleDownload @case:success
+  Scenario: A mounted CLI configuration is appended to the run's own
+    Given the release indexes serve the recorded fixtures
+    And two infraweave servers, A and B, on one database, behind the registry's HTTPS front that runs reach
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "legacy" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And a commit to "main" of "infra" writing "main.tf":
+      """
+      module "m" {
+        source  = "{registry.host}/acme/vpc/aws"
+        version = "1.0.0"
+      }
+      """
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"beforeInit":["echo \"credentials: $(grep -c ^credentials ~/.terraformrc)\"","echo \"last: $(tail -n 1 ~/.terraformrc)\""]},"manageState":false}' through B
+    And token "h" sends "PUT /api/v1/stacks/infra/configs/mirror.terraformrc" with '{"type":"FILE_MOUNT","value":"Y3JlZGVudGlhbHMgInJlZ2lzdHJ5LmV4YW1wbGUudGVzdCIgeyB0b2tlbiA9ICJwbGFjZWhvbGRlciIgfQ==","writeOnly":false}' through A
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And token "h" reads the run "run"'s INITIALIZING log through A, which holds "credentials: 2\nlast: credentials \"registry.example.test\" { token = \"placeholder\" }" and not "Error"
+    And token "h" reads the run "run"'s INITIALIZING log through B, which holds "Downloading {registry.host}/acme/vpc/aws 1.0.0 for m..." and not "Error"

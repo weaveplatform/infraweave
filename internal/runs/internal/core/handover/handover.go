@@ -113,6 +113,8 @@ type Deps struct {
 	// MaxSourceArchive is runs.source.max_archive_size: the most bytes a
 	// run's source archive holds before compression.
 	MaxSourceArchive int64
+	// RegistryHost is the module registry's host, server.public_url's.
+	RegistryHost string
 
 	Features     featuresapi.Options
 	Organization func(context.Context, kernel.AccountID) (kernel.OrganizationID, error)
@@ -139,6 +141,7 @@ type Service struct {
 	unknownKeys string
 	// maxSourceArchive bounds a run's source archive.
 	maxSourceArchive int64
+	registryHost     string
 }
 
 // New returns the service over d.
@@ -147,7 +150,7 @@ func New(d Deps) *Service {
 		store: d.Store, stacks: d.Stacks, spaces: d.Spaces, accounts: d.Accounts,
 		env: d.Environment, tokens: d.Tokens, catalog: d.Catalog, objects: d.Objects,
 		unknownKeys: d.UnknownKeys, features: d.Features, org: d.Organization, inputs: d.Inputs,
-		maxSourceArchive: d.MaxSourceArchive,
+		maxSourceArchive: d.MaxSourceArchive, registryHost: d.RegistryHost,
 	}
 }
 
@@ -286,6 +289,7 @@ func (s *Service) Handover(ctx context.Context, id kernel.ULID) (workersapi.Hand
 			Timestamp: r.Commit.Timestamp,
 		},
 		RunnerImage:      st.RunnerImage,
+		RegistryHost:     s.registryHost,
 		Source:           workersapi.SpecSource{SparsePaths: slices.Clone(st.GitSparseCheckoutPaths)},
 		Tool:             tool,
 		PlanSanitization: planSanitization(stack),

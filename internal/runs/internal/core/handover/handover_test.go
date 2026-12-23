@@ -361,7 +361,7 @@ func newWorld(t *testing.T) *world {
 	w.svc = handover.New(handover.Deps{
 		Store: w.store, Stacks: w.stacks, Spaces: w.spaces, Accounts: w.accounts,
 		Environment: w.env, Tokens: w.tokens, Catalog: w.catalog, Objects: w.objects,
-		MaxSourceArchive: 2 << 30,
+		MaxSourceArchive: 2 << 30, RegistryHost: "infraweave.example.test:8443",
 	})
 	w.svc.BindExpressions(registry(t))
 	w.svc.BindSources(w.sources)
@@ -486,6 +486,9 @@ func TestUnitHandover(t *testing.T) {
 		st.Vendor != "terraform" || string(st.VendorConfig) != `{"version":"1.9"}` ||
 		st.EnableWellKnownSecretMasking || st.EnableSensitiveOutputUpload {
 		t.Errorf("stack = %+v", st)
+	}
+	if spec.RegistryHost != "infraweave.example.test:8443" {
+		t.Errorf("registry host %q", spec.RegistryHost)
 	}
 	if *spec.RunnerImage != "ghcr.io/acme/run" || spec.Commit.Hash != "abc" ||
 		!slices.Equal(spec.Hooks["before_init"], []string{"echo hi"}) {

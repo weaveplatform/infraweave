@@ -17,4 +17,5 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	(&protocolSteps{w: w}).register(sc)
 	(&initSteps{w: w}).register(sc)
 	(&tarballSteps{w: w}).register(sc)
+	(&runFrontSteps{w: w}).register(sc)
 }

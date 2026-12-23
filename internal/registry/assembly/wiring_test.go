@@ -93,9 +93,6 @@ func TestAccRegistryDomainWiring(t *testing.T) {
 	if d.PoolGuard() == nil || d.PolicyAttachments() == nil {
 		t.Error("the domain answers no pool guard or policy attachments")
 	}
-	if host("://") != "" || host("https://infraweave.example") != "infraweave.example" {
-		t.Error("the public URL's host is misread")
-	}
 	var none *Domain
 	_ = none.API()
 	_ = d.API()

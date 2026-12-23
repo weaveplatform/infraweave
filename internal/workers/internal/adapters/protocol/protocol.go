@@ -299,7 +299,8 @@ func runSpec(spec worker.RunSpec) gen.RunSpec {
 			Hash:   c.Hash, Tag: optional(c.Tag), Url: optional(c.URL), Message: c.Message,
 			AuthorName: c.AuthorName, AuthorLogin: c.AuthorLogin, Timestamp: c.Timestamp.Unix(),
 		},
-		RunnerImage: spec.RunnerImage,
+		RunnerImage:  spec.RunnerImage,
+		RegistryHost: spec.RegistryHost,
 		Source: gen.RunSpecSource{
 			Kind: gen.RunSpecSourceKind(spec.Source.Kind), Url: spec.Source.URL,
 		},

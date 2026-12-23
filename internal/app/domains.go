@@ -199,6 +199,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	stacks.GuardStacks(policies.StackGuard())
 	access.GuardSpaces(policies.SpaceGuard())
 	runs := runsassembly.New(runsassembly.Deps{
+		RegistryHost:        registryassembly.Host(c.Server.PublicURL),
 		PublicLimits:        features.Entitlements(),
 		AccountOrganization: access.AccountOrganization,
 		PublicPoolEnabled:   c.Worker.PublicPool.Enabled,

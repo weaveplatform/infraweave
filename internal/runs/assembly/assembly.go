@@ -128,6 +128,9 @@ type Objects interface {
 // when nil, the run settings, and LogRetention,
 // objectstore.retention.run-logs.
 type Deps struct {
+	// RegistryHost is the module registry's host, which each run's
+	// runner writes the in-run token's credentials block for.
+	RegistryHost        string
 	PublicLimits        schedule.PublicLimits
 	AccountOrganization func(context.Context, kernel.AccountID) (kernel.OrganizationID, error)
 	PublicPoolEnabled   bool
@@ -286,8 +289,8 @@ func New(d Deps) *Domain {
 			Store: store, Stacks: d.Stacks, Spaces: d.Spaces, Accounts: d.Accounts,
 			Environment: d.Environment, Tokens: d.Tokens, Catalog: d.Catalog, Objects: d.Objects,
 			UnknownKeys:      d.RuntimeSettings.RuntimeConfig.UnknownKeys,
-			MaxSourceArchive: d.RuntimeSettings.Source.MaxArchiveSize,
-			Features:         d.Features, Organization: d.AccountOrganization, Inputs: inputs,
+			MaxSourceArchive: d.RuntimeSettings.Source.MaxArchiveSize, RegistryHost: d.RegistryHost,
+			Features: d.Features, Organization: d.AccountOrganization, Inputs: inputs,
 		}),
 		reports: report.New(report.Deps{
 			Policies:     d.PolicyEvaluator,
