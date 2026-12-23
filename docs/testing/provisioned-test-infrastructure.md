@@ -834,7 +834,7 @@ including every Cloud KMS kind, is refused.
 | `dns-record` | `gcloud dns record-sets delete <name> --type <type> --zone <zone>`, an A, CNAME or TXT record of the zone the identifier `lab_dns_managed_zone` names |
 | `compute:router`, `compute:subnetwork`, `compute:network` | `gcloud compute routers delete --region`, `gcloud compute networks subnets delete --region`, `gcloud compute networks delete` |
 | `workload-identity-pool` | `gcloud iam workload-identity-pools delete --location global`, only the pool `iwfed-<short ID>` of the owner; its providers go with it |
-| `service-account` | `gcloud iam service-accounts delete`, after `describe` shows the owner in its display name or description, whatever its e-mail |
+| `service-account` | `gcloud iam service-accounts delete`, after the project's `list` shows the owner in its display name or description, whatever its e-mail |
 | `custom-role` | `gcloud iam roles delete`, only the role whose ID carries the owner's short ID |
 
 A cluster, an instance and a Cloud Run service are deleted without waiting,
@@ -870,7 +870,7 @@ integration: an AWS integration names a role in the customer's account.
 | Cloud | What the sweep deletes | Filter | Readback | Grant |
 |---|---|---|---|---|
 | azure | the tenant's Entra applications, listed through Microsoft Graph as the reaper's own sign-in | its owners include the operator application's service principal, whose object ID the identifier `operator_principal_id` names, its display name starts `infraweave-`, and Graph names a creation time before the cutoff; read again before the `DELETE`, a soft delete that leaves the application in the tenant's deleted items for 30 days | `GET` until Graph answers 404 | `reaper-identity/azure`'s custom directory role, assigned at the tenant scope: `microsoft.directory/applications/standard/read`, `owners/read` and `delete`, with Microsoft Graph's read-only `Application.Read.All` for the listing and no permanent delete; it reaches the whole tenant, so the filter is the limit |
-| gcp | the service accounts of the test project and, when the identifiers name `integration_project_id`, of the integration project, where a run's server creates stacks' integration accounts | its ID is `iw-` and a ULID in lower case, and the ULID's time, the stack's creation, is before the cutoff; checked again before the delete | `gcloud iam service-accounts delete`, then `describe` until it is not found, as every service account's delete | `reaper-identity/gcp`'s `infraweaveLabReaper` on the test project, which it holds for the runs' service accounts too, and `infraweaveLabReaperIntegration` on the integration project: `iam.serviceAccounts.list`, `get` and `delete` |
+| gcp | the service accounts of the test project and, when the identifiers name `integration_project_id`, of the integration project, where a run's server creates stacks' integration accounts | its ID is `iw-` and a ULID in lower case, and the ULID's time, the stack's creation, is before the cutoff; checked again before the delete | `gcloud iam service-accounts delete`, then the project's `list` until it no longer names the account | `reaper-identity/gcp`'s `infraweaveLabReaper` on the test project, which it holds for the runs' service accounts too, and `infraweaveLabReaperIntegration` on the integration project: `iam.serviceAccounts.list`, `get` and `delete` |
 
 Every other application or account is kept. The worker and hosting
 accounts `iw-workers-` and `iw-platform-` start `iw-` but carry no ULID,

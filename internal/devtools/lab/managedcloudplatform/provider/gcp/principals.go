@@ -96,8 +96,8 @@ func (p *Provider) Principals(ctx context.Context, ids provider.Identifiers, cut
 
 // DeletePrincipal deletes the integration account pr names once its ID is
 // an account of a project the sweep lists that the filter admits, through
-// the delete every service account's removal runs, and reads it back until
-// it is not found.
+// the delete every service account's removal runs, and reads its
+// project's listing until it no longer names the account.
 func (p *Provider) DeletePrincipal(ctx context.Context, ids provider.Identifiers, pr provider.Principal, cutoff time.Time) error {
 	if err := check(ids); err != nil {
 		return err
@@ -115,5 +115,28 @@ func (p *Provider) DeletePrincipal(ctx context.Context, ids provider.Identifiers
 	if err := p.remove(ctx, project, []string{"iam", "service-accounts", "delete", email}); err != nil {
 		return err
 	}
-	return p.until(ctx, []string{"iam", "service-accounts", "describe", email, "--project", project})
+	return p.untilUnlisted(ctx, project, email)
+}
+
+// untilUnlisted polls project's service accounts until none is email, one
+// PollInterval apart, or ctx ends.
+func (p *Provider) untilUnlisted(ctx context.Context, project, email string) error {
+	interval := p.interval()
+	for {
+		_, found, err := p.account(ctx, project, email)
+		if err != nil {
+			if ctx.Err() != nil {
+				return fmt.Errorf("%w: %w", ErrNotDeleted, ctx.Err())
+			}
+			return fmt.Errorf("gcp: iam readback: %w", err)
+		}
+		if !found {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%w: %w", ErrNotDeleted, ctx.Err())
+		case <-time.After(interval):
+		}
+	}
 }

@@ -6,7 +6,10 @@
 // a search on the owner label.
 //
 // Google Cloud cannot label networks, subnetworks, routers, node pools, workload
-// identity pools or service accounts, so an owner search never lists them; Present describes each by its ID, and
+// identity pools or service accounts, so an owner search never lists them; Present describes each by its ID,
+// except a service account, which it finds in its project's listing because
+// IAM answers a describe of a deleted account as it answers one the caller
+// may not read, and
 // UnlabelledKinds names those kinds so a readback checks them without
 // naming a cloud. Cloud KMS keeps the record of a destroyed key for good,
 // so a key or key ring the search lists is dropped.
@@ -40,8 +43,8 @@
 // identifiers name one, of the integration project, the servers'
 // cloud.gcp.project, and the filter admits one only when its ID has that
 // form and the ULID's time is before the cutoff. DeletePrincipal checks
-// the ID and its project again and deletes it with the command and the
-// not-found readback every service account's delete uses.
+// the ID and its project again and deletes it with the command every service account's delete uses, and
+// reads the project's listing until it no longer names the account.
 //
 // Identifiers that name a federation project, the project of the
 // credential federation relying parties, extend every search, listing and
