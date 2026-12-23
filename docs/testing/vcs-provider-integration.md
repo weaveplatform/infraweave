@@ -295,7 +295,9 @@ in GitLab's database with `gitlab-psql` from `web_hook_logs_daily`, and the
 lines of `exceptions_json.log`, `application_json.log` (`WebHook Error`) and
 Sidekiq's log that name a web hook; each container read has its own deadline,
 so a slow one costs no other, and a read that fails is recorded in the file;
-Sidekiq's metrics are read before the container reads), and Bitbucket Cloud's `bitbucket-hook-requests.json`: each
+Sidekiq's metrics are read before the container reads, and a GitLab that
+refuses them, as gitlab.com does without an instance administrator, leaves
+`sidekiq-metrics.json` saying so), and Bitbucket Cloud's `bitbucket-hook-requests.json`: each
 hook's URL, state and events. Bitbucket Cloud's REST API serves no hook
 request history, so the file says so; the hook has its history enabled, and
 the repository's webhooks page shows it under View requests. On Azure DevOps a failed gherkin feature scenario keeps

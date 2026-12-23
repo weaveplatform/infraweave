@@ -21,7 +21,8 @@
 // WriteFailureEvidence writes those records, the listener's connection counts
 // (accepted, and closed before a request byte, which tells a connection
 // the provider dropped from one it never made) and, on GitLab, the repository
-// hooks' recent events, Sidekiq's queue metrics and, for each delivery GitLab
+// hooks' recent events, Sidekiq's queue metrics or why GitLab refused them
+// and, for each delivery GitLab
 // recorded without an HTTP status, its own error message and the log lines that
 // name a web hook (exceptions_json.log, application_json.log and Sidekiq's log),
 // read from its container, each read under its own deadline so a slow one costs
