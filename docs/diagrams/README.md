@@ -4,7 +4,7 @@ Each diagram is one draw.io source (`.drawio`) with an SVG export (`.drawio.svg`
 
 ## Naming
 
-- **Folder:** the scope the diagram describes. `system/` holds views of the whole product. `access/`, `runs/`, `stacks/` and `workers/` take the name of the `internal/` domain that owns the behaviour. `test/` holds the test architecture, with one subfolder per provisioned test infrastructure (`local-k3s-cluster/`, `hosted-vcs-providers/`, `managed-cloud-platform/`, `bootstrapped-cloud-resources/`).
+- **Folder:** the scope the diagram describes. `system/` holds views of the whole product. `access/`, `registry/`, `runs/`, `stacks/`, `vcs/` and `workers/` take the name of the `internal/` domain that owns the behaviour. `test/` holds the test architecture, with one subfolder per provisioned test infrastructure (`local-k3s-cluster/`, `hosted-vcs-providers/`, `managed-cloud-platform/`, `bootstrapped-cloud-resources/`).
 - **File:** a lowercase, hyphenated subject in the product's vocabulary. The folder already says the scope, so the file name does not repeat it, and no name starts with `infraweave-`. A flow or lifecycle ends in `-flow`. Related diagrams share a prefix, such as `integration-context` and `integration-containers`.
 - **One page, one export:** every diagram is a single-page `<name>.drawio` with exactly one export, `<name>.drawio.svg`. A view that needs several pages is several diagrams.
 - **Page names** are short titles without numbers.
@@ -35,6 +35,13 @@ Domains: the domains under `internal/` and the data each one owns.
 ## Stacks
 
 - [worker-pools](stacks/worker-pools.drawio.svg): which private worker pools a stack can name, and where the default runner images live.
+
+## VCS
+
+- [events-flow](vcs/events-flow.drawio.svg): a provider's webhook into infraweave, the stored delivery, what each event starts for a stack, and the feedback posted back. No Git event starts anything for a module.
+- [run-source-flow](vcs/run-source-flow.drawio.svg): the server fetching a run's commit on its first handover, the archive and its size limit, the signed URL the worker downloads without a Git credential, stack and module archive contents, deletion when the run ends, and the planned VCS agent pool.
+- [providers](vcs/providers.drawio.svg): GitHub App, GitLab, Bitbucket Cloud, Bitbucket Data Center, Azure DevOps and raw Git: API authentication, the Git fetch credential, webhook setup and verification, and what each reports.
+- [commit-feedback-flow](vcs/commit-feedback-flow.drawio.svg): check and status names, the run state each maps to, the native states per provider, deployments, pull request comments, and what posts nothing.
 
 ## Workers
 
