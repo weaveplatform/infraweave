@@ -27,6 +27,12 @@ Domains: the domains under `internal/` and the data each one owns.
 
 - [account-deletion-flow](access/account-deletion-flow.drawio.svg): account and organization deletion: the event each domain consumes to purge its rows, and the nightly check.
 
+## Registry
+
+- [version-flow](registry/version-flow.drawio.svg): a module version from versionCreate or versionTrigger through PENDING, the archive job and its delete guard, and the test runs to ACTIVE or FAILED; yank and delete.
+- [test-run-flow](registry/test-run-flow.drawio.svg): a test case's TESTING run: its states, no confirmation, the destroy after every apply, skipped dependants, negative cases, and the rule that sets the version's outcome.
+- [protocol-flow](registry/protocol-flow.drawio.svg): service discovery, the versions list without yanked versions, the download through a signed URL, the credentials the registry accepts, and last_pulled_at.
+
 ## Runs
 
 - [reports-flow](runs/reports-flow.drawio.svg): a claimed run's phase reports and uploads. The bytes go to the object store through signed URLs.

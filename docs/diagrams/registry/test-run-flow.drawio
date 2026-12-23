@@ -1,0 +1,184 @@
+<mxfile host="app.diagrams.net"><diagram id="test-run-flow" name="Module test runs">
+    <mxGraphModel dx="1686" dy="735" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="850" pageHeight="1100" background="#161823" math="0" shadow="0" adaptiveColors="none">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title" parent="1" style="text;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="A module version's test runs: order, states and outcome" vertex="1">
+          <mxGeometry height="24" width="1100" x="30" y="24" as="geometry"/>
+        </mxCell>
+        <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Each test case runs as one TESTING run. It plans and applies without confirmation, always destroys what it created, and reports its end to the registry, which decides the version's outcome." vertex="1">
+          <mxGeometry height="32" width="1140" x="30" y="52" as="geometry"/>
+        </mxCell>
+        <mxCell id="s1" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fontStyle=1;strokeColor=#94a3b8;whiteSpace=wrap;html=1;" value="QUEUED" vertex="1">
+          <mxGeometry height="44" width="120" x="30" y="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="s2" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fontStyle=1;strokeColor=#94a3b8;whiteSpace=wrap;html=1;" value="READY" vertex="1">
+          <mxGeometry height="44" width="120" x="200" y="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="s3" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fontStyle=1;strokeColor=#f5b13d;whiteSpace=wrap;html=1;" value="PREPARING" vertex="1">
+          <mxGeometry height="44" width="120" x="370" y="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="s4" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fontStyle=1;strokeColor=#f5b13d;whiteSpace=wrap;html=1;" value="INITIALIZING" vertex="1">
+          <mxGeometry height="44" width="120" x="540" y="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="s5" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fontStyle=1;strokeColor=#f5b13d;whiteSpace=wrap;html=1;" value="PLANNING" vertex="1">
+          <mxGeometry height="44" width="120" x="710" y="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="s6" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fontStyle=1;strokeColor=#f5b13d;whiteSpace=wrap;html=1;" value="APPLYING" vertex="1">
+          <mxGeometry height="44" width="120" x="880" y="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="s7" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fontStyle=1;strokeColor=#f5b13d;whiteSpace=wrap;html=1;" value="DESTROYING" vertex="1">
+          <mxGeometry height="44" width="120" x="1050" y="130" as="geometry"/>
+        </mxCell>
+        <mxCell id="s8" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fontStyle=1;strokeColor=#2ee6c5;whiteSpace=wrap;html=1;" value="FINISHED" vertex="1">
+          <mxGeometry height="44" width="120" x="1050" y="330" as="geometry"/>
+        </mxCell>
+        <mxCell id="e12" edge="1" parent="1" source="s1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#94a3b8;exitX=1;exitY=0.5;entryX=0;entryY=0.5;html=1;" target="s2">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e23" edge="1" parent="1" source="s2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#f5b13d;exitX=1;exitY=0.5;entryX=0;entryY=0.5;html=1;" target="s3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e34" edge="1" parent="1" source="s3" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#f5b13d;exitX=1;exitY=0.5;entryX=0;entryY=0.5;html=1;" target="s4">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e45" edge="1" parent="1" source="s4" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#f5b13d;exitX=1;exitY=0.5;entryX=0;entryY=0.5;html=1;" target="s5">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e56" edge="1" parent="1" source="s5" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#f5b13d;exitX=1;exitY=0.5;entryX=0;entryY=0.5;verticalAlign=bottom;html=1;" target="s6" value="no confirmation">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e67" edge="1" parent="1" source="s6" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#f5b13d;exitX=1;exitY=0.5;entryX=0;entryY=0.5;verticalAlign=bottom;html=1;" target="s7" value="always">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e78" edge="1" parent="1" source="s7" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#2ee6c5;exitX=0.5;exitY=1;entryX=0.5;entryY=0;html=1;" target="s8" value="destroyed after&lt;br&gt;a finished apply">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="n67" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="a failed apply also destroys: Applying failed, but cleaning up created resources if any" vertex="1">
+          <mxGeometry height="44" width="160" x="860" y="184" as="geometry"/>
+        </mxCell>
+        <mxCell id="t1" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fontStyle=1;strokeColor=#64748b;whiteSpace=wrap;html=1;" value="SKIPPED" vertex="1">
+          <mxGeometry height="44" width="120" x="30" y="330" as="geometry"/>
+        </mxCell>
+        <mxCell id="t1c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="from QUEUED, when a case it depends on did not pass" vertex="1">
+          <mxGeometry height="44" width="140" x="20" y="382" as="geometry"/>
+        </mxCell>
+        <mxCell id="t2" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fontStyle=1;strokeColor=#f87171;whiteSpace=wrap;html=1;" value="DISCARDED" vertex="1">
+          <mxGeometry height="44" width="120" x="200" y="330" as="geometry"/>
+        </mxCell>
+        <mxCell id="t2c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="from QUEUED or READY" vertex="1">
+          <mxGeometry height="30" width="140" x="190" y="382" as="geometry"/>
+        </mxCell>
+        <mxCell id="t3" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fontStyle=1;strokeColor=#64748b;whiteSpace=wrap;html=1;" value="CANCELED" vertex="1">
+          <mxGeometry height="44" width="120" x="370" y="330" as="geometry"/>
+        </mxCell>
+        <mxCell id="t3c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="from QUEUED or READY" vertex="1">
+          <mxGeometry height="30" width="140" x="360" y="382" as="geometry"/>
+        </mxCell>
+        <mxCell id="t4" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fontStyle=1;strokeColor=#64748b;whiteSpace=wrap;html=1;" value="STOPPED" vertex="1">
+          <mxGeometry height="44" width="120" x="540" y="330" as="geometry"/>
+        </mxCell>
+        <mxCell id="t4c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="from INITIALIZING" vertex="1">
+          <mxGeometry height="30" width="140" x="530" y="382" as="geometry"/>
+        </mxCell>
+        <mxCell id="t5" parent="1" style="rounded=1;arcSize=40;fillColor=#1d2030;strokeWidth=1.8;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fontStyle=1;strokeColor=#f87171;whiteSpace=wrap;html=1;" value="FAILED" vertex="1">
+          <mxGeometry height="44" width="120" x="800" y="330" as="geometry"/>
+        </mxCell>
+        <mxCell id="t5c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="from QUEUED to PLANNING; from APPLYING only when the run's worker is lost; from DESTROYING when the destroy fails or an earlier step failed" vertex="1">
+          <mxGeometry height="44" width="240" x="740" y="382" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1s" edge="1" parent="1" source="s1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#64748b;exitX=0.5;exitY=1;entryX=0.5;entryY=0;html=1;" target="t1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e7f" edge="1" parent="1" source="s7" style="rounded=1;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;strokeColor=#f87171;html=1;edgeStyle=orthogonalEdgeStyle;exitX=0;exitY=0.68182;exitDx=0;exitDy=0;entryX=1;entryY=0.22727;entryDx=0;entryDy=0;" target="t5" value="destroyed after a&lt;br&gt;failed step">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1030" y="160"/>
+              <mxPoint x="1030" y="340"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c1" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="240" width="370" x="30" y="460" as="geometry"/>
+        </mxCell>
+        <mxCell id="c1-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="Order and dependencies" vertex="1">
+          <mxGeometry height="18" width="340" x="46" y="471" as="geometry"/>
+        </mxCell>
+        <mxCell id="c1-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="40" y="496" as="sourcePoint"/>
+            <mxPoint x="390" y="496" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c1-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="cases: &lt;font color=&quot;#9aa0b4&quot;&gt;tests in .infraweave/config.yml, version 1 or 2: name, id, negative, depends_on and runtime keys over test_defaults; sealed with the version&lt;/font&gt;&lt;br&gt;start: &lt;font color=&quot;#9aa0b4&quot;&gt;cases without depends_on start when the archive is ready; a case starts once every case it depends on passed&lt;/font&gt;&lt;br&gt;a case with an id does not pass: &lt;font color=&quot;#9aa0b4&quot;&gt;every unstarted case that depends on it, directly or not, gets a run that goes from QUEUED to SKIPPED with the note: run &amp;lt;runID&amp;gt; from module &amp;lt;module slug&amp;gt;, which this module depends on, did not finish successfully or was skipped&lt;/font&gt;" vertex="1">
+          <mxGeometry height="190" width="346" x="44" y="504" as="geometry"/>
+        </mxCell>
+        <mxCell id="c2" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="240" width="370" x="420" y="460" as="geometry"/>
+        </mxCell>
+        <mxCell id="c2-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="One run per case" vertex="1">
+          <mxGeometry height="18" width="340" x="436" y="471" as="geometry"/>
+        </mxCell>
+        <mxCell id="c2-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="430" y="496" as="sourcePoint"/>
+            <mxPoint x="780" y="496" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c2-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="run: &lt;font color=&quot;#9aa0b4&quot;&gt;a TESTING run titled with the case's name; no commit feedback&lt;/font&gt;&lt;br&gt;negative case: &lt;font color=&quot;#9aa0b4&quot;&gt;the run expects to fail&lt;/font&gt;&lt;br&gt;triggered by: &lt;font color=&quot;#9aa0b4&quot;&gt;the member who released the version, or registry&lt;/font&gt;&lt;br&gt;environment: &lt;font color=&quot;#9aa0b4&quot;&gt;the module's config elements and the case's environment&lt;/font&gt;&lt;br&gt;record: &lt;font color=&quot;#9aa0b4&quot;&gt;a module_version_test_runs row links the case to its run&lt;/font&gt;&lt;br&gt;source: &lt;font color=&quot;#9aa0b4&quot;&gt;the module archive that vcs builds on the run's first handover&lt;/font&gt;" vertex="1">
+          <mxGeometry height="190" width="346" x="434" y="504" as="geometry"/>
+        </mxCell>
+        <mxCell id="c3" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="240" width="360" x="810" y="460" as="geometry"/>
+        </mxCell>
+        <mxCell id="c3-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="Outcome" vertex="1">
+          <mxGeometry height="18" width="330" x="826" y="471" as="geometry"/>
+        </mxCell>
+        <mxCell id="c3-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="820" y="496" as="sourcePoint"/>
+            <mxPoint x="1160" y="496" as="targetPoint"/>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c3-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="report: &lt;font color=&quot;#9aa0b4&quot;&gt;the runs lifecycle calls the registry's TestHook in the transaction that ends the run&lt;/font&gt;&lt;br&gt;a plain case passes: &lt;font color=&quot;#9aa0b4&quot;&gt;when its run ends FINISHED&lt;/font&gt;&lt;br&gt;a negative case passes: &lt;font color=&quot;#9aa0b4&quot;&gt;when its run ends FAILED&lt;/font&gt;&lt;br&gt;never a pass: &lt;font color=&quot;#9aa0b4&quot;&gt;CANCELED, STOPPED, SKIPPED&lt;/font&gt;&lt;br&gt;the first case that does not pass: &lt;font color=&quot;#9aa0b4&quot;&gt;the version becomes FAILED; runs already started carry on, and their ends change nothing&lt;/font&gt;&lt;br&gt;every case passed: &lt;font color=&quot;#9aa0b4&quot;&gt;the version becomes ACTIVE&lt;/font&gt;" vertex="1">
+          <mxGeometry height="190" width="336" x="824" y="504" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg0" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#94a3b8;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="30" y="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg0t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Waiting" vertex="1">
+          <mxGeometry height="16" width="60" x="58" y="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg1" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#f5b13d;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="130" y="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg1t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Running" vertex="1">
+          <mxGeometry height="16" width="60" x="158" y="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg2" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#2ee6c5;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="230" y="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg2t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Finished" vertex="1">
+          <mxGeometry height="16" width="60" x="258" y="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg3" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#f87171;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="330" y="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg3t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Failed" vertex="1">
+          <mxGeometry height="16" width="50" x="358" y="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg4" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#64748b;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="420" y="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg4t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Ended without running to the end" vertex="1">
+          <mxGeometry height="16" width="220" x="448" y="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg5" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="14" width="16" x="680" y="730" as="geometry"/>
+        </mxCell>
+        <mxCell id="lg5t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="infraweave server" vertex="1">
+          <mxGeometry height="16" width="120" x="708" y="730" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram></mxfile>
