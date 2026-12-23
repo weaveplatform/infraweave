@@ -752,6 +752,13 @@ customer role:
 | Assume role on worker, `workerAssumeWith: RUN_TOKEN` | none: the worker calls `sts:AssumeRoleWithWebIdentity` with the run's OIDC federation token, which takes no external ID or session tags, so a custom `externalId` is refused with `422` `validation-failed` |
 | `RoleSessionName` | `<run ULID>@<stack or module slug>@<account slug>`, cut to 64 characters |
 
+A role's trust allows `sts:AssumeRole` under the external ID and, for a
+caller whose session carries tags, `sts:TagSession` in a separate statement
+for the same principal without it. Such callers are an integration with
+`tagAssumeRole` and every EKS Pod Identity session, whose tags are
+transitive. `sts:ExternalId` is no condition key of `sts:TagSession`, so one
+statement that holds both actions refuses them.
+
 `workerAssumeWith` is infraweave's (DV-140). `WORKER_CREDENTIALS` keeps a
 role written for Spacelift's worker mode working unchanged; `RUN_TOKEN`
 serves a worker with no AWS identity of its own, whose role trusts the
@@ -786,6 +793,14 @@ Every run also receives `ARM_CLIENT_ID`, `ARM_TENANT_ID` and, from the
 attachment or the integration's default, `ARM_SUBSCRIPTION_ID`. Entra lets
 an application hold 20 federated identity credentials; a write that would
 need more answers `409` `invalid-state` and changes nothing.
+
+Entra ID is eventually consistent, so for two minutes after it creates an
+application the installation retries a `404`, and a `403
+Authorization_RequestDenied`, of any call on that application for up to 30
+seconds. The `403` is retried because `Application.ReadWrite.OwnedBy`
+covers owned applications alone, and a replica that does not hold the
+ownership yet may refuse as it would without the permission. On an older
+application both are answered at once.
 
 A private worker pool declares the platform identity its workers hold in
 `identity`, through the worker pool API or, for a Managed Kubernetes pool,
@@ -923,9 +938,14 @@ preparation, obtains a token of its pool's identity from
 `AWS_IAM_ROLE` with the audience `https:` followed by the provider's
 audience, which is Google's default for a provider, and for
 `AZURE_MANAGED_IDENTITY` with the integration's `audience`, because Entra
-ID issues a token only for a registered application; and for
-`KUBERNETES_SERVICE_ACCOUNT` the projected token, whose one audience is
-`api://AzureADTokenExchange` whatever the integration's `audience`. It exchanges that
+ID issues a token only for a registered application. The provider's allowed
+audiences name the token's `aud`, which is not always that `audience`: an
+application that accepts v2.0 tokens is named by its client ID, so the
+managed identity's token for `api://AzureADTokenExchange` carries
+`fb60f99c-7a34-4190-8149-302f77469936`, Microsoft's public application ID
+in every tenant. For `KUBERNETES_SERVICE_ACCOUNT` it presents the projected
+token, whose one audience is `api://AzureADTokenExchange` itself whatever
+the integration's `audience`, so the provider allows that URI. It exchanges that
 token at `{sts}/v1/token` for a federated token with the `cloud-platform`
 scope, uses the federated token once to call `generateAccessToken` on the
 customer's account with the integration's scopes, and hands the run

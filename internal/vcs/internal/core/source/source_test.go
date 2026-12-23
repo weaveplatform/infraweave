@@ -66,6 +66,56 @@ func settings(provider string, url *string) stacksapi.Settings {
 	}
 }
 
+// flaky is a Source whose provider fails its first calls.
+type flaky struct {
+	port.Source
+	fails []error
+	calls int
+}
+
+func (f *flaky) ResolveRef(context.Context, port.Repository, string) (vcsapi.Commit, error) {
+	f.calls++
+	if f.calls <= len(f.fails) {
+		return vcsapi.Commit{}, f.fails[f.calls-1]
+	}
+	return vcsapi.Commit{Hash: "abc"}, nil
+}
+
+func TestUnitResolveRetriesAProvidersTransientFailure(t *testing.T) {
+	down := fmt.Errorf("%w: %w", kernel.ErrUnavailable, &kernel.ProviderFailure{Provider: "Azure DevOps", Status: 503, Message: "TF400898"})
+	slow := fmt.Errorf("%w: %w", kernel.ErrUnavailable, kernel.NoAnswer("Azure DevOps", context.DeadlineExceeded))
+	refused := fmt.Errorf("%w: %w", port.ErrCredential, &kernel.ProviderFailure{Provider: "Azure DevOps", Status: 401})
+	reset := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	for name, c := range map[string]struct {
+		fails  []error
+		calls  int
+		detail string
+	}{
+		"once":               {[]error{down}, 2, ""},
+		"twice":              {[]error{down, down}, 3, ""},
+		"lasting":            {[]error{down, down, down, down}, 3, "Azure DevOps answered 503: TF400898"},
+		"no answer in time":  {[]error{slow, slow}, 1, "Azure DevOps did not answer in time"},
+		"a refused token":    {[]error{refused, refused}, 1, "Azure DevOps answered 401 Unauthorized"},
+		"a spent rate limit": {[]error{&port.RateLimited{Reset: reset}}, 1, "The provider answered 429: its rate limit refuses the call until 2030-01-01T00:00:00Z"},
+	} {
+		src := &flaky{fails: c.fails}
+		svc := newService(stacks{settings: settings("GIT", nil)}, map[string]port.Source{"GIT": src})
+		svc.retryEvery = time.Millisecond
+		_, err := svc.Resolve(t.Context(), kernel.NewAccountID(), kernel.NewULID(), "main")
+		failure, named := errors.AsType[*kernel.ProviderFailure](err)
+		if src.calls != c.calls || (err == nil) != (c.detail == "") || c.detail != "" && (!named || failure.Detail() != c.detail) {
+			t.Errorf("%s: %d calls, %v", name, src.calls, err)
+		}
+	}
+	done, cancel := context.WithCancel(t.Context())
+	cancel()
+	src := &flaky{fails: []error{down, down}}
+	svc := newService(stacks{settings: settings("GIT", nil)}, map[string]port.Source{"GIT": src})
+	if _, err := svc.Resolve(done, kernel.NewAccountID(), kernel.NewULID(), "main"); !errors.Is(err, kernel.ErrUnavailable) || src.calls != 1 {
+		t.Errorf("a cancelled request: %d calls, %v", src.calls, err)
+	}
+}
+
 // TestUnitResolve checks that a ref resolves through the Source of the
 // stack's provider, over the stack's repository, and that a ref the
 // Source lacks is vcsapi.ErrRefNotFound, a repository URL it refuses is

@@ -194,6 +194,14 @@ func (g *guard) SpaceInUse(_ context.Context, _ kernel.AccountID, s kernel.ULID)
 	return g.used[s], g.err
 }
 
+// holder is a guard that names what it holds.
+type holder struct {
+	*guard
+	kinds string
+}
+
+func (h *holder) SpaceEntities() string { return h.kinds }
+
 func (g *guard) LostOnMove(context.Context, accessapi.SpaceMove) ([]accessapi.LostReach, error) {
 	return g.lost, g.err
 }
@@ -362,6 +370,11 @@ func TestUnitSpaceService(t *testing.T) {
 	refusal(t, err, "stack web would no longer reach worker pool private")
 	refusal(t, err, "stack db would no longer reach context shared")
 	refusal(t, w.del(t, prod.Slug), "space "+prod.Slug+" still holds entities")
+	for _, kinds := range []string{"stacks", "AWS or Azure integrations"} {
+		w.svc.Guard(&holder{guard: g, kinds: kinds})
+	}
+	w.svc.Guard(&holder{guard: &guard{}, kinds: "contexts"})
+	refusal(t, w.del(t, prod.Slug), "still holds entities: stacks; AWS or Azure integrations")
 	if _, err := w.svc.Update(
 		ctx,
 		w.p,

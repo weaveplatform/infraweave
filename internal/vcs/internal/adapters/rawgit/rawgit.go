@@ -401,12 +401,16 @@ func Endpoint(raw string) (*transport.Endpoint, error) {
 	return ep, nil
 }
 
+// hostName is a raw repository's host as a kernel.ProviderFailure names it.
+const hostName = "The repository's Git host"
+
 // Classify maps a failure to reach repo to port's errors: a repository the
 // server denies or lacks, as it answers for a private one, is
 // port.ErrNotFound, and a host that fails to answer, or answers with an
 // unexpected status or a redirect it refuses, is kernel.ErrUnavailable.
-// Anything else, such as an answer that is not Git's, keeps its cause
-// alone.
+// It then carries a *kernel.ProviderFailure of the status alone: the
+// answer's body is any page the repository's URL names. Anything else, such
+// as an answer that is not Git's, keeps its cause alone.
 func Classify(repo port.Repository, err error) error {
 	if errors.Is(err, transport.ErrRepositoryNotFound) ||
 		errors.Is(err, transport.ErrAuthenticationRequired) ||
@@ -418,7 +422,13 @@ func Classify(repo port.Repository, err error) error {
 	var unexpected *plumbing.UnexpectedError
 	if errors.As(err, &netErr) || errors.As(err, &unexpected) ||
 		errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("%w: rawgit: %s: %w", kernel.ErrUnavailable, repo.URL, err)
+		failure := kernel.NoAnswer(hostName, err)
+		if unexpected != nil { // go-git's UnexpectedError has no Unwrap
+			if answer, ok := errors.AsType[*githttp.Err](unexpected.Err); ok {
+				failure = &kernel.ProviderFailure{Provider: hostName, Status: answer.StatusCode()}
+			}
+		}
+		return fmt.Errorf("%w: rawgit: %s: %w: %w", kernel.ErrUnavailable, repo.URL, failure, err)
 	}
 	return fmt.Errorf("rawgit: %s: %w", repo.URL, err)
 }

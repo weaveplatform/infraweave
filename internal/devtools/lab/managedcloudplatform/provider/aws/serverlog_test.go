@@ -3,8 +3,10 @@ package aws_test
 import (
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/aws"
@@ -47,6 +49,10 @@ func TestUnitServerLogContract(t *testing.T) {
 	providertest.RunServerLog(t, providertest.ServerLogSubject{
 		Provider: coverageAdapter(e), Deployment: serverLogDeployment(t),
 		Arrange: func(_ *testing.T, r bool) { refused = r },
+		Whole: func(since time.Time) bool {
+			call := e.calls[len(e.calls)-1]
+			return strings.Contains(call, "--start-time "+strconv.FormatInt(since.UnixMilli(), 10)) && !strings.Contains(call, "--filter-pattern")
+		},
 	})
 	want := []string{
 		"logs", "filter-log-events", "--log-group-name", "/iw-run/iw-lab-owner/server", "--log-stream-name-prefix",
@@ -59,7 +65,7 @@ func TestUnitServerLogContract(t *testing.T) {
 
 func TestUnitAServerLogOfADeploymentWithoutALogGroupIsRefused(t *testing.T) {
 	e := &ecs{answer: func(string, []string, int) (string, int) { return "", 2 }}
-	if _, err := coverageAdapter(e).ServerLog(t.Context(), coverageDeployment(t)); !errors.Is(err, aws.ErrServerLogDeployment) || len(e.calls) != 0 {
+	if _, err := coverageAdapter(e).ServerLog(t.Context(), coverageDeployment(t), time.Time{}); !errors.Is(err, aws.ErrServerLogDeployment) || len(e.calls) != 0 {
 		t.Errorf("ServerLog = %v after %v", err, e.calls)
 	}
 }

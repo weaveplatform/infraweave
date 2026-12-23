@@ -319,6 +319,13 @@ type SpaceGuard interface {
 	LostOnMove(ctx context.Context, m SpaceMove) ([]LostReach, error)
 }
 
+// SpaceEntities extends a registered SpaceGuard whose rows live in spaces:
+// it names, in the plural, the kinds SpaceInUse looks for, which the
+// refusal to delete a space it finds in use tells the user to remove.
+type SpaceEntities interface {
+	SpaceEntities() string
+}
+
 // SpaceChange is the proposed parent and inheritance of one space. Version is
 // the version the same transaction will commit if every guard accepts it.
 type SpaceChange struct {

@@ -35,6 +35,10 @@ const ProjectedAudience = "api://AzureADTokenExchange" //nolint:gosec // an audi
 // fake's Azure issuer mirrors under its own URL.
 const AzureTenant = "72f988bf-0000-4000-8000-2d7cd011db47"
 
+// AzureClientID is the client ID of the managed identity, which its v2.0
+// tokens carry as azp, the application that asked for the token.
+const AzureClientID = "7a1c0de0-0000-4000-8000-0000c11e0001"
+
 // issuerPath is platform's issuer under the fake's URL: Entra ID's v2.0
 // form for Azure, gcp for Google Cloud, and kubernetes with a trailing
 // slash for a cluster, as AKS writes its OIDC issuer.
@@ -239,7 +243,9 @@ func (f *Fake) managed(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	sub := f.Subject(Azure)
-	c.Token = f.sign(Azure, now, c.Audience, map[string]any{"oid": sub, "tid": AzureTenant})
+	c.Token = f.sign(Azure, now, c.Audience, map[string]any{
+		"oid": sub, "tid": AzureTenant, "azp": AzureClientID, "ver": "2.0",
+	})
 	c.Status = writeJSON(w, http.StatusOK, map[string]any{
 		"access_token": c.Token, "expires_on": strconv.FormatInt(now.Add(tokenLifetime).Unix(), 10),
 		"resource": c.Audience, "token_type": "Bearer", "client_id": r.URL.Query().Get("client_id"),

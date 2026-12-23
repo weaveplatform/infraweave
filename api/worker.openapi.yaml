@@ -1327,7 +1327,7 @@ components:
         tokenAudience:
           type: string
           description: >-
-            The audience of the identity token an AZURE_MANAGED_IDENTITY pool's worker presents: an application ID URI the provider allows, or api://AzureADTokenExchange, the audience a KUBERNETES_SERVICE_ACCOUNT pool's token is projected for. Absent for the other providers.
+            The audience of the identity token an AZURE_MANAGED_IDENTITY pool's worker requests: an application ID URI. The token's aud, which the provider allows, is the application's client ID when the application accepts v2.0 tokens. For a KUBERNETES_SERVICE_ACCOUNT pool, api://AzureADTokenExchange, the audience its token is projected for and carries. Absent for the other providers.
         identityProvider:
           $ref: '#/components/schemas/RunSpecIdentityProvider'
     RunSpecIdentityProvider:

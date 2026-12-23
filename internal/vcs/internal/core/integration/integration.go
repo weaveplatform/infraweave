@@ -756,6 +756,9 @@ type SpaceGuard struct{ s *Service }
 // SpaceGuard is the service as an accessapi.SpaceGuard.
 func (s *Service) SpaceGuard() SpaceGuard { return SpaceGuard{s} }
 
+// SpaceEntities implements accessapi.SpaceEntities.
+func (SpaceGuard) SpaceEntities() string { return "VCS integrations" }
+
 // SpaceInUse reports whether an integration lives in space, which
 // refuses its deletion.
 func (g SpaceGuard) SpaceInUse(ctx context.Context, acct kernel.AccountID, space kernel.ULID) (bool, error) {

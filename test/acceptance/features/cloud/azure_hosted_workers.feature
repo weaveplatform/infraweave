@@ -4,8 +4,8 @@ Feature: Workers hosted on Azure assume AWS roles as their managed identity
   AWS key: with launcher.cloud.aws.identity azure it assumes its own AWS
   role, launcher.cloud.aws.role_arn, with the identity's token for the
   Entra application launcher.cloud.aws.audience names, whose v2.0 issuer
-  an IAM OIDC provider of the role's account trusts with that
-  application as its client ID, and from that session the role of each
+  an IAM OIDC provider of the role's account trusts with the
+  identity's client ID, and from that session the role of each
   WORKER_CREDENTIALS integration, chained, so for an hour at most. A
   launcher role that trusts another identity or another application
   fails the run in preparation, naming the integration and the

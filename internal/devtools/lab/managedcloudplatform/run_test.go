@@ -45,6 +45,8 @@ type profileRunner struct {
 	ran     []string
 	// env is each capability profile's go test environment.
 	env map[string][]string
+	// says is what each go test prints first.
+	says string
 	// started is called with each capability profile as its go test
 	// starts.
 	started func(name string)
@@ -92,7 +94,7 @@ func (r *profileRunner) Start(s command.Spec) (command.Process, error) {
 	}
 	switch outcome {
 	case fail:
-		return done(1, "--- FAIL: TestE2EFeatures\n")
+		return done(1, r.says+"--- FAIL: TestE2EFeatures\n")
 	case block:
 		return &blocked{done: make(chan struct{})}, nil
 	}
@@ -100,7 +102,7 @@ func (r *profileRunner) Start(s command.Spec) (command.Process, error) {
 	if err := os.WriteFile(cucumber, []byte(report), 0o600); err != nil {
 		return done(1, err.Error())
 	}
-	return done(0, "ok\n")
+	return done(0, r.says+"ok\n")
 }
 
 func (r *profileRunner) order() []string {

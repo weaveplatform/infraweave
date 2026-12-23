@@ -247,6 +247,27 @@ func TestUnitFederatedCredentialsOfAnApplicationGraphHasYetToReplicate(t *testin
 	if held := f.fake.CredentialsOf(added.ObjectID); len(held) != 1 || held[0].Name != cred.Name {
 		t.Errorf("held %+v", held)
 	}
+	// A password of an application a replica does not hold is not taken for
+	// one that is gone.
+	f.fake.DelayReplication(0)
+	kept, err := a.Create(ctx, "removed-from-at-once")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pw, err := a.AddPassword(ctx, kept.ObjectID, time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.fake.HideApplication(kept.ObjectID, 2)
+	if err := a.RemovePassword(ctx, kept.ObjectID, pw.KeyID); err == nil {
+		t.Fatal("a password the application holds was answered as removed")
+	}
+	if err := a.RemovePassword(ctx, kept.ObjectID, pw.KeyID); err != nil {
+		t.Fatal(err)
+	}
+	if keys, err := a.Passwords(ctx, kept.ObjectID); err != nil || len(keys) != 0 {
+		t.Fatalf("the application still holds the passwords %v, %v", keys, err)
+	}
 	// An application that stays not found is still answered as not found.
 	before := len(f.graphCalls())
 	if _, err := a.FederatedCredentials(ctx, "gone"); err == nil {

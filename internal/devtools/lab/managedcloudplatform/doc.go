@@ -32,6 +32,7 @@
 // A capability profile starts only before the journal's expiry less its
 // cleanup bound and is cancelled at that moment; one that fails keeps the
 // deployment's diagnostics in its evidence, and beside its result
+// ServerLogFile, the deployed server's log of its time, and
 // RefusalsFile, the refusals of its clouds and providers without an
 // identifier, and stops the later ones only
 // when the health gate after it fails: the deployment's and Dex's

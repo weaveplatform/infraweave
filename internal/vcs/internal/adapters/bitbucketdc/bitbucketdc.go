@@ -224,7 +224,7 @@ func (p *Provider) send(ctx context.Context, in port.Integration, method, rel st
 	case errors.Is(err, ErrRoute):
 		return nil, fmt.Errorf("bitbucketdc: %s: %w", what, err)
 	case err != nil:
-		return nil, fmt.Errorf("%w: bitbucketdc: %s: %w", kernel.ErrUnavailable, what, err)
+		return nil, fmt.Errorf("%w: bitbucketdc: %s: %w: %w", kernel.ErrUnavailable, what, kernel.NoAnswer(providerName, err), err)
 	}
 	return resp, nil
 }
@@ -520,6 +520,9 @@ func (p *Provider) Branches(ctx context.Context, repo port.Repository) ([]string
 	return got, nil
 }
 
+// providerName is the provider as a kernel.ProviderFailure names it.
+const providerName = "Bitbucket Data Center"
+
 // classify maps a Bitbucket answer that is not 2xx to the port's errors:
 // a rate limit is a *port.RateLimited; a missing resource is
 // port.ErrNotFound; a refused token, or one lacking a permission, is
@@ -537,21 +540,22 @@ func classify(resp *http.Response, what string) error {
 		} `json:"errors"`
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&body)
-	msg := resp.Status
+	msg := ""
 	if len(body.Errors) > 0 && body.Errors[0].Message != "" {
 		msg = body.Errors[0].Message
 	}
+	failure := &kernel.ProviderFailure{Provider: providerName, Status: resp.StatusCode, Message: msg}
 	switch s := resp.StatusCode; {
 	case s == http.StatusTooManyRequests:
 		return rateLimit(resp)
 	case s == http.StatusNotFound:
-		return fmt.Errorf("%w: bitbucketdc: %s: %s", port.ErrNotFound, what, msg)
+		return fmt.Errorf("%w: bitbucketdc: %s: %w", port.ErrNotFound, what, failure)
 	case s == http.StatusUnauthorized || s == http.StatusForbidden:
-		return fmt.Errorf("%w: %s: %s", ErrCredential, what, msg)
+		return fmt.Errorf("%w: %s: %w", ErrCredential, what, failure)
 	case s >= http.StatusInternalServerError:
-		return fmt.Errorf("%w: bitbucketdc: %s: %s", kernel.ErrUnavailable, what, msg)
+		return fmt.Errorf("%w: bitbucketdc: %s: %w", kernel.ErrUnavailable, what, failure)
 	}
-	return fmt.Errorf("%w: %s: %s", ErrStatus, what, msg)
+	return fmt.Errorf("%w: %s: %w", ErrStatus, what, failure)
 }
 
 // rateLimit is the reset of resp, a 429: Retry-After's seconds from now,

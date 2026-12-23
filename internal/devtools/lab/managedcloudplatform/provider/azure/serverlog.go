@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 )
@@ -23,13 +24,13 @@ const (
 // names no Log Analytics workspace or container app of its subscription.
 var ErrServerLogDeployment = errors.New("the azure deployment names no Log Analytics workspace or container app")
 
-// ServerLog reads the server container's console lines holding
-// provider.ServerStartMessage from the deployment's Log Analytics
+// ServerLog reads the server container's console lines since since, or
+// those holding provider.ServerStartMessage for a zero since, from the deployment's Log Analytics
 // workspace, oldest first. The workspace keeps every line a replica
 // wrote; az containerapp logs show streams only a replica's last 300,
 // from which a server that has answered requests has long dropped its
 // start line.
-func (p *Provider) ServerLog(ctx context.Context, d provider.Deployment) (io.ReadCloser, error) {
+func (p *Provider) ServerLog(ctx context.Context, d provider.Deployment, since time.Time) (io.ReadCloser, error) {
 	subscription := d.Identifiers[SubscriptionKey]
 	var workspace string
 	_, app := serverApp(d)
@@ -57,8 +58,12 @@ func (p *Provider) ServerLog(ctx context.Context, d provider.Deployment) (io.Rea
 	if !uuid.MatchString(customer) {
 		return nil, fmt.Errorf("%w: the workspace answered no customer ID", provider.ErrUnavailable)
 	}
-	query := fmt.Sprintf("ContainerAppConsoleLogs_CL | where ContainerAppName_s == '%s' and ContainerName_s == '%s' and Log_s has '%s' "+
-		"| order by TimeGenerated asc | project Log_s", app, serverContainer, provider.ServerStartMessage)
+	which := "Log_s has '" + provider.ServerStartMessage + "'"
+	if !since.IsZero() {
+		which = "TimeGenerated >= datetime(" + since.UTC().Format(time.RFC3339) + ")"
+	}
+	query := fmt.Sprintf("ContainerAppConsoleLogs_CL | where ContainerAppName_s == '%s' and ContainerName_s == '%s' and %s "+
+		"| order by TimeGenerated asc | project Log_s", app, serverContainer, which)
 	var rows []struct {
 		Log string `json:"Log_s"` //nolint:tagliatelle // the table's column
 	}

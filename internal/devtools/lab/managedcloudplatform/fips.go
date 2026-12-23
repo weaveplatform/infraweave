@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
@@ -153,7 +154,7 @@ func (w *wholeRun) serverStarts(ctx context.Context, j journal.Deployment) ([]FI
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the registry names the cloud
 	}
-	r, err := pr.ServerLog(ctx, hostingDeployment(j))
+	r, err := pr.ServerLog(ctx, hostingDeployment(j), time.Time{})
 	if err != nil {
 		return nil, fmt.Errorf("read its log: %w", err)
 	}

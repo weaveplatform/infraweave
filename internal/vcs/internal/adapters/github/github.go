@@ -476,12 +476,16 @@ func installations(ctx context.Context, c *github.Client) ([]*github.Installatio
 	}
 }
 
+// providerName is the provider as a kernel.ProviderFailure names it.
+const providerName = "GitHub"
+
 // classify maps a GitHub failure to the port's errors: a missing
 // resource, or a ref GitHub answers 422 for, is port.ErrNotFound; a rate
 // limit is a *port.RateLimited; a refused credential is ErrCredential; a
 // host that fails or does not answer is kernel.ErrUnavailable.
 func classify(err error, what string) error {
 	var resp *http.Response
+	message := ""
 	if rl, ok := errors.AsType[*github.RateLimitError](err); ok {
 		resp = rl.Response
 		// The SDK synthesizes headerless refusals from a cached valid reset.
@@ -495,25 +499,26 @@ func classify(err error, what string) error {
 			return &port.RateLimited{Reset: time.Now().Add(ab.GetRetryAfter()).Truncate(time.Second)}
 		}
 	} else if er, ok := errors.AsType[*github.ErrorResponse](err); ok {
-		resp = er.Response
+		resp, message = er.Response, er.Message
 	} else if he, ok := errors.AsType[*ghinstallation.HTTPError](err); ok {
 		resp = he.Response
 	}
 	if resp == nil {
-		return fmt.Errorf("%w: github: %s: %w", kernel.ErrUnavailable, what, err)
+		return fmt.Errorf("%w: github: %s: %w: %w", kernel.ErrUnavailable, what, kernel.NoAnswer(providerName, err), err)
 	}
 	if rl := rateLimit(resp); rl != nil {
 		return rl
 	}
+	failure := &kernel.ProviderFailure{Provider: providerName, Status: resp.StatusCode, Message: message}
 	switch s := resp.StatusCode; {
 	case s == http.StatusNotFound || s == http.StatusUnprocessableEntity:
 		return fmt.Errorf("%w: github: %s: %w", port.ErrNotFound, what, err)
 	case s == http.StatusUnauthorized || s == http.StatusForbidden:
-		return fmt.Errorf("%w: %s: %w", ErrCredential, what, err)
+		return fmt.Errorf("%w: %s: %w: %w", ErrCredential, what, failure, err)
 	case s >= http.StatusInternalServerError:
-		return fmt.Errorf("%w: github: %s: %w", kernel.ErrUnavailable, what, err)
+		return fmt.Errorf("%w: github: %s: %w: %w", kernel.ErrUnavailable, what, failure, err)
 	}
-	return fmt.Errorf("github: %s: %w", what, err)
+	return fmt.Errorf("github: %s: %w: %w", what, failure, err)
 }
 
 // rateLimit prefers a secondary Retry-After to the ordinary quota reset.

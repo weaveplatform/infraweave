@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 )
@@ -15,6 +16,9 @@ import (
 type ServerLogSubject struct {
 	Provider   provider.Provider
 	Deployment provider.Deployment
+	// Whole reports whether the last read asked the cloud for every entry
+	// since since, and not for start lines alone.
+	Whole func(since time.Time) bool
 	// Arrange stages the log as holding ServerStartLine and then
 	// OtherServerStartLine, or, when refused, the cloud refusing to read
 	// it.
@@ -37,7 +41,7 @@ const (
 func RunServerLog(t *testing.T, s ServerLogSubject) {
 	t.Helper()
 	s.Arrange(t, false)
-	r, err := s.Provider.ServerLog(t.Context(), s.Deployment)
+	r, err := s.Provider.ServerLog(t.Context(), s.Deployment, time.Time{})
 	if err != nil {
 		t.Fatalf("ServerLog = %v", err)
 	}
@@ -71,11 +75,21 @@ func RunServerLog(t *testing.T, s ServerLogSubject) {
 			}
 		}
 	}
+	since := time.Date(2026, 12, 17, 8, 59, 0, 0, time.UTC)
+	r, err = s.Provider.ServerLog(t.Context(), s.Deployment, since)
+	if err != nil {
+		t.Fatalf("ServerLog since %s = %v", since, err)
+	}
+	whole, err := io.ReadAll(r)
+	_ = r.Close()
+	if err != nil || !bytes.Equal(whole, raw) || !s.Whole(since) {
+		t.Errorf("ServerLog since %s = %q, %v; want every entry asked for", since, whole, err)
+	}
 	s.Arrange(t, true)
-	if _, err := s.Provider.ServerLog(t.Context(), s.Deployment); !errors.Is(err, provider.ErrUnavailable) {
+	if _, err := s.Provider.ServerLog(t.Context(), s.Deployment, time.Time{}); !errors.Is(err, provider.ErrUnavailable) {
 		t.Errorf("ServerLog of a refusing cloud = %v, want ErrUnavailable", err)
 	}
-	if _, err := s.Provider.ServerLog(t.Context(), provider.Deployment{}); err == nil {
+	if _, err := s.Provider.ServerLog(t.Context(), provider.Deployment{}, time.Time{}); err == nil {
 		t.Error("ServerLog of the zero Deployment passes")
 	}
 }

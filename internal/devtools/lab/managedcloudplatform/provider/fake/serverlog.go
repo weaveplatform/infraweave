@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 )
@@ -18,7 +19,7 @@ const ServerLogKey = "server/log"
 // ServerLog returns the object ServerLogKey of the deployment's store,
 // empty when its servers logged nothing. It fails for a deployment whose
 // platform record is gone.
-func (p *Provider) ServerLog(_ context.Context, d provider.Deployment) (io.ReadCloser, error) {
+func (p *Provider) ServerLog(_ context.Context, d provider.Deployment, _ time.Time) (io.ReadCloser, error) {
 	if err := p.fault("ServerLog"); err != nil {
 		return nil, err
 	}

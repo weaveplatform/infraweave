@@ -88,7 +88,7 @@ Feature: Stacks
     Then it answers a 422 problem "validation-failed"
     When token "h" sends "DELETE /api/v1/spaces/{team}" through A
     Then it answers a 422 problem "validation-failed"
-    And the problem's detail names "still holds entities"
+    And the problem's detail names "still holds entities: stacks"
     When token "h" sends "PUT /api/v1/stacks/{prefix}infra" with '{"provider":"GIT","name":"{prefix}Infra","repository":"infra","branch":"main","space":"{team}"}' through B
     And token "h" sends "DELETE /api/v1/stacks/{prefix}infra" through A
     Then it answers 200

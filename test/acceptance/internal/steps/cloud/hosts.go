@@ -95,13 +95,14 @@ func (h *hostSteps) register(sc *godog.ScenarioContext) {
 // object ID is oid assumes with its tokens for the Entra application
 // app, as the deployment documents it: the IAM OIDC provider of the
 // tenant's v2.0 issuer, whose host and path prefix its condition keys,
-// with sub the object ID and aud the application's client ID.
+// with sub the object ID, aud the identity's own client ID, the token's
+// azp, and oaud the application's client ID.
 // ref: decision 0020 § "Hosting across AWS and Azure"
 func entraTrust(provider, issuer, oid, app string) []byte {
 	host := strings.TrimPrefix(strings.TrimPrefix(issuer, "https://"), "http://")
 	return []byte(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow",` +
 		`"Principal":{"Federated":"` + provider + `"},"Action":"sts:AssumeRoleWithWebIdentity",` +
-		`"Condition":{"StringEquals":{"` + host + `:sub":"` + oid + `","` + host + `:aud":"` + app + `"}}}]}`)
+		`"Condition":{"StringEquals":{"` + host + `:sub":"` + oid + `","` + host + `:aud":"` + identityfake.AzureClientID + `","` + host + `:oaud":"` + app + `"}}}]}`)
 }
 
 // serversAzure serves the servers' Azure host, an App Service managed
@@ -126,7 +127,7 @@ func (h *hostSteps) serversAzure(oid string) error {
 }
 
 // serversRole serves AWS STS with an IAM OIDC provider of the servers'
-// host's issuer in account, listing app, and gives the servers
+// host's issuer in account, listing their identity, and gives the servers
 // cloud.aws identity azure with role as their own AWS identity and app
 // as their tokens' audience. The role trusts no token until
 // trustServers, and the servers hold no AWS key.
@@ -138,7 +139,7 @@ func (h *hostSteps) serversRole(role, account, app string) error {
 	h.sts.account = account
 	h.serverRole = role
 	h.provider = h.sts.fake.AddOIDCProvider(account, awsfake.OIDCProvider{
-		URL: h.servers.Issuer(identityfake.Azure), ClientIDs: []string{app},
+		URL: h.servers.Issuer(identityfake.Azure), ClientIDs: []string{identityfake.AzureClientID},
 	})
 	cloudSettings(h.w)["aws"] = map[string]any{
 		"sts_endpoint": h.sts.srv.URL, "identity": "azure", "role_arn": role, "audience": app,
@@ -298,7 +299,7 @@ func (h *hostSteps) launchersAzure(oid string) error {
 }
 
 // launchersRole adds an IAM OIDC provider of the launchers' host's issuer
-// in account, listing app, gives the launchers launcher.cloud.aws
+// in account, listing their identity, gives the launchers launcher.cloud.aws
 // identity azure with role as their own AWS identity and app as their
 // tokens' audience, makes role trust their managed identity's tokens for
 // app, and takes role as the launchers' identity that "trusts the
@@ -308,7 +309,7 @@ func (h *hostSteps) launchersRole(role, account, app string) error {
 		return fmt.Errorf("%w: no AWS STS, or the launchers hold no managed identity", harness.ErrStep)
 	}
 	h.launcherProvider = h.sts.fake.AddOIDCProvider(account, awsfake.OIDCProvider{
-		URL: h.entra.identity.Issuer(identityfake.Azure), ClientIDs: []string{app},
+		URL: h.entra.identity.Issuer(identityfake.Azure), ClientIDs: []string{identityfake.AzureClientID},
 	})
 	h.launcherRole, h.sts.launcher = role, role
 	h.w.SetLauncherEnv("INFRAWEAVE_LAUNCHER_CLOUD_AWS_IDENTITY", "azure")

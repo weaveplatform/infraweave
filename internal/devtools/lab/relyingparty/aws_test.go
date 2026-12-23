@@ -296,6 +296,14 @@ func assume(principal, externalID string) request {
 	return request{action: "sts:AssumeRole", principalType: "AWS", principal: principal, context: map[string]string{"sts:ExternalId": externalID}}
 }
 
+// tagSession is the authorization STS adds to an AssumeRole whose caller's
+// session carries transitive tags, as every EKS Pod Identity session does.
+// It is evaluated without the call's external ID.
+// ref: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_session-tags.html § "Permissions required to add session tags"
+func tagSession(principal string) request {
+	return request{action: "sts:TagSession", principalType: "AWS", principal: principal}
+}
+
 // externalID is the server's external ID of a stack's side.
 // ref: internal/cloud/internal/core/formats.go ExternalID
 func externalID(slug, stack, side string) string {
@@ -450,6 +458,8 @@ func TestUnitEachAWSRelyingPartyAdmitsOnlyTheRunsItsPathPresents(t *testing.T) {
 	for _, side := range []string{"read", "write"} {
 		check("server", assume(x.server, externalID(x.slug, server.Stack, side)), true, "the server for its stack")
 	}
+	check("server", tagSession(x.server), true, "the tags of the server's session")
+	check("server", tagSession(x.workers["aws"]), false, "the tags of a launcher's session")
 	check("server", assume(x.server, externalID("other", server.Stack, "read")), false, "another account's external ID")
 	check("server", assume(x.server, externalID(x.slug, "infra", "read")), false, "another stack's external ID")
 	check("server", assume(x.workers["aws"], externalID(x.slug, server.Stack, "read")), false, "a launcher")
@@ -461,6 +471,8 @@ func TestUnitEachAWSRelyingPartyAdmitsOnlyTheRunsItsPathPresents(t *testing.T) {
 			t.Errorf("%s: worker_pool_cloud %q, external ID %q", key, rp.WorkerPoolCloud, rp.Principal.ExternalID)
 		}
 		check(key, assume(principal, rp.Principal.ExternalID), true, "its pool's launcher with the integration's external ID")
+		check(key, tagSession(principal), true, "the tags of its pool's launcher's session")
+		check(key, tagSession(x.server), false, "the tags of the server's session")
 		check(key, assume(principal, "other"), false, "its pool's launcher with another external ID")
 		check(key, assume(x.server, rp.Principal.ExternalID), false, "the server")
 		for other, otherPrincipal := range x.workers {
@@ -560,6 +572,7 @@ func TestUnitEachAWSRefusalRefusesForItsOneValue(t *testing.T) {
 			t.Errorf("the trusts differ at %q, want only %s", d, id)
 		}
 		for _, side := range []string{"read", "write"} {
+			check("server-other-stack", tagSession(x.server), true, "the tags of the server's session")
 			check("server-other-stack", assume(x.server, externalID(x.slug, refusal.Stack, side)), false, "the server for the stack")
 			check("server-other-stack", assume(x.server, externalID(x.slug, "fed-aws-elsewhere", side)), true, "the server for the stack it names")
 		}
@@ -579,10 +592,11 @@ func TestUnitEachAWSRefusalRefusesForItsOneValue(t *testing.T) {
 				}
 			}
 		}
-		if d := differences(trustLeaves(t, e, "worker-aws"), trustLeaves(t, e, "worker-untrusted")); len(d) != 2 {
-			t.Errorf("worker-untrusted and worker-aws differ at %q, want the principal and the external ID", d)
+		if d := differences(trustLeaves(t, e, "worker-aws"), trustLeaves(t, e, "worker-untrusted")); len(d) != 3 {
+			t.Errorf("worker-untrusted and worker-aws differ at %q, want the principal of each statement and the external ID", d)
 		}
 		for cloud, principal := range x.workers {
+			check("worker-untrusted", tagSession(principal), true, cloud+"'s launcher's session tags, so the external ID alone refuses it")
 			check("worker-untrusted", assume(principal, refusal.Principal.ExternalID), false, cloud+"'s launcher with the integration's external ID")
 		}
 		check("worker-untrusted", assume(x.workers["aws"], x.owner+"-no-pool"), true, "a principal of the account with the external ID it names")

@@ -31,6 +31,6 @@ which assigns them to the identities this module outputs.
 
 | Field | Value | Where it goes |
 |---|---|---|
-| `id`, `client_id`, `principal_id` | the identity | the hosting module's workload identity annotation (`azure.workload.identity/client-id`, which sets `AZURE_CLIENT_ID`) and its storage, database and key grants |
+| `id`, `client_id`, `principal_id` | the identity | the hosting module's workload identity annotation (`azure.workload.identity/client-id`, which sets `AZURE_CLIENT_ID`) and its storage, database and key grants; `client_id` also to `aws/cross-cloud-role`'s `identities`, whose IAM OIDC provider lists it |
 | `issuer` | `https://login.microsoftonline.com/<tenant>/v2.0` | `azure/operator-application`'s `federated_credentials`; `aws/cross-cloud-role`'s `identities` with `provider = "azure"`, whose role ARN is `cloud.aws.role_arn` with `cloud.aws.identity: azure`; `gcp/integration-project`'s `federated_servers` (`cloud.gcp.identity: azure`) |
 | `subject` | the identity's object ID in lower case, the `sub` of its tokens, which Entra matches exactly | the same three, beside `issuer` |

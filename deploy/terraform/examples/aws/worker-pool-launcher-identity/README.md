@@ -34,6 +34,31 @@ The role trusts `pods.eks.amazonaws.com` for this cluster alone, through
 - An AWS integration with `WORKER_CREDENTIALS`: its role's trust names
   `aws_role_arn` as the principal, with the `sts:ExternalId` condition the
   integration shows.
+  An EKS Pod Identity session carries transitive tags, so the trust
+  also needs a separate statement that allows the same principal
+  `sts:TagSession` without that condition:
+  `sts:ExternalId` is no condition key of `sts:TagSession`, so one
+  statement that holds both actions refuses every launcher.
+
+  ```json
+  {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Effect": "Allow",
+        "Principal": {"AWS": "<aws_role_arn>"},
+        "Action": "sts:AssumeRole",
+        "Condition": {"StringEquals": {"sts:ExternalId": "<external ID>"}}
+      },
+      {
+        "Effect": "Allow",
+        "Principal": {"AWS": "<aws_role_arn>"},
+        "Action": "sts:TagSession"
+      }
+    ]
+  }
+  ```
+
 - A `WORKER_IDENTITY` integration, an Entra application or a workload
   identity pool provider you write: `pool_identity`, the account's
   outbound issuer and the role's ARN as `sub`. The EKS Pod Identity

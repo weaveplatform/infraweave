@@ -89,7 +89,7 @@ bucket and how a root is destroyed.
 | `budget-alerts/gcp` | also `project_number` and `federation_project_number`, `landing-zone/gcp`'s outputs of those names; `billing_account`; `notification_emails` |
 | `dns/aws` | also `child_zones`: `{ azure = <dns/azure's name_servers>, gcp = <dns/gcp's name_servers> }` |
 | `reaper-identity/aws` | also `lab_zone_id`, `dns/aws`'s `zone_id`, and `run_state_role_arn`, `workers-identity/aws`'s output of that name; `server_role_arn`, `workers-identity/aws`'s `server_role.arn` |
-| `workers-identity/aws` | for the servers' trust, `azure_tenant_id`, `azure_application_client_id`, `workers-identity/azure`'s `operator_application.client_id`, and `azure_managed_identities = { server = <workers-identity/azure's server_identity.principal_id>, launcher = <workers-identity/azure's launcher_identity.principal_id> }`; `gcp_service_accounts = { server = <workers-identity/gcp's server_service_account.unique_id>, launcher = <workers-identity/gcp's launcher_service_account.unique_id> }`; `gcp_server_provider`, `workers-identity/gcp`'s `server_providers.aws`; and `federation_project_number`, `landing-zone/gcp`'s output of that name |
+| `workers-identity/aws` | for the servers' trust, `azure_tenant_id`, `azure_application_client_id`, `workers-identity/azure`'s `operator_application.client_id`, and `azure_managed_identities = { server = <workers-identity/azure's server_identity.principal_id>, launcher = <workers-identity/azure's launcher_identity.principal_id> }`, with the same names' `client_id` in `azure_managed_identity_client_ids`; `gcp_service_accounts = { server = <workers-identity/gcp's server_service_account.unique_id>, launcher = <workers-identity/gcp's launcher_service_account.unique_id> }`; `gcp_server_provider`, `workers-identity/gcp`'s `server_providers.aws`; and `federation_project_number`, `landing-zone/gcp`'s output of that name |
 | `workers-identity/azure` | for the servers' trust, `aws_web_identity_issuer` and `aws_roles = { server = <workers-identity/aws's server_role.arn> }`; `gcp_service_accounts = { server = <workers-identity/gcp's server_service_account.unique_id> }` |
 | `workers-identity/gcp` | for the servers' trust, `aws_web_identity_issuer` and `aws_server_role_arn`, `workers-identity/aws`'s `web_identity_issuer` and `server_role.arn`; `azure_tenant_id`, `azure_operator_application_client_id` and `azure_server_principal_id`, `workers-identity/azure`'s `tenant_id`, `operator_application.client_id` and `server_identity.principal_id` |
 | `reaper-identity/azure` | also `run_resource_group_names`, `lab_dns_zone_id`, `workers_resource_group_name`, `workers_location` and `operator_application_client_id`, from `workers-identity/azure`'s and `dns/azure`'s outputs, and `launcher_identity_id`, `workers-identity/azure`'s `launcher_identity.id`, as [its README](reaper-identity/azure/README.md) lists |
@@ -339,8 +339,8 @@ The roots apply in the server identities' order, which already makes each
 launcher identity before the roots that trust it: `workers-identity/aws`
 (the launcher role), `workers-identity/azure` and `workers-identity/gcp`
 (the launcher identity and service account), `workers-identity/aws` again
-with `launcher` in `azure_managed_identities` and `gcp_service_accounts`
-(the roles they federate to), then `reaper-identity/azure` with
+with `launcher` in `azure_managed_identities`,
+`azure_managed_identity_client_ids` and `gcp_service_accounts` (the roles they federate to), then `reaper-identity/azure` with
 `launcher_identity_id`. After each `workers-identity` root,
 `terraform output -json launcher_inputs` is that cloud's
 `launcherIdentity`, which goes into its `WORKERS_<CLOUD>_INPUTS` file.

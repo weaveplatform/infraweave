@@ -90,9 +90,9 @@ func TestUnitWebIdentityGCP(t *testing.T) {
 	if _, err := web(tok); code(t, err) != "InvalidIdentityToken" {
 		t.Fatalf("another issuer: %v", err)
 	}
-	// Google's keys are condition keys of Google's provider alone.
-	if err := f.TrustWebIdentity(platform, []byte(strings.ReplaceAll(gcpTrust, "accounts.google.com:oaud", "example.com:oaud"))); err == nil {
-		t.Fatal("an oaud key of another provider was taken")
+	// A key STS does not define is refused, not ignored.
+	if err := f.TrustWebIdentity(platform, []byte(strings.ReplaceAll(gcpTrust, "accounts.google.com:oaud", "accounts.google.com:azp"))); err == nil {
+		t.Fatal("a condition key STS does not define was taken")
 	}
 }
 

@@ -38,13 +38,13 @@ func newApp() string {
 func entraTrust(provider, host, objectID, app string) []byte {
 	return []byte(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow",
 	  "Principal":{"Federated":"` + provider + `"},"Action":"sts:AssumeRoleWithWebIdentity",
-	  "Condition":{"StringEquals":{"` + host + `:sub":"` + objectID + `","` + host + `:aud":"` + app + `"}}}]}`)
+	  "Condition":{"StringEquals":{"` + host + `:sub":"` + objectID + `","` + host + `:aud":"` + identityfake.AzureClientID + `","` + host + `:oaud":"` + app + `"}}}]}`)
 }
 
 // azureHosted serves the server's Azure host, whose managed identity is
 // mi, and an STS whose account holds an OIDC provider of its issuer
-// listing a fresh application, with the installation's role trusting
-// serverMI for it and the customer's role trusting the installation's
+// listing the identity's client ID, with the installation's role trusting
+// serverMI for a fresh application and the customer's role trusting the installation's
 // role. The server asks for that application, or for another one when
 // otherAudience is set. The SDK's chain finds no key.
 func azureHosted(t *testing.T, mi string, otherAudience bool) (*awsfake.Fake, *identityfake.Fake, *aws.Client, string) {
@@ -66,7 +66,7 @@ func azureHosted(t *testing.T, mi string, otherAudience bool) (*awsfake.Fake, *i
 		audience = newApp()
 	}
 	issuer := host.Issuer(identityfake.Azure)
-	provider := f.AddOIDCProvider("333333333333", awsfake.OIDCProvider{URL: issuer, ClientIDs: []string{app}})
+	provider := f.AddOIDCProvider("333333333333", awsfake.OIDCProvider{URL: issuer, ClientIDs: []string{identityfake.AzureClientID}})
 	if err := f.TrustWebIdentity(platformRole, entraTrust(provider, strings.TrimPrefix(issuer, "http://"), serverMI, app)); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestUnitAzureIdentityRefused(t *testing.T) {
 		code          string
 	}{
 		"another identity": {otherMI, false, "AccessDenied"},
-		"another audience": {serverMI, true, "InvalidIdentityToken"},
+		"another audience": {serverMI, true, "AccessDenied"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, host, client, _ := azureHosted(t, c.mi, c.otherAudience)

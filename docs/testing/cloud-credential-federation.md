@@ -176,7 +176,7 @@ in to the other two with no key or client secret:
 | Server on | `cloud.aws` | `cloud.azure` | `cloud.gcp` |
 |---|---|---|---|
 | `aws` | `identity: default` | `identity: aws`, the dedicated tenant, the operator application's client ID | `identity: aws`, the integration project, `server_providers.aws`, the installation service account |
-| `azure` | `identity: azure`, the `infraweave-azure-server` role, `audience` the operator application's client ID | `identity: azure`, the dedicated tenant, `client_id` the operator application's client ID | `identity: azure`, the integration project, `server_providers.azure`, the installation service account, `audience` the operator application's client ID |
+| `azure` | `identity: azure`, the `infraweave-azure-server` role, `client_id` the identity's own and `audience` the operator application's client ID | `identity: azure`, the dedicated tenant, `client_id` the operator application's client ID | `identity: azure`, the integration project, `server_providers.azure`, the installation service account, `audience` the operator application's client ID |
 | `gcp` | `identity: gcp`, the `infraweave-gcp-server` role | `identity: gcp`, the dedicated tenant, the operator application's client ID | `identity: default`, the integration project |
 
 On every hosting environment the server signs in to Entra ID as the

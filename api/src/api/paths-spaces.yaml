@@ -2867,9 +2867,9 @@ paths:
     delete:
       description: >-
         Delete a space and answer it as it was. The top space, legacy, a space
-        with child spaces and a space that still holds entities are refused.
-        Admins of a space below the top space may delete it only while
-        allowNonAdminSpaceCreation is on.
+        with child spaces and a space that still holds entities, whose kinds the
+        answer names, are refused. Admins of a space below the top space may
+        delete it only while allowNonAdminSpaceCreation is on.
       operationId: spaceDelete
       parameters:
         - in: path

@@ -284,14 +284,28 @@ const UnavailableRetryAfter = 2 * time.Second
 // Unavailable answers 503 service-unavailable with Retry-After, for a
 // request that failed because a dependency cannot be reached now.
 func Unavailable(w http.ResponseWriter) {
+	unavailable(w, "infraweave cannot reach a dependency it needs; retry later.")
+}
+
+func unavailable(w http.ResponseWriter, detail string) {
 	w.Header().Set("Retry-After", strconv.Itoa(int(UnavailableRetryAfter/time.Second)))
-	Write(w, ServiceUnavailable.New("infraweave cannot reach a dependency it needs; retry later."))
+	Write(w, ServiceUnavailable.New(detail))
 }
 
 // Failure answers an unexpected error: Unavailable when it is
 // kernel.ErrUnavailable, so the client retries, and Internal otherwise.
-// Neither detail names the cause.
+// Neither detail names the cause, but for a *kernel.ProviderFailure, whose
+// provider's status and message the detail gives: it is upstream-error
+// unless err is kernel.ErrUnavailable too.
 func Failure(w http.ResponseWriter, err error) {
+	if f, ok := errors.AsType[*kernel.ProviderFailure](err); ok {
+		if errors.Is(err, kernel.ErrUnavailable) {
+			unavailable(w, f.Detail()+"; retry later.")
+			return
+		}
+		Write(w, UpstreamError.New(f.Detail()+"."))
+		return
+	}
 	if errors.Is(err, kernel.ErrUnavailable) {
 		Unavailable(w)
 		return
@@ -328,7 +342,7 @@ func TooLarge(limit int64) Problem {
 
 // ResponseError answers an error a strict handler returned: its problem for
 // an *Error, 501 naming the operation for a stub, 412 for kernel.ErrStale,
-// and Failure's 503 or 500 otherwise, whose details are generic so internal errors never reach the
+// and Failure's 503, 502 or 500 otherwise, whose details are generic so internal errors never reach the
 // client.
 func ResponseError(w http.ResponseWriter, _ *http.Request, err error) {
 	if pe, ok := errors.AsType[*Error](err); ok {

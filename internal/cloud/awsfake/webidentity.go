@@ -106,7 +106,7 @@ func parseTrust(policy []byte) ([]statement, error) {
 			}
 			for key, values := range keys {
 				if !strings.HasSuffix(key, ":sub") && !strings.HasSuffix(key, ":aud") &&
-					key != GCPProvider+":oaud" && !strings.HasPrefix(key, requestTag) {
+					!strings.HasSuffix(key, ":oaud") && !strings.HasPrefix(key, requestTag) {
 					return nil, fmt.Errorf("%w: the condition key %s", ErrTrustPolicy, key)
 				}
 				st.conditions = append(st.conditions, condition{like: op == "StringLike", key: key, values: values})
@@ -132,12 +132,7 @@ func (s statement) admits(arn, host string, claims federationtest.Claims, tags m
 		case host + ":sub":
 			got = []string{claims.String("sub")}
 		case host + ":aud":
-			got = claims.Audiences()
-			// Google's built-in provider maps its aud key to the token's
-			// azp when it has one, and its aud claim to oaud.
-			if azp := claims.String("azp"); host == GCPProvider && azp != "" {
-				got = []string{azp}
-			}
+			got = clients(claims)
 		case host + ":oaud":
 			got = claims.Audiences()
 		default:
@@ -157,6 +152,17 @@ func (s statement) admits(arn, host string, claims federationtest.Claims, tags m
 		}
 	}
 	return true
+}
+
+// clients are what STS matches against a provider's client IDs and a
+// trust policy's aud key: the token's azp when it has one, and its aud
+// otherwise. The oaud key always holds its aud.
+// ref: https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html § "Available keys for AWS OIDC federation"
+func clients(claims federationtest.Claims) []string {
+	if azp := claims.String("azp"); azp != "" {
+		return []string{azp}
+	}
+	return claims.Audiences()
 }
 
 // providerHost is a provider URL without its scheme, which names the
@@ -239,8 +245,8 @@ func invalidIdentity(msg string) *refusal {
 
 // webIdentity verifies the call's token as STS does: an OIDC provider of
 // the role's account for its iss, a signature, alg, exp and nbf that
-// verify against the provider's discovery document and JWKS, an aud among
-// the provider's client IDs, and a trust policy statement that admits the
+// verify against the provider's discovery document and JWKS, an azp, or
+// without one an aud, among the provider's client IDs, and a trust policy statement that admits the
 // provider and the token's claims. It records the claims on c, verified
 // or, for a token it refused before verifying it, as the token holds them.
 func (f *Fake) webIdentity(r *http.Request, c *Call) (provider OIDCProvider, err error) {
@@ -281,7 +287,7 @@ func (f *Fake) webIdentity(r *http.Request, c *Call) (provider OIDCProvider, err
 		return provider, invalidIdentity("The ID Token provided could not be verified against the provider's keys.")
 	}
 	c.Claims, c.Verified = verified, true
-	if !gcp && !verified.Contains(provider.ClientIDs) {
+	if !gcp && !slices.ContainsFunc(clients(verified), func(c string) bool { return slices.Contains(provider.ClientIDs, c) }) {
 		return provider, invalidIdentity("Incorrect token audience")
 	}
 	tags, transitive, err := sessionTags(verified)

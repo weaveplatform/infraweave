@@ -481,6 +481,9 @@ func (s *Service) SpaceOf(ctx context.Context, acct kernel.AccountID, id string)
 	return p.Space, err //nolint:wrapcheck // the policy lookup names its failure
 }
 
+// SpaceEntities implements accessapi.SpaceEntities.
+func (*Service) SpaceEntities() string { return "policies" }
+
 // SpaceInUse prevents deleting a space while it owns a policy.
 func (s *Service) SpaceInUse(ctx context.Context, acct kernel.AccountID, space kernel.ULID) (bool, error) {
 	return s.deps.Store.InSpace(ctx, acct, space) //nolint:wrapcheck // the store names the read

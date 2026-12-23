@@ -484,6 +484,11 @@ type spaceGuard struct {
 	shares *sharing.Service
 }
 
+// SpaceEntities implements accessapi.SpaceEntities.
+func (spaceGuard) SpaceEntities() string {
+	return "modules, modules shared to it or Terraform providers"
+}
+
 // SpaceInUse reports whether a module lives in space or is shared to it.
 func (g spaceGuard) SpaceInUse(ctx context.Context, acct kernel.AccountID, space kernel.ULID) (bool, error) {
 	if in, err := g.SpaceGuard.SpaceInUse(ctx, acct, space); err != nil || in {
