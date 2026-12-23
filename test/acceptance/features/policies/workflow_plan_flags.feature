@@ -62,20 +62,20 @@ Feature: Native worker reports preserve policy flag owners across repeated targe
     And the workflow fixture aborts that report transaction and releases the real worker retry
     And token "h" eventually reads the run "run" in the state "UNCONFIRMED" through B
     And the answer's flags is '["a-old","b-old","shared"]'
-    And the answer's PLAN receipt outcomes are "ALLOW, ALLOW"
+    And the answer's PLAN receipt outcomes are "WARN, ALLOW"
     And the committed workflow update of run "run" matches the public policy snapshot
     When token "h" sends "POST /api/v1/stacks/infra/runs/{run}/targeted-replan" with '{"targets":["terraform_data.alpha"]}' through A
     Then it answers 200
     And token "h" eventually reads run "run" flags '["a-new","b-old","saw-initial","shared"]' through B
     And the answer's state is '"UNCONFIRMED"'
-    And the answer's PLAN receipt outcomes are "ALLOW, ALLOW, ALLOW, ALLOW"
+    And the answer's PLAN receipt outcomes are "WARN, ALLOW, WARN, ALLOW"
     And the committed workflow update of run "run" matches the public policy snapshot
     When token "h" sends "POST /api/v1/stacks/infra/runs/{run}/targeted-replan" with '{"targets":["terraform_data.beta"]}' through B
     Then it answers 200
     And token "h" eventually reads run "run" flags '["a-last","b-last","saw-later","shared"]' through A
     And the answer's state is '"UNCONFIRMED"'
     And the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, PLANNING, UNCONFIRMED, REPLAN_REQUESTED, PREPARING_REPLAN, PLANNING, UNCONFIRMED, REPLAN_REQUESTED, PREPARING_REPLAN, PLANNING, UNCONFIRMED"
-    And the answer's PLAN receipt outcomes are "ALLOW, ALLOW, ALLOW, ALLOW, ALLOW, ALLOW"
+    And the answer's PLAN receipt outcomes are "WARN, ALLOW, WARN, ALLOW, WARN, ALLOW"
     And the answer's plan policy outcomes are '[{"deny":[],"warn":["Review native ownership"]},{"deny":[],"warn":["Review native ownership"]},{"deny":[],"warn":["Review native ownership"]}]'
     And the committed workflow update of run "run" matches the public policy snapshot
     And the run "run" recorded 3 worker plan artifacts
@@ -96,7 +96,7 @@ Feature: Native worker reports preserve policy flag owners across repeated targe
     And the answer's id names "next"
     And token "h" eventually reads the run "next" in the state "FINISHED" through B
     And the answer's flags is '["a-old","b-old","previous-owners","shared"]'
-    And the answer's PLAN receipt outcomes are "ALLOW, ALLOW"
+    And the answer's PLAN receipt outcomes are "WARN, ALLOW"
     And the committed workflow update of run "next" matches the public policy snapshot
 
     Examples:

@@ -50,7 +50,7 @@ Feature: Plan policies consume native sanitized documents and fresh replans
     And the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, PLANNING, FINISHED"
     And the answer's flags is '["no-change-warned"]'
     And the answer's plan policy outcomes are '[{"deny":[],"warn":["Review no changes"]}]'
-    And the answer's PLAN receipt outcomes are "ALLOW"
+    And the answer's PLAN receipt outcomes are "WARN"
 
     Examples:
       | vendor    | engine  | body |

@@ -148,6 +148,22 @@ Feature: Planning report artifact integrity and committed decision replay
     And the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, PLANNING, UNCONFIRMED"
 
   @case:success
+  Scenario: A plan policy that only warns holds an autodeployed run and says WARN on its receipt
+    Given token "h" sends "PATCH /api/v1/stacks/infra" with '{"autodeploy":true}' through A
+    And it answers 200
+    And token "h" sends "PATCH /api/v1/policies/{policy}" with '{"body":"package infraweave\nwarn contains \"Review the change\" if true\n"}' through B
+    And it answers 200
+    And token "rt" records the protocol plan "valid" with artifact key "ak" for run "run" in state version 5 through A
+    When token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"succeeded","state":"PLANNING","stateVersion":5,"delta":{"add":1,"change":0,"delete":0,"import":0,"outputs":false}}' through B
+    Then it answers 200
+    And the answer's action is '"pause"'
+    And the answer's state is '"UNCONFIRMED"'
+    When token "h" sends "GET /api/v1/runs/{run}" through A
+    Then it answers 200
+    And the answer's PLAN receipt outcomes are "WARN"
+    And the answer's plan policy outcomes are '[{"deny":[],"warn":["Review the change"]}]'
+
+  @case:success
   Scenario: An on-worker allow replays only the exact committed delta
     Given token "h" sends "PATCH /api/v1/stacks/infra" with '{"autodeploy":true}' through A
     And it answers 200

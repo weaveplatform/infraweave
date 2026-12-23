@@ -31,7 +31,7 @@ components:
                         $ref: '#/components/schemas/SampledPolicyLibrary'
                     type: array
                 outcome:
-                    description: Synthetic (single-word) representation of the policy outcome.
+                    description: Synthetic (single-word) representation of the policy outcome, such as allow, warn or deny.
                     type: string
                 print:
                     description: Captured policy print output, protected by the same root-space administration check as input.

@@ -28,10 +28,14 @@ func Plan(receipts []policyapi.Receipt) policyapi.Evaluation {
 		deny, _ := d.Deny.Get()
 		warn, _ := d.Warn.Get()
 		info, _ := d.Info.Get()
-		r.Outcome = policyapi.Allow
-		if len(deny) > 0 {
+		switch {
+		case len(deny) > 0:
 			r.Outcome = policyapi.Deny
 			out.Outcome = policyapi.Deny
+		case len(warn) > 0:
+			r.Outcome = policyapi.Warn
+		default:
+			r.Outcome = policyapi.Allow
 		}
 		out.Plan.Deny = append(out.Plan.Deny, deny...)
 		out.Plan.Warn = append(out.Plan.Warn, warn...)

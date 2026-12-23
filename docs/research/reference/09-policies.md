@@ -408,6 +408,9 @@ the three common rules in section 5 (`flag`, `reset_flag`, `sample`).
   [D] <https://docs.spacelift.io/concepts/stack/stack-settings>.
 - On a proposed run, a warning with approval policies attached sends the run to
   `PENDING_REVIEW` [D] <https://docs.spacelift.io/concepts/run/proposed>.
+- The receipt of a policy that warns and does not deny has the outcome `warn`, observed
+  2026-12-19 on a module whose test run went on to apply; what a policy that
+  both denies and warns answers was not observed.
 - The docs recommend denying on `PROPOSED` and warning on `TRACKED` [D] plan.
 
 ### 3.7 Task and initialization (deprecated)

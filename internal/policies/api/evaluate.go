@@ -62,9 +62,13 @@ type EvaluationRequest struct {
 type Outcome string
 
 const (
-	NoPolicies        Outcome = "NO_POLICIES"
-	Allow             Outcome = "ALLOW"
-	Deny              Outcome = "DENY"
+	NoPolicies Outcome = "NO_POLICIES"
+	Allow      Outcome = "ALLOW"
+	Deny       Outcome = "DENY"
+	// Warn is a receipt's outcome only: a plan policy that warns and does not
+	// deny. A warning refuses nothing, so the evaluation stays allowed and the
+	// run reads the warnings from the decision.
+	Warn              Outcome = "WARN"
 	Approve           Outcome = "APPROVE"
 	Reject            Outcome = "REJECT"
 	Undecided         Outcome = "UNDECIDED"

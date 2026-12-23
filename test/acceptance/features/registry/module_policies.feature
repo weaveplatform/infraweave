@@ -55,7 +55,7 @@ Feature: The policies attached to a module judge its test runs
     And the answer's run 1 is kept as "run"
     And token "h" eventually reads the run "run" of the module "terraform-aws-vpc" as "FINISHED" through B
     And the answer's run history never names "UNCONFIRMED"
-    And the answer's PLAN receipt outcomes are "ALLOW"
+    And the answer's PLAN receipt outcomes are "WARN"
 
   Scenario: An initialization policy on a module stops its test run
     Given token "h" sends "POST /api/v1/policies" with '{"name":"Not here","type":"INITIALIZATION","space":"{top}","body":"package infraweave\ndeny contains \"no\" if { input.module.id == \"terraform-aws-vpc\" }\n"}' through A

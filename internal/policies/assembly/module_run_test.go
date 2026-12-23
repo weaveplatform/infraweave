@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -41,6 +42,17 @@ func testRunFacts(acct kernel.AccountID, kind policyapi.Type, state kernel.RunSt
 		}),
 		ModuleWorkflowTool: fact("OPEN_TOFU"),
 	}
+}
+
+// planFacts are the facts of a TESTING run whose plan creates one null
+// resource.
+func planFacts(acct kernel.AccountID) policyapi.RunInputFacts {
+	f := testRunFacts(acct, policyapi.Plan, kernel.RunStatePlanning)
+	f.PreviousRun = policyapi.Fact[policyapi.RunFacts]{Known: true}
+	f.Plan = &policyapi.SanitizedPlan{Vendor: "terraform", Document: json.RawMessage(
+		`{"format_version":"1.2","terraform_version":"1.5.7","resource_changes":[{"address":"null_resource.x","mode":"managed","type":"null_resource","name":"x","provider_name":"registry.terraform.io/hashicorp/null","change":{"actions":["create"],"before":null,"after":{},"after_unknown":{},"before_sensitive":false,"after_sensitive":{}}}]}`,
+	)}
+	return f
 }
 
 // TestAccRunPoliciesEvaluateOnAModule checks that the plan, the
@@ -116,14 +128,7 @@ func TestAccRunPoliciesEvaluateOnAModule(t *testing.T) {
 }
 
 sample := input.infraweave.module.id != ""
-`, func(acct kernel.AccountID) policyapi.RunInputFacts {
-			f := testRunFacts(acct, policyapi.Plan, kernel.RunStatePlanning)
-			f.PreviousRun = policyapi.Fact[policyapi.RunFacts]{Known: true}
-			f.Plan = &policyapi.SanitizedPlan{Vendor: "terraform", Document: json.RawMessage(
-				`{"format_version":"1.2","terraform_version":"1.5.7","resource_changes":[{"address":"null_resource.x","mode":"managed","type":"null_resource","name":"x","provider_name":"registry.terraform.io/hashicorp/null","change":{"actions":["create"],"before":null,"after":{},"after_unknown":{},"before_sensitive":false,"after_sensitive":{}}}]}`,
-			)}
-			return f
-		})
+`, planFacts)
 		if got.Outcome != policyapi.Deny || got.Plan == nil || !slices.Equal(got.Plan.Deny, []string{"no null resources"}) {
 			t.Errorf("the decision is %+v, want a deny of null resources", got)
 		}
@@ -215,4 +220,55 @@ reject if count(input.reviews.current.rejections) > 0
 			}
 		}
 	})
+}
+
+// TestAccPlanReceiptOutcomes checks that each plan policy's receipt says
+// what that policy decided, and that a warning alone leaves the evaluation
+// allowed: the run's own transition reads the warning from the decision.
+//
+// ref: decision 0009; report 09 § 3.6
+func TestAccPlanReceiptOutcomes(t *testing.T) {
+	w := newPolicyWorld(t, policyapi.Plan, "info contains \"checked\" if true\n")
+	attach := func(body string) kernel.ULID {
+		t.Helper()
+		id := kernel.NewULID()
+		if _, err := w.db.Exec(t.Context(), `INSERT INTO policies (account_id, id, space_id, name, body, type,
+			engine_type, created_at, updated_at)
+			VALUES ($1, $2, $3, 'Another', $4, 'PLAN', 'REGO_V1', now(), now())`,
+			w.acct, id, w.registry.module.Space, "package infraweave\n\n"+body); err != nil {
+			t.Fatal(err)
+		}
+		w.registry.attached = append(w.registry.attached, id)
+		return id
+	}
+	silent := w.registry.attached[0]
+	warns := attach("warn contains \"review\" if true\n")
+	denies := attach("warn contains \"review\" if true\ndeny contains \"blocked\" if true\n")
+	check := func(combined policyapi.Outcome, want map[kernel.ULID]policyapi.Outcome) {
+		t.Helper()
+		got, err := w.d.Evaluator().Evaluate(t.Context(), policyapi.EvaluationRequest{
+			Account: w.acct, Type: policyapi.Plan,
+			Target: policyapi.Target{Kind: policyapi.ModuleTarget, ID: w.registry.module.ID},
+			BuildInput: func(ctx context.Context) (json.RawMessage, error) {
+				return w.d.RunInputBuilder().BuildRunInput(ctx, planFacts(w.acct))
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Outcome != combined {
+			t.Errorf("the combined outcome is %s, want %s", got.Outcome, combined)
+		}
+		outcomes := map[kernel.ULID]policyapi.Outcome{}
+		for _, r := range got.Receipts {
+			outcomes[r.Policy] = r.Outcome
+		}
+		if !maps.Equal(outcomes, want) {
+			t.Errorf("the receipts' outcomes are %v, want %v", outcomes, want)
+		}
+	}
+
+	check(policyapi.Deny, map[kernel.ULID]policyapi.Outcome{silent: "ALLOW", warns: "WARN", denies: "DENY"})
+	w.registry.attached = w.registry.attached[:2]
+	check(policyapi.Allow, map[kernel.ULID]policyapi.Outcome{silent: "ALLOW", warns: "WARN"})
 }

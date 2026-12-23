@@ -7358,7 +7358,8 @@ type PolicyEvaluationRecord struct {
 	// Key Key of the policy input.
 	Key string `json:"key"`
 
-	// Outcome Outcome of evaluating policy.
+	// Outcome Outcome of evaluating policy, warn for a plan policy that warns and
+	// does not deny.
 	Outcome string `json:"outcome"`
 
 	// Timestamp Unix timestamp of policy evaluation.
@@ -7392,7 +7393,7 @@ type PolicyEvaluationSample struct {
 	// Libraries List of libraries used while evaluating the policy.
 	Libraries []SampledPolicyLibrary `json:"libraries"`
 
-	// Outcome Synthetic (single-word) representation of the policy outcome.
+	// Outcome Synthetic (single-word) representation of the policy outcome, such as allow, warn or deny.
 	Outcome string `json:"outcome"`
 
 	// Print Captured policy print output, protected by the same root-space administration check as input.
@@ -8246,7 +8247,9 @@ type RunPolicyReceipt struct {
 	// Id Globally unique ID of this policy receipt.
 	Id string `json:"id"`
 
-	// Outcome Basic string representation of the policy's evaluation result.
+	// Outcome Basic string representation of the policy's evaluation result: ALLOW,
+	// WARN, DENY, APPROVE, REJECT, UNDECIDED, IGNORE, PUSH, TRIGGER or
+	// NOTIFY. A plan policy that warns and does not deny answers WARN.
 	Outcome string `json:"outcome"`
 
 	// PolicyDeleted Indicates whether the policy was deleted.
