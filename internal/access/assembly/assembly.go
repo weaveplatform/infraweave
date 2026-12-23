@@ -561,6 +561,14 @@ func (d *Domain) StateAuthenticator() accessapi.Authenticator {
 	return http.NewStateAuthenticator(d.authn, d.exchanges)
 }
 
+// RegistryAuthenticator is the middleware that authenticates the module
+// registry protocol's requests, which it never challenges: a request it
+// cannot authenticate passes with no principal. It shares the state
+// backend's exchanges, so an API key keeps one token across both.
+func (d *Domain) RegistryAuthenticator() accessapi.Authenticator {
+	return http.NewRegistryAuthenticator(d.authn, d.exchanges)
+}
+
 // WatchSessions keeps the replica's session cache in step with
 // revocations until ctx ends: a session:<id> message on sub, a
 // subscription to infraweave_invalidate, drops that session, and a Resync,

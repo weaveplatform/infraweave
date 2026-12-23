@@ -103,6 +103,8 @@ facts shape the design.
   |---|---|---|
   | Handover fails in `PREPARING_REPLAN` | `FAILED` | added as T44, the analogue of T11 and T36 |
   | Worker lost, or container ended, while a test case is `APPLYING` | `FAILED`, by liveness alone | added as T45: T39 moves even a failed apply on to its destroy, which needs a worker |
+  | A test case's destroy succeeds after its apply failed | `FAILED` | T41: a failed phase fails the run, as Spacelift does ([15 section 5.1](../reference/15-module-and-provider-registry.md#51-execution)) |
+  | A test case whose environment sets `INFRAWEAVE_SKIP_DESTROYING` | passes through `DESTROYING`, which runs nothing, then `FINISHED`, after a failed apply too, as Spacelift does | T39, T40 |
   | `runKill` ends the process | `FAILED`, note `killed` | T15, T18, T38, T41 or T43 by the state killed in |
   | Run timeout or no-log timeout on the worker | `FAILED`, note naming the timeout | as for a kill |
   | Approval policy `reject` | `FAILED`, note `Run rejected by approval policies`, as Spacelift's console fails a run rejected in `QUEUED` ([32 section 16.2](../reference/32-spacelift-console-survey.md#162-policies-on-runs)); `PENDING_REVIEW` and `UNCONFIRMED` follow the same rule (C291) | T5, T24, T29 |

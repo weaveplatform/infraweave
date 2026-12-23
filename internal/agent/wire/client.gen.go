@@ -764,6 +764,9 @@ type RunReport struct {
 	// LogChunks How many chunks the worker cut the phase's log into, which a succeeded, failed or stopped report carries. Once the run has left the state, a reader of its log finds a line in place of each chunk below this number that was never indexed.
 	LogChunks *int64 `json:"logChunks,omitempty"`
 
+	// SkipDestroying Set by the end of a test run's APPLYING whose environment sets INFRAWEAVE_SKIP_DESTROYING to true: the run passes through DESTROYING, which destroys nothing of what it applied, and finishes. Absent, the destroy runs.
+	SkipDestroying *bool `json:"skipDestroying,omitempty"`
+
 	// State A state in which a worker holds the run.
 	State WorkerState `json:"state"`
 

@@ -36,6 +36,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/fs"
 	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
+	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
 )
@@ -80,6 +81,14 @@ type Operation struct {
 	//
 	// ref: RFC 7644
 	SCIM bool
+	// Registry marks a route of the module registry protocol, which an
+	// API key in the registry's token form authenticates, which no
+	// credential is required for and which never challenges: its handler
+	// decides access, since the module is named by slug, and answers a
+	// caller it does not admit as one who may not read the module.
+	//
+	// ref: decision 0014 § "Authentication and authorization"
+	Registry bool
 	// Public marks an operation that takes no credential, whose security
 	// is the empty list, such as POST /auth/token. Every other operation
 	// requires the API's global bearerAuth.
@@ -320,6 +329,7 @@ var createsRuns = map[accessapi.Action]bool{
 	accessapi.ActionRunRetry:                 true,
 	accessapi.ActionRunPromote:               true,
 	accessapi.ActionRunTargetedReplan:        true,
+	accessapi.ActionModuleTriggerVersion:     true,
 }
 
 // requiredOf reads op's action, or the list of actions any of which
@@ -728,6 +738,33 @@ var apiOperations = sync.OnceValue(func() Operations {
 	ops[http.MethodPost+" "+accessapi.OAuthTokenPattern] = Operation{Public: true}
 	maps.Copy(ops, federationDiscoveryOperations(
 		[]string{accessapi.FederationDiscoveryPattern, accessapi.FederationJWKSPattern}))
+	// Terraform's service discovery document departs from the shared
+	// controls:
+	//   - Authentication: none; Terraform and OpenTofu read it before they
+	//     send any credential.
+	//   - Feature gates: none; it names where each protocol is served,
+	//     which every organization of the installation shares.
+	//   - Uncacheable answers: the handler sets Cache-Control: no-cache,
+	//     no-store over no-store, as Terraform expects.
+	// Each request is a standard draw on the client's address.
+	// ref: decision 0003 § "API surfaces"; decision 0014 § "Host and discovery"
+	ops[http.MethodGet+" "+DiscoveryPattern] = Operation{Public: true, Cost: ratelimit.Standard}
+	// The module registry protocol is Terraform's, so each shared control
+	// it departs from does so here:
+	//   - Authentication: an API key in the registry's token form, never
+	//     challenged; a missing or refused credential is an anonymous
+	//     caller, whom the handler answers.
+	//   - Authorization: no account action decides the route; the handler
+	//     decides SPACE_READ on the module's space, since the subject is
+	//     named by slug, and answers a caller it refuses as an unknown
+	//     module, so the route has no Required.
+	//   - Problem details: none; the handler answers Terraform's shapes.
+	// It has no Gate either: the shared middleware would answer a problem.
+	// Each request is a standard draw on its caller's budget.
+	// ref: decision 0003 § "API surfaces"; decision 0014 § "Authentication and authorization"
+	ops[http.MethodGet+" "+registryassembly.VersionsPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
+	ops[http.MethodGet+" "+registryassembly.DownloadPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
+	ops[http.MethodGet+" "+registryassembly.OtherPattern] = Operation{Registry: true, Cost: ratelimit.Standard}
 	// The fs driver's signed URLs carry their credential in the token,
 	// which the driver verifies; a bearer check in front would answer 401
 	// to every one. Each draws on the standard budget of the client's
@@ -736,6 +773,7 @@ var apiOperations = sync.OnceValue(func() Operations {
 	// was signed for, which the driver enforces, not by the API's bound.
 	// ref: decision 0005
 	ops[http.MethodGet+" "+fs.Pattern] = Operation{Public: true}
+	ops[http.MethodGet+" "+fs.NamedPattern] = Operation{Public: true}
 	ops[http.MethodPut+" "+fs.Pattern] = Operation{Public: true, OwnBodyBound: true}
 	// The state backend speaks Terraform's and OpenTofu's http backend
 	// protocol, so each shared control it departs from does so here:
@@ -1015,6 +1053,8 @@ func (o Operation) access() accessapi.Access {
 		return accessapi.State
 	case o.SCIM:
 		return accessapi.SCIM
+	case o.Registry:
+		return accessapi.Registry
 	case o.Worker:
 		return accessapi.Worker
 	case o.Organization:

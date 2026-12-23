@@ -104,7 +104,7 @@ var _ runsapi.ModuleRunSources = ModuleRuns{}
 
 // Source implements runsapi.ModuleRunSources: the run's archive of req's
 // commit of the module's repository, as Runs.Source builds a stack's
-// run's, and the module's project root.
+// run's, of the module's project root's tree alone with no .git.
 //
 // ref: decision 0012 § "Source access for runs"
 func (m ModuleRuns) Source(ctx context.Context, acct kernel.AccountID, module, run kernel.ULID, req runsapi.SourceRequest) (runsapi.Source, error) {
@@ -113,10 +113,10 @@ func (m ModuleRuns) Source(ctx context.Context, acct kernel.AccountID, module, r
 		return runsapi.Source{}, err
 	}
 	key := archiveKey(acct, run)
-	if err := m.archive(ctx, src, repo, key, "module "+module.String(), req); err != nil {
+	if err := m.archive(ctx, src, repo, key, "module "+module.String(), ms.ProjectRoot, req); err != nil {
 		return runsapi.Source{}, err
 	}
-	return runsapi.Source{Archive: key, Root: ms.ProjectRoot}, nil
+	return runsapi.Source{Archive: key}, nil
 }
 
 // moduleCommit is c as the registry reads it.

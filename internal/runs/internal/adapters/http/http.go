@@ -36,6 +36,9 @@ type Server struct {
 	logs     *logs.Service
 	changes  *changes.Service
 	external *external.Service
+	// moduleRange lists a module's runs in a range; nil answers the
+	// list as unavailable.
+	moduleRange *read.ModuleRange
 }
 
 // New returns the partial over the trigger, read, control, logs and
@@ -472,6 +475,7 @@ func runOf(v read.View) api.Run {
 		StackId:              stack,
 		State:                api.RunState(r.State),
 		Title:                title,
+		ExpectFailure:        r.ExpectFailure,
 		TriggeredBy:          triggeredBy,
 		TriggeredRuns:        linksOf(v.Chain.Triggered),
 		Type:                 api.RunType(r.Type),

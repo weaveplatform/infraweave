@@ -1,0 +1,267 @@
+package registry
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+
+	"github.com/cucumber/godog"
+
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/deps"
+)
+
+// initSteps run terraform init and tofu init in a container against the
+// scenario's servers, which serve the registry host behind an HTTPS
+// front: Terraform and OpenTofu discover a registry over HTTPS only.
+//
+// ref: decision 0014 § "Verification"
+type initSteps struct {
+	w *harness.World
+	// front is the registry host the servers name as server.public_url;
+	// host, label and network are the scenario's Docker, the label of
+	// the containers its end removes and the network its tools run on.
+	front   *harness.IssuerFront
+	host    *harness.Launchers
+	label   string
+	network string
+	// outputs are each workspace's last output, by name.
+	outputs map[string]string
+}
+
+// initTools are the pinned releases of the tools a step names, the tag a
+// scenario that runs one carries, and the runner image it runs in.
+var initTools = map[string]struct {
+	tool  deps.Tool
+	tag   string
+	image string
+}{
+	"terraform": {deps.Terraform, "@terraform", harness.RunnerTerraform},
+	"tofu":      {deps.OpenTofu, "@tofu", harness.RunnerOpenTofu},
+}
+
+func (s *initSteps) register(sc *godog.ScenarioContext) {
+	s.outputs = map[string]string{}
+	sc.After(s.end)
+	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, behind the registry's HTTPS front$`,
+		s.servers)
+	sc.Step(`^(terraform|tofu) init of "([^"]+)" version "([^"]+)" with the API key token of the (\w+) key, `+
+		`in the workspace "(\w+)", exits (\d+)$`, s.init)
+	sc.Step(`^the output of the workspace "(\w+)" holds "([^"]+)"$`, s.holds)
+	sc.Step(`^the workspace "(\w+)" installed "([^"]+)" version "([^"]+)" as the module "(\w+)", `+
+		`holding the files of "([^"]+)" at "(\w+)"$`, s.installed)
+}
+
+// servers binds the HTTPS front, starts the scenario's two servers with
+// the front as their public URL, and serves the front to both.
+func (s *initSteps) servers(ctx context.Context) error {
+	listen, err := harness.ContainerListenHost(ctx)
+	if err != nil {
+		return err //nolint:wrapcheck // names the Docker call
+	}
+	if s.front, err = harness.ReserveIssuerFront(ctx, listen); err != nil {
+		return err //nolint:wrapcheck // names the listener
+	}
+	for range 2 {
+		if _, err := s.w.StartServer(ctx, map[string]any{"public_url": s.front.URL}); err != nil {
+			return err //nolint:wrapcheck // names the server
+		}
+	}
+	apis := make([]string, 0, len(s.w.Servers))
+	for _, srv := range s.w.Servers {
+		apis = append(apis, srv.API)
+	}
+	return s.front.Serve(apis) //nolint:wrapcheck // names the fault
+}
+
+// start prepares the scenario's Docker and the network its tools reach
+// the object store on, on first use.
+func (s *initSteps) start(ctx context.Context) error {
+	if s.host != nil {
+		return nil
+	}
+	if s.front == nil {
+		return fmt.Errorf("%w: the scenario's servers have no HTTPS front", harness.ErrStep)
+	}
+	host, err := s.w.Suite.Launchers(ctx)
+	if err != nil {
+		return err //nolint:wrapcheck // names the Docker call
+	}
+	label := kernel.NewULID().String()
+	network, err := host.Network(ctx, label, s.w.Ports(strings.TrimPrefix(s.front.Host(), harness.IssuerHost+":"))...)
+	if err != nil {
+		return err //nolint:wrapcheck // names the container
+	}
+	s.host, s.label, s.network = host, label, network
+	return nil
+}
+
+// init writes a workspace name whose module m is source at version from
+// the registry host, with a CLI configuration holding the tenant's API key
+// token for the host and the front's CA, runs tool init in it, and checks
+// its exit code.
+func (s *initSteps) init(ctx context.Context, tool, source, version, tenant, name string, code int) error {
+	pinned := initTools[tool]
+	if !slices.Contains(s.w.Tags, pinned.tag) {
+		return fmt.Errorf("%w: a scenario that runs %s needs %s", harness.ErrStep, tool, pinned.tag)
+	}
+	if err := s.start(ctx); err != nil {
+		return err
+	}
+	t, err := s.w.Tenant(ctx, tenant)
+	if err != nil {
+		return err //nolint:wrapcheck // the harness names the tenant
+	}
+	dir := filepath.Join(s.w.Dir, "workspace-"+name)
+	host := s.front.Host()
+	files := map[string]string{
+		"main.tf": fmt.Sprintf("module \"m\" {\n  source  = %q\n  version = %q\n}\n", host+"/"+source, version),
+		".terraformrc": fmt.Sprintf("credentials %q {\n  token = %q\n}\n", host,
+			APIKeyToken(t.Key, t.Secret())),
+		"ca.pem": string(s.front.CA),
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return fmt.Errorf("workspace: %w", err)
+	}
+	for f, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte(content), 0o600); err != nil {
+			return fmt.Errorf("workspace: %w", err)
+		}
+	}
+	bin, err := s.w.Suite.Deps.Tool(ctx, pinned.tool, s.host.Arch)
+	if err != nil {
+		return err //nolint:wrapcheck // names the tool
+	}
+	if err := s.host.EnsureRunnerImage(ctx, pinned.image); err != nil {
+		return err //nolint:wrapcheck // names the image
+	}
+	var hosts []string
+	if runtime.GOOS == "linux" {
+		// The host network has no name for the host; Docker Desktop's
+		// containers resolve it themselves.
+		hosts = []string{deps.HostGateway}
+	}
+	run, err := s.host.RunTool(ctx, harness.ToolRun{
+		Scenario: s.label, Network: s.network, Bin: bin, Dir: dir, Image: pinned.image, Hosts: hosts,
+		Env: []string{
+			"TF_IN_AUTOMATION=1", "TF_INPUT=0", "CHECKPOINT_DISABLE=1", "HOME=/tmp",
+			"TF_CLI_CONFIG_FILE=/mnt/workspace/.terraformrc", "SSL_CERT_FILE=/mnt/workspace/ca.pem",
+		},
+		Args: []string{"init", "-no-color"},
+	})
+	if err != nil {
+		return err //nolint:wrapcheck // names the container
+	}
+	ctx, cancel := context.WithTimeout(ctx, deps.WaitLimit)
+	defer cancel()
+	got, stdout, stderr, err := run.Wait(ctx)
+	if err != nil {
+		return err //nolint:wrapcheck // names the container
+	}
+	s.outputs[name] = stdout + stderr
+	if got != code {
+		return fmt.Errorf("%w: %s init exited %d, want %d: %s%s", harness.ErrStep, tool, got, code, stdout, stderr)
+	}
+	return nil
+}
+
+// holds checks that the workspace's last output holds want.
+func (s *initSteps) holds(name, want string) error {
+	if !strings.Contains(s.outputs[name], want) {
+		return fmt.Errorf("%w: the output of %s does not hold %q: %s", harness.ErrStep, name, want, s.outputs[name])
+	}
+	return nil
+}
+
+// installed checks the workspace's .terraform/modules/modules.json names
+// module key as source at version, and that the module's directory holds
+// exactly the files of the repository repo at the commit kept as commit.
+func (s *initSteps) installed(ctx context.Context, name, source, version, key, repo, commit string) error {
+	workspace := os.DirFS(filepath.Join(s.w.Dir, "workspace-"+name)) //nolint:forbidigo // the scenario's workspace, not a repository file
+	raw, err := fs.ReadFile(workspace, ".terraform/modules/modules.json")
+	if err != nil {
+		return fmt.Errorf("%w: modules.json: %w", harness.ErrStep, err)
+	}
+	var manifest struct {
+		Modules []struct {
+			Key     string `json:"Key"`     //nolint:tagliatelle // Terraform's manifest names
+			Source  string `json:"Source"`  //nolint:tagliatelle // as above
+			Version string `json:"Version"` //nolint:tagliatelle // as above
+			Dir     string `json:"Dir"`     //nolint:tagliatelle // as above
+		} `json:"Modules"` //nolint:tagliatelle // as above
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		return fmt.Errorf("%w: modules.json: %w", harness.ErrStep, err)
+	}
+	var installed string
+	for _, m := range manifest.Modules {
+		if m.Key == key && m.Source == s.front.Host()+"/"+source && m.Version == version {
+			installed = m.Dir
+		}
+	}
+	if installed == "" {
+		return fmt.Errorf("%w: modules.json names no %s %s %s: %s", harness.ErrStep, key, source, version, raw)
+	}
+	gitea, err := s.w.Suite.Deps.Gitea(ctx)
+	if err != nil {
+		return err //nolint:wrapcheck // names @vcs
+	}
+	want, err := gitea.Files(ctx, gitea.Repository(s.w.IDs[repo+".url"]), s.w.IDs[commit])
+	if err != nil {
+		return err //nolint:wrapcheck // names the repository
+	}
+	got := map[string]string{}
+	root, err := fs.Sub(workspace, path.Clean(installed))
+	if err != nil {
+		return fmt.Errorf("%w: the installed module: %w", harness.ErrStep, err)
+	}
+	if err := fs.WalkDir(root, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(root, p)
+		if err != nil {
+			return err //nolint:wrapcheck // names the file
+		}
+		got[p] = string(b)
+		return nil
+	}); err != nil {
+		return fmt.Errorf("%w: the installed module: %w", harness.ErrStep, err)
+	}
+	if !maps.Equal(got, want) {
+		return fmt.Errorf("%w: the installed module holds %v, want %v", harness.ErrStep,
+			slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))
+	}
+	return nil
+}
+
+// end removes the scenario's tool containers and closes the front.
+func (s *initSteps) end(ctx context.Context, _ *godog.Scenario, failed error) (context.Context, error) {
+	ctx = context.WithoutCancel(ctx)
+	var err error
+	if failed != nil && len(s.outputs) > 0 {
+		dir := filepath.Join(s.w.Suite.Out, harness.Slug(s.w.Name))
+		var b strings.Builder
+		for _, n := range slices.Sorted(maps.Keys(s.outputs)) {
+			fmt.Fprintf(&b, "$ init in %s\n%s\n", n, s.outputs[n])
+		}
+		err = errors.Join(os.MkdirAll(dir, 0o750), os.WriteFile(filepath.Join(dir, "tools.log"), []byte(b.String()), 0o600))
+	}
+	if s.host != nil {
+		err = errors.Join(err, s.host.Remove(ctx, harness.LabelScenario, s.label))
+	}
+	if s.front != nil {
+		err = errors.Join(err, s.front.Close(ctx))
+	}
+	return ctx, err
+}

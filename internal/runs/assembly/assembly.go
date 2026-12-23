@@ -183,6 +183,7 @@ type Domain struct {
 	changes            *changes.Service
 	trigger            *trigger.Service
 	read               *read.Service
+	moduleRange        *read.ModuleRange
 	control            *control.Service
 	external           *external.Service
 	approvalReconciler *approval.Reconciler
@@ -315,9 +316,10 @@ func New(d Deps) *Domain {
 			DB: d.DB, Store: store, Objects: d.Objects, Jobs: d.Jobs, Stacks: d.Stacks,
 			Retention: d.LogRetention, Now: d.Now,
 		}),
-		changes: changes.New(changes.Deps{Store: store, Objects: d.Objects, Stacks: d.Stacks}),
-		trigger: creator,
-		read:    views,
+		changes:     changes.New(changes.Deps{Store: store, Objects: d.Objects, Stacks: d.Stacks}),
+		trigger:     creator,
+		read:        views,
+		moduleRange: read.NewModuleRange(d.DB, store, views),
 		control: control.New(control.Deps{
 			DB: d.DB, Store: store, Stacks: d.Stacks, Spaces: d.Spaces, Authz: d.Authz, Lifecycle: lc,
 			Views: views, Now: d.Now,
@@ -455,6 +457,11 @@ func RegisterEvents(kinds *outbox.Kinds) error {
 // finish, back edges internal/app binds after it constructs them.
 func (d *Domain) BindDriftHooks(hooks ...runsapi.DriftHook) { d.reports.BindDriftHooks(hooks...) }
 
+// BindTestHooks binds the domains told how each module's test run ended,
+// in the transaction that ends it, back edges internal/app binds after it
+// constructs them.
+func (d *Domain) BindTestHooks(hooks ...runsapi.TestHook) { d.lifecycle.BindTestHooks(hooks...) }
+
 // BindSources binds the vcs domain's run sources and its resolution of a
 // stack's commits, back edges internal/app binds after it constructs that
 // domain; from then on a handover names the run's source and seals its
@@ -582,5 +589,5 @@ func (d *Domain) API() RunsAPI {
 	if d == nil {
 		return RunsAPI{}
 	}
-	return http.New(d.trigger, d.read, d.control, d.logs, d.changes).WithExternal(d.external)
+	return http.New(d.trigger, d.read, d.control, d.logs, d.changes).WithExternal(d.external).WithModuleRange(d.moduleRange)
 }

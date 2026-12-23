@@ -215,7 +215,7 @@ var edges = []Edge{
 		ID: "T5", From: queued, To: failed, Types: all,
 		Drivers: by(DriverScheduler, DriverApproval),
 	},
-	{ID: "T6", From: queued, To: skipped, Types: types(tracked), Drivers: by(DriverScheduler)},
+	{ID: "T6", From: queued, To: skipped, Types: types(tracked, test), Drivers: by(DriverScheduler)},
 	{ID: "T7", From: ready, To: preparing, Types: all, Drivers: by(DriverWorkerClaim)},
 	{ID: "T8", From: ready, To: discarded, Types: all, Drivers: by(DriverAPI)},
 	{ID: "T9", From: ready, To: canceled, Types: all, Drivers: by(DriverAPI, DriverScheduler, DriverTimers)},

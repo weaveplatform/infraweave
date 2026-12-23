@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
@@ -39,7 +40,19 @@ type Deps struct {
 	PoolMetadata workersapi.PoolMetadataReader
 	StackIDs     stacksapi.StackIDs
 	Changes      []Changes
-	Now          func() time.Time
+	// Versions deletes a deleted module's version archives; none are
+	// kept when nil.
+	Versions Versions
+	// Runs deletes a deleted module's runs and refuses the deletion while
+	// one of them is under way; none are deleted when nil.
+	Runs runsapi.ModuleRuns
+	Now  func() time.Time
+}
+
+// Versions deletes the archives of a module's versions, in the
+// transaction that deletes the module; the version service is one.
+type Versions interface {
+	DeleteArchives(ctx context.Context, acct kernel.AccountID, module kernel.ULID) error
 }
 
 // Changes hears of a module's write, its create, update or delete, in the
@@ -65,8 +78,10 @@ type Service struct {
 	// integration a write names until then.
 	integrations registryapi.ModuleIntegrations
 	// sources reads a module's repository; nil until BindSources.
-	sources registryapi.ModuleSources
-	now     func() time.Time
+	sources  registryapi.ModuleSources
+	versions Versions
+	runs     runsapi.ModuleRuns
+	now      func() time.Time
 }
 
 // New returns the service over d.
@@ -77,7 +92,7 @@ func New(d Deps) *Service {
 	}
 	return &Service{
 		store: d.Store, db: d.DB, spaces: d.Spaces, authz: d.Authz, pools: d.Pools,
-		metadata: d.PoolMetadata, stackIDs: d.StackIDs, changes: d.Changes, now: now,
+		metadata: d.PoolMetadata, stackIDs: d.StackIDs, changes: d.Changes, versions: d.Versions, runs: d.Runs, now: now,
 	}
 }
 

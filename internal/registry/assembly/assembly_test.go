@@ -11,6 +11,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/sql/schema"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
@@ -18,8 +19,9 @@ import (
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
-// TestMain migrates the registry stream.
-func TestMain(m *testing.M) { os.Exit(sqltest.Main(m, pg.Stream())) }
+// TestMain migrates the platform and registry streams: the archive job
+// writes the jobs and objects tables.
+func TestMain(m *testing.M) { os.Exit(sqltest.Main(m, schema.Stream(), pg.Stream())) }
 
 // oneSpace is an account of one space, team, which every principal may
 // act in.

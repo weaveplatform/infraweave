@@ -88,10 +88,10 @@ func entries(t *testing.T, o *blobs.Objects, key string) map[string]string {
 
 // TestAccModuleRunSource checks a module run's source: an archive of the
 // commit the server fetched with the integration's own credential,
-// holding the sparse paths and a .git that names no remote and no
-// credential, the module's project root as the checkout's root, kept
-// live under the account and the run and built once; raw Git fetched
-// with no credential; an archive over the request's bound refused; a
+// holding the module's project root's tree alone, with no .git and no
+// credential, kept live under the account and the run and built once;
+// raw Git, with no project root, fetched with no credential and holding
+// the sparse paths and a .git that names no remote; an archive over the request's bound refused; a
 // detached module refused; and the run's release deleting its archive.
 //
 // ref: decision 0012 § "Source access for runs"
@@ -127,16 +127,12 @@ func TestAccModuleRunSource(t *testing.T) {
 	before := len(h.auth.all())
 	got, err := w.source(sources, gitlab, run, req)
 	key := w.acct.String() + "/" + run.String()
-	if err != nil || got.Archive != key || got.Root != "modules/net" {
+	if err != nil || got.Archive != key {
 		t.Fatalf("the GitLab module's run source = %+v, %v", got, err)
 	}
 	files := entries(t, objects, key)
-	if files["modules/net/main.tf"] != "# net\n" || strings.TrimSpace(files[".git/HEAD"]) != commit ||
-		strings.Contains(files[".git/config"], "[remote") {
-		t.Errorf("the archive holds %v", slices.Sorted(maps.Keys(files)))
-	}
-	if _, ok := files["docs/README.md"]; ok {
-		t.Error("the archive holds a path outside the sparse paths")
+	if want := []string{"main.tf"}; !slices.Equal(slices.Sorted(maps.Keys(files)), want) || files["main.tf"] != "# net\n" {
+		t.Errorf("the archive holds %v, want the module's root alone, %v, with no .git", slices.Sorted(maps.Keys(files)), want)
 	}
 	for name, body := range files {
 		if strings.Contains(body, h.token) {
@@ -163,9 +159,14 @@ func TestAccModuleRunSource(t *testing.T) {
 
 	before = len(h.auth.all())
 	rawRun := kernel.NewULID()
-	if got, err := w.source(sources, raw, rawRun, req); err != nil || got.Root != "" ||
-		entries(t, objects, w.acct.String()+"/"+rawRun.String())["modules/net/main.tf"] != "# net\n" {
-		t.Errorf("the raw Git module's run source = %+v, %v", got, err)
+	got, err = w.source(sources, raw, rawRun, req)
+	whole := entries(t, objects, w.acct.String()+"/"+rawRun.String())
+	if err != nil || whole["modules/net/main.tf"] != "# net\n" || strings.TrimSpace(whole[".git/HEAD"]) != commit ||
+		strings.Contains(whole[".git/config"], "[remote") {
+		t.Errorf("the raw Git module's run source = %+v, %v, holding %v", got, err, slices.Sorted(maps.Keys(whole)))
+	}
+	if _, ok := whole["docs/README.md"]; ok {
+		t.Error("the archive holds a path outside the sparse paths")
 	}
 	for _, c := range h.auth.all()[before:] {
 		if c != "" {

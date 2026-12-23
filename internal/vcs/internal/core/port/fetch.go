@@ -41,7 +41,8 @@ type Fetcher interface {
 
 // Archiver packs a commit as a run's source on the server: the commit's
 // tree, which sparse narrows to the files under its paths, and a shallow
-// .git with no remote, written to w as a gzipped tar. It refuses as
+// .git with no remote, or, when f.Root is set, the tree of that directory
+// alone at the archive's top with no .git, written to w as a gzipped tar. It refuses as
 // Fetcher does, and an archive whose tar would be more than f's limit is
 // ErrTooLarge. No error, and no byte of the archive, carries the
 // credential.

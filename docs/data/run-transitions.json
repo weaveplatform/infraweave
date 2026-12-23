@@ -51,9 +51,10 @@
       "from": "QUEUED",
       "to": "SKIPPED",
       "runTypes": [
-        "TRACKED"
+        "TRACKED",
+        "TESTING"
       ],
-      "cause": "A dependent stack's run whose referenced upstream outputs did not change, unless `Trigger always` is set; also the documented example of runs after a failed upstream run",
+      "cause": "A dependent stack's run whose referenced upstream outputs did not change, unless `Trigger always` is set; also the documented example of runs after a failed upstream run; a module test case whose dependency did not pass, created SKIPPED with a note naming that run (C351)",
       "evidence": "[D] [stack dependencies](https://docs.spacelift.io/concepts/stack/stack-dependencies)",
       "source": "report 08"
     },

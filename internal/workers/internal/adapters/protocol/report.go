@@ -26,6 +26,7 @@ func (s Server) WorkerRunReport(ctx context.Context, req gen.WorkerRunReportRequ
 	r := workersapi.Report{
 		StateVersion: req.Body.StateVersion, State: kernel.RunState(req.Body.State),
 		Event: workersapi.ReportEvent(req.Body.Event), LogChunks: req.Body.LogChunks,
+		SkipDestroying: req.Body.SkipDestroying != nil && *req.Body.SkipDestroying,
 	}
 	if req.Body.Details != nil {
 		r.Details = *req.Body.Details

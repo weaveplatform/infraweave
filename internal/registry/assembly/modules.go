@@ -10,14 +10,18 @@ import (
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
 )
 
 // modules is registryapi.Modules over the store.
-type modules struct{ store *pg.Store }
+type modules struct {
+	store    *pg.Store
+	versions *version.Service
+}
 
 // Modules is the domain's registryapi.Modules, which internal/app hands
 // the domains that read modules.
-func (d *Domain) Modules() registryapi.Modules { return modules{store: d.store} }
+func (d *Domain) Modules() registryapi.Modules { return modules{store: d.store, versions: d.ver} }
 
 func (m modules) Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (registryapi.Module, error) {
 	return moduleOf(m.store.ByID(ctx, acct, id))
@@ -73,4 +77,36 @@ func (m modules) UsersOfIntegration(ctx context.Context, acct kernel.AccountID, 
 
 func (m modules) DetachVCS(ctx context.Context, acct kernel.AccountID, integration kernel.ULID) error {
 	return m.store.DetachVCS(ctx, acct, integration) //nolint:wrapcheck // the store names the write
+}
+
+func (m modules) CreateVersion(ctx context.Context, nv registryapi.NewVersion) (registryapi.Version, error) {
+	v, err := m.versions.CreateVersion(ctx, nv)
+	if err != nil {
+		return registryapi.Version{}, err //nolint:wrapcheck // the service names the refusal
+	}
+	return versionOf(v), nil
+}
+
+func (m modules) DeleteVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (registryapi.Version, error) {
+	v, err := m.versions.Delete(ctx, acct, module, id)
+	if err != nil {
+		return registryapi.Version{}, err //nolint:wrapcheck // the service names the write
+	}
+	return versionOf(v), nil
+}
+
+// versionOf is v as the port answers it.
+func versionOf(v version.Version) registryapi.Version {
+	return registryapi.Version{
+		ID: v.ID, Module: v.Module, Number: v.Number.String(), State: string(v.State),
+		Commit: v.Commit, TriggeredBy: v.TriggeredBy, CreatedAt: v.CreatedAt,
+	}
+}
+
+func (m modules) TriggerVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, triggeredBy string) (registryapi.Version, error) {
+	v, err := m.versions.TriggerVersion(ctx, acct, module, id, triggeredBy)
+	if err != nil {
+		return registryapi.Version{}, err //nolint:wrapcheck // the service names the refusal
+	}
+	return versionOf(v), nil
 }

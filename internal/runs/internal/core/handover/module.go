@@ -15,6 +15,8 @@ import (
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/runtimeconfig"
+	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
@@ -23,12 +25,13 @@ import (
 // the registry: its stack slot names the module, its environment is the
 // configuration elements the creation gave it, with no repository file
 // read and no template rendered, and the runtime configuration the
-// creation gave it names a test case's project root, beneath the
-// module's, which the source's Root makes the checkout's root. A module
-// holds no state, so its run has no state backend, and the in-run and
-// federation tokens name the module. A test run, the only run of a
-// module that uses cloud credentials, receives those of the module's
-// integrations as a stack's run receives its stack's.
+// creation gave it names a test case's project root, relative to the
+// module's tree, which is all its source archive holds, the tool its run
+// mounts and the hooks it runs. A module holds no state, so its run has
+// no state backend, and the in-run and federation tokens name the
+// module. A test run, the only run of a module that uses cloud
+// credentials, receives those of the module's integrations as a stack's
+// run receives its stack's.
 //
 // ref: decision 0006 § "In-run API token"
 // ref: decision 0006 § "OIDC federation token"
@@ -50,6 +53,14 @@ func (s *Service) moduleHandover(ctx context.Context, r lifecycle.Run) (workersa
 	if image == nil && m.RunnerImage != "" {
 		image = &m.RunnerImage
 	}
+	st := moduleSettings(m)
+	if err := in.ApplySettings(&st); err != nil {
+		return workersapi.Handover{}, err //nolint:wrapcheck // the configuration names the refused setting
+	}
+	tool, tg, err := s.runtimeTools(ctx, st, in)
+	if err != nil {
+		return workersapi.Handover{}, err
+	}
 	spec := workersapi.Spec{
 		Run: workersapi.SpecRun{
 			Account: r.Account, ID: r.ID, Type: r.Type, State: r.State, StateVersion: r.Version,
@@ -58,6 +69,7 @@ func (s *Service) moduleHandover(ctx context.Context, r lifecycle.Run) (workersa
 		Stack: workersapi.SpecStack{
 			ID: m.ID, Slug: m.Slug, Name: m.Name, Space: slugs[m.Space], Labels: nonNil(m.Labels),
 			Repository: m.Repository, Branch: m.Branch, ProjectRoot: in.ProjectRoot,
+			Vendor: st.Vendor, VendorConfig: st.VendorConfig,
 		},
 		Commit: workersapi.SpecCommit{
 			Branch: r.Commit.Branch, Hash: r.Commit.Hash, Tag: r.Commit.Tag, URL: r.Commit.URL,
@@ -68,6 +80,13 @@ func (s *Service) moduleHandover(ctx context.Context, r lifecycle.Run) (workersa
 		Source:           workersapi.SpecSource{SparsePaths: slices.Clone(m.SparsePaths)},
 		PlanSanitization: workersapi.SanitizationDefault,
 		Task:             r.Task,
+		Tool:             tool,
+		Terragrunt:       tg,
+		Hooks:            in.Hooks,
+	}
+	if len(r.RuntimeConfig) > 0 {
+		// A configuration that Read decoded always encodes.
+		spec.RuntimeConfig, _ = json.Marshal(in.Public())
 	}
 	sec := secrets{Environment: map[string]string{}, Files: map[string][]byte{}}
 	elements, err := s.store.ConfigElements(ctx, r)
@@ -107,6 +126,19 @@ func (s *Service) moduleHandover(ctx context.Context, r lifecycle.Run) (workersa
 		Account: r.Account, Pool: *r.ExecutionPool(), Public: r.WorkerPool == nil, Spec: spec,
 		Secrets: crypt.NewValue(doc),
 	}, nil
+}
+
+// moduleSettings are the vendor settings m's runs take before their
+// runtime configuration applies: a module is of the Terraform vendor, and
+// its workflow tool picks Terraform or OpenTofu as a Terraform stack's
+// vendorConfig.workflowTool does.
+func moduleSettings(m *runsapi.Module) stacksapi.Settings {
+	st := stacksapi.Settings{Vendor: string(vendorsapi.Terraform)}
+	if m.WorkflowTool != "" {
+		// A document of one string always encodes.
+		st.VendorConfig, _ = json.Marshal(map[string]string{"workflowTool": m.WorkflowTool})
+	}
+	return st
 }
 
 // moduleEnvironment puts elements in spec and sec as they are: a mounted

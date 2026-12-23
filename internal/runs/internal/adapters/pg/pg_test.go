@@ -3,6 +3,7 @@ package pg_test
 import (
 	"context"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -15,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -264,23 +266,30 @@ func TestAccStoreUnavailable(t *testing.T) {
 	if _, _, err := s.RunOf(ctx, stack); err == nil {
 		t.Error("RunOf on a closed pool succeeded")
 	}
+	if _, err := s.ModuleRange(ctx, acct, stack, read.Query{Limit: 1}); err == nil {
+		t.Error("ModuleRange on a closed pool succeeded")
+	}
 }
 
 // TestUnitHeld declares a held stack column for each table that names a
-// stack, and the runs' account/organization, and the runs' key.
+// stack, the runs' account, organization and module, and the runs' key.
 func TestUnitHeld(t *testing.T) {
 	held := pg.Held()
-	if len(held) != 8 || held[0].Entity != "account" || held[0].Table != "runs" {
+	if len(held) != 9 || held[0].Entity != "account" || held[0].Table != "runs" {
 		t.Fatalf("Held = %+v", held)
 	}
 	if h := held[1]; h.Entity != "organization" || h.Table != "runs" || len(h.Columns) != 1 || h.Columns[0] != "organization_id" {
 		t.Fatalf("held organization = %+v", h)
 	}
+	if h := held[3]; h.Entity != "module" || h.Table != "runs" || len(h.Columns) != 2 || h.Columns[1] != "module_id" {
+		t.Fatalf("held module = %+v", h)
+	}
+	stacks := slices.Concat(held[2:3], held[4:])
 	for i, table := range []string{
 		"runs", "stack_run_locks", "stack_run_state", "stack_outputs", "stack_drift",
 		"stack_drifted_resources",
 	} {
-		if h := held[i+2]; h.Entity != "stack" || h.Table != table {
+		if h := stacks[i]; h.Entity != "stack" || h.Table != table {
 			t.Errorf("held %d = %+v, want the stack of %s", i+1, h, table)
 		}
 	}

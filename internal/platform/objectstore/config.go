@@ -75,7 +75,8 @@ type FSConfig struct {
 	// Root is the directory objects live under, shared by every replica.
 	Root string `mapstructure:"root"`
 	// URL is the API listener's address as clients reach it, which signed
-	// URLs point at: <url>/blobs/<token>.
+	// URLs point at: <url>/blobs/<token>, and for a GET
+	// <url>/blobs/<token>/<the key's last segment>.
 	URL string `mapstructure:"url"`
 }
 

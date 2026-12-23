@@ -265,9 +265,6 @@ type SpecSource struct {
 	Kind        string
 	URL         string
 	SparsePaths []string
-	// Root is the repository directory that becomes the checkout's root,
-	// empty for the repository's own root.
-	Root string
 }
 
 // SpecTool is the infrastructure tool a Spec's launcher mounts: Name, the
@@ -422,13 +419,17 @@ const (
 // is the plan's, which a succeeded report of PLANNING carries and no
 // other report does. LogChunks is how many chunks the worker cut the
 // phase's log into, which a report of the phase's end carries.
+// SkipDestroying is set by the end of a test run's APPLYING whose
+// environment sets INFRAWEAVE_SKIP_DESTROYING: the run passes through
+// DESTROYING without destroying what it applied.
 type Report struct {
-	StateVersion int64
-	State        kernel.RunState
-	Event        ReportEvent
-	Details      string
-	Delta        *kernel.PlanDelta
-	LogChunks    *int64
+	StateVersion   int64
+	State          kernel.RunState
+	Event          ReportEvent
+	Details        string
+	Delta          *kernel.PlanDelta
+	LogChunks      *int64
+	SkipDestroying bool
 }
 
 // Action is what a report's answer tells the worker to do.

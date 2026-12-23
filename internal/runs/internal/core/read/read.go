@@ -282,11 +282,14 @@ func (s *Service) SpaceOf(ctx context.Context, acct kernel.AccountID, raw string
 }
 
 // live are the states in which a run's in-run API token authenticates,
-// the phases whose code calls the API.
+// the phases whose code calls the API or the registry: initialization,
+// which installs the run's modules, through planning, applying, destroying
+// and a task's command.
 //
-// ref: decision 0006 § "In-run API token"
+// ref: decision 0006 § "In-run API token"; Spacelift as observed, 2026-12-19
 var live = []kernel.RunState{
-	kernel.RunStatePlanning, kernel.RunStateApplying, kernel.RunStatePerforming,
+	kernel.RunStateInitializing, kernel.RunStatePlanning, kernel.RunStateApplying,
+	kernel.RunStateDestroying, kernel.RunStatePerforming,
 }
 
 // RunAccess is acct's run's stack, the stack's space and whether the run

@@ -10,7 +10,8 @@ import (
 )
 
 // TestAccRunAccess reads a run's stack and the stack's space for its
-// in-run API token, live only while it plans, applies or performs a task;
+// in-run API token, live from initializing through destroying and while
+// it performs a task, not while it waits for confirmation or once ended;
 // answers a run the account lacks, or whose stack it lacks, as no
 // subject; and passes the stacks domain's other failures on.
 func TestAccRunAccess(t *testing.T) {
@@ -23,12 +24,12 @@ func TestAccRunAccess(t *testing.T) {
 		state kernel.RunState
 		live  bool
 	}{
-		{kernel.RunTypeTracked, kernel.RunStateInitializing, false},
+		{kernel.RunTypeTracked, kernel.RunStateInitializing, true},
 		{kernel.RunTypeTracked, kernel.RunStatePlanning, true},
 		{kernel.RunTypeTracked, kernel.RunStateUnconfirmed, false},
 		{kernel.RunTypeTracked, kernel.RunStateApplying, true},
 		{kernel.RunTypeTask, kernel.RunStatePerforming, true},
-		{kernel.RunTypeDestroy, kernel.RunStateDestroying, false},
+		{kernel.RunTypeDestroy, kernel.RunStateDestroying, true},
 		{kernel.RunTypeTracked, kernel.RunStateFinished, false},
 	} {
 		run := w.working(t, c.typ, c.state, nil, worker, at)

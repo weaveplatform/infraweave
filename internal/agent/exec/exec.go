@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -326,6 +327,16 @@ func (r *run) phase(ctx context.Context, state wire.WorkerState, version int64) 
 	defer r.finish()
 	defer r.saveProfile(ctx, state, version)
 	rep := wire.RunReport{StateVersion: version, State: state, Event: wire.Succeeded}
+	if r.skipsDestroy() {
+		switch state {
+		case wire.WorkerStateAPPLYING:
+			skip := true
+			rep.SkipDestroying = &skip
+		case wire.WorkerStateDESTROYING:
+			_, _ = fmt.Fprintln(r.log, "infraweave: "+skipDestroyingVariable+" set, destroying is skipped")
+			return rep
+		}
+	}
 	// A failed or stopped report carries no delta, even once the plan was
 	// read: the worker API refuses a delta on any report but planning's
 	// success.
@@ -459,6 +470,24 @@ var hookPhases = map[wire.WorkerState]string{
 
 // errNoTask marks a PERFORMING phase whose specification names no task.
 var errNoTask = errors.New("the specification names no task")
+
+// skipDestroyingVariable is the environment variable that, set to true,
+// keeps what a test run applied: its applying report says so, and its
+// DESTROYING phase runs neither the destroy command nor its hooks.
+//
+// ref: report 15 § 5.1
+const skipDestroyingVariable = "INFRAWEAVE_SKIP_DESTROYING"
+
+// skipsDestroy reports whether the run is a test run whose environment
+// sets skipDestroyingVariable to true.
+func (r *run) skipsDestroy() bool {
+	if r.h.Spec.Run.Type != wire.TESTING {
+		return false
+	}
+	return slices.ContainsFunc(r.h.Spec.Environment, func(v wire.RunSpecVariable) bool {
+		return v.Name == skipDestroyingVariable && v.Value != nil && *v.Value == "true"
+	})
+}
 
 // skipsInit reports whether the task omits initialization's commands and
 // hooks, including when it resumes in a fresh session.

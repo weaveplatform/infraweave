@@ -107,6 +107,15 @@ func TestUnitProtocolRunReports(t *testing.T) {
 	if code != http.StatusOK || r.report.LogChunks == nil || *r.report.LogChunks != 3 {
 		t.Errorf("a report naming its log chunks = %d, reported %+v", code, r.report)
 	}
+	if r.report.SkipDestroying {
+		t.Errorf("a report that skips no destroy reported %+v", r.report)
+	}
+	code, _ = f.call(t, path+"/reports", token, map[string]any{
+		"stateVersion": 4, "state": "APPLYING", "event": "failed", "skipDestroying": true,
+	})
+	if code != http.StatusOK || !r.report.SkipDestroying {
+		t.Errorf("a report that skips its destroy = %d, reported %+v", code, r.report)
+	}
 
 	code, signed := f.call(t, path+"/upload-urls", token, map[string]any{
 		"stateVersion": 4,

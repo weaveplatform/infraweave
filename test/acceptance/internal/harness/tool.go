@@ -39,10 +39,11 @@ type Tool struct {
 // container of Image, one Launchers.EnsureRunnerImage prepared, or RunnerImage when it
 // is empty. Mounts are further host files, each mounted read-only at
 // the container path it maps to, and Stdin, when set, is written to the
-// process's standard input, which is then closed.
+// process's standard input, which is then closed. Hosts are further
+// host:IP entries of the container's /etc/hosts, such as deps.HostGateway.
 type ToolRun struct {
 	Scenario, Network, Bin, Dir, Image string
-	Env, Args                          []string
+	Env, Args, Hosts                   []string
 	Mounts                             map[string]string
 	Stdin                              []byte
 }
@@ -75,6 +76,7 @@ func (l *Launchers) RunTool(ctx context.Context, run ToolRun) (*Tool, error) {
 		HostConfig: &container.HostConfig{
 			Binds:       binds,
 			NetworkMode: container.NetworkMode(run.Network),
+			ExtraHosts:  run.Hosts,
 		},
 	})
 	if err != nil {

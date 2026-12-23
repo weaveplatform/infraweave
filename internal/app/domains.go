@@ -71,15 +71,20 @@ type Domains struct {
 	// SCIMAuth authenticates the SCIM service provider's requests,
 	// admitting SCIM client tokens alone; nil refuses every credential.
 	SCIMAuth accessapi.Authenticator
+	// RegistryAuth authenticates the module registry protocol's requests,
+	// challenging none; nil refuses every credential.
+	RegistryAuth accessapi.Authenticator
 }
 
 // Objects are the objects the domains record in blob_objects: those runs'
-// workers upload, state's versions and retained VCS bodies; blobs.Objects is one.
+// workers upload, state's versions, retained VCS bodies and module
+// versions' archives; blobs.Objects is one.
 type Objects interface {
 	runsassembly.Objects
 	stateassembly.Objects
 	vcsassembly.Objects
 	policiesassembly.Objects
+	registryassembly.Objects
 }
 
 // newDomains constructs every domain on db, sealing under keys and signing
@@ -317,7 +322,16 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		PolicyChanges:  policies.ModuleChanges(),
 		Integrations:   cloud.ModuleIntegrations(),
 		PublicURL:      c.Server.PublicURL,
+		Features:       features.Entitlements(),
+		Objects:        objects,
+		Queue:          queue.New(db.Primary()),
+		Settings:       c.Registry,
+		Runs:           runs.Creator(),
+		RuntimeConfigs: runs.RuntimeConfigs(),
+		ModuleRuns:     runs.ModuleRuns(),
 	})
+	runs.BindTestHooks(registryDomain.TestHook())
+	registryDomain.BindRuns(runs.RunAccess())
 	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())
 	access.ResolveSubjects(registryassembly.ProviderEntity, registryDomain.ProviderSpaceOf())
 	access.ResolveSubjects(AttachmentTarget, attachmentTargets(stacks.SpaceOf(), registryDomain.SpaceOf()))
@@ -418,6 +432,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		WorkerAuth:    access.WorkerAuthenticator(),
 		StateAuth:     access.StateAuthenticator(),
 		SCIMAuth:      access.SCIMAuthenticator(),
+		RegistryAuth:  access.RegistryAuthenticator(),
 	}
 	if err := subscribePurges(events, d); err != nil {
 		return Domains{}, err

@@ -13,6 +13,10 @@ import (
 // ErrNotFound reports a module the account lacks.
 var ErrNotFound = errors.New("registry: no such module")
 
+// ErrModuleDisabled reports a disabled module asked for a version, which
+// it would test with runs a disabled module does not create.
+var ErrModuleDisabled = errors.New("registry: module is disabled")
+
 // Module is a module as other domains read it: its ID, its immutable
 // slug, terraform-<provider>-<name>, its name and Terraform provider, the
 // space it lives in, its labels, sorted, the worker pool it names, if
@@ -47,6 +51,46 @@ type Modules interface {
 	// bound to it, and, on each provider spelling of defaults, the
 	// integration's while it is their default, those that name none.
 	UsersOfIntegration(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string) ([]IntegrationUser, error)
+	// CreateVersion releases a version of nv's module from a commit of
+	// its repository, PENDING until its archive is built; a
+	// *kernel.Invalid for a number or a commit the rules refuse.
+	CreateVersion(ctx context.Context, nv NewVersion) (Version, error)
+	// DeleteVersion deletes acct's module's version id, with its archive,
+	// and answers it as it was; its number is free again. ErrNoVersion
+	// when the module lacks it.
+	DeleteVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Version, error)
+	// TriggerVersion tests acct's module's FAILED version id again, by the
+	// login triggeredBy: a new PENDING version of its number and commit,
+	// the failed one left as it is. ErrNoVersion when the module lacks a
+	// FAILED version id.
+	TriggerVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, triggeredBy string) (Version, error)
+}
+
+// ErrNoVersion reports a version a module lacks.
+var ErrNoVersion = errors.New("registry: no such version")
+
+// NewVersion is a version's release: the module, the number, empty to
+// read it from the module's configuration file, the commit, empty for
+// the tracked branch's head, and the login of who releases it.
+type NewVersion struct {
+	Account     kernel.AccountID
+	Module      kernel.ULID
+	Number      string
+	CommitSHA   string
+	TriggeredBy string
+}
+
+// Version is a module version as other domains read it: its ID and
+// module, its normalized number, its state, PENDING, ACTIVE or FAILED,
+// the commit it was released from, who released it and when.
+type Version struct {
+	ID          kernel.ULID
+	Module      kernel.ULID
+	Number      string
+	State       string
+	Commit      Commit
+	TriggeredBy string
+	CreatedAt   time.Time
 }
 
 // IntegrationUser is a module as an integration's users search reads it:

@@ -45,7 +45,7 @@ func (r Runs) Source(ctx context.Context, acct kernel.AccountID, stack, run kern
 		return runsapi.Source{}, err
 	}
 	key := archiveKey(acct, run)
-	if err := r.archive(ctx, src, repo, key, "run "+run.String(), req); err != nil {
+	if err := r.archive(ctx, src, repo, key, "run "+run.String(), "", req); err != nil {
 		return runsapi.Source{}, err
 	}
 	return runsapi.Source{Archive: key}, nil

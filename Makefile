@@ -230,7 +230,9 @@ ACTIONLINT := github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 GO_RUN_TOOLS := $(OAPI_CODEGEN) $(ACTIONLINT)
 
 # One per api/src/<service>/; each needs api/oapi-{server,client}-<service>.yaml.
-SPECS := $(patsubst api/src/%/info.yaml,%,$(wildcard api/src/*/info.yaml))
+# registry is left out: its document describes hand-written routes, the
+# registry protocol's, and generates no server or client.
+SPECS := $(filter-out registry,$(patsubst api/src/%/info.yaml,%,$(wildcard api/src/*/info.yaml)))
 
 DATA_VIEW := docs/implementation/tiers.md
 CATALOGUE := internal/features/catalogue.gen.go

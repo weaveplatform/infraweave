@@ -27,6 +27,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/report"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/schedule"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
@@ -265,6 +266,15 @@ func TestAccModuleRunCreation(t *testing.T) {
 	titled.Title = "default"
 	if got := w.read(t, w.mustCreateThrough(t, c, titled)); got.Title != "default" {
 		t.Errorf("a module's run created with the title default reads %q", got.Title)
+	}
+	if got := w.read(t, w.mustCreateThrough(t, c, titled)); got.ExpectFailure != nil {
+		t.Errorf("a module's run that is no test case expects failure %v, want nil", *got.ExpectFailure)
+	}
+	negative := w.moduleRequest(m, kernel.RunTypeTesting)
+	expect := true
+	negative.ExpectFailure = &expect
+	if got := w.read(t, w.mustCreateThrough(t, c, negative)); got.ExpectFailure == nil || !*got.ExpectFailure {
+		t.Errorf("a negative test case's run expects failure %v, want true", got.ExpectFailure)
 	}
 	for name, req := range refused {
 		w.quiet(t, func() {
@@ -552,13 +562,13 @@ func (allFeatures) AllowAccount(context.Context, kernel.OrganizationID, kernel.A
 	return nil
 }
 
-// moduleSources answers every module's source as an archive whose root
-// is a fixed directory, recording each request.
+// moduleSources answers every module's source as an archive, recording
+// each request.
 type moduleSources struct{ calls []string }
 
 func (s *moduleSources) Source(_ context.Context, _ kernel.AccountID, module, run kernel.ULID, req runsapi.SourceRequest) (runsapi.Source, error) {
 	s.calls = append(s.calls, module.String()+" "+run.String()+" "+req.Commit)
-	return runsapi.Source{Archive: "acct/" + run.String(), Root: "modules/vpc"}, nil
+	return runsapi.Source{Archive: "acct/" + run.String()}, nil
 }
 
 // sourceSigner signs a GET of any object as a URL naming its store and
@@ -567,6 +577,17 @@ type sourceSigner struct{}
 
 func (sourceSigner) SignGet(_ context.Context, store objectstore.Name, key string) (objectstore.Signed, error) {
 	return objectstore.Signed{URL: "https://store.test/" + string(store) + "/" + key}, nil
+}
+
+// moduleCatalog lists one release of each tool a module's run mounts.
+type moduleCatalog struct{}
+
+func (moduleCatalog) Versions(_ context.Context, v vendorsapi.Vendor) ([]string, error) {
+	return []string{map[vendorsapi.Vendor]string{vendorsapi.Terraform: "1.5.7", vendorsapi.OpenTofu: "1.10.0"}[v]}, nil
+}
+
+func (moduleCatalog) Effective(_ context.Context, _ vendorsapi.Vendor, constraints string) (string, error) {
+	return constraints, nil
 }
 
 // moduleHandover is a module's run's handover and the fakes it reads.
@@ -589,6 +610,7 @@ func (w *world) moduleHandover(slugs map[kernel.ULID]string, bound bool) moduleH
 		Store: w.store, Stacks: w.stacks, Spaces: handoverSpaces{slugs: slugs},
 		Accounts: handoverAccounts{}, Environment: h.environment, Tokens: h.tokens,
 		Features: allFeatures{}, Objects: sourceSigner{}, MaxSourceArchive: 2 << 30,
+		Catalog: moduleCatalog{},
 		Organization: func(context.Context, kernel.AccountID) (kernel.OrganizationID, error) {
 			return org, nil
 		},
@@ -633,8 +655,8 @@ func (w *world) claimed(t *testing.T, in runsapi.CreateRequest, pool kernel.ULID
 // with a specification built from the module as the run's creation
 // carried it: its stack slot names the module, its environment is the
 // request's configuration elements, it has no state backend, and its
-// source is the module's, checked out from the module's project root,
-// with the test case's project root beneath it. The in-run token's slug
+// source is the archive of the module's own tree, with no credential,
+// and its project root is the test case's, relative to that tree. The in-run token's slug
 // and the federation token's caller are the module's, neither the
 // stacks nor the configuration domain is asked anything, and the cloud
 // domain is asked for the test run alone, a task using no cloud
@@ -668,9 +690,16 @@ func TestAccModuleRunHandover(t *testing.T) {
 		in := w.moduleRequest(m, typ)
 		in.ConfigElements = elements
 		var root *string
+		var hooks map[string][]string
+		vendorConfig := json.RawMessage(nil)
+		wantTool := &workersapi.SpecTool{Name: "terraform", Version: "1.5.7", Download: true}
 		if typ == kernel.RunTypeTesting {
 			caseRoot := "examples/basic"
-			in.RuntimeConfig, root = json.RawMessage(`{"projectRoot":"examples/basic"}`), &caseRoot
+			in.RuntimeConfig, root = json.RawMessage(
+				`{"projectRoot":"examples/basic","workflowTool":"OPEN_TOFU","hooks":{"after_run":["echo done"]}}`), &caseRoot
+			hooks = map[string][]string{"after_run": {"echo done"}}
+			vendorConfig = json.RawMessage(`{"workflowTool":"OPEN_TOFU"}`)
+			wantTool = &workersapi.SpecTool{Name: "tofu", Version: "1.10.0", Download: true}
 		}
 		asked := len(h.credentials.calls)
 		run := w.claimed(t, in, pool)
@@ -685,13 +714,24 @@ func TestAccModuleRunHandover(t *testing.T) {
 		wantStack := workersapi.SpecStack{
 			ID: m.ID, Slug: "terraform-aws-vpc", Name: "vpc", Space: "team", Labels: []string{"a"},
 			Repository: "terraform-aws-vpc", Branch: "main", ProjectRoot: root,
+			Vendor: "terraform", VendorConfig: vendorConfig,
 		}
 		if !reflect.DeepEqual(spec.Stack, wantStack) {
 			t.Errorf("%s stack %+v, want %+v", typ, spec.Stack, wantStack)
 		}
-		if spec.Source.Kind != workersapi.SourceArchive || spec.Source.Root != "modules/vpc" ||
-			spec.Source.URL != "https://store.test/sources/acct/"+run.String() {
-			t.Errorf("%s source %+v", typ, spec.Source)
+		if spec.Tool == nil || spec.Tool.Name != wantTool.Name || spec.Tool.Version != wantTool.Version ||
+			!spec.Tool.Download || !reflect.DeepEqual(spec.Hooks, hooks) {
+			t.Errorf("%s tool %+v, hooks %v; want %+v, %v", typ, spec.Tool, spec.Hooks, wantTool, hooks)
+		}
+		wantSource := workersapi.SpecSource{
+			Kind: workersapi.SourceArchive, URL: "https://store.test/sources/acct/" + run.String(),
+			SparsePaths: spec.Source.SparsePaths,
+		}
+		if !reflect.DeepEqual(spec.Source, wantSource) {
+			t.Errorf("%s source %+v, want %+v", typ, spec.Source, wantSource)
+		}
+		if strings.Contains(strings.ToLower(string(got.Secrets.Reveal())), "credential") {
+			t.Errorf("%s secrets carry a source credential", typ)
 		}
 		if !reflect.DeepEqual(spec.Environment, wantEnv) || !reflect.DeepEqual(spec.Files, wantFiles) {
 			t.Errorf("%s environment %+v, files %+v", typ, spec.Environment, spec.Files)

@@ -4,6 +4,7 @@ package exec_test
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"strings"
 	"testing"
@@ -247,6 +248,76 @@ func TestUnitExecDestroys(t *testing.T) {
 			}
 			equal(t, "reports", w.events(), c.events)
 			equal(t, "trace", w.traced(), c.traced)
+		})
+	}
+}
+
+// TestUnitExecTestRunSkipsDestroying steps a test run whose environment
+// sets INFRAWEAVE_SKIP_DESTROYING to true through its phases: it plans
+// and applies, tells the server in its applying report that it skips its
+// destroy, and then succeeds in DESTROYING with neither the destroy
+// command nor the destroy hooks run. Set to false, the destroy runs.
+//
+// ref: report 15 § 5.1
+func TestUnitExecTestRunSkipsDestroying(t *testing.T) {
+	for name, c := range map[string]struct {
+		value  string
+		skips  bool
+		traced []string
+	}{
+		"set": {value: "true", skips: true, traced: []string{
+			"init -input=false -lock-timeout=5m0s",
+			"plan -input=false -lock-timeout=5m0s -lock=true -out=infraweave.plan",
+			"show -json infraweave.plan",
+			"apply -input=false -lock-timeout=5m0s infraweave.plan",
+			"output -json",
+			"after_run FINISHED",
+		}},
+		"false": {value: "false", traced: []string{
+			"init -input=false -lock-timeout=5m0s",
+			"plan -input=false -lock-timeout=5m0s -lock=true -out=infraweave.plan",
+			"show -json infraweave.plan",
+			"apply -input=false -lock-timeout=5m0s infraweave.plan",
+			"output -json",
+			"before_destroy DESTROYING",
+			"destroy -auto-approve -input=false -lock-timeout=5m0s",
+			"after_destroy",
+			"after_run FINISHED",
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.w.then = map[wire.WorkerState]string{
+				wire.WorkerStatePLANNING: "APPLYING", wire.WorkerStateAPPLYING: "DESTROYING",
+			}
+			w.h.Spec.Run.Type = wire.TESTING
+			w.h.Spec.Environment = []wire.RunSpecVariable{
+				{Name: "INFRAWEAVE_SKIP_DESTROYING", Value: &c.value},
+			}
+			w.h.Spec.Hooks = map[string][]string{
+				"before_destroy": {hook("before_destroy", "TF_VAR_infraweave_run_state")},
+				"after_destroy":  {hook("after_destroy")},
+				"after_run":      {hook("after_run", "TF_VAR_infraweave_final_run_state")},
+			}
+			if err := w.run(); err != nil {
+				t.Fatal(err)
+			}
+			equal(t, "reports", w.events(), []string{
+				"INITIALIZING started 3", "INITIALIZING succeeded 4", "PLANNING succeeded 5",
+				"APPLYING succeeded 6", "DESTROYING succeeded 7",
+			})
+			equal(t, "trace", w.traced(), c.traced)
+			for _, r := range w.w.reports {
+				body, err := json.Marshal(r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				says := strings.Contains(string(body), `"skipDestroying":true`)
+				if want := c.skips && r.State == wire.WorkerStateAPPLYING; says != want {
+					t.Errorf("the %s %s report is %s, want skipDestroying %t", r.State, r.Event, body,
+						want)
+				}
+			}
 		})
 	}
 }

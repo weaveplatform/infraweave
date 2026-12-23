@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/url"
@@ -48,6 +49,9 @@ type Authenticator struct {
 	// state is set on the state backend's authenticator, which alone
 	// admits a route of accessapi.State, for the same reason.
 	state bool
+	// registry is set on the registry protocol's authenticator, which
+	// alone admits a route of accessapi.Registry, for the same reason.
+	registry bool
 }
 
 var _ accessapi.Authenticator = Authenticator{}
@@ -112,6 +116,26 @@ func NewStateAuthenticator(auth *authn.Service, keys *authn.Exchanges) Authentic
 	}
 }
 
+// RegistryKeyUser is the user of the registry's API key token form, the
+// unpadded base64 of api:<id>:<secret>, as Terraform's credentials block
+// holds it.
+//
+// ref: decision 0014 § "Authentication and authorization"; report 15 § 9.5
+const RegistryKeyUser = "api"
+
+// NewRegistryAuthenticator returns the module registry protocol's
+// middleware source over auth and keys: a bearer is verified as a token
+// the API admits on an account's route, a live run's in-run token among
+// them, and otherwise, in the registry's API key token form, exchanged
+// through keys. A request with no credential, or one
+// that does not authenticate, passes with no principal and is never
+// challenged, since the protocol never answers 401.
+//
+// ref: decision 0014 § "Authentication and authorization"
+func NewRegistryAuthenticator(auth *authn.Service, keys *authn.Exchanges) Authenticator {
+	return Authenticator{token: auth.Authenticate, apiKey: keys.Authenticate, registry: true}
+}
+
 // Origin is u's origin, <scheme>://<host>, as a browser sends it in an
 // Origin header; empty when u is not an absolute URL.
 func Origin(u string) string {
@@ -159,8 +183,22 @@ func (a Authenticator) Middleware(access func(*http.Request) accessapi.Access) f
 				return
 			}
 			if acc == accessapi.SCIM || (acc == accessapi.Worker || acc == accessapi.Runner) != a.worker ||
-				(acc == accessapi.State) != a.state {
+				(acc == accessapi.State) != a.state || (acc == accessapi.Registry) != a.registry {
 				a.unauthenticated(w)
+				return
+			}
+			if a.registry {
+				ctx := context.WithValue(base, requestKey{}, rec)
+				p, err := a.registryCredential(r, rec.addr)
+				switch {
+				case errors.Is(err, authn.ErrUnauthenticated):
+				case err != nil:
+					problem.Failure(w, err)
+					return
+				default:
+					ctx = kernel.WithPrincipal(ctx, p)
+				}
+				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}
 			reach := reaches[acc]
@@ -223,6 +261,40 @@ func (a Authenticator) basic(r *http.Request, addr string) (kernel.Principal, to
 		return a.token(r.Context(), raw, authn.ReachAccount)
 	}
 	return kernel.Principal{}, token.Claims{}, authn.ErrUnauthenticated
+}
+
+// registryCredential is the principal the registry protocol's bearer
+// sent from addr acts as: a token the API admits, or else an API key in
+// the registry's token form. Anything else is authn.ErrUnauthenticated.
+func (a Authenticator) registryCredential(r *http.Request, addr string) (kernel.Principal, error) {
+	raw, ok := bearer(r)
+	if !ok {
+		return kernel.Principal{}, authn.ErrUnauthenticated
+	}
+	p, _, err := a.token(r.Context(), raw, authn.ReachAccount)
+	if !errors.Is(err, authn.ErrUnauthenticated) {
+		return p, err
+	}
+	if id, secret, key := registryKey(raw); key {
+		p, _, err := a.apiKey(r.Context(), id, secret, addr)
+		return p, err
+	}
+	return kernel.Principal{}, authn.ErrUnauthenticated
+}
+
+// registryKey reads raw as the registry's API key token form, the
+// unpadded base64 of RegistryKeyUser:<id>:<secret>.
+func registryKey(raw string) (id, secret string, ok bool) {
+	decoded, err := base64.RawStdEncoding.DecodeString(raw)
+	if err != nil {
+		return "", "", false
+	}
+	user, rest, ok := strings.Cut(string(decoded), ":")
+	if !ok || user != RegistryKeyUser {
+		return "", "", false
+	}
+	id, secret, ok = strings.Cut(rest, ":")
+	return id, secret, ok && id != "" && secret != ""
 }
 
 // reaches is the sessions each access admits.

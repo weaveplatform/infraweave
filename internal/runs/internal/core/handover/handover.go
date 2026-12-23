@@ -434,7 +434,7 @@ func (s *Service) signSource(ctx context.Context, src runsapi.Source, spec *work
 	if err != nil {
 		return err //nolint:wrapcheck // blobs names the object
 	}
-	spec.Source.Kind, spec.Source.URL, spec.Source.Root = workersapi.SourceArchive, signed.URL, src.Root
+	spec.Source.Kind, spec.Source.URL = workersapi.SourceArchive, signed.URL
 	return nil
 }
 

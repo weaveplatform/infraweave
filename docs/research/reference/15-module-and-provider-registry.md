@@ -243,6 +243,18 @@ The custom workflow tool reads `.spacelift/workflow.yml` and is described in rep
 | M | `versionTrigger` | `id: ID!`, `module: ID!` | `Version!` | Trigger failed Version. |
 | M | `versionYank` | `id: ID!`, `module: ID!`, `note: String` | `Version!` | Yank the version (mark it as bad). This action cannot be undone. |
 
+On a disabled module `versionCreate` answers "couldn't create version: could not create runs:
+stack is disabled" and `versionTrigger` "couldn't trigger version: can not trigger version on a
+disabled module" (observed 2026-12-19). A disabled module whose file names no test case releases:
+the version is created `ACTIVE` at once with `versionCount` 0 and no runs, and the module stays
+disabled (observed 2026-12-22, C346). `moduleDelete` while one of the module's test runs is
+`APPLYING` is refused with "could not delete stack when there are runs in progress", changing
+nothing (observed 2026-12-22, C347). `versionCount` is the number of test cases, not of distinct
+tool versions (C349). `runsInRange` takes Unix seconds as strings and answers newest first, runs of
+one second by ID descending (C350). A test case whose dependency failed never runs: its run goes
+`QUEUED` to `SKIPPED` with the note "run <id> from stack <stack>, which this stack depends on, did
+not finish successfully or was skipped", while independent cases run on (C351).
+
 RBAC actions that gate these operations, with their legacy role fallback [D] rbac. The
 mapping of action to mutation is by name [I].
 
@@ -300,6 +312,11 @@ Failure modes recorded in the docs: when the file cannot be read (missing, or na
 `config.yaml`) the module falls back to version `0.1.0`, and a second attempt fails with
 "version already exists" [D] module-registry. With no `tests`, a version turns green at
 once [D] module-registry.
+
+A file that is present and broken refuses `versionCreate` and records no version, not even a
+`FAILED` one: a file that is not YAML, a `module_version` that is not a version, and a
+`version` other than `1` or `2` each answer an error, and a push of such a file creates no
+version (observed 2026-12-20, C341).
 
 ## 5. Test cases and test runs
 
@@ -410,6 +427,9 @@ and treats `ACTIVE` as success, `FAILED` as an error, and anything else as still
 | A push policy can set the number with `module_version`, for example from a Git tag with a `v` prefix stripped. When the module has a project root, the tagged commit must touch a file under it or the push policy is skipped. | [D] push-policy |
 | Docs suggest importing history by looping over tags with `spacectl module create-version`. | [D] module-registry |
 
+`versionFind` of a number that only `FAILED` versions carry answers the first created of
+them, not the most recent (observed 2026-12-20, C345).
+
 `versionPush(module, commitSha, commitMessage, version, tarballURL)` creates a version
 from an archive URL; the schema gives it no description and no client in the sources
 calls it *(unverified purpose)* (C131) [G].
@@ -473,13 +493,24 @@ dependencies and resources [G]. The UI builds the module's documentation page fr
 | `source` | `String!` | No description in the schema |
 | `version` | `String!` | No description in the schema |
 
+An input with no default answers `default` `""` and `required` true, and one with a default
+answers it as its HCL literal, JSON-quoted, with `required` false; a missing description
+is `""`; `dependencies` lists none of a directory's `module` blocks, whether local, from a
+registry or from Git; `providerDependencies` lists `required_providers` with the
+namespace and source of each (observed 2026-12-20, C342). A source that does not parse
+still releases, `ACTIVE` at once without test cases, with what parsed: the broken file's
+inputs are lost (observed 2026-12-20, C343).
+
 ### 6.7 Consumers
 
 `Version.consumers` lists stacks in the caller's account using the version and
 `Version.consumerCount` counts stacks in any account [G]. `Stack.moduleVersionsUsed`
 lists the Spacelift-hosted module versions the stack's latest run used [G].
 `lastPulledAt` on both `Module` and `Version` records the latest download, across all
-consumers for shared and public modules [G]. A stack becomes a tracked consumer only
+consumers for shared and public modules [G]. Observed, a download sets the version's
+`lastPulledAt` and leaves the module's null, after a consumer stack's applied run too,
+and a re-read about six hours after a test case's download found the module's still
+null (observed 2026-12-19, 2026-12-22 and 2026-12-23, C348). A stack becomes a tracked consumer only
 after one successful (initialized) run [D] trigger-policy.
 
 ## 7. Sharing and availability
@@ -969,6 +1000,11 @@ and the attributes from
 | `provider revoke-version` | `--version` | `terraformProviderVersionRevoke` |
 | `provider verify-version` | `--version` | `terraformProviderVersionVerify` |
 | `provider upload-docs` | `--version`, `--docs-archive` | `terraformProviderVersionUploadDocs` |
+
+`Module.searchModuleVersionsSuggestions` answers six fields: `committedAt`, `createdAt`,
+`number` and `tests`, which order and do not filter, `createdBy`, a `STRING` that does
+both, and `state`, an `ENUM` that filters; there is no `yanked` field (observed
+2026-12-20, C344).
 
 Sources: [S] [ctl-module module.go](https://github.com/spacelift-io/spacectl/blob/6bf167cb62a6/internal/cmd/module/module.go),
 [S] [ctl-provider provider.go](https://github.com/spacelift-io/spacectl/blob/6bf167cb62a6/internal/cmd/provider/provider.go).

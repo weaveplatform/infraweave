@@ -1,0 +1,371 @@
+@postgres @objectstore
+Feature: The module registry protocol
+  Terraform and OpenTofu find the installation's module registry through
+  GET /.well-known/terraform.json, served before authentication, and
+  install a module version from /registry/modules/v1/. A module's
+  address is <host>/<account>/<name>/<provider>; the acme account's
+  module terraform-aws-vpc is acme/vpc/aws. versions lists the ACTIVE
+  versions that are not yanked, in ascending order, to a caller who reads
+  the module's space, and an empty list to every other caller, never 401
+  or 404. download answers 204 with X-Terraform-Get, a signed URL of the
+  version's archive, for an ACTIVE version, a yanked one included, and
+  404 page not found to a caller who may not read the module. Every
+  protocol answer a scenario receives is checked against
+  api/registry.openapi.yaml.
+  ref: decision 0014
+  ref: decision 0003
+
+  @op:registryDiscovery @case:success
+  Scenario: A client with no credential discovers the module registry
+    Given two infraweave servers, A and B, on one database
+    When the registry is asked "GET /.well-known/terraform.json" with no credential through A
+    Then the protocol answers 200 as "application/json" with the body '{"modules.v1":"http://infraweave.test/registry/modules/v1/"}'
+    And the answer's Cache-Control header is "no-cache, no-store"
+    When the registry is asked "GET /.well-known/terraform.json" with no credential through B
+    Then the protocol answers 200 as "application/json" with the body '{"modules.v1":"http://infraweave.test/registry/modules/v1/"}'
+
+  @vcs @op:registryModuleVersions @case:success
+  Scenario: A reader's API key token lists a module's active, unyanked versions in ascending order
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the head of "main" of "terraform-aws-vpc" is kept as "bare"
+    And a commit to "main" of "terraform-aws-vpc" writing "network/main.tf":
+      """
+      terraform {}
+      """
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"{top}","projectRoot":"network"}}' through A
+    And it answers 201
+    And token "h" releases the versions "0.1.0, 0.5.0, 0.1.1-rc1, 2.0.0, 0.3.0" of "terraform-aws-vpc" through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/{v2.0.0}/yank" with '{"note":"Leaks a bucket."}' through B
+    And it answers 200
+    And the version "v0.3.0" of "terraform-aws-vpc" is put back to PENDING
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.4.0","commitSha":"{bare}"}' through A
+    And the answer's id is kept as the version "failed"
+    And token "h" eventually reads the version "failed" of "terraform-aws-vpc" as "FAILED" through B
+    And token "h" counts the account's sessions through A as "before"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the accountAdmin key through A
+    Then the protocol lists the versions "0.1.0, 0.1.1-rc1, 0.5.0" of "acme/vpc/aws"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the accountAdmin key through A
+    Then the protocol lists the versions "0.1.0, 0.1.1-rc1, 0.5.0" of "acme/vpc/aws"
+    And token "h" counts one session more than "before" through A
+
+  @vcs @op:registryModuleVersions @case:denial
+  Scenario: Every caller who may not read a module is listed none of its versions, and none is challenged
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "0.1.0" of "terraform-aws-vpc" through A
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the accountAdmin key through B
+    Then the protocol lists the versions "0.1.0" of "acme/vpc/aws"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with no credential through B
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/vpc/aws","versions":[]}]}'
+    And the answer carries no WWW-Authenticate header
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with a bearer that is no credential through A
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/vpc/aws","versions":[]}]}'
+    And the answer carries no WWW-Authenticate header
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the noRole key through B
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/vpc/aws","versions":[]}]}'
+    And the answer carries no WWW-Authenticate header
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the otherAccount key through A
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/vpc/aws","versions":[]}]}'
+    And the answer carries no WWW-Authenticate header
+    When the registry is asked "GET /registry/modules/v1/acme/nothing/aws/versions" with the API key token of the accountAdmin key through B
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/nothing/aws","versions":[]}]}'
+    And the answer carries no WWW-Authenticate header
+    When the registry is asked "GET /registry/modules/v1/nobody/vpc/aws/versions" with the API key token of the accountAdmin key through A
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"nobody/vpc/aws","versions":[]}]}'
+    And the answer carries no WWW-Authenticate header
+
+  @vcs @op:registryModuleDownload @case:success
+  Scenario: A reader downloads an active version, yanked or not, through a signed URL of its archive
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/version?id={v1.0.0}" through B
+    Then the answer's downloadLink is 'null'
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through A
+    Then the protocol answers 204
+    And the answer's X-Terraform-Get is a signed URL of the archive of the version "v1.0.0", living 600 seconds
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/version?id={v1.0.0}" through A
+    Then the answer's downloadLink is 'null'
+    Given token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/{v1.0.0}/yank" with '{"note":"Leaks a bucket."}' through B
+    And it answers 200
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through B
+    Then the protocol answers 204
+    And the answer's X-Terraform-Get is a signed URL of the archive of the version "v1.0.0", living 600 seconds
+
+  @vcs @op:registryModuleDownload @case:success
+  Scenario: A download's signed URL lives registry.download.url_ttl
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database, with the settings '{"registry":{"download":{"url_ttl":"5m"}}}'
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through B
+    Then the protocol answers 204
+    And the answer's X-Terraform-Get is a signed URL of the archive of the version "v1.0.0", living 300 seconds
+
+  @vcs @op:registryModuleDownload @case:denial
+  Scenario: A caller who may not read a module downloads none of its versions
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with no credential through A
+    Then the protocol answers 404 as "text/plain" with the body '404 page not found'
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with a bearer that is no credential through B
+    Then the protocol answers 404 as "text/plain" with the body '404 page not found'
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the noRole key through A
+    Then the protocol answers 404 as "text/plain" with the body '404 page not found'
+
+  @vcs @op:registryModuleDownload @case:failure
+  Scenario: A failed version and a pending one do not download
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the head of "main" of "terraform-aws-vpc" is kept as "bare"
+    And a commit to "main" of "terraform-aws-vpc" writing "network/main.tf":
+      """
+      terraform {}
+      """
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"{top}","projectRoot":"network"}}' through A
+    And it answers 201
+    And token "h" releases the versions "0.3.0" of "terraform-aws-vpc" through A
+    And the version "v0.3.0" of "terraform-aws-vpc" is put back to PENDING
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.4.0","commitSha":"{bare}"}' through A
+    And the answer's id is kept as the version "failed"
+    And token "h" eventually reads the version "failed" of "terraform-aws-vpc" as "FAILED" through B
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/0.4.0/download" with the API key token of the accountAdmin key through A
+    Then the protocol answers 404 as "text/plain" with the body '404 page not found'
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/0.3.0/download" with the API key token of the accountAdmin key through B
+    Then the protocol answers 404 as "text/plain" with the body '404 page not found'
+
+  @vcs @op:registryModuleDownload @case:failure
+  Scenario Outline: A download's version segment is read leniently
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/<segment>/download" with the API key token of the accountAdmin key through B
+    Then the protocol answers <status> with <answer>
+
+    Examples:
+      | segment | status | answer                                        |
+      | 1.0     | 204    | the archive of the version "v1.0.0"           |
+      | v1.0.0  | 204    | the archive of the version "v1.0.0"           |
+      | 7.7.7   | 404    | the text '404 page not found'                 |
+      | abc     | 400    | the text 'invalid module version: "abc"'      |
+
+  @vcs @op:registryModuleVersions @op:registryModuleDownload @case:success
+  Scenario: A session token lists and downloads a module's version
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "n"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "h" through B
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with token "h" through A
+    Then the protocol answers 204 with the archive of the version "v1.0.0"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "n" through A
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/vpc/aws","versions":[]}]}'
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with token "n" through B
+    Then the protocol answers 404 with the text '404 page not found'
+    Given the accountAdmin key is exchanged through A for token "other"
+    And token "other" sends "DELETE /api/v1/sessions" through A
+    And it answers 200
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "h" through A
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/vpc/aws","versions":[]}]}'
+    And the answer carries no WWW-Authenticate header
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with token "h" through A
+    Then the protocol answers 404 with the text '404 page not found'
+
+  @vcs @docker @op:registryModuleVersions @op:registryModuleDownload @case:success
+  Scenario: A run's token reads the registry and the API while the run works
+    Given the release indexes serve the recorded fixtures
+    And a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And a Git repository "infra" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "legacy" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And the answer's pool token names the pool "pool" and chains to the pool CA, its serial kept as "cert"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}"},"manageState":false}' through B
+    And token "h" eventually reads the stack "infra" tracking the commit kept as "seed" through A
+    And the launcher "l" registers with the key of "csr" and the certificate "cert" through A
+    And token "h" sends "DELETE /api/v1/stacks/infra?destroyResources=true" through A
+    And it answers 200
+    And token "h" sends "GET /api/v1/stacks/infra/runs" through B
+    And the answer's first run names "destroy"
+    And token "h" eventually reads the run "destroy" in the state "READY" through A
+    And token "l" sends "POST /worker/v1/poll" with '{"busy":false,"wait":5}' through B
+    And the answer assigns the run "destroy", its run token kept as "rt"
+    And token "rt" sends "GET /worker/v1/runs/{destroy}/spec" through A
+    And the specification's sealed part opens with the key of "csr" to an in-run API token, kept as "it"
+    And token "rt" sends "POST /worker/v1/runs/{destroy}/reports" with '{"event":"started","state":"INITIALIZING","stateVersion":3}' through B
+    And it answers 200
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "it" through A
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with token "it" through B
+    Then the protocol answers 204 with the archive of the version "v1.0.0"
+    When token "it" sends "GET /api/v1/stacks/infra" through A
+    Then it answers 200
+    When token "it" sends "GET /api/v1/modules/terraform-aws-vpc" through B
+    Then it answers 200
+    Given token "rt" sends "POST /worker/v1/runs/{destroy}/reports" with '{"event":"succeeded","state":"INITIALIZING","stateVersion":4}' through A
+    And the answer's state is '"PLANNING"'
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "it" through B
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with token "it" through A
+    Then the protocol answers 204 with the archive of the version "v1.0.0"
+    When token "it" sends "GET /api/v1/stacks/infra" through B
+    Then it answers 200
+    When token "it" sends "GET /api/v1/modules/terraform-aws-vpc" through A
+    Then it answers 200
+    Given token "rt" sends "POST /worker/v1/runs/{destroy}/reports" with '{"event":"succeeded","state":"PLANNING","stateVersion":5,"delta":{"add":0,"change":0,"delete":0,"import":0,"outputs":false}}' through B
+    And the answer's state is '"DESTROYING"'
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "it" through A
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with token "it" through B
+    Then the protocol answers 204 with the archive of the version "v1.0.0"
+    When token "it" sends "GET /api/v1/stacks/infra" through A
+    Then it answers 200
+    When token "it" sends "GET /api/v1/modules/terraform-aws-vpc" through B
+    Then it answers 200
+    Given token "rt" sends "POST /worker/v1/runs/{destroy}/reports" with '{"event":"succeeded","state":"DESTROYING","stateVersion":6}' through B
+    And the answer's action is '"exit"'
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "it" through A
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/vpc/aws","versions":[]}]}'
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with token "it" through B
+    Then the protocol answers 404 with the text '404 page not found'
+    When token "it" sends "GET /api/v1/stacks/infra" through A
+    Then it answers a 401 problem "unauthenticated"
+    When token "it" sends "GET /api/v1/modules/terraform-aws-vpc" through B
+    Then it answers a 401 problem "unauthenticated"
+
+  @op:registryModuleVersions @op:registryModuleDownload @op:registryDiscovery @case:denial
+  Scenario: With modules switched off for the installation, the protocol refuses a reader in plain text
+    Given the installation switches off the features "modules"
+    And two infraweave servers, A and B, on one database
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the accountAdmin key through A
+    Then the protocol answers 403 as "text/plain" with the body 'feature disabled'
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through B
+    Then the protocol answers 403 as "text/plain" with the body 'feature disabled'
+    When the registry is asked "GET /.well-known/terraform.json" with the API key token of the accountAdmin key through A
+    Then the protocol answers 200 as "application/json"
+
+  @vcs @op:registryModuleVersions @op:registryModuleDownload @op:registryDiscovery @case:success
+  Scenario: An organization on the Free tier with billing on is served the protocol
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database, with an operator key
+    And the operator key is exchanged through A for token "op"
+    And the accountAdmin key is exchanged through B for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And token "op" gives the accountAdmin organization the tier "Free" through A
+    And token "op" turns billing on through A
+    And the tier read through A with token "h" is the tier "Free" as token "op" reads it through A
+    And the tier read through B with token "h" is the tier "Free" as token "op" reads it through A
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the accountAdmin key through B
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through A
+    Then the protocol answers 204 with the archive of the version "v1.0.0"
+    When the registry is asked "GET /.well-known/terraform.json" with no credential through B
+    Then the protocol answers 200 as "application/json"
+
+  @vcs @op:registryModuleVersions @op:registryModuleDownload @op:registryDiscovery @case:success
+  Scenario: An organization on the Free tier with billing off is served the protocol
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database, with an operator key
+    And the operator key is exchanged through A for token "op"
+    And the accountAdmin key is exchanged through B for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And token "op" gives the accountAdmin organization the tier "Free" through A
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the accountAdmin key through B
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through A
+    Then the protocol answers 204 with the archive of the version "v1.0.0"
+    When the registry is asked "GET /.well-known/terraform.json" with no credential through B
+    Then the protocol answers 200 as "application/json"
+
+  @vcs @op:registryModuleDownload @op:moduleVersion @op:module @case:success
+  Scenario: A download moves the version's lastPulledAt once a minute
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/version?id={v1.0.0}" through B
+    Then the answer's lastPulledAt is 'null'
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
+    Then the answer's lastPulledAt is 'null'
+    Given the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through A
+    And the protocol answers 204
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/version?id={v1.0.0}" through B
+    Then the answer's lastPulledAt is a time within the scenario's run
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
+    Then the answer's lastPulledAt is 'null'
+    Given 30 seconds pass for the last pull of the version "v1.0.0"
+    And the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through B
+    And the protocol answers 204
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/version?id={v1.0.0}" through A
+    Then the answer's lastPulledAt is where time passing put the version "v1.0.0"
+    Given 31 seconds pass for the last pull of the version "v1.0.0"
+    And the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through A
+    And the protocol answers 204
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/version?id={v1.0.0}" through B
+    Then the answer's lastPulledAt is a time within the scenario's run
+    Given token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/{v1.0.0}/yank" with '{"note":"Leaks a bucket."}' through B
+    And it answers 200
+    And 61 seconds pass for the last pull of the version "v1.0.0"
+    And the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the accountAdmin key through B
+    And the protocol answers 204
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/version?id={v1.0.0}" through A
+    Then the answer's lastPulledAt is a time within the scenario's run
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through B
+    Then the answer's lastPulledAt is 'null'
+
+  @op:registryModulesNotFound @case:failure
+  Scenario Outline: Every other path under the module protocol is not found, as JSON
+    Given two infraweave servers, A and B, on one database
+    When the registry is asked "GET <path>" with <credential> through A
+    Then the protocol answers 404 as "application/json" with the body '{"errors":[{"message":"not found"}]}'
+
+    Examples:
+      | path                                       | credential                                 |
+      | /registry/modules/v1/                      | no credential                              |
+      | /registry/modules/v1/                      | the API key token of the accountAdmin key  |
+      | /registry/modules/v1/acme                  | no credential                              |
+      | /registry/modules/v1/acme                  | the API key token of the accountAdmin key  |
+      | /registry/modules/v1/acme/vpc/aws          | no credential                              |
+      | /registry/modules/v1/acme/vpc/aws          | the API key token of the accountAdmin key  |
+      | /registry/modules/v1/search                | no credential                              |
+      | /registry/modules/v1/search                | the API key token of the accountAdmin key  |
+      | /registry/modules/v1/acme/vpc/aws/download | no credential                              |
+      | /registry/modules/v1/acme/vpc/aws/download | the API key token of the accountAdmin key  |

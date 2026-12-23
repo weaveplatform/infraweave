@@ -175,7 +175,7 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger, m Mode) error {
 			domains.cron(db.Primary(), log),
 			domains.Schedules.Sources(),
 			slices.Concat(domains.VCS.Jobs(), domains.Runs.Jobs(), domains.State.Jobs(), domains.Policies.Jobs(),
-				domains.Schedules.Jobs()),
+				domains.Schedules.Jobs(), domains.Registry.Jobs()),
 			domains,
 			log,
 			health,

@@ -679,6 +679,13 @@ in the `sources` store under `<account>/<run>`, bounded by
 `runs.source.max_archive_size`; the transaction that ends the run deletes
 it. Nothing is shared across runs or accounts.
 
+A module's run receives its module's tree alone: the archive holds the
+module's project root at its top, with no `.git` and no file from above
+the root, and a test case's `project_root` is relative to it. Observed on
+2026-12-23, a Spacelift module test run's `source` held exactly the
+module's project root, with no `.git` in it or above it, and its
+`git rev-parse HEAD` failed.
+
 This is stricter than Spacelift, whose workers download the source from the
 VCS themselves: "your source code is downloaded directly by Spacelift
 workers" ([VCS Agent Pools](https://docs.spacelift.io/concepts/vcs-agent-pools)).

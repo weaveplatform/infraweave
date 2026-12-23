@@ -229,8 +229,14 @@ func (o *Objects) SignPut(ctx context.Context, store objectstore.Name, key strin
 
 // SignGet signs a GET URL for a live object, or answers
 // objectstore.ErrNotFound. The URL hands out the bytes as stored, sealed
-// when the store is.
+// when the store is, and lives the store's default lifetime.
 func (o *Objects) SignGet(ctx context.Context, store objectstore.Name, key string) (objectstore.Signed, error) {
+	return o.SignGetFor(ctx, store, key, 0)
+}
+
+// SignGetFor is SignGet with a URL that lives ttl; 0 is the store's
+// default lifetime.
+func (o *Objects) SignGetFor(ctx context.Context, store objectstore.Name, key string, ttl time.Duration) (objectstore.Signed, error) {
 	var sealed []byte
 	if err := tx.Q(ctx, o.db).QueryRow(ctx, live, store, key).Scan(&sealed); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -240,7 +246,7 @@ func (o *Objects) SignGet(ctx context.Context, store objectstore.Name, key strin
 			sql.Unavailable(err))
 	}
 	//nolint:wrapcheck // the drivers' errors name the key
-	return o.w.SignURL(ctx, http.MethodGet, store, key, 0, objectstore.Constraints{})
+	return o.w.SignURL(ctx, http.MethodGet, store, key, ttl, objectstore.Constraints{})
 }
 
 // uploaded records the SHA-256 of a server-side write once its upload

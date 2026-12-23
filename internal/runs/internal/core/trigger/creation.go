@@ -69,6 +69,7 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 		AlwaysCreate:         in.Mode == runsapi.None, OncePerCommit: in.Mode == runsapi.OncePerCommit,
 		BeforeCreate: in.BeforeCreate,
 		Module:       in.Module, ConfigElements: in.ConfigElements, Title: in.Title,
+		ExpectFailure: in.ExpectFailure,
 	})
 	if errors.Is(err, lifecycle.ErrDisabled) || errors.Is(err, lifecycle.ErrDeleting) || errors.Is(err, lifecycle.ErrLocked) {
 		return runsapi.CreatedRun{}, fmt.Errorf("%w: %w", runsapi.ErrCreationRefused, err)
@@ -79,6 +80,14 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 	if created && run.DriftDetection {
 		if err := s.driftDisabled(ctx, run); err != nil {
 			return runsapi.CreatedRun{}, err
+		}
+	}
+	if created && in.SkipNote != "" {
+		if _, err := s.d.Lifecycle.Transition(ctx, lifecycle.Request{
+			Account: run.Account, Run: run.ID, Version: run.Version, To: kernel.RunStateSkipped,
+			Driver: machine.DriverScheduler, Note: in.SkipNote,
+		}); err != nil {
+			return runsapi.CreatedRun{}, err //nolint:wrapcheck // the lifecycle names the move
 		}
 	}
 	return runsapi.CreatedRun{ID: run.ID, Created: created}, nil
@@ -148,9 +157,13 @@ func (s *Service) driftDisabled(ctx context.Context, run lifecycle.Run) error {
 // accepts; a runtime configuration, a JSON object, and its variables only
 // on a TRACKED run, and the configuration without variables on a module's
 // run, whose configuration elements are its environment; drift detection only on a PROPOSED run; and each of
-// these only with Mode None, since each always creates a fresh run. Each
+// these only with Mode None, since each always creates a fresh run; a skip
+// note only on a module's test run. Each
 // external dependency ID must be one external.ValidID accepts.
 func creationShape(in runsapi.CreateRequest) bool {
+	if in.SkipNote != "" && (in.Module == nil || in.Type != kernel.RunTypeTesting) {
+		return false
+	}
 	if (in.Type == kernel.RunTypeTask) != (in.Task != nil) {
 		return false
 	}

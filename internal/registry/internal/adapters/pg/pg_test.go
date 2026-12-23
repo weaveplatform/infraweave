@@ -17,6 +17,8 @@ import (
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/testcase"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
 )
 
 // TestMain migrates the registry stream alone: no registry table
@@ -88,6 +90,54 @@ func TestUnitStoreUnavailable(t *testing.T) {
 			return result(s.Suggest(ctx, acct, search.SuggestionsInput{}, port.Scope{}))
 		},
 		"ContextDeleted": func(ctx context.Context) error { return s.ContextDeleted(ctx, acct, id) },
+		"TestCases":      func(ctx context.Context) error { return result(s.TestCases(ctx, acct, id, id)) },
+		"AddTestRun": func(ctx context.Context) error {
+			return s.AddTestRun(ctx, version.TestRun{Account: acct, Module: id, Version: id, Run: id})
+		},
+		"TestRuns":    func(ctx context.Context) error { return result(s.TestRuns(ctx, acct, id, id)) },
+		"TestRunOf":   func(ctx context.Context) error { return result(s.TestRunOf(ctx, acct, id)) },
+		"LockVersion": func(ctx context.Context) error { return result(s.LockVersion(ctx, acct, id, id)) },
+		"SetTestPassed": func(ctx context.Context) error {
+			return result(s.SetTestPassed(ctx, acct, id, true))
+		},
+		"CreateVersion with test cases": func(ctx context.Context) error {
+			return s.CreateVersion(ctx, version.Version{
+				Account: acct, Module: id, ID: id, State: version.StatePending,
+				Tests: []testcase.Case{{Name: "plain"}},
+			})
+		},
+		"CreateVersion": func(ctx context.Context) error {
+			return s.CreateVersion(ctx, version.Version{Account: acct, Module: id, ID: id, State: version.StatePending})
+		},
+		"Version": func(ctx context.Context) error { return result(s.Version(ctx, acct, id, id)) },
+		"Versions": func(ctx context.Context) error {
+			_, err := s.Versions(ctx, acct, id, version.Page{Limit: 1})
+			return err
+		},
+		"HeldVersions":    func(ctx context.Context) error { return result(s.HeldVersions(ctx, acct, id)) },
+		"SetVersionState": func(ctx context.Context) error { return s.SetVersionState(ctx, acct, id, id, version.StateActive) },
+		"SetArchive":      func(ctx context.Context) error { return s.SetArchive(ctx, acct, id, id, "k", "s", 1) },
+		"SetMetadata": func(ctx context.Context) error {
+			return s.SetMetadata(ctx, acct, id, id, version.Metadata{})
+		},
+		"FindVersion":   func(ctx context.Context) error { return result(s.FindVersion(ctx, acct, id, &id, "0.1.0")) },
+		"CountVersions": func(ctx context.Context) error { return result(s.CountVersions(ctx, acct, id, version.StateActive)) },
+		"AnnotateVersion": func(ctx context.Context) error {
+			return result(s.AnnotateVersion(ctx, acct, id, id, nil))
+		},
+		"YankVersion": func(ctx context.Context) error {
+			return result(s.YankVersion(ctx, acct, id, id, time.Now(), "someone", nil))
+		},
+		"DeleteVersion":        func(ctx context.Context) error { return result(s.DeleteVersion(ctx, acct, id, id)) },
+		"ArchiveKeys":          func(ctx context.Context) error { return result(s.ArchiveKeys(ctx, acct, id)) },
+		"NewestVersion":        func(ctx context.Context) error { return result(s.NewestVersion(ctx, acct, id)) },
+		"HighestActiveVersion": func(ctx context.Context) error { return result(s.HighestActiveVersion(ctx, acct, id)) },
+		"SearchVersions": func(ctx context.Context) error {
+			return result(s.SearchVersions(ctx, acct, id, id, search.Input{}))
+		},
+		"SuggestVersions": func(ctx context.Context) error {
+			return result(s.SuggestVersions(ctx, acct, id, id, search.SuggestionsInput{}))
+		},
 		"AttachContext": func(ctx context.Context) error {
 			return s.AttachContext(ctx, configapi.ModuleContextAttachment{Account: acct, ID: id, Module: id, Context: id})
 		},

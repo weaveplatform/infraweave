@@ -79,6 +79,13 @@
 -- handover gave it, which decides whether a reference expression's result
 -- changed when the stack's next upstream run ends; a sensitive value has
 -- none, and the column is NULL until a handover gave the run one.
+-- failed_in is the state a test run's first failed phase was in, NULL
+-- while no phase failed; it tells the module's owner how the run ended.
+-- destroy_skipped is set on a test run whose environment sets
+-- INFRAWEAVE_SKIP_DESTROYING: it passes through DESTROYING, which destroys
+-- nothing, and finishes.
+-- expect_failure is whether a test run's test case is negative, expected
+-- to fail; NULL for a run that is no test case.
 CREATE TABLE runs (
     account_id       uuid        NOT NULL,
     id               uuid        NOT NULL,
@@ -124,7 +131,10 @@ CREATE TABLE runs (
     workflow_id      uuid,
     outputs_changed  text[],
     input_digests    jsonb,
-    created_at       timestamptz NOT NULL DEFAULT now(),
+    failed_in        text,
+    destroy_skipped  boolean     NOT NULL DEFAULT false,
+    expect_failure   boolean,
+    created_at      timestamptz NOT NULL DEFAULT now(),
     updated_at       timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (account_id, id),
     CHECK (priority IN ('low', 'normal', 'high')),
@@ -151,6 +161,8 @@ CREATE INDEX runs_stack_created ON runs (account_id, stack_id, created_at, id);
 CREATE INDEX runs_state ON runs (account_id, state);
 -- A module's runs are read and deleted by the module.
 CREATE INDEX runs_module ON runs (account_id, module_id, id DESC) WHERE module_id IS NOT NULL;
+CREATE INDEX runs_module_created ON runs (account_id, module_id, created_at, id)
+    WHERE module_id IS NOT NULL;
 
 -- A run token names its run by ID alone, with no account, so an ID names
 -- one run in the installation and the worker API finds the run by it.

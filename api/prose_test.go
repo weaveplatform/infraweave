@@ -76,7 +76,7 @@ func TestUnitServedProse(t *testing.T) {
 	for _, v := range projectReferences(t, api.Served) {
 		t.Error(v)
 	}
-	for _, file := range []string{"operator.openapi.yaml", "worker.openapi.yaml"} {
+	for _, file := range []string{"operator.openapi.yaml", "worker.openapi.yaml", "registry.openapi.yaml"} {
 		b, err := repofiles.Read(t, "api/"+file)
 		if err != nil {
 			t.Fatal(err)

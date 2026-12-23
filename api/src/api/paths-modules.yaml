@@ -1897,7 +1897,7 @@ paths:
         field: searchModuleVersions
         operation: query
         type: Module
-      x-infraweave-cost: standard
+      x-infraweave-cost: expensive
       x-infraweave-divergence:
         - rate-limit
       x-rest-style: field
@@ -1951,7 +1951,7 @@ paths:
         field: searchModuleVersionsSuggestions
         operation: query
         type: Module
-      x-infraweave-cost: standard
+      x-infraweave-cost: expensive
       x-infraweave-divergence:
         - rate-limit
       x-rest-style: field
@@ -2252,7 +2252,7 @@ paths:
         field: versionCreate
         operation: mutation
         type: Mutation
-      x-infraweave-cost: standard
+      x-infraweave-cost: expensive
       x-infraweave-divergence:
         - idempotency-key
         - rate-limit
@@ -2488,7 +2488,7 @@ paths:
         field: versionTrigger
         operation: mutation
         type: Mutation
-      x-infraweave-cost: standard
+      x-infraweave-cost: expensive
       x-infraweave-divergence:
         - idempotency-key
         - rate-limit

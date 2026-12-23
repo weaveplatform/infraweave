@@ -30,7 +30,7 @@ const runColumns = `account_id, id, stack_id, type, state, state_version, state_
 	stop_requested_at, coalesce(stop_requested_by, ''), coalesce(stop_note, ''), stop_delivered_at,
 	kill_requested_at, coalesce(kill_requested_by, ''), coalesce(kill_note, ''), kill_delivered_at,
 	logs_deleted_at, resolved_config, organization_id, public_worker_pool_id,
-	workflow_id, module, title`
+	workflow_id, module, title, coalesce(failed_in, ''), destroy_skipped, expect_failure`
 
 // insertColumns are runColumns as an INSERT names them, with the
 // priority_tier the claim orders by and without the delta, which a plan
@@ -39,17 +39,17 @@ const insertColumns = `account_id, id, stack_id, type, state, state_version, sta
 	commit, triggered_by, priority, drift_detection, runtime_config, force_apply_mode,
 	local_workspace, worker_pool_id, worker_id, created_at, updated_at, priority_tier, command,
 	skip_initialization, resolved_config, organization_id, public_worker_pool_id, workflow_id,
-	module_id, module, title`
+	module_id, module, title, expect_failure`
 
 // scanRun reads one row of runColumns.
 func scanRun(row pgx.Row) (lifecycle.Run, error) {
 	var (
-		r                    lifecycle.Run
-		typ, state, priority string
-		commit, d, module    []byte
-		command              *string
-		skipInit             bool
-		stop, kill           signalRow
+		r                              lifecycle.Run
+		typ, state, priority, failedIn string
+		commit, d, module              []byte
+		command                        *string
+		skipInit                       bool
+		stop, kill                     signalRow
 	)
 	err := row.Scan(&r.Account, &r.ID, &r.Stack, &typ, &state, &r.Version, &r.StateChangedAt,
 		&commit, &r.TriggeredBy, &priority, &r.DriftDetection, &r.RuntimeConfig, &r.ForceApply,
@@ -57,7 +57,7 @@ func scanRun(row pgx.Row) (lifecycle.Run, error) {
 		&skipInit, &r.ReplanTargets,
 		&stop.at, &stop.by, &stop.note, &stop.delivered,
 		&kill.at, &kill.by, &kill.note, &kill.delivered, &r.LogsDeletedAt, &r.ResolvedConfig,
-		&r.Organization, &r.PublicWorkerPool, &r.Workflow, &module, &r.Title)
+		&r.Organization, &r.PublicWorkerPool, &r.Workflow, &module, &r.Title, &failedIn, &r.DestroySkipped, &r.ExpectFailure)
 	if err != nil {
 		return lifecycle.Run{}, err //nolint:wrapcheck // the caller names the read
 	}
@@ -79,6 +79,7 @@ func scanRun(row pgx.Row) (lifecycle.Run, error) {
 	}
 	r.Type, r.State, r.Priority = kernel.RunType(typ), kernel.RunState(state),
 		kernel.RunPriority(priority)
+	r.FailedIn = kernel.RunState(failedIn)
 	r.StateChangedAt, r.CreatedAt, r.UpdatedAt = r.StateChangedAt.UTC(), r.CreatedAt.UTC(),
 		r.UpdatedAt.UTC()
 	if r.LogsDeletedAt != nil {
@@ -121,12 +122,15 @@ func (s *Store) Lock(ctx context.Context, acct kernel.AccountID, id kernel.ULID)
 }
 
 // Move writes run's new state, state_version and state_changed_at from
-// step, and appends step to its transitions.
+// step, and step's FailedIn unless an earlier phase failed first, keeps
+// a destroy step skips, and appends step to its transitions.
 func (s *Store) Move(ctx context.Context, run lifecycle.Run, step lifecycle.Step) error {
 	_, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE runs
-		SET state = $3, state_version = $4, state_changed_at = $5, updated_at = $5
+		SET state = $3, state_version = $4, state_changed_at = $5, updated_at = $5,
+			failed_in = coalesce(failed_in, nullif($6, '')), destroy_skipped = destroy_skipped OR $7
 		WHERE account_id = $1 AND id = $2`,
-		run.Account, run.ID, string(step.State), step.Sequence, step.At)
+		run.Account, run.ID, string(step.State), step.Sequence, step.At, string(step.FailedIn),
+		step.DestroySkipped)
 	if err != nil {
 		return fmt.Errorf("runs: move run %s: %w", run.ID, sql.Unavailable(err))
 	}
@@ -158,13 +162,13 @@ func (s *Store) Insert(ctx context.Context, run lifecycle.Run, step lifecycle.St
 	}
 	_, err = tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO runs (`+insertColumns+`)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, nullif($13, ''),
-			nullif($14, ''), $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)`,
+			nullif($14, ''), $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)`,
 		run.Account, run.ID, run.Stack, string(run.Type), string(run.State), run.Version,
 		run.StateChangedAt, commit, run.TriggeredBy, string(run.Priority), run.DriftDetection,
 		[]byte(run.RuntimeConfig), run.ForceApply, run.LocalWorkspace, run.WorkerPool, run.Worker,
 		run.CreatedAt, run.UpdatedAt, kernel.RunTier(run.Priority, run.Type, run.DriftDetection),
 		command, skipInit, run.ResolvedConfig, run.Organization, run.PublicWorkerPool, run.Workflow,
-		moduleID, module, run.Title)
+		moduleID, module, run.Title, run.ExpectFailure)
 	if err != nil {
 		return fmt.Errorf("runs: insert run %s: %w", run.ID, sql.Unavailable(err))
 	}
