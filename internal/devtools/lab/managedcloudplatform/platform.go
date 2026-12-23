@@ -34,6 +34,10 @@ type Platform struct {
 	Environ func() []string
 	// Tunnel opens the run's quick tunnel; nil is tunnel.Quick.
 	Tunnel Tunnel
+	// Reached proves that the tunnel at public carries a request to the
+	// origin it was opened to, whose server answers with the handler serve
+	// is given; nil is tunnel.Reach within TunnelReachBound.
+	Reached func(ctx context.Context, public string, serve func(http.Handler)) error
 	// Client reaches Dex's issuer as the internet reaches it; nil is a
 	// client that trusts the system's roots.
 	Client *http.Client
@@ -144,6 +148,12 @@ type Platform struct {
 const (
 	// DiscoveryBound bounds the wait for Dex's discovery document.
 	DiscoveryBound = 2 * time.Minute
+	// TunnelAttempts is how many quick tunnels a run opens before it gives
+	// up on one that carries requests, and TunnelReachBound how long each
+	// has to. Some quick tunnels' names never appear in public DNS, however
+	// long they are waited for, and a new tunnel has a new name.
+	TunnelAttempts   = 3
+	TunnelReachBound = 5 * time.Minute
 	// Poll is the interval between discovery requests.
 	Poll = time.Second
 	// discoveryRequestBound bounds one discovery request.
@@ -171,6 +181,13 @@ func (p *Platform) tunnel() Tunnel {
 		return p.Tunnel
 	}
 	return tunnel.Quick{}
+}
+
+func (p *Platform) reached(ctx context.Context, public string, serve func(http.Handler)) error {
+	if p.Reached != nil {
+		return p.Reached(ctx, public, serve)
+	}
+	return tunnel.Reach{Client: p.Client, Bound: TunnelReachBound}.ProveServed(ctx, public, serve) //nolint:wrapcheck // the caller names the tunnel
 }
 
 func (p *Platform) client() *http.Client {
