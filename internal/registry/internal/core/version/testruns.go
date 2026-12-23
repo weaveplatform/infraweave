@@ -136,6 +136,17 @@ func newTestRun(rc runsapi.RuntimeConfigs, m port.Module, v Version, c testcase.
 		sum := sha256.Sum256([]byte(e.Value))
 		out = append(out, runsapi.ConfigElement{Name: e.Name, Checksum: hex.EncodeToString(sum[:]), Value: []byte(e.Value)})
 	}
+	mod := runModule(m)
+	negative := c.Negative
+	return runsapi.CreateRequest{
+		Account: v.Account, Type: kernel.RunTypeTesting, Mode: runsapi.None, TriggeredBy: runTriggeredBy(v),
+		Commit: runCommit(m, v),
+		Module: &mod, ConfigElements: out, Title: c.Name, ExpectFailure: &negative, RuntimeConfig: checked.Stored,
+	}, nil
+}
+
+// runModule is m as a run of it carries it.
+func runModule(m port.Module) runsapi.Module {
 	mod := runsapi.Module{
 		ID: m.ID, Slug: m.Slug, Name: m.Name, TerraformProvider: m.TerraformProvider, Provider: m.Provider,
 		Space:  m.Space,
@@ -149,20 +160,25 @@ func newTestRun(rc runsapi.RuntimeConfigs, m port.Module, v Version, c testcase.
 	if m.RunnerImage != nil {
 		mod.RunnerImage = *m.RunnerImage
 	}
-	by := v.TriggeredBy
-	if by == "" {
-		by = testTriggeredBy
+	return mod
+}
+
+// runCommit is v's commit as a run of m works on it, on m's branch.
+func runCommit(m port.Module, v Version) runsapi.Commit {
+	return runsapi.Commit{
+		Hash: v.Commit.Hash, Tag: v.Commit.Tag, URL: v.Commit.URL, Message: v.Commit.Message,
+		AuthorName: v.Commit.AuthorName, AuthorLogin: v.Commit.AuthorLogin, Timestamp: v.Commit.Timestamp,
+		Branch: m.Branch,
 	}
-	negative := c.Negative
-	return runsapi.CreateRequest{
-		Account: v.Account, Type: kernel.RunTypeTesting, Mode: runsapi.None, TriggeredBy: by,
-		Commit: runsapi.Commit{
-			Hash: v.Commit.Hash, Tag: v.Commit.Tag, URL: v.Commit.URL, Message: v.Commit.Message,
-			AuthorName: v.Commit.AuthorName, AuthorLogin: v.Commit.AuthorLogin, Timestamp: v.Commit.Timestamp,
-			Branch: m.Branch,
-		},
-		Module: &mod, ConfigElements: out, Title: c.Name, ExpectFailure: &negative, RuntimeConfig: checked.Stored,
-	}, nil
+}
+
+// runTriggeredBy is who a run of v is triggered by: its releaser, or the
+// registry for a version that records none.
+func runTriggeredBy(v Version) string {
+	if v.TriggeredBy == "" {
+		return testTriggeredBy
+	}
+	return v.TriggeredBy
 }
 
 // startTests creates, in the context's transaction, the run of each of

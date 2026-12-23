@@ -154,12 +154,14 @@ const (
 )
 
 // Held is a version of a module as the number rule reads it: its ID,
-// number, state and commit.
+// number, state and commit, and whether it is FAILED because its PARSE
+// run did not finish.
 type Held struct {
-	ID     kernel.ULID
-	Number Number
-	State  State
-	Commit string
+	ID          kernel.ULID
+	Number      Number
+	State       State
+	Commit      string
+	ParseFailed bool
 }
 
 // InUseError refuses a number a PENDING or ACTIVE version of the module
@@ -172,13 +174,15 @@ func (e *InUseError) Error() string {
 
 // Free is nil when no PENDING or ACTIVE version of held carries n, and an
 // *InUseError naming the one that does otherwise. A FAILED version's
-// number is free, and no rule orders numbers: a skipped or a lower number
-// is accepted.
+// number is free unless its PARSE run did not finish, and no rule orders
+// numbers: a skipped or a lower number is accepted.
 //
 // ref: Spacelift as observed, 2026-12-19; decision 0014 § "Module versions"
+// ref: capture C361
 func Free(held []Held, n Number) error {
 	for _, h := range held {
-		if (h.State == StatePending || h.State == StateActive) && h.Number.Compare(n) == 0 && h.Number.Pre == n.Pre {
+		holds := h.State == StatePending || h.State == StateActive || h.ParseFailed
+		if holds && h.Number.Compare(n) == 0 && h.Number.Pre == n.Pre {
 			return &InUseError{Held: h}
 		}
 	}

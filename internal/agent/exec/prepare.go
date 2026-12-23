@@ -56,6 +56,22 @@ func (r *run) prepare(ctx context.Context) {
 	r.failure = r.setUp(ctx)
 }
 
+// writeFiles writes the run's mounted files, its registry credential and
+// its OIDC federation token, answering the note of what failed, empty
+// when nothing did.
+func (r *run) writeFiles() string {
+	if err := r.files(); err != nil {
+		return fmt.Sprintf("The mounted files cannot be written: %v.", err)
+	}
+	if err := r.registryCredential(); err != nil {
+		return fmt.Sprintf("The registry credential cannot be written: %v.", err)
+	}
+	if err := r.oidcToken(); err != nil {
+		return fmt.Sprintf("The OIDC federation token cannot be written: %v.", err)
+	}
+	return ""
+}
+
 // setUp is prepare's work; it answers the note of what failed, empty when
 // nothing did.
 func (r *run) setUp(ctx context.Context) string {
@@ -82,14 +98,8 @@ func (r *run) setUp(ctx context.Context) string {
 		return "The project root " + name + " is not a directory of the checkout."
 	}
 
-	if err := r.files(); err != nil {
-		return fmt.Sprintf("The mounted files cannot be written: %v.", err)
-	}
-	if err := r.registryCredential(); err != nil {
-		return fmt.Sprintf("The registry credential cannot be written: %v.", err)
-	}
-	if err := r.oidcToken(); err != nil {
-		return fmt.Sprintf("The OIDC federation token cannot be written: %v.", err)
+	if d := r.writeFiles(); d != "" {
+		return d
 	}
 	r.refresh(ctx)
 	if r.terragrunt() && !r.h.Spec.Terragrunt.RunAll {
@@ -297,7 +307,7 @@ func (r *run) environment(creds []string) ([]string, error) {
 // reads it, not the CLI configuration file, for a tfr:// source.
 //
 // ref: report 20 § 6.4
-const registryTokenVariable = "TG_TF_REGISTRY_TOKEN"
+const registryTokenVariable = "TG_TF_REGISTRY_TOKEN" //nolint:gosec // a variable's name, not a credential
 
 // errNoHome reports commands with no home directory to read the CLI
 // configuration file from.

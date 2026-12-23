@@ -534,6 +534,11 @@ var (
 	ErrNoOutputs = errors.New(
 		"workers: a succeeded report of APPLYING comes after its outputs are recorded",
 	)
+	// ErrNoModuleMetadata reports a succeeded report of a PARSE run's
+	// PERFORMING whose state version recorded no module metadata.
+	ErrNoModuleMetadata = errors.New(
+		"workers: a succeeded report of a PARSE run's PERFORMING comes after its module metadata is recorded",
+	)
 )
 
 // Reports is the runs domain's side of a claimed run's calls, a back edge

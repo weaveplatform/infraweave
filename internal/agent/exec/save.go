@@ -37,7 +37,10 @@ const (
 	PlanArtifact    = "plan.json"
 	ChangesArtifact = "changes.json"
 	OutputsArtifact = "outputs.json"
-	WorkspaceName   = "workspace"
+	// ModuleMetadataArtifact is the document a PARSE run records of its
+	// module's source.
+	ModuleMetadataArtifact = "module-metadata.json"
+	WorkspaceName          = "workspace"
 )
 
 // errUpload marks uploads the worker API answered other than as declared.

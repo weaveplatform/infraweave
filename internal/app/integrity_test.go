@@ -333,6 +333,18 @@ func TestAccOrphans(t *testing.T) {
 		t.Errorf("with a version's test run whose run is gone:\n%s\nwant:\n%s",
 			strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
+	// A module version names the PARSE run that parses its metadata.
+	if _, err := q.Exec(ctx, `INSERT INTO module_versions (account_id, module_id, id, number, number_order,
+			state, commit, parse_run_id)
+		VALUES ($1, $2, $3, '0.2.0', '\x01', 'PENDING', '{}', gen_random_uuid())`,
+		acct, tested, kernel.NewULID()); err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, "run module_versions(account_id, parse_run_id) 1")
+	if got := entities(run()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("with a version whose PARSE run is gone:\n%s\nwant:\n%s",
+			strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
 	// A module's run holds the module; deleting the module's row outside
 	// its deletion leaves the run.
 	if _, err := q.Exec(ctx, `INSERT INTO runs (account_id, id, module_id, module, type, state, commit, triggered_by)

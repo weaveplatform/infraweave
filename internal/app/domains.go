@@ -338,6 +338,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Fetch:          fetch,
 	})
 	runs.BindTestHooks(registryDomain.TestHook())
+	runs.BindParseHooks(registryDomain.ParseHook())
 	registryDomain.BindRuns(runs.RunAccess())
 	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())
 	access.ResolveSubjects(registryassembly.ProviderEntity, registryDomain.ProviderSpaceOf())

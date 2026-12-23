@@ -247,6 +247,14 @@ CREATE TABLE module_versions (
     archive_sha256 text,
     archive_size   bigint,
     metadata       jsonb,
+    -- The PARSE run that parses the version's metadata on a worker, for a
+    -- module that names a runner image. It has no foreign key because
+    -- runs belong to the runs domain; the orphan count finds one whose
+    -- run is gone.
+    parse_run_id   uuid,
+    -- Whether the version is FAILED because its PARSE run did not finish;
+    -- such a version keeps its number from a new release of it.
+    parse_failed   boolean     NOT NULL DEFAULT false,
     notes          text,
     yanked_at      timestamptz,
     yanked_by      text,

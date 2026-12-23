@@ -92,7 +92,8 @@
                     "TRACKED",
                     "TASK",
                     "TESTING",
-                    "DESTROY"
+                    "DESTROY",
+                    "PARSE"
                   ]
                 }
               }

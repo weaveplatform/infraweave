@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
+	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
@@ -118,7 +119,7 @@ func TestUnitStoreUnavailable(t *testing.T) {
 		"SetVersionState": func(ctx context.Context) error { return s.SetVersionState(ctx, acct, id, id, version.StateActive) },
 		"SetArchive":      func(ctx context.Context) error { return s.SetArchive(ctx, acct, id, id, "k", "s", 1) },
 		"SetMetadata": func(ctx context.Context) error {
-			return s.SetMetadata(ctx, acct, id, id, version.Metadata{})
+			return s.SetMetadata(ctx, acct, id, id, modulemetadata.Metadata{})
 		},
 		"FindVersion":   func(ctx context.Context) error { return result(s.FindVersion(ctx, acct, id, &id, "0.1.0")) },
 		"CountVersions": func(ctx context.Context) error { return result(s.CountVersions(ctx, acct, id, version.StateActive)) },

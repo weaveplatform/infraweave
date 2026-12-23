@@ -167,13 +167,14 @@ func TestUnitProtocolRunReports(t *testing.T) {
 		code int
 		typ  string
 	}{
-		workersapi.ErrNotOnWorker:   {http.StatusConflict, "invalid-state"},
-		workersapi.ErrMovedOn:       {http.StatusConflict, "invalid-state"},
-		workersapi.ErrReportRefused: {http.StatusConflict, "invalid-state"},
-		workersapi.ErrUploadExists:  {http.StatusConflict, "already-exists"},
-		workersapi.ErrNoWorkspace:   {http.StatusNotFound, "not-found"},
-		workersapi.ErrDeltaRefused:  {http.StatusBadRequest, "invalid-request"},
-		workersapi.ErrNoOutputs:     {http.StatusBadRequest, "invalid-request"},
+		workersapi.ErrNotOnWorker:      {http.StatusConflict, "invalid-state"},
+		workersapi.ErrMovedOn:          {http.StatusConflict, "invalid-state"},
+		workersapi.ErrReportRefused:    {http.StatusConflict, "invalid-state"},
+		workersapi.ErrUploadExists:     {http.StatusConflict, "already-exists"},
+		workersapi.ErrNoWorkspace:      {http.StatusNotFound, "not-found"},
+		workersapi.ErrDeltaRefused:     {http.StatusBadRequest, "invalid-request"},
+		workersapi.ErrNoOutputs:        {http.StatusBadRequest, "invalid-request"},
+		workersapi.ErrNoModuleMetadata: {http.StatusBadRequest, "invalid-request"},
 	} {
 		r.err = err
 		code, p := f.call(t, path+"/reports", token, report)

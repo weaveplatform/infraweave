@@ -88,11 +88,15 @@ func Read(r io.Reader) (Handoff, error) {
 }
 
 // First is the state the runner's first started report names, the one
-// the run's preparation leads to: INITIALIZING after PREPARING, PLANNING
-// after PREPARING_REPLAN, and after PREPARING_APPLY DESTROYING for a
-// destroy run and APPLYING for any other; empty for any other state.
+// the run's preparation leads to: after PREPARING, PERFORMING for a PARSE
+// run, which parses its module with no tool to initialize, and
+// INITIALIZING for any other; PLANNING after PREPARING_REPLAN; and after
+// PREPARING_APPLY DESTROYING for a destroy run and APPLYING for any
+// other; empty for any other state.
 func (h Handoff) First() wire.WorkerState {
 	switch {
+	case h.Assigned == wire.AssignmentStatePREPARING && h.Spec.Run.Type == wire.PARSE:
+		return wire.WorkerStatePERFORMING
 	case h.Assigned == wire.AssignmentStatePREPARING:
 		return wire.WorkerStateINITIALIZING
 	case h.Assigned == wire.AssignmentStatePREPARINGREPLAN:

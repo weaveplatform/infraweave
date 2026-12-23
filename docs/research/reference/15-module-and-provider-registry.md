@@ -340,6 +340,9 @@ version (observed 2026-12-20, C341).
 | `run(id)` and `runStack(runId)` answer not found for a module's test run; the run and its logs are read only through `module(id) { run(id) { logs } }`. | Observed 2026-12-23 (C357) |
 | A test run waiting on a private pool with no worker is in `searchSchedulableRuns` at position 1, with the module's `stackId` and `stackName`, `isModule: true`, the module's provider and space, the run `TESTING` and `READY`, and `version` the version's ID; the pool's `users` lists the module with `isModule: true`, and its `pendingRuns` is 1. | Observed 2026-12-23 (C358) |
 | `starSet(id: <module id>, star: true)` answers the module's `id` and `name`, typed `Stack`, and the module's `starred` is then true. | Observed 2026-12-23 (C359) |
+| A module with symbolic links and no `runnerImage` gets no `PARSE` run: `metadataParsingRun` is null and the version is `ACTIVE` at once, with its metadata. | Observed 2026-12-23 (C360) |
+| A `PARSE` run that fails goes `QUEUED>READY>PREPARING>FAILED`; its version is `FAILED` with no metadata. `versionTrigger` answers a new `PENDING` version with the same number, while a later `versionCreate` of that number is refused as already existing. | Observed 2026-12-23 (C361) |
+| A version's `PARSE` and `TESTING` runs start in the same second; the test runs do not wait, and the version is `ACTIVE` once both have finished. | Observed 2026-12-23 (C362) |
 | The `run_updated` notification input of a module's test run could not be sampled: the account records no notification policy evaluation. | Attempted 2026-12-20 (C329) |
 
 ### 5.2 Local preview

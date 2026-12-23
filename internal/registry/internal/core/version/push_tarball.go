@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -259,32 +260,32 @@ func (dirTree) Close() error { return nil }
 
 // pack writes the tree at dir as v's archive, puts it, pending, in the
 // modules store and describes it as module name's metadata.
-func (s *Service) pack(ctx context.Context, v Version, name, dir string) (string, objectstore.Object, Metadata, error) {
+func (s *Service) pack(ctx context.Context, v Version, name, dir string) (string, objectstore.Object, modulemetadata.Metadata, error) {
 	t := dirTree{os.DirFS(dir).(fs.ReadLinkFS)}
 	f, err := os.CreateTemp("", "module-archive-*.tar.gz")
 	if err != nil {
-		return "", objectstore.Object{}, Metadata{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
+		return "", objectstore.Object{}, modulemetadata.Metadata{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
 	}
 	defer os.Remove(f.Name()) //nolint:errcheck // a temporary file
 	defer f.Close()           //nolint:errcheck // as above
 	size, err := writeArchive(f, t, s.maxArchive)
 	if errors.Is(err, errNoFiles) {
-		return "", objectstore.Object{}, Metadata{}, invalidAt("/tarballURL", kernel.ReasonRule, noModuleRoot)
+		return "", objectstore.Object{}, modulemetadata.Metadata{}, invalidAt("/tarballURL", kernel.ReasonRule, noModuleRoot)
 	} else if err != nil {
-		return "", objectstore.Object{}, Metadata{}, unread(err.Error())
+		return "", objectstore.Object{}, modulemetadata.Metadata{}, unread(err.Error())
 	}
-	md, err := Describe(t, name)
+	md, err := modulemetadata.Describe(t, name)
 	if err != nil {
-		return "", objectstore.Object{}, Metadata{}, invalidAt("/tarballURL", kernel.ReasonRule,
+		return "", objectstore.Object{}, modulemetadata.Metadata{}, invalidAt("/tarballURL", kernel.ReasonRule,
 			"could not generate repository metadata: "+err.Error())
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return "", objectstore.Object{}, Metadata{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
+		return "", objectstore.Object{}, modulemetadata.Metadata{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)
 	}
 	key := ArchiveKey(v.Account, v.Module, v.ID)
 	obj, err := s.objects.Put(ctx, objectstore.Modules, key, f, size)
 	if err != nil {
-		return "", objectstore.Object{}, Metadata{}, fmt.Errorf("registry: store the archive of version %s: %w", v.ID, err)
+		return "", objectstore.Object{}, modulemetadata.Metadata{}, fmt.Errorf("registry: store the archive of version %s: %w", v.ID, err)
 	}
 	return key, obj, md, nil
 }

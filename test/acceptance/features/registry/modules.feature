@@ -1237,6 +1237,41 @@ Feature: Modules
     And token "h" eventually reads the run "outputs" of the module "terraform-default-outputs" as "FINISHED" through B
     And token "h" eventually reads the version "empty" of "terraform-default-outputs" as "ACTIVE" through A
 
+  @docker @tofu @op:versionCreate @op:moduleVersion @op:moduleRun @case:success
+  Scenario: A module with a runner image is parsed by a run
+    Given the release indexes serve the recorded fixtures
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
+    And a commit to "main" of "terraform-aws-vpc" writing "main.tf":
+      """
+      variable "cidr" {}
+
+      output "id" { value = var.cidr }
+      """
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"legacy","workerPool":"{pool}","runnerImage":"{runner.opentofu}"}}' through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0"}' through B
+    Then it answers 201
+    And the answer's state is '"PENDING"'
+    And the answer's metadata is 'null'
+    And the answer's metadataParsingRun is kept as the run "parse", and its commit's message as "message"
+    And the answer's id is kept as the version "parsed"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/run?id={parse}" through A
+    Then it answers 200
+    And the answer's type is '"PARSE"'
+    And the answer's title is '"{message}"'
+    And token "h" eventually reads the run "parse" of the module "terraform-aws-vpc" as "FINISHED" through B
+    And the answer's run history is "QUEUED,READY,PREPARING,PERFORMING,FINISHED"
+    And token "h" eventually reads the version "parsed" of "terraform-aws-vpc" as "ACTIVE" through A
+    And the answer's metadataParsingRun.id is '"{parse}"'
+    And the answer's metadata.root.inputs lists the name "cidr"
+    And the answer's metadata.root.outputs lists the name "id"
+
   @op:moduleRun @case:denial
   Scenario: A module's run in a space the caller cannot read answers as one that does not exist
     Given two infraweave servers, A and B, on one database

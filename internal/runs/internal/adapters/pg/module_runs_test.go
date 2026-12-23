@@ -539,6 +539,10 @@ func (h *handoverTokens) InRunToken(_ context.Context, r accessapi.InRunRequest)
 }
 
 func (h *handoverTokens) FederationToken(_ context.Context, r accessapi.FederationRequest) (accessapi.Token, error) {
+	if r.RunType == kernel.RunTypeParse {
+		// The access domain mints no federation token for a PARSE run.
+		return accessapi.Token{}, errors.New("no federation token for a PARSE run")
+	}
 	h.federation = append(h.federation, r)
 	return accessapi.Token{Raw: "oidc"}, nil
 }
@@ -660,7 +664,8 @@ func (w *world) claimed(t *testing.T, in runsapi.CreateRequest, pool kernel.ULID
 // and the federation token's caller are the module's, neither the
 // stacks nor the configuration domain is asked anything, and the cloud
 // domain is asked for the test run alone, a task using no cloud
-// credentials.
+// credentials. A PARSE run, which runs no command, is handed over with
+// no federation token and downloads no tool.
 //
 // ref: decision 0006 § "In-run API token"
 // ref: decision 0006 § "OIDC federation token"
@@ -686,7 +691,7 @@ func TestAccModuleRunHandover(t *testing.T) {
 	}}
 	h := w.moduleHandover(map[kernel.ULID]string{space: "team"}, true)
 
-	for _, typ := range []kernel.RunType{kernel.RunTypeTesting, kernel.RunTypeTask} {
+	for _, typ := range []kernel.RunType{kernel.RunTypeTesting, kernel.RunTypeTask, kernel.RunTypeParse} {
 		in := w.moduleRequest(m, typ)
 		in.ConfigElements = elements
 		var root *string
@@ -701,7 +706,7 @@ func TestAccModuleRunHandover(t *testing.T) {
 			vendorConfig = json.RawMessage(`{"workflowTool":"OPEN_TOFU"}`)
 			wantTool = &workersapi.SpecTool{Name: "tofu", Version: "1.10.0", Download: true}
 		}
-		asked := len(h.credentials.calls)
+		asked, minted := len(h.credentials.calls), len(h.tokens.federation)
 		run := w.claimed(t, in, pool)
 		var got workersapi.Handover
 		w.quiet(t, func() {
@@ -719,8 +724,11 @@ func TestAccModuleRunHandover(t *testing.T) {
 		if !reflect.DeepEqual(spec.Stack, wantStack) {
 			t.Errorf("%s stack %+v, want %+v", typ, spec.Stack, wantStack)
 		}
+		if typ == kernel.RunTypeParse {
+			wantTool.Download = false
+		}
 		if spec.Tool == nil || spec.Tool.Name != wantTool.Name || spec.Tool.Version != wantTool.Version ||
-			!spec.Tool.Download || !reflect.DeepEqual(spec.Hooks, hooks) {
+			spec.Tool.Download != wantTool.Download || !reflect.DeepEqual(spec.Hooks, hooks) {
 			t.Errorf("%s tool %+v, hooks %v; want %+v, %v", typ, spec.Tool, spec.Hooks, wantTool, hooks)
 		}
 		wantSource := workersapi.SpecSource{
@@ -754,6 +762,12 @@ func TestAccModuleRunHandover(t *testing.T) {
 			t.Errorf("%s sources %q, want %q last", typ, h.sources.calls, want)
 		}
 		tok := h.tokens.inRun[len(h.tokens.inRun)-1]
+		if typ == kernel.RunTypeParse {
+			if tok.Slug != "terraform-aws-vpc" || tok.Run != run || len(h.tokens.federation) != minted {
+				t.Errorf("PARSE in-run %+v, %d federation tokens", tok, len(h.tokens.federation)-minted)
+			}
+			continue
+		}
 		fed := h.tokens.federation[len(h.tokens.federation)-1]
 		if tok.Slug != "terraform-aws-vpc" || tok.Run != run || fed.CallerType != accessapi.FederationModule ||
 			fed.Caller != "terraform-aws-vpc" || fed.RunType != typ || fed.Run != run {

@@ -104,17 +104,18 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 }
 
 // creationOwner reports whether in names exactly one owner its type
-// fits: a stack's tracked, proposed or task run, or a module's testing
-// or task run, which always creates a fresh run and alone carries
-// configuration elements and a title. A module's runs are its test cases and its
-// tasks.
+// fits: a stack's tracked, proposed or task run, or a module's testing,
+// task or parse run, which always creates a fresh run and alone carries
+// configuration elements and a title. A module's runs are its test cases,
+// its tasks and the runs that parse its versions' metadata.
 //
 // ref: decision 0008 § "The state machine is the authority"
 // ref: report 15 § 5.1
 func creationOwner(in runsapi.CreateRequest) bool {
 	if m := in.Module; m != nil {
 		return in.Stack.IsZero() && !m.ID.IsZero() && !m.Space.IsZero() && m.Slug != "" &&
-			(in.Type == kernel.RunTypeTesting || in.Type == kernel.RunTypeTask) && in.Mode == runsapi.None
+			(in.Type == kernel.RunTypeTesting || in.Type == kernel.RunTypeTask || in.Type == kernel.RunTypeParse) &&
+			in.Mode == runsapi.None
 	}
 	return !in.Stack.IsZero() && len(in.ConfigElements) == 0 && in.Title == "" &&
 		(in.Type == kernel.RunTypeTracked || in.Type == kernel.RunTypeProposed || in.Type == kernel.RunTypeTask)

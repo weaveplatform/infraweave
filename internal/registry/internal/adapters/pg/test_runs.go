@@ -242,6 +242,22 @@ func (s *Store) LockVersion(ctx context.Context, acct kernel.AccountID, module, 
 	return v, nil
 }
 
+// LockParsedVersion reads acct's module's version whose PARSE run is
+// run, holding its row until the transaction ends; ErrNotFound when no
+// version of the module names it.
+func (s *Store) LockParsedVersion(ctx context.Context, acct kernel.AccountID, module, run kernel.ULID) (version.Version, error) {
+	v, err := scanVersion(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+versionColumns+`
+		FROM module_versions v WHERE v.account_id = $1 AND v.module_id = $2 AND v.parse_run_id = $3 FOR UPDATE`,
+		acct, module, run))
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return version.Version{}, fmt.Errorf("%w: parsed by %s", version.ErrNotFound, run)
+	case err != nil:
+		return version.Version{}, fmt.Errorf("registry: lock the version parsed by %s: %w", run, sql.Unavailable(err))
+	}
+	return v, nil
+}
+
 // SetTestPassed records whether acct's test run of run passed, once.
 func (s *Store) SetTestPassed(ctx context.Context, acct kernel.AccountID, run kernel.ULID, passed bool) (bool, error) {
 	tag, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE module_version_test_runs SET passed = $3

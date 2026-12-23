@@ -16,7 +16,8 @@ var _ runsapi.TestHook = (*Service)(nil)
 // Ended judges the test case whose run e ended, in the transaction that
 // ends the run: it records whether the case passed, makes a PENDING
 // version FAILED at its first case that did not, leaving its other runs
-// to end on their own, and ACTIVE once every case passed. The version's
+// to end on their own, and ACTIVE once every case passed and, for a
+// version a PARSE run parses, that run finished. The version's
 // row is locked before its test runs' rows on every path, so two runs
 // ending together wait on each other rather than deadlock. An ending no
 // version names, such as that of a deleted version's run, and one heard
@@ -24,6 +25,7 @@ var _ runsapi.TestHook = (*Service)(nil)
 //
 // ref: decision 0014 § "Module versions", "Test outcome"
 // ref: Spacelift as observed, 2026-12-19: the version FAILED as soon as the first test run failed; that run carried on to its own end
+// ref: capture C362
 func (s *Service) Ended(ctx context.Context, e runsapi.TestEnded) error {
 	r, err := s.store.TestRunOf(ctx, e.Account, e.Run)
 	if errors.Is(err, ErrNotFound) {
@@ -66,6 +68,9 @@ func (s *Service) Ended(ctx context.Context, e runsapi.TestEnded) error {
 		}
 	}
 	if done >= v.TestCount {
+		if !parsed(v) {
+			return nil
+		}
 		return s.store.SetVersionState(ctx, v.Account, v.Module, v.ID, StateActive) //nolint:wrapcheck // as above
 	}
 	return s.startReady(ctx, suite{v: v}, started, passedIDs)

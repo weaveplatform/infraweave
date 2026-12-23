@@ -7,7 +7,9 @@
 // implements to act on each drift detection run's finish in its
 // transaction, given its Drift; TestHook, which another domain implements to
 // hear how each module's test run ended, in the transaction that ends
-// it, given its TestEnded; DriftedResources, which reads the
+// it, given its TestEnded; ParseHook, which another domain implements
+// to hear how each module's PARSE run ended, with the metadata a
+// finished one recorded, given its ParseEnded; DriftedResources, which reads the
 // resources of a stack that drift detection marked drifted, each a
 // DriftedResource with when drift was first detected on it; RunSources, what a handover and a
 // run's end ask of the vcs domain, including bounded repository file reads,

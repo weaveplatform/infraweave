@@ -76,6 +76,10 @@ var refusals = []struct {
 		workersapi.ErrNoOutputs, problem.InvalidRequest,
 		"A succeeded report of APPLYING comes after the apply's outputs.json is recorded.",
 	},
+	{
+		workersapi.ErrNoModuleMetadata, problem.InvalidRequest,
+		"A succeeded report of a PARSE run's PERFORMING comes after its module-metadata.json is recorded.",
+	},
 }
 
 // answer maps the service's refusals to problems: a refused hosting

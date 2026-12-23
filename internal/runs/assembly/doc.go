@@ -7,7 +7,9 @@
 // runsapi.Updated and runsapi.DriftDetected with the outbox, BindDriftHooks
 // binds the runsapi.DriftHook back edges each drift detection run's finish
 // calls in its transaction, BindTestHooks binds the runsapi.TestHook back
-// edges each module's test run's end calls in its transaction, and
+// edges each module's test run's end calls in its transaction,
+// BindParseHooks binds the runsapi.ParseHook back edges each module's
+// PARSE run's end calls in its transaction, and
 // BindSources binds the vcs domain's
 // runsapi.RunSources and stacksapi.StackSources, back edges, so a run's
 // end releases its source credentials and a trigger resolves the commit

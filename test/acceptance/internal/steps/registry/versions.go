@@ -22,6 +22,7 @@ type versionSteps struct{ w *harness.World }
 
 func (s *versionSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's id is kept as the version "(\w+)"$`, s.keep)
+	sc.Step(`^the answer's metadataParsingRun is kept as the run "(\w+)", and its commit's message as "(\w+)"$`, s.keepParseRun)
 	sc.Step(`^the answer's (triggeredBy|yankedBy) is the login of the (\w+) key$`, s.login)
 	sc.Step(`^the answer lists the versions "([^"]*)"$`, s.lists)
 	sc.Step(`^the answer lists the version "([^"]+)" as "([A-Z]+)"$`, s.listsAs)
@@ -359,6 +360,26 @@ func (s *versionSteps) member(name string) (string, error) {
 		return "", fmt.Errorf("%w: %s is no string: %d %s", harness.ErrStep, name, r.Status, r.Body)
 	}
 	return v, nil
+}
+
+// keepParseRun keeps the ID of the run that parses the answered version
+// as {run}, and the message of the version's commit, which titles that
+// run, as {message}.
+func (s *versionSteps) keepParseRun(run, message string) error {
+	r := s.w.Last()
+	var body struct {
+		MetadataParsingRun *struct {
+			ID string `json:"id"`
+		} `json:"metadataParsingRun"`
+		Commit struct {
+			Message string `json:"message"`
+		} `json:"commit"`
+	}
+	if err := json.Unmarshal(r.Body, &body); err != nil || body.MetadataParsingRun == nil || body.MetadataParsingRun.ID == "" {
+		return fmt.Errorf("%w: the version names no PARSE run: %d %s", harness.ErrStep, r.Status, r.Body)
+	}
+	s.w.IDs[run], s.w.IDs[message] = body.MetadataParsingRun.ID, body.Commit.Message
+	return nil
 }
 
 // keep keeps the answered version's ID as {name}.

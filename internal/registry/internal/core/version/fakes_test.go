@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
@@ -50,7 +51,7 @@ type store struct {
 	created  []version.Version
 	states   []version.State
 	archive  string
-	metadata *version.Metadata
+	metadata *modulemetadata.Metadata
 	foundID  *kernel.ULID
 	page     version.Page
 	page2    []version.Version
@@ -137,7 +138,7 @@ func (s *store) ArchiveKeys(context.Context, kernel.AccountID, kernel.ULID) ([]s
 	return s.keys, s.err("ArchiveKeys")
 }
 
-func (s *store) SetMetadata(_ context.Context, _ kernel.AccountID, _, _ kernel.ULID, md version.Metadata) error {
+func (s *store) SetMetadata(_ context.Context, _ kernel.AccountID, _, _ kernel.ULID, md modulemetadata.Metadata) error {
 	if err := s.err("SetMetadata"); err != nil {
 		return err
 	}
@@ -185,6 +186,14 @@ func (s *store) TestRunOf(context.Context, kernel.AccountID, kernel.ULID) (versi
 
 func (s *store) LockVersion(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (version.Version, error) {
 	return s.v, s.err("LockVersion")
+}
+
+func (s *store) LockParsedVersion(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (version.Version, error) {
+	return s.v, s.err("LockParsedVersion")
+}
+
+func (s *store) SetParseFailed(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) error {
+	return s.err("SetParseFailed")
 }
 
 func (s *store) SetTestPassed(_ context.Context, _ kernel.AccountID, run kernel.ULID, passed bool) (bool, error) {

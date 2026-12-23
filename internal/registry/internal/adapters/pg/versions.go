@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -46,7 +47,8 @@ func (c commitJSON) commit() registryapi.Commit {
 // module_versions v.
 const versionColumns = `v.account_id, v.module_id, v.id, v.number, v.state, v.commit,
 	v.triggered_by, v.archive_key, v.archive_sha256, v.archive_size, v.metadata, v.notes, v.yanked_at, v.yanked_by, v.yank_note,
-	v.created_at, v.test_count, v.version_count, v.last_pulled_at`
+	v.created_at, v.test_count, v.version_count, v.last_pulled_at, v.parse_run_id,
+	v.parse_failed`
 
 // scanVersion reads versionColumns, then extra.
 func scanVersion(row pgx.Row, extra ...any) (version.Version, error) {
@@ -61,7 +63,8 @@ func scanVersion(row pgx.Row, extra ...any) (version.Version, error) {
 	)
 	if err := row.Scan(append([]any{
 		&v.Account, &v.Module, &v.ID, &number, &state, &commit, &by, &key, &sum, &size, &v.Metadata, &v.Notes,
-		&v.YankedAt, &yankedBy, &v.YankNote, &v.CreatedAt, &v.TestCount, &v.VersionCount, &v.LastPulledAt,
+		&v.YankedAt, &yankedBy, &v.YankNote, &v.CreatedAt, &v.TestCount, &v.VersionCount, &v.LastPulledAt, &v.ParseRun,
+		&v.ParseFailed,
 	}, extra...)...); err != nil {
 		return version.Version{}, err //nolint:wrapcheck // callers name the read
 	}
@@ -98,11 +101,12 @@ func (s *Store) CreateVersion(ctx context.Context, v version.Version) error {
 		return err
 	}
 	tag, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO module_versions (account_id, module_id, id,
-			number, number_order, state, commit, triggered_by, created_at, test_cases_sealed, test_count, version_count)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			number, number_order, state, commit, triggered_by, created_at, test_cases_sealed, test_count, version_count,
+			parse_run_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		ON CONFLICT (account_id, module_id, number) WHERE state IN ('PENDING', 'ACTIVE') DO NOTHING`,
 		v.Account, v.Module, v.ID, v.Number.String(), v.Number.Order(), string(v.State),
-		toCommitJSON(v.Commit), by, v.CreatedAt, sealed, v.TestCount, v.VersionCount)
+		toCommitJSON(v.Commit), by, v.CreatedAt, sealed, v.TestCount, v.VersionCount, v.ParseRun)
 	if err != nil {
 		return fmt.Errorf("registry: write version %s: %w", v.Number, sql.Unavailable(err))
 	}
@@ -199,7 +203,7 @@ func (s *Store) Versions(ctx context.Context, acct kernel.AccountID, module kern
 // HeldVersions reads the PENDING and ACTIVE versions of acct's module.
 func (s *Store) HeldVersions(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]version.Held, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+versionColumns+` FROM module_versions v
-		WHERE v.account_id = $1 AND v.module_id = $2 AND v.state IN ('PENDING', 'ACTIVE')`,
+		WHERE v.account_id = $1 AND v.module_id = $2 AND (v.state IN ('PENDING', 'ACTIVE') OR v.parse_failed)`,
 		acct, module)
 	if err != nil {
 		return nil, fmt.Errorf("registry: read the held versions of module %s: %w", module, sql.Unavailable(err))
@@ -212,6 +216,16 @@ func (s *Store) HeldVersions(ctx context.Context, acct kernel.AccountID, module 
 		return nil, fmt.Errorf("registry: read the held versions of module %s: %w", module, sql.Unavailable(err))
 	}
 	return out, nil
+}
+
+// SetParseFailed makes acct's module's version id FAILED because its
+// PARSE run did not finish.
+func (s *Store) SetParseFailed(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) error {
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE module_versions SET state = 'FAILED', parse_failed = true
+		WHERE account_id = $1 AND module_id = $2 AND id = $3`, acct, module, id); err != nil {
+		return fmt.Errorf("registry: fail version %s: %w", id, sql.Unavailable(err))
+	}
+	return nil
 }
 
 // SetVersionState sets the state of acct's module's version id.
@@ -325,7 +339,7 @@ func (s *Store) updateVersion(ctx context.Context, acct kernel.AccountID, module
 
 // SetMetadata records what was read from acct's module's version id's
 // source.
-func (s *Store) SetMetadata(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, md version.Metadata) error {
+func (s *Store) SetMetadata(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, md modulemetadata.Metadata) error {
 	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE module_versions SET metadata = $4
 		WHERE account_id = $1 AND module_id = $2 AND id = $3`, acct, module, id, md); err != nil {
 		return fmt.Errorf("registry: record the metadata of version %s: %w", id, sql.Unavailable(err))

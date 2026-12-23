@@ -146,7 +146,7 @@ CREATE TABLE runs (
     CHECK (kill_requested_at IS NULL OR stop_requested_at IS NOT NULL),
     CHECK ((stack_id IS NULL) <> (module_id IS NULL)),
     CHECK ((module_id IS NULL) = (module IS NULL)),
-    CHECK (module_id IS NULL OR type IN ('TESTING', 'TASK'))
+    CHECK (module_id IS NULL OR type IN ('TESTING', 'TASK', 'PARSE'))
 );
 
 -- A stack's run lists read its runs of some types newest first, and its

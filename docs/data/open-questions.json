@@ -4865,6 +4865,42 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C360",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Does a module with symbolic links and no runner image get a PARSE run? Observed on 2026-12-23: no; `metadataParsingRun` is null and the version is ACTIVE at once, with its metadata",
+      "howToCapture": "On a module with no `runnerImage`, release a version whose project root holds a symbolic link to a file inside it and another to a file outside it; read `metadataParsingRun`, `state` and `metadata`",
+      "blocks": "when a version is parsed by a PARSE run",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C361",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does a failed PARSE run do to its version? Observed on 2026-12-23: the run goes QUEUED>READY>PREPARING>FAILED; the version is FAILED with no metadata; `versionTrigger` answers a new PENDING version with the same number, while a later `versionCreate` of that number is refused as already existing",
+      "howToCapture": "Create a module whose `runnerImage` cannot be pulled, call `versionCreate`, wait for the PARSE run to end, read the version, then call `versionCreate` with the same number and `versionTrigger` on the failed version",
+      "blocks": "the state of a version whose PARSE run failed, and whether its number is free",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C362",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Do a version's test runs wait for its PARSE run? Observed on 2026-12-23: no; the PARSE and TESTING runs start in the same second, and the version is ACTIVE once both have finished",
+      "howToCapture": "On a module with `runnerImage` set and one test case, call `versionCreate` and compare the runs' histories and the version's state as each ends",
+      "blocks": "the order of a version's PARSE run and its test runs",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
     }
   ]
 }

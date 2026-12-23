@@ -25,7 +25,7 @@ type record struct {
 // created lists the run types the register's "all" stands for.
 var created = []kernel.RunType{
 	kernel.RunTypeProposed, kernel.RunTypeTracked, kernel.RunTypeTask,
-	kernel.RunTypeTesting, kernel.RunTypeDestroy,
+	kernel.RunTypeTesting, kernel.RunTypeDestroy, kernel.RunTypeParse,
 }
 
 func readRegister(t *testing.T) []record {
@@ -108,7 +108,7 @@ var drivenBy = map[machine.Driver][]string{
 	machine.DriverWorkerClaim:    {"T7", "T30", "T33"},
 	machine.DriverWorkerReport: {
 		"T10", "T11", "T12", "T13", "T15", "T16", "T18", "T19", "T32", "T35", "T36",
-		"T37", "T38", "T39", "T40", "T41", "T42", "T43", "T44", "T48",
+		"T37", "T38", "T39", "T40", "T41", "T42", "T43", "T44", "T48", "T49",
 	},
 	machine.DriverDecision: {"T17", "T18", "T20", "T21", "T22", "T47"},
 	machine.DriverTimers:   {"T4", "T9", "T25", "T27", "T31", "T34"},
@@ -191,8 +191,8 @@ func byNumber(a, b string) int {
 }
 
 // TestUnitTransitionNever checks that no edge enters UNKNOWN or PENDING or
-// leaves UNKNOWN, that a PARSE run takes none, and that every state an
-// edge names is a RunState.
+// leaves UNKNOWN, that every state an edge names is a RunState, and that
+// a PARSE run performs after its preparation and never initializes.
 func TestUnitTransitionNever(t *testing.T) {
 	for _, e := range machine.Edges() {
 		if e.To == kernel.RunStateUnknown || e.To == "PENDING" ||
@@ -203,18 +203,22 @@ func TestUnitTransitionNever(t *testing.T) {
 		if !e.To.Valid() || (e.From != machine.Created && !e.From.Valid()) {
 			t.Errorf("%s names a state that is no RunState: %s → %s", e.ID, e.From, e.To)
 		}
-		if slices.Contains(e.Types, kernel.RunTypeParse) ||
-			slices.Contains(e.Types, kernel.RunTypeUnknown) {
+		if slices.Contains(e.Types, kernel.RunTypeUnknown) {
 			t.Errorf("%s is taken by %v", e.ID, e.Types)
 		}
 		if len(e.Drivers) == 0 {
 			t.Errorf("%s has no driver", e.ID)
 		}
 	}
-	for _, s := range append(kernel.RunStates(), machine.Created) {
-		if n := machine.Next(kernel.RunTypeParse, s); len(n) != 0 {
-			t.Errorf("Next(PARSE, %q) = %+v", s, n)
+	var performs bool
+	for _, e := range machine.Next(kernel.RunTypeParse, kernel.RunStatePreparing) {
+		performs = performs || e.To == kernel.RunStatePerforming && e.ID == "T49"
+		if e.To == kernel.RunStateInitializing {
+			t.Errorf("a PARSE run initializes after its preparation: %+v", e)
 		}
+	}
+	if !performs {
+		t.Errorf("Next(PARSE, PREPARING) = %+v, want T49 to PERFORMING", machine.Next(kernel.RunTypeParse, kernel.RunStatePreparing))
 	}
 }
 

@@ -62,6 +62,16 @@ func (s *Service) moduleHandover(ctx context.Context, r lifecycle.Run) (workersa
 	if err != nil {
 		return workersapi.Handover{}, err
 	}
+	if r.Type == kernel.RunTypeParse {
+		// A PARSE run reads the module's source and runs no tool, so the
+		// launcher mounts no release for it.
+		if tool != nil {
+			tool.Download = false
+		}
+		if tg != nil {
+			tg.Download = false
+		}
+	}
 	spec := workersapi.Spec{
 		Run: workersapi.SpecRun{
 			Account: r.Account, ID: r.ID, Type: r.Type, State: r.State, StateVersion: r.Version,
@@ -168,10 +178,15 @@ func moduleEnvironment(elements []runsapi.ConfigElement, spec *workersapi.Spec, 
 // moduleFederation puts in sec the OIDC federation token of r, a module's
 // run, minted for the module when r's account has
 // featuresapi.OIDCFederation; a run of an account without it receives
-// none and goes on. A module's run carries no extra audience.
+// none and goes on, as does a PARSE run, which runs no command and for
+// which the access domain mints none. A module's run carries no extra
+// audience.
 //
 // ref: decision 0006 § "OIDC federation token"
 func (s *Service) moduleFederation(ctx context.Context, r lifecycle.Run, sec *secrets) error {
+	if r.Type == kernel.RunTypeParse {
+		return nil
+	}
 	err := s.federated(ctx, r)
 	if _, refused := errors.AsType[*featuresapi.Refusal](err); refused {
 		return nil

@@ -44,7 +44,7 @@ func (s *Service) Pushed(ctx context.Context, p registryapi.Push) error {
 	if err != nil {
 		return err //nolint:wrapcheck // the vcs domain names the read
 	}
-	_, err = s.release(ctx, m, src, commit, p.ModuleVersion, "")
+	_, err = s.release(ctx, m, src, commit, p.ModuleVersion, "", false)
 	if _, held := errors.AsType[*InUseError](err); held {
 		return nil
 	}

@@ -465,6 +465,11 @@ func (d *Domain) BindDriftHooks(hooks ...runsapi.DriftHook) { d.reports.BindDrif
 // constructs them.
 func (d *Domain) BindTestHooks(hooks ...runsapi.TestHook) { d.lifecycle.BindTestHooks(hooks...) }
 
+// BindParseHooks binds the domains told how each module's PARSE run
+// ended, with the metadata a finished one recorded, in the transaction
+// that ends it.
+func (d *Domain) BindParseHooks(hooks ...runsapi.ParseHook) { d.lifecycle.BindParseHooks(hooks...) }
+
 // BindSources binds the vcs domain's run sources and its resolution of a
 // stack's commits, back edges internal/app binds after it constructs that
 // domain; from then on a handover names the run's source and seals its
