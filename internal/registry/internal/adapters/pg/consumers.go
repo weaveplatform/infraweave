@@ -31,9 +31,9 @@ func (s *Store) ReplaceUsed(ctx context.Context, u consumer.Use, versions []vers
 			return fail(err)
 		}
 	}
-	if _, err := q.Exec(ctx, `INSERT INTO module_consumers (consumer_account_id, stack_id, used_run, consumer_run)
+	if _, err := q.Exec(ctx, `INSERT INTO module_consumers (account_id, stack_id, used_run, consumer_run)
 		VALUES ($1, $2, $3, $3)
-		ON CONFLICT (consumer_account_id, stack_id) DO UPDATE SET used_run = $3, consumer_run = $3`,
+		ON CONFLICT (account_id, stack_id) DO UPDATE SET used_run = $3, consumer_run = $3`,
 		u.Account, u.Stack, u.Run); err != nil {
 		return fail(err)
 	}
@@ -47,10 +47,10 @@ func (s *Store) ReplaceUsed(ctx context.Context, u consumer.Use, versions []vers
 // waits for its confirmation, changes nothing.
 func (s *Store) SetEnded(ctx context.Context, u consumer.Use, finished bool) error {
 	set := `UPDATE module_consumers SET consumer_run = finished_run
-		WHERE consumer_account_id = $1 AND stack_id = $2 AND consumer_run = $3`
+		WHERE account_id = $1 AND stack_id = $2 AND consumer_run = $3`
 	if finished {
 		set = `UPDATE module_consumers SET finished_run = $3
-			WHERE consumer_account_id = $1 AND stack_id = $2 AND consumer_run = $3`
+			WHERE account_id = $1 AND stack_id = $2 AND consumer_run = $3`
 	}
 	if _, err := tx.Q(ctx, s.db).Exec(ctx, set, u.Account, u.Stack, u.Run); err != nil {
 		return fmt.Errorf("registry: record the versions stack %s consumes: %w", u.Stack, sql.Unavailable(err))
@@ -63,7 +63,7 @@ func (s *Store) SetEnded(ctx context.Context, u consumer.Use, finished bool) err
 func (s *Store) forgetRuns(ctx context.Context, u consumer.Use) error {
 	if _, err := tx.Q(ctx, s.db).Exec(ctx, `DELETE FROM module_version_consumers c USING module_consumers s
 		WHERE c.consumer_account_id = $1 AND c.stack_id = $2
-			AND s.consumer_account_id = $1 AND s.stack_id = $2
+			AND s.account_id = $1 AND s.stack_id = $2
 			AND c.run_id <> s.used_run AND c.run_id IS DISTINCT FROM s.finished_run`,
 		u.Account, u.Stack); err != nil {
 		return fmt.Errorf("registry: forget the versions stack %s used: %w", u.Stack, sql.Unavailable(err))
@@ -74,7 +74,7 @@ func (s *Store) forgetRuns(ctx context.Context, u consumer.Use) error {
 // DeleteStackUse deletes what acct's stack uses and consumes.
 func (s *Store) DeleteStackUse(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) error {
 	if _, err := tx.Q(ctx, s.db).Exec(ctx, `WITH runs AS (
-			DELETE FROM module_consumers WHERE consumer_account_id = $1 AND stack_id = $2)
+			DELETE FROM module_consumers WHERE account_id = $1 AND stack_id = $2)
 		DELETE FROM module_version_consumers WHERE consumer_account_id = $1 AND stack_id = $2`, acct, stack); err != nil {
 		return fmt.Errorf("registry: delete the versions stack %s uses: %w", stack, sql.Unavailable(err))
 	}
@@ -89,7 +89,7 @@ func (s *Store) PurgeUse(ctx context.Context, acct kernel.AccountID, batch int) 
 			WHERE ctid = ANY(ARRAY(SELECT ctid FROM module_version_consumers WHERE consumer_account_id = $1 LIMIT $2))
 			RETURNING 1),
 		runs AS (DELETE FROM module_consumers
-			WHERE ctid = ANY(ARRAY(SELECT ctid FROM module_consumers WHERE consumer_account_id = $1 LIMIT $2))
+			WHERE ctid = ANY(ARRAY(SELECT ctid FROM module_consumers WHERE account_id = $1 LIMIT $2))
 			RETURNING 1)
 		SELECT (SELECT count(*) FROM versions) + (SELECT count(*) FROM runs)`, acct, batch).Scan(&deleted); err != nil {
 		return false, fmt.Errorf("registry: purge the versions account %s uses: %w", acct, sql.Unavailable(err))
@@ -107,7 +107,7 @@ func (s *Store) ConsumingStacks(ctx context.Context, acct kernel.AccountID, v ve
 	if err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT count(*),
 			coalesce(array_agg(c.stack_id) FILTER (WHERE c.consumer_account_id = $4), '{}')
 		FROM module_version_consumers c
-		JOIN module_consumers s ON s.consumer_account_id = c.consumer_account_id AND s.stack_id = c.stack_id
+		JOIN module_consumers s ON s.account_id = c.consumer_account_id AND s.stack_id = c.stack_id
 			AND s.consumer_run = c.run_id
 		WHERE c.account_id = $1 AND c.module_id = $2 AND c.version_id = $3`,
 		v.Account, v.Module, v.ID, acct).Scan(&all, &stacks); err != nil {
@@ -124,7 +124,7 @@ func (s *Store) UsedBy(ctx context.Context, acct kernel.AccountID, stacks []kern
 	}
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+versionColumns+`, c.stack_id, `+columns+`
 		FROM module_version_consumers c
-		JOIN module_consumers s ON s.consumer_account_id = c.consumer_account_id AND s.stack_id = c.stack_id
+		JOIN module_consumers s ON s.account_id = c.consumer_account_id AND s.stack_id = c.stack_id
 			AND s.used_run = c.run_id
 		JOIN module_versions v ON v.account_id = c.account_id AND v.module_id = c.module_id AND v.id = c.version_id
 		JOIN modules m ON m.account_id = v.account_id AND m.id = v.module_id

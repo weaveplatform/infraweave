@@ -315,12 +315,12 @@ CREATE INDEX module_version_consumers_stack ON module_version_consumers (consume
 -- in module_version_consumers.
 -- ref: decision 0014 § "Module versions"; capture C381
 CREATE TABLE module_consumers (
-    consumer_account_id uuid NOT NULL,
-    stack_id            uuid NOT NULL,
-    used_run            uuid NOT NULL,
-    finished_run        uuid,
-    consumer_run        uuid,
-    PRIMARY KEY (consumer_account_id, stack_id)
+    account_id   uuid NOT NULL,
+    stack_id     uuid NOT NULL,
+    used_run     uuid NOT NULL,
+    finished_run uuid,
+    consumer_run uuid,
+    PRIMARY KEY (account_id, stack_id)
 );
 
 -- A proposed local workspace of a module: the upload its test runs test,
