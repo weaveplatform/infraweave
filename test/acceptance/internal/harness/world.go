@@ -115,6 +115,9 @@ type World struct {
 	// deployed server, oldest first.
 	createdMu    sync.Mutex
 	createdPaths []createdResource
+	// afterCleanup are the functions AfterCleanup holds, in the order it
+	// was given them.
+	afterCleanup []func()
 }
 
 // createdResource is the API path of a member a scenario created, and the
@@ -158,6 +161,11 @@ func (w *World) processOnly(what string) error {
 	}
 	return nil
 }
+
+// AfterCleanup has f run once the target has deleted what the scenario
+// created, so that a name the scenario holds alone stays held while the
+// target's deletes still address it.
+func (w *World) AfterCleanup(f func()) { w.afterCleanup = append(w.afterCleanup, f) }
 
 func (w *World) create(path, token string) {
 	w.createdMu.Lock()

@@ -979,13 +979,14 @@ Each capability profile runs in `profiles/<name>/` of the run directory,
 with its own `coverage/`, `evidence/acceptance.log`,
 `evidence/cucumber.json` and `result.json`, and, when it failed, the
 deployment's diagnostics in its `evidence/`. After a capability profile
-on the deployed target, the run lists the spaces below the run space with
-the `accountAdmin` key and records those whose names start `acc-`, what a
-gherkin feature scenario's cleanup left, in
+on the deployed target, the run lists the spaces below the run space, and
+the stacks and contexts in or below it, with the `accountAdmin` key and
+records those whose names start `acc-`, what a gherkin feature scenario's
+cleanup left, each as its kind and name, in
 `evidence/<name>/leftovers.json` of the run directory, an empty list when
-there are none; any such space, or a list that cannot be read, fails that
-capability profile. The teardown's offboarding records the stacks and
-integrations whose names start `acc-`, in every account of every run
+there are none; any such leftover, or a list that cannot be read, fails
+that capability profile. The teardown's offboarding records the stacks,
+contexts and integrations whose names start `acc-`, in every account of every run
 organization, in `evidence/leftovers.json` of the run directory before it
 deletes them; any it names fails the run once they are deleted, as
 [`infraweave-lab down`](#infraweave-lab-down) describes. Beside them:
@@ -1205,18 +1206,20 @@ journal.
 
 Offboarding takes each run organization apart through the platform's API
 as the test user, never its database, in this order. In each account of
-each organization the onboarding record names, it lists the stacks and
-the Azure and AWS integrations whose names start `acc-`, and records
-everything found so far in `evidence/leftovers.json`; then it deletes
-those stacks, whose deletion takes each stack's Google Cloud integration
-and service account with it, then those integrations, each Azure
+each organization the onboarding record names, it lists the stacks, the
+contexts and the Azure and AWS integrations whose names start `acc-`, and
+records everything found so far in `evidence/leftovers.json`; then it
+deletes those stacks, whose deletion takes each stack's Google Cloud
+integration and service account with it, then those contexts, which the
+platform keeps while a stack is attached and which keep their space from
+being deleted, then those integrations, each Azure
 deletion taking its Entra application with it, then the run space and
 the keys. Last, the operator deletes each organization. Each deletion is
 read back as 404; whatever is already absent counts as done, so a
 repeated teardown passes, and offboarding never waits on an
 organization's purge. A stack that refuses its deletion, such as one with
-an active run, fails the cleanup naming the stack and the answer, and
-keeps the journal for a retry or the reaper. A leftover is a leak: when
+an active run, fails the cleanup naming the stack and the answer, with
+the platform's reason for refusing, and keeps the journal for a retry or the reaper. A leftover is a leak: when
 `evidence/leftovers.json` names anything, offboarding still deletes it
 and finishes, `platform.offboarding` is `offboarded`, and the cleanup and
 the run fail, the `error` naming each leftover.

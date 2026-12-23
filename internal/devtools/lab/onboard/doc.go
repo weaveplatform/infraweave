@@ -19,17 +19,19 @@
 // with no grant, holds the businessAdmin key. Its Record, journaled as it
 // grows, holds slugs and IDs only, and Evidence is the part a capability
 // profile run publishes. Offboard signs the test user in again and, in each account,
-// lists the stacks and the Azure and AWS integrations whose names carry
-// ScenarioPrefix, hands them to Config.RecordLeftovers, deletes the
-// stacks, then the integrations, then the run space and every key, then
+// lists the stacks, the contexts and the Azure and AWS integrations whose
+// names carry ScenarioPrefix, hands them to Config.RecordLeftovers,
+// deletes the stacks, then the contexts, then the integrations, then the
+// run space and every key, then
 // has the operator delete each organization, reading each deletion back
 // as 404; it skips what a half-finished onboarding never created, counts
 // what is already absent as done, and fails with ErrLeftovers, once
 // everything is gone, when it found any leftover. WaitReady waits for the platform's and the provider's discovery
 // documents through verified TLS. Leftovers exchanges a key file's key
-// and lists the spaces below the run space whose names carry the
-// ScenarioPrefix every deployed-target gherkin feature scenario's names
-// carry: what a gherkin feature scenario's cleanup left behind.
+// and lists the spaces below the run space, and the stacks and contexts
+// in or below it, whose names carry the ScenarioPrefix every
+// deployed-target gherkin feature scenario's names carry: what a gherkin
+// feature scenario's cleanup left behind.
 //
 // Redirects are never followed implicitly: each hop is checked to stay on
 // the platform or the provider, and the provider must return to the
@@ -49,7 +51,9 @@
 // is given, and Leftovers reads one such file. Offboard writes nothing
 // itself: Config.RecordLeftovers receives the leftovers it found, each as
 // its kind, its name and its account. A Refused error names the step and the HTTP status or the kind
-// of transport failure, never a host, URL, body or secret; Progress
+// of transport failure, never a host, URL, body or secret; a refused
+// deletion's also carries the detail of the platform's problem answer,
+// as one bounded line. Progress
 // receives step names alone.
 //
 // # Dependencies

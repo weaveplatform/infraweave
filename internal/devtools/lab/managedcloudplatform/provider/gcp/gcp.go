@@ -552,19 +552,39 @@ func (p *Provider) poolPresent(ctx context.Context, ids provider.Identifiers, r 
 	return found && answer.State != deletedState, nil
 }
 
-// accountPresent describes a service account by the email its ID ends
-// with, which must be an account of the project its ID names.
+// accountPresent finds a service account by the email its ID ends with,
+// which must be an account of the project its ID names, in the project's
+// listing.
 func (p *Provider) accountPresent(ctx context.Context, ids provider.Identifiers, r provider.Resource) (bool, error) {
 	project := projectOf(ids, r)
 	email, ok := strings.CutPrefix(r.ID, "projects/"+project+"/serviceAccounts/")
 	if m := emailRe.FindStringSubmatch(email); !ok || m == nil || m[1] != project {
 		return false, fmt.Errorf("%w: the %s ID is malformed or names another project", ErrMalformed, r.Kind)
 	}
-	found, err := p.read(ctx, nil, presentMarkers, "iam", "service-accounts", "describe", email, "--project", project)
+	_, found, err := p.account(ctx, project, email)
 	if err != nil {
 		return false, fmt.Errorf("gcp: %s readback: %w", r.Kind, err)
 	}
 	return found, nil
+}
+
+// serviceAccount is a service account as gcloud lists it.
+type serviceAccount struct{ Email, DisplayName, Description string }
+
+// account is the service account email of project, found in the project's
+// listing. IAM answers a describe of a deleted account PERMISSION_DENIED,
+// "or it may not exist", as it answers one the caller may not read, so a
+// describe never reads an account absent; the listing names every account
+// there is, and a listing IAM refuses is an error, never an absence.
+func (p *Provider) account(ctx context.Context, project, email string) (serviceAccount, bool, error) {
+	var accounts []serviceAccount
+	if err := p.gcloud(ctx, &accounts, "iam", "service-accounts", "list", "--project", project); err != nil {
+		return serviceAccount{}, false, err
+	}
+	if i := slices.IndexFunc(accounts, func(a serviceAccount) bool { return a.Email == email }); i >= 0 {
+		return accounts[i], true, nil
+	}
+	return serviceAccount{}, false, nil
 }
 
 // asset is a resource as Cloud Asset Inventory's search answers it.

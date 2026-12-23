@@ -128,10 +128,11 @@ func credentialsPath(id string) string {
 }
 
 // FederatedCredentials are the federated identity credentials of the
-// application whose object ID is id.
+// application whose object ID is id. A 404 is retried as Graph's
+// replication delay of an application just created.
 func (c *Client) FederatedCredentials(ctx context.Context, id string) ([]FederatedCredential, error) {
 	op := "list the federated credentials of application " + id
-	resp, err := c.do(ctx, op, http.MethodGet, credentialsPath(id), nil, 0)
+	resp, err := c.do(ctx, op, http.MethodGet, credentialsPath(id), nil, replicationRetries)
 	if err != nil {
 		return nil, err
 	}
@@ -147,10 +148,12 @@ func (c *Client) FederatedCredentials(ctx context.Context, id string) ([]Federat
 
 // AddFederatedCredential adds cred to the application whose object ID is
 // id. A refusal of a name the application holds already, as a retried
-// add meets, is checked against its credentials and taken as added.
+// add meets, is checked against its credentials and taken as added. A
+// 404 is retried as Graph's replication delay of an application just
+// created.
 func (c *Client) AddFederatedCredential(ctx context.Context, id string, cred FederatedCredential) error {
 	op := "add federated credential " + cred.Name + " to application " + id
-	resp, err := c.do(ctx, op, http.MethodPost, credentialsPath(id), cred, 0)
+	resp, err := c.do(ctx, op, http.MethodPost, credentialsPath(id), cred, replicationRetries)
 	if err == nil {
 		return resp.Body.Close() //nolint:wrapcheck // closing a drained body
 	}

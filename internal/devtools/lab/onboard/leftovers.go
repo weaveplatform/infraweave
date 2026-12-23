@@ -21,9 +21,10 @@ const ScenarioPrefix = "acc-"
 const keyFileLimit = 4 << 10
 
 // Leftovers lists, through the platform of c with the key in keyFile,
-// every space below runSpace whose name starts with ScenarioPrefix: what
-// a gherkin feature scenario created there and its cleanup did not
-// delete. It returns their names, sorted. A key file it cannot read, a
+// every space below runSpace, and every stack and context in runSpace or
+// below it, whose name starts with ScenarioPrefix: what a gherkin feature
+// scenario created there and its cleanup did not delete. It returns each
+// as its kind and name, sorted. A key file it cannot read, a
 // refused exchange or a refused or malformed page fails, so a check that
 // could not look never passes.
 func Leftovers(ctx context.Context, c Config, keyFile, runSpace string) ([]string, error) {
@@ -49,11 +50,39 @@ func Leftovers(ctx context.Context, c Config, keyFile, runSpace string) ([]strin
 	var names []string
 	for _, s := range spaces {
 		if strings.HasPrefix(s.Name, ScenarioPrefix) && below(parent, s.Id, runSpace) {
-			names = append(names, s.Name)
+			names = append(names, "space "+s.Name)
+		}
+	}
+	for _, k := range spacedKinds {
+		items, err := listNamed(b, "leftover "+k.name+" list", func(cursor *string) (*http.Response, error) {
+			return k.list(ctx, b, cursor, token)
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, item := range items {
+			if strings.HasPrefix(item.Name, ScenarioPrefix) && (item.Space == runSpace || below(parent, item.Space, runSpace)) {
+				names = append(names, k.name+" "+item.Name)
+			}
 		}
 	}
 	slices.Sort(names)
 	return names, nil
+}
+
+// spacedKinds are the kinds that sit in a space and keep it from being
+// deleted while they exist, each with its list route for the bearer of a
+// token.
+var spacedKinds = []struct {
+	name string
+	list func(ctx context.Context, b *browser, cursor *string, token string) (*http.Response, error)
+}{
+	{"stack", func(ctx context.Context, b *browser, cursor *string, token string) (*http.Response, error) {
+		return b.api.Stacks(ctx, &api.StacksParams{Cursor: cursor}, bearer(token))
+	}},
+	{"context", func(ctx context.Context, b *browser, cursor *string, token string) (*http.Response, error) {
+		return b.api.Contexts(ctx, &api.ContextsParams{Cursor: cursor}, bearer(token))
+	}},
 }
 
 // below reports whether the space id lies under ancestor, following

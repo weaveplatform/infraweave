@@ -34,7 +34,7 @@ func TestUnitLeftoversNameThePrefixedSpacesBelowTheRunSpace(t *testing.T) {
 		f.spaces[account+"/"+name] = &fakeSpace{account: account, parent: parent}
 	}
 	got, err := Leftovers(context.Background(), f.config(), keyFile, r.record.RunSpaceID)
-	if want := []string{"acc-0a1b2c3d-Inner", "acc-0a1b2c3d-Team"}; err != nil || !slices.Equal(got, want) {
+	if want := []string{"space acc-0a1b2c3d-Inner", "space acc-0a1b2c3d-Team"}; err != nil || !slices.Equal(got, want) {
 		t.Fatalf("leftovers = %v, %v; want %v", got, err, want)
 	}
 }
@@ -76,5 +76,42 @@ func TestUnitBelowStopsOnACycle(t *testing.T) {
 	}
 	if !below(map[string]string{"a": "b", "b": "run"}, "a", "run") {
 		t.Error("a grandchild is not below the run space")
+	}
+}
+
+// A stack or a context in the run space or below it keeps the run space
+// from being deleted at teardown, so the check after each capability
+// profile names those a gherkin feature scenario left there too.
+func TestUnitLeftoversNameThePrefixedStacksAndContextsInOrBelowTheRunSpace(t *testing.T) {
+	f := newFake(t)
+	r := onboardRun(t, f)
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	keyFile := KeyFile(r.dir, AccountAdmin)
+	runSpace := r.record.RunSpaceID
+	account := f.accounts[AccountSlug].id
+	f.spaces[account+"/acc-0a1b2c3d-Team"] = &fakeSpace{account: account, parent: runSpace}
+	f.addEntity(contextsRoute, AccountSlug, "acc-0a1b2c3d-fed-aws-server", runSpace)
+	f.addEntity(contextsRoute, AccountSlug, "acc-0a1b2c3d-inner", "acc-0a1b2c3d-Team")
+	f.addEntity(contextsRoute, AccountSlug, "kept", runSpace)
+	f.addEntity(contextsRoute, AccountSlug, "acc-ffffffff-elsewhere", runSpaceParent)
+	f.addEntity(stacksRoute, AccountSlug, "acc-0a1b2c3d-web", runSpace)
+	f.addEntity(stacksRoute, AccountSlug, "acc-ffffffff-elsewhere", runSpaceParent)
+	got, err := Leftovers(context.Background(), f.config(), keyFile, runSpace)
+	want := []string{
+		"context acc-0a1b2c3d-fed-aws-server", "context acc-0a1b2c3d-inner", "space acc-0a1b2c3d-Team", "stack acc-0a1b2c3d-web",
+	}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("leftovers = %v, %v; want %v", got, err, want)
+	}
+	for request, step := range map[string]string{"GET /api/v1/stacks": "leftover stack list", "GET /api/v1/contexts": "leftover context list"} {
+		f.fail[request] = http.StatusServiceUnavailable
+		_, err := Leftovers(context.Background(), f.config(), keyFile, runSpace)
+		delete(f.fail, request)
+		var refusal *Refused
+		if !errors.As(err, &refusal) || refusal.Step != step {
+			t.Errorf("%s refused = %v; want the step %q", request, err, step)
+		}
 	}
 }

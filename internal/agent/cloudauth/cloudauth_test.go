@@ -18,6 +18,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
+	"github.com/aws/smithy-go"
 	"github.com/go-chi/chi/v5"
 	jose "github.com/go-jose/go-jose/v4"
 
@@ -380,5 +381,44 @@ func TestUnitAssumeWithRunToken(t *testing.T) {
 	_, err = f.assumer(nil).Assume(t.Context(), []wire.RunSpecCloudAssumption{runToken(tokenRole)}, "")
 	if !errors.Is(err, ErrNoRunToken) || len(f.fake.Calls()) != before {
 		t.Fatalf("no token: err = %v", err)
+	}
+}
+
+// STS's code alone does not say which principal a role's trust refused or
+// which claim of a web identity it rejected; its message does, and is kept
+// for the worker's log beside a failure whose text stays the same.
+func TestUnitARefusedAssumptionKeepsWhatSTSSaid(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.assumer(static()).Assume(t.Context(), []wire.RunSpecCloudAssumption{worker("acme@x@infra@read")}, "")
+	var failed *Failed
+	if !errors.As(err, &failed) || !strings.Contains(failed.Detail, "is not authorized to perform: sts:AssumeRole") ||
+		!strings.Contains(failed.Detail, workerARN) {
+		t.Fatalf("a role that refuses the worker: detail %q of %v", failed.Detail, err)
+	}
+	if want := "AWS integration Worker could not assume role " + roleARN + ": AccessDenied: " + TrustDetail + "."; err.Error() != want {
+		t.Fatalf("err = %q, want %q", err, want)
+	}
+	const tokenRole = "arn:aws:iam::222222222222:role/token"
+	f.trustRunTokens(t, newIssuer(t), tokenRole)
+	_, err = f.assumer(nil).Assume(t.Context(), []wire.RunSpecCloudAssumption{runToken(tokenRole)}, "not.a.jwt")
+	if !errors.As(err, &failed) || failed.Code != "InvalidIdentityToken" || failed.Detail == "" || strings.Contains(err.Error(), failed.Detail) {
+		t.Fatalf("a malformed token: detail %q of %v", failed.Detail, err)
+	}
+	_, err = f.assumer(nil).Assume(t.Context(), []wire.RunSpecCloudAssumption{runToken(tokenRole)}, "")
+	if !errors.As(err, &failed) || failed.Detail != "" {
+		t.Fatalf("a failure STS never answered has the detail %q: %v", failed.Detail, err)
+	}
+}
+
+func TestUnitSTSsMessageIsKeptAsOneBoundedLine(t *testing.T) {
+	for in, want := range map[string]string{
+		"Incorrect token audience":       "Incorrect token audience",
+		"two\nlines\tand\x00 a control":  "two lines and a control",
+		strings.Repeat("é", detailLimit): strings.Repeat("é", detailLimit/2),
+		"":                               "",
+	} {
+		if got := stsDetail(&smithy.GenericAPIError{Code: "InvalidIdentityToken", Message: in}); got != want {
+			t.Errorf("stsDetail(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

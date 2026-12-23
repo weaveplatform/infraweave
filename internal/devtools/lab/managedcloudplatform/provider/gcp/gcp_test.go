@@ -431,7 +431,18 @@ func TestUnitOwnedRefusesWhatItCannotRead(t *testing.T) {
 	}
 }
 
-func TestUnitPresentDescribesEachUnlabelledKindByItsID(t *testing.T) {
+// accounts answers a project's service account listing with emails. A
+// service account is read from that listing, every other kind by a
+// describe.
+func accounts(emails ...string) providertest.Rule {
+	listed := make([]map[string]string, 0, len(emails))
+	for _, e := range emails {
+		listed = append(listed, map[string]string{"email": e})
+	}
+	return answer("service-accounts list", listed)
+}
+
+func TestUnitPresentReadsEachUnlabelledKindByItsID(t *testing.T) {
 	base := "projects/" + project
 	tests := []struct {
 		kind, id string
@@ -459,7 +470,7 @@ func TestUnitPresentDescribesEachUnlabelledKindByItsID(t *testing.T) {
 		},
 		{
 			"service-account", base + "/serviceAccounts/iwfed-0123456789-token@" + project + ".iam.gserviceaccount.com",
-			"gcloud iam service-accounts describe iwfed-0123456789-token@" + project + ".iam.gserviceaccount.com --project " + project + " --format=json",
+			"gcloud iam service-accounts list --project " + project + " --format=json",
 		},
 	}
 	if got := make([]string, 0, len(tests)); len(tests) != len(gcp.Unlabelled) {
@@ -471,7 +482,7 @@ func TestUnitPresentDescribesEachUnlabelledKindByItsID(t *testing.T) {
 				t.Fatalf("%s is not in Unlabelled", tt.kind)
 			}
 			r := provider.Resource{Kind: tt.kind, ID: tt.id}
-			p, rec := adapter(t, answer("describe", map[string]string{}))
+			p, rec := adapter(t, answer("describe", map[string]string{}), accounts(tt.id[strings.LastIndex(tt.id, "/")+1:]))
 			if here, err := p.Present(t.Context(), ids, r); err != nil || !here {
 				t.Fatalf("Present on a described resource = %t, %v", here, err)
 			}
@@ -483,12 +494,12 @@ func TestUnitPresentDescribesEachUnlabelledKindByItsID(t *testing.T) {
 				"ERROR: ResponseError: code=404, message=Not found: node pool",
 				"ERROR: NOT_FOUND",
 			} {
-				p, _ := adapter(t, refuse("describe", stderr))
+				p, _ := adapter(t, refuse("describe", stderr), accounts())
 				if here, err := p.Present(t.Context(), ids, r); err != nil || here {
 					t.Errorf("Present on %q = %t, %v; want absent", stderr, here, err)
 				}
 			}
-			p, _ = adapter(t, refuse("describe", "PERMISSION_DENIED"))
+			p, _ = adapter(t, refuse("describe", "PERMISSION_DENIED"), refuse("service-accounts list", "PERMISSION_DENIED"))
 			if _, err := p.Present(t.Context(), ids, r); !errors.Is(err, provider.ErrUnavailable) {
 				t.Errorf("Present on a refusal = %v, want ErrUnavailable", err)
 			}

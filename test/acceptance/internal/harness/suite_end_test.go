@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -48,4 +49,37 @@ func TestUnitScenarioEndKeepsTheTargetCleanupFailureBesideTheEvidence(t *testing
 func containsEvidenceFailure(err error) bool {
 	var path *os.PathError
 	return errors.As(err, &path)
+}
+
+// orderedTarget is the process target whose cleanup records that it ran.
+type orderedTarget struct {
+	Target
+	order *[]string
+}
+
+func (t orderedTarget) end(context.Context, *World) error {
+	*t.order = append(*t.order, "target cleanup")
+	return nil
+}
+
+func TestUnitScenarioEndRunsWhatWaitsForTheTargetCleanupAfterIt(t *testing.T) {
+	var order []string
+	s := &Suite{target: orderedTarget{Target: Process, order: &order}}
+	w := StepWorld(t, s.target, nil)
+	end, err := BeginStepWorld(t.Context(), t, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.AfterCleanup(func() { order = append(order, "first") })
+	w.AfterCleanup(func() { order = append(order, "second") })
+	if err := end(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"target cleanup", "first", "second"}
+	if !slices.Equal(order, want) {
+		t.Errorf("the scenario's end ran %v; want %v", order, want)
+	}
+	if err := s.endScenario(t.Context(), w, nil); err != nil || !slices.Equal(order, slices.Concat(want, []string{"target cleanup"})) {
+		t.Errorf("a second end ran what waited again: %v, %v", order, err)
+	}
 }

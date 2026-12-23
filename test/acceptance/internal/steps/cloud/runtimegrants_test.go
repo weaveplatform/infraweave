@@ -56,11 +56,14 @@ type modelledClouds struct {
 	// spExists makes the service principal's creation answer that the
 	// tenant holds it; principalLag is how many role assignments answer
 	// PrincipalNotFound first; policy is the bucket's policy, and
-	// staleWrites how many writes answer 412 first.
-	spExists     bool
-	principalLag int
-	policy       bucketPolicy
-	staleWrites  int
+	// staleWrites how many writes answer 412 first; applicationLag is how
+	// many consents answer first that the application has no backing
+	// object, as Graph does until it has replicated one just created.
+	spExists       bool
+	principalLag   int
+	applicationLag int
+	policy         bucketPolicy
+	staleWrites    int
 }
 
 func newModelledClouds(t *testing.T) *modelledClouds {
@@ -73,6 +76,16 @@ func newModelledClouds(t *testing.T) *modelledClouds {
 	r.Post("/{tenant}/oauth2/v2.0/token", m.entra.ServeHTTP)
 	r.Post("/v1.0/servicePrincipals", func(w http.ResponseWriter, req *http.Request) {
 		m.record(req)
+		m.mu.Lock()
+		lag := m.applicationLag > 0
+		m.applicationLag--
+		m.mu.Unlock()
+		if lag {
+			writeAnswer(w, http.StatusBadRequest, map[string]any{"error": map[string]any{
+				"code": "Request_BadRequest", "details": []map[string]string{{"code": noBackingApplication, "target": "appId"}},
+			}})
+			return
+		}
 		if m.spExists {
 			writeAnswer(w, http.StatusBadRequest, map[string]any{"error": map[string]string{"code": sameKeyValue}})
 			return
@@ -372,5 +385,34 @@ func TestUnitTheGCPGrantAddsOnlyTheObjectViewerBinding(t *testing.T) {
 	r.grants.retries = 2
 	if err := r.gcpGrant(t.Context(), "s", "server"); !errors.Is(err, harness.ErrStep) || !strings.Contains(err.Error(), "412") {
 		t.Errorf("a policy that changes under every write: %v", err)
+	}
+}
+
+func TestUnitTheAzureGrantWaitsForGraphToReplicateTheIntegrationsApplication(t *testing.T) {
+	m := newModelledClouds(t)
+	m.applicationLag = 2
+	r := deployedGrantSteps(t, m, azureFederation())
+	if err := r.azureGrant(t.Context(), "deploy", "server"); err != nil {
+		t.Fatalf("a consent Graph answers once it has replicated the application: %v", err)
+	}
+	calls := m.recorded()
+	methods := make([]string, 0, len(calls))
+	for _, call := range calls {
+		methods = append(methods, call.Method+" "+call.Path[:min(len(call.Path), len("/v1.0/servicePrincipals"))])
+	}
+	if want := []string{"POST /v1.0/servicePrincipals", "POST /v1.0/servicePrincipals", "POST /v1.0/servicePrincipals"}; len(methods) != 4 || !slices.Equal(methods[:3], want) {
+		t.Errorf("the grant sent %v, want three consents and the role assignment", methods)
+	}
+
+	m = newModelledClouds(t)
+	m.applicationLag = 5
+	r = deployedGrantSteps(t, m, azureFederation())
+	r.grants.retries = 2
+	err := r.azureGrant(t.Context(), "deploy", "server")
+	if !errors.Is(err, harness.ErrStep) || !strings.Contains(err.Error(), noBackingApplication) {
+		t.Errorf("a consent Graph never replicates the application for: %v", err)
+	}
+	if n := len(m.recorded()); n != 2 {
+		t.Errorf("%d calls, want the 2 consents the retries bound", n)
 	}
 }

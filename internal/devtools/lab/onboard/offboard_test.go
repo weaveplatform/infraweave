@@ -12,7 +12,7 @@ import (
 
 // deletable matches a request that deletes or reads back one thing
 // offboarding removes, never a listing.
-var deletable = regexp.MustCompile(`^/(api/v1/(stacks|azure-integrations|aws-integrations|spaces|api-keys)|operator/v1/organizations)/[^/]+$`)
+var deletable = regexp.MustCompile(`^/(api/v1/(stacks|contexts|azure-integrations|aws-integrations|spaces|api-keys)|operator/v1/organizations)/[^/]+$`)
 
 // removals are the deletions and readbacks the platform received from the
 // request numbered from on, as "METHOD path", in order.
@@ -268,5 +268,79 @@ func TestUnitALeftoverListingThatCannotBeReadStopsOffboarding(t *testing.T) {
 	b := cannedBrowser(t, map[string]string{"/api/v1/stacks": "not json"})
 	if _, err := listLeftovers(context.Background(), b, leftoverKinds[0]); err == nil || err.Error() != "stack list answered 200" {
 		t.Fatalf("a listing that is not JSON = %v", err)
+	}
+}
+
+// A context a gherkin feature scenario left keeps its space from being
+// deleted, so it goes after the stacks attached to it and before the run
+// space, and is a leftover like a stack.
+func TestUnitALeftContextIsDeletedAfterTheStacksAndBeforeTheRunSpace(t *testing.T) {
+	f := newFake(t)
+	r := onboardRun(t, f)
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	runSpace := r.record.RunSpaceID
+	left := f.addEntity(contextsRoute, AccountSlug, "acc-0a1b2c3d-fed-aws-server", runSpace)
+	stack := f.addEntity(stacksRoute, AccountSlug, "acc-0a1b2c3d-web", runSpace)
+	azure := f.addEntity(azureRoute, AccountSlug, "acc-0a1b2c3d-entra", runSpace)
+	rec := &recorder{f: f}
+	done, from, err := offboardRecorded(t, f, r.record, rec)
+	named := "context acc-0a1b2c3d-fed-aws-server in " + AccountSlug
+	if !errors.Is(err, ErrLeftovers) || !strings.Contains(err.Error(), named) {
+		t.Fatalf("err = %v; want the left context named", err)
+	}
+	want := slices.Concat(
+		deleteAndReadBack("/api/v1/stacks/"+stack),
+		deleteAndReadBack("/api/v1/contexts/"+left),
+		deleteAndReadBack("/api/v1/azure-integrations/"+azure),
+		deleteAndReadBack("/api/v1/spaces/"+runSpace),
+	)
+	if got := f.removals(from); len(got) < 1+len(want) || !slices.Equal(got[1:1+len(want)], want) {
+		t.Fatalf("removals\n got %v\nwant, after the organization's read, %v", got, want)
+	}
+	if !slices.Contains(done.Leftovers, named) || !slices.Contains(done.Absent, "context "+left) || len(f.entities) != 0 || len(f.orgs) != 0 {
+		t.Fatalf("offboarded %+v; left %d entities and %d organizations", done, len(f.entities), len(f.orgs))
+	}
+}
+
+// A run space that still holds what no listing names refuses its
+// deletion, and the failure carries the platform's reason, which names
+// what holds the space.
+func TestUnitARefusedRunSpaceDeletionCarriesThePlatformsReason(t *testing.T) {
+	f := newFake(t)
+	r := onboardRun(t, f)
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	f.addEntity(contextsRoute, AccountSlug, "unprefixed", r.record.RunSpaceID)
+	_, err := Offboard(context.Background(), f.config(), r.record)
+	var refusal *Refused
+	if !errors.As(err, &refusal) || refusal.Step != "run space delete" || refusal.Status != http.StatusUnprocessableEntity ||
+		refusal.Detail != spaceHeld || err.Error() != "run space delete answered 422: "+spaceHeld {
+		t.Fatalf("err = %v", err)
+	}
+	noSecret(t, "the error", err.Error())
+}
+
+// The reason is the platform's own text, so it is kept to one bounded
+// line, and only a problem answer gives one.
+func TestUnitARefusalsReasonIsOneBoundedLineOfAProblemAnswer(t *testing.T) {
+	problem := http.Header{"Content-Type": {"application/problem+json"}}
+	for name, c := range map[string]struct {
+		header http.Header
+		body   string
+		want   string
+	}{
+		"a problem":           {problem, `{"detail":"context still has attachments"}`, "context still has attachments"},
+		"control characters":  {problem, `{"detail":"one\ntwo\u0007 three"}`, "one two three"},
+		"a long detail":       {problem, `{"detail":"` + strings.Repeat("a", 2*detailLimit) + `"}`, strings.Repeat("a", detailLimit)},
+		"no detail":           {problem, `{"title":"validation failed"}`, ""},
+		"not a problem":       {http.Header{"Content-Type": {"application/json"}}, `{"detail":"other"}`, ""},
+		"a malformed problem": {problem, `{"detail":`, ""},
+	} {
+		if got := problemDetail(c.header, []byte(c.body)); got != c.want {
+			t.Errorf("%s: %q; want %q", name, got, c.want)
+		}
 	}
 }

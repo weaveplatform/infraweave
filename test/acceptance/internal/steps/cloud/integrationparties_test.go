@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/weaveplatform/infraweave/internal/agent/cloudauth"
 	"github.com/weaveplatform/infraweave/internal/cloud/entrafake"
 	"github.com/weaveplatform/infraweave/internal/cloud/gcpfake"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
@@ -68,5 +69,40 @@ func TestUnitAFixtureRelyingPartyWithNoStackIsRefused(t *testing.T) {
 	_, err := r.hold(relyingPartyFixture{RelyingParty: deployment.RelyingParty{Cloud: "aws", Name: "worker-untrusted"}})
 	if !errors.Is(err, harness.ErrStep) || !strings.Contains(err.Error(), "worker-untrusted names no stack") {
 		t.Errorf("hold of a relying party with no stack: %v", err)
+	}
+}
+
+// note is a run transition's note.
+func note(text string) *string { return &text }
+
+// A launcher whose host identity cannot assume the launcher's own AWS
+// role fails every run's preparation with a note that names the run's
+// integration, though the relying party's role was never asked. That is
+// no refusal by the relying party, so it proves nothing about its trust.
+func TestUnitARefusalOfTheLaunchersOwnRoleIsNoRefusalByTheRelyingParty(t *testing.T) {
+	const label = "fed-aws-worker-untrusted"
+	role := "arn:aws:iam::000000000000:role/" + label
+	refused := &cloudauth.Failed{Integration: label, Role: role, Code: "AccessDenied", Reason: "AccessDenied: " + cloudauth.TrustDetail + "."}
+	host := &cloudauth.HostRefused{Holder: cloudauth.AzureHolder, Role: "arn:aws:iam::000000000000:role/launcher", Code: "InvalidIdentityToken"}
+	hosted := &cloudauth.Failed{Integration: label, Role: role, Code: host.Code, Reason: host.Error() + "."}
+	preparing := transition{State: "PREPARING"}
+	for name, c := range map[string]struct {
+		history []transition
+		want    string
+	}{
+		"the relying party's role refuses": {[]transition{preparing, {State: preparationStateFailed, Note: note(refused.Error())}}, ""},
+		"the launcher's own role refuses":  {[]transition{preparing, {State: preparationStateFailed, Note: note(hosted.Error())}}, "the launcher's own role"},
+		"another integration is named":     {[]transition{preparing, {State: preparationStateFailed, Note: note("AWS integration other could not assume role r: AccessDenied.")}}, "did not fail in preparation naming"},
+		"no note":                          {[]transition{preparing, {State: preparationStateFailed}}, "did not fail in preparation naming"},
+		"the run failed while it planned":  {[]transition{{State: "PLANNING"}, {State: preparationStateFailed, Note: note(refused.Error())}}, "did not fail in preparation naming"},
+		"one transition":                   {[]transition{{State: preparationStateFailed, Note: note(refused.Error())}}, "no run's history"},
+	} {
+		err := refusedByIntegration(c.history, label)
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%s: %v", name, err)
+		case c.want != "" && (!errors.Is(err, harness.ErrStep) || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%s: %v; want a step failure saying %q", name, err, c.want)
+		}
 	}
 }
