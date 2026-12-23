@@ -36,7 +36,7 @@ type (
 		Storage          dexStorage    `json:"storage"`
 		Web              dexWeb        `json:"web"`
 		OAuth2           dexOAuth2     `json:"oauth2"`
-		EnablePasswordDB bool          `json:"enablePasswordDB"`
+		EnablePasswordDB bool          `json:"enablePasswordDB"` //nolint:tagliatelle // Dex's own key
 		StaticPasswords  []dexPassword `json:"staticPasswords"`
 		StaticClients    []dexClient   `json:"staticClients"`
 	}
@@ -54,13 +54,13 @@ type (
 		Email    string `json:"email"`
 		Hash     string `json:"hash"`
 		Username string `json:"username"`
-		UserID   string `json:"userID"`
+		UserID   string `json:"userID"` //nolint:tagliatelle // Dex's own key
 	}
 	dexClient struct {
 		ID           string   `json:"id"`
 		Secret       string   `json:"secret"`
 		Name         string   `json:"name"`
-		RedirectURIs []string `json:"redirectURIs"`
+		RedirectURIs []string `json:"redirectURIs"` //nolint:tagliatelle // Dex's own key
 	}
 )
 
