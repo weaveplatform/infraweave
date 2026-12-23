@@ -13,7 +13,9 @@
 // changed property, and RestoreAll resumes every journal a failed run
 // left. Park parks the hook without a journal, reading it back. The App
 // client is also Installations: whether the App is installed on an
-// organization, and on which repositories. A PATCH never carries a
+// organization, and on which repositories. InstallationTokens mints
+// the tokens the lab opens and comments on pull requests and reads check
+// runs with, for one repository. A PATCH never carries a
 // secret, so GitHub's established secret stays.
 //
 // # Input and output
@@ -23,9 +25,10 @@
 // LAB_GITHUB_HOOK_PARKED_URL through the getenv it is given. The secret
 // file and the cleanup journals are created new and readable by their
 // owner alone. Only the hook clients reach the network: the App's hook
-// configuration and its organization installation on the GitHub API,
-// with the App's JWT. Errors name what failed, never a credential or a
-// provider response.
+// configuration, its organization installation and that installation's
+// tokens on the GitHub API, with the App's JWT. Errors name what failed,
+// never a credential or a provider response, but a refused token's says
+// GitHub's status and message.
 //
 // # Dependencies
 //
