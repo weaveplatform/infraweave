@@ -458,17 +458,13 @@ func (r *relyingPartySteps) preparationVerdict(ctx context.Context, party, cloud
 		return err
 	}
 	var got struct {
-		History []struct {
-			State string  `json:"state"`
-			Note  *string `json:"note"`
-		} `json:"history"`
+		History []transition `json:"history"`
 	}
-	if err := json.Unmarshal(b, &got); err != nil || len(got.History) < 2 {
+	if err := json.Unmarshal(b, &got); err != nil {
 		return fmt.Errorf("%w: no run's history in %s", harness.ErrStep, b)
 	}
-	last, before := got.History[len(got.History)-1], got.History[len(got.History)-2]
-	if last.State != preparationStateFailed || before.State != "PREPARING" || last.Note == nil || !strings.Contains(*last.Note, label) {
-		return fmt.Errorf("%w: the run did not fail in preparation naming %q: %s", harness.ErrStep, label, b)
+	if err := refusedByIntegration(got.History, label); err != nil {
+		return fmt.Errorf("%w: %s", err, b)
 	}
 	if !r.w.Deployed() && r.served(p) {
 		return fmt.Errorf("%w: the %s fake served %s's value", harness.ErrStep, cloud, p.Name)
@@ -477,6 +473,38 @@ func (r *relyingPartySteps) preparationVerdict(ctx context.Context, party, cloud
 		CredentialIssuingPath: p.CredentialIssuingPath, WorkerPoolCloud: r.pools[pool], RunDeploysIntoCloud: cloud,
 		RelyingParty: p.Name, Expect: deployment.ExpectRefused, Run: r.w.IDs[run],
 	})
+}
+
+// transition is one entry of a run's history.
+type transition struct {
+	State string  `json:"state"`
+	Note  *string `json:"note"`
+}
+
+// ownRoleRefused are the words of a note for a launcher whose host
+// identity could not assume the launcher's own AWS role, the words of
+// internal/agent/cloudauth's HostRefused.
+const ownRoleRefused = "could not assume its AWS role"
+
+// refusedByIntegration checks that history ends with a failure in
+// preparation whose note names label, the integration of the relying
+// party that refused the run. A launcher that could not assume its own
+// role fails the preparation with a note naming the integration too,
+// before the relying party's role is asked, so that note is no refusal
+// by the relying party.
+func refusedByIntegration(history []transition, label string) error {
+	if len(history) < 2 {
+		return fmt.Errorf("%w: no run's history", harness.ErrStep)
+	}
+	last, before := history[len(history)-1], history[len(history)-2]
+	if last.State != preparationStateFailed || before.State != "PREPARING" || last.Note == nil || !strings.Contains(*last.Note, label) {
+		return fmt.Errorf("%w: the run did not fail in preparation naming %q", harness.ErrStep, label)
+	}
+	if strings.Contains(*last.Note, ownRoleRefused) {
+		return fmt.Errorf("%w: the run failed in preparation because the launcher's own role refused its host identity, "+
+			"so the relying party behind %q was never asked", harness.ErrStep, label)
+	}
+	return nil
 }
 
 // appliedPhases are the phases of a tracked run whose hooks each read a

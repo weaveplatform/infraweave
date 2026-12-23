@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -18,12 +19,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/agent/agenttest"
 	"github.com/weaveplatform/infraweave/internal/agent/client"
+	"github.com/weaveplatform/infraweave/internal/agent/cloudauth"
 	"github.com/weaveplatform/infraweave/internal/agent/config"
 	"github.com/weaveplatform/infraweave/internal/agent/executor"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
@@ -350,5 +353,22 @@ func TestUnitNewClient(t *testing.T) {
 	roots.AddCert(srv.Certificate())
 	if err := get(newClient(roots)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A cloud's own words for refusing an assumption stay out of the run's
+// note, so the launcher's log is where an operator reads them.
+func TestUnitAFailedPreparationsLogCarriesWhatTheCloudSaid(t *testing.T) {
+	refused := &cloudauth.Failed{
+		Integration: "Worker", Role: "arn:aws:iam::000000000000:role/r", Code: "InvalidIdentityToken",
+		Reason: "AWS STS failed: InvalidIdentityToken.", Detail: "Incorrect token audience",
+	}
+	wrapped := fmt.Errorf("the preparing deadline passed: %w", refused)
+	if got := preparationFailure("run-1", wrapped); !slices.Equal(got, []any{"run", "run-1", "error", error(wrapped), "detail", "Incorrect token audience"}) {
+		t.Errorf("a refused assumption logs %v", got)
+	}
+	plain := errors.New("no container runtime")
+	if got := preparationFailure("run-2", plain); !slices.Equal(got, []any{"run", "run-2", "error", plain}) {
+		t.Errorf("another failure logs %v", got)
 	}
 }

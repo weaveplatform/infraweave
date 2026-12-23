@@ -30,8 +30,9 @@
 // launcher identity with no credentials, the launcher's host identity
 // refused its own role, *HostRefused naming it and STS's code, or a RUN_TOKEN
 // assumption for a phase without a federation token. It never holds a
-// credential or a token, and
-// leaves out STS's message, which names principals.
+// credential or a token, and its text
+// leaves out STS's message, which names principals; Detail keeps that
+// message, as one bounded line, for the log of the worker that asked.
 //
 // Exchanger.Exchange obtains a token of the worker's own identity for
 // api://AzureADTokenExchange from the workeridentity source of the
