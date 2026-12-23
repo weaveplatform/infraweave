@@ -546,8 +546,9 @@ func TestUnitARelyingPartyPrincipalThatCannotBeNamedFailsUp(t *testing.T) {
 // evidence run's capability profile, none with an audit record.
 func (e *evidenceRun) provenInto(t *testing.T) []Admission {
 	t.Helper()
-	var admissions []Admission
-	for _, c := range e.grid() {
+	grid := e.grid()
+	admissions := make([]Admission, 0, len(grid))
+	for _, c := range grid {
 		admissions = append(admissions, e.admit(t, c, runOf(c))...)
 	}
 	return admissions

@@ -1052,8 +1052,9 @@ func TestUnitTheGCPRelyingPartiesAreTheOnesTheReaperDeletes(t *testing.T) {
 	listed = append(listed, provider.Resource{
 		Kind: "workload-identity-pool", ID: "projects/" + g.x.project + "/locations/global/workloadIdentityPools/" + str(t, pool, "workload_identity_pool_id"), Owner: g.x.owner,
 	})
-	var accounts []map[string]string
-	for _, a := range g.e.Instances("google_service_account") {
+	instances := g.e.Instances("google_service_account")
+	accounts := make([]map[string]string, 0, len(instances))
+	for _, a := range instances {
 		email := str(t, a, "account_id") + "@" + g.x.project + ".iam.gserviceaccount.com"
 		listed = append(listed, provider.Resource{Kind: "service-account", ID: "projects/" + g.x.project + "/serviceAccounts/" + email, Owner: g.x.owner})
 		accounts = append(accounts, map[string]string{"email": email, "displayName": str(t, a, "display_name")})

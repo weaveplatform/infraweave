@@ -140,7 +140,10 @@ func TestUnitTheIntegrationAccountSweepReportsWhatItCannotRead(t *testing.T) {
 	if err := p.DeletePrincipal(t.Context(), zoned, pr, sweepCutoff); err == nil {
 		t.Error("DeletePrincipal with a refused delete passed")
 	}
-	p, _ = adapter(t, providertest.Rule{CLI: "gcloud", Match: []string{"service-accounts delete"}}, say("service-accounts list", []map[string]string{{"email": strings.TrimPrefix(pr.ID, accountID(""))}}))
+	p, _ = adapter(t,
+		providertest.Rule{CLI: "gcloud", Match: []string{"service-accounts delete"}},
+		say("service-accounts list", []map[string]string{{"email": strings.TrimPrefix(pr.ID, accountID(""))}}),
+	)
 	p.PollInterval = time.Millisecond
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
 	defer cancel()

@@ -435,7 +435,7 @@ func TestUnitOwnedRefusesWhatItCannotRead(t *testing.T) {
 // service account is read from that listing, every other kind by a
 // describe.
 func accounts(emails ...string) providertest.Rule {
-	listed := []map[string]string{}
+	listed := make([]map[string]string, 0, len(emails))
 	for _, e := range emails {
 		listed = append(listed, map[string]string{"email": e})
 	}

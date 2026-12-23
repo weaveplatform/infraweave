@@ -273,7 +273,7 @@ func TestUnitFailureEvidenceRecordsSidekiqMetricsItMayNotRead(t *testing.T) {
 	if err := WriteFailureEvidence(t.Context(), dir, nil, n, "", nil, nil); err != nil {
 		t.Fatalf("metrics that may not be read failed the evidence: %v", err)
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, SidekiqMetricsFile))
+	raw, err := os.ReadFile(filepath.Join(dir, SidekiqMetricsFile)) //nolint:forbidigo // the evidence file the test just wrote
 	if err != nil {
 		t.Fatal(err)
 	}
