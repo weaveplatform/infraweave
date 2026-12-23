@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -19,8 +20,10 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// ErrNative reports only operation and status; provider response bodies, URLs
-// and credentials are never rendered into the lab's public failures.
+// ErrNative reports only the operation, the status and, for a refused
+// request, the provider's headers that say why: the permissions it would
+// accept, when to retry and the rate limit left. Provider response bodies,
+// URLs and credentials are never rendered into the lab's public failures.
 var ErrNative = errors.New("vcs lab: native provider verification failed")
 
 // errStatusNotFound marks a provider's 404 answer, so a reader can tell a
@@ -150,7 +153,13 @@ func (n *Native) send(ctx context.Context, method, path string, body, out any) e
 		req.SetBasicAuth("", n.token)
 	}
 	response, err := n.client.Do(req)
-	if err != nil {
+	var timeout net.Error
+	switch {
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout():
+		// A deadline is the provider answering too slowly, which a reader
+		// must tell from a connection that failed.
+		return fmt.Errorf("%w: native deadline exceeded", ErrNative)
+	case err != nil:
 		return fmt.Errorf("%w: native transport", ErrNative)
 	}
 	defer func() { _ = response.Body.Close() }()
@@ -158,12 +167,47 @@ func (n *Native) send(ctx context.Context, method, path string, body, out any) e
 		return fmt.Errorf("%w: %w", ErrNative, errStatusNotFound)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return fmt.Errorf("%w: status%d", ErrNative, response.StatusCode)
+		return fmt.Errorf("%w: status%d%s", ErrNative, response.StatusCode, refusalReason(response.Header))
 	}
 	if out != nil && json.NewDecoder(io.LimitReader(response.Body, 8<<20)).Decode(out) != nil {
 		return fmt.Errorf("%w: invalid native response", ErrNative)
 	}
 	return nil
+}
+
+// headerLimit bounds each header value a refusal's reason keeps.
+const headerLimit = 120
+
+// refusalHeaders are the response headers that say why a provider refused
+// a request, each with the words a failure names it by: the permissions
+// GitHub would accept for the endpoint, which a token without them is
+// answered 403 or 404 with; and how long to wait and what is left of the
+// rate limit, which tell throttling from a missing permission.
+var refusalHeaders = []struct{ header, words string }{
+	{"X-Accepted-GitHub-Permissions", "accepted permissions"},
+	{"Retry-After", "retry after"},
+	{"X-RateLimit-Remaining", "rate limit remaining"},
+}
+
+// refusalReason is the refusalHeaders the answer carries, in parentheses
+// after a space, each value as one line of at most headerLimit bytes; it
+// is empty when the answer carries none.
+func refusalReason(h http.Header) string {
+	var parts []string
+	for _, r := range refusalHeaders {
+		value := strings.Join(strings.Fields(h.Get(r.header)), " ")
+		if value == "" {
+			continue
+		}
+		if len(value) > headerLimit {
+			value = strings.ToValidUTF8(value[:headerLimit], "")
+		}
+		parts = append(parts, r.words+": "+value)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(parts, "; ") + ")"
 }
 
 // OpenPullRequest creates a real native PR/MR; no direct intake or database

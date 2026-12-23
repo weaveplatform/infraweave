@@ -26,6 +26,8 @@ const (
 	// BitbucketHooksFile holds each Bitbucket Cloud hook's URL, state and
 	// events, and says why no request history accompanies them.
 	BitbucketHooksFile = "bitbucket-hook-requests.json"
+	// SidekiqMetricsFile holds Sidekiq's queue metrics, or why they are
+	// unavailable.
 	SidekiqMetricsFile = "sidekiq-metrics.json"
 	// QueueJobsFile holds the platform queue's jobs that had not succeeded,
 	// with the database sessions waiting on a lock, or why they could not
@@ -66,9 +68,11 @@ var eventKeys = []string{
 // the sessions and locks that show a waiting query are read through it into
 // QueueJobsFile, or why they could not be read. Each secret is replaced
 // wherever it appears.
-// Either of in and n may be nil. Sidekiq's metrics need an administrator's
-// token, so they are read with administrator when it is set and with n's token
-// otherwise. container reads GitLab's container and may be nil when the
+// Either of in and n may be nil. Sidekiq's metrics need an instance
+// administrator's token, so they are read with administrator when it is set
+// and with n's token otherwise; a hosted GitLab gives no one that token, so
+// metrics that cannot be read are recorded in SidekiqMetricsFile as
+// unavailable, with the reason, and fail nothing. container reads GitLab's container and may be nil when the
 // container is not named. The files that can be written are written even when
 // another fails, and every failure is returned.
 func WriteFailureEvidence(ctx context.Context, dir string, in *Ingress, n *Native, administrator string, container ContainerReader, jobs DatabaseReader, secrets ...string) error {
@@ -120,7 +124,10 @@ func WriteFailureEvidence(ctx context.Context, dir string, in *Ingress, n *Nativ
 			admin.token = administrator
 		}
 		sidekiq, sidekiqErr := admin.GitLabSidekiqMetrics(ctx)
-		write(SidekiqMetricsFile, sidekiq, sidekiqErr)
+		if sidekiqErr != nil {
+			sidekiq = map[string]any{"unavailable": sidekiqErr.Error()}
+		}
+		write(SidekiqMetricsFile, sidekiq, nil)
 		// The container reads follow the API reads and carry their own deadlines,
 		// so a slow container never costs the metrics.
 		if report := GitLabHookErrors(ctx, container, hooks); report != nil {

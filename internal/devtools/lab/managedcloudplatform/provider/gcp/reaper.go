@@ -236,7 +236,7 @@ func buildRemovers() map[string]remover {
 	}
 	m["bucket"] = remover{permissions: []string{"storage.buckets.delete", "storage.objects.delete", "storage.objects.list"}, remove: removeBucket}
 	m[poolKind] = remover{permissions: perms("iam", "workloadIdentityPools.delete", "workloadIdentityPools.get"), remove: removePool}
-	m[accountKind] = remover{permissions: perms("iam", "serviceAccounts.delete", "serviceAccounts.get"), remove: removeAccount}
+	m[accountKind] = remover{permissions: perms("iam", "serviceAccounts.delete", "serviceAccounts.list"), remove: removeAccount}
 	m[roleKind] = remover{permissions: perms("iam", "roles.delete"), remove: removeRole}
 	return m
 }
@@ -440,7 +440,8 @@ func removeRecord(ctx context.Context, p *Provider, t target) error {
 }
 
 // removeAccount deletes a service account whose display name or description
-// carries the owner as a word. An account that cannot be described is not
+// carries the owner as a word. An account the project's listing does not
+// name is gone already, and one whose listing cannot be read is not
 // deleted.
 func removeAccount(ctx context.Context, p *Provider, t target) error {
 	email, ok := strings.CutPrefix(t.ID, "projects/"+t.project+"/serviceAccounts/")
@@ -448,11 +449,7 @@ func removeAccount(ctx context.Context, p *Provider, t target) error {
 	if !ok || m == nil || m[1] != t.project {
 		return fmt.Errorf("%w: the service account ID is malformed or names another project", ErrRefused)
 	}
-	var account struct {
-		DisplayName string `json:"displayName"`
-		Description string `json:"description"`
-	}
-	found, err := p.readInto(ctx, &account, "iam", "service-accounts", "describe", email, "--project", t.project)
+	account, found, err := p.account(ctx, t.project, email)
 	if err != nil {
 		return err
 	}
@@ -493,15 +490,6 @@ func removePool(ctx context.Context, p *Provider, t target) error {
 		return fmt.Errorf("%w: the pool's ID is not the owner's relying-party pool", ErrRefused)
 	}
 	return p.remove(ctx, t.project, []string{"iam", "workload-identity-pools", "delete", pool, "--location", "global"})
-}
-
-// readInto is read with the not-found markers of a describe.
-func (p *Provider) readInto(ctx context.Context, v any, args ...string) (bool, error) {
-	found, err := p.read(ctx, v, presentMarkers, args...)
-	if err != nil {
-		return false, fmt.Errorf("gcp: %s: %w", args[0], err)
-	}
-	return found, nil
 }
 
 // LabResources are the resources labelled with any owner in the main project

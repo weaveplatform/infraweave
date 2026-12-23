@@ -515,13 +515,14 @@ func (s *liveLabSteps) run(ctx context.Context, kind, name string) error {
 }
 
 // checkName is the native check's name for the run the scenario kept as
-// run, which its type decides.
+// run: the product names it for the live stack's slug, which a deployed
+// target prefixes, and for the run's type.
 func (s *liveLabSteps) checkName(run string) (string, error) {
 	kind, ok := s.kinds[run]
 	if !ok {
 		return "", fmt.Errorf("%w: the scenario kept no live run %q", harness.ErrStep, run)
 	}
-	name := "infraweave/lab"
+	name := "infraweave/" + s.slug
 	if kind == "TRACKED" {
 		name += "/tracked"
 	}

@@ -1052,20 +1052,22 @@ func TestUnitTheGCPRelyingPartiesAreTheOnesTheReaperDeletes(t *testing.T) {
 	listed = append(listed, provider.Resource{
 		Kind: "workload-identity-pool", ID: "projects/" + g.x.project + "/locations/global/workloadIdentityPools/" + str(t, pool, "workload_identity_pool_id"), Owner: g.x.owner,
 	})
-	var describes []providertest.Rule
-	for _, a := range g.e.Instances("google_service_account") {
+	instances := g.e.Instances("google_service_account")
+	accounts := make([]map[string]string, 0, len(instances))
+	for _, a := range instances {
 		email := str(t, a, "account_id") + "@" + g.x.project + ".iam.gserviceaccount.com"
 		listed = append(listed, provider.Resource{Kind: "service-account", ID: "projects/" + g.x.project + "/serviceAccounts/" + email, Owner: g.x.owner})
-		body, _ := json.Marshal(map[string]string{"displayName": str(t, a, "display_name")})
-		describes = append(describes, providertest.Rule{CLI: "gcloud", Match: []string{"service-accounts describe " + email}, Stdout: string(body)})
+		accounts = append(accounts, map[string]string{"email": email, "displayName": str(t, a, "display_name")})
 	}
+	body, _ := json.Marshal(accounts)
+	listing := []providertest.Rule{{CLI: "gcloud", Match: []string{"service-accounts list"}, Stdout: string(body)}}
 	for _, r := range listed {
 		if !slices.Contains(gcp.New(provider.CLI{}).DeletionOrder(), r.Kind) {
 			t.Errorf("the reaper does not delete %s", r.Kind)
 		}
 		rec := providertest.NewRecorded(
 			t,
-			append(describes, providertest.Rule{CLI: "gcloud", Match: []string{" delete "}}, providertest.Rule{CLI: "gcloud", Match: []string{"storage rm"}})...)
+			append(slices.Clone(listing), providertest.Rule{CLI: "gcloud", Match: []string{" delete "}}, providertest.Rule{CLI: "gcloud", Match: []string{"storage rm"}})...)
 		if err := gcp.New(provider.CLI{Commands: rec}).Delete(t.Context(), ids, r); err != nil {
 			t.Errorf("the reaper refuses %s: %v", r.ID, err)
 		}
@@ -1077,7 +1079,7 @@ func TestUnitTheGCPRelyingPartiesAreTheOnesTheReaperDeletes(t *testing.T) {
 		other.Owner = "iw-lab-fedcba9876543210fedcba9876543210"
 		rec = providertest.NewRecorded(
 			t,
-			append(describes, providertest.Rule{CLI: "gcloud", Match: []string{" delete "}}, providertest.Rule{CLI: "gcloud", Match: []string{"storage rm"}})...)
+			append(slices.Clone(listing), providertest.Rule{CLI: "gcloud", Match: []string{" delete "}}, providertest.Rule{CLI: "gcloud", Match: []string{"storage rm"}})...)
 		err := gcp.New(provider.CLI{Commands: rec}).Delete(t.Context(), ids, other)
 		if r.Kind != "bucket" && !errors.Is(err, gcp.ErrRefused) {
 			t.Errorf("another owner's reap of %s = %v, want ErrRefused", r.ID, err)

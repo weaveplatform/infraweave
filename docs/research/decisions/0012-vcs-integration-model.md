@@ -666,7 +666,7 @@ credential never leaves `vcs`:
 
 | Provider | The credential of the server's fetch |
 |---|---|
-| GitHub, GitHub Enterprise | The App installation's token, which its API calls use too |
+| GitHub, GitHub Enterprise | An installation token minted for that fetch alone, narrowed to the one repository with `contents: read`, never cached, and expiring after an hour; the installation's own token, which its API calls reuse, stays unnarrowed |
 | GitLab, Bitbucket Data Center, Bitbucket Cloud, Azure DevOps | The integration's token |
 | Raw Git | None; public HTTPS URLs only |
 

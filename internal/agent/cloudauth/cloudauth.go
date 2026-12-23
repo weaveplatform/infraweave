@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -54,12 +56,16 @@ const TrustDetail = "you need to configure trust relationship section in your AW
 
 // Failed is an assumption that failed: Integration and Role name it, and
 // Reason says what failed, never holding a credential. Code is STS's
-// error code when it answered one.
+// error code when it answered one, and Detail its message, which names
+// the principal a trust policy refused or the claim of a web identity it
+// rejected. Error leaves Detail out: a run's note keeps to words a client
+// may match, and the worker's log carries the rest.
 type Failed struct {
 	Integration string
 	Role        string
 	Code        string
 	Reason      string
+	Detail      string
 	Err         error
 }
 
@@ -164,13 +170,15 @@ func (g hostToken) GetIdentityToken() ([]byte, error) {
 }
 
 // HostRefused is the launcher's host identity, Holder, failing to assume
-// the launcher's own role: STS refused its token, with Code, or the host
-// answered none. It holds no token, and does not unwrap to STS's error,
-// which is not the integration's role refusing.
+// the launcher's own role: STS refused its token, with Code and the
+// message Detail, or the host answered none. It holds no token, and does
+// not unwrap to STS's error, which is not the integration's role
+// refusing.
 type HostRefused struct {
 	Holder string
 	Role   string
 	Code   string
+	Detail string
 }
 
 func (g *HostRefused) Error() string {
@@ -291,13 +299,32 @@ func (a *Assumer) identity(ctx context.Context, cfg aws.Config) error {
 	var api smithy.APIError
 	switch {
 	case err != nil && a.host != nil && errors.As(err, &api):
-		return &HostRefused{Holder: a.host.Holder, Role: a.host.RoleARN, Code: api.ErrorCode()}
+		return &HostRefused{Holder: a.host.Holder, Role: a.host.RoleARN, Code: api.ErrorCode(), Detail: stsDetail(api)}
 	case err != nil && a.host != nil:
 		return &HostRefused{Holder: a.host.Holder, Role: a.host.RoleARN}
 	case err != nil || !v.HasKeys():
 		return ErrNoIdentity
 	}
 	return nil
+}
+
+// detailLimit bounds the message of STS's a failure keeps.
+const detailLimit = 500
+
+// stsDetail is STS's message for the error it answered, as one line of at
+// most detailLimit bytes. STS writes it about the caller, the role and
+// the token's claims; it holds no credential.
+func stsDetail(api smithy.APIError) string {
+	line := strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, api.ErrorMessage())), " ")
+	if len(line) > detailLimit {
+		line = strings.ToValidUTF8(line[:detailLimit], "")
+	}
+	return line
 }
 
 // failed is err, the failure of assuming as, as a *Failed: STS's
@@ -309,11 +336,11 @@ func failed(as wire.RunSpecCloudAssumption, err error) *Failed {
 	var host *HostRefused
 	switch {
 	case errors.As(err, &host):
-		f.Code, f.Reason = host.Code, host.Error()+"."
+		f.Code, f.Reason, f.Detail = host.Code, host.Error()+".", host.Detail
 	case errors.As(err, &api) && api.ErrorCode() == accessDenied:
-		f.Code, f.Reason = accessDenied, accessDenied+": "+TrustDetail+"."
+		f.Code, f.Reason, f.Detail = accessDenied, accessDenied+": "+TrustDetail+".", stsDetail(api)
 	case errors.As(err, &api):
-		f.Code, f.Reason = api.ErrorCode(), "AWS STS failed: "+api.ErrorCode()+"."
+		f.Code, f.Reason, f.Detail = api.ErrorCode(), "AWS STS failed: "+api.ErrorCode()+".", stsDetail(api)
 	case errors.Is(err, ErrNoIdentity), errors.Is(err, ErrNoRunToken), errors.Is(err, errMode),
 		errors.Is(err, ErrNoCredentialsIssued), errors.Is(err, errConfig):
 		f.Reason = err.Error() + "."

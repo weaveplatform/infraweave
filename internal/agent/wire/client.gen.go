@@ -1034,7 +1034,7 @@ type RunSpecSecrets struct {
 
 // RunSpecSource Where the worker downloads the run's source, a gzipped tar that needs no credential. The server fetches the run's commit from the provider itself, so no part of the specification carries a Git credential.
 type RunSpecSource struct {
-	// Kind archive: url is a pre-signed GET of the run's source archive, the commit of the stack's repository with a shallow .git that names no remote, or a local preview's upload.
+	// Kind archive: url is a pre-signed GET of the run's source archive. A stack run's archive holds the commit's whole tree and a shallow .git that names no remote. A module run's archive holds only the module root's tree, with no .git. A local preview's upload is an archive too.
 	Kind RunSpecSourceKind `json:"kind"`
 
 	// SparsePaths The directories, relative to the repository's root, the archive's files were narrowed to. Absent for the whole commit. The worker extracts the archive whole.
@@ -1044,7 +1044,7 @@ type RunSpecSource struct {
 	Url string `json:"url"`
 }
 
-// RunSpecSourceKind archive: url is a pre-signed GET of the run's source archive, the commit of the stack's repository with a shallow .git that names no remote, or a local preview's upload.
+// RunSpecSourceKind archive: url is a pre-signed GET of the run's source archive. A stack run's archive holds the commit's whole tree and a shallow .git that names no remote. A module run's archive holds only the module root's tree, with no .git. A local preview's upload is an archive too.
 type RunSpecSourceKind string
 
 // RunSpecStack The run's stack.

@@ -220,3 +220,39 @@ func wrapped(t *testing.T, fake *entrafake.Fake, override func(http.ResponseWrit
 	t.Setenv("AZURE_CLIENT_SECRET", secret)
 	return Settings{TenantID: tenant, ClientID: client, AuthorityHost: srv.URL, GraphEndpoint: srv.URL, CAFile: ca}
 }
+
+// Graph answers 404 for an application it has yet to replicate, which the
+// installation reads and writes the federated credentials of as soon as
+// it has created it.
+func TestUnitFederatedCredentialsOfAnApplicationGraphHasYetToReplicate(t *testing.T) {
+	f := start(t)
+	a := Applications{C: f.client()}
+	ctx := t.Context()
+	f.fake.DelayReplication(2)
+	listed, err := a.Create(ctx, "listed-at-once")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.FederatedCredentials(ctx, listed.ObjectID); err != nil || len(got) != 0 {
+		t.Fatalf("the credentials of a just-created application: %+v, %v", got, err)
+	}
+	added, err := a.Create(ctx, "added-to-at-once")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cred := core.FederatedCredential{Name: "infraweave-1", Issuer: "https://issuer", Subject: "sub", Audience: "aud"}
+	if err := a.AddFederatedCredential(ctx, added.ObjectID, cred); err != nil {
+		t.Fatalf("a credential added to a just-created application: %v", err)
+	}
+	if held := f.fake.CredentialsOf(added.ObjectID); len(held) != 1 || held[0].Name != cred.Name {
+		t.Errorf("held %+v", held)
+	}
+	// An application that stays not found is still answered as not found.
+	before := len(f.graphCalls())
+	if _, err := a.FederatedCredentials(ctx, "gone"); err == nil {
+		t.Fatal("the credentials of no application")
+	}
+	if n := len(f.graphCalls()) - before; n != 1+replicationRetries {
+		t.Errorf("%d reads of an application that stays not found, want %d", n, 1+replicationRetries)
+	}
+}

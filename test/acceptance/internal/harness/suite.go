@@ -502,6 +502,17 @@ func StepWorld(t *testing.T, target Target, m *deployment.Manifest) *World {
 	return newWorld(&Suite{T: t, target: target, Deployment: m})
 }
 
+// BeginStepWorld begins the scenario of a StepWorld on its target, as a
+// suite does before a scenario's first step, and answers the function
+// that ends it as a suite does after the scenario's last hook.
+func BeginStepWorld(ctx context.Context, t *testing.T, w *World) (func(context.Context) error, error) {
+	w.Dir = t.TempDir()
+	if err := w.target().begin(ctx, w); err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context) error { return w.Suite.endScenario(ctx, w, nil) }, nil
+}
+
 // newWorld is a scenario's World in s, before its first step.
 func newWorld(s *Suite) *World {
 	return &World{
@@ -554,6 +565,10 @@ func (s *Suite) endScenario(ctx context.Context, w *World, failed error) error {
 	if w.Dir != "" {
 		err = w.target().end(ctx, w)
 	}
+	for _, f := range w.afterCleanup {
+		f()
+	}
+	w.afterCleanup = nil
 	if failed != nil && w.Dir != "" {
 		err = errors.Join(err, w.evidence(ctx))
 	}

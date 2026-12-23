@@ -213,9 +213,12 @@ var auditClouds = []string{provider.CloudAWS, provider.CloudGCP}
 // audit waits up to the platform's audit bound for one audit record of
 // each proven combination into an auditClouds cloud, reading each cloud
 // once a round with every pending combination's matches, since the
-// profile's tests started. A combination still without a record when the
-// wait ends is AuditPending; a read that fails keeps its combinations
-// pending with the error.
+// profile's tests started, and printing after each round how many are
+// still pending. A combination still without a record when the wait ends
+// is AuditPending; a read that fails keeps its combinations pending with
+// the error, and a cloud whose read fails the same way however often it
+// is asked is not read again, so the wait ends once no cloud that can
+// still be read has a pending combination.
 func (w *wholeRun) audit(ctx context.Context, j journal.Deployment, records []CombinationRecord, admissions []Admission, since time.Time) []AuditOutcome {
 	out := []AuditOutcome{}
 	for _, r := range records {
@@ -242,23 +245,32 @@ func (w *wholeRun) audit(ctx context.Context, j journal.Deployment, records []Co
 		out = append(out, a)
 	}
 	deadline := w.p.now().Add(w.p.auditBound())
+	unreadable := map[string]bool{}
 	for {
-		pending := w.readAudit(ctx, j, out, since)
-		if !pending || !w.p.now().Before(deadline) {
+		awaited := w.readAudit(ctx, j, out, since, unreadable)
+		left := deadline.Sub(w.p.now())
+		if awaited == 0 || left <= 0 {
 			return out
 		}
+		w.line(fmt.Sprintf("audit records: %d of %d proven combinations pending, reading again for up to %s",
+			awaited, len(out), left.Round(time.Second)))
 		if err := sleepUntil(ctx, min(w.p.auditInterval(), deadline.Sub(w.p.now()))); err != nil {
 			return out
 		}
 	}
 }
 
-// readAudit reads each cloud's audit records once for its pending
-// outcomes, recording each record against the outcomes it matches, and
-// reports whether any outcome is still pending.
-func (w *wholeRun) readAudit(ctx context.Context, j journal.Deployment, out []AuditOutcome, since time.Time) bool {
-	pending := false
+// readAudit reads the audit records of each cloud not in unreadable once
+// for its pending outcomes, recording each record against the outcomes
+// it matches, and answers how many outcomes are still pending in a cloud
+// that can be read again. A cloud whose read fails with a
+// permanentAuditError joins unreadable.
+func (w *wholeRun) readAudit(ctx context.Context, j journal.Deployment, out []AuditOutcome, since time.Time, unreadable map[string]bool) int {
+	awaited := 0
 	for _, cloud := range auditClouds {
+		if unreadable[cloud] {
+			continue
+		}
 		var matches []string
 		for _, a := range out {
 			if a.RunDeploysIntoCloud == cloud && a.Outcome == AuditPending {
@@ -276,6 +288,10 @@ func (w *wholeRun) readAudit(ctx context.Context, j journal.Deployment, out []Au
 				ids = provider.Identifiers(c.Identifiers)
 			}
 			got, err = pr.AuditRecords(ctx, ids, since, slices.Compact(slices.Sorted(slices.Values(matches))))
+		}
+		if permanentAuditError(err) {
+			unreadable[cloud] = true
+			w.line("audit records: the " + cloud + " audit log cannot be read, so its combinations stay pending; " + AuditFile + " holds the error")
 		}
 		for i := range out {
 			a := &out[i]
@@ -295,10 +311,20 @@ func (w *wholeRun) readAudit(ctx context.Context, j journal.Deployment, out []Au
 				a.Outcome = AuditRecorded
 				continue
 			}
-			pending = true
+			if !unreadable[cloud] {
+				awaited++
+			}
 		}
 	}
-	return pending
+	return awaited
+}
+
+// permanentAuditError reports whether a read of a cloud's audit records
+// failed in a way no later read changes: the cloud has no provider or
+// keeps no audit record, or the run's identifiers do not name where its
+// records are.
+func permanentAuditError(err error) bool {
+	return errors.Is(err, provider.ErrUnregistered) || errors.Is(err, provider.ErrNoAuditSource) || errors.Is(err, provider.ErrIdentifiers)
 }
 
 func (p *Platform) auditBound() time.Duration {

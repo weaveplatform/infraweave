@@ -1,8 +1,11 @@
 package managedcloudplatform
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +14,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/inputs"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
@@ -535,5 +539,88 @@ func TestUnitARelyingPartyPrincipalThatCannotBeNamedFailsUp(t *testing.T) {
 				t.Errorf("down: %v", err)
 			}
 		})
+	}
+}
+
+// provenInto are the admissions that prove every combination of the
+// evidence run's capability profile, none with an audit record.
+func (e *evidenceRun) provenInto(t *testing.T) []Admission {
+	t.Helper()
+	grid := e.grid()
+	admissions := make([]Admission, 0, len(grid))
+	for _, c := range grid {
+		admissions = append(admissions, e.admit(t, c, runOf(c))...)
+	}
+	return admissions
+}
+
+// The audit wait is minutes of silence on a job log unless it says what it
+// still waits for, so each round prints how many combinations are pending.
+func TestUnitTheAuditWaitPrintsWhatItStillWaitsFor(t *testing.T) {
+	e := newEvidenceRun(t)
+	var log bytes.Buffer
+	e.w.l.Progress = evidence.NewProgress(&log, nil)
+	e.write(t, e.provenInto(t))
+	if _, err := e.w.federationEvidence(t.Context(), journal.Deployment{}, e.d, e.directory, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := log.String(); !strings.Contains(got, "audit records: 18 of 18 proven combinations pending") {
+		t.Errorf("the audit wait printed %q; want each round's pending count", got)
+	}
+}
+
+// A cloud that keeps no audit log, or whose identifiers name none, answers
+// the same on every read, so the wait ends once no readable cloud has a
+// pending combination.
+func TestUnitTheAuditWaitEndsWhenNoPendingRecordCanStillArrive(t *testing.T) {
+	e := newEvidenceRun(t)
+	e.w.p.AuditBound, e.w.p.AuditInterval = time.Minute, time.Millisecond
+	var log bytes.Buffer
+	e.w.l.Progress = evidence.NewProgress(&log, nil)
+	e.fakes[provider.CloudAWS].NoAuditSource()
+	e.fakes[provider.CloudGCP].NoAuditSource()
+	e.write(t, e.provenInto(t))
+	done := make(chan error, 1)
+	var notes []string
+	go func() {
+		var err error
+		notes, err = e.w.federationEvidence(t.Context(), journal.Deployment{}, e.d, e.directory, time.Now())
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the audit wait went on reading audit logs that cannot be read")
+	}
+	if len(notes) != 18 {
+		t.Errorf("%d combinations are noted pending, want the 18 into aws and gcp", len(notes))
+	}
+	var audits []AuditOutcome
+	if err := journal.ReadJSON(filepath.Join(e.directory, AuditFile), &audits); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range audits {
+		if a.Outcome != AuditPending || !strings.Contains(a.Error, provider.ErrNoAuditSource.Error()) {
+			t.Errorf("%s is %q with the error %q; want pending with the cloud's refusal", a, a.Outcome, a.Error)
+		}
+	}
+	for _, cloud := range []string{provider.CloudAWS, provider.CloudGCP} {
+		if want := "audit records: the " + cloud + " audit log cannot be read"; strings.Count(log.String(), want) != 1 {
+			t.Errorf("the log %q does not say once that %s", log.String(), want)
+		}
+	}
+}
+
+func TestUnitOnlyAReadThatAnswersTheSameAgainEndsTheAuditWait(t *testing.T) {
+	for err, want := range map[error]bool{
+		provider.ErrNoAuditSource: true, provider.ErrIdentifiers: true, provider.ErrUnregistered: true,
+		provider.ErrUnavailable: false, context.DeadlineExceeded: false,
+	} {
+		if got := permanentAuditError(fmt.Errorf("aws: %w", err)); got != want {
+			t.Errorf("permanentAuditError(%v) = %t, want %t", err, got, want)
+		}
 	}
 }

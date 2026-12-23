@@ -170,10 +170,10 @@ func TestUnitFailureEvidenceReportsAGitLabThatCannotAnswer(t *testing.T) {
 	n := &Native{Provider: "gitlab", Host: srv.URL, Namespace: "lab", Repository: "repo", token: "t", client: srv.Client()}
 	dir := t.TempDir()
 	err := WriteFailureEvidence(t.Context(), dir, nil, n, "", nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "list GitLab hooks") || !strings.Contains(err.Error(), "read Sidekiq metrics") {
+	if err == nil || !strings.Contains(err.Error(), "list GitLab hooks") || strings.Contains(err.Error(), "read Sidekiq metrics") {
 		t.Fatalf("err=%v", err)
 	}
-	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 || entries[0].Name() != SidekiqMetricsFile {
 		t.Fatalf("files written for answers that failed: %v", entries)
 	}
 }
@@ -261,5 +261,28 @@ func TestUnitFailureEvidenceReportsABitbucketThatCannotListHooks(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Fatalf("files written for answers that failed: %v", entries)
+	}
+}
+
+// Sidekiq's metrics need an instance administrator, which a hosted GitLab
+// gives no one, so a refused read is recorded in the file and fails
+// nothing: the hook events beside it are still kept.
+func TestUnitFailureEvidenceRecordsSidekiqMetricsItMayNotRead(t *testing.T) {
+	n := gitlabFake(t, http.StatusOK)
+	dir := t.TempDir()
+	if err := WriteFailureEvidence(t.Context(), dir, nil, n, "", nil, nil); err != nil {
+		t.Fatalf("metrics that may not be read failed the evidence: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, SidekiqMetricsFile)) //nolint:forbidigo // the evidence file the test just wrote
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recorded map[string]string
+	if err := json.Unmarshal(raw, &recorded); err != nil || len(recorded) != 1 ||
+		!strings.Contains(recorded["unavailable"], "status403") || !strings.Contains(recorded["unavailable"], "read Sidekiq metrics") {
+		t.Fatalf("%s = %s, %v; want why the metrics are unavailable", SidekiqMetricsFile, raw, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, HookEventsFile)); err != nil {
+		t.Fatalf("the hook events are not kept: %v", err)
 	}
 }

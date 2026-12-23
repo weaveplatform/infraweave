@@ -3,6 +3,7 @@ package vcs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -114,5 +115,20 @@ func TestUnitLiveRunReadsFailAtOnceOnAnotherStatus(t *testing.T) {
 				t.Fatalf("a 503 gave %v after %d searches; want one search failing on status 503", err, f.calls.Load())
 			}
 		})
+	}
+}
+
+// A deployed target prefixes the live stack's slug, and the product names
+// a stack's native check for the slug.
+func TestUnitTheNativeCheckIsNamedForTheLiveStacksSlug(t *testing.T) {
+	s, _ := throttledLab(t, 0)
+	s.kinds = map[string]string{"proposed": "PROPOSED", "tracked": "TRACKED"}
+	for run, want := range map[string]string{"proposed": "infraweave/acc-lab", "tracked": "infraweave/acc-lab/tracked"} {
+		if got, err := s.checkName(run); err != nil || got != want {
+			t.Errorf("the check of the %s run is named %q, %v; want %q", run, got, err, want)
+		}
+	}
+	if _, err := s.checkName("other"); !errors.Is(err, harness.ErrStep) {
+		t.Errorf("the check of a run the scenario never kept: %v", err)
 	}
 }

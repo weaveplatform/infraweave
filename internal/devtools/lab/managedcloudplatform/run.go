@@ -373,19 +373,19 @@ func (w *wholeRun) profileManifest(shared string, d capabilityprofile.Definition
 
 // LeftoversFile is where, below the run's evidence directory and a
 // directory named for the capability profile, a deployed target's
-// leftover check records the spaces it found.
+// leftover check records the spaces, stacks and contexts it found.
 const LeftoversFile = "leftovers.json"
 
 // ErrLeftovers fails a capability profile whose gherkin feature scenarios
-// left a space in the run space.
-var ErrLeftovers = errors.New("gherkin feature scenarios left spaces behind")
+// left a space, a stack or a context in the run space.
+var ErrLeftovers = errors.New("gherkin feature scenarios left spaces, stacks or contexts behind")
 
 // leftovers lists, with the accountAdmin key, the spaces below the run
-// space whose names carry the prefix of a gherkin feature scenario's
-// names: what a cleanup did not delete, which offboarding's deletion of
-// the run space would otherwise refuse only at teardown, naming no
-// capability profile. It records their names, an empty list when there
-// are none, in <evidence>/<name>/leftovers.json and fails when it found
+// space, and the stacks and contexts in or below it, whose names carry
+// the prefix of a gherkin feature scenario's names: what a cleanup did
+// not delete, which offboarding's deletion of the run space would
+// otherwise refuse only at teardown, naming no capability profile. It
+// records each as its kind and name, an empty list when there are none, in <evidence>/<name>/leftovers.json and fails when it found
 // any or could not look.
 func (w *wholeRun) leftovers(ctx context.Context, name string) error {
 	v, ok := w.p.hosted.Load(w.r.Owner)
@@ -408,7 +408,7 @@ func (w *wholeRun) leftovers(ctx context.Context, name string) error {
 		return fmt.Errorf("%w: the leftover check: %w", ErrRun, err)
 	}
 	if len(names) > 0 {
-		w.line(name + " left " + strconv.Itoa(len(names)) + " spaces in the run space")
+		w.line(name + " left " + strconv.Itoa(len(names)) + " spaces, stacks or contexts in the run space")
 		return fmt.Errorf("%w: %s left %s in the run space; %s/%s/%s lists them",
 			ErrLeftovers, name, strings.Join(names, ", "), evidence.Directory, name, LeftoversFile)
 	}
