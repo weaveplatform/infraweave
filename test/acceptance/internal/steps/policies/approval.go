@@ -18,6 +18,21 @@ import (
 )
 
 func registerApproval(sc *godog.ScenarioContext, w *harness.World) {
+	// A created run's policies are evaluated after the answer to its create.
+	sc.Step(`^token "(\w+)" eventually reads the stack "([a-z0-9-]+)" in need of an approval through ([AB])$`,
+		func(ctx context.Context, token, slug, replica string) error {
+			return deps.Eventually(ctx, "the stack "+slug+" to need an approval", func(ctx context.Context) (bool, error) {
+				r, err := w.Do(ctx, replica, token, http.MethodGet, "/api/v1/stacks/"+slug, nil)
+				if err != nil {
+					return false, err
+				}
+				var stack api.Stack
+				if err := json.Unmarshal(r.Body, &stack); err != nil {
+					return false, fmt.Errorf("decode the stack %s: %w", slug, err)
+				}
+				return r.Status == http.StatusOK && stack.NeedsApproval, nil
+			})
+		})
 	sc.Step(`^the answer's review decisions are "([^"]*)"$`, func(want string) error {
 		var run api.Run
 		if err := json.Unmarshal(w.Last().Body, &run); err != nil {

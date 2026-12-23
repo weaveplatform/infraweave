@@ -41,11 +41,14 @@ type Store interface {
 	// ActiveVersion reads the ACTIVE version of acct's module numbered
 	// number, yanked or not; version.ErrNotFound when it has none.
 	ActiveVersion(ctx context.Context, acct kernel.AccountID, module kernel.ULID, number string) (version.Version, error)
-	// ReplaceUsed makes versions what u's stack uses, by u's run.
+	// ReplaceUsed makes versions what u's stack uses and consumes, by u's
+	// run.
 	ReplaceUsed(ctx context.Context, u Use, versions []version.Version) error
-	// SetApplied makes the versions u's run resolved what u's stack
-	// consumes.
-	SetApplied(ctx context.Context, u Use) error
+	// SetEnded makes the versions u's run resolved those u's stack
+	// returns to when finished, and otherwise returns the stack to those
+	// of its last finished run. A run whose versions the stack does not
+	// consume changes nothing.
+	SetEnded(ctx context.Context, u Use, finished bool) error
 	// DeleteStackUse deletes what acct's stack uses and consumes.
 	DeleteStackUse(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) error
 	// PurgeUse deletes up to batch of the records of the deleted account
@@ -115,9 +118,9 @@ func (s *Service) Purge(ctx context.Context, acct kernel.AccountID, batch int) e
 }
 
 // Resolved makes the versions of this registry among modules what acct's
-// stack uses, in the transaction of the report that says so.
+// stack uses and consumes, in the transaction of the report that says so.
 //
-// ref: decision 0014 § "Module versions"
+// ref: decision 0014 § "Module versions"; capture C381
 func (s *Service) Resolved(ctx context.Context, acct kernel.AccountID, stack, run kernel.ULID, modules []runsapi.ResolvedModule) error {
 	versions := make([]version.Version, 0, len(modules))
 	for _, m := range modules {
@@ -136,15 +139,15 @@ func (s *Service) Resolved(ctx context.Context, acct kernel.AccountID, stack, ru
 	return s.d.Store.ReplaceUsed(ctx, Use{Account: acct, Stack: stack, Run: run, At: s.d.Now()}, versions)
 }
 
-// Applied makes the versions run resolved when it initialized what acct's
-// stack consumes, in the transaction that finishes the run.
+// Ended keeps what run resolved as what acct's stack consumes when the
+// run finished, and returns the stack to what its last finished run
+// resolved when it ended otherwise, in the transaction that ends the run.
+// What the stack uses stays what run resolved. It holds no stack, since it
+// changes the stack's record and never creates one.
 //
-// ref: decision 0014 § "Module versions"
-func (s *Service) Applied(ctx context.Context, acct kernel.AccountID, stack, run kernel.ULID) error {
-	if err := s.d.Stacks.Hold(ctx, acct, stack); err != nil {
-		return err //nolint:wrapcheck // the stacks domain names the stack
-	}
-	return s.d.Store.SetApplied(ctx, Use{Account: acct, Stack: stack, Run: run}) //nolint:wrapcheck // the store names the write
+// ref: decision 0014 § "Module versions"; capture C381
+func (s *Service) Ended(ctx context.Context, acct kernel.AccountID, stack, run kernel.ULID, finished bool) error {
+	return s.d.Store.SetEnded(ctx, Use{Account: acct, Stack: stack, Run: run}, finished) //nolint:wrapcheck // the store names the write
 }
 
 // Consumers are the stacks of p's account that consume v and that p reads,

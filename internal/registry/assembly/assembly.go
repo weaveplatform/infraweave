@@ -158,8 +158,12 @@ type DownloadSettings struct {
 	// Mode is how a download hands out the archive: presigned, the object
 	// store's own signed URL, or proxy, a URL of the server that streams it.
 	Mode string `mapstructure:"mode"`
-	// URLTTL is how long the signed URL a download answers lives.
+	// URLTTL is how long the signed URL a module version's download
+	// answers lives.
 	URLTTL time.Duration `mapstructure:"url_ttl"`
+	// ProviderURLTTL is how long the three signed URLs a provider's
+	// download answers live.
+	ProviderURLTTL time.Duration `mapstructure:"provider_url_ttl"`
 }
 
 // ModuleSettings are the settings of module versions.
@@ -178,15 +182,16 @@ type ModuleSettings struct {
 
 // DefaultSettings bound a version's archive at 64 MiB, a provider
 // version's SHA256SUMS file at 1 MiB and its platform archive at 512 MiB,
-// and hand out the object store's signed URL, living 10 minutes, for a
-// download.
+// and hand out the object store's signed URL for a download, living 10
+// minutes for a module version's archive and 1 minute for a provider's
+// files.
 //
 // ref: decision 0014 § "Archive", § "Signed file URLs"
 func DefaultSettings() Settings {
 	return Settings{
 		Modules:   ModuleSettings{MaxArchiveSize: 64 << 20, FetchTimeout: version.DefaultFetchTimeout},
 		Providers: ProviderSettings{MaxSumsSize: 1 << 20, MaxArchiveSize: 512 << 20},
-		Download:  DownloadSettings{Mode: protocol.Presigned, URLTTL: 10 * time.Minute},
+		Download:  DownloadSettings{Mode: protocol.Presigned, URLTTL: 10 * time.Minute, ProviderURLTTL: time.Minute},
 	}
 }
 
@@ -195,7 +200,8 @@ var ErrConfig = errors.New("invalid registry configuration")
 
 // Validate rejects a largest archive, SHA256SUMS file or platform archive
 // of 0 bytes or below, a download mode that is neither presigned nor proxy
-// and a download URL lifetime that is not positive.
+// and a download URL lifetime, a module's or a provider's, that is not
+// positive.
 func (s Settings) Validate() error {
 	if s.Modules.MaxArchiveSize <= 0 {
 		return fmt.Errorf("%w: registry.modules.max_archive_size %d is not above 0", ErrConfig, s.Modules.MaxArchiveSize)
@@ -212,6 +218,9 @@ func (s Settings) Validate() error {
 	}
 	if s.Download.URLTTL <= 0 {
 		return fmt.Errorf("%w: registry.download.url_ttl %s is not above 0", ErrConfig, s.Download.URLTTL)
+	}
+	if s.Download.ProviderURLTTL <= 0 {
+		return fmt.Errorf("%w: registry.download.provider_url_ttl %s is not above 0", ErrConfig, s.Download.ProviderURLTTL)
 	}
 	return nil
 }
@@ -287,7 +296,7 @@ func New(d Deps) *Domain {
 	ver.BindTestRuns(td)
 	proto := protocol.New(protocol.Deps{
 		Store: store, Accounts: d.Owners, Rule: share, Signer: d.Objects,
-		URLTTL: d.Settings.Download.URLTTL, Features: d.Features,
+		URLTTL: d.Settings.Download.URLTTL, ProviderURLTTL: d.Settings.Download.ProviderURLTTL, Features: d.Features,
 		Mode: d.Settings.Download.Mode, PublicURL: d.PublicURL, Keys: d.FileKeys, Files: d.Objects,
 		Providers: pver,
 	})

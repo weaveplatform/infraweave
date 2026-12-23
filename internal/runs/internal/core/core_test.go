@@ -16,6 +16,7 @@ import (
 // delete, failing with err.
 type store struct {
 	drifted  map[kernel.ULID]kernel.ULID
+	waiting  map[kernel.ULID]bool
 	marks    []runsapi.DriftedResource
 	blockers map[kernel.ULID]stacksapi.Blocker
 	outputs  map[kernel.ULID][]stacksapi.Output
@@ -67,6 +68,11 @@ func (s *store) Drifted(context.Context, kernel.AccountID, []kernel.ULID) (map[k
 	return s.drifted, s.err
 }
 
+func (s *store) NeedApproval(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]bool, error) {
+	s.reads++
+	return s.waiting, s.err
+}
+
 func (s *store) DriftedResources(context.Context, kernel.AccountID, kernel.ULID) ([]runsapi.DriftedResource, error) {
 	return s.marks, s.err
 }
@@ -89,6 +95,7 @@ func TestUnitService(t *testing.T) {
 		blockers: map[kernel.ULID]stacksapi.Blocker{stack: {Run: run}},
 		outputs:  map[kernel.ULID][]stacksapi.Output{stack: {{Name: "web"}}},
 		drifted:  map[kernel.ULID]kernel.ULID{stack: run},
+		waiting:  map[kernel.ULID]bool{stack: true},
 		marks:    []runsapi.DriftedResource{{Address: "local_file.x", Run: run}},
 		stacks:   map[kernel.ULID]kernel.ULID{run: stack},
 		runs: map[kernel.ULID]Run{
@@ -129,6 +136,13 @@ func TestUnitService(t *testing.T) {
 	}
 	if got, err := s.Drifted(ctx, acct, []kernel.ULID{stack}); err != nil || got[stack] != run {
 		t.Errorf("Drifted = %v, %v", got, err)
+	}
+	reads = st.reads
+	if got, err := s.NeedApproval(ctx, acct, nil); err != nil || got == nil || len(got) != 0 || st.reads != reads {
+		t.Errorf("NeedApproval of no stacks = %v, %v after %d reads", got, err, st.reads-reads)
+	}
+	if got, err := s.NeedApproval(ctx, acct, []kernel.ULID{stack}); err != nil || !got[stack] {
+		t.Errorf("NeedApproval = %v, %v", got, err)
 	}
 	if got, err := s.DriftedResources(ctx, acct, stack); err != nil || len(got) != 1 ||
 		got[0].Address != "local_file.x" || got[0].Run != run {

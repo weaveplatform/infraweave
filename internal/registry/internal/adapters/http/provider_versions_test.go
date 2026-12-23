@@ -537,7 +537,8 @@ func TestUnitProviderVersionArtifacts(t *testing.T) {
 }
 
 // TestUnitProviderReleases checks that the registry protocol is given the
-// PUBLISHED versions alone, with their platforms, and that a package is
+// PUBLISHED versions alone, with their platforms, in ascending order of
+// their numbers whatever order they were created in, and that a package is
 // read of one of them and a platform it was built for.
 func TestUnitProviderReleases(t *testing.T) {
 	t.Parallel()
@@ -546,13 +547,14 @@ func TestUnitProviderReleases(t *testing.T) {
 	for _, c := range []struct {
 		name, number, status, os string
 		listed                   int
-		found                    bool
+		refused                  error
 	}{
-		{"a published version", "1.0.0", "PUBLISHED", "linux", 1, true},
-		{"an unknown version", "9.9.9", "PUBLISHED", "linux", 1, false},
-		{"an unregistered platform", "1.0.0", "PUBLISHED", "windows", 1, false},
-		{"a draft", "1.0.0", "DRAFT", "linux", 0, false},
-		{"a revoked version", "1.0.0", "REVOKED", "linux", 0, false},
+		{"a published version", "1.0.0", "PUBLISHED", "linux", 1, nil},
+		{"an unknown version", "9.9.9", "PUBLISHED", "linux", 1, port.ErrNotFound},
+		{"an unregistered platform", "1.0.0", "PUBLISHED", "windows", 1, provider.ErrPlatform},
+		{"a draft", "1.0.0", "DRAFT", "linux", 0, port.ErrNotFound},
+		{"a draft's unregistered platform", "1.0.0", "DRAFT", "windows", 0, port.ErrNotFound},
+		{"a revoked version", "1.0.0", "REVOKED", "linux", 0, port.ErrNotFound},
 	} {
 		v.store.rows[0].Status = c.status
 		list, err := v.svc.Published(ctx, acct, "widgets")
@@ -560,13 +562,30 @@ func TestUnitProviderReleases(t *testing.T) {
 			t.Errorf("%s: Published = %+v, %v; want %d with one platform", c.name, list, err, c.listed)
 		}
 		pkg, err := v.svc.Package(ctx, acct, "widgets", c.number, c.os, "amd64")
-		if c.found && (err != nil || pkg.Filename != "terraform-provider-widgets_1.0.0_linux_amd64.zip" ||
+		if c.refused == nil && (err != nil || pkg.Filename != "terraform-provider-widgets_1.0.0_linux_amd64.zip" ||
 			pkg.Key.KeyID != "B50361E549F7E95C") {
 			t.Errorf("%s: Package = %+v, %v", c.name, pkg, err)
 		}
-		if !c.found && !errors.Is(err, port.ErrNotFound) {
-			t.Errorf("%s: Package = %v, want port.ErrNotFound", c.name, err)
+		if !errors.Is(err, c.refused) {
+			t.Errorf("%s: Package = %v, want %v", c.name, err, c.refused)
 		}
+	}
+	row := v.store.rows[0]
+	v.store.rows = v.store.rows[:0]
+	for _, n := range []string{"1.10.0", "1.9.0", "2.0.0", "1.10.0-rc.1", "1.10.0-beta"} {
+		row.ID, row.Number, row.Status = kernel.NewULID(), n, "PUBLISHED"
+		v.store.rows = append(v.store.rows, row)
+	}
+	list, err := v.svc.Published(ctx, acct, "widgets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(list))
+	for _, r := range list {
+		got = append(got, r.Version.Number)
+	}
+	if want := []string{"1.9.0", "1.10.0-beta", "1.10.0-rc.1", "1.10.0", "2.0.0"}; !slices.Equal(got, want) {
+		t.Errorf("Published lists %v, want %v", got, want)
 	}
 	if p, err := v.svc.Provider(ctx, acct, "widgets"); err != nil || p.Type != "widgets" {
 		t.Errorf("Provider = %+v, %v", p, err)

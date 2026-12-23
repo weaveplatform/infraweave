@@ -187,31 +187,42 @@ func TestUnitLoadRegistryCAFile(t *testing.T) {
 	}
 }
 
-// TestUnitLoadRegistryDownload checks that a download's signed URL lives
-// 10 minutes with no file, is set by the environment and is refused at 0
-// or below, naming its key.
+// TestUnitLoadRegistryDownload checks that a module download's signed URL
+// lives 10 minutes with no file and a provider file's 1 minute, and that
+// each is set by the environment, leaving the other, and refused at 0 or
+// below, naming its key.
 //
 // ref: decision 0014 § "Signed file URLs"
 func TestUnitLoadRegistryDownload(t *testing.T) {
-	c, err := loadArgs(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := c.Registry.Download.URLTTL; got != 10*time.Minute {
-		t.Errorf("default download URL lifetime %s, want 10m", got)
-	}
-	t.Setenv("INFRAWEAVE_REGISTRY_DOWNLOAD_URL_TTL", "5m")
-	if c, err = loadArgs(t); err != nil {
-		t.Fatal(err)
-	}
-	if got := c.Registry.Download.URLTTL; got != 5*time.Minute {
-		t.Errorf("download URL lifetime from the environment %s, want 5m", got)
-	}
-	for _, v := range []string{"0s", "-1m"} {
-		t.Setenv("INFRAWEAVE_REGISTRY_DOWNLOAD_URL_TTL", v)
-		if _, err := loadArgs(t); err == nil || !strings.Contains(err.Error(), "registry.download.url_ttl") {
-			t.Errorf("a download URL lifetime of %s: %v", v, err)
-		}
+	for _, s := range []struct {
+		variable, key  string
+		module, plugin time.Duration
+	}{
+		{"INFRAWEAVE_REGISTRY_DOWNLOAD_URL_TTL", "registry.download.url_ttl", 5 * time.Minute, time.Minute},
+		{"INFRAWEAVE_REGISTRY_DOWNLOAD_PROVIDER_URL_TTL", "registry.download.provider_url_ttl", 10 * time.Minute, 5 * time.Minute},
+	} {
+		t.Run(s.key, func(t *testing.T) {
+			lifetimes := func(when string, module, plugin time.Duration) {
+				t.Helper()
+				c, err := loadArgs(t)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if d := c.Registry.Download; d.URLTTL != module || d.ProviderURLTTL != plugin {
+					t.Errorf("%s a module's URL lives %s and a provider file's %s, want %s and %s", when,
+						d.URLTTL, d.ProviderURLTTL, module, plugin)
+				}
+			}
+			lifetimes("by default", 10*time.Minute, time.Minute)
+			t.Setenv(s.variable, "5m")
+			lifetimes("from the environment", s.module, s.plugin)
+			for _, v := range []string{"0s", "-1m"} {
+				t.Setenv(s.variable, v)
+				if _, err := loadArgs(t); err == nil || !strings.Contains(err.Error(), s.key) {
+					t.Errorf("%s of %s: %v", s.key, v, err)
+				}
+			}
+		})
 	}
 }
 

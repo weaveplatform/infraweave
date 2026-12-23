@@ -578,7 +578,8 @@ future target model; it does not claim module or Intent attachment delivery.
 |---|---|---|---|---|---|
 | `modules` | `(account, ulid)` | slug, name, provider name, space, repository, branch, project root, labels, workflow tool, public, worker pool, VCS integration | `space`, `worker_pool`, `vcs_integration` | unique `(account, slug)`; `(account, name, provider)` for registry addressing | Report 15 sections 2 and 9 |
 | `module_versions` | `(module, ulid)` | number, state, commit, notes, metadata, yanked and by whom, download object key | `module` | unique `(module, number)` | Report 15 section 6 |
-| `module_version_consumers` | `(version, stack)` | none | both | `(stack)` | Report 15 section 6.7 |
+| `module_version_consumers` | `(version, stack, run)` | none | both | `(stack)` | Report 15 section 6.7 |
+| `module_consumers` | `(account, stack)` | the runs whose versions the stack uses and consumes, and its last finished run | none | none beyond the key | Report 15 section 6.7 |
 | `module_shares` | `(module, id)` | from and to scopes | `module` | `(to scope)` | Report 15 section 7 |
 | `terraform_providers` | `(account, type)` | space, labels, public | `space` | none beyond the key | Report 15 section 10.1 |
 | `provider_versions` | `(provider, ulid)` | number, status, protocol versions, signing key, verified at, docs | `provider`, `gpg_key` | unique `(provider, number)` | Report 15 section 10.2 |

@@ -30,7 +30,7 @@ type world struct {
 
 	recorded [][]version.Version
 	uses     []consumer.Use
-	applied  []consumer.Use
+	ended    map[kernel.ULID]bool
 	held     int
 	deleted  []kernel.ULID
 	purges   int
@@ -47,7 +47,7 @@ func newWorld() *world {
 	m := port.Module{Account: acme, ID: kernel.NewULID(), Slug: "terraform-aws-vpc"}
 	return &world{
 		module: m, version: version.Version{Account: acme, Module: m.ID, ID: kernel.NewULID()},
-		fail: map[string]bool{},
+		fail: map[string]bool{}, ended: map[kernel.ULID]bool{},
 	}
 }
 
@@ -109,9 +109,9 @@ func (w *world) ReplaceUsed(_ context.Context, u consumer.Use, vs []version.Vers
 	return w.err("ReplaceUsed")
 }
 
-func (w *world) SetApplied(_ context.Context, u consumer.Use) error {
-	w.applied = append(w.applied, u)
-	return w.err("SetApplied")
+func (w *world) SetEnded(_ context.Context, u consumer.Use, finished bool) error {
+	w.ended[u.Run] = finished
+	return w.err("SetEnded")
 }
 
 func (w *world) DeleteStackUse(_ context.Context, _ kernel.AccountID, stack kernel.ULID) error {
@@ -219,7 +219,7 @@ func TestUnitConsumerFailures(t *testing.T) {
 		return s.Resolved(ctx, kernel.NewAccountID(), stack, stack,
 			[]runsapi.ResolvedModule{{Source: "registry.example/acme/vpc/aws", Version: "1.0.0"}})
 	}
-	applied := func(s *consumer.Service, w *world) error { return s.Applied(ctx, w.module.Account, stack, stack) }
+	ended := func(s *consumer.Service, w *world) error { return s.Ended(ctx, w.module.Account, stack, stack, true) }
 	used := func(s *consumer.Service, _ *world) error {
 		_, err := s.Used(ctx, kernel.Principal{}, []kernel.ULID{stack})
 		return err
@@ -240,8 +240,7 @@ func TestUnitConsumerFailures(t *testing.T) {
 		{"Resolved", "ActiveVersion", resolved, true},
 		{"Resolved", "Hold", resolved, true},
 		{"Resolved", "ReplaceUsed", resolved, true},
-		{"Applied", "Hold", applied, false},
-		{"Applied", "SetApplied", applied, false},
+		{"Ended", "SetEnded", ended, false},
 		{"Used", "UsedBy", used, false},
 		{"Used", "Reads", used, false},
 		{"Consumers", "ConsumingStacks", consumers, false},

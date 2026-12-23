@@ -408,27 +408,29 @@ func (s Server) scheduling(ctx context.Context, acct kernel.AccountID, ids []ker
 	return schedules, detections, nil
 }
 
-// runStatus reads what the runs domain knows of acct's stacks ids: the
-// run blocking each, each one's outputs, and the drift detection run that
-// found each drifted, read for all at once.
-func (s Server) runStatus(
-	ctx context.Context,
-	acct kernel.AccountID,
-	ids []kernel.ULID,
-) (map[kernel.ULID]stacksapi.Blocker, map[kernel.ULID][]stacksapi.Output, map[kernel.ULID]kernel.ULID, error) {
-	blockers, err := s.edges.status.Blockers(ctx, acct, ids)
-	if err != nil {
-		return nil, nil, nil, err //nolint:wrapcheck // the runs domain names the read
+// runStatus is what the runs domain knows of a page's stacks, by stack:
+// the run blocking each, each one's outputs, the drift detection run that
+// found each drifted, and which need an approval.
+type runStatus struct {
+	blockers map[kernel.ULID]stacksapi.Blocker
+	outputs  map[kernel.ULID][]stacksapi.Output
+	drifted  map[kernel.ULID]kernel.ULID
+	waiting  map[kernel.ULID]bool
+}
+
+// runStatus reads the status of acct's stacks ids, all at once.
+func (s Server) runStatus(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (out runStatus, err error) {
+	if out.blockers, err = s.edges.status.Blockers(ctx, acct, ids); err != nil {
+		return out, err //nolint:wrapcheck // the runs domain names the read
 	}
-	outputs, err := s.edges.status.Outputs(ctx, acct, ids)
-	if err != nil {
-		return nil, nil, nil, err //nolint:wrapcheck // as above
+	if out.outputs, err = s.edges.status.Outputs(ctx, acct, ids); err != nil {
+		return out, err //nolint:wrapcheck // as above
 	}
-	drifted, err := s.edges.status.Drifted(ctx, acct, ids)
-	if err != nil {
-		return nil, nil, nil, err //nolint:wrapcheck // as above
+	if out.drifted, err = s.edges.status.Drifted(ctx, acct, ids); err != nil {
+		return out, err //nolint:wrapcheck // as above
 	}
-	return blockers, outputs, drifted, nil
+	out.waiting, err = s.edges.status.NeedApproval(ctx, acct, ids)
+	return out, err //nolint:wrapcheck // as above
 }
 
 // driftView is a stack's isDrifted and driftDetectedBy: true and the run
@@ -446,7 +448,8 @@ func driftView(drifted map[kernel.ULID]kernel.ULID, id kernel.ULID) (bool, *stri
 // views are all as p sees them: the actions p holds in each one's space,
 // whether p has starred it, its space by slug, its attached contexts and
 // own and resolved config elements, the run blocking it, its outputs,
-// the run that found it drifted, whether its state is rolled back, its dependencies whose both stacks p
+// the run that found it drifted, whether it needs an approval,
+// whether its state is rolled back, its dependencies whose both stacks p
 // may read, its schedules and drift detection and the module versions it
 // uses, read for all at once, and a Terragrunt stack's effective versions,
 // each vendor and constraint resolved once.
@@ -502,7 +505,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, err //nolint:wrapcheck // as above
 	}
-	blockers, outputs, drifted, err := s.runStatus(ctx, p.AccountID, ids)
+	status, err := s.runStatus(ctx, p.AccountID, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -553,7 +556,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		v.AttachedAwsIntegrations = awsAttachmentViews(aws[st.ID])
 		v.Config = elementViews(config[st.ID])
 		v.RuntimeConfig = runtimeViews(withComputed(runtime[st.ID], credentials[st.ID]))
-		v.Outputs = outputViews(outputs[st.ID])
+		v.Outputs = outputViews(status.outputs[st.ID])
 		v.IsStateRollback = rolledBack[st.ID]
 		v.PullRequests = requestViews(requests[st.ID])
 		if g, ok := graph[st.ID]; ok {
@@ -567,8 +570,9 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		}
 		v.ModuleVersionsUsed = used[st.ID]
 		v.Integrations = stackIntegrations(v.AttachedAwsIntegrations, detections, gcp, st.ID)
-		v.IsDrifted, v.DriftDetectedBy = driftView(drifted, st.ID)
-		if b, ok := blockers[st.ID]; ok {
+		v.IsDrifted, v.DriftDetectedBy = driftView(status.drifted, st.ID)
+		v.NeedsApproval = status.waiting[st.ID]
+		if b, ok := status.blockers[st.ID]; ok {
 			v.Blocker = &api.RunRef{Id: b.Run.String()}
 			v.Delta = apidelta.Of(b.Delta)
 		}

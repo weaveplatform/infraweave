@@ -128,6 +128,10 @@ Feature: Approval policies gate real Terraform family workers
     And the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, PLANNING, UNCONFIRMED, FAILED"
     And the answer's last state transition's note is "Run rejected by approval policies"
     And the answer's flags is '["report-rejected"]'
+    And the answer's needsApproval is 'true'
+    When token "h" sends "GET /api/v1/stacks/infra" through B
+    Then the answer's needsApproval is 'true'
+    And the answer's blocked is 'false'
     And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
 
     @terraform

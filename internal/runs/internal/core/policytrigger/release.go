@@ -67,7 +67,7 @@ func (s *Service) release(ctx context.Context, job queue.Job, p lifecycle.Policy
 }
 
 // releaseInput is the input of r's trigger policies: its stacks are the
-// consumers of the version it follows that the account still has.
+// consumers r names that the account still has.
 func (s *Service) releaseInput(ctx context.Context, account kernel.AccountID, r policyapi.ModuleRelease, owners ownerSnapshot) (json.RawMessage, error) {
 	ids := make([]kernel.ULID, 0, len(r.Consumers))
 	for _, id := range r.Consumers {

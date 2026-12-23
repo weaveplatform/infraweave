@@ -2,9 +2,11 @@
 Feature: The stacks that use and consume a module version
   A run's worker reports the registry modules its initialization resolved,
   read from the manifest the tool wrote. A stack shows the versions its
-  latest initialized tracked run resolved in moduleVersionsUsed, which a
-  proposed run leaves alone. A version lists in consumers the stacks whose
-  latest applied run resolved it, and counts them in consumerCount. The module lives in
+  latest initialized tracked run resolved in moduleVersionsUsed, however
+  that run ends. A version lists in consumers, and counts in consumerCount,
+  the stacks whose latest initialized tracked run resolved it, unless that
+  run was discarded or failed, which returns the stack to the versions of
+  its last finished run. A proposed run changes neither. The module lives in
   legacy; the stack infra lives in the space team, which cannot read
   legacy, and reads the module through its role there. The accountAdmin
   key is space-admin on the account's top space; the noRole key holds only
@@ -83,7 +85,7 @@ Feature: The stacks that use and consume a module version
     And the answer's id names "run"
     Then token "h" eventually reads the run "run" in the state "UNCONFIRMED" through B
     And token "h" reads the stack "infra" using the module versions "terraform-aws-vpc 1.0.0" through A
-    And token "h" reads the version "1.0.0" of "terraform-aws-vpc" consumed by "" and counting 0 through B
+    And token "h" reads the version "1.0.0" of "terraform-aws-vpc" consumed by "infra" and counting 1 through B
     And token "m" reads the stack "infra" using the module versions "" through B
 
   @op:moduleVersion @op:moduleVersions @case:success
@@ -92,6 +94,7 @@ Feature: The stacks that use and consume a module version
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{first}"}' through A
     And the answer's id names "run"
     Then token "h" eventually reads the run "run" in the state "UNCONFIRMED" through B
+    And token "h" reads the version "1.0.0" of "terraform-aws-vpc" consumed by "infra" and counting 1 through A
     When token "h" sends "POST /api/v1/stacks/infra/runs/discard" with '{"run":"{run}"}' through B
     Then it answers 200
     And token "h" reads the version "1.0.0" of "terraform-aws-vpc" consumed by "" and counting 0 through A
@@ -105,7 +108,7 @@ Feature: The stacks that use and consume a module version
     And token "m" reads the version "1.0.0" of "terraform-aws-vpc" consumed by "" and counting 1 through A
 
   @op:stack @op:moduleVersion @op:moduleVersions @case:success
-  Scenario: A stack that moves to a newer version stops consuming the old one once a tracked run applies
+  Scenario: A stack that moves to a newer version stops consuming the old one once a tracked run initializes
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{first}"}' through A
     And the answer's id names "run"
     Then token "h" eventually reads the run "run" in the state "UNCONFIRMED" through B
@@ -121,7 +124,8 @@ Feature: The stacks that use and consume a module version
     And the answer's id names "run"
     Then token "h" eventually reads the run "run" in the state "UNCONFIRMED" through B
     And token "h" reads the stack "infra" using the module versions "terraform-aws-vpc 1.1.0" through A
-    And token "h" reads the version "1.0.0" of "terraform-aws-vpc" consumed by "infra" and counting 1 through B
+    And token "h" reads the version "1.0.0" of "terraform-aws-vpc" consumed by "" and counting 0 through B
+    And token "h" reads the version "1.1.0" of "terraform-aws-vpc" consumed by "infra" and counting 1 through A
     When token "h" sends "POST /api/v1/stacks/infra/runs/confirm" with '{"run":"{run}"}' through B
     Then token "h" eventually reads the run "run" in the state "FINISHED" through A
     And token "h" reads the version "1.0.0" of "terraform-aws-vpc" consumed by "" and counting 0 through B
@@ -140,6 +144,90 @@ Feature: The stacks that use and consume a module version
     Then token "h" eventually reads the run "failed" in the state "FAILED" through B
     And token "h" reads the stack "infra" using the module versions "terraform-aws-vpc 1.1.0" through A
     And token "h" reads the version "1.1.0" of "terraform-aws-vpc" consumed by "infra" and counting 1 through B
+
+  @op:stack @op:moduleVersion @op:moduleVersions @case:success
+  Scenario: A stack whose run did not succeed consumes the versions of its last finished run again
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{first}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "UNCONFIRMED" through B
+    When token "h" sends "POST /api/v1/stacks/infra/runs/confirm" with '{"run":"{run}"}' through B
+    Then token "h" eventually reads the run "run" in the state "FINISHED" through A
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{second}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "UNCONFIRMED" through B
+    And token "h" reads the version "1.1.0" of "terraform-aws-vpc" consumed by "infra" and counting 1 through A
+    When token "h" sends "POST /api/v1/stacks/infra/runs/discard" with '{"run":"{run}"}' through B
+    Then it answers 200
+    And token "h" reads the version "1.0.0" of "terraform-aws-vpc" consumed by "infra" and counting 1 through A
+    And token "h" reads the version "1.1.0" of "terraform-aws-vpc" consumed by "" and counting 0 through B
+    And token "h" reads the stack "infra" using the module versions "terraform-aws-vpc 1.1.0" through A
+    Given a commit to "next" of "infra" writing "main.tf":
+      """
+      module "m" {
+        source  = "{registry.host}/acme/vpc/aws"
+        version = "1.1.0"
+      }
+      resource "terraform_data" "pin" {
+        input = "1.0.0"
+      }
+      """
+    And the head of "next" of "infra" is kept as "unchanged"
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{unchanged}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And token "h" reads the version "1.0.0" of "terraform-aws-vpc" consumed by "" and counting 0 through A
+    And token "h" reads the version "1.1.0" of "terraform-aws-vpc" consumed by "infra" and counting 1 through B
+    Given a commit to "next" of "infra" writing "main.tf":
+      """
+      module "m" {
+        source  = "{registry.host}/acme/vpc/aws"
+        version = "1.0.0"
+      }
+      variable "allowed" {
+        default = false
+      }
+      resource "terraform_data" "pin" {
+        input = "1.0.0"
+        lifecycle {
+          precondition {
+            condition     = var.allowed
+            error_message = "refused at plan"
+          }
+        }
+      }
+      """
+    And the head of "next" of "infra" is kept as "unplannable"
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{unplannable}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "FAILED" through B
+    And token "h" reads the stack "infra" using the module versions "terraform-aws-vpc 1.0.0" through A
+    And token "h" reads the version "1.0.0" of "terraform-aws-vpc" consumed by "" and counting 0 through B
+    And token "h" reads the version "1.1.0" of "terraform-aws-vpc" consumed by "infra" and counting 1 through A
+    Given a commit to "next" of "infra" writing "main.tf":
+      """
+      module "m" {
+        source  = "{registry.host}/acme/vpc/aws"
+        version = "1.0.0"
+      }
+      resource "terraform_data" "pin" {
+        input = "1.0.0"
+      }
+      resource "terraform_data" "broken" {
+        provisioner "local-exec" {
+          command = "exit 1"
+        }
+      }
+      """
+    And the head of "next" of "infra" is kept as "unappliable"
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{unappliable}"}' through A
+    And the answer's id names "run"
+    Then token "h" eventually reads the run "run" in the state "UNCONFIRMED" through B
+    And token "h" reads the version "1.0.0" of "terraform-aws-vpc" consumed by "infra" and counting 1 through A
+    When token "h" sends "POST /api/v1/stacks/infra/runs/confirm" with '{"run":"{run}"}' through B
+    Then token "h" eventually reads the run "run" in the state "FAILED" through A
+    And token "h" reads the stack "infra" using the module versions "terraform-aws-vpc 1.0.0" through A
+    And token "h" reads the version "1.0.0" of "terraform-aws-vpc" consumed by "" and counting 0 through B
+    And token "h" reads the version "1.1.0" of "terraform-aws-vpc" consumed by "infra" and counting 1 through A
 
   @op:stackDelete @op:moduleVersion @case:success
   Scenario: Deleting a stack removes it from every version's consumers

@@ -385,9 +385,10 @@ type Approvals interface {
 //
 // ref: decision 0008 § "One entry point"
 type Lifecycle struct {
-	d      Deps
-	tests  []runsapi.TestHook
-	parses []runsapi.ParseHook
+	d       Deps
+	tests   []runsapi.TestHook
+	parses  []runsapi.ParseHook
+	modules runsapi.RunModules
 }
 
 // New returns the lifecycle over d.
@@ -401,6 +402,10 @@ func New(d Deps) *Lifecycle {
 // BindSources binds the vcs domain's release of a run's source
 // archive, which every run's end calls.
 func (l *Lifecycle) BindSources(s runsapi.RunSources) { l.d.Sources = s }
+
+// BindModules binds the domain told of each stack's tracked run's end, in
+// its transaction. It runs during construction, before a run moves.
+func (l *Lifecycle) BindModules(m runsapi.RunModules) { l.modules = m }
 
 // BindTestHooks binds the domains told of each module's test run's end,
 // in its transaction. It runs during construction, before a run moves.
@@ -470,8 +475,9 @@ type Request struct {
 // FINISHED deletes the stack, with the run, and any other end leaves it.
 // A test run that fails keeps the state it failed in, unless an earlier
 // phase failed first, and a module's test run that ends tells the bound
-// test hooks how it ended, whose error rolls the end back. It returns the
-// run as moved.
+// test hooks how it ended, as a stack's tracked run tells the bound domain
+// that owns modules, whose error rolls the end back. It returns the run as
+// moved.
 //
 // ref: decision 0008 § "One entry point"
 // ref: decision 0008 § "Destroy on delete"
@@ -837,6 +843,11 @@ func (l *Lifecycle) consequences(ctx context.Context, run Run, step Step, timer 
 		return err
 	}
 	if run.State.Terminal() && run.Type == kernel.RunTypeTracked {
+		if l.modules != nil {
+			if err := l.modules.Ended(ctx, run.Account, run.Stack, run.ID, run.State == kernel.RunStateFinished); err != nil {
+				return fmt.Errorf("runs: tell the end of run %s: %w", run.ID, err)
+			}
+		}
 		return l.release(ctx, run)
 	}
 	return nil

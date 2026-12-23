@@ -38,8 +38,8 @@ var ErrReleaseGone = errors.New("policies: the released module version is gone")
 
 // ModuleRelease is a released module version as its module's trigger
 // policies read it: the module, by its facts and its space, the version,
-// and the stacks of the module's account that consume the version it
-// follows, by ID.
+// and the stacks of the module's account that consume the version that was
+// the highest ACTIVE one before it, by ID.
 type ModuleRelease struct {
 	Module    ModuleFacts
 	Space     kernel.ULID
@@ -57,7 +57,8 @@ type ModuleReleases interface {
 
 // ModuleTriggerFacts is a module's release as its trigger policies read
 // it: the module, the released version and the stacks that consume the
-// version it follows, one list for every policy attached to the module.
+// version that was the highest ACTIVE one before it, one list for every
+// policy attached to the module.
 type ModuleTriggerFacts struct {
 	Account kernel.AccountID
 	Module  ModuleFacts

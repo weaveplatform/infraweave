@@ -86,28 +86,17 @@ paths:
       description: >-
         Every path under the module protocol that names no other operation,
         such as the protocol's root, a namespace, a module without its
-        versions or a search, which the registry does not serve. The path
-        is the router's pattern, matching any rest of the path.
+        versions or a search, which the registry does not serve. The body
+        is a JSON document, answered as plain text. The path is the
+        router's pattern, matching any rest of the path.
       responses:
         '404':
           description: No such operation.
           content:
-            application/json:
+            text/plain:
               schema:
-                type: object
-                additionalProperties: false
-                required: [errors]
-                properties:
-                  errors:
-                    type: array
-                    items:
-                      type: object
-                      additionalProperties: false
-                      required: [message]
-                      properties:
-                        message:
-                          type: string
-                          enum: [not found]
+                type: string
+                enum: ["{\"errors\":[{\"message\":\"not found\"}]}\n"]
 components:
   responses:
     FeatureRefused:

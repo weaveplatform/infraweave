@@ -143,8 +143,8 @@ func TestUnitStoreUnavailable(t *testing.T) {
 			return err
 		},
 		"HeldVersions": func(ctx context.Context) error { return result(s.HeldVersions(ctx, acct, id)) },
-		"ActiveVersionBelow": func(ctx context.Context) error {
-			_, err := s.ActiveVersionBelow(ctx, acct, id, version.Number{})
+		"HighestActiveBefore": func(ctx context.Context) error {
+			_, err := s.HighestActiveBefore(ctx, acct, id, id)
 			return err
 		},
 		"SetVersionState": func(ctx context.Context) error {

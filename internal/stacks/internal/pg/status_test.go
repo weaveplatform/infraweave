@@ -13,14 +13,17 @@ import (
 )
 
 // status is the runs domain's answer of the run blocking each stack,
-// each stack's outputs and the run that found each drifted, failing with
-// err, or with driftErr for the drift alone.
+// each stack's outputs, the run that found each drifted and the stacks that
+// need an approval, failing with err, or with driftErr or waitErr for one
+// of the last two alone.
 type status struct {
 	blockers map[kernel.ULID]stacksapi.Blocker
 	outputs  map[kernel.ULID][]stacksapi.Output
 	drifted  map[kernel.ULID]kernel.ULID
 	err      error
 	driftErr error
+	waiting  map[kernel.ULID]bool
+	waitErr  error
 }
 
 func (status) RunStack(context.Context, kernel.AccountID, kernel.ULID) (kernel.ULID, error) {
@@ -35,6 +38,10 @@ func (s status) Drifted(context.Context, kernel.AccountID, []kernel.ULID) (map[k
 	return s.drifted, errors.Join(s.err, s.driftErr)
 }
 
+func (s status) NeedApproval(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]bool, error) {
+	return s.waiting, errors.Join(s.err, s.waitErr)
+}
+
 func (s status) Outputs(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]stacksapi.Output, error) {
 	return s.outputs, s.err
 }
@@ -44,8 +51,8 @@ func (s status) Outputs(context.Context, kernel.AccountID, []kernel.ULID) (map[k
 // blocker from the bound status, none before one is bound, the blocker's
 // delta while the runs domain answers one, its outputs with no value for
 // a sensitive one, isDrifted and driftDetectedBy only while the runs
-// domain names the run that found it drifted, and that it fails when the
-// runs domain does.
+// domain names the run that found it drifted, needsApproval while the runs
+// domain says so, and that it fails when the runs domain does.
 func TestAccHandlersStatus(t *testing.T) {
 	ctx := t.Context()
 	f := newFixture(t)
@@ -127,7 +134,19 @@ func TestAccHandlersStatus(t *testing.T) {
 			v.IsDrifted, v.DriftDetectedBy, err)
 	}
 
+	if v.NeedsApproval {
+		t.Error("a stack no run of which waits for an approval needs one")
+	}
+	s.SetStackStatus(status{waiting: map[kernel.ULID]bool{infra.ID: true}})
+	if v, err = read(); err != nil || !v.NeedsApproval {
+		t.Errorf("a stack whose run waits for an approval: needsApproval %v, %v", v.NeedsApproval, err)
+	}
+
 	down := errors.New("runs down")
+	s.SetStackStatus(status{waitErr: down})
+	if _, err := read(); !errors.Is(err, down) {
+		t.Errorf("a view whose approvals fail = %v", err)
+	}
 	s.SetStackStatus(status{driftErr: down})
 	if _, err := read(); !errors.Is(err, down) {
 		t.Errorf("a view whose drift fails = %v", err)
