@@ -184,7 +184,7 @@ func (s *Service) SetDisabled(ctx context.Context, p kernel.Principal, slug stri
 // operation clears the mark. The route has decided MODULE_PUBLISH on its
 // space.
 //
-// ref: decision 0014 § "Sharing"; capture C357
+// ref: decision 0014 § "Sharing"; capture C368
 func (s *Service) Publish(ctx context.Context, p kernel.Principal, slug string) (port.Module, error) {
 	return s.write(ctx, p.AccountID, slug, kernel.Expect{}, func(_ context.Context, m *port.Module) error {
 		m.Public = true

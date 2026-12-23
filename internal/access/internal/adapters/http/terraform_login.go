@@ -106,7 +106,7 @@ func (t TerraformLogin) browser(r *http.Request) (kernel.Principal, session.Sess
 // with the switcher first; an account with no seat left for the member
 // is refused in place.
 //
-// ref: capture C352
+// ref: capture C363
 func (t TerraformLogin) soleAccount(w http.ResponseWriter, r *http.Request, p kernel.Principal, ss session.Session) (session.Session, error) {
 	accounts, err := t.auth.Accounts(r.Context(), p)
 	if err != nil || len(accounts) != 1 {

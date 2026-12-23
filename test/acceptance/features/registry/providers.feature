@@ -263,8 +263,8 @@ Feature: Terraform providers
   # beside each checksum, the size of the file it names, and receives a URL
   # for each checksum file that takes the declared bytes alone. The signing
   # key may be named by its ID in either case or by a signing subkey's ID
-  # (C359's fallback).
-  # ref: decision 0014 § "Provider versions", § "GPG keys"; decision 0005 § "Object storage"; DV-147; C359
+  # (C370's fallback).
+  # ref: decision 0014 § "Provider versions", § "GPG keys"; decision 0005 § "Object storage"; DV-147; C370
   @op:terraformProviderVersionCreate @op:terraformProviderVersion @case:success
   Scenario: A publisher creates a draft version and uploads its checksum files
     Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
@@ -340,9 +340,9 @@ Feature: Terraform providers
   # Spacelift account, and may not be revoked"; the number is "Semantically
   # versioned" and "unique for this provider"; each checksum is
   # "Hex-encoded SHA 256". A pre-release is accepted, and a two-part
-  # number, a leading v and build metadata are refused (C358's fallback);
-  # no refusal asserts Spacelift's words until C359 and C360 record them.
-  # ref: decision 0014 § "Provider versions"; C358; C359; C360
+  # number, a leading v and build metadata are refused (C369's fallback);
+  # no refusal asserts Spacelift's words until C370 and C371 record them.
+  # ref: decision 0014 § "Provider versions"; C369; C370; C371
   @op:terraformProviderVersionCreate @op:terraformProviderVersion @case:failure
   Scenario: A draft with an unusable key, a taken or malformed number or a malformed checksum is refused
     Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
@@ -419,8 +419,8 @@ Feature: Terraform providers
   # A version is authorized on its provider's space. Its allowedActions
   # are the caller's actions there among the five that act on a version
   # that exists; a version-level list was not observed on Spacelift, so the
-  # five stand under C362's fallback, as does a space writer's create.
-  # ref: decision 0007; decision 0014 § "Provider versions"; DV-084; C362
+  # five stand under C373's fallback, as does a space writer's create.
+  # ref: decision 0007; decision 0014 § "Provider versions"; DV-084; C373
   @op:terraformProviderVersion @op:terraformProviderVersionCreate @op:terraformProviderVersionRegisterPlatformV2 @op:terraformProviderVersionUpdate @op:terraformProviderVersionPatch @op:terraformProviderVersionDelete @case:denial
   Scenario: A space reader reads a provider's versions and changes none
     Given token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"{top}"}' through A
@@ -484,9 +484,9 @@ Feature: Terraform providers
   # Registering a platform answers a signed URL with its headers that takes
   # the declared archive alone. Registering it again is idempotent; a new
   # declaration for the same OS and architecture replaces the old while the
-  # version is a draft (C361's fallback). Neither the OS nor the
+  # version is a draft (C372's fallback). Neither the OS nor the
   # architecture is validated.
-  # ref: decision 0014 § "Provider versions"; decision 0005 § "Object storage"; DV-147; C361
+  # ref: decision 0014 § "Provider versions"; decision 0005 § "Object storage"; DV-147; C372
   @op:terraformProviderVersionRegisterPlatformV2 @case:success
   Scenario: A publisher registers a platform once per OS and architecture and uploads its archive
     Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
@@ -693,8 +693,8 @@ Feature: Terraform providers
 
   # Deleting a provider deletes its drafts with their platforms and files.
   # Spacelift's answer for a provider with versions was not observed; this
-  # is C363's fallback.
-  # ref: decision 0014 § "Storage"; C363
+  # is C374's fallback.
+  # ref: decision 0014 § "Storage"; C374
   @op:terraformProviderDelete @case:success
   Scenario: A space admin deletes a provider with a draft and starts again
     Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
@@ -723,9 +723,9 @@ Feature: Terraform providers
   # Publishing commits every declared file and checks it against its
   # declaration, not the signature: "a failed verification blocks neither
   # publishing nor use". The provider names the last version published.
-  # Spacelift's artifacts were not observed; their names stand under C367's
-  # fallback, and latestVersionNumber under C368's.
-  # ref: decision 0014 § "Provider versions"; DV-053; report 15 § 10.5; C366; C367; C368
+  # Spacelift's artifacts were not observed; their names stand under C378's
+  # fallback, and latestVersionNumber under C379's.
+  # ref: decision 0014 § "Provider versions"; DV-053; report 15 § 10.5; C377; C378; C379
   @op:terraformProviderVersionPublish @case:success
   Scenario: A publisher publishes a draft whose files are all uploaded
     Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
@@ -788,7 +788,7 @@ Feature: Terraform providers
   # the version stays a draft; a draft without a platform publishes, as
   # only what was registered is checked. Publishing a published version is
   # refused, Spacelift's answer standing unobserved.
-  # ref: decision 0014 § "Provider versions"; DV-053; C136; C366
+  # ref: decision 0014 § "Provider versions"; DV-053; C136; C377
   @op:terraformProviderVersionPublish @case:failure
   Scenario: Publishing while a file is missing or mismatched is refused, and the version stays a draft
     Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
@@ -839,8 +839,8 @@ Feature: Terraform providers
 
   # A revoked version stays listed and readable, and its number is never
   # used again. The provider then names the PUBLISHED version published
-  # last, C368's fallback.
-  # ref: report 15 § 10.2; decision 0014 § "Provider versions"; C368
+  # last, C379's fallback.
+  # ref: report 15 § 10.2; decision 0014 § "Provider versions"; C379
   @op:terraformProviderVersionRevoke @case:success
   Scenario: A publisher revokes a published version
     Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
@@ -988,9 +988,9 @@ Feature: Terraform providers
   # Verifying checks "the GPG signature of the SHA256SUMS file, confirm the
   # file contains entries for all registered platform archives and verify
   # their checksums", sets verifiedAt or verificationFailure with the first
-  # failure, and never changes the status. It reads no archive, C365's
+  # failure, and never changes the status. It reads no archive, C376's
   # fallback.
-  # ref: Spacelift's request docs, "Verify Version"; decision 0014 § "Provider versions"; C365
+  # ref: Spacelift's request docs, "Verify Version"; decision 0014 § "Provider versions"; C376
   @op:terraformProviderVersionVerify @case:success
   Scenario: A publisher verifies a correctly signed version
     Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
@@ -1025,7 +1025,7 @@ Feature: Terraform providers
     And the answer's verificationFailure is 'null'
     And the answer's verifiedAt is a Unix second
 
-  # ref: Spacelift's schema, verificationFailure; report 15 § 10.5; C365
+  # ref: Spacelift's schema, verificationFailure; report 15 § 10.5; C376
   @op:terraformProviderVersionVerify @case:failure
   Scenario: A version signed by another key, missing an archive line or unknown fails verification
     Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
@@ -1104,8 +1104,8 @@ Feature: Terraform providers
     And the answer's status is '"DRAFT"'
 
   # Deleting a provider deletes its versions whatever their status, with
-  # their platforms and files, and frees their numbers: C363's fallback.
-  # ref: decision 0014 § "Storage"; C363
+  # their platforms and files, and frees their numbers: C374's fallback.
+  # ref: decision 0014 § "Storage"; C374
   @op:terraformProviderDelete @case:success
   Scenario: Deleting a provider that has published versions
     Given token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A

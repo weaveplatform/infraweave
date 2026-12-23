@@ -57,5 +57,5 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 // ErrPublic refuses deleting a public module, which anyone may have
 // installed.
 //
-// ref: decision 0014 § "Sharing"; capture C357
+// ref: decision 0014 § "Sharing"; capture C368
 var ErrPublic = errors.New("a public module cannot be deleted")

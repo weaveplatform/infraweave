@@ -391,7 +391,7 @@ Feature: The module registry protocol
   # no session, waits on the capture; a confirmation or account-choice page
   # would be the console's.
   # ref: decision 0014 § "Routes and packages"
-  # ref: capture C352
+  # ref: capture C363
   @oidc @op:terraformLoginAuthorize @case:success
   Scenario: A signed-in member is returned to the CLI's listener
     Given two infraweave servers, A and B, on one database
@@ -403,7 +403,7 @@ Feature: The module registry protocol
   # an identity provider signs in works in no account; the login enters the
   # one account that admits the member, as the account switcher would, and
   # the code it issues redeems in that account.
-  # ref: capture C352
+  # ref: capture C363
   @oidc @op:terraformLoginAuthorize @op:terraformLoginToken @case:success
   Scenario: A member who is not signed in signs in first
     Given two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers
@@ -424,7 +424,7 @@ Feature: The module registry protocol
 
   # A member several accounts admit chooses one with the account switcher
   # first: the login refuses a session in no account in place.
-  # ref: capture C352
+  # ref: capture C363
   @oidc @op:terraformLoginAuthorize @case:denial
   Scenario: A member of several accounts chooses one before the login
     Given two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers
@@ -464,7 +464,7 @@ Feature: The module registry protocol
   # whether Spacelift's token reads its API beyond the registry, wait on
   # the capture.
   # ref: decision 0006 § "Token kinds"
-  # ref: capture C352
+  # ref: capture C363
   @vcs @oidc @op:terraformLoginToken @op:registryModuleVersions @case:success
   Scenario: A code becomes a Terraform CLI token
     Given a Git repository "terraform-aws-vpc" with the files:
@@ -536,7 +536,7 @@ Feature: The module registry protocol
   # logout, waits on the capture.
   # ref: decision 0006 § "Sessions"
   # ref: report 14 § 10
-  # ref: capture C352
+  # ref: capture C363
   @vcs @oidc @op:terraformLoginToken @op:registryModuleVersions @case:success
   Scenario: A Terraform CLI session is its own
     Given a Git repository "terraform-aws-vpc" with the files:
@@ -577,7 +577,7 @@ Feature: The module registry protocol
   # 30 days by default, infraweave's own number: no Spacelift source gives
   # the lifetime, which waits on the capture.
   # ref: decision 0006 § "Token kinds"
-  # ref: capture C352
+  # ref: capture C363
   @vcs @oidc @op:terraformLoginToken @op:registryModuleVersions @case:success
   Scenario: The Terraform CLI token lives its configured lifetime
     Given a Git repository "terraform-aws-vpc" with the files:

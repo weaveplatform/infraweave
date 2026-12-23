@@ -31,7 +31,7 @@ const (
 	// A Terraform CLI token's, which terraform login stores: infraweave's own
 	// number, as no Spacelift source gives the lifetime.
 	// ref: decision 0006 § "Token kinds"
-	// ref: capture C352
+	// ref: capture C363
 	defaultTerraformCLITTL = 30 * 24 * time.Hour
 	// The worker protocol's lifetimes: a worker session token, renewed by
 	// the poll; a run token, which the worker protocol accepts only while

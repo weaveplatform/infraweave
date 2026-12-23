@@ -6,7 +6,7 @@ import "regexp"
 // pre-release and without build metadata or a leading v, as semver.org
 // spells its numeric and pre-release identifiers.
 //
-// ref: Spacelift's schema, "Semantically versioned number, unique for this provider."; C358
+// ref: Spacelift's schema, "Semantically versioned number, unique for this provider."; C369
 var number = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)` +
 	`(-(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?$`)
 

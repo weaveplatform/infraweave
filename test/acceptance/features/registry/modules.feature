@@ -1655,7 +1655,7 @@ Feature: Modules
   # Sharing. moduleShare replaces a module's whole set of shares: spaces
   # of its account, and accounts of its organization. Replacement, the
   # refused delete of a space a module is shared to and the refusals'
-  # messages are drafted: they wait on the captures C353 and C354.
+  # messages are drafted: they wait on the captures C364 and C365.
   # ref: decision 0014 § "Sharing"
 
   @op:moduleShare @case:success
@@ -1763,7 +1763,7 @@ Feature: Modules
     When token "h" sends "GET /api/v1/shared-modules-v2" through A
     Then it answers a 403 problem "feature-not-in-tier"
 
-  # Drafted: waits on the capture C353.
+  # Drafted: waits on the capture C364.
   @op:spaceDelete @case:failure
   Scenario: A space a module is shared to is not deleted until the share is removed
     Given two infraweave servers, A and B, on one database
@@ -1781,7 +1781,7 @@ Feature: Modules
 
   # A consumer reads only the share's members and resolves the module
   # through the registry protocol; the members it reads wait on the
-  # capture C355.
+  # capture C366.
   # ref: decision 0014 § "Sharing"
   @op:sharedModulesV2 @case:success
   Scenario: A reader of a space a module is shared to lists the share and reads nothing else of the module
@@ -1830,7 +1830,7 @@ Feature: Modules
     Then "GET /api/v1/shared-modules-v2" through A with token "seen" answers a 503 problem "service-unavailable"
 
   # A share to another account of the organization admits every principal
-  # of that account, which waits on the capture C355; an account outside
+  # of that account, which waits on the capture C366; an account outside
   # the organization is refused as an unknown one is.
   # ref: decision 0014 § "Sharing"; decision 0007 § "Tenancy"
   @op:moduleShare @op:sharedModulesV2 @case:success
@@ -1902,7 +1902,7 @@ Feature: Modules
       | tofu      |
 
   # Publication cannot be undone; the second modulePublish waits on the
-  # capture C357.
+  # capture C368.
   # ref: decision 0014 § "Sharing"
   @op:modulePublish @op:module @case:success
   Scenario: A module's admin publishes it, and publishing it again answers it again
@@ -1957,7 +1957,7 @@ Feature: Modules
       | tofu      |
 
   # Spacelift's schema says public modules cannot be deleted and gives no
-  # message; the answer waits on the capture C357.
+  # message; the answer waits on the capture C368.
   # ref: decision 0014 § "Sharing"
   @op:moduleDelete @op:modulePublish @case:failure
   Scenario: A public module is not deleted, and stays installable with no credential
@@ -1986,7 +1986,7 @@ Feature: Modules
 
   # sharedAccounts writes the account side of a module's shares and leaves
   # its spaces alone. A PUT without the member removes the account shares
-  # and a PATCH without it keeps them, which waits on the capture C356.
+  # and a PATCH without it keeps them, which waits on the capture C367.
   # ref: decision 0014 § "Sharing"; decision 0022 § "Updates"
   @op:moduleUpdateV2 @op:sharedModulesV2 @op:registryModuleVersions @case:success
   Scenario: A PUT's sharedAccounts shares a module with other accounts of its organization, and leaves its spaces alone
@@ -2081,7 +2081,7 @@ Feature: Modules
   # caller after its own, each as a consumer reads it; only the name, label
   # and moduleProvider predicates and the full text reach a shared module,
   # whose every other member is empty. What a consumer reads waits on the
-  # capture C355.
+  # capture C366.
   # ref: decision 0014 § "Sharing"
   @op:searchModules @op:searchModulesSuggestions @op:moduleShare @case:success
   Scenario: A module search with returnModuleSharing lists the modules shared to the caller after its own, as a consumer reads them

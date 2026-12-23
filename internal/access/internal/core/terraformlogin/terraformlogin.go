@@ -151,7 +151,7 @@ func Check(p AuthorizeParams) error {
 // organization that works in no account is refused, so the code names the
 // account the browser works in when it is issued. The code lives CodeTTL.
 //
-// ref: capture C352
+// ref: capture C363
 func (s *Service) Authorize(ctx context.Context, p AuthorizeParams, ss session.Session) (string, error) {
 	if err := Check(p); err != nil {
 		return "", err
@@ -240,7 +240,7 @@ var invalidGrant = fail(oauth.CodeInvalidGrant, "the code is invalid, expired or
 //
 // ref: decision 0006 § "Token kinds"
 // ref: decision 0006 § "Sessions"
-// ref: capture C352
+// ref: capture C363
 func (s *Service) Redeem(ctx context.Context, t TokenParams, ip string) (Token, error) {
 	switch {
 	case t.GrantType == "":

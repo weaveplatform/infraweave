@@ -202,7 +202,7 @@ func (s Server) sharedAccounts(ctx context.Context, m port.Module) ([]string, er
 // other member empty. The provider and workflow tool are m's own, the
 // members whose empty value the schema's enums do not admit.
 //
-// ref: decision 0014 § "Sharing"; DV-150; capture C355
+// ref: decision 0014 § "Sharing"; DV-150; capture C366
 func (s Server) consumerView(ctx context.Context, m port.Module) (api.Module, error) {
 	shared, err := s.sharedModule(ctx, m)
 	if err != nil {

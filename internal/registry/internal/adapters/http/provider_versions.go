@@ -172,7 +172,7 @@ func providerVersionError(err error) error {
 // catalogue's that act on a version that exists. Creating a version acts
 // on its provider, so the provider's list names it.
 //
-// ref: C362
+// ref: C373
 var versionActions = []accessapi.Action{
 	accessapi.ActionTerraformProviderVersionUpdate, accessapi.ActionTerraformProviderVersionDelete,
 	accessapi.ActionTerraformProviderVersionPublish, accessapi.ActionTerraformProviderVersionRevoke,

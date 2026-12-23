@@ -123,7 +123,7 @@ func (s *Store) RedeemTerraformLoginCode(
 		// A new login replaces the member's earlier live session of the
 		// channel in the account.
 		// ref: decision 0006 § "Sessions"
-		// ref: capture C352
+		// ref: capture C363
 		replaced, err := revoke(ctx, q, `organization_id = $1 AND account_id = $2 AND member_id = $3
 			AND channel = $4`, ss.OrganizationID, ss.AccountID, ss.MemberID, session.ChannelTerraformCLI)
 		if err != nil {

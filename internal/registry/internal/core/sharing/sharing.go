@@ -122,7 +122,7 @@ func (s *Service) Share(ctx context.Context, p kernel.Principal, slug string, in
 // Feature in p's organization, and each entry is refused as Share refuses
 // it.
 //
-// ref: decision 0014 § "Sharing"; capture C356
+// ref: decision 0014 § "Sharing"; capture C367
 func (s *Service) ShareAccounts(ctx context.Context, p kernel.Principal, m port.Module, subdomains []string, pointer string) error {
 	if len(subdomains) > 0 && s.features != nil {
 		if err := s.features.AllowAccount(ctx, p.OrganizationID, p.AccountID, Feature); err != nil {
@@ -218,7 +218,7 @@ func (s *Service) targetAccounts(ctx context.Context, p kernel.Principal, subdom
 // space or account it may be shared to, at pointer: the same words
 // whether the entry names nothing or something the caller may not see.
 //
-// ref: decision 0014 § "Sharing"; capture C354
+// ref: decision 0014 § "Sharing"; capture C365
 func refused(pointer, kind, entry string) error {
 	msg := fmt.Sprintf("Cannot share with the %s %q.", kind, entry)
 	return &kernel.Invalid{Detail: msg, Errors: []kernel.FieldError{{
@@ -234,7 +234,7 @@ func (s *Service) ModuleShares(ctx context.Context, m port.Module) ([]port.Modul
 // SpaceInUse reports whether a module of acct is shared to space, which
 // refuses the space's deletion.
 //
-// ref: capture C353
+// ref: capture C364
 func (s *Service) SpaceInUse(ctx context.Context, acct kernel.AccountID, space kernel.ULID) (bool, error) {
 	return s.store.SharedToSpace(ctx, acct, space) //nolint:wrapcheck // the store names the read
 }

@@ -50,7 +50,7 @@ func ArchiveName(typ, number, os, arch string) string {
 // key is read with enforcement lifted, a version 4 key's fingerprint being
 // its SHA-1, which only names it; the signature is checked with it on.
 //
-// ref: Spacelift's request docs, "Verify Version"; decision 0014 § "Provider versions"; decision 0013 § "FIPS 140-3"; C365
+// ref: Spacelift's request docs, "Verify Version"; decision 0014 § "Provider versions"; decision 0013 § "FIPS 140-3"; C376
 func Verify(armor string, sums, signature []byte, archives []Archive) error {
 	p, err := packet.Read(bytes.NewReader(signature))
 	s, ok := p.(*packet.Signature)

@@ -527,18 +527,18 @@ after one successful (initialized) run [D] trigger-policy.
 Rules:
 - Making a module available to a space needs Admin on the module's space and Write or
   `SPACE_SHARE_MODULE` on the target space; Read on the target space makes it visible in
-  the space picker [D] module-registry. The refusal of an unknown space or account is not yet captured (C354).
+  the space picker [D] module-registry. The refusal of an unknown space or account is not yet captured (C365).
 - Consumers see a shared module in the list and search, greyed out, and can only consume
   it: no details, settings, versions or availability changes [D] module-registry. The
-  module list has an availability filter by space [D]. What a consumer in a target account reads is not yet captured (C355).
+  module list has an availability filter by space [D]. What a consumer in a target account reads is not yet captured (C366).
 - `searchModules` and `searchModulesSuggestions` take `returnModuleSharing` [G].
-- A public module cannot be deleted or made private again [G]; the answers of a second `modulePublish` and of its `moduleDelete` are not yet captured (C357). Public modules answer the
+- A public module cannot be deleted or made private again [G]; the answers of a second `modulePublish` and of its `moduleDelete` are not yet captured (C368). Public modules answer the
   registry protocol without credentials [C] (section 9.3).
 - `moduleShare` takes the complete lists of accounts and spaces and returns the resulting
   `ModuleShare` set. The Terraform provider always sends both full sets [S]
   [tf-module L499](https://github.com/spacelift-io/terraform-provider-spacelift/blob/c72b9bd2f3c3/spacelift/resource_module.go#L499),
-  from which replace semantics are inferred [I]; replacement, and the deletion of a space a module is shared to, are not yet captured (C353). The provider calls it only when
-  `space_shares` changes; `shared_accounts` alone travels in `moduleUpdateV2` [S], and whether an update that leaves it out keeps the account shares is not yet captured (C356).
+  from which replace semantics are inferred [I]; replacement, and the deletion of a space a module is shared to, are not yet captured (C364). The provider calls it only when
+  `space_shares` changes; `shared_accounts` alone travels in `moduleUpdateV2` [S], and whether an update that leaves it out keeps the account shares is not yet captured (C367).
 - `Module.sharedAccounts` is deprecated in favour of `moduleShares` (2026-07-16) and the
   `sharedModules` query in favour of `sharedModulesV2` (2026-08-21) [RN] [G].
 - `ModuleShareSpace` exposes only `id`, `name` and `parentSpace` of the source space so
@@ -704,7 +704,7 @@ inferred [I]. Whether a public provider answers without credentials is *(unverif
 | Client | Mechanism | Evidence |
 |---|---|---|
 | Runs inside Spacelift | Automatically authenticated to the registry while the run is in progress. During the preparing phase Spacelift writes `~/.terraformrc` with the credentials; mounted files whose names end in `.terraformrc` are appended. OpenTofu reads the same file when no `.tofurc` exists, so a mounted `.tofurc` would hide the credentials. | [D] provider-registry; [D] cli-configuration |
-| Interactive | `terraform login spacelift.io`: browser login, credentials stored in `~/.terraform.d/credentials.tfrc.json`. Since 2026-10-12 this session is independent of the web and spacectl sessions. What the authorization page shows, the token answer's members and lifetime, whether the token reads the API beyond the registry, and whether a second login or a browser logout ends it are not yet observed (C352). | [D] module-registry; [RN] |
+| Interactive | `terraform login spacelift.io`: browser login, credentials stored in `~/.terraform.d/credentials.tfrc.json`. Since 2026-10-12 this session is independent of the web and spacectl sessions. What the authorization page shows, the token answer's members and lifetime, whether the token reads the API beyond the registry, and whether a second login or a browser logout ends it are not yet observed (C363). | [D] module-registry; [RN] |
 | Automation | A Spacelift API key: `credentials "spacelift.io" { token = "<token>" }` in `.terraformrc`, where the token is base64 of `api:<API_KEY_ID>:<API_KEY_SECRET>` without padding; the API key's credentials file contains a ready-made block. | [D] module-registry |
 | Dependabot | `terraform-registry` registry with `url: https://app.spacelift.io` and the token above | [D] module-registry |
 | Renovate | `hostRules` with `matchHost: app.spacelift.io`, `hostType: terraform-module`, and `registryUrls: ["https://app.spacelift.io"]` | [D] module-registry |
@@ -829,11 +829,11 @@ presigned upload URL; once a platform is registered its binary must be uploaded 
 Spacelift does not validate the OS, architecture or protocol versions; Terraform does [G].
 
 The free tier refuses every version create, so these are *(unverified)*: which numbers a
-version accepts beyond "Semantically versioned number" (C358); the answers for an
-unregistered, revoked, lower-case or subkey `signingKeyId` (C359); the text for a number
-used twice (C360); a platform registered again with another archive (C361); whether a
-space writer publishes, and a version's `allowedActions` (C362); deleting a provider that
-has versions (C363); and which version writes the tier gates after a plan change (C364).
+version accepts beyond "Semantically versioned number" (C369); the answers for an
+unregistered, revoked, lower-case or subkey `signingKeyId` (C370); the text for a number
+used twice (C371); a platform registered again with another archive (C372); whether a
+space writer publishes, and a version's `allowedActions` (C373); deleting a provider that
+has versions (C374); and which version writes the tier gates after a plan change (C375).
 
 ### 10.3 Publishing flow
 
@@ -896,10 +896,10 @@ provider-registry. A non-empty `verificationFailure` means failure; an empty one
 badge and a **Verify version** action [D].
 
 With no version creatable on the free tier, these are *(unverified)*: what verification
-reads, its failure texts and how it answers a SHA-1 signature (C365); what publishing
-accepts for a draft with a missing archive or no platform (C366); which `artifacts` a
-version lists and when (C367); and which version `latestVersionNumber` names after an
-out-of-order publish or a revoke (C368).
+reads, its failure texts and how it answers a SHA-1 signature (C376); what publishing
+accepts for a draft with a missing archive or no platform (C377); which `artifacts` a
+version lists and when (C378); and which version `latestVersionNumber` names after an
+out-of-order publish or a revoke (C379).
 
 ### 10.6 Provider documentation
 

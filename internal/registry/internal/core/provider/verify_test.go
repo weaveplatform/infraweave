@@ -28,7 +28,7 @@ func verifyFixture(t *testing.T, name string) []byte {
 // their checksums", answering the first failure. A signature made with
 // SHA-1 fails on every server, with or without FIPS 140-3 enforcement.
 //
-// ref: Spacelift's request docs, "Verify Version"; decision 0014 § "Provider versions"; C365
+// ref: Spacelift's request docs, "Verify Version"; decision 0014 § "Provider versions"; C376
 func TestUnitVerifyProviderVersion(t *testing.T) {
 	signer, other := string(verifyFixture(t, "signer.asc")), string(verifyFixture(t, "other.asc"))
 	sums, sig := verifyFixture(t, "SHA256SUMS"), verifyFixture(t, "SHA256SUMS.sig")

@@ -207,7 +207,7 @@ func (s *Versions) Platforms(ctx context.Context, acct kernel.AccountID, id kern
 // The refusals of a version's input, in infraweave's words until the
 // captures record Spacelift's.
 //
-// ref: C358; C359
+// ref: C369; C370
 const (
 	numberRule   = "The number is not a semantic version."
 	checksumRule = "The checksum is not 64 hexadecimal characters."
@@ -342,7 +342,7 @@ type PlatformInput struct {
 // version's provider's space.
 //
 // ref: Spacelift's request docs, "This call is idempotent so registering the same platform
-// multiple times will not create multiple copies"; C361
+// multiple times will not create multiple copies"; C372
 func (s *Versions) RegisterPlatform(ctx context.Context, acct kernel.AccountID, id kernel.ULID, in PlatformInput) (objectstore.Signed, error) {
 	if s.objects == nil {
 		return objectstore.Signed{}, fmt.Errorf("%w: no object store takes provider version files", kernel.ErrUnavailable)
@@ -460,7 +460,7 @@ func (s *Versions) Get(ctx context.Context, acct kernel.AccountID, id kernel.ULI
 // The tier gates creating a version alone, so a draft stays describable
 // and deletable on any plan.
 //
-// ref: Spacelift's request docs, "Update an existing Terraform provider version."; decision 0014 § "Features"; C364
+// ref: Spacelift's request docs, "Update an existing Terraform provider version."; decision 0014 § "Features"; C375
 func (s *Versions) Describe(ctx context.Context, acct kernel.AccountID, id kernel.ULID, expect kernel.Expect, description *string) (port.ProviderVersion, error) {
 	var out port.ProviderVersion
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
@@ -576,9 +576,9 @@ func (s *Versions) keep(ctx context.Context, keys ...string) error {
 // deleteOf deletes every version of acct's provider typ, whatever its
 // status, with its platforms, and marks their files for deletion, in the
 // caller's transaction, which holds the provider's row. Spacelift's answer
-// for a provider with versions was not observed; this is C363's fallback.
+// for a provider with versions was not observed; this is C374's fallback.
 //
-// ref: C363
+// ref: C374
 func (s *Versions) deleteOf(ctx context.Context, acct kernel.AccountID, typ string) error {
 	versions, err := s.store.ProviderVersionsOf(ctx, acct, typ)
 	if err != nil {
@@ -611,7 +611,7 @@ type File struct {
 // The checksum files are named as GoReleaser's configuration for a
 // provider names them.
 //
-// ref: report 15 § 10.3; C367
+// ref: report 15 § 10.3; C378
 func Files(v port.ProviderVersion, platforms []port.ProviderPlatform) []File {
 	sums := fmt.Sprintf("terraform-provider-%s_%s_SHA256SUMS", v.Provider, v.Number)
 	out := make([]File, 0, 2+len(platforms))
@@ -625,7 +625,7 @@ func Files(v port.ProviderVersion, platforms []port.ProviderPlatform) []File {
 // Artifacts are those of v's files that are committed, with their sizes:
 // a commit refuses any other size than the one declared.
 //
-// ref: C367
+// ref: C378
 func (s *Versions) Artifacts(ctx context.Context, v port.ProviderVersion, platforms []port.ProviderPlatform) ([]File, error) {
 	out := []File{}
 	if s.objects == nil {
@@ -646,7 +646,7 @@ func (s *Versions) Artifacts(ctx context.Context, v port.ProviderVersion, platfo
 // Latest is the number of the PUBLISHED version of versions published
 // last, empty when none is.
 //
-// ref: C368
+// ref: C379
 func Latest(versions []port.ProviderVersion) string {
 	var latest *port.ProviderVersion
 	for i, v := range versions {
@@ -669,7 +669,7 @@ func Latest(versions []port.ProviderVersion) string {
 // signature. The route has decided TERRAFORM_PROVIDER_VERSION_PUBLISH on
 // the version's provider's space.
 //
-// ref: decision 0014 § "Provider versions"; DV-053; report 15 § 10.5; C366
+// ref: decision 0014 § "Provider versions"; DV-053; report 15 § 10.5; C377
 func (s *Versions) Publish(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (port.ProviderVersion, error) {
 	if s.objects == nil {
 		return port.ProviderVersion{}, fmt.Errorf("%w: no object store holds provider version files", kernel.ErrUnavailable)
@@ -767,7 +767,7 @@ func draftOnly(v port.ProviderVersion) error {
 // created still verifies. The route has decided the action that gates
 // verification on the version's provider's space.
 //
-// ref: Spacelift's request docs, "Verify Version"; decision 0014 § "Provider versions"; C365; C138
+// ref: Spacelift's request docs, "Verify Version"; decision 0014 § "Provider versions"; C376; C138
 func (s *Versions) Verify(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (port.ProviderVersion, error) {
 	if s.objects == nil {
 		return port.ProviderVersion{}, fmt.Errorf("%w: no object store holds provider version files", kernel.ErrUnavailable)

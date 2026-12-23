@@ -74,7 +74,7 @@ func (s Server) ModulePatch(ctx context.Context, req api.ModulePatchRequestObjec
 // updateInput is a moduleUpdateV2 body as the service takes it; a body
 // that leaves out sharedAccounts shares the module with no account.
 //
-// ref: decision 0022 § "Updates"; capture C356
+// ref: decision 0022 § "Updates"; capture C367
 func updateInput(b api.ModuleUpdateV2Input) module.UpdateInput {
 	shared := []string{}
 	if b.SharedAccounts != nil {

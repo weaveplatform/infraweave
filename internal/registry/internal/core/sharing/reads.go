@@ -54,7 +54,7 @@ func (s *Service) Reads(ctx context.Context, p kernel.Principal, m port.Module) 
 // module's own account, and p's organization has Feature. Every principal
 // of a target account consumes.
 //
-// ref: capture C355
+// ref: capture C366
 func (s *Service) admits(ctx context.Context, p kernel.Principal, sh port.ModuleShare) (bool, error) {
 	switch {
 	case !sh.TargetAccount.IsZero() && sh.TargetAccount == p.AccountID:
