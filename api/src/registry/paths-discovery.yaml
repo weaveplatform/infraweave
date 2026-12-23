@@ -7,7 +7,7 @@ paths:
       description: >-
         Answers the service discovery document Terraform and OpenTofu read
         before any other call to a registry host. It takes no credential,
-        and every value is an absolute URL built from the installation's
+        and every URL in it is absolute, built from the installation's
         public URL.
       security: []
       responses:
@@ -36,10 +36,11 @@ components:
     Discovery:
       description: >-
         The service discovery document: each protocol the registry host
-        serves, and the absolute URL it is served at.
+        serves, and the absolute URL it is served at or, for the login
+        protocol, its endpoints.
       type: object
       additionalProperties: false
-      required: [modules.v1]
+      required: [login.v1, modules.v1]
       properties:
         modules.v1:
           type: string
@@ -47,3 +48,34 @@ components:
           description: >-
             The base URL of the module registry protocol, ending
             /registry/modules/v1/.
+        login.v1:
+          $ref: '#/components/schemas/LoginService'
+    LoginService:
+      description: >-
+        Terraform's login protocol, through which terraform login and tofu
+        login sign a member in with the authorization code grant and PKCE,
+        and store the token the registry reads as a bearer.
+      type: object
+      additionalProperties: false
+      required: [authz, client, grant_types, token]
+      properties:
+        authz:
+          type: string
+          format: uri
+          description: >-
+            The authorization endpoint the member's browser opens, ending
+            /terraform-login.
+        client:
+          type: string
+          enum: [terraform-cli]
+          description: The client_id the CLI sends.
+        grant_types:
+          type: array
+          items:
+            type: string
+            enum: [authz_code]
+          description: The grants the CLI may use, the authorization code grant alone.
+        token:
+          type: string
+          format: uri
+          description: The token endpoint the CLI redeems a code at, ending /terraform/token.

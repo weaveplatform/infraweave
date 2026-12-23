@@ -2,8 +2,10 @@ package platform
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os/exec"
 	"strings"
 
@@ -27,6 +29,8 @@ func (s *startupSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^a PostgreSQL of its own older than the floor$`, s.oldPostgres)
 	harness.ProcessOnly(sc, `^infraweave (all|scheduler) is started on the scenario's database$`, s.startOnDatabase)
 	harness.ProcessOnly(sc, `^infraweave (all|scheduler) is started on that PostgreSQL$`, s.startOnOwn)
+	harness.ProcessOnly(sc, `^infraweave (all) is started on the scenario's database with the settings '([^']*)'$`,
+		s.startWithSettings)
 	sc.Step(`^it exits before it listens, saying "([^"]+)"$`, s.refused)
 }
 
@@ -63,6 +67,18 @@ func (s *startupSteps) startOnDatabase(ctx context.Context, mode string) error {
 		return err
 	}
 	return s.start(ctx, mode, db.DSN)
+}
+
+// startWithSettings starts infraweave all on the scenario's database with
+// the sections of raw over the scenario's settings.
+func (s *startupSteps) startWithSettings(ctx context.Context, _, raw string) error {
+	var sections map[string]map[string]any
+	if err := json.Unmarshal([]byte(raw), &sections); err != nil {
+		return fmt.Errorf("%w: the settings %s: %w", harness.ErrStep, raw, err)
+	}
+	maps.Copy(s.w.Settings, sections)
+	_, s.err = s.w.StartServer(ctx, nil)
+	return nil
 }
 
 func (s *startupSteps) startOnOwn(ctx context.Context, mode string) error {

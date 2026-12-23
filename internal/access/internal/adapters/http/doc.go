@@ -139,7 +139,13 @@
 // expired or unknown answers 404. OAuth serves the authorization server's
 // metadata, registration, authorization and token endpoints at
 // accessapi's OAuth patterns, which answer OAuth's JSON errors, 401 for
-// invalid_client and 400 otherwise, and never cache a token answer. The
+// invalid_client and 400 otherwise, and never cache a token answer. TerraformLogin
+// serves Terraform's login protocol at accessapi's TerraformLoginPattern and
+// TerraformTokenPattern: the authorization endpoint sends a browser with no
+// session to sign in, returning to it after, and a member's browser session
+// to the CLI's listener with a code, first entering a session in no account
+// into the one account that admits the member; both answer OAuth's JSON errors with
+// 400 and never cache an answer. The
 // token endpoint's client credentials grant reads a SCIM client's ID and
 // secret from HTTP Basic, form-encoded, or from the form, and refuses
 // both at once with invalid_request; an invalid_client after Basic

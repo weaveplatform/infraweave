@@ -704,7 +704,7 @@ inferred [I]. Whether a public provider answers without credentials is *(unverif
 | Client | Mechanism | Evidence |
 |---|---|---|
 | Runs inside Spacelift | Automatically authenticated to the registry while the run is in progress. During the preparing phase Spacelift writes `~/.terraformrc` with the credentials; mounted files whose names end in `.terraformrc` are appended. OpenTofu reads the same file when no `.tofurc` exists, so a mounted `.tofurc` would hide the credentials. | [D] provider-registry; [D] cli-configuration |
-| Interactive | `terraform login spacelift.io`: browser login, credentials stored in `~/.terraform.d/credentials.tfrc.json`. Since 2026-10-12 this session is independent of the web and spacectl sessions. | [D] module-registry; [RN] |
+| Interactive | `terraform login spacelift.io`: browser login, credentials stored in `~/.terraform.d/credentials.tfrc.json`. Since 2026-10-12 this session is independent of the web and spacectl sessions. What the authorization page shows, the token answer's members and lifetime, whether the token reads the API beyond the registry, and whether a second login or a browser logout ends it are not yet observed (C352). | [D] module-registry; [RN] |
 | Automation | A Spacelift API key: `credentials "spacelift.io" { token = "<token>" }` in `.terraformrc`, where the token is base64 of `api:<API_KEY_ID>:<API_KEY_SECRET>` without padding; the API key's credentials file contains a ready-made block. | [D] module-registry |
 | Dependabot | `terraform-registry` registry with `url: https://app.spacelift.io` and the token above | [D] module-registry |
 | Renovate | `hostRules` with `matchHost: app.spacelift.io`, `hostType: terraform-module`, and `registryUrls: ["https://app.spacelift.io"]` | [D] module-registry |

@@ -4769,6 +4769,18 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C352",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "How does Spacelift's login.v1 flow behave for terraform login? Record: (1) whether the page at authz asks the member to confirm, or to choose an account, before it redirects to the CLI's listener, and what a browser with no session is shown; (2) the members of the token endpoint's answer (access_token, token_type, expires_in, any refresh_token) and the lifetime the stored token's claims give; (3) whether the stored token reads the API beyond the registry: one GraphQL read of a module with it as a bearer; (4) after a second terraform login, whether the first token still reads the registry; (5) after logging out of the browser, whether the token still reads the registry. Drafted until recorded: an immediate redirect with no confirmation page, for the browser session's account; access_token, token_type bearer and expires_in; 30 days (decision 0006, infraweave's own number); a token that reads the served API as its member; a second login replaces the first; the token outlives the browser's logout",
+      "howToCapture": "run terraform login spacelift.io, or the account's own host, in a browser that is already signed in, and once more from a browser with no session; decode the token stored in ~/.terraform.d/credentials.tfrc.json; read a module through GraphQL and through the registry with it; log in a second time and read the registry with the first token; log out of the browser and read the registry with the second",
+      "blocks": "terraform login: the authorization endpoint's immediate redirect, its entry of the one account that admits a member whose session is in none, and its refusal when several or none admit the member; the token answer's members and the token's reads of the API; the replacement of a session by the member's next login; the session's survival of the browser's logout; auth.tokens.terraform_cli.ttl's default. A confirmation or account-choice page, if observed, is a console page: the maintainer decides before one is added",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md",
+        "docs/research/reference/14-spaces-rbac-and-identity.md"
+      ]
     }
   ]
 }

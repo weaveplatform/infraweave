@@ -4,7 +4,7 @@ info:
   title: infraweave registry protocol
   version: 0.1.0
   description: >-
-    Terraform's service discovery and module registry protocol, through which Terraform and OpenTofu find the installation's registry and install a module version. The answers are the ones Terraform and OpenTofu expect, not the served API's: no answer is a problem document. A request with no credential, a credential that does not verify, or one that may not read a module is answered as if the module did not exist; none is challenged. A module's address is <host>/<account>/<name>/<provider>, where host is the installation's own and account the slug of the account the module belongs to.
+    Terraform's service discovery, module registry and login protocols, through which Terraform and OpenTofu find the installation's registry, sign a member in and install a module version. The answers are the ones Terraform and OpenTofu expect, not the served API's: no answer is a problem document but a login endpoint's when its store cannot be read. A request with no credential, a credential that does not verify, or one that may not read a module is answered as if the module did not exist; none is challenged. A module's address is <host>/<account>/<name>/<provider>, where host is the installation's own and account the slug of the account the module belongs to.
 servers:
   - url: /
     description: The installation's single listener, at its public URL.
@@ -18,6 +18,9 @@ tags:
   - name: Files
     description: >-
       The signed URLs the registry hands out for the files it serves, when it serves them itself.
+  - name: Login
+    description: >-
+      Terraform's login protocol, through which terraform login and tofu login sign a member in and store a token the registry reads.
 security:
   - {}
   - bearerAuth: []
@@ -28,7 +31,7 @@ paths:
       tags: [Discovery]
       summary: Name where each registry protocol is served
       description: >-
-        Answers the service discovery document Terraform and OpenTofu read before any other call to a registry host. It takes no credential, and every value is an absolute URL built from the installation's public URL.
+        Answers the service discovery document Terraform and OpenTofu read before any other call to a registry host. It takes no credential, and every URL in it is absolute, built from the installation's public URL.
       security: []
       responses:
         '200':
@@ -185,6 +188,118 @@ paths:
           $ref: '#/components/responses/FeatureRefused'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /terraform-login:
+    get:
+      operationId: terraformLoginAuthorize
+      tags: [Login]
+      summary: Send a member's browser back to the CLI with a code
+      description: >-
+        The authorization endpoint terraform login and tofu login open in the member's browser. It reads the browser's session itself. A signed-in member working in an account is sent to the CLI's loopback redirect URI at once with a single-use code, which names that account, and the request's state. A browser with no live session is sent to sign in, returning to this request. A request the CLI would not make, and a session that works in no account, are refused in place, never sent to the redirect URI.
+      security: []
+      parameters:
+        - name: response_type
+          in: query
+          required: true
+          description: code.
+          schema:
+            type: string
+        - name: client_id
+          in: query
+          required: true
+          description: terraform-cli.
+          schema:
+            type: string
+        - name: redirect_uri
+          in: query
+          required: true
+          description: >-
+            The CLI's listener: an http URI on 127.0.0.1, [::1] or localhost, on any port.
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          description: Returned to the redirect URI as it was sent.
+          schema:
+            type: string
+        - name: code_challenge
+          in: query
+          required: true
+          description: The S256 challenge of the CLI's PKCE verifier.
+          schema:
+            type: string
+        - name: code_challenge_method
+          in: query
+          required: true
+          description: S256.
+          schema:
+            type: string
+      responses:
+        '302':
+          description: >-
+            To the redirect URI with code and state, or to the sign-in with return_to this request.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum: [no-store]
+        '400':
+          $ref: '#/components/responses/LoginRefused'
+        '503':
+          $ref: '#/components/responses/LoginUnavailable'
+  /terraform/token:
+    post:
+      operationId: terraformLoginToken
+      tags: [Login]
+      summary: Redeem a code for a Terraform CLI token
+      description: >-
+        The token endpoint terraform login and tofu login redeem a code at, with the PKCE verifier of the request's challenge and its redirect URI. The token stands for a new session of the code's member in the code's account, of channel TERRAFORM_CLI, which outlives the browser session it came from and ends the member's earlier one of that channel. It reads the registry and the served API as the member. A code is redeemed once; presenting it again ends the session it issued.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, client_id, code, code_verifier]
+              properties:
+                grant_type:
+                  type: string
+                  description: authorization_code.
+                client_id:
+                  type: string
+                  description: terraform-cli.
+                code:
+                  type: string
+                  description: The code the authorization endpoint issued.
+                code_verifier:
+                  type: string
+                  description: The verifier of the request's S256 challenge.
+                redirect_uri:
+                  type: string
+                  description: The redirect URI the request named.
+      responses:
+        '200':
+          description: The token.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginToken'
+        '400':
+          $ref: '#/components/responses/LoginRefused'
+        '503':
+          $ref: '#/components/responses/LoginUnavailable'
 components:
   parameters:
     Name:
@@ -217,6 +332,26 @@ components:
           schema:
             type: string
             enum: ["feature disabled\n", "feature not in tier\n"]
+    LoginRefused:
+      description: >-
+        OAuth's error: invalid_request, unsupported_response_type, or for the token endpoint invalid_grant or unsupported_grant_type.
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+            enum: [no-store]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LoginError'
+    LoginUnavailable:
+      description: >-
+        The store could not be read, answered as a problem document; try again after Retry-After.
+      content:
+        application/problem+json:
+          schema:
+            type: object
     Unavailable:
       description: The store could not be read; try again after Retry-After.
       headers:
@@ -231,16 +366,18 @@ components:
   schemas:
     Discovery:
       description: >-
-        The service discovery document: each protocol the registry host serves, and the absolute URL it is served at.
+        The service discovery document: each protocol the registry host serves, and the absolute URL it is served at or, for the login protocol, its endpoints.
       type: object
       additionalProperties: false
-      required: [modules.v1]
+      required: [login.v1, modules.v1]
       properties:
         modules.v1:
           type: string
           format: uri
           description: >-
             The base URL of the module registry protocol, ending /registry/modules/v1/.
+        login.v1:
+          $ref: '#/components/schemas/LoginService'
     ListedDirectory:
       description: A directory of the version's source.
       type: object
@@ -306,6 +443,59 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ListedDirectory'
+    LoginError:
+      description: An OAuth error, as RFC 6749 gives it.
+      type: object
+      additionalProperties: false
+      required: [error, error_description]
+      properties:
+        error:
+          type: string
+          enum: [invalid_request, unsupported_response_type, invalid_grant, unsupported_grant_type]
+        error_description:
+          type: string
+          description: What was refused, for a person to read.
+    LoginService:
+      description: >-
+        Terraform's login protocol, through which terraform login and tofu login sign a member in with the authorization code grant and PKCE, and store the token the registry reads as a bearer.
+      type: object
+      additionalProperties: false
+      required: [authz, client, grant_types, token]
+      properties:
+        authz:
+          type: string
+          format: uri
+          description: >-
+            The authorization endpoint the member's browser opens, ending /terraform-login.
+        client:
+          type: string
+          enum: [terraform-cli]
+          description: The client_id the CLI sends.
+        grant_types:
+          type: array
+          items:
+            type: string
+            enum: [authz_code]
+          description: The grants the CLI may use, the authorization code grant alone.
+        token:
+          type: string
+          format: uri
+          description: The token endpoint the CLI redeems a code at, ending /terraform/token.
+    LoginToken:
+      description: A token of a TERRAFORM_CLI session, as RFC 6749 answers it.
+      type: object
+      additionalProperties: false
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token:
+          type: string
+          description: The bearer token the CLI stores and sends to the registry.
+        token_type:
+          type: string
+          enum: [bearer]
+        expires_in:
+          type: integer
+          description: How many seconds the token lives, auth.tokens.terraform_cli.ttl.
     ModuleVersions:
       description: The versions of one module.
       type: object

@@ -1,0 +1,181 @@
+paths:
+  /terraform-login:
+    get:
+      operationId: terraformLoginAuthorize
+      tags: [Login]
+      summary: Send a member's browser back to the CLI with a code
+      description: >-
+        The authorization endpoint terraform login and tofu login open in
+        the member's browser. It reads the browser's session itself. A
+        signed-in member working in an account is sent to the CLI's
+        loopback redirect URI at once with a single-use code, which names
+        that account, and the request's state. A browser with no live
+        session is sent to sign in, returning to this request. A request
+        the CLI would not make, and a session that works in no account,
+        are refused in place, never sent to the redirect URI.
+      security: []
+      parameters:
+        - name: response_type
+          in: query
+          required: true
+          description: code.
+          schema:
+            type: string
+        - name: client_id
+          in: query
+          required: true
+          description: terraform-cli.
+          schema:
+            type: string
+        - name: redirect_uri
+          in: query
+          required: true
+          description: >-
+            The CLI's listener: an http URI on 127.0.0.1, [::1] or
+            localhost, on any port.
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          description: Returned to the redirect URI as it was sent.
+          schema:
+            type: string
+        - name: code_challenge
+          in: query
+          required: true
+          description: The S256 challenge of the CLI's PKCE verifier.
+          schema:
+            type: string
+        - name: code_challenge_method
+          in: query
+          required: true
+          description: S256.
+          schema:
+            type: string
+      responses:
+        '302':
+          description: >-
+            To the redirect URI with code and state, or to the sign-in
+            with return_to this request.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum: [no-store]
+        '400':
+          $ref: '#/components/responses/LoginRefused'
+        '503':
+          $ref: '#/components/responses/LoginUnavailable'
+  /terraform/token:
+    post:
+      operationId: terraformLoginToken
+      tags: [Login]
+      summary: Redeem a code for a Terraform CLI token
+      description: >-
+        The token endpoint terraform login and tofu login redeem a code
+        at, with the PKCE verifier of the request's challenge and its
+        redirect URI. The token stands for a new session of the code's
+        member in the code's account, of channel TERRAFORM_CLI, which
+        outlives the browser session it came from and ends the member's
+        earlier one of that channel. It reads the registry and the served
+        API as the member. A code is redeemed once; presenting it again ends
+        the session it issued.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, client_id, code, code_verifier]
+              properties:
+                grant_type:
+                  type: string
+                  description: authorization_code.
+                client_id:
+                  type: string
+                  description: terraform-cli.
+                code:
+                  type: string
+                  description: The code the authorization endpoint issued.
+                code_verifier:
+                  type: string
+                  description: The verifier of the request's S256 challenge.
+                redirect_uri:
+                  type: string
+                  description: The redirect URI the request named.
+      responses:
+        '200':
+          description: The token.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginToken'
+        '400':
+          $ref: '#/components/responses/LoginRefused'
+        '503':
+          $ref: '#/components/responses/LoginUnavailable'
+components:
+  responses:
+    LoginRefused:
+      description: >-
+        OAuth's error: invalid_request, unsupported_response_type, or for
+        the token endpoint invalid_grant or unsupported_grant_type.
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+            enum: [no-store]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LoginError'
+    LoginUnavailable:
+      description: >-
+        The store could not be read, answered as a problem document; try
+        again after Retry-After.
+      content:
+        application/problem+json:
+          schema:
+            type: object
+  schemas:
+    LoginError:
+      description: An OAuth error, as RFC 6749 gives it.
+      type: object
+      additionalProperties: false
+      required: [error, error_description]
+      properties:
+        error:
+          type: string
+          enum: [invalid_request, unsupported_response_type, invalid_grant, unsupported_grant_type]
+        error_description:
+          type: string
+          description: What was refused, for a person to read.
+    LoginToken:
+      description: A token of a TERRAFORM_CLI session, as RFC 6749 answers it.
+      type: object
+      additionalProperties: false
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token:
+          type: string
+          description: The bearer token the CLI stores and sends to the registry.
+        token_type:
+          type: string
+          enum: [bearer]
+        expires_in:
+          type: integer
+          description: How many seconds the token lives, auth.tokens.terraform_cli.ttl.

@@ -331,11 +331,12 @@ func TestUnitPassword(t *testing.T) {
 }
 
 func TestUnitTokensLongest(t *testing.T) {
+	// ref: decision 0006 § "Token kinds", the Terraform CLI token's 30 days
 	ts := DefaultSettings().Tokens
-	if got := ts.longest(); got != defaultRunTTL {
-		t.Errorf("default longest = %s, want the run token's %s", got, defaultRunTTL)
+	if got, want := ts.longest(), 720*time.Hour; got != want {
+		t.Errorf("default longest = %s, want the Terraform CLI token's %s", got, want)
 	}
-	ts.API.TTL = 48 * time.Hour
+	ts.API.TTL = 1000 * time.Hour
 	if got := ts.longest(); got != ts.API.TTL {
 		t.Errorf("longest = %s, want %s", got, ts.API.TTL)
 	}

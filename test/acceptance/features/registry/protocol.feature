@@ -19,10 +19,22 @@ Feature: The module registry protocol
   Scenario: A client with no credential discovers the module registry
     Given two infraweave servers, A and B, on one database
     When the registry is asked "GET /.well-known/terraform.json" with no credential through A
-    Then the protocol answers 200 as "application/json" with the body '{"modules.v1":"http://infraweave.test/registry/modules/v1/"}'
+    Then the protocol answers 200 as "application/json" with the body '{"login.v1":{"authz":"http://infraweave.test/terraform-login","client":"terraform-cli","grant_types":["authz_code"],"token":"http://infraweave.test/terraform/token"},"modules.v1":"http://infraweave.test/registry/modules/v1/"}'
     And the answer's Cache-Control header is "no-cache, no-store"
     When the registry is asked "GET /.well-known/terraform.json" with no credential through B
-    Then the protocol answers 200 as "application/json" with the body '{"modules.v1":"http://infraweave.test/registry/modules/v1/"}'
+    Then the protocol answers 200 as "application/json" with the body '{"login.v1":{"authz":"http://infraweave.test/terraform-login","client":"terraform-cli","grant_types":["authz_code"],"token":"http://infraweave.test/terraform/token"},"modules.v1":"http://infraweave.test/registry/modules/v1/"}'
+
+  # Every value is absolute and built from server.public_url, the form
+  # Spacelift's discovery host serves; client, grant_types and the paths
+  # are as observed on Spacelift.
+  # ref: decision 0014 § "Host and discovery"
+  # ref: report 15 § 9.2
+  @op:registryDiscovery @case:success
+  Scenario: A client with no credential discovers the login service
+    Given two infraweave servers, A and B, on one database
+    When the registry is asked "GET /.well-known/terraform.json" with no credential through B
+    Then the protocol answers 200 as "application/json" with the body '{"login.v1":{"authz":"http://infraweave.test/terraform-login","client":"terraform-cli","grant_types":["authz_code"],"token":"http://infraweave.test/terraform/token"},"modules.v1":"http://infraweave.test/registry/modules/v1/"}'
+    And the answer's Cache-Control header is "no-cache, no-store"
 
   @vcs @op:registryModuleVersions @case:success
   Scenario: A reader's API key token lists a module's active, unyanked versions in ascending order
@@ -369,6 +381,228 @@ Feature: The module registry protocol
       | /registry/modules/v1/search                | the API key token of the accountAdmin key  |
       | /registry/modules/v1/acme/vpc/aws/download | no credential                              |
       | /registry/modules/v1/acme/vpc/aws/download | the API key token of the accountAdmin key  |
+
+  # Terraform's login protocol: terraform login and tofu login open
+  # /terraform-login in the member's browser with an S256 challenge and a
+  # loopback redirect URI, and the member's browser session is sent back to
+  # the CLI's listener with a single-use code at once, with no page of its
+  # own, for the session's account. Whether Spacelift asks the member to
+  # confirm or to choose an account first, and what it shows a browser with
+  # no session, waits on the capture; a confirmation or account-choice page
+  # would be the console's.
+  # ref: decision 0014 § "Routes and packages"
+  # ref: capture C352
+  @oidc @op:terraformLoginAuthorize @case:success
+  Scenario: A signed-in member is returned to the CLI's listener
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    When the browser opens the CLI's Terraform login through A
+    Then the browser is sent to the CLI's listener with the state "s1" and a code
+
+  # The sign-in returns the browser to the request it came from. A session
+  # an identity provider signs in works in no account; the login enters the
+  # one account that admits the member, as the account switcher would, and
+  # the code it issues redeems in that account.
+  # ref: capture C352
+  @oidc @op:terraformLoginAuthorize @op:terraformLoginToken @case:success
+  Scenario: A member who is not signed in signs in first
+    Given two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers
+    And the accountAdmin organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" sends "POST /api/v1/managed-user-groups" with '{"groupName":"platform","roleBindings":[{"roleID":"space-reader","spaceID":"legacy"}]}' through A
+    And it answers 201
+    When the browser opens the CLI's Terraform login through A
+    Then the browser is sent to sign in, returning to the Terraform login
+    Given the provider "okta" signs in "nora" next with the claims '{"preferred_username":"nora","groups":["platform"]}'
+    When the browser starts signing in through the provider "okta" at A with "return_to={terraform-login-return}"
+    And the provider sends the browser back to B
+    Then the sign-in sends the browser to "{terraform-login}"
+    When the browser opens the same Terraform login again through A
+    Then the browser is sent to the CLI's listener with the state "s1" and a code
+    When the CLI redeems the code through B as token "cli"
+    Then the token endpoint answers a Terraform CLI token living 2592000 seconds
+
+  # A member several accounts admit chooses one with the account switcher
+  # first: the login refuses a session in no account in place.
+  # ref: capture C352
+  @oidc @op:terraformLoginAuthorize @case:denial
+  Scenario: A member of several accounts chooses one before the login
+    Given two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers
+    And the accountAdmin organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
+    And the member "nora" is invited to the accountAdmin and otherAccount accounts
+    And the provider "okta" signs in "nora" next with the claims '{"preferred_username":"nora","groups":[]}'
+    And the browser signs in through the provider "okta" at A
+    When the browser opens the CLI's Terraform login through B
+    Then the Terraform login refuses it in place with "invalid_request", described as "no account is selected"
+    When the browser switches to the otherAccount account through A
+    And the browser opens the same Terraform login again through B
+    Then the browser is sent to the CLI's listener with the state "s1" and a code
+
+  # A refused request is answered in place, never sent to a redirect URI
+  # that has not passed the loopback rule, as /oauth/authorize answers a
+  # request it refuses in place.
+  # ref: decision 0006 § "The OAuth authorization server for MCP"
+  @oidc @op:terraformLoginAuthorize @case:failure
+  Scenario Outline: A request the CLI would not make is refused in place
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    When the browser opens the CLI's Terraform login through B with <change>
+    Then the Terraform login refuses it in place with "<error>"
+
+    Examples:
+      | change                                  | error                     |
+      | client_id=other                         | invalid_request           |
+      | response_type=token                     | unsupported_response_type |
+      | code_challenge_method=plain             | invalid_request           |
+      | no code_challenge                       | invalid_request           |
+      | redirect_uri=https://example.test/login | invalid_request           |
+
+  # The CLI redeems the code with its verifier for a token of a
+  # TERRAFORM_CLI session of the member in the code's account, living 30
+  # days, which reads the registry and the served API as the member. The
+  # answer's members beyond access_token, token_type and expires_in, and
+  # whether Spacelift's token reads its API beyond the registry, wait on
+  # the capture.
+  # ref: decision 0006 § "Token kinds"
+  # ref: capture C352
+  @vcs @oidc @op:terraformLoginToken @op:registryModuleVersions @case:success
+  Scenario: A code becomes a Terraform CLI token
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the browser opens the CLI's Terraform login through A
+    And the browser is sent to the CLI's listener with the state "s1" and a code
+    When the CLI redeems the code through B as token "cli"
+    Then the token endpoint answers a Terraform CLI token living 2592000 seconds
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "cli" through A
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    When token "cli" sends "GET /api/v1/modules" through B
+    Then it answers 200
+    And token "h" reads 1 session of channel TERRAFORM_CLI through A
+
+  # A code lives auth.tokens.oauth_code.ttl, 60 seconds, and is redeemed
+  # once, with the verifier of its challenge and the redirect URI it was
+  # issued to; every other code is invalid_grant, which says no more.
+  # ref: decision 0006 § "The OAuth authorization server for MCP"
+  @vcs @oidc @op:terraformLoginToken @case:failure
+  Scenario Outline: A code is refused unless it is fresh, unspent and the CLI's own
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the browser opens the CLI's Terraform login through A
+    And the browser is sent to the CLI's listener with the state "s1" and a code
+    Then the Terraform login code expires 60 seconds after its creation
+    When the CLI redeems the code <redemption> through B
+    Then the token endpoint refuses the code with "invalid_grant"
+    And token "h" reads 0 sessions of channel TERRAFORM_CLI through A
+
+    Examples:
+      | redemption                |
+      | with another verifier     |
+      | with another redirect URI |
+      | once it has expired       |
+      | that no login issued      |
+
+  # A code presented again ends the session its first redemption issued.
+  # ref: decision 0006 § "The OAuth authorization server for MCP"
+  @vcs @oidc @op:terraformLoginToken @op:registryModuleVersions @case:failure
+  Scenario: A code presented again ends the session it issued
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the browser opens the CLI's Terraform login through A
+    And the browser is sent to the CLI's listener with the state "s1" and a code
+    And the CLI redeems the code through B as token "cli"
+    When the CLI redeems the code again through B
+    Then the token endpoint refuses the code with "invalid_grant"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "cli" through B
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/vpc/aws","versions":[]}]}'
+    When token "cli" sends "GET /api/v1/modules" through B
+    Then it answers a 401 problem "unauthenticated"
+    And token "h" reads 0 sessions of channel TERRAFORM_CLI through A
+
+  # The session has no parent, so it outlives the browser's logout, and
+  # the member's next login replaces only their earlier session of the
+  # channel; another member's login replaces nothing. Whether Spacelift's
+  # first token still reads after a second login, or after the browser's
+  # logout, waits on the capture.
+  # ref: decision 0006 § "Sessions"
+  # ref: report 14 § 10
+  # ref: capture C352
+  @vcs @oidc @op:terraformLoginToken @op:registryModuleVersions @case:success
+  Scenario: A Terraform CLI session is its own
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the browser opens the CLI's Terraform login through A
+    And the browser is sent to the CLI's listener with the state "s1" and a code
+    And the CLI redeems the code through B as token "first"
+    When the browser logs out through A
+    And the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "first" through B
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    Given the accountAdmin account's member signs in again in the browser
+    And the browser opens the CLI's Terraform login through A
+    And the browser is sent to the CLI's listener with the state "s1" and a code
+    And the CLI redeems the code through B as token "second"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "first" through B
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/vpc/aws","versions":[]}]}'
+    When token "first" sends "GET /api/v1/modules" through B
+    Then it answers a 401 problem "unauthenticated"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "second" through A
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    When token "second" sends "GET /api/v1/modules" through A
+    Then it answers 200
+    And token "h" reads 1 session of channel TERRAFORM_CLI through A
+    Given another member of the accountAdmin account, "bob", signs in in the browser
+    And the browser opens the CLI's Terraform login through B
+    And the browser is sent to the CLI's listener with the state "s1" and a code
+    And the CLI redeems the code through A as token "bob"
+    Then token "h" reads 2 sessions of channel TERRAFORM_CLI through B
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "second" through B
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+
+  # auth.tokens.terraform_cli.ttl sets the token's and its session's life,
+  # 30 days by default, infraweave's own number: no Spacelift source gives
+  # the lifetime, which waits on the capture.
+  # ref: decision 0006 § "Token kinds"
+  # ref: capture C352
+  @vcs @oidc @op:terraformLoginToken @op:registryModuleVersions @case:success
+  Scenario: The Terraform CLI token lives its configured lifetime
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database, with the settings '{"auth":{"tokens":{"terraform_cli":{"ttl":"1h"}}}}'
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the browser opens the CLI's Terraform login through A
+    And the browser is sent to the CLI's listener with the state "s1" and a code
+    When the CLI redeems the code through B as token "cli"
+    Then the token endpoint answers a Terraform CLI token living 3600 seconds
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "cli" through A
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    Given the Terraform CLI session of token "cli" expires
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "cli" through A
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/vpc/aws","versions":[]}]}'
+    When token "cli" sends "GET /api/v1/modules" through B
+    Then it answers a 401 problem "unauthenticated"
+
+  @op:terraformLoginToken @case:failure
+  Scenario: A Terraform CLI token that would not live refuses the start
+    When infraweave all is started on the scenario's database with the settings '{"auth":{"tokens":{"terraform_cli":{"ttl":"0s"}}}}'
+    Then it exits before it listens, saying "auth.tokens.terraform_cli.ttl must be positive"
 
   @vcs @op:registryModuleDownload @op:registryFileDownload @case:success
   Scenario: In proxy mode a download answers the server's own URL of the archive, which serves it to a client with no credential

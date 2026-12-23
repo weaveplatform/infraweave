@@ -193,6 +193,7 @@ func (s *Store) RequestPersonalAPIKeys(ctx context.Context, e kernel.AuditEntry)
 var deleteAccount = []string{
 	`UPDATE sessions SET parent_session_id = NULL
 		WHERE parent_session_id IN (SELECT id FROM sessions WHERE account_id = $1)`,
+	`DELETE FROM terraform_login_codes WHERE account_id = $1`,
 	`DELETE FROM sessions WHERE account_id = $1`,
 	`DELETE FROM api_keys WHERE account_id = $1`,
 	`DELETE FROM account_invitations WHERE account_id = $1`,

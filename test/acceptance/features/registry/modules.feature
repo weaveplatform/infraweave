@@ -1607,6 +1607,30 @@ Feature: Modules
     Then the output of the workspace "second" holds "Unresolvable module version constraint"
     And the output of the workspace "second" holds "The newest available version is 0.5.0"
 
+  # terraform login and tofu login store their token in
+  # ~/.terraform.d/credentials.tfrc.json, which init reads for the
+  # registry host; the token is the login protocol's, from a member's
+  # browser session.
+  # ref: report 15 § 9.5
+  @oidc @terraform @tofu @op:terraformLoginToken @op:registryModuleVersions @op:registryModuleDownload @case:success
+  Scenario Outline: A stored login installs a module
+    Given two infraweave servers, A and B, on one database, behind the registry's HTTPS front
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And the head of "main" of "terraform-aws-vpc" is kept as "head"
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the browser opens the CLI's Terraform login through A
+    And the browser is sent to the CLI's listener with the state "s1" and a code
+    And the CLI redeems the code through B as token "cli"
+    When <tool> init of "acme/vpc/aws" version "1.0.0" with the stored login of token "cli", in the workspace "first", exits 0
+    Then the workspace "first" installed "acme/vpc/aws" version "1.0.0" as the module "m", holding the files of "terraform-aws-vpc" at "head"
+
+    Examples:
+      | tool      |
+      | terraform |
+      | tofu      |
+
   @terraform @op:registryModuleDownload @op:registryFileDownload @case:success
   Scenario: terraform init installs a module version through the server in proxy mode
     Given two infraweave servers, A and B, on one database, behind the registry's HTTPS front, with the settings '{"registry":{"download":{"mode":"proxy"}}}'

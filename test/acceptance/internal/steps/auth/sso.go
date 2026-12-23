@@ -353,7 +353,7 @@ func (s *ssoSteps) startAt(ctx context.Context, name, replica, query string) err
 	}
 	path := "/auth/login/" + harness.AccountAdmin.OrgSlug + "/" + p.id
 	if query != "" {
-		path += "?" + query
+		path += "?" + s.w.Resolve(query)
 	}
 	s.start, err = s.browse(ctx, s.w.Jar, replica, path)
 	return err
@@ -444,6 +444,7 @@ func (s *ssoSteps) expire(ctx context.Context) error {
 
 func (s *ssoSteps) sentTo(want string) error {
 	r := s.w.Last()
+	want = s.w.Resolve(want)
 	if r.Status != http.StatusFound || r.Header.Get("Location") != want {
 		return fmt.Errorf("%w: answered %d to %q, want %q: %s", harness.ErrStep, r.Status,
 			r.Header.Get("Location"), want, r.Body)
