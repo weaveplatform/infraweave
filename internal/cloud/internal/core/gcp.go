@@ -549,7 +549,7 @@ func sleep(ctx context.Context, d time.Duration) error {
 	defer t.Stop()
 	select {
 	case <-ctx.Done():
-		return fmt.Errorf("cloud: waiting for the service account: %w", context.Cause(ctx))
+		return fmt.Errorf("cloud: waiting for the cloud to replicate: %w", context.Cause(ctx))
 	case <-t.C:
 		return nil
 	}

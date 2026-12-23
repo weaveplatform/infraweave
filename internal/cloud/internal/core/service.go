@@ -67,8 +67,8 @@ type Service struct {
 	roles    Roles
 	enabled  func(ctx context.Context, acct kernel.AccountID) (bool, error)
 	now      func() time.Time
-	// wait waits between the tries of a token Google Cloud has not yet
-	// replicated the account of.
+	// wait waits between the tries of a call on an account or an
+	// application the cloud has not yet replicated.
 	wait func(ctx context.Context, d time.Duration) error
 }
 

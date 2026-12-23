@@ -86,11 +86,13 @@ func (c *Client) RemovePassword(ctx context.Context, id, key string) error {
 }
 
 // Passwords are the key IDs of the passwords of the application whose
-// object ID is id.
+// object ID is id. A 404 is retried as Graph's replication delay of an
+// application just created, so RemovePassword does not take a password of
+// an application a replica does not hold yet for one that is gone.
 func (c *Client) Passwords(ctx context.Context, id string) ([]string, error) {
 	op := "list the passwords of application " + id
 	resp, err := c.do(ctx, op, http.MethodGet,
-		"/v1.0/applications/"+url.PathEscape(id)+"?$select=passwordCredentials", nil, 0)
+		"/v1.0/applications/"+url.PathEscape(id)+"?$select=passwordCredentials", nil, replicationRetries)
 	if err != nil {
 		return nil, err
 	}
@@ -169,11 +171,12 @@ func (c *Client) AddFederatedCredential(ctx context.Context, id string, cred Fed
 }
 
 // DeleteFederatedCredential deletes the federated identity credential
-// name of the application whose object ID is id; one gone already is no
-// failure.
+// name of the application whose object ID is id. A 404 is retried as
+// Graph's replication delay a few times, then taken as a credential gone
+// already, which is no failure.
 func (c *Client) DeleteFederatedCredential(ctx context.Context, id, name string) error {
 	op := "delete federated credential " + name + " of application " + id
-	resp, err := c.do(ctx, op, http.MethodDelete, credentialsPath(id)+"/"+url.PathEscape(name), nil, 0)
+	resp, err := c.do(ctx, op, http.MethodDelete, credentialsPath(id)+"/"+url.PathEscape(name), nil, replicationRetries)
 	var gone *GraphError
 	if errors.As(err, &gone) && gone.Status == http.StatusNotFound {
 		return nil

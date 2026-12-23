@@ -794,6 +794,14 @@ attachment or the integration's default, `ARM_SUBSCRIPTION_ID`. Entra lets
 an application hold 20 federated identity credentials; a write that would
 need more answers `409` `invalid-state` and changes nothing.
 
+Entra ID is eventually consistent, so for two minutes after it creates an
+application the installation retries a `404`, and a `403
+Authorization_RequestDenied`, of any call on that application for up to 30
+seconds. The `403` is retried because `Application.ReadWrite.OwnedBy`
+covers owned applications alone, and a replica that does not hold the
+ownership yet may refuse as it would without the permission. On an older
+application both are answered at once.
+
 A private worker pool declares the platform identity its workers hold in
 `identity`, through the worker pool API or, for a Managed Kubernetes pool,
 its WorkerPool's `spec.identity`:
