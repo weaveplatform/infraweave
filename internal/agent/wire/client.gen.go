@@ -869,7 +869,7 @@ type RunSpecAzureExchange struct {
 	// ClientId The application ID of the integration's Entra application.
 	ClientId string `json:"clientId"`
 
-	// IdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or on AKS through its workload identity, whose token Google Cloud accepts and Entra ID refuses; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken; KUBERNETES_SERVICE_ACCOUNT the token the worker's cluster projects for its service account, read from the file AZURE_FEDERATED_TOKEN_FILE names.
+	// IdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or on AKS through workload identity, whose token Google Cloud accepts and Entra ID refuses; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken; KUBERNETES_SERVICE_ACCOUNT the token the worker's cluster projects for its service account, read from the file AZURE_FEDERATED_TOKEN_FILE names.
 	IdentityProvider RunSpecIdentityProvider `json:"identityProvider"`
 
 	// Integration The Azure integration's name, which a failure names.
@@ -965,7 +965,7 @@ type RunSpecGcpExchange struct {
 	// Audience The workload identity provider's audience, //iam.googleapis.com/ followed by its full resource name, which the exchange names.
 	Audience string `json:"audience"`
 
-	// IdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or on AKS through its workload identity, whose token Google Cloud accepts and Entra ID refuses; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken; KUBERNETES_SERVICE_ACCOUNT the token the worker's cluster projects for its service account, read from the file AZURE_FEDERATED_TOKEN_FILE names.
+	// IdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or on AKS through workload identity, whose token Google Cloud accepts and Entra ID refuses; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken; KUBERNETES_SERVICE_ACCOUNT the token the worker's cluster projects for its service account, read from the file AZURE_FEDERATED_TOKEN_FILE names.
 	IdentityProvider RunSpecIdentityProvider `json:"identityProvider"`
 
 	// Integration The Google Cloud integration's name, which a failure names.
@@ -987,7 +987,7 @@ type RunSpecGcpExchange struct {
 	TokenAudience *string `json:"tokenAudience,omitempty"`
 }
 
-// RunSpecIdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or on AKS through its workload identity, whose token Google Cloud accepts and Entra ID refuses; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken; KUBERNETES_SERVICE_ACCOUNT the token the worker's cluster projects for its service account, read from the file AZURE_FEDERATED_TOKEN_FILE names.
+// RunSpecIdentityProvider Where the worker obtains its identity's token, as its pool declares: AZURE_MANAGED_IDENTITY from the Azure host's managed identity, or on AKS through workload identity, whose token Google Cloud accepts and Entra ID refuses; GCP_SERVICE_ACCOUNT an ID token of the Google Cloud host's service account; AWS_IAM_ROLE a token of the AWS host's IAM role from sts:GetWebIdentityToken; KUBERNETES_SERVICE_ACCOUNT the token the worker's cluster projects for its service account, read from the file AZURE_FEDERATED_TOKEN_FILE names.
 type RunSpecIdentityProvider string
 
 // RunSpecRun The run.

@@ -21,9 +21,10 @@ import (
 type Provider string
 
 const (
-	AzureManaged      Provider = "AZURE_MANAGED_IDENTITY"
-	GCPServiceAccount Provider = "GCP_SERVICE_ACCOUNT"
-	AWSRole           Provider = "AWS_IAM_ROLE"
+	AzureManaged             Provider = "AZURE_MANAGED_IDENTITY"
+	GCPServiceAccount        Provider = "GCP_SERVICE_ACCOUNT"
+	AWSRole                  Provider = "AWS_IAM_ROLE"
+	KubernetesServiceAccount Provider = "KUBERNETES_SERVICE_ACCOUNT"
 )
 
 // Source answers a token of the worker's own identity whose aud is
@@ -44,9 +45,13 @@ var ErrEmpty = errors.New("the worker's identity answered an empty token")
 // New answers Azure, which calls its platform through client, the azcore
 // default when nil; Google Cloud, through the metadata package's own client,
 // which reaches the metadata server directly, past any proxy the
-// environment names; and AWS, through the AWS SDK's own client.
+// environment names; AWS, through the AWS SDK's own client; and
+// Kubernetes, which reads the Pod's projected token.
 func New(client *http.Client) Sources {
-	return Sources{AzureManaged: NewAzure(client), GCPServiceAccount: NewGCP(nil), AWSRole: NewAWS()}
+	return Sources{
+		AzureManaged: NewAzure(client), GCPServiceAccount: NewGCP(nil), AWSRole: NewAWS(),
+		KubernetesServiceAccount: Kubernetes{},
+	}
 }
 
 // Token answers a token of p's source for audience.
@@ -66,8 +71,8 @@ func (s Sources) Token(ctx context.Context, p Provider, audience string) (string
 }
 
 // The environment that selects Azure's credential: the projected token
-// AKS workload identity mounts, and the client ID of a user-assigned
-// managed identity.
+// AKS workload identity mounts, which is also the Kubernetes source's, and
+// the client ID of a user-assigned managed identity.
 const (
 	federatedTokenFile = "AZURE_FEDERATED_TOKEN_FILE" //nolint:gosec // a variable's name, not a credential
 	clientID           = "AZURE_CLIENT_ID"

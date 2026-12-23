@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -26,12 +28,13 @@ import (
 // worker's identities: a managed identity's object ID and a service
 // account's unique ID.
 const (
-	azTenant  = "9a9b9c9d-0000-1111-2222-333344445555"
-	azClient  = "5a5b5c5d-6666-7777-8888-999900001111"
-	objectID  = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
-	uniqueID  = "123456789012345678901"
-	idHeader  = "identity-header"
-	federated = "infraweave-worker"
+	azTenant       = "9a9b9c9d-0000-1111-2222-333344445555"
+	azClient       = "5a5b5c5d-6666-7777-8888-999900001111"
+	objectID       = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+	uniqueID       = "123456789012345678901"
+	serviceAccount = "system:serviceaccount:iw-workers:workers-worker-controller"
+	idHeader       = "identity-header"
+	federated      = "infraweave-worker"
 )
 
 // azureFixture is Entra ID, whose application azClient trusts the
@@ -159,6 +162,44 @@ func TestUnitAzureExchange(t *testing.T) {
 	}
 }
 
+// project writes a new projected token of the Pod's service account to
+// file, as the kubelet does, and answers it.
+func project(t *testing.T, host *identityfake.Fake, file string) string {
+	t.Helper()
+	tok := host.Project(serviceAccount)
+	if err := os.WriteFile(file, []byte(tok), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return tok
+}
+
+// A worker on AKS presents its cluster's token itself, in one exchange
+// with no managed identity, and the token the file holds at each phase.
+func TestUnitAzureExchangeWithAKubernetesServiceAccount(t *testing.T) {
+	h, _ := sharedHost()
+	file := filepath.Join(t.TempDir(), "azure-identity-token")
+	project(t, h, file)
+	f := newAzureFixture(t, trusts(h, identityfake.Kubernetes))
+	t.Setenv("AZURE_FEDERATED_TOKEN_FILE", file)
+	for _, phase := range []string{"plan", "apply"} {
+		f.entra.Reset()
+		tok := project(t, h, file)
+		f.host.Reset()
+		vars, err := f.x.Exchange(t.Context(), exchange(wire.KUBERNETESSERVICEACCOUNT))
+		if err != nil || len(vars) != 1 || vars[OIDCToken] != tok {
+			t.Fatalf("%s: %v", phase, err)
+		}
+		calls := f.entra.Calls()
+		if n := len(calls) - 1; n < 0 || calls[n].Credential != federated+"-"+identityfake.Kubernetes || !calls[n].Verified ||
+			calls[n].Client != azClient || calls[n].Status != http.StatusOK {
+			t.Fatalf("%s: Entra calls %+v", phase, calls)
+		}
+		if asked := f.host.Calls(); len(asked) != 0 {
+			t.Fatalf("%s: the worker asked its host for %+v", phase, asked)
+		}
+	}
+}
+
 func TestUnitAzureExchangeRefused(t *testing.T) {
 	h, _ := sharedHost()
 	other := trusts(h, identityfake.Azure)
@@ -209,6 +250,24 @@ func failure(t *testing.T, status int, body string) error {
 	r := &http.Response{StatusCode: status, Body: io.NopCloser(bytes.NewBufferString(body)), Header: http.Header{}}
 	t.Cleanup(func() { _ = r.Body.Close() })
 	return &azidentity.AuthenticationFailedError{RawResponse: r}
+}
+
+// Entra ID refuses a managed identity whose token itself came from a
+// federated credential, as on AKS. The failure keeps Entra's message and
+// names the identity such a pool declares; another provider's does not.
+func TestUnitAManagedIdentityFromAKSPointsAtTheServiceAccount(t *testing.T) {
+	const said = "AADSTS700231: Token obtained using a federated identity credential may not be used as a federated identity credential"
+	body := `{"error":"invalid_client","error_description":"` + said + `. Trace ID: t","error_codes":[700231]}`
+	got := refused(exchange(wire.AZUREMANAGEDIDENTITY), failure(t, http.StatusUnauthorized, body))
+	want := " The workers of a pool on AKS hold no managed identity Entra ID accepts here: " +
+		"declare the pool's identity as KUBERNETES_SERVICE_ACCOUNT, with the cluster's OIDC issuer and the service account's subject."
+	if got.Code != "AADSTS700231" || !strings.HasPrefix(got.Reason, "Entra ID refused it: "+said) || !strings.HasSuffix(got.Reason, want) {
+		t.Fatalf("managed identity: %q %q", got.Code, got.Reason)
+	}
+	other := refused(exchange(wire.KUBERNETESSERVICEACCOUNT), failure(t, http.StatusUnauthorized, body))
+	if other.Code != "AADSTS700231" || strings.Contains(other.Reason, "declare the pool") {
+		t.Fatalf("service account: %q", other.Reason)
+	}
 }
 
 func TestUnitAzureRefusals(t *testing.T) {

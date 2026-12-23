@@ -21,9 +21,14 @@ import (
 // The platforms whose identity the fake serves, each the path its issuer
 // lives under.
 const (
-	Azure = "azure"
-	GCP   = "gcp"
+	Azure      = "azure"
+	GCP        = "gcp"
+	Kubernetes = "kubernetes"
 )
+
+// ProjectedAudience is the audience the cluster projects a service
+// account's token for, the one the Azure workload identity webhook asks.
+const ProjectedAudience = "api://AzureADTokenExchange" //nolint:gosec // an audience, not a credential
 
 // AzureTenant is the tenant of the managed identity, whose v2.0 issuer,
 // https://login.microsoftonline.com/{tenant}/v2.0 in Entra ID, the
@@ -31,10 +36,14 @@ const (
 const AzureTenant = "72f988bf-0000-4000-8000-2d7cd011db47"
 
 // issuerPath is platform's issuer under the fake's URL: Entra ID's v2.0
-// form for Azure, and gcp for Google Cloud.
+// form for Azure, gcp for Google Cloud, and kubernetes with a trailing
+// slash for a cluster, as AKS writes its OIDC issuer.
 func issuerPath(platform string) string {
 	if platform == Azure {
 		return "/azure/" + AzureTenant + "/v2.0"
+	}
+	if platform == Kubernetes {
+		return "/" + Kubernetes + "/"
 	}
 	return "/" + platform
 }
@@ -85,9 +94,10 @@ func New(azure, header, gcp string) *Fake {
 	f.idle = sync.NewCond(&f.mu)
 	r := chi.NewRouter()
 	r.Use(f.track)
-	for _, p := range []string{Azure, GCP} {
-		r.Get(issuerPath(p)+"/.well-known/openid-configuration", f.discovery(p))
-		r.Get(issuerPath(p)+"/jwks", f.jwks)
+	for _, p := range []string{Azure, GCP, Kubernetes} {
+		base := strings.TrimSuffix(issuerPath(p), "/")
+		r.Get(base+"/.well-known/openid-configuration", f.discovery(p))
+		r.Get(base+"/jwks", f.jwks)
 	}
 	r.Get("/azure/msi/token", f.managed)
 	r.Get("/computeMetadata/v1/instance/service-accounts/default/identity", f.metadata)
@@ -178,7 +188,7 @@ func (f *Fake) discovery(platform string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		iss := f.Issuer(platform)
 		writeJSON(w, http.StatusOK, map[string]any{
-			"issuer": iss, "jwks_uri": iss + "/jwks", "response_types_supported": []string{"id_token"},
+			"issuer": iss, "jwks_uri": strings.TrimSuffix(iss, "/") + "/jwks", "response_types_supported": []string{"id_token"},
 			"subject_types_supported": []string{"public"}, "id_token_signing_alg_values_supported": []string{"ES256"},
 		})
 	}
@@ -188,6 +198,22 @@ func (f *Fake) jwks(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{
 		Key: f.key.Public(), KeyID: "issuer", Algorithm: "ES256", Use: "sig",
 	}}})
+}
+
+// Project issues a token of the Kubernetes service account subject,
+// system:serviceaccount:<namespace>:<name>, for ProjectedAudience, as the
+// cluster projects one into a Pod, and records it as a call. The caller
+// writes it to the file the Pod mounts.
+func (f *Fake) Project(subject string) string {
+	f.mu.Lock()
+	f.subjects[Kubernetes] = subject
+	f.mu.Unlock()
+	c := Call{Platform: Kubernetes, Audience: ProjectedAudience, Status: http.StatusOK}
+	c.Token = f.sign(Kubernetes, time.Now(), "", map[string]any{
+		"aud": []string{ProjectedAudience}, "jti": strings.ToLower(rand.Text()),
+	})
+	f.record(&c)
+	return c.Token
 }
 
 // managed answers a managed identity token request as App Service does.
