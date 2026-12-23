@@ -14,7 +14,10 @@
 // stage that fails or is interrupted stays applying, so its teardown
 // reads it back. The store receives the stage's variables before
 // init and, on the local backend, its state after every apply, and a copy
-// that fails fails the stage. Engine.StateList and Engine.Values read a
+// that fails fails the stage. An apply or a destroy whose failure
+// terraform.Retryable says a later attempt can pass runs again within the
+// stage's bound, except a version control provider's, which its caller
+// retries. Engine.StateList and Engine.Values read a
 // stage's addresses and outputs back for the run's own use. Engine.Check refuses, before a teardown
 // destroys anything, a stage whose state or variables name another owner,
 // and Engine.Destroy initializes a stage from its directory, which a fresh

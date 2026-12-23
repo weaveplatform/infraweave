@@ -1,10 +1,12 @@
 package managedcloudplatform
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
@@ -18,6 +20,15 @@ import (
 // ErrSources is returned when the run's sources repository cannot be
 // created, or its stage reports a repository other than the run's.
 var ErrSources = errors.New("the run's sources repository")
+
+const (
+	// SourcesBound bounds the wait for the run's sources repository to read
+	// present once its stage is applied: GitHub answers 404 for a new
+	// repository until every replica holds it.
+	SourcesBound = 2 * time.Minute
+	// SourcesPoll spaces the reads.
+	SourcesPoll = 5 * time.Second
+)
 
 // sourcesVariables are the run-sources root's variables file: the run's
 // ownership alone. The owner token and the organization reach the root as
@@ -77,7 +88,7 @@ func (p *Platform) sources(ctx context.Context, e *stages.Engine, m *capabilityp
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrSources, err)
 	}
-	_, entries, err := e.Inventory(inventory)
+	listed, entries, err := e.Inventory(inventory)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrSources, err)
 	}
@@ -85,6 +96,39 @@ func (p *Platform) sources(ctx context.Context, e *stages.Engine, m *capabilityp
 		c.Sources, c.SourcesInventory = raw, entries
 	}); err != nil {
 		return fmt.Errorf("%w: %w", ErrSources, err)
+	}
+	return p.awaitSources(ctx, e, listed)
+}
+
+// awaitSources waits, within SourcesBound, until each repository of
+// entries reads present, so nothing that follows meets its 404. A read
+// that fails ends the wait.
+func (p *Platform) awaitSources(ctx context.Context, e *stages.Engine, entries []stages.Entry) error {
+	bound, poll := cmp.Or(p.SourcesBound, SourcesBound), cmp.Or(p.SourcesPoll, SourcesPoll)
+	for _, x := range p.externals() {
+		for _, entry := range entries {
+			if entry.Kind != x.Kind() {
+				continue
+			}
+			for deadline := time.Now().Add(bound); ; {
+				found, err := x.Present(ctx, entry.ID)
+				if err != nil {
+					return fmt.Errorf("%w: %w", ErrSources, err)
+				}
+				if found {
+					break
+				}
+				if !time.Now().Before(deadline) {
+					return fmt.Errorf("%w: %s still reads absent after %s", ErrSources, entry.ID, evidence.Duration(bound))
+				}
+				if e.Progress != nil {
+					e.Progress.Line(e.Journal.HostingEnvironment(), "run sources: the new repository is not readable yet; reading again in "+evidence.Duration(poll))
+				}
+				if err := sleepUntil(ctx, poll); err != nil {
+					return fmt.Errorf("%w: %w", ErrSources, err)
+				}
+			}
+		}
 	}
 	return nil
 }

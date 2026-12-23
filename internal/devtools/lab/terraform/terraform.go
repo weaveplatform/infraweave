@@ -241,6 +241,10 @@ func (s *Stage) run(ctx context.Context, bound time.Duration, capture bool, args
 		for i, l := range excerpt {
 			f.Excerpt[i] = s.Redactor.Scrub(l)
 		}
+		for _, d := range readDiagnostics(logPath, start) {
+			d.Text = s.Redactor.Scrub(d.Text)
+			f.Errors = append(f.Errors, d)
+		}
 		detail := ""
 		if f.Summary != "" {
 			detail = ": " + f.Summary

@@ -79,6 +79,10 @@ type Platform struct {
 	// cloud that is a provider.PoolNodeWaiter, and PoolNodePoll spaces its
 	// listings; zero is PoolNodeBound and kube.NodePoll.
 	PoolNodeBound, PoolNodePoll time.Duration
+	// SourcesBound bounds the wait for the run's sources repository to read
+	// present, and SourcesPoll spaces its reads; zero is SourcesBound and
+	// SourcesPoll.
+	SourcesBound, SourcesPoll time.Duration
 	// AuditBound bounds the wait for the audit records of the proven
 	// credential federation combinations; zero is AuditBound.
 	AuditBound time.Duration
