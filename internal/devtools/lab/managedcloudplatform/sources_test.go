@@ -1,6 +1,7 @@
 package managedcloudplatform
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
@@ -297,5 +299,50 @@ func TestUnitAFailedRunSourcesStageFailsUpBeforeAnyWorkerPoolCloud(t *testing.T)
 	u.inv.platform.Getenv = getenv
 	if _, err := u.inv.platform.Down(t.Context(), u.inv.run); err != nil {
 		t.Errorf("down: %v", err)
+	}
+}
+
+// settling is an External that answers absent for its first reads.
+type settling struct {
+	absent, asked int
+	err           error
+}
+
+func (*settling) Kind() string { return KindGitHubRepository }
+
+func (s *settling) Present(context.Context, string) (bool, error) {
+	s.asked++
+	return s.asked > s.absent, s.err
+}
+
+func TestUnitUpWaitsForTheSourcesRepositoryToReadPresent(t *testing.T) {
+	unread := errors.New("unread")
+	for _, c := range []struct {
+		name  string
+		x     settling
+		asked int
+		err   string
+	}{
+		{"a repository present at once", settling{}, 1, ""},
+		{"a repository GitHub has yet to replicate", settling{absent: 2}, 3, ""},
+		{"a repository that never appears", settling{absent: 1 << 30}, 0, "still reads absent"},
+		{"an answer that cannot be read", settling{err: unread}, 1, "unread"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			u := newUpRun(t)
+			p := u.inv.platform
+			p.Externals = []External{&c.x}
+			p.SourcesBound, p.SourcesPoll = time.Second, time.Millisecond
+			if c.err != "" {
+				p.SourcesBound = 10 * time.Millisecond
+			}
+			_, err := u.up(t.Context())
+			if c.err == "" && err != nil || c.err != "" && (!errors.Is(err, ErrSources) || !strings.Contains(err.Error(), c.err)) {
+				t.Errorf("up: %v", err)
+			}
+			if c.asked > 0 && c.x.asked != c.asked {
+				t.Errorf("asked %d times, want %d", c.x.asked, c.asked)
+			}
+		})
 	}
 }
