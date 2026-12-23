@@ -7,7 +7,11 @@ holds the integration grants as its one inline policy, `infraweave-integrations`
 - `sts:AssumeRole` and `sts:TagSession` on `integration_role_arns`, every
   role in every account by default, because each AWS integration's role is
   the customer's, in the customer's account, and names the server's role in
-  its trust with the integration's external ID;
+  its trust with the integration's external ID. On EKS, whose Pod Identity
+  sessions carry transitive tags, or for an integration that tags its
+  sessions, that trust also needs a separate statement that allows the
+  server's role `sts:TagSession` without the external ID, which is no
+  condition key of that action;
 - `sts:GetWebIdentityToken`, when `outbound_web_identity` is true: the web
   identity token the server signs in to Entra ID with
   (`cloud.azure.identity: aws`) and exchanges at Google's Security Token

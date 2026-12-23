@@ -31,6 +31,9 @@ controller's service account is bound to the identity.
 - An AWS integration with `WORKER_CREDENTIALS`: its role's trust names
   `aws_role_arn`, with the `sts:ExternalId` condition the integration
   shows.
+  An integration that tags its sessions also needs a separate statement
+  that allows the same principal `sts:TagSession` without that condition,
+  which is no condition key of `sts:TagSession`.
 - A `WORKER_IDENTITY` integration, an Entra application or a workload
   identity pool provider you write: `pool_identity`, the tenant's v2.0
   issuer and the identity's principal ID as `sub`.

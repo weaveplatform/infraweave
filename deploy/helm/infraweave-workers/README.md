@@ -107,10 +107,15 @@ run's log masks. How it assumes follows the integration's
   the role trust an IAM OIDC provider of
   `https://login.microsoftonline.com/{tenant}/v2.0`, whose client ID is
   that application's, with the identity's object ID as `sub`. Grant
-  that IAM role `sts:AssumeRole` (and `sts:TagSession` when the
-  integration tags its sessions) on each integration's role, and name it
-  in each integration role's trust policy with the `sts:ExternalId`
-  condition the integration shows. Without an identity, a run fails in
+  that IAM role `sts:AssumeRole` and `sts:TagSession` on each
+  integration's role, and name it in each integration role's trust policy
+  in a statement that allows `sts:AssumeRole` with the `sts:ExternalId`
+  condition the integration shows. When the binding is an EKS Pod Identity
+  association, whose session tags are transitive, or the integration tags
+  its sessions, the trust policy also needs a second statement that allows
+  the same role `sts:TagSession` without that condition: `sts:ExternalId`
+  is no condition key of `sts:TagSession`, so a single statement with both
+  actions refuses the launcher. Without an identity, a run fails in
   preparation, naming the launcher's identity.
 - `RUN_TOKEN` calls `sts:AssumeRoleWithWebIdentity` with the run's OIDC
   federation token and needs no binding: the integration role trusts the

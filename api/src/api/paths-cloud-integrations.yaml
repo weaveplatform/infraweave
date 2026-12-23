@@ -1060,7 +1060,10 @@ paths:
         for read, write or both, with an example trust policy statement that
         names the AWS account of the installation's own identity and each
         external ID asked for. Asked for both, it answers the write side's
-        external ID; a stack's legacy AWS role has one for both sides. An
+        external ID; a stack's legacy AWS role has one for both sides. A role
+        whose caller's session carries tags, as an EKS Pod Identity session's
+        does or tagAssumeRole sets, also needs a separate statement that
+        allows the same principal sts:TagSession without the external ID. An
         installation without AWS credentials answers installation-unsupported.
       operationId: awsIntegrationExternalIdForStack
       x-infraweave-feature: cloud-integrations

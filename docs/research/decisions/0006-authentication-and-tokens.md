@@ -752,6 +752,13 @@ customer role:
 | Assume role on worker, `workerAssumeWith: RUN_TOKEN` | none: the worker calls `sts:AssumeRoleWithWebIdentity` with the run's OIDC federation token, which takes no external ID or session tags, so a custom `externalId` is refused with `422` `validation-failed` |
 | `RoleSessionName` | `<run ULID>@<stack or module slug>@<account slug>`, cut to 64 characters |
 
+A role's trust allows `sts:AssumeRole` under the external ID and, for a
+caller whose session carries tags, `sts:TagSession` in a separate statement
+for the same principal without it. Such callers are an integration with
+`tagAssumeRole` and every EKS Pod Identity session, whose tags are
+transitive. `sts:ExternalId` is no condition key of `sts:TagSession`, so one
+statement that holds both actions refuses them.
+
 `workerAssumeWith` is infraweave's (DV-140). `WORKER_CREDENTIALS` keeps a
 role written for Spacelift's worker mode working unchanged; `RUN_TOKEN`
 serves a worker with no AWS identity of its own, whose role trusts the

@@ -18558,7 +18558,7 @@ type ClientInterface interface {
 
 	// AwsIntegrationExternalIdForStack Aws integration external id for stack
 	//
-	// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. An installation without AWS credentials answers installation-unsupported.
+	// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. A role whose caller's session carries tags, as an EKS Pod Identity session's does or tagAssumeRole sets, also needs a separate statement that allows the same principal sts:TagSession without the external ID. An installation without AWS credentials answers installation-unsupported.
 	//
 	// Corresponds with GET /aws-integrations/{awsIntegrationId}/external-id-for-stack (the `AwsIntegrationExternalIdForStack` operationId).
 	AwsIntegrationExternalIdForStack(ctx context.Context, awsIntegrationId string, params *AwsIntegrationExternalIdForStackParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -26028,7 +26028,7 @@ func (c *Client) AwsIntegrationAttachedStack(ctx context.Context, awsIntegration
 
 // AwsIntegrationExternalIdForStack Aws integration external id for stack
 //
-// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. An installation without AWS credentials answers installation-unsupported.
+// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. A role whose caller's session carries tags, as an EKS Pod Identity session's does or tagAssumeRole sets, also needs a separate statement that allows the same principal sts:TagSession without the external ID. An installation without AWS credentials answers installation-unsupported.
 //
 // Corresponds with GET /aws-integrations/{awsIntegrationId}/external-id-for-stack (the `AwsIntegrationExternalIdForStack` operationId).
 func (c *Client) AwsIntegrationExternalIdForStack(ctx context.Context, awsIntegrationId string, params *AwsIntegrationExternalIdForStackParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -67922,7 +67922,7 @@ type ClientWithResponsesInterface interface {
 
 	// AwsIntegrationExternalIdForStackWithResponse Aws integration external id for stack
 	//
-	// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. An installation without AWS credentials answers installation-unsupported.
+	// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. A role whose caller's session carries tags, as an EKS Pod Identity session's does or tagAssumeRole sets, also needs a separate statement that allows the same principal sts:TagSession without the external ID. An installation without AWS credentials answers installation-unsupported.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -130265,7 +130265,7 @@ func (c *ClientWithResponses) AwsIntegrationAttachedStackWithResponse(ctx contex
 
 // AwsIntegrationExternalIdForStackWithResponse Aws integration external id for stack
 //
-// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. An installation without AWS credentials answers installation-unsupported.
+// The external ID role assumption uses for the integration on a stack, for read, write or both, with an example trust policy statement that names the AWS account of the installation's own identity and each external ID asked for. Asked for both, it answers the write side's external ID; a stack's legacy AWS role has one for both sides. A role whose caller's session carries tags, as an EKS Pod Identity session's does or tagAssumeRole sets, also needs a separate statement that allows the same principal sts:TagSession without the external ID. An installation without AWS credentials answers installation-unsupported.
 //
 // Returns a wrapper object for the known response body format(s).
 //

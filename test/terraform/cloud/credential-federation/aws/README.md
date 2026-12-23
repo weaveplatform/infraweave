@@ -22,10 +22,17 @@ changed: a run it refuses is refused for that value alone.
 |---|---|---|---|---|---|
 | `token` | `infraweave-issued-oidc-token` | granted | the OIDC provider of `issuer` | `sts:AssumeRoleWithWebIdentity` | `StringEquals` `<issuer host>:aud` = `audience`; `StringLike` `<issuer host>:sub` = `space:<space_id>:stack:fed-aws-token:run_type:*:scope:*` |
 | `token-other-space` | `infraweave-issued-oidc-token` | refused | as `token` | as `token` | as `token`, with the space `other-<owner>`, which no run of the deployment is in |
-| `server` | `server-assumed-cloud-role` | granted | `server_principal_arn` | `sts:AssumeRole`, `sts:TagSession` | `StringLike` `sts:ExternalId` = `<account_slug>@*@fed-aws-server@*` |
+| `server` | `server-assumed-cloud-role` | granted | `server_principal_arn` | `sts:AssumeRole`; `sts:TagSession` without the condition | `StringLike` `sts:ExternalId` = `<account_slug>@*@fed-aws-server@*` |
 | `server-other-stack` | `server-assumed-cloud-role` | refused | as `server` | as `server` | as `server`, with the stack `fed-aws-elsewhere` |
-| `worker-aws`, `worker-azure`, `worker-gcp` | `worker-assumed-cloud-role` | granted | that worker pool cloud's `worker_principal_arns` entry; no role for a null one | `sts:AssumeRole`, `sts:TagSession` | `StringEquals` `sts:ExternalId` = `<owner>-worker`, the integration's custom external ID |
-| `worker-untrusted` | `worker-assumed-cloud-role` | refused | the account root, so no launcher's role by name | `sts:AssumeRole`, `sts:TagSession` | `StringEquals` `sts:ExternalId` = `<owner>-no-pool`, which no integration is given |
+| `worker-aws`, `worker-azure`, `worker-gcp` | `worker-assumed-cloud-role` | granted | that worker pool cloud's `worker_principal_arns` entry; no role for a null one | `sts:AssumeRole`; `sts:TagSession` without the condition | `StringEquals` `sts:ExternalId` = `<owner>-worker`, the integration's custom external ID |
+| `worker-untrusted` | `worker-assumed-cloud-role` | refused | the account root, so no launcher's role by name | `sts:AssumeRole`; `sts:TagSession` without the condition | `StringEquals` `sts:ExternalId` = `<owner>-no-pool`, which no integration is given |
+
+`sts:TagSession` is its own statement for the same principal, without the
+external ID: an EKS Pod Identity session's tags are transitive, so STS
+authorizes that action beside the `sts:AssumeRole` of every EKS launcher, and
+`sts:ExternalId` is no condition key of it. Under the condition it would be
+denied whatever external ID the launcher gives. A role that names another
+external ID still refuses, at `sts:AssumeRole`.
 
 The server's external ID is `<account slug>@<integration ULID>@<stack
 slug>@<read or write>`, and the integration's ULID exists
