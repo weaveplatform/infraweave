@@ -549,8 +549,16 @@ after one successful (initialized) run [D] trigger-policy. Observed, moving a st
 from 1.0.0 to 1.1.0 changed nothing while a proposed run on another branch finished with
 the new version; once the tracked run applied, 1.1.0 listed the stack, 1.0.0 had
 `consumers` [] and `consumerCount` 0, and `moduleVersionsUsed` was [1.1.0] (observed
-2026-12-23, C380). Which runs other than an applied one change `moduleVersionsUsed` is
-open (C381).
+2026-12-23, C380). Observed over the life of a run, `consumers` moves to the versions a
+tracked run resolved once the run has initialized, before it plans, and stays there through
+`UNCONFIRMED`, `CONFIRMED`, `PREPARING_APPLY`, `APPLYING` and `FINISHED`, a run with no
+changes included. A run that is discarded, or that fails while planning or applying,
+returns it to the versions of the last finished run, or to none on a stack that never
+finished one, while `moduleVersionsUsed` keeps what the unsuccessful run resolved. A run
+that fails while it initializes, a proposed run on the tracked branch and a task change
+neither (observed 2026-12-23, C381). A destroy run used the versions the stack already
+consumed, so what one changes cannot be told, and a stopped or canceled run was not
+observed.
 
 ## 7. Sharing and availability
 

@@ -329,12 +329,18 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
   which is why `registry` imports `stacks`. The stack view's
   `moduleVersionsUsed` reads the rows through
   `stacksapi.ModuleVersionsUsed`, a back edge `registry` implements. A stack
-  is a consumer of a version once a tracked run of the stack that resolved
-  it has applied, and stops being one when a later tracked run that resolved
-  another version applies; a proposed run, and a tracked run that did not
-  apply, change nothing (C380). `moduleVersionsUsed` lists what the latest
-  tracked run to initialize resolved, whether or not it applied; which other
-  runs change it is open (C381). `consumers` lists the caller's account's
+  consumes the versions its latest tracked run resolved, from the end of
+  that run's initialization and for as long as the run waits, works or has
+  finished, with changes to apply or without. When the run ends in any other
+  state, the stack consumes the versions of its last finished run again, or
+  none before one finished. `moduleVersionsUsed` lists what the latest
+  tracked run to initialize resolved, however it ended. A run that ends
+  before it initialized, a proposed run and a task change neither (C380,
+  C381). Spacelift was observed for a discarded and a failed run; infraweave
+  treats a stopped and a canceled one alike. `module_consumers` names each
+  stack's latest initialized and last finished run, and the runs domain
+  tells `registry` of every end of a tracked run from the one place a run
+  changes state (0008). `consumers` lists the caller's account's
   stacks in spaces the caller reads, by ID, and `consumerCount` counts every
   account's. A report names any address it likes, so an entry is recorded
   only when it names an `ACTIVE` version of a module of the run's account, a
@@ -517,7 +523,7 @@ Protocol requests draw from 0003's `standard` cost class.
 ### Storage
 
 The tables are report 28's `modules`, `module_versions`,
-`module_version_consumers`, `module_shares`, `terraform_providers`,
+`module_version_consumers` with `module_consumers`, `module_shares`, `terraform_providers`,
 `provider_versions`, `provider_version_platforms` and `gpg_keys`, plus
 `provider_version_docs (version, key)` holding each file's type and object
 key, and five tables for what attaches to a module:

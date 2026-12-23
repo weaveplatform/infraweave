@@ -468,9 +468,12 @@ func RegisterEvents(kinds *outbox.Kinds) error {
 func (d *Domain) BindDriftHooks(hooks ...runsapi.DriftHook) { d.reports.BindDriftHooks(hooks...) }
 
 // BindModules binds the domain told which registry modules each stack's
-// run resolved, a back edge internal/app binds after it constructs that
-// domain.
-func (d *Domain) BindModules(m runsapi.RunModules) { d.reports.BindModules(m) }
+// tracked run resolved and how the run ended, a back edge internal/app
+// binds after it constructs that domain.
+func (d *Domain) BindModules(m runsapi.RunModules) {
+	d.reports.BindModules(m)
+	d.lifecycle.BindModules(m)
+}
 
 // BindModuleReleases binds the domain that reads a released module version
 // for its module's trigger policies, a back edge internal/app binds after

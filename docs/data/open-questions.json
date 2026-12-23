@@ -5117,12 +5117,13 @@
       "id": "C381",
       "kind": "capture",
       "area": "Module registry (report 15)",
-      "question": "Which runs change a stack's `moduleVersionsUsed` besides an applied tracked run? Observed: on 2026-12-19 a stack that had applied nothing listed the version a discarded tracked run had resolved; on 2026-12-23 a proposed run on another branch left it alone after an applied tracked run (C380). Until observed further, it lists what the latest tracked run to initialize resolved, whether or not that run applied. Not observed: a stack that has only had proposed runs, a proposed run on the tracked branch, a tracked run that waits or is discarded after an applied one, a task, a destroy run, and a tracked run that changes nothing, which leaves the consumers as they were",
+      "question": "Which runs change a stack's `moduleVersionsUsed` and a version's `consumers`? Observed on 2026-12-23: both follow the stack's latest tracked run from the end of its initialization, seen once it was PLANNING, and hold through UNCONFIRMED, CONFIRMED, PREPARING_APPLY, APPLYING and FINISHED, a run with no changes included. When that run is discarded, or fails while planning or applying, `consumers` returns to the versions of the last finished run, none on a stack that never finished one, and `moduleVersionsUsed` keeps what the run resolved. A tracked run that fails while INITIALIZING, a proposed run on the tracked branch and a task change neither. A destroy run used the versions already consumed, so whether one changes anything cannot be told apart. Not observed: a tracked run that is stopped or canceled, which infraweave treats as a discarded one",
       "howToCapture": "On a new stack, let a proposed run finish and read `moduleVersionsUsed`; apply a tracked run at 1.0.0, then start a tracked run at 1.1.0 and read it while the run is UNCONFIRMED and after it is discarded; repeat with a proposed run on the tracked branch, a task that initializes, a tracked run whose plan changes nothing, and a destroy run, reading both versions' `consumers` too",
       "blocks": "what a stack lists as used after runs that do not apply",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C382",

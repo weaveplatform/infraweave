@@ -16,7 +16,14 @@ import (
 // transaction it is called in, and fails with err.
 type heardModules struct {
 	resolved []resolvedCall
+	ended    []endedCall
 	err      error
+}
+
+// endedCall is one call of Ended.
+type endedCall struct {
+	run      kernel.ULID
+	finished bool
 }
 
 // resolvedCall is one call of Resolved.
@@ -37,7 +44,11 @@ func (h *heardModules) Resolved(ctx context.Context, acct kernel.AccountID, stac
 	return h.err
 }
 
-func (h *heardModules) Applied(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) error {
+func (h *heardModules) Ended(ctx context.Context, _ kernel.AccountID, _, run kernel.ULID, finished bool) error {
+	if !tx.In(ctx) {
+		return errNoTx
+	}
+	h.ended = append(h.ended, endedCall{run, finished})
 	return h.err
 }
 
@@ -114,6 +125,18 @@ func TestAccAReportCarriesModulesOnlyWhenInitializationSucceeded(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("the run's end is told", func(t *testing.T) {
+		heard := &heardModules{}
+		run, _, s := w.stackInitializing(t, bindModules(heard))
+		s = w.mustReport(t, run, succeeded(s, vpc))
+		w.mustReport(t, run, workersapi.Report{
+			StateVersion: s.StateVersion, State: kernel.RunStatePlanning, Event: workersapi.ReportFailed,
+		})
+		if !slices.Equal(heard.ended, []endedCall{{run, false}}) {
+			t.Errorf("heard the ends %+v, want run %s, not finished", heard.ended, run)
+		}
+	})
 
 	t.Run("no list", func(t *testing.T) {
 		heard := &heardModules{}

@@ -395,19 +395,12 @@ func (s *Service) reportCurrent(ctx context.Context, run lifecycle.Run, r worker
 }
 
 // settle records, in the report's transaction, what the apply that
-// finishes run left: its stack's outputs, no drift, and, for the domain
-// that owns modules, that what the run resolved is what the stack runs.
+// finishes run left: its stack's outputs and no drift.
 func (s *Service) settle(ctx context.Context, run lifecycle.Run) error {
 	if err := s.keepOutputs(ctx, run); err != nil {
 		return err
 	}
-	if err := s.undrifted(ctx, run); err != nil {
-		return err
-	}
-	if s.modules == nil {
-		return nil
-	}
-	return s.modules.Applied(ctx, run.Account, run.Stack, run.ID) //nolint:wrapcheck // the registry names the write
+	return s.undrifted(ctx, run)
 }
 
 // resolved hands modules, what run's initialization resolved, to the

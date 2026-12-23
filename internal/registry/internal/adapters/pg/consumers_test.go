@@ -46,17 +46,24 @@ func (c consumerFixture) use() consumer.Use {
 }
 
 // resolves records a new run of the fixture's stack resolving vs, and
-// applied when apply says so.
-func (c consumerFixture) resolves(t *testing.T, apply bool, vs ...version.Version) {
+// finished when finish says so.
+func (c consumerFixture) resolves(t *testing.T, finish bool, vs ...version.Version) consumer.Use {
 	t.Helper()
 	u := c.use()
 	if err := c.s.ReplaceUsed(t.Context(), u, vs); err != nil {
 		t.Fatal(err)
 	}
-	if apply {
-		if err := c.s.SetApplied(t.Context(), u); err != nil {
-			t.Fatal(err)
-		}
+	if finish {
+		c.ends(t, u, true)
+	}
+	return u
+}
+
+// ends records the end of u's run.
+func (c consumerFixture) ends(t *testing.T, u consumer.Use, finished bool) {
+	t.Helper()
+	if err := c.s.SetEnded(t.Context(), u, finished); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -92,26 +99,35 @@ func (c consumerFixture) check(t *testing.T, when string, used, consumed []strin
 	}
 }
 
-// TestAccModuleConsumersStore checks what a stack uses, its latest run's
-// versions, apart from what it consumes, its latest applied run's.
+// TestAccModuleConsumersStore checks what a stack uses, its latest
+// initialized run's versions, and what it consumes, the same until that
+// run ends unfinished and its last finished run's from then on.
 func TestAccModuleConsumersStore(t *testing.T) {
 	c := newConsumerFixture(t)
-	c.resolves(t, false, c.v10)
-	c.check(t, "a run that initialized", []string{"1.0.0"}, nil)
-	c.resolves(t, false, c.v11, c.v10)
-	c.check(t, "a later run that initialized", []string{"1.1.0", "1.0.0"}, nil)
+	first := c.resolves(t, false, c.v11, c.v10)
+	c.check(t, "a run that initialized", []string{"1.1.0", "1.0.0"}, []string{"1.1.0", "1.0.0"})
+	c.ends(t, first, false)
+	c.check(t, "a first run that did not finish", []string{"1.1.0", "1.0.0"}, nil)
 	c.resolves(t, true, c.v10)
-	c.check(t, "an applied run", []string{"1.0.0"}, []string{"1.0.0"})
-	c.resolves(t, false, c.v11)
-	c.check(t, "a waiting run on a newer version", []string{"1.1.0"}, []string{"1.0.0"})
-	if err := c.s.SetApplied(t.Context(), c.use()); err != nil {
-		t.Fatal(err)
-	}
-	c.check(t, "an applied run that reported no resolution", []string{"1.1.0"}, []string{"1.0.0"})
+	c.check(t, "a finished run", []string{"1.0.0"}, []string{"1.0.0"})
+	waiting := c.resolves(t, false, c.v11)
+	c.check(t, "a waiting run on a newer version", []string{"1.1.0"}, []string{"1.1.0"})
+	c.ends(t, c.use(), false)
+	c.check(t, "a run that ended before it initialized", []string{"1.1.0"}, []string{"1.1.0"})
+	c.ends(t, waiting, false)
+	c.check(t, "the waiting run that did not finish", []string{"1.1.0"}, []string{"1.0.0"})
+	c.ends(t, c.use(), true)
+	c.check(t, "a finished run that reported no resolution", []string{"1.1.0"}, []string{"1.0.0"})
+	bare := c.resolves(t, false)
+	c.check(t, "a waiting run that uses no module", nil, nil)
+	c.ends(t, c.use(), false)
+	c.check(t, "a queued run that ended while it waits", nil, nil)
+	c.ends(t, bare, false)
+	c.check(t, "the run that uses no module, not finished", nil, []string{"1.0.0"})
 	c.resolves(t, true, c.v11)
-	c.check(t, "the newer version applied", []string{"1.1.0"}, []string{"1.1.0"})
+	c.check(t, "the newer version finished", []string{"1.1.0"}, []string{"1.1.0"})
 	c.resolves(t, true)
-	c.check(t, "an applied run that uses no module", nil, nil)
+	c.check(t, "a finished run that uses no module", nil, nil)
 }
 
 // TestAccModuleConsumersOfEveryAccount checks that a version counts the
@@ -188,7 +204,7 @@ func TestUnitConsumersUnavailable(t *testing.T) {
 	for name, call := range map[string]func(ctx context.Context) error{
 		"ReplaceUsed":           func(ctx context.Context) error { return s.ReplaceUsed(ctx, u, []version.Version{v}) },
 		"ReplaceUsed with none": func(ctx context.Context) error { return s.ReplaceUsed(ctx, u, nil) },
-		"SetApplied":            func(ctx context.Context) error { return s.SetApplied(ctx, u) },
+		"SetEnded":              func(ctx context.Context) error { return s.SetEnded(ctx, u, true) },
 		"DeleteStackUse":        func(ctx context.Context) error { return s.DeleteStackUse(ctx, acct, id) },
 		"PurgeUse": func(ctx context.Context) error {
 			_, err := s.PurgeUse(ctx, acct, 1)

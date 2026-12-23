@@ -1,7 +1,8 @@
 // Package consumer records which module versions each stack uses and
 // consumes. A stack uses what its latest initialized tracked run resolved,
-// and consumes what its latest applied tracked run resolved: two facts a
-// run that waits, fails or is discarded leaves apart.
+// and consumes the same while that run waits, works or has finished. A run
+// that ends otherwise returns what the stack consumes to the versions of
+// its last finished run, and leaves what it uses.
 //
 // # Input and output
 //

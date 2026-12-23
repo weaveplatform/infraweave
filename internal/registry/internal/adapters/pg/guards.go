@@ -58,6 +58,11 @@ func Held() []integrity.Held {
 		{Entity: "account", Table: "module_version_consumers", Columns: []string{"consumer_account_id"}},
 		{Entity: "stack", Table: "module_version_consumers", Columns: []string{"consumer_account_id", "stack_id"}},
 		{Entity: "run", Table: "module_version_consumers", Columns: []string{"consumer_account_id", "run_id"}},
+		{Entity: "account", Table: "module_consumers", Columns: []string{"consumer_account_id"}},
+		{Entity: "stack", Table: "module_consumers", Columns: []string{"consumer_account_id", "stack_id"}},
+		{Entity: "run", Table: "module_consumers", Columns: []string{"consumer_account_id", "used_run"}},
+		{Entity: "run", Table: "module_consumers", Columns: []string{"consumer_account_id", "finished_run"}},
+		{Entity: "run", Table: "module_consumers", Columns: []string{"consumer_account_id", "consumer_run"}},
 	}
 }
 

@@ -386,10 +386,12 @@ func TestAccOrphans(t *testing.T) {
 			INSERT INTO module_versions (account_id, id, module_id, number, number_order, state, commit, triggered_by)
 			SELECT $1, $2, id, '1.0.0', '\x00', 'ACTIVE', '{}', 'test' FROM modules
 			WHERE account_id = $1 AND slug = 'terraform-aws-vpc'
-			RETURNING account_id, id, module_id)
+			RETURNING account_id, id, module_id),
+		runs AS (INSERT INTO module_consumers (consumer_account_id, stack_id, used_run, finished_run, consumer_run)
+			VALUES ($3, $4, $5, $5, $5))
 		INSERT INTO module_version_consumers (account_id, module_id, version_id, consumer_account_id, stack_id,
-			run_id, recorded_at, used, consumer)
-		SELECT account_id, module_id, id, $3, $4, $5, now(), true, true FROM v`,
+			run_id, recorded_at)
+		SELECT account_id, module_id, id, $3, $4, $5, now() FROM v`,
 		acct, kernel.NewULID(), kernel.NewULID(), kernel.NewULID(), kernel.NewULID()); err != nil {
 		t.Fatal(err)
 	}
@@ -398,6 +400,11 @@ func TestAccOrphans(t *testing.T) {
 		"account module_version_consumers(consumer_account_id) 1",
 		"stack module_version_consumers(consumer_account_id, stack_id) 1",
 		"run module_version_consumers(consumer_account_id, run_id) 1",
+		"account module_consumers(consumer_account_id) 1",
+		"stack module_consumers(consumer_account_id, stack_id) 1",
+		"run module_consumers(consumer_account_id, used_run) 1",
+		"run module_consumers(consumer_account_id, finished_run) 1",
+		"run module_consumers(consumer_account_id, consumer_run) 1",
 	} {
 		if !slices.Contains(consumed, held) {
 			t.Errorf("with a version used by a stack that is not there:\n%s\nwant %s among them",

@@ -258,18 +258,25 @@ type heldStacks struct{ stacksapi.Stacks }
 
 func (heldStacks) Hold(context.Context, kernel.AccountID, kernel.ULID) error { return nil }
 
+// The states a stack's run is in after uses.
+const (
+	waiting = iota
+	finished
+	discarded
+)
+
 // uses records that stack's run initialized with the version number of the
-// harness's module, and, when applied, that it finished after an apply.
-func (h testRunHarness) uses(t *testing.T, stack kernel.ULID, number string, applied bool) {
+// harness's module, and how it ended unless it is waiting.
+func (h testRunHarness) uses(t *testing.T, stack kernel.ULID, number string, state int) {
 	t.Helper()
 	run := kernel.NewULID()
 	if err := tx.Do(t.Context(), h.db, tx.Options{}, func(ctx context.Context) error {
 		if err := h.d.RunModules().Resolved(ctx, h.acct, stack, run, []runsapi.ResolvedModule{
 			{Source: "infraweave.example/acme/vpc/aws", Version: number},
-		}); err != nil || !applied {
+		}); err != nil || state == waiting {
 			return err
 		}
-		return h.d.RunModules().Applied(ctx, h.acct, stack, run)
+		return h.d.RunModules().Ended(ctx, h.acct, stack, run, state == finished)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -277,13 +284,14 @@ func (h testRunHarness) uses(t *testing.T, stack kernel.ULID, number string, app
 
 // TestAccAReleaseNamesThePreviousVersionsConsumers checks that a release's
 // consumers are the stacks that consume the highest ACTIVE version below
-// it, by ID: neither those of an older version nor a stack that applied
-// nothing with it.
+// it, by ID, one whose run on it waits for its confirmation among them:
+// neither those of an older version nor a stack whose run on it was
+// discarded.
 //
-// ref: report 15 § 8; capture C55
+// ref: report 15 § 8; captures C55 and C381
 func TestAccAReleaseNamesThePreviousVersionsConsumers(t *testing.T) {
 	h := newTestRunHarness(t, "")
-	web, api, old, initOnly := kernel.NewULID(), kernel.NewULID(), kernel.NewULID(), kernel.NewULID()
+	web, api, old, dropped := kernel.NewULID(), kernel.NewULID(), kernel.NewULID(), kernel.NewULID()
 	versions := map[string]kernel.ULID{}
 	for _, n := range []string{"0.0.9", "0.1.0", "0.2.0"} {
 		v := h.release(t, n)
@@ -291,12 +299,12 @@ func TestAccAReleaseNamesThePreviousVersionsConsumers(t *testing.T) {
 		versions[n] = v.ID
 		switch n {
 		case "0.0.9":
-			h.uses(t, web, n, true)
-			h.uses(t, old, n, true)
+			h.uses(t, web, n, finished)
+			h.uses(t, old, n, finished)
 		case "0.1.0":
-			h.uses(t, web, n, true)
-			h.uses(t, api, n, true)
-			h.uses(t, initOnly, n, false)
+			h.uses(t, web, n, finished)
+			h.uses(t, api, n, waiting)
+			h.uses(t, dropped, n, discarded)
 		}
 	}
 	for n, want := range map[string][]kernel.ULID{"0.2.0": {web, api}, "0.1.0": {old}, "0.0.9": nil} {

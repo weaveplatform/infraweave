@@ -278,14 +278,12 @@ CREATE UNIQUE INDEX module_versions_held ON module_versions (account_id, module_
 -- The versions list pages by number, highest first.
 CREATE INDEX module_versions_order ON module_versions (account_id, module_id, number_order DESC, created_at DESC);
 
--- A version a stack's tracked run resolved when it initialized. used marks
--- the versions of the stack's latest such run, which the stack shows, and
--- consumer those of its latest applied one, which the version counts: two
--- facts, since a run may initialize and never apply. consumer_account_id
--- is the stack's account, which a shared or published module's own account
--- is not. It, stack_id and run_id have no foreign key because accounts,
--- stacks and runs belong to other domains: a record holds its stack, whose
--- delete removes its rows, and the purge of a deleted account removes the
+-- A version a stack's tracked run resolved when it initialized, kept while
+-- module_consumers points at the run. consumer_account_id is the stack's
+-- account, which a shared or published module's own account is not. It,
+-- stack_id and run_id have no foreign key because accounts, stacks and
+-- runs belong to other domains: a record holds its stack, whose delete
+-- removes its rows, and the purge of a deleted account removes the
 -- account's.
 -- ref: decision 0014 § "Module versions"; captures C380 and C381
 CREATE TABLE module_version_consumers (
@@ -296,14 +294,30 @@ CREATE TABLE module_version_consumers (
     stack_id            uuid        NOT NULL,
     run_id              uuid        NOT NULL,
     recorded_at         timestamptz NOT NULL,
-    used                boolean     NOT NULL,
-    consumer            boolean     NOT NULL,
     PRIMARY KEY (account_id, module_id, version_id, stack_id, run_id),
     FOREIGN KEY (account_id, module_id, version_id) REFERENCES module_versions (account_id, module_id, id) ON DELETE CASCADE
 );
 
 -- A stack's view, its delete and its next record read the stack's rows.
 CREATE INDEX module_version_consumers_stack ON module_version_consumers (consumer_account_id, stack_id);
+
+-- The runs whose versions a stack uses and consumes: used_run, its latest
+-- tracked run to initialize, whose versions the stack shows; finished_run,
+-- the last such run to finish, null before one does; and consumer_run, the
+-- one of the two whose versions count the stack, used_run until that run
+-- ends unfinished and finished_run from then on. The runs are named here
+-- rather than marked on the versions they resolved, because a run that
+-- resolved none has no version to mark. No column has a foreign key, as
+-- in module_version_consumers.
+-- ref: decision 0014 § "Module versions"; capture C381
+CREATE TABLE module_consumers (
+    consumer_account_id uuid NOT NULL,
+    stack_id            uuid NOT NULL,
+    used_run            uuid NOT NULL,
+    finished_run        uuid,
+    consumer_run        uuid,
+    PRIMARY KEY (consumer_account_id, stack_id)
+);
 
 -- A proposed local workspace of a module: the upload its test runs test,
 -- whose ID is the upload's, and the test cases its configuration file
