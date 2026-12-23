@@ -577,16 +577,16 @@ func journeysRun(t *testing.T, left *leftBehind) (*wholeRunHarness, journal.Resu
 const journeys = "deployed-server-journeys"
 
 func TestUnitALeftoverSpaceFailsTheJourneysResult(t *testing.T) {
-	left := &leftBehind{names: []string{"acc-0a1b2c3d-Inner", "acc-0a1b2c3d-Team"}}
+	left := &leftBehind{names: []string{"context acc-0a1b2c3d-fed-aws-server", "space acc-0a1b2c3d-Team"}}
 	h, r, err := journeysRun(t, left)
 	if !errors.Is(err, acceptancerun.ErrFailed) || r.Passed {
-		t.Fatalf("a run that left spaces passed: %v", err)
+		t.Fatalf("a run that left a space and a context passed: %v", err)
 	}
 	if got := phases(r); !slices.Equal(got, []string{first + " passed", journeys + " failed"}) || r.Cleanup == nil {
 		t.Errorf("phases %v, cleanup %s", got, r.CleanupError)
 	}
 	if !strings.Contains(r.Phases[1].Error, ErrLeftovers.Error()) || !strings.Contains(r.Phases[1].Error, "acc-0a1b2c3d-Team") {
-		t.Errorf("the journeys failed with %q; want the leftover spaces named", r.Phases[1].Error)
+		t.Errorf("the journeys failed with %q; want the leftovers named", r.Phases[1].Error)
 	}
 	if want := []string{onboard.AccountAdmin + ".json " + standInRunSpaceID}; !slices.Equal(left.looked, want) {
 		t.Errorf("the leftover check looked at %v; want %v alone, the deployed target's", left.looked, want)

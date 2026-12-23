@@ -70,13 +70,15 @@ type fakeSpace struct {
 // The routes of the kinds a gherkin feature scenario leaves behind, below
 // /api/v1, as the fake's entities key them.
 const (
-	stacksRoute = "stacks"
-	azureRoute  = "azure-integrations"
-	awsRoute    = "aws-integrations"
+	stacksRoute   = "stacks"
+	contextsRoute = "contexts"
+	azureRoute    = "azure-integrations"
+	awsRoute      = "aws-integrations"
 )
 
-// fakeEntity is a stack or an integration. A stack in a space keeps that
-// space from being deleted; refuse, when set, answers its deletion.
+// fakeEntity is a stack, a context or an integration. A stack or a
+// context in a space keeps that space from being deleted; refuse, when
+// set, answers its deletion.
 type fakeEntity struct {
 	account, name, space string
 	refuse               int
@@ -269,7 +271,7 @@ func (f *fake) platformRoutes() http.Handler {
 		r.Post("/api-keys", f.keyCreate)
 		r.Get("/api-keys/{key}", f.keyRead)
 		r.Delete("/api-keys/{key}", f.keyDelete)
-		for _, route := range []string{stacksRoute, azureRoute, awsRoute} {
+		for _, route := range []string{stacksRoute, contextsRoute, azureRoute, awsRoute} {
 			r.Get("/"+route, f.entityList(route))
 			r.Get("/"+route+"/{id}", f.entityRead(route))
 			r.Delete("/"+route+"/{id}", f.entityDelete(route))
@@ -745,18 +747,26 @@ func (f *fake) spaceDelete(w http.ResponseWriter, r *http.Request) {
 	switch s := f.spaces[key]; {
 	case s == nil:
 		f.answer(w, http.StatusNotFound, map[string]string{"code": "not-found"})
-	case s.entities > 0 || f.holds(account, chi.URLParam(r, "space")):
+	case s.entities > 0:
 		f.answer(w, http.StatusConflict, map[string]string{"code": "invalid-state"})
+	case f.holds(account, chi.URLParam(r, "space")):
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": http.StatusUnprocessableEntity, "detail": spaceHeld})
 	default:
 		delete(f.spaces, key)
 		f.answer(w, http.StatusOK, map[string]string{"id": chi.URLParam(r, "space")})
 	}
 }
 
-// holds reports whether a stack of account sits in space.
+// spaceHeld is the detail of the platform's refusal to delete a space
+// that still holds a stack or a context.
+const spaceHeld = "space still holds stacks or contexts"
+
+// holds reports whether a stack or a context of account sits in space.
 func (f *fake) holds(account, space string) bool {
 	for id, e := range f.entities {
-		if strings.HasPrefix(id, stacksRoute+"/") && e.account == account && e.space == space {
+		if (strings.HasPrefix(id, stacksRoute+"/") || strings.HasPrefix(id, contextsRoute+"/")) && e.account == account && e.space == space {
 			return true
 		}
 	}
@@ -792,7 +802,8 @@ func (f *fake) entityList(route string) http.HandlerFunc {
 		from, _ := strconv.Atoi(r.URL.Query().Get("cursor"))
 		page := map[string]any{"items": []map[string]string{}}
 		if from < len(ids) {
-			page["items"] = []map[string]string{{"id": ids[from], "name": f.entities[route+"/"+ids[from]].name}}
+			e := f.entities[route+"/"+ids[from]]
+			page["items"] = []map[string]string{{"id": ids[from], "name": e.name, "space": e.space}}
 		}
 		if from+1 < len(ids) {
 			page["nextCursor"] = strconv.Itoa(from + 1)

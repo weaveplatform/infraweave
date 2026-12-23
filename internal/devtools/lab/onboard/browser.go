@@ -18,6 +18,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 
@@ -49,10 +50,16 @@ const (
 
 // Refused is a step the platform or the identity provider did not
 // complete. Its text names the step and the HTTP status, or the kind of
-// transport failure, and never a host, URL, body or secret.
+// transport failure, and never a host, URL, body or secret. A refused
+// deletion also carries the platform's reason, which says what still
+// holds the thing it would not delete.
 type Refused struct {
 	Step   string
 	Status int
+	// Detail is the detail of the problem the platform answered a
+	// deletion with, as one line of at most detailLimit bytes; empty for
+	// every other step, whose answers may echo what was sent.
+	Detail string
 	// Cause is the kind of transport failure, when the request got no
 	// answer.
 	Cause string
@@ -60,6 +67,8 @@ type Refused struct {
 
 func (r *Refused) Error() string {
 	switch {
+	case r.Status != 0 && r.Detail != "":
+		return r.Step + " answered " + strconv.Itoa(r.Status) + ": " + r.Detail
 	case r.Status != 0:
 		return r.Step + " answered " + strconv.Itoa(r.Status)
 	case r.Cause != "":
@@ -226,6 +235,42 @@ type answer struct {
 // call reports step, then sends it through send and refuses any status not
 // in expect.
 func (b *browser) call(step string, send func() (*http.Response, error), expect ...int) (answer, error) {
+	return b.answered(step, false, send, expect...)
+}
+
+// explained is call for a deletion: a refusal keeps the platform's reason.
+func (b *browser) explained(step string, send func() (*http.Response, error), expect ...int) (answer, error) {
+	return b.answered(step, true, send, expect...)
+}
+
+// detailLimit bounds the reason a Refused keeps.
+const detailLimit = 200
+
+// problemDetail is the detail of a problem answer, as one line of at most
+// detailLimit bytes, and empty for any other answer.
+func problemDetail(header http.Header, body []byte) string {
+	kind, _, _ := mime.ParseMediaType(header.Get("Content-Type"))
+	var problem struct {
+		Detail string `json:"detail"`
+	}
+	if kind != "application/problem+json" || json.Unmarshal(body, &problem) != nil {
+		return ""
+	}
+	line := strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, problem.Detail)), " ")
+	if len(line) > detailLimit {
+		line = strings.ToValidUTF8(line[:detailLimit], "")
+	}
+	return line
+}
+
+// answered sends one step and reads its answer, which must carry one of
+// the expected statuses; explain keeps a refusal's problem detail.
+func (b *browser) answered(step string, explain bool, send func() (*http.Response, error), expect ...int) (answer, error) {
 	if b.progress != nil {
 		b.progress(step)
 	}
@@ -247,7 +292,11 @@ func (b *browser) call(step string, send func() (*http.Response, error), expect 
 			return answer{status: resp.StatusCode, header: resp.Header, body: body}, nil
 		}
 	}
-	return answer{}, &Refused{Step: step, Status: resp.StatusCode}
+	refusal := &Refused{Step: step, Status: resp.StatusCode}
+	if explain {
+		refusal.Detail = problemDetail(resp.Header, body)
+	}
+	return answer{}, refusal
 }
 
 // decode reads a JSON answer into out, refusing step on any other body.
