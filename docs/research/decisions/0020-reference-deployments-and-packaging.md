@@ -397,7 +397,9 @@ an integration's `durationSeconds` above 3600 fails on an Azure-hosted
 server or launcher. On AKS the workers chart labels the controller's Pod
 `azure.workload.identity/use` when `cloud.aws.identity` is `azure`, and
 `controller.podLabels` adds the label for a launcher that signs in to
-Entra ID only; the service account carries the
+Entra ID or Google Cloud only, whose pool declares
+`KUBERNETES_SERVICE_ACCOUNT` and whose service account needs no managed
+identity; for AWS the service account carries the
 `azure.workload.identity/client-id` annotation through
 `serviceAccount.annotations`.
 
@@ -534,7 +536,8 @@ the installation's storage, database or keys. Run Pods receive no cloud
 identity. The pool declares the identity in `identity`, and the worker
 never reports it. `deploy/terraform/examples/<cloud>/worker-pool-launcher-identity`
 creates one on each cloud around the worker module: an EKS Pod Identity
-role, an AKS workload identity or a GKE service account, with its
+role, the controller's AKS service account, with a managed identity for
+AWS, or a GKE service account, with its
 `cross-cloud-role` where it reaches AWS from elsewhere, and passes it as
 `launcher_identity`.
 
