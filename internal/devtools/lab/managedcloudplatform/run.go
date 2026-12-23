@@ -283,8 +283,9 @@ func (w *wholeRun) profilesOn(ctx context.Context, j journal.Deployment, manifes
 // deployment's coverage once the test ends, whatever its outcome, which
 // fails the capability profile when it cannot be collected; on a
 // deployed target, fails it when its gherkin feature scenarios left a
-// space behind; and writes its result.json and, when it failed, the
-// run's diagnostics into its evidence. It reports whether it passed.
+// space behind; and writes its result.json and, when its tests failed,
+// RefusalsFile and, when it failed at all, the run's diagnostics into its
+// evidence. It reports whether it passed.
 func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabilityprofile.Definition, manifest string, lastStart time.Time) bool {
 	directory := filepath.Join(w.o.Directory, ProfilesDirectory, d.Name)
 	res := journal.Result{
@@ -312,6 +313,10 @@ func (w *wholeRun) profile(ctx context.Context, j journal.Deployment, d capabili
 			err = w.l.Profile(pctx, o, &res)
 		}
 		cancel()
+		// Collecting coverage restarts the controllers, whose logs start anew.
+		if err != nil {
+			err = errors.Join(err, w.refusals(context.WithoutCancel(ctx), directory, since))
+		}
 		if federation {
 			notes, ferr := w.federationEvidence(ctx, j, d, directory, since)
 			res.Notes = notes

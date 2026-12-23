@@ -585,6 +585,14 @@ that one alone, on a deployment of its own. In order:
    - it runs its own features, tags and gherkin placement against the
      shared manifest and checks its census, writing its `coverage/`,
      `evidence/` and `result.json`;
+   - when its tests fail, `refusals.json` records what the clouds and
+     providers refused: each distinct refusal's message, how often it was
+     seen and, for a refused worker token, whether its issuer is the one
+     the pools declare and its audience the one the worker asked for. IDs
+     are replaced, because it is the one part of a capability profile's
+     evidence uploaded from a public repository's runner; a source that
+     could not be read is listed under `unread`. It is written before
+     coverage restarts the worker controllers, whose logs it reads;
    - after a failure, the deployment's diagnostics go to its `evidence/`,
      then the health gate: Dex answers through the tunnel, the deployment
      and Dex are ready within 60 seconds, and the running vCPUs are

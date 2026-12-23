@@ -980,6 +980,7 @@ jobs:
             ${{ runner.temp }}/run/result.json
             ${{ runner.temp }}/run/profiles.json
             ${{ runner.temp }}/run/profiles/*/result.json
+            ${{ runner.temp }}/run/profiles/*/refusals.json
             ${{ runner.temp }}/run/cleanup.json
             ${{ runner.temp }}/run/review.json
           if-no-files-found: ignore

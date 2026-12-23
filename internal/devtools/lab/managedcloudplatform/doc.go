@@ -31,7 +31,9 @@
 // name starts acc-, a gherkin feature scenario's prefix, fails it.
 // A capability profile starts only before the journal's expiry less its
 // cleanup bound and is cancelled at that moment; one that fails keeps the
-// deployment's diagnostics in its evidence and stops the later ones only
+// deployment's diagnostics in its evidence, and beside its result
+// RefusalsFile, the refusals of its clouds and providers without an
+// identifier, and stops the later ones only
 // when the health gate after it fails: Dex through the tunnel, the
 // deployment's readiness within HealthReadyBound, and the running vCPUs,
 // which are checked after every capability profile.

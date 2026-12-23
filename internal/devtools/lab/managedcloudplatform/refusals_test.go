@@ -1,0 +1,149 @@
+package managedcloudplatform
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
+)
+
+const (
+	someTenant = "11111111-2222-3333-4444-555555555555"
+	someIssuer = "https://login.example/" + someTenant + "/v2.0"
+)
+
+func preparationLine(rest string) string {
+	return `{"level":"ERROR","msg":"preparation failed","run":"r"` + rest + "}\n"
+}
+
+func TestUnitAWorkersRefusalSaysWhetherItsTokenMatchesTheConfiguration(t *testing.T) {
+	workers := deployment.WorkerHosting{Provider: "azure", Identity: &deployment.WorkerIdentity{Issuer: someIssuer}}
+	for _, c := range []struct {
+		name, line       string
+		found            bool
+		issuer, audience string
+	}{
+		{"a token of another issuer", preparationLine(`,"error":"e","token_issuer":"https://sts.example/","token_audience":"a","asked_audience":"a"`), true, comparisonDiffers, comparisonMatches},
+		{"a token for another audience", preparationLine(`,"error":"e","token_issuer":"` + someIssuer + `","token_audience":"b","asked_audience":"a"`), true, comparisonMatches, comparisonDiffers},
+		{"a run's own token", preparationLine(`,"error":"e","token_issuer":"https://platform.example","token_audience":"b","asked_audience":""`), true, comparisonUnknown, comparisonUnknown},
+		{"a refusal without a token", preparationLine(`,"error":"e"`), true, "", ""},
+		{"another line", `{"msg":"started run"}`, false, "", ""},
+		{"no JSON", "panic: x", false, "", ""},
+	} {
+		got, ok := workerRefusal([]byte(c.line), workers)
+		if ok != c.found || got.Issuer != c.issuer || got.Audience != c.audience {
+			t.Errorf("%s: %+v, %v", c.name, got, ok)
+		}
+	}
+}
+
+func TestUnitRefusalsAreCountedOnceEachAndHoldNoIdentifier(t *testing.T) {
+	r := &evidence.Redactor{}
+	forms(r)
+	l := &refusalLog{redactor: r}
+	for range 2 {
+		l.add(Refusal{Message: "role arn:aws:iam::123456789012:role/r", Detail: "tenant " + someTenant + " account 210987654321 of someone@example.com"})
+	}
+	l.unread("test output", errors.New("subscription "+someTenant))
+	want := Refusal{Message: "role arn:aws:iam::[account_id]:role/r", Detail: "tenant [id] account [number] of [email]", Count: 2}
+	if !slices.Equal(l.out.Refusals, []Refusal{want}) || !slices.Equal(l.out.Unread, []string{"test output: subscription [id]"}) {
+		t.Errorf("refusals %+v", l.out)
+	}
+}
+
+func TestUnitRefusalsAreFoundInEachLogOfACapabilityProfile(t *testing.T) {
+	dir := t.TempDir()
+	for name, text := range map[string]string{
+		"evidence": `step failed: 503 {"detail":"Microsoft Graph failed: 403 Authorization_RequestDenied; retry later."}` + "\n" +
+			`the note "AWS integration fed could not assume role r: AccessDenied: x."` + "\n",
+		"github/evidence": "vcs lab: native provider verification failed: status403 (accepted permissions: checks=read), step error\n",
+	} {
+		if err := os.MkdirAll(filepath.Join(dir, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name, acceptancerun.LogFile), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l := &refusalLog{redactor: &evidence.Redactor{}}
+	if err := testLogRefusals(l, dir); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(l.out.Refusals))
+	for _, r := range l.out.Refusals {
+		got = append(got, r.Message)
+	}
+	if want := []string{
+		"Microsoft Graph failed: 403 Authorization_RequestDenied",
+		"AWS integration fed could not assume role r: AccessDenied: x.",
+		"native provider verification failed: status403 (accepted permissions: checks=read)",
+	}; !slices.Equal(got, want) {
+		t.Errorf("found %q", got)
+	}
+	if err := testLogRefusals(l, filepath.Join(dir, "missing")); err == nil {
+		t.Error("a directory that is missing reads as one without a refusal")
+	}
+}
+
+// failingLogs answers kubectl logs with a failure and the rest as next.
+type failingLogs struct{ next command.Runner }
+
+func (f failingLogs) Start(s command.Spec) (command.Process, error) {
+	if slices.Contains(s.Args, "logs") {
+		return nil, errors.New("no logs")
+	}
+	return f.next.Start(s)
+}
+
+func TestUnitOnlyAFailedCapabilityProfileKeepsItsRefusals(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		logs   bool
+		unread bool
+	}{{"the controllers' logs are read", true, false}, {"the controllers' logs cannot be read", false, true}} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newWholeRun(t, map[string]string{first: pass, "second": fail, "third": pass})
+			line := preparationLine(`,"error":"Google refused it","detail":"The issuer does not match","token_issuer":"https://other.example","token_audience":"a","asked_audience":"a"`)
+			if c.logs {
+				h.inv.platform.Kube = &controllerLogs{next: h.inv.platform.Kube, log: line}
+			} else {
+				h.inv.platform.Kube = failingLogs{h.inv.platform.Kube}
+			}
+			if _, err := h.run(t); err == nil {
+				t.Fatal("a run with a failed capability profile passed")
+			}
+			profiles := filepath.Join(h.inv.run.Directory, ProfilesDirectory)
+			var got Refusals
+			if err := journal.ReadJSON(filepath.Join(profiles, "second", RefusalsFile), &got); err != nil {
+				t.Fatal(err)
+			}
+			if (len(got.Unread) > 0) != c.unread || (len(got.Refusals) > 0) != c.logs {
+				t.Fatalf("refusals %+v", got)
+			}
+			if c.logs && (got.Refusals[0].Detail != "The issuer does not match" || got.Refusals[0].Audience != comparisonMatches) {
+				t.Errorf("refusal %+v", got.Refusals[0])
+			}
+			if _, err := os.Stat(filepath.Join(profiles, first, RefusalsFile)); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("a passed capability profile has refusals: %v", err)
+			}
+		})
+	}
+}
+
+func TestUnitRefusalsNeedTheRunsJournal(t *testing.T) {
+	w := &wholeRun{p: &Platform{}}
+	w.r.Directory = t.TempDir()
+	if err := w.refusals(context.Background(), t.TempDir(), time.Now()); err == nil || !strings.HasPrefix(err.Error(), "refusals: ") {
+		t.Errorf("refusals = %v", err)
+	}
+}
