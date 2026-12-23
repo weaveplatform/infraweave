@@ -13,13 +13,13 @@ Each diagram is one draw.io source (`.drawio`) with an SVG export (`.drawio.svg`
 
 Integration: every system infraweave talks to, the protocol and which side starts the connection.
 
-- [integration-context](system/integration-context.drawio.svg): infraweave as one system with clients, identity providers, version control, worker pools, cloud accounts, upstreams and the cloud platform it runs on. Planned integrations are dashed.
-- [integration-containers](system/integration-containers.drawio.svg): the serve and scheduler roles, the listener's surfaces, the scheduler's jobs, PostgreSQL, the platform stores and the worker side.
+- [integration-context](system/integration-context.drawio.svg): infraweave as one system with clients, identity providers, version control, worker pools, cloud accounts, upstreams and the cloud platform it runs on. The server fetches each run's source from version control; planned integrations are dashed.
+- [integration-containers](system/integration-containers.drawio.svg): the serve and scheduler roles, the listener's surfaces, the scheduler's jobs, PostgreSQL, the platform stores and the worker side, which downloads each run's source archive with a signed GET and holds no Git credential.
 
 Domains: the domains under `internal/` and the data each one owns.
 
-- [domain-map](system/domain-map.drawio.svg): each domain's responsibility and tables, the domains it reads, the ports app binds between domains, and the domain events they exchange through the outbox.
-- [data-model](system/data-model.drawio.svg): the tenancy chain and each domain's tables, with their key fields and references.
+- [domain-map](system/domain-map.drawio.svg): each domain's responsibility and tables, including registry and schedules, the domains it reads, the ports app binds between domains, and the domain events they exchange through the outbox.
+- [data-model](system/data-model.drawio.svg): the tenancy chain and each domain's tables, with their key fields and references, including the registry's modules, versions and test runs.
 
 - [api-surfaces](system/api-surfaces.drawio.svg): the four surfaces one listener serves, each with its own credentials and contract.
 
@@ -30,7 +30,7 @@ Domains: the domains under `internal/` and the data each one owns.
 ## Runs
 
 - [reports-flow](runs/reports-flow.drawio.svg): a claimed run's phase reports and uploads. The bytes go to the object store through signed URLs.
-- [specification](runs/specification.drawio.svg): a run's specification at handover, with its secrets sealed to the pool's key.
+- [specification](runs/specification.drawio.svg): a run's specification at handover: the source archive vcs builds on the first handover, the signed GET URL the specification carries, and the secrets sealed to the pool's key.
 
 ## Stacks
 
