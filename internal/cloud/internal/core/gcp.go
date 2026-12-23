@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -81,11 +82,13 @@ type ServiceAccounts interface {
 // GCPRefused is Google Cloud refusing or failing a call of the installation's:
 // the HTTP status, zero when no answer came, and Google's error.status,
 // such as PERMISSION_DENIED, or the OAuth error of a refused token
-// exchange. Err says what failed; neither holds a token.
+// exchange. Message is Google's own, and Err says what failed; none holds
+// a token.
 type GCPRefused struct {
-	Status int
-	Reason string
-	Err    error
+	Status  int
+	Reason  string
+	Message string
+	Err     error
 }
 
 func (e *GCPRefused) Error() string {
@@ -97,16 +100,16 @@ func (e *GCPRefused) Error() string {
 
 func (e *GCPRefused) Unwrap() error { return e.Err }
 
-// Detail is the refusal as a problem's detail names it: Google's status
-// and error.status.
+// Detail is the refusal as a problem's detail names it: Google's status,
+// error.status and message.
 func (e *GCPRefused) Detail() string {
 	if e.Status == 0 {
 		return "Google Cloud did not answer"
 	}
 	if e.Reason == "" {
-		return fmt.Sprintf("Google Cloud answered %d", e.Status)
+		return "Google Cloud answered " + kernel.Refusal(strconv.Itoa(e.Status), e.Message)
 	}
-	return fmt.Sprintf("Google Cloud answered %d %s", e.Status, e.Reason)
+	return fmt.Sprintf("Google Cloud answered %d %s", e.Status, kernel.Refusal(e.Reason, e.Message))
 }
 
 // ErrGCPUnsupported reports an operation of a Google Cloud integration the

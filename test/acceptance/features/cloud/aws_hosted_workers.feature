@@ -69,5 +69,5 @@ Feature: Workers hosted on AWS sign in to Azure with their IAM role
     Then token "h" eventually reads the run "untrusted" in the state "FAILED" through A
     And the answer's history is the states "QUEUED, READY, PREPARING, FAILED"
     And the answer's last state transition's note contains 'Azure integration Deploy could not exchange the worker'
-    And the answer's last state transition's note contains 'identity: Entra ID refused it: AADSTS700213.'
+    And the answer's last state transition's note contains 'identity: Entra ID refused it: AADSTS700213: '
     And no web identity token AWS STS issued is in an answer, a server's log, the database or any of at least 0 objects of the scenario's bucket

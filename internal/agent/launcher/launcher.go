@@ -775,13 +775,22 @@ func (l *Launcher) assign(ctx context.Context, a wire.Assignment) {
 }
 
 // preparationFailure is what the log says of the run whose preparation
-// failed with err: the failure and, for a cloud role STS refused, STS's
-// own message, which the failure's text, the run's note, leaves out.
+// failed with err: the failure and, for an identity token AWS or Google Cloud
+// refused, the token's issuer and audience beside the audience asked for,
+// which the failure's text, the run's note, leaves out.
 func preparationFailure(run string, err error) []any {
 	attrs := []any{"run", run, "error", err}
-	var refused *cloudauth.Failed
-	if errors.As(err, &refused) && refused.Detail != "" {
-		attrs = append(attrs, "detail", refused.Detail)
+	var token *cloudauth.Presented
+	var refusedAWS *cloudauth.Failed
+	var refusedGCP *cloudauth.GCPFailed
+	switch {
+	case errors.As(err, &refusedAWS):
+		token = refusedAWS.Presented
+	case errors.As(err, &refusedGCP):
+		token = refusedGCP.Presented
+	}
+	if token != nil {
+		attrs = append(attrs, "token_issuer", token.Issuer, "token_audience", token.Audience, "asked_audience", token.Asked)
 	}
 	return attrs
 }

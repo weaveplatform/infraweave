@@ -823,8 +823,8 @@ the identity's token itself in `ARM_OIDC_TOKEN`, which the azurerm
 provider presents as its client assertion, so neither the server, the
 workspace nor any artifact holds a credential. A refusal fails the run in
 its preparing state with `Azure integration <name> could not exchange the
-worker's identity: Entra ID refused it: AADSTS<code>.`, never Entra's
-description, which echoes the token's claims. A stack on the public pool,
+worker's identity: Entra ID refused it: AADSTS<code>: <description>.`,
+Entra's own description, and never the token. A stack on the public pool,
 or on a pool that declares no identity, fails its handover with `Azure
 integration <name> trusts the identity of the worker pool its stack runs
 on, and worker pool <pool> declares no identity.`
@@ -994,10 +994,12 @@ chooses how the server obtains its token:
 The provider and the service account trust the host's identity as the
 operator configures them; no Google key file is read on any host.
 
-A refusal names the server's identity and the cloud's code, never a
-token: `AWS STS refused the installation's own identity: <code>.` and
-`Entra ID refused the installation's own sign-in: AADSTS<code>.`, in an
-answer naming the integration.
+A refusal names the server's identity and the cloud's code with its own
+message, never a token: `AWS STS refused the installation's own identity:
+<code>: <message>.` and `Entra ID refused the installation's own sign-in:
+AADSTS<code>: <description>.`, in an answer naming the integration. Every
+other refusal of AWS, Microsoft Graph or Google Cloud, in an answer or a
+run's note, carries the cloud's message beside its code the same way.
 
 ### Signing keys
 

@@ -54,11 +54,11 @@ Feature: Servers hosted on Azure assume AWS roles as their managed identity
     Given the installation's AWS role trusts the managed identity "5b5b5b5b-0000-4000-8000-000000000002" for the Entra application "6c6c6c6c-0000-4000-8000-000000000001"
     When token "h" sends "PUT /api/v1/stacks/infra/aws-integrations/{prod}" with '{"read":true,"write":false}' through B
     Then it answers a 502 problem "upstream-error"
-    And the problem's detail names "AWS integration Prod: AWS STS refused the installation's own identity: AccessDenied."
+    And the problem's detail names "AWS integration Prod: AWS STS refused the installation's own identity: AccessDenied: "
     Given the installation's AWS role trusts the managed identity "5b5b5b5b-0000-4000-8000-000000000001" for the Entra application "6c6c6c6c-0000-4000-8000-000000000002"
     When token "h" sends "PUT /api/v1/stacks/infra/aws-integrations/{prod}" with '{"read":true,"write":false}' through A
     Then it answers a 502 problem "upstream-error"
-    And the problem's detail names "AWS integration Prod: AWS STS refused the installation's own identity: AccessDenied."
+    And the problem's detail names "AWS integration Prod: AWS STS refused the installation's own identity: AccessDenied: "
     And no token of the servers' managed identity is in an answer, a server's log or the database
 
   @op:azureIntegrationCreate @case:success

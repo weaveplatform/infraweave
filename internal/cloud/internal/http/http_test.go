@@ -442,8 +442,8 @@ func TestUnitCloudError(t *testing.T) {
 		}
 	}
 	var p *problem.Error
-	if err := cloudError(&core.Upstream{Code: "AccessDenied", Identity: true, Integration: "Prod", Err: errBroken}); !errors.As(err, &p) ||
-		p.Problem.Detail != "AWS integration Prod: AWS STS refused the installation's own identity: AccessDenied." {
+	if err := cloudError(&core.Upstream{Code: "AccessDenied", Message: "Not authorized", Identity: true, Integration: "Prod", Err: errBroken}); !errors.As(err, &p) ||
+		p.Problem.Detail != "AWS integration Prod: AWS STS refused the installation's own identity: AccessDenied: Not authorized." {
 		t.Fatalf("a named identity refusal answers %v", err)
 	}
 	if err := cloudError(errBroken); !errors.Is(err, errBroken) {

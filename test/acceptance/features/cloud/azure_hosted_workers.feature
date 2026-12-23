@@ -61,13 +61,13 @@ Feature: Workers hosted on Azure assume AWS roles as their managed identity
     Then token "h" eventually reads the run "other" in the state "FAILED" through B
     And the answer's history is the states "QUEUED, READY, PREPARING, FAILED"
     And the answer's last state transition's note contains 'AWS integration Deploy could not assume role arn:aws:iam::222222222222:role/deploy: the launcher'
-    And the answer's last state transition's note contains 'Azure managed identity could not assume its AWS role arn:aws:iam::333333333333:role/azure-workers: AccessDenied.'
+    And the answer's last state transition's note contains 'Azure managed identity could not assume its AWS role arn:aws:iam::333333333333:role/azure-workers: AccessDenied: '
     And AWS STS issued the run "other" credentials with the external IDs "" alone
     Given the launchers' AWS role trusts the managed identity "7d7d7d7d-0000-4000-8000-000000000001" for the Entra application "8e8e8e8e-0000-4000-8000-000000000002"
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
     And the answer's id names "audience"
     Then token "h" eventually reads the run "audience" in the state "FAILED" through A
     And the answer's last state transition's note contains 'AWS integration Deploy could not assume role arn:aws:iam::222222222222:role/deploy: the launcher'
-    And the answer's last state transition's note contains 'Azure managed identity could not assume its AWS role arn:aws:iam::333333333333:role/azure-workers: AccessDenied.'
+    And the answer's last state transition's note contains 'Azure managed identity could not assume its AWS role arn:aws:iam::333333333333:role/azure-workers: AccessDenied: '
     And AWS STS issued the run "audience" credentials with the external IDs "" alone
     And no token of the launchers' identities is in an answer, a server's log, the database or any of at least 0 objects of the scenario's bucket

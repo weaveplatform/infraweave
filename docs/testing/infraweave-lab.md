@@ -978,7 +978,8 @@ failure costs.
 Each capability profile runs in `profiles/<name>/` of the run directory,
 with its own `coverage/`, `evidence/acceptance.log`,
 `evidence/cucumber.json` and `result.json`, and, when it failed, the
-deployment's diagnostics in its `evidence/`. After a capability profile
+deployment's diagnostics in its `evidence/` and `refusals.json`, what the
+clouds and providers refused, without identifiers. After a capability profile
 on the deployed target, the run lists the spaces below the run space, and
 the stacks and contexts in or below it, with the `accountAdmin` key and
 records those whose names start `acc-`, what a gherkin feature scenario's

@@ -17,6 +17,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/agent/workeridentity"
+	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
 // OIDCToken is the variable a run receives its worker's identity token
@@ -112,8 +113,8 @@ func (e *Exchanger) Exchange(ctx context.Context, x wire.RunSpecAzureExchange) (
 }
 
 // ErrRefused is what an *AzureFailed of an exchange Entra refused or did
-// not answer unwraps to, in place of azidentity's error, whose text holds
-// Entra's description.
+// not answer unwraps to, in place of azidentity's error, whose text
+// quotes the whole response.
 var ErrRefused = errors.New("entra refused the exchange")
 
 // aadsts is an AADSTS code at the start of an error description.
@@ -121,8 +122,7 @@ var aadsts = regexp.MustCompile(`AADSTS\d+`)
 
 // refused is err, Entra's answer to an exchange of x, as an *AzureFailed
 // naming the AADSTS code Entra answered, from its error_codes or the
-// start of its error_description; Entra's text is left out, since it
-// echoes the assertion's claims.
+// start of its error_description, and Entra's description.
 func refused(x wire.RunSpecAzureExchange, err error) *AzureFailed {
 	f := &AzureFailed{
 		Integration: x.Integration, Err: ErrRefused,
@@ -146,9 +146,9 @@ func refused(x wire.RunSpecAzureExchange, err error) *AzureFailed {
 		f.Code = aadsts.FindString(answer.Description)
 	}
 	if f.Code != "" {
-		f.Reason = "Entra ID refused it: " + f.Code + "."
+		f.Reason = "Entra ID refused it: " + kernel.Refusal(f.Code, answer.Description) + "."
 	} else if rerr == nil && json.Valid(body) {
-		f.Reason = "Entra ID refused it with " + strconv.Itoa(ae.RawResponse.StatusCode) + "."
+		f.Reason = "Entra ID refused it with " + kernel.Refusal(strconv.Itoa(ae.RawResponse.StatusCode), answer.Description) + "."
 	}
 	return f
 }

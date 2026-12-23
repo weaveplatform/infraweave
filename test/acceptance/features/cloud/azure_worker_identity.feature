@@ -107,5 +107,5 @@ Feature: Runs sign in to Azure with the identity their worker holds
     Then token "h" eventually reads the run "untrusted" in the state "FAILED" through A
     And the answer's history is the states "QUEUED, READY, PREPARING, FAILED"
     And the answer's last state transition's note contains 'Azure integration Deploy could not exchange the worker'
-    And the answer's last state transition's note contains 'identity: Entra ID refused it: AADSTS700213.'
+    And the answer's last state transition's note contains 'identity: Entra ID refused it: AADSTS700213: '
     And the launchers' Azure managed identity answered 1 token

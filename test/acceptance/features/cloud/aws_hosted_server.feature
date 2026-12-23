@@ -47,11 +47,11 @@ Feature: Servers hosted on AWS sign in to Entra ID with no client secret
     And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Deploy","space":"legacy","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through A
     Then it answers a 503 problem "service-unavailable"
-    And the problem's detail names "Azure integration Deploy: Entra ID refused the installation's own sign-in: AADSTS700213."
+    And the problem's detail names "Azure integration Deploy: Entra ID refused the installation's own sign-in: AADSTS700213: "
     Given the installation's Entra application trusts the subject "arn:aws:iam::111111111111:role/infraweave" of the issuer "{aws.issuer}" for the audience "api://infraweave"
     When token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Deploy","space":"legacy","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through B
     Then it answers a 503 problem "service-unavailable"
-    And the problem's detail names "Azure integration Deploy: Entra ID refused the installation's own sign-in: AADSTS700212."
+    And the problem's detail names "Azure integration Deploy: Entra ID refused the installation's own sign-in: AADSTS700212: "
     And Microsoft Graph holds 0 Entra applications
     And no web identity token AWS STS issued is in an answer, a server's log or the database
 
@@ -78,7 +78,7 @@ Feature: Servers hosted on AWS sign in to Entra ID with no client secret
     And the accountAdmin key is exchanged through A for token "h"
     When token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Deploy","space":"legacy","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through A
     Then it answers a 503 problem "service-unavailable"
-    And the problem's detail names "Azure integration Deploy: Entra ID refused the installation's own sign-in: AADSTS700213."
+    And the problem's detail names "Azure integration Deploy: Entra ID refused the installation's own sign-in: AADSTS700213: "
     And Microsoft Graph holds 0 Entra applications
 
   @run-credentials @objectstore @vcs @docker @tofu @op:stackIntegrationGcpCreate @op:runTrigger @op:runLogs @case:success
