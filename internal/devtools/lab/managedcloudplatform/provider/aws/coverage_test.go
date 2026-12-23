@@ -43,8 +43,15 @@ func coverageDeployment(t *testing.T) provider.Deployment {
 		return raw
 	}
 	return provider.Deployment{
-		Owner: "iw-lab-owner", Identifiers: ids, Platform: platform,
-		Inventory: []json.RawMessage{entry("s3:bucket", "arn:aws:s3:::"+bucket), entry("ecs:cluster", ecsCluster), entry("ecs:service", ecsService), entry("ecs:service", arn("ecs", "service/iwlab-0123456789/dex"))},
+		Owner:       "iw-lab-owner",
+		Identifiers: ids,
+		Platform:    platform,
+		Inventory: []json.RawMessage{
+			entry("s3:bucket", "arn:aws:s3:::"+bucket),
+			entry("ecs:cluster", ecsCluster),
+			entry("ecs:service", ecsService),
+			entry("ecs:service", arn("ecs", "service/iwlab-0123456789/dex")),
+		},
 	}
 }
 
