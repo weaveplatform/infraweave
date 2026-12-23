@@ -495,15 +495,6 @@
       "source": "[0014 Rationale](../research/decisions/0014-module-and-provider-registry.md#rationale)"
     },
     {
-      "id": "DV-054",
-      "group": "Registry: decision 0014",
-      "spacelift": "Labels the JSON body of a module protocol path it does not serve `text/plain`",
-      "infraweave": "Serves it as `application/json`",
-      "why": "The body is JSON",
-      "impact": "None for Terraform and OpenTofu",
-      "source": "[0014 Rationale](../research/decisions/0014-module-and-provider-registry.md#rationale)"
-    },
-    {
       "id": "DV-055",
       "group": "Registry: decision 0014",
       "spacelift": "Behaviour for yanked versions is uncaptured",

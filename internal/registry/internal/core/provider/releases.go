@@ -2,11 +2,20 @@ package provider
 
 import (
 	"context"
+	"errors"
+	"slices"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
 )
+
+// ErrPlatform reports a platform a PUBLISHED version was not built for,
+// which the protocol answers apart from a version it does not list.
+//
+// ref: C388
+var ErrPlatform = errors.New("registry: platform not supported")
 
 // Release is a PUBLISHED version and the platforms it is built for, by OS
 // and architecture.
@@ -27,10 +36,11 @@ func (s *Versions) Reads(ctx context.Context, p kernel.Principal, prov port.Prov
 	return s.authz.Authorize(ctx, p, accessapi.ActionSpaceRead, prov.Space) //nolint:wrapcheck // the snapshot's read names itself
 }
 
-// Published lists the PUBLISHED versions of acct's provider typ, oldest
-// first: a draft is not yet usable and a revoked version no longer is.
+// Published lists the PUBLISHED versions of acct's provider typ by number
+// ascending, in semantic version precedence: a draft is not yet usable and
+// a revoked version no longer is.
 //
-// ref: decision 0014 § "Provider protocol"; Spacelift's schema, "The version is published, and ready to be used."
+// ref: decision 0014 § "Provider protocol"; C388; Spacelift's schema, "The version is published, and ready to be used."
 func (s *Versions) Published(ctx context.Context, acct kernel.AccountID, typ string) ([]Release, error) {
 	versions, err := s.store.ProviderVersionsOf(ctx, acct, typ)
 	if err != nil {
@@ -46,6 +56,15 @@ func (s *Versions) Published(ctx context.Context, acct kernel.AccountID, typ str
 			out = append(out, Release{Version: v, Platforms: platforms[v.ID]})
 		}
 	}
+	// ValidNumber accepts a field too large for Parse, whose version sorts
+	// first, as 0.0.0.
+	numbers := make(map[kernel.ULID]version.Number, len(out))
+	for _, r := range out {
+		numbers[r.Version.ID], _ = version.Parse(r.Version.Number)
+	}
+	slices.SortStableFunc(out, func(a, b Release) int {
+		return numbers[a.Version.ID].Compare(numbers[b.Version.ID])
+	})
 	return out, nil
 }
 
@@ -61,8 +80,8 @@ type Package struct {
 
 // Package reads what the PUBLISHED version number of acct's provider typ
 // has for os and arch; port.ErrNotFound when the provider has no such
-// version or the version no such platform. The key is read whether or not
-// it is revoked, since the version stays signed by it.
+// version and ErrPlatform when the version no such platform. The key is
+// read whether or not it is revoked, since the version stays signed by it.
 //
 // ref: decision 0014 § "Provider protocol", § "GPG keys"
 func (s *Versions) Package(ctx context.Context, acct kernel.AccountID, typ, number, os, arch string) (Package, error) {
@@ -78,7 +97,7 @@ func (s *Versions) Package(ctx context.Context, acct kernel.AccountID, typ, numb
 		return Package{}, err
 	}
 	if pl == nil {
-		return Package{}, port.ErrNotFound
+		return Package{}, ErrPlatform
 	}
 	key, err := s.keys.Resolve(ctx, acct, v.KeyID)
 	if err != nil {

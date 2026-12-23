@@ -35,10 +35,11 @@ type Providers interface {
 	// account lacks it.
 	Provider(ctx context.Context, acct kernel.AccountID, typ string) (port.Provider, error)
 	// Published lists the PUBLISHED versions of acct's provider typ with
-	// their platforms, oldest first.
+	// their platforms, by number ascending.
 	Published(ctx context.Context, acct kernel.AccountID, typ string) ([]provider.Release, error)
 	// Package reads what the version number of acct's provider typ has for
-	// a platform; port.ErrNotFound when it is not PUBLISHED or has none.
+	// a platform; port.ErrNotFound when it is not PUBLISHED and
+	// provider.ErrPlatform when it was not built for the platform.
 	Package(ctx context.Context, acct kernel.AccountID, typ, number, os, arch string) (provider.Package, error)
 	// Reads reports whether p holds SPACE_READ on prov's space.
 	Reads(ctx context.Context, p kernel.Principal, prov port.Provider) (bool, error)
@@ -145,25 +146,16 @@ func (h *Handler) readsProvider(ctx context.Context, p kernel.Principal, prov po
 	return h.ownSpace(ctx, p, prov.Space)
 }
 
-// noProvider answers a provider, version or platform the caller is not
-// served, in the words Spacelift answers one in.
+// noProvider answers a provider or version the caller is not served, in
+// the words Spacelift answers one in.
 //
-// ref: C385
+// ref: C385; C388
 func noProvider(w http.ResponseWriter) { http.Error(w, "not found", http.StatusNotFound) }
-
-// unknownProviderPath answers a path under ProvidersBase that names no
-// operation of the protocol, to every caller: the JSON of Terraform's
-// registry protocol, labelled as plain text as Spacelift labels it.
-//
-// ref: C386
-func unknownProviderPath(w http.ResponseWriter, _ *http.Request) {
-	http.Error(w, `{"errors":[{"message":"not found"}]}`, http.StatusNotFound)
-}
 
 // providerVersions answers the PUBLISHED versions of the provider the
 // path names, with the platforms each is built for.
 //
-// ref: decision 0014 § "Provider protocol"; Spacelift as observed, 2026-12-19
+// ref: decision 0014 § "Provider protocol"; C388
 func (h *Handler) providerVersions(w http.ResponseWriter, r *http.Request) {
 	prov, ok := h.provider(w, r)
 	if !ok {
@@ -191,10 +183,10 @@ func (h *Handler) providerVersions(w http.ResponseWriter, r *http.Request) {
 // providerDownload answers the package the version the path numbers has
 // for its platform: the archive's name and registered checksum, a URL of
 // the archive, of the version's SHA256SUMS file and of its signature,
-// each read with no credential, and the key that made the signature,
-// revoked since or not.
+// each read with no credential for ProviderURLTTL, and the key that made
+// the signature, revoked since or not.
 //
-// ref: decision 0014 § "Provider protocol", § "Signed file URLs", § "GPG keys"
+// ref: decision 0014 § "Provider protocol", § "Signed file URLs", § "GPG keys"; C388; C389
 func (h *Handler) providerDownload(w http.ResponseWriter, r *http.Request) {
 	prov, ok := h.provider(w, r)
 	if !ok {
@@ -219,12 +211,14 @@ func (h *Handler) providerDownload(w http.ResponseWriter, r *http.Request) {
 		{&doc.ShasumsSignatureURL, pkg.Version.Signature.Key},
 	} {
 		if err == nil {
-			*f.url, err = h.FileURL(r.Context(), f.key)
+			*f.url, err = h.fileURL(r.Context(), f.key, h.d.ProviderURLTTL)
 		}
 	}
 	switch {
 	case errors.Is(err, port.ErrNotFound), errors.Is(err, objectstore.ErrNotFound):
 		noProvider(w)
+	case errors.Is(err, provider.ErrPlatform):
+		http.Error(w, "platform not supported", http.StatusNotFound)
 	case err != nil:
 		unavailable(w)
 	default:

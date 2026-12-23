@@ -107,6 +107,7 @@ func TestUnitProviderProtocolAnswers(t *testing.T) {
 		{"an unreadable authorization", catalogue{provider: widgets, readsErr: errDown}, user, versions, 503, busy},
 		{"an unreadable list", catalogue{provider: widgets, reads: true, publishedErr: errDown}, user, versions, 503, busy},
 		{"an unknown package", catalogue{provider: widgets, reads: true, pkgErr: port.ErrNotFound}, user, download, 404, unknown},
+		{"an unregistered platform", catalogue{provider: widgets, reads: true, pkgErr: provider.ErrPlatform}, user, download, 404, "platform not supported"},
 		{"an unreadable package", catalogue{provider: widgets, reads: true, pkgErr: errDown}, user, download, 503, busy},
 		{"a file no longer held", catalogue{fakes: fakes{signErr: objectstore.ErrNotFound}, provider: widgets, reads: true}, user, download, 404, unknown},
 		{"a refused signature", catalogue{fakes: fakes{signErr: errDown}, provider: widgets, reads: true}, user, download, 503, busy},
