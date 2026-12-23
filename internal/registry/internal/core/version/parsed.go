@@ -69,7 +69,10 @@ func (s *Service) ParseEnded(ctx context.Context, e runsapi.ParseEnded) error {
 		return nil
 	}
 	if e.State != kernel.RunStateFinished {
-		return s.store.SetParseFailed(ctx, v.Account, v.Module, v.ID) //nolint:wrapcheck // the store names the write
+		if err := s.store.SetParseFailed(ctx, v.Account, v.Module, v.ID); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		return s.settled(ctx, v, StateFailed)
 	}
 	var md modulemetadata.Metadata
 	if err := json.Unmarshal(e.Metadata, &md); err != nil {
@@ -103,5 +106,5 @@ func (s *Service) settle(ctx context.Context, v Version) error {
 			return nil
 		}
 	}
-	return s.store.SetVersionState(ctx, v.Account, v.Module, v.ID, StateActive) //nolint:wrapcheck // the store names the write
+	return s.settled(ctx, v, StateActive)
 }

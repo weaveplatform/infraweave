@@ -17,6 +17,7 @@ import (
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
@@ -30,6 +31,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/provider"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/release"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/sharing"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
@@ -110,6 +112,14 @@ type Deps struct {
 	// RunViews renders the runs a module's local preview starts; the
 	// preview is refused as unavailable while it is nil.
 	RunViews runsapi.ModuleRunViews
+	// Events is the outbox a version's outcome is appended to, over the
+	// facts CheckFacts reads of its test runs and PolicySpaces of its
+	// module's space, and Triggers asks for a release's trigger policies;
+	// a version cannot leave PENDING while one of them is nil.
+	Events       release.Events
+	CheckFacts   runsapi.CheckFacts
+	PolicySpaces accessapi.PolicySpaceReader
+	Triggers     runsapi.ReleaseTriggers
 	// Fetch fetches a pushed version's tarball, FetchClient's for the
 	// settings; a push is refused as unavailable while it is nil. Its
 	// redirects are followed to https URLs alone.
@@ -215,6 +225,7 @@ type Domain struct {
 	ver   *version.Service
 	share *sharing.Service
 	cons  *consumer.Service
+	rel   *release.Service
 	store *pg.Store
 	api   http.Server
 	// protocol serves the module registry protocol.
@@ -241,6 +252,12 @@ func New(d Deps) *Domain {
 	}
 	if d.Queue != nil {
 		vd.Jobs = d.Queue
+	}
+	rel := release.New(release.Deps{
+		Store: store, Runs: d.CheckFacts, Spaces: d.PolicySpaces, Pools: d.PoolMetadata, Events: d.Events, Triggers: d.Triggers,
+	})
+	if d.Events != nil && d.CheckFacts != nil && d.PolicySpaces != nil && d.Triggers != nil {
+		vd.Outcomes = rel
 	}
 	ver := version.New(vd)
 	svc := module.New(module.Deps{
@@ -269,7 +286,7 @@ func New(d Deps) *Domain {
 	}
 	ver.BindTestRuns(td)
 	return &Domain{
-		svc: svc, keys: keys, prov: prov, pver: pver, ver: ver, share: share, cons: cons, store: store, contexts: d.Contexts, environment: d.Environment,
+		svc: svc, keys: keys, prov: prov, pver: pver, ver: ver, share: share, cons: cons, rel: rel, store: store, contexts: d.Contexts, environment: d.Environment,
 		protocol: protocol.New(protocol.Deps{
 			Store: store, Accounts: d.Owners, Rule: share, Signer: d.Objects,
 			URLTTL: d.Settings.Download.URLTTL, Features: d.Features,
@@ -293,6 +310,15 @@ func changes(d Deps) []module.Changes {
 	}
 	return out
 }
+
+// RegisterEvents adds the registry's event kinds to kinds.
+func RegisterEvents(kinds *outbox.Kinds) error {
+	//nolint:wrapcheck // names the kind
+	return kinds.Register(registryapi.VersionUpdatedKind, registryapi.VersionUpdatedVersion, registryapi.VersionUpdatedSchema)
+}
+
+// Releases reads a released version for its module's trigger policies.
+func (d *Domain) Releases() policyapi.ModuleReleases { return d.rel }
 
 // Host is the registry host of the public URL u, its port included unless
 // it is 443, which Terraform and OpenTofu leave out of a host they

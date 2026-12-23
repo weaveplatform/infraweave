@@ -48,8 +48,8 @@ func (s *Service) Ended(ctx context.Context, e runsapi.TestEnded) error {
 		return err //nolint:wrapcheck // the store names the write
 	}
 	if !passed {
-		if err := s.store.SetVersionState(ctx, v.Account, v.Module, v.ID, StateFailed); err != nil {
-			return err //nolint:wrapcheck // as above
+		if err := s.settled(ctx, v, StateFailed); err != nil {
+			return err
 		}
 		return s.skipDependants(ctx, suite{v: v}, r)
 	}
@@ -71,7 +71,7 @@ func (s *Service) Ended(ctx context.Context, e runsapi.TestEnded) error {
 		if !parsed(v) {
 			return nil
 		}
-		return s.store.SetVersionState(ctx, v.Account, v.Module, v.ID, StateActive) //nolint:wrapcheck // as above
+		return s.settled(ctx, v, StateActive)
 	}
 	return s.startReady(ctx, suite{v: v}, started, passedIDs)
 }

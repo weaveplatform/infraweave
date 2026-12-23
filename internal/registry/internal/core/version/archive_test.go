@@ -67,7 +67,7 @@ func TestUnitArchiveJob(t *testing.T) {
 			f.sources.tree["out"] = &fstest.MapFile{Data: []byte("/etc"), Mode: fs.ModeSymlink}
 		}, want: is(nil), states: []version.State{version.StateFailed}, completed: 1},
 		{name: "the archive is too large", setup: func(f *fixture) {
-			f.svc = version.New(version.Deps{Store: f.store, Modules: f.modules, DB: db{}, Objects: f.objects, Jobs: f.jobs, MaxArchive: 8})
+			f.svc = version.New(version.Deps{Store: f.store, Outcomes: f.store, Modules: f.modules, DB: db{}, Objects: f.objects, Jobs: f.jobs, MaxArchive: 8})
 			f.svc.BindSources(f.sources)
 		}, want: is(nil), states: []version.State{version.StateFailed}, completed: 1},
 		{name: "the archive is not stored", setup: func(f *fixture) { f.objects.errs["Put"] = errBoom }, want: is(errBoom)},

@@ -114,8 +114,9 @@ type Store interface {
 	Versions(ctx context.Context, acct kernel.AccountID, module kernel.ULID, p Page) ([]Version, error)
 	// HeldVersions reads the PENDING and ACTIVE versions of acct's module.
 	HeldVersions(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]Held, error)
-	// SetVersionState sets the state of acct's module's version id.
-	SetVersionState(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, s State) error
+	// SetVersionState moves acct's module's version id from PENDING to s,
+	// and reports whether it was PENDING.
+	SetVersionState(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, s State) (moved bool, err error)
 	// SetArchive records the key, SHA-256 and size of acct's module's
 	// PENDING version id's archive, holding its row until the transaction
 	// ends; ErrNotFound when no such version is left.
@@ -162,8 +163,8 @@ type Store interface {
 	// run, holding its row until the transaction ends; ErrNotFound when
 	// no version of the module names it.
 	LockParsedVersion(ctx context.Context, acct kernel.AccountID, module, run kernel.ULID) (Version, error)
-	// SetParseFailed makes acct's module's version id FAILED because its
-	// PARSE run did not finish.
+	// SetParseFailed marks acct's module's version id as one whose PARSE run
+	// did not finish.
 	SetParseFailed(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) error
 	// SetTestPassed records whether acct's test run of run passed, and
 	// reports whether it was unrecorded until then.

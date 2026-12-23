@@ -157,6 +157,13 @@ func (d *Domain) TaskInputBuilder() policyapi.TaskInputBuilder { return d.svc }
 // PushInputBuilder supplies the typed projection for stored provider events.
 func (d *Domain) PushInputBuilder() policyapi.PushInputBuilder { return d.svc }
 
+// ModuleTriggerInputBuilder projects a module's release for its trigger
+// policies.
+func (d *Domain) ModuleTriggerInputBuilder() policyapi.ModuleTriggerInputBuilder { return d.svc }
+
+// InternalErrors records a failure a caller finds in a decision.
+func (d *Domain) InternalErrors() policyapi.InternalErrors { return d.svc }
+
 // Autoattach names the durable stack-change consumer on every replica.
 const Autoattach = "policies.autoattach"
 

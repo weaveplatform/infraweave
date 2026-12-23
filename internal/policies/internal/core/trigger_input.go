@@ -30,18 +30,28 @@ func (b *inputBuilder) trigger(facts policyapi.RunInputFacts, run inputs.Approva
 	if context.TriggerAbsent && !terminal.Trigger.Present() {
 		terminal.Trigger = inputs.Null[*inputs.RunTrigger]()
 	}
-	stacks := make([]inputs.TriggerStack, 0, len(context.Stacks))
+	stacks, err := b.triggerStacks(context.Stacks)
+	if err != nil {
+		return inputs.TriggerInput{}, err
+	}
+	return inputs.TriggerInput{Run: inputs.Value(terminal), Stack: inputs.Value(stack), Stacks: inputs.Value(stacks)}, nil
+}
+
+// triggerStacks are the stacks a trigger policy may name, each once, with
+// its queued runs.
+func (b *inputBuilder) triggerStacks(targets []policyapi.TriggerStackFacts) ([]inputs.TriggerStack, error) {
+	stacks := make([]inputs.TriggerStack, 0, len(targets))
 	ids, slugs := map[string]bool{}, map[string]bool{}
-	for _, target := range context.Stacks {
+	for _, target := range targets {
 		id := target.Stack.ID.String()
 		if target.Stack.ID.IsZero() || target.Stack.Slug == "" || !target.QueuedRuns.Known || target.QueuedRuns.Value == nil || *target.QueuedRuns.Value < 0 || ids[id] ||
 			slugs[target.Stack.Slug] {
-			return inputs.TriggerInput{}, policyapi.ErrInput
+			return nil, policyapi.ErrInput
 		}
 		ids[id], slugs[target.Stack.Slug] = true, true
 		stacks = append(stacks, triggerStack(b.stack(target.Stack), *target.QueuedRuns.Value))
 	}
-	return inputs.TriggerInput{Run: inputs.Value(terminal), Stack: inputs.Value(stack), Stacks: inputs.Value(stacks)}, nil
+	return stacks, nil
 }
 
 func triggerStack(stack inputs.Stack, queued int64) inputs.TriggerStack {

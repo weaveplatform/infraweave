@@ -328,11 +328,22 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
   fail nothing. A stack shows another account's version without its test
   runs, its `PARSE` run and who triggered or yanked it. Deleting a stack or a
   version deletes its rows.
-- **Events.** Every state change appends a typed `module_version` event,
+- **Events.** A version leaves `PENDING` once, for `ACTIVE` or `FAILED`, and
+  that change appends one typed `module_version` event,
   `registryapi.VersionUpdated`, to the outbox in the change's transaction
-  ([0015](0015-events-notifications-webhooks-audit.md)). The notification
-  policies that read it arrive with the notification sinks. Reaching
-  `ACTIVE` also evaluates the module's trigger policies (decision 0009).
+  ([0015](0015-events-notifications-webhooks-audit.md)). Its document is the
+  notification policy's `module_version` input as of that moment: the
+  module, and the version with its test runs and whether it holds the
+  module's highest `ACTIVE` number. Creating, annotating, yanking and
+  deleting a version append none. The notification policies that read it
+  arrive with the notification sinks.
+- **Triggers.** Reaching `ACTIVE` also evaluates the module's trigger
+  policies once ([0009](0009-policy-engine-opa.md)). Until capture C55 their input is `module`,
+  with the version in `module.version`, and `stacks`: the stacks of the
+  module's account that consume the highest `ACTIVE` version below the
+  released one, each with its `queued_runs`. The list is the same for every
+  policy attached to the module. A policy that names a stack its space does
+  not reach starts nothing.
 
 ### Module attachments
 

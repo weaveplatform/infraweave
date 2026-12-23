@@ -108,6 +108,7 @@ func TestAccAModuleRunsTokenListsItsModulesVersions(t *testing.T) {
 	d := New(Deps{
 		DB: db, Spaces: access, Authz: access, Accounts: access, Owners: acme(acct), Pools: anyPool{},
 		Objects: blobs.New(db, q, objectstore.WriterOnly(raw), keys, c), Queue: q, Settings: DefaultSettings(),
+		Events: testEvents(t, db), CheckFacts: runFacts{}, PolicySpaces: spaceFacts{}, Triggers: &releaseTriggers{},
 	})
 	modules, root := map[string]kernel.ULID{}, "network"
 	for repo, space := range map[string]string{"terraform-aws-vpc": "team", "terraform-aws-dns": "other"} {

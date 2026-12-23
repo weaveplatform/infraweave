@@ -98,7 +98,7 @@ func (s *Service) PushVersion(ctx context.Context, pv registryapi.PushedVersion)
 		// The version is recorded PENDING, as its archive is set on a
 		// pending version alone, and is ACTIVE before the transaction
 		// commits, so no reader sees it PENDING.
-		return s.store.SetVersionState(ctx, v.Account, v.Module, v.ID, StateActive) //nolint:wrapcheck // as above
+		return s.settled(ctx, v, StateActive)
 	})
 	if err != nil {
 		return Version{}, err //nolint:wrapcheck // each step in the transaction names itself

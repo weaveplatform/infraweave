@@ -122,7 +122,11 @@ func TestUnitTriggerObsoleteSourcesSettleWithoutNewEvidence(t *testing.T) {
 
 func TestUnitTriggerInvalidQueueIdentityNeverOpensATransaction(t *testing.T) {
 	t.Parallel()
-	for _, body := range []string{`null`, `[]`, `{}`, `{"run":"invalid"}`, `{"run":"01KACME0000000000000000001","stack":"01KACME0000000000000000002","stateVersion":-1}`} {
+	for _, body := range []string{
+		`null`, `[]`, `{}`, `{"run":"invalid"}`, `{"run":"01KACME0000000000000000001","stack":"01KACME0000000000000000002","stateVersion":-1}`,
+		`{"module":"01KACME0000000000000000001"}`,
+		`{"module":"01KACME0000000000000000001","version":"01KACME0000000000000000002","stateVersion":1}`,
+	} {
 		t.Run(body, func(t *testing.T) {
 			t.Parallel()
 			f := newTriggerFixture(t, "")
@@ -174,7 +178,7 @@ func newTriggerFixture(t *testing.T, phase string) *triggerFixture {
 	f.job = queue.Job{ID: 1, Kind: lifecycle.PolicyTriggerKind.Name, Account: account.ULID, Payload: body, Generation: 1}
 	spaces, stacks := triggerSpaces{f: f}, triggerStacks{f: f}
 	d := policytrigger.Deps{
-		DB: f, Store: f, Jobs: f, Spaces: spaces, Stacks: stacks, Snapshots: f, Identities: f, Evaluator: f, Inputs: f, Creator: f,
+		DB: f, Store: f, Jobs: f, Spaces: spaces, Stacks: stacks, Snapshots: f, Identities: f, Evaluator: f, Inputs: f, Creator: f, Releases: f, InternalErrors: f,
 		Metadata:  policyinput.Metadata{Store: f, Roles: f, Contexts: f, SpaceFacts: f, Pools: f},
 		Lifecycle: lifecycle.New(lifecycle.Deps{Stacks: stacks, Events: f}),
 	}
@@ -354,6 +358,10 @@ func (f *triggerFixture) Evaluate(ctx context.Context, request policyapi.Evaluat
 		result.Trigger = nil
 	case "invalid receipt decision":
 		result.Receipts[0].Decision = json.RawMessage(`[]`)
+	case "target failure record":
+		result.Outcome = policyapi.TriggerRuns
+		result.Trigger.Targets = []string{"missing"}
+		result.Receipts[0].Decision = json.RawMessage(`{"trigger":["missing"]}`)
 	case "child creation", "public prioritized target", "private prioritized target":
 		result.Outcome = policyapi.TriggerRuns
 		result.Trigger.Targets = []string{"source"}

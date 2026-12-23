@@ -1231,12 +1231,37 @@ Feature: Modules
     And token "h" eventually reads the run "plain" of the module "terraform-aws-vpc" as "FINISHED" through B
     And the answer's run history is "QUEUED,READY,PREPARING,INITIALIZING,PLANNING,APPLYING,DESTROYING,FINISHED"
     And token "h" eventually reads the version "tested" of "terraform-aws-vpc" as "ACTIVE" through A
+    And the outbox holds the version "tested"'s module_version events of the states "ACTIVE"
     When token "h" sends "POST /api/v1/modules/terraform-default-outputs/versions" with '{"version":"0.1.0"}' through A
     Then the answer's id is kept as the version "empty"
     And token "h" eventually reads the version "empty" of "terraform-default-outputs" naming 1 run through B
     And the answer's run 1 is kept as "outputs"
     And token "h" eventually reads the run "outputs" of the module "terraform-default-outputs" as "FINISHED" through B
     And token "h" eventually reads the version "empty" of "terraform-default-outputs" as "ACTIVE" through A
+
+  @docker @tofu @op:policyAttach @case:success
+  Scenario: A release starts a run on the stack its trigger policy names
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the head of "main" of "infra" is kept as "seed"
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "legacy" through A
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Web","repository":"infra","repositoryURL":"{infra.url}","branch":"main","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}}},"manageState":true}' through B
+    And it answers 201
+    And token "h" eventually reads the stack "web" tracking the commit kept as "seed" through A
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Roll out","type":"TRIGGER","space":"legacy","body":"package infraweave\ntrigger contains \"web\"\n"}' through A
+    And it answers 201
+    And the answer's id names "policy"
+    And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/policies/{policy}" through B
+    And it answers 200
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0"}' through B
+    Then it answers 201
+    And the answer's id is kept as the version "released"
+    And token "h" eventually reads the version "released" of "terraform-aws-vpc" as "ACTIVE" through A
+    And token "h" eventually reads the single policy-triggered run of stack "web" from stack "terraform-aws-vpc" run "released" as "child" through A
+    And the outbox holds the version "released"'s module_version events of the states "ACTIVE"
 
   @docker @tofu @op:versionCreate @op:moduleVersion @op:moduleRun @case:success
   Scenario: A module with a runner image is parsed by a run

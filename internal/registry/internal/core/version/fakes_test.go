@@ -98,13 +98,16 @@ func (s *store) HeldVersions(context.Context, kernel.AccountID, kernel.ULID) ([]
 	return s.held, s.err("HeldVersions")
 }
 
-func (s *store) SetVersionState(_ context.Context, _ kernel.AccountID, _, _ kernel.ULID, st version.State) error {
+func (s *store) SetVersionState(_ context.Context, _ kernel.AccountID, _, _ kernel.ULID, st version.State) (bool, error) {
 	if err := s.err("SetVersionState"); err != nil {
-		return err
+		return false, err
 	}
 	s.states = append(s.states, st)
-	return nil
+	return true, nil
 }
+
+// Settled is the outcome a version leaves PENDING for.
+func (s *store) Settled(context.Context, version.Version) error { return s.err("Settled") }
 
 func (s *store) SetArchive(_ context.Context, _ kernel.AccountID, _, _ kernel.ULID, key, _ string, _ int64) error {
 	if err := s.err("SetArchive"); err != nil {
@@ -393,7 +396,7 @@ func newFixture(t *testing.T) *fixture {
 // service builds the fixture's service, binding its object store and
 // jobs, its sources and its test runs as asked.
 func (f *fixture) service(objects, sources, runs bool) *version.Service {
-	d := version.Deps{Store: f.store, Modules: f.modules, DB: db{}, MaxArchive: 1 << 20}
+	d := version.Deps{Store: f.store, Outcomes: f.store, Modules: f.modules, DB: db{}, MaxArchive: 1 << 20}
 	if objects {
 		d.Objects, d.Jobs = f.objects, f.jobs
 	}

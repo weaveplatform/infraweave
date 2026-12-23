@@ -31,7 +31,7 @@ func (h archiveHarness) holding(t *testing.T, number string, state version.State
 	t.Helper()
 	v := h.release(t, number)
 	if state != version.StatePending {
-		if err := h.d.store.SetVersionState(t.Context(), h.acct, h.module, v.ID, state); err != nil {
+		if _, err := h.d.store.SetVersionState(t.Context(), h.acct, h.module, v.ID, state); err != nil {
 			t.Fatal(err)
 		}
 	}

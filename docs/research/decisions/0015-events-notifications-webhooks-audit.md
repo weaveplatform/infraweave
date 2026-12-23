@@ -65,7 +65,7 @@ shipper. Decision 0004 owns their placement.
 | `drift_detected` | A drift detection run finishes with changes ([18 section 3](../reference/18-scheduling-drift-dependencies.md#3-drift-detection)) | stack | no |
 | `policy_evaluated` | A policy evaluation records its receipt (decision [0009](0009-policy-engine-opa.md)) | the evaluated run, stack or module | no |
 | `notification_created` | An inbox entry opens, or a repeat increments it (below) | notification | no |
-| `module_version` | A module version changes state ([0014](0014-module-and-provider-registry.md)) | version | yes |
+| `module_version` | A module version leaves `PENDING` for `ACTIVE` or `FAILED` ([0014](0014-module-and-provider-registry.md)) | version | yes |
 | `internal_error` | infraweave fails while talking to another system: VCS, cloud, Slack, a webhook | the component | yes |
 | `worker_usage` | The daily worker usage assessment crosses 60% of the configured limit or burst budget | account | yes |
 | `worker_updated` | A worker registers, goes offline, drains or leaves its pool (decision 0008) | worker | no |

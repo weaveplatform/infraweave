@@ -136,9 +136,16 @@ func TestUnitStoreUnavailable(t *testing.T) {
 			_, err := s.Versions(ctx, acct, id, version.Page{Limit: 1})
 			return err
 		},
-		"HeldVersions":    func(ctx context.Context) error { return result(s.HeldVersions(ctx, acct, id)) },
-		"SetVersionState": func(ctx context.Context) error { return s.SetVersionState(ctx, acct, id, id, version.StateActive) },
-		"SetArchive":      func(ctx context.Context) error { return s.SetArchive(ctx, acct, id, id, "k", "s", 1) },
+		"HeldVersions": func(ctx context.Context) error { return result(s.HeldVersions(ctx, acct, id)) },
+		"ActiveVersionBelow": func(ctx context.Context) error {
+			_, err := s.ActiveVersionBelow(ctx, acct, id, version.Number{})
+			return err
+		},
+		"SetVersionState": func(ctx context.Context) error {
+			_, err := s.SetVersionState(ctx, acct, id, id, version.StateActive)
+			return err
+		},
+		"SetArchive": func(ctx context.Context) error { return s.SetArchive(ctx, acct, id, id, "k", "s", 1) },
 		"SetMetadata": func(ctx context.Context) error {
 			return s.SetMetadata(ctx, acct, id, id, modulemetadata.Metadata{})
 		},

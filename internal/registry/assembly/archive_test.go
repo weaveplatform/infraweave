@@ -69,15 +69,17 @@ func newArchiveHarness(t *testing.T, root string, files fstest.MapFS, settings S
 	q := queue.New(db)
 	objects := blobs.New(db, q, objectstore.WriterOnly(raw), keys, c)
 	access := oneSpace{team: kernel.NewULID()}
+	acct := kernel.AccountID{ULID: kernel.NewULID()}
 	deps := Deps{
 		DB: db, Keys: keys, Spaces: access, Authz: access, Pools: anyPool{},
 		Objects: objects, Queue: q, Settings: settings,
+		Events: testEvents(t, db), CheckFacts: runFacts{}, PolicySpaces: spaceFacts{}, Triggers: &releaseTriggers{},
+		Owners: acme(acct), Stacks: heldStacks{}, PublicURL: "https://infraweave.example",
 	}
 	for _, o := range opts {
 		o(&deps)
 	}
 	d := New(deps)
-	acct := kernel.AccountID{ULID: kernel.NewULID()}
 	ms := module.Settings{Branch: "main", Space: "team"}
 	if root != "" {
 		ms.ProjectRoot = &root

@@ -199,8 +199,8 @@ func (s *Service) fail(ctx context.Context, job queue.Job, v Version, complete b
 		if err := s.jobs.HoldTx(ctx, job); err != nil {
 			return fmt.Errorf("registry: hold the archive job: %w", err)
 		}
-		if err := s.store.SetVersionState(ctx, v.Account, v.Module, v.ID, StateFailed); err != nil {
-			return err //nolint:wrapcheck // the store names the write
+		if err := s.settled(ctx, v, StateFailed); err != nil {
+			return err
 		}
 		if !complete {
 			return nil
@@ -232,7 +232,7 @@ func (s *Service) archived(ctx context.Context, v Version) error {
 		if !parsed(v) {
 			return nil
 		}
-		return s.store.SetVersionState(ctx, v.Account, v.Module, v.ID, StateActive) //nolint:wrapcheck // the store names the write
+		return s.settled(ctx, v, StateActive)
 	}
 	var ready []int
 	for i, c := range cases {

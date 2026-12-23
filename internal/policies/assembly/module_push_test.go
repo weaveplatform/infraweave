@@ -21,9 +21,9 @@ import (
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 )
 
-// publishedPushInput compiles the push input of the contract the domain
+// publishedInput compiles the input def of the contract the domain
 // publishes on its route.
-func publishedPushInput(t *testing.T, d *Domain) *jsonschema.Schema {
+func publishedInput(t *testing.T, d *Domain, def string) *jsonschema.Schema {
 	t.Helper()
 	r := chi.NewRouter()
 	d.Routes(r)
@@ -40,7 +40,7 @@ func publishedPushInput(t *testing.T, d *Domain) *jsonschema.Schema {
 	if err := c.AddResource("https://infraweave.test/policy-contract.json", doc); err != nil {
 		t.Fatal(err)
 	}
-	s, err := c.Compile("https://infraweave.test/policy-contract.json#/$defs/PushInput")
+	s, err := c.Compile("https://infraweave.test/policy-contract.json#/$defs/" + def)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestAccPushPoliciesEvaluateOnAModule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := publishedPushInput(t, d).Validate(doc); err != nil {
+	if err := publishedInput(t, d, "PushInput").Validate(doc); err != nil {
 		t.Fatalf("the module's push input breaks the published contract: %v\n%s", err, raw)
 	}
 	var input map[string]map[string]json.RawMessage

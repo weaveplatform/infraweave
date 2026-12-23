@@ -96,7 +96,7 @@ func (m *modules) ModulePolicies(_ context.Context, acct kernel.AccountID, id ke
 // TestAccSelectionForModuleTarget checks that the policy engine selects
 // the policies the registry lists as attached to a module, for each type
 // that attaches to one, and refuses every other type on a module, and
-// that evaluation refuses a module target for every type but GIT_PUSH.
+// that evaluation refuses a module target for every type but GIT_PUSH and TRIGGER.
 func TestAccSelectionForModuleTarget(t *testing.T) {
 	ctx := t.Context()
 	db := sqltest.Open(t).Primary()
@@ -139,7 +139,7 @@ func TestAccSelectionForModuleTarget(t *testing.T) {
 		}
 	}
 	for _, kind := range []policyapi.Type{
-		policyapi.Approval, policyapi.Initialization, policyapi.Plan, policyapi.Trigger,
+		policyapi.Approval, policyapi.Initialization, policyapi.Plan,
 	} {
 		if _, err := d.svc.Evaluate(ctx, policyapi.EvaluationRequest{
 			Account: acct, Type: kind, Target: target,

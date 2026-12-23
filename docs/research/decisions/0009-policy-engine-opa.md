@@ -1,4 +1,4 @@
-# 0009: Policy engine: embedded OPA, Rego v0 and v1
+with `triggered_by` `policy/<stack>/<run>`, or for a release `policy/<module>/<version ID>` until capture C55, and no `trigger`; the finishing run's flags do not pass to them. A release has no run to hold receipts, so a target its policy cannot reach is a `policy.internal_error` event on the module |# 0009: Policy engine: embedded OPA, Rego v0 and v1
 
 Status: Accepted
 
@@ -702,7 +702,7 @@ The input builder runs once per attempt inside the joined transaction, only when
 policies apply. Validate against the published typed contract before OPA decodes each
 program's own input; invalid facts fail closed, while operational builder/store
 failures roll back. An empty set returns NO_POLICIES and writes no evidence.
-`GIT_PUSH` policies evaluate on a module target; Intent execution targets remain unavailable.
+`GIT_PUSH` and `TRIGGER` policies evaluate on a module target; Intent execution targets remain unavailable.
 
 `policy.evaluated` and `policy.internal_error` carry safe metadata through the
 existing outbox, with an immutable evaluation subject and target/run correlation

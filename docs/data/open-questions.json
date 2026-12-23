@@ -909,7 +909,7 @@
       "area": "Stacks, runs and policies (reports 07 to 09)",
       "question": "What does `queued_runs` count on each trigger policy `stacks[]` entry, and is it present on module-version events? A sampled input carries it as an integer on every `stacks[]` entry, 0 for each stack with no queued run (report 32); module-version events are unread. An attempt on a live account on 2026-12-19 was inconclusive: a trigger policy attached to a module left no evaluation record and no sample when versions became `ACTIVE`, and one attached to a stack as a control left none after a tracked run finished, so module-version events remain unread",
       "howToCapture": "Sample a trigger policy",
-      "blocks": "Run inputs retain the observed queued_runs field in P13; the unread module-version event shape blocks P17 registry-trigger implementation",
+      "blocks": "Run inputs retain the observed queued_runs field in P13. Registry triggers assume, unobserved, that a module-version event carries queued_runs on each stack as a finished run does; that stacks are the consumers of the highest ACTIVE version below the released one, the same list for every policy; that latest is true for the module's highest ACTIVE number; and that a run a release starts is triggered by policy/<module>/<version ID>",
       "reports": [
         "docs/research/reference/09-policies.md",
         "docs/research/reference/32-spacelift-console-survey.md"

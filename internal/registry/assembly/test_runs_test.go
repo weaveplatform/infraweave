@@ -101,8 +101,9 @@ func (checks) Public(stored json.RawMessage) (json.RawMessage, error) { return s
 // through runs, its module's elements resolved through env.
 type testRunHarness struct {
 	archiveHarness
-	runs *creator
-	env  *environment
+	runs     *creator
+	env      *environment
+	triggers *releaseTriggers
 }
 
 // configFile is the module's configuration file at its project root,
@@ -112,6 +113,7 @@ const configFile = "network/.infraweave/config.yml"
 func newTestRunHarness(t *testing.T, config string) testRunHarness {
 	t.Helper()
 	runs := &creator{}
+	triggers := &releaseTriggers{}
 	env := &environment{}
 	files := fstest.MapFS{"network/main.tf": {Data: []byte("terraform {}\n")}}
 	if config != "" {
@@ -119,8 +121,9 @@ func newTestRunHarness(t *testing.T, config string) testRunHarness {
 	}
 	h := newArchiveHarness(t, "network", files, DefaultSettings(), func(d *Deps) {
 		d.Runs, d.RuntimeConfigs, d.Contexts, d.Environment = runs, runtimeConfigs(), &attached{}, env
+		d.Triggers = triggers
 	})
-	return testRunHarness{archiveHarness: h, runs: runs, env: env}
+	return testRunHarness{archiveHarness: h, runs: runs, env: env, triggers: triggers}
 }
 
 // archive runs the queued archive job.
