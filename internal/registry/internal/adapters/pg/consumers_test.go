@@ -181,7 +181,7 @@ func TestAccModuleConsumersFollowTheirVersion(t *testing.T) {
 		// The report is a transaction of its own, so it takes no context of
 		// the delete's.
 		go record()
-		waitForLock(ctx, t, c.fixture)
+		waitForLock(ctx, t, c.db)
 		return nil
 	}); err != nil {
 		t.Fatal(err)

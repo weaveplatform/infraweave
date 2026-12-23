@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -55,8 +54,9 @@ func TestAccProviderDocsStore(t *testing.T) {
 
 	sets := [][]port.ProviderDoc{docsOf("one", "a.md", "Z.md", "both.md"), docsOf("two", "b.md", "both.md")}
 	replaced := make([][]string, len(sets))
-	// The second replacement starts once the first has written its rows and
-	// before it commits, so only the version's row keeps them apart.
+	// The second replacement starts once the first has written its rows, and
+	// the first commits once the second waits for the version's row, which
+	// alone keeps them apart.
 	written := make(chan struct{})
 	for i, err := range concurrently(len(sets), func(i int) error {
 		if i == 1 {
@@ -70,7 +70,7 @@ func TestAccProviderDocsStore(t *testing.T) {
 			replaced[i], err = s.ReplaceDocs(ctx, acct, v.ID, sets[i])
 			if i == 0 {
 				close(written)
-				time.Sleep(200 * time.Millisecond)
+				waitForLock(ctx, t, db)
 			}
 			return err //nolint:wrapcheck // as above
 		})
@@ -80,7 +80,7 @@ func TestAccProviderDocsStore(t *testing.T) {
 		}
 	}
 	slices.Sort(replaced[1])
-	want := []string{}
+	want := make([]string, 0, len(sets[0]))
 	for _, d := range sets[0] {
 		want = append(want, d.Object)
 	}
@@ -105,7 +105,7 @@ func TestAccProviderDocsStore(t *testing.T) {
 	}
 
 	keys, _, err := s.PurgeProviderVersions(ctx, acct, 500)
-	want = []string{v.Sums.Key, v.Signature.Key}
+	want = append(make([]string, 0, 2+len(sets[1])), v.Sums.Key, v.Signature.Key)
 	for _, d := range sets[1] {
 		want = append(want, d.Object)
 	}

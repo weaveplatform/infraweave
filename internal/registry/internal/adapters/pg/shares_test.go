@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/adapters/pg"
@@ -67,7 +69,7 @@ func TestAccModuleSharesStore(t *testing.T) {
 			return s.ReplaceShares(ctx, f.acct, f.module, []port.ModuleShare{space(t2), account(other)})
 		})
 	})
-	waitForLock(ctx, t, f)
+	waitForLock(ctx, t, f.db)
 	close(release)
 	wg.Wait()
 	if first != nil || second != nil {
@@ -131,12 +133,12 @@ func TestAccModuleSharesStore(t *testing.T) {
 	}
 }
 
-// waitForLock returns once a session of f's database waits on a lock.
-func waitForLock(ctx context.Context, t *testing.T, f fixture) {
+// waitForLock returns once a session of db waits on a lock.
+func waitForLock(ctx context.Context, t *testing.T, db *pgxpool.Pool) {
 	t.Helper()
 	for ctx.Err() == nil {
 		var n int
-		if err := f.db.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+		if err := db.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
 			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
