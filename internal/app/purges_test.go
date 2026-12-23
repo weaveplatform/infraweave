@@ -245,7 +245,8 @@ func TestAccPurges(t *testing.T) {
 			{
 				`INSERT INTO blob_objects (store, key, size, sha256, state)
 				SELECT 'modules', $2 || k, 1, decode(repeat('00', 32), 'hex'), 'live'
-				FROM unnest(ARRAY['/published-sums', '/published-sig', '/published-archive']) k
+				FROM unnest(ARRAY['/published-sums', '/published-sig', '/published-archive',
+					'/published-docs']) k
 				WHERE $1::uuid IS NOT NULL`,
 				[]any{x.acct.String()},
 			},
@@ -254,6 +255,11 @@ func TestAccPurges(t *testing.T) {
 				SELECT 'modules', $2 || k, 1, 'pending', true FROM unnest(ARRAY['/sums', '/sig', '/archive']) k
 				WHERE $1::uuid IS NOT NULL`,
 				[]any{x.acct.String()},
+			},
+			{
+				`INSERT INTO provider_version_docs (account_id, version_id, key, filename, type, object_key, size)
+				VALUES ($1, $2, 'docs/index.md', 'index.md', 'OVERVIEW', $3 || '/published-docs', 1)`,
+				[]any{published, x.acct.String()},
 			},
 		} {
 			if _, err := q.Exec(ctx, stmt.sql, append([]any{x.acct}, stmt.args...)...); err != nil {
@@ -303,6 +309,7 @@ func TestAccPurges(t *testing.T) {
 			+ (SELECT count(*) FROM gpg_keys WHERE account_id = $2)
 			+ (SELECT count(*) FROM provider_versions WHERE account_id = $2)
 			+ (SELECT count(*) FROM provider_version_platforms WHERE account_id = $2)
+			+ (SELECT count(*) FROM provider_version_docs WHERE account_id = $2)
 			+ (SELECT count(*) FROM terraform_providers WHERE account_id = $2)`,
 			x.org, x.acct)
 	}
@@ -314,8 +321,8 @@ func TestAccPurges(t *testing.T) {
 	if n := count(`SELECT count(*) FROM accounts WHERE id = $1`, gone.acct); n != 0 {
 		t.Errorf("the deleted organization's account is still there")
 	}
-	if n := held(gone); n != 37 {
-		t.Fatalf("before the purges: %d rows of the deleted organization, want 37", n)
+	if n := held(gone); n != 38 {
+		t.Fatalf("before the purges: %d rows of the deleted organization, want 38", n)
 	}
 
 	reg := queue.NewRegistry()
@@ -342,8 +349,8 @@ func TestAccPurges(t *testing.T) {
 		case <-tick.C:
 		}
 	}
-	if n := held(kept); n != 37 {
-		t.Errorf("another organization keeps %d rows, want 37", n)
+	if n := held(kept); n != 38 {
+		t.Errorf("another organization keeps %d rows, want 38", n)
 	}
 	if _, err := d.Registry.Modules().BySlug(ctx, gone.acct, "terraform-aws-vpc"); !errors.Is(err, registryapi.ErrNotFound) {
 		t.Errorf("a purged account's module reads %v, want registryapi.ErrNotFound", err)
@@ -360,15 +367,15 @@ func TestAccPurges(t *testing.T) {
 		t.Errorf("another account keeps %d pending provider version files, want 3", n)
 	}
 	if n := count(`SELECT count(*) FROM blob_objects WHERE key LIKE $1 AND state = 'live'`,
-		kept.acct.String()+"/%"); n != 3 {
-		t.Errorf("another account keeps %d live provider version files, want 3", n)
+		kept.acct.String()+"/%"); n != 4 {
+		t.Errorf("another account keeps %d live provider version files, want 4", n)
 	}
 
 	if err := d.Features.Purge(ctx, kept.org, kept.acct, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := held(kept); n != 33 {
-		t.Errorf("after an account's own features purge, %d rows, want 33", n)
+	if n := held(kept); n != 34 {
+		t.Errorf("after an account's own features purge, %d rows, want 34", n)
 	}
 }
 

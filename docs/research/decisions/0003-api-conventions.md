@@ -111,6 +111,7 @@ breaking change to retrofit once clients exist:
   | VCS webhook intake | Idempotency keys | `Idempotency-Key` is ignored | The provider's delivery ID deduplicates |
   | VCS webhook intake | Strict bodies | The handler parses the provider's shapes | These are provider protocols, not the served JSON schema |
   | VCS webhook intake | Bounded bodies | 25 MiB, not `server.max_body_bytes` | A provider's push payload can exceed the API body bound |
+  | A provider version's documentation upload, `POST /terraform-provider-versions/{terraformProviderVersionId}/upload-docs` | Bounded bodies | `registry.providers.max_docs_size` (10 MiB) in base64 and 4 KiB for the JSON around it, not `server.max_body_bytes` | Spacelift's operation takes the archive in its JSON body |
   | VCS webhook intake | Problem details | Status and an empty body on every answer | Providers expect their webhook protocol's response |
   | The worker API | Authorization | No account action decides a route | The worker or the run is its own subject: a session token names one worker of one pool, a run token one run, and the service reads that worker's or run's rows alone |
   | The worker API | Feature gates | No capability gates a route | `private-workers` bounds registration; gating the protocol would strand a running run when an organization's tier drops |

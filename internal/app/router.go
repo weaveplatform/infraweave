@@ -136,7 +136,7 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 	if d.Access != nil {
 		require = d.Access.Requirer()
 	}
-	ops := withPollHold(apiOperations(), d.Workers.PollHold())
+	ops := withDocsBody(withPollHold(apiOperations(), d.Workers.PollHold()), d.Registry.MaxDocsBody())
 	// An issuer with a path serves its discovery routes under it too, which
 	// only the access domain's settings know.
 	maps.Copy(ops, federationDiscoveryOperations(d.Access.FederationDiscoveryPatterns()))
@@ -240,6 +240,17 @@ func withPollHold(ops Operations, poll time.Duration) Operations {
 	key := http.MethodPost + " " + WorkerBaseURL + "/poll"
 	op := ops[key]
 	op.Hold = poll
+	ops[key] = op
+	return ops
+}
+
+// withDocsBody is ops with the MaxBody of the documentation upload, limit:
+// the archive its body carries may be larger than any other API body.
+func withDocsBody(ops Operations, limit int64) Operations {
+	ops = maps.Clone(ops)
+	key := http.MethodPost + " " + BaseURL + "/terraform-provider-versions/{terraformProviderVersionId}/upload-docs"
+	op := ops[key]
+	op.MaxBody = limit
 	ops[key] = op
 	return ops
 }

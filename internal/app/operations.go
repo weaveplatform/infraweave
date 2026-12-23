@@ -106,6 +106,13 @@ type Operation struct {
 	//
 	// ref: decision 0003 § "API surfaces"
 	OwnBodyBound bool
+	// MaxBody is how many bytes an operation's request body may carry in
+	// place of server.max_body_bytes, for one that takes a file in its JSON
+	// body: a provider version's documentation, whose limit API sets. Zero
+	// for every other operation.
+	//
+	// ref: decision 0003 § "API surfaces"; decision 0014 § "Settings"
+	MaxBody int64
 	// Organization marks an operation whose x-infraweave-access is
 	// organization: it serves any session of an organization, with an
 	// account or none, such as the viewer or the account switcher. Every
@@ -982,8 +989,8 @@ type Gated func(gate func(*http.Request) (featuresapi.Gate, bool)) func(http.Han
 // idempotency keys in front of every route registered on it, so a request
 // a control rejects is logged and marked too. The body bound,
 // c.MaxBodyBytes, comes before every control that reads a body; it bounds
-// every operation's body but an OwnBodyBound one's, and a request no
-// operation serves. Last, once every control has passed the request and
+// every operation's body but an OwnBodyBound one's and one with a MaxBody
+// of its own, and a request no operation serves. Last, once every control has passed the request and
 // the strict body check has read its body within the listener's
 // deadlines, an operation with a Hold has its write deadline extended
 // past it.
@@ -1031,9 +1038,15 @@ func Guarded(log *slog.Logger, c config.Server, ops Operations, g Guards, auth a
 	r.NotFound(middleware.NotFound)
 	r.MethodNotAllowed(middleware.MethodNotAllowed)
 	r.Use(
-		middleware.LimitBodies(c.MaxBodyBytes, func(req *http.Request) bool {
+		middleware.LimitBodies(func(req *http.Request) int64 {
 			op, _ := resolve(req)
-			return op.OwnBodyBound
+			switch {
+			case op.OwnBodyBound:
+				return 0
+			case op.MaxBody > 0:
+				return op.MaxBody
+			}
+			return c.MaxBodyBytes
 		}),
 		auth.Middleware(func(req *http.Request) accessapi.Access {
 			op, _ := resolve(req)

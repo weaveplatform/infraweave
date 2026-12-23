@@ -582,8 +582,9 @@ future target model; it does not claim module or Intent attachment delivery.
 | `module_consumers` | `(account, stack)` | the runs whose versions the stack uses and consumes, and its last finished run | none | none beyond the key | Report 15 section 6.7 |
 | `module_shares` | `(module, id)` | from and to scopes | `module` | `(to scope)` | Report 15 section 7 |
 | `terraform_providers` | `(account, type)` | space, labels, public | `space` | none beyond the key | Report 15 section 10.1 |
-| `provider_versions` | `(provider, ulid)` | number, status, protocol versions, signing key, verified at, docs | `provider`, `gpg_key` | unique `(provider, number)` | Report 15 section 10.2 |
+| `provider_versions` | `(provider, ulid)` | number, status, protocol versions, signing key, verified at | `provider`, `gpg_key` | unique `(provider, number)` | Report 15 section 10.2 |
 | `provider_version_platforms` | `(version, os, arch)` | artifact object keys and checksums | `version` | none beyond the key | Report 15 sections 9.4 and 10.2 |
+| `provider_version_docs` | `(version, key)` | filename, type, object key, size | `version` | none beyond the key | Report 15 section 10.6 |
 | `gpg_keys` | `(account, ulid)` | name, public key, description, revoked at and by | none | none beyond the key | Report 15 section 10.4 |
 
 ### 12.8 Templates and blueprints

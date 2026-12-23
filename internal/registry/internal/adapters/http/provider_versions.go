@@ -137,6 +137,10 @@ func (s Server) providerVersionWith(ctx context.Context, p kernel.Principal, pv 
 		size := int32(min(f.Upload.Size, math.MaxInt32)) //nolint:gosec // clamped to int32 first
 		artifacts = append(artifacts, api.TerraformProviderVersionArtifact{Filename: f.Name, SizeBytes: size})
 	}
+	docs, err := s.docsView(ctx, pv)
+	if err != nil {
+		return api.TerraformProviderVersion{}, err
+	}
 	held, err := s.authz.Actions(ctx, p, pv.Space)
 	if err != nil {
 		return api.TerraformProviderVersion{}, err //nolint:wrapcheck // the snapshot's read names itself
@@ -146,7 +150,7 @@ func (s Server) providerVersionWith(ctx context.Context, p kernel.Principal, pv 
 		Id: pv.ID.String(), Number: pv.Number, Status: api.TerraformProviderVersionStatus(pv.Status),
 		SigningKeyId: pv.KeyID, ProtocolVersions: slices.Clone(pv.ProtocolVersions),
 		Description: pv.Description, Platforms: []api.TerraformProviderPlatform{},
-		Docs:      api.TerraformProviderDocs{Files: []api.TerraformProviderDoc{}},
+		Docs:      docs,
 		CreatedAt: unix(pv.CreatedAt.Unix()), UpdatedAt: unix(pv.UpdatedAt.Unix()),
 		VerifiedAt: unixOf(pv.VerifiedAt), VerificationFailure: pv.VerificationFailure,
 	}
@@ -191,7 +195,8 @@ func stringMap(signed objectstore.Signed) api.StringMap {
 
 // providerVersionError is err as the API answers it: a missing provider or
 // version as 404, a number its provider has and an event its status
-// refuses as 409, and anything else as it is.
+// refuses as 409, a documentation archive over its limit as 413, and
+// anything else as it is.
 func providerVersionError(err error) error {
 	if d, ok := errors.AsType[*provider.Denied](err); ok {
 		p := problem.Forbidden.New(fmt.Sprintf("You may not perform %s here.", d.Action))
@@ -207,6 +212,10 @@ func providerVersionError(err error) error {
 	}
 	if _, ok := errors.AsType[*provider.Missing](err); ok {
 		return problem.NotFound.Error("not found") //nolint:wrapcheck // a problem, answered as it is
+	}
+	if large, ok := errors.AsType[*provider.DocsTooLarge](err); ok {
+		//nolint:wrapcheck // a problem, answered as it is
+		return problem.PayloadTooLarge.Error(fmt.Sprintf("The documentation archive may be at most %d bytes once decoded.", large.Limit))
 	}
 	return err
 }

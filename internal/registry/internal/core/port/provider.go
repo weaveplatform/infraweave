@@ -94,6 +94,18 @@ type ProviderPlatform struct {
 	CreatedAt    time.Time
 }
 
+// ProviderDoc is a documentation file of a provider version: its path in
+// the archive it came in, which is its key, its last path element, the
+// API's name of its type, and the key and size of its object in the modules
+// store.
+type ProviderDoc struct {
+	Key      string
+	Filename string
+	Type     string
+	Object   string
+	Size     int64
+}
+
 // ProviderVersions is what the provider version service needs of the
 // registry's storage. Every method joins the transaction its context
 // carries.
@@ -115,7 +127,8 @@ type ProviderVersions interface {
 	WriteProviderVersion(ctx context.Context, v ProviderVersion, prior int64) error
 	// DeleteProviderVersion deletes acct's version id whose version is
 	// prior, with its platforms; kernel.ErrStale when the row has another
-	// version.
+	// version. Its documentation is replaced by none first, since its rows
+	// name the version and hold their objects' keys.
 	DeleteProviderVersion(ctx context.Context, acct kernel.AccountID, id kernel.ULID, prior int64) error
 	// Platforms lists the platforms of acct's version, by OS and
 	// architecture.
@@ -126,8 +139,18 @@ type ProviderVersions interface {
 	// PutPlatform writes p, or its declaration over the one its version
 	// has for its OS and architecture.
 	PutPlatform(ctx context.Context, p ProviderPlatform) error
+	// ReplaceDocs writes docs as the whole documentation of acct's version
+	// and answers the object keys of the files it replaces. The caller holds
+	// the version's row.
+	ReplaceDocs(ctx context.Context, acct kernel.AccountID, version kernel.ULID, docs []ProviderDoc) (replaced []string, err error)
+	// Docs lists the documentation files of acct's version by key, in byte
+	// order.
+	Docs(ctx context.Context, acct kernel.AccountID, version kernel.ULID) ([]ProviderDoc, error)
+	// Doc reads the documentation file key of acct's version; ErrNotFound
+	// when it has none.
+	Doc(ctx context.Context, acct kernel.AccountID, version kernel.ULID, key string) (ProviderDoc, error)
 	// PurgeProviderVersions deletes up to batch of the deleted account
-	// acct's versions with their platforms and answers the keys of their
-	// uploads; done when none was left.
+	// acct's versions with their platforms and documentation and answers the
+	// keys of their files; done when none was left.
 	PurgeProviderVersions(ctx context.Context, acct kernel.AccountID, batch int) (keys []string, done bool, err error)
 }

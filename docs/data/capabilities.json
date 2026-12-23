@@ -969,7 +969,7 @@
         "feature": "`terraform-providers`, `terraform-provider-registry`",
         "lowestTier": "Free",
         "phase": "P17b",
-        "state": "partial"
+        "state": "implemented"
       }
     },
     {

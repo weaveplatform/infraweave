@@ -157,6 +157,9 @@ func TestUnitProviderVersionsUnavailable(t *testing.T) {
 		"ProviderVersionsOf":    func(ctx context.Context) error { return result(s.ProviderVersionsOf(ctx, acct, "widgets")) },
 		"WriteProviderVersion":  func(ctx context.Context) error { return s.WriteProviderVersion(ctx, v, 1) },
 		"DeleteProviderVersion": func(ctx context.Context) error { return s.DeleteProviderVersion(ctx, acct, id, 1) },
+		"ReplaceDocs":           func(ctx context.Context) error { return result(s.ReplaceDocs(ctx, acct, id, nil)) },
+		"Docs":                  func(ctx context.Context) error { return result(s.Docs(ctx, acct, id)) },
+		"Doc":                   func(ctx context.Context) error { return result(s.Doc(ctx, acct, id, "index.md")) },
 		"Platforms":             func(ctx context.Context) error { return result(s.Platforms(ctx, acct, id)) },
 		"PlatformsOf":           func(ctx context.Context) error { return result(s.PlatformsOf(ctx, acct, "widgets")) },
 		"PutPlatform": func(ctx context.Context) error {

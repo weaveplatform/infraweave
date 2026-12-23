@@ -2987,8 +2987,8 @@ section 8), so the version flow is proven through `pkg/sdk` and
    `terraformProviderVersionRevoke`, `terraformProviderVersionDelete`,
    `terraformProviderVersionUpdate`, `terraformProviderVersionVerify`
    (`verifiedAt` or `verificationFailure`, never a status change) and
-   `terraformProviderVersionUploadDocs` (decision 0014's path table while
-   C137 is open). Tests: `TestUnitVerifyProviderVersion`,
+   `terraformProviderVersionUploadDocs` (decision 0014's path table,
+   C137). Tests: `TestUnitVerifyProviderVersion`,
    `TestUnitProviderVersionTransitions`, `TestUnitDocsClassification`.
 3. GPG keys, account-wide with no space, managed by account admins only:
    `gpgKeys`, `gpgKeyCreate` (an armoured private key answers `422
@@ -3017,10 +3017,9 @@ section 8), so the version flow is proven through `pkg/sdk` and
   and a `@case:failure` scenario.
 - `terraform init` and `tofu init` install a published provider and refuse
   a revoked version.
-- Captures C135 to C138 are open observations of live Spacelift, none of
-  them obtainable on a tier that cannot create a provider version: each is
-  recorded, or accepted by the maintainer as unobtainable, before the work
-  it gates merges.
+- C135 is observed on live Spacelift. C136 to C138 need a tier that creates
+  a provider version, and the maintainer accepts them as unobtainable:
+  decision 0014's own choices stand.
 - `make gate` passes at 95% in total and 90% per package.
 
 ## P18: Notifications, webhooks, Slack and event streams

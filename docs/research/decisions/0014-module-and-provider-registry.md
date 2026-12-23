@@ -452,8 +452,11 @@ refused as it is for a stack.
   lists every registered archive with its checksum. It sets `verifiedAt`, or
   `verificationFailure` with the first failure. It never changes the status.
 - **Documentation.** `terraformProviderVersionUploadDocs` takes a base64
-  gzipped tarball. Files are classified by path, following the Terraform
-  Registry's documentation layout, while capture C137 is open:
+  gzipped tarball, on a version of any status, and replaces the version's
+  whole documentation. A file's key is its path in the archive. Files are
+  classified by path alone, following the Terraform Registry's
+  documentation layout (C137; infraweave's choice), one path element below
+  each directory:
 
   | Path | Type |
   |---|---|
@@ -461,6 +464,23 @@ refused as it is for a stack.
   | `resources/*`, `docs/resources/*`, `website/docs/r/*` | `RESOURCE` |
   | `data-sources/*`, `docs/data-sources/*`, `website/docs/d/*` | `DATA_SOURCE` |
   | anything else | `UNKNOWN` |
+
+  The archive holds regular files and directories only, each file's path
+  relative and inside the archive, no path twice and every file valid
+  UTF-8. Anything else, or a limit passed, answers 422 `validation-failed`
+  and stores nothing; an archive over `registry.providers.max_docs_size`
+  answers 413 `payload-too-large`. The setting bounds this operation's
+  request body in place of `server.max_body_bytes`.
+- **Reading documentation.** A version lists its files by key with their
+  types, and carries the content of its overview, the first by key when it
+  has two, or an empty string when it has none. Spacelift's
+  `docs.content(key)` takes an argument, so its REST projection leaves it
+  out; infraweave serves it as `GET
+  /terraform-provider-versions/{terraformProviderVersionId}/docs/content?key=`.
+  An unknown key answers 404 `not-found` (C137; infraweave's choice).
+- **Action.** `terraformProviderVersionVerify` and
+  `terraformProviderVersionUploadDocs` need
+  `TERRAFORM_PROVIDER_VERSION_UPDATE` (C138; infraweave's choice).
 
 ### GPG keys
 
@@ -529,7 +549,7 @@ While billing is off, only a switch-off refuses.
 | `registry.modules.max_archive_size` | 64 MiB |
 | `registry.providers.max_archive_size` | 512 MiB per platform archive |
 | `registry.providers.max_sums_size` | 1 MiB for `SHA256SUMS`, 64 KiB for the signature |
-| `registry.providers.max_docs_size` | 10 MiB decoded, at most 1,000 files, 1 MiB each |
+| `registry.providers.max_docs_size` | 10 MiB once decoded from base64; an archive holds at most 1,000 files of at most 1 MiB each |
 | `registry.download.mode` | `presigned` |
 | `registry.download.url_ttl` | 10m |
 | `registry.download.provider_url_ttl` | 1m |
@@ -552,7 +572,8 @@ key and the context, policy or integration as a plain column.
 decision 0005's `modules` store, and the
 tables hold their keys and checksums. Spacelift's self-hosted "Modules"
 bucket keeps objects indefinitely. infraweave deletes a version's objects
-only when the version itself is deleted.
+when the version itself is deleted, and a documentation file's also when an
+upload replaces it.
 
 ## Rationale
 
@@ -599,10 +620,10 @@ only when the version itself is deleted.
 
 ## Constraints
 
-- Captures C129 to C138 may change the choices marked as infraweave's:
-  draft revoke, documentation
-  classification, the action gating verify and docs upload, and public
-  provider access.
+- Spacelift publishes a provider version on Business and above, so its
+  answers to draft revoke, documentation classification and the action
+  gating verify and docs upload are not observed (C136 to C138). The choices
+  marked as infraweave's stand in for them.
 - `versionPush` creates a version from a tarball URL. Its purpose is
   undocumented (C131). infraweave fetches the URL with a 64 MiB cap and a
   30-second timeout and treats the result as the version's archive.
