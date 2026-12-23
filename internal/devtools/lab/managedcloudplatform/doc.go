@@ -86,7 +86,8 @@
 // issuer's discovery document itself, so the issuer is the public URL of
 // the run's quick tunnel, which is known only once the tunnel opens. It
 // therefore starts a loopback front that answers 503, opens the tunnel to
-// the front, applies the runner's services root with Dex alone and that
+// the front, proves with tunnel.Reach that it carries a request there,
+// opening another up to TunnelAttempts when it does not, applies the runner's services root with Dex alone and that
 // URL as Dex's issuer, points the front at Dex's HTTPS port, verified
 // against the run's CA, and waits up to DiscoveryBound for the issuer's
 // discovery document to name the issuer through the tunnel. The

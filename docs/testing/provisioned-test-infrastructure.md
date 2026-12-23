@@ -363,8 +363,13 @@ starts Dex in this order:
 1. A front: a plain HTTP listener on a free loopback port, the tunnel's
    origin, which answers 503 until Dex exists.
 2. The quick tunnel (`tunnel.Quick`, the opener the hosted version control
-   providers use too) to the front, its session in `<run>/tunnel`. Its
-   URL is the issuer.
+   providers use too) to the front, its session in `<run>/tunnel`.
+   Within five minutes its hostname must resolve through 1.1.1.1 and
+   8.8.8.8 and carry a probe to the front (`tunnel.Reach`). Some quick
+   tunnels' names never appear in public DNS, so one that is not reached
+   is stopped and another opened, up to three; the evidence keeps each
+   abandoned one's `cloudflared-<n>.log`. The reached tunnel's URL is the
+   issuer.
 3. The services root, applied in `<run>/services` with Dex alone and no
    server container: Dex's issuer is the tunnel's URL, its client
    `infraweave-lab`, its redirect URI the deployment's callback, and its

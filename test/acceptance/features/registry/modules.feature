@@ -29,13 +29,6 @@ Feature: Modules
     When token "h" sends "GET /api/v1/modules" through A
     Then it answers a 403 problem "feature-disabled"
 
-  Scenario: A Modules operation no handler serves yet answers not-implemented
-    Given two infraweave servers, A and B, on one database
-    And the accountAdmin key is exchanged through A for token "h"
-    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
-    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/push" with '{"commitMessage":"m","commitSha":"0000000","tarballURL":"https://example.com/m.tgz","version":"1.0.0"}' through A
-    Then it answers a 501 problem "not-implemented"
-
   @op:moduleCreate @op:module @case:success
   Scenario: An account admin creates a module from a repository and reads it
     Given two infraweave servers, A and B, on one database

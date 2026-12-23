@@ -576,7 +576,7 @@ func (e *environmentControls) platform(cloudInputs []string) *Platform {
 	p.Commands = e.Commands
 	p.secrets = e.secrets
 	p.Environment = func(string) (capabilityprofile.Environment, error) { return e.env, nil }
-	p.Tunnel, p.Client = e.tunnel, e.cert.client()
+	p.Tunnel, p.Reached, p.Client = e.tunnel, reachedOnLoopback(e.cert.client()), e.cert.client()
 	p.Resolver = staticResolver{}
 	p.Store = func(context.Context) (StateProbe, error) { return e.store, nil }
 	p.RunState = e.store

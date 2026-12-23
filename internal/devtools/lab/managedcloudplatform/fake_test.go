@@ -25,6 +25,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
@@ -58,12 +59,15 @@ func (e *events) index(event string) int {
 // forwards to the origin Open names, as cloudflared forwards to its
 // origin, its URL the tunnel's public URL.
 type standIn struct {
-	server  *httptest.Server
-	origin  atomic.Pointer[url.URL]
-	events  *events
-	fail    error
-	opened  string
-	stopped atomic.Bool
+	server *httptest.Server
+	origin atomic.Pointer[url.URL]
+	events *events
+	fail   error
+	// unreached is how many of the first tunnels carry no request.
+	unreached int
+	tunnels   int
+	opened    string
+	stopped   atomic.Bool
 }
 
 func newStandIn(t *testing.T, e *events) *standIn {
@@ -97,6 +101,8 @@ func (s *standIn) Open(_ context.Context, directory, origin string) (string, fun
 	}
 	s.origin.Store(u)
 	s.opened = origin
+	s.tunnels++
+	s.stopped.Store(false)
 	return s.server.URL, func(context.Context) error {
 		if s.events != nil {
 			s.events.add("tunnel stop")
@@ -104,6 +110,15 @@ func (s *standIn) Open(_ context.Context, directory, origin string) (string, fun
 		s.stopped.Store(true)
 		return nil
 	}, nil
+}
+
+// reached proves the stand-in tunnel as tunnel.Reach does, unless the
+// tunnel is one of the unreached.
+func (s *standIn) reached(ctx context.Context, public string, serve func(http.Handler)) error {
+	if s.tunnels <= s.unreached {
+		return tunnel.ErrUnreachable
+	}
+	return reachedOnLoopback(s.server.Client())(ctx, public, serve)
 }
 
 // host stands in for Terraform and the Docker CLI on the services root:
@@ -297,7 +312,7 @@ func platform(h *host, s *standIn) *Platform {
 		// The stand-in Terraform never reads the services root.
 		Root: "/", Terraform: "terraform", Docker: "docker", Commands: h,
 		Environ: func() []string { return []string{"PATH=/bin", "DOCKER_HOST=unix:///var/run/docker.sock"} },
-		Tunnel:  s, Client: s.server.Client(), DiscoveryBound: time.Second, Poll: 10 * time.Millisecond,
+		Tunnel:  s, Reached: s.reached, Client: s.server.Client(), DiscoveryBound: time.Second, Poll: 10 * time.Millisecond,
 	}
 }
 

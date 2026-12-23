@@ -73,7 +73,7 @@ type IdentityProvider struct {
 // startIdentityProvider starts Dex on the runner behind the run's tunnel.
 // The tunnel's URL is Dex's issuer, and a quick tunnel's URL is known only
 // once it opens, so the tunnel opens first, to a loopback front that
-// answers 503 until Dex exists; then the services root applies Dex with
+// answers 503 until Dex exists, and is proved to reach it; then the services root applies Dex with
 // that issuer, the front proxies to Dex, and the issuer's discovery
 // document is read through the tunnel, as the cloud deployment reads it.
 // On a failure the tunnel and the front are stopped; the services root,
@@ -88,11 +88,10 @@ func (p *Platform) startIdentityProvider(ctx context.Context, r testinfrastructu
 		front.close()
 		return nil, fmt.Errorf("%w: %w", ErrIdentityProvider, err)
 	}
-	line(r, "opening the quick tunnel for Dex")
-	issuer, stop, err := p.tunnel().Open(ctx, directory, front.origin)
+	issuer, stop, err := p.openTunnel(ctx, r, directory, front)
 	if err != nil {
 		front.close()
-		return nil, fmt.Errorf("%w: the quick tunnel did not open: %w", ErrIdentityProvider, err)
+		return nil, err
 	}
 	idp := &IdentityProvider{Issuer: issuer, client: p.client(), front: front, stop: stop}
 	failed := func(err error) (*IdentityProvider, error) {
@@ -125,6 +124,42 @@ func (p *Platform) startIdentityProvider(ctx context.Context, r testinfrastructu
 	}
 	line(r, "Dex answers at the tunnel's issuer")
 	return idp, nil
+}
+
+// openTunnel opens the quick tunnel to front and proves that it carries a
+// request there, returning its public URL and what stops it. Nothing holds
+// the URL yet, so a tunnel that is not reached within its bound is stopped
+// and another opened, up to TunnelAttempts tunnels; the evidence keeps
+// cloudflared's log of each one given up.
+func (p *Platform) openTunnel(ctx context.Context, r testinfrastructure.Run, directory string, front *dexFront) (string, func(context.Context) error, error) {
+	var failures []error
+	for attempt := 1; ; attempt++ {
+		line(r, "opening the quick tunnel for Dex")
+		public, stop, err := p.tunnel().Open(ctx, directory, front.origin)
+		if err != nil {
+			failures = append(failures, err)
+			return "", nil, fmt.Errorf("%w: the quick tunnel did not open: %w", ErrIdentityProvider, errors.Join(failures...))
+		}
+		line(r, "waiting for the quick tunnel to resolve publicly and reach the runner")
+		err = p.reached(ctx, public, front.answer)
+		if err == nil {
+			return public, stop, nil
+		}
+		if log, logErr := tunnel.ReadLog(directory); logErr == nil {
+			// The log explains the failure; without it the error still stands.
+			_ = evidence.Publish(r.Directory, fmt.Sprintf("cloudflared-%d.log", attempt), log, nil)
+		}
+		failures = append(failures, err)
+		stopErr := stop(context.WithoutCancel(ctx))
+		if stopErr != nil || attempt == TunnelAttempts || ctx.Err() != nil {
+			return "", nil, fmt.Errorf("%w: no quick tunnel of %d reached the runner: %w", ErrIdentityProvider, attempt, errors.Join(append(failures, stopErr)...))
+		}
+		// A directory holds one session.
+		if err := errors.Join(os.RemoveAll(directory), mkdirPrivate(directory)); err != nil {
+			return "", nil, fmt.Errorf("%w: %w", ErrIdentityProvider, errors.Join(append(failures, err)...))
+		}
+		line(r, fmt.Sprintf("quick tunnel %d of %d was not reached; opening another", attempt, TunnelAttempts))
+	}
 }
 
 // dexInputs is the services root's IdentityProvider: it writes Dex's
@@ -228,9 +263,9 @@ func (i *IdentityProvider) discover(ctx context.Context) error {
 // where to proxy once the services root has applied Dex.
 type dexFront struct {
 	// origin is http://127.0.0.1:<port>.
-	origin   string
-	server   *http.Server
-	upstream atomic.Pointer[httputil.ReverseProxy]
+	origin  string
+	server  *http.Server
+	handler atomic.Pointer[http.Handler]
 }
 
 // listenDexFront starts a front on a free loopback port.
@@ -242,18 +277,21 @@ func listenDexFront(ctx context.Context) (*dexFront, error) {
 	f := &dexFront{origin: "http://" + ln.Addr().String()}
 	f.server = &http.Server{
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			proxy := f.upstream.Load()
-			if proxy == nil {
+			handler := f.handler.Load()
+			if handler == nil {
 				http.Error(w, "Dex has not started", http.StatusServiceUnavailable)
 				return
 			}
-			proxy.ServeHTTP(w, r)
+			(*handler).ServeHTTP(w, r)
 		}),
 		ReadHeaderTimeout: 30 * time.Second,
 	}
 	go func() { _ = f.server.Serve(ln) }()
 	return f, nil
 }
+
+// answer answers every later request with h.
+func (f *dexFront) answer(h http.Handler) { f.handler.Store(&h) }
 
 // proxy sends every later request to Dex at endpoint, an HTTPS origin
 // whose certificate the CA in caFile signs.
@@ -270,7 +308,7 @@ func (f *dexFront) proxy(endpoint, caFile string) error {
 	if !roots.AppendCertsFromPEM(pem) {
 		return fmt.Errorf("%w: the run's CA %s holds no certificate", ErrIdentityProvider, caFile)
 	}
-	f.upstream.Store(&httputil.ReverseProxy{
+	f.answer(&httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.SetURL(target)
 			r.SetXForwarded()

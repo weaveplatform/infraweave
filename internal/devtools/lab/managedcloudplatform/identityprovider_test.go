@@ -186,6 +186,36 @@ func TestUnitIdentityProviderFailsWhenTheTunnelDoesNotOpen(t *testing.T) {
 	}
 }
 
+// Nothing trusts the tunnel's URL before Dex is configured with it, so a
+// tunnel whose name the internet never learns is replaced, and Dex names
+// the one that was reached.
+func TestUnitIdentityProviderReplacesATunnelTheInternetNeverReaches(t *testing.T) {
+	e := &events{}
+	s := newStandIn(t, e)
+	s.unreached = TunnelAttempts - 1
+	h := newHost(t, e)
+	idp, err := start(t, h, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.tunnels != TunnelAttempts || s.stopped.Load() || e.index("tunnel stop") > e.index("terraform init") {
+		t.Errorf("%d tunnels opened, the last stopped %t: %v", s.tunnels, s.stopped.Load(), e.list)
+	}
+	if err := idp.Healthy(t.Context()); err != nil {
+		t.Errorf("Healthy = %v", err)
+	}
+
+	e = &events{}
+	s = newStandIn(t, e)
+	s.unreached = TunnelAttempts
+	if _, err := start(t, newHost(t, e), s); !errors.Is(err, ErrIdentityProvider) || !errors.Is(err, tunnel.ErrUnreachable) {
+		t.Fatalf("start = %v", err)
+	}
+	if s.tunnels != TunnelAttempts || !s.stopped.Load() || e.index("terraform init") >= 0 {
+		t.Errorf("%d tunnels opened, the last stopped %t: %v", s.tunnels, s.stopped.Load(), e.list)
+	}
+}
+
 func TestUnitIdentityProviderNeverAdoptsAnEarlierRunsDirectory(t *testing.T) {
 	for _, existing := range []string{TunnelDirectory, ServicesDirectory} {
 		t.Run(existing, func(t *testing.T) {
