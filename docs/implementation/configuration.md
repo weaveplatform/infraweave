@@ -30,6 +30,7 @@ list of the settings themselves.
 | `auth.tokens.oauth_access.ttl` | | `INFRAWEAVE_AUTH_TOKENS_OAUTH_ACCESS_TTL` | `1h`: the most an MCP client's access token lasts, never past its grant; must be positive |
 | `auth.tokens.oauth_refresh.ttl` | | `INFRAWEAVE_AUTH_TOKENS_OAUTH_REFRESH_TTL` | `720h`: how long an MCP client's grant lasts after its last refresh; must be positive |
 | `auth.tokens.oauth_code.ttl` | | `INFRAWEAVE_AUTH_TOKENS_OAUTH_CODE_TTL` | `1m`: how long an authorization code waits to be redeemed; must be positive |
+| `auth.tokens.terraform_cli.ttl` | | `INFRAWEAVE_AUTH_TOKENS_TERRAFORM_CLI_TTL` | `720h`: how long the token `terraform login` and `tofu login` store, and its session, live; counted in how long a retiring signing key stays published; must be positive |
 | `auth.tokens.worker.ttl` | | `INFRAWEAVE_AUTH_TOKENS_WORKER_TTL` | `1h`: a worker session token's lifetime, which each poll renews before it ends; must be positive |
 | `auth.tokens.run.ttl` | | `INFRAWEAVE_AUTH_TOKENS_RUN_TTL` | `24h`: the most a run token lasts; the worker protocol accepts it only while its run is with a worker; must be positive |
 | `auth.tokens.run_api.ttl` | | `INFRAWEAVE_AUTH_TOKENS_RUN_API_TTL` | `3h`: an in-run API token's lifetime; it authenticates only while its run is initializing, planning, applying, destroying or performing; must be positive |
@@ -70,6 +71,9 @@ list of the settings themselves.
 | `objectstore.signed_url_ttl` | | `INFRAWEAVE_OBJECTSTORE_SIGNED_URL_TTL` | `15m` |
 | `registry.modules.max_archive_size` | | `INFRAWEAVE_REGISTRY_MODULES_MAX_ARCHIVE_SIZE` | `67108864` (64 MiB), above 0; bounds a module version's fetched tree and its archive, and a version past it is `FAILED`; bounds a `versionPush` tarball, and a push past it is refused |
 | `registry.modules.ca_file` | | `INFRAWEAVE_REGISTRY_MODULES_CA_FILE` | none: a PEM file of certificate authorities trusted beside the system's when fetching a `versionPush` tarball, for a host under a private CA; read at start |
+| `registry.download.mode` | | `INFRAWEAVE_REGISTRY_DOWNLOAD_MODE` | `presigned`, or `proxy`; `presigned` answers a module download with the object store's signed URL, and `proxy` with a signed URL of this server, `server.public_url` and `/registry/files/`, which streams the archive, for networks where Terraform clients cannot reach the store; any other value fails startup |
+| `registry.providers.max_archive_size` | | `INFRAWEAVE_REGISTRY_PROVIDERS_MAX_ARCHIVE_SIZE` | `536870912` (512 MiB), above 0; bounds the zip archive a provider version declares for a platform |
+| `registry.providers.max_sums_size` | | `INFRAWEAVE_REGISTRY_PROVIDERS_MAX_SUMS_SIZE` | `1048576` (1 MiB), above 0; bounds the `SHA256SUMS` file a provider version declares, whose signature is bounded at 64 KiB |
 | `registry.download.url_ttl` | | `INFRAWEAVE_REGISTRY_DOWNLOAD_URL_TTL` | `10m`, above 0; how long the signed URL of a module version's archive that the registry protocol's download answers lives |
 | `vcs.ca_file` | | `INFRAWEAVE_VCS_CA_FILE` | none: a PEM file of certificate authorities trusted beside the system's when reaching a repository's host, for a host under a private CA; read at start |
 | `vcs.deliveries.retention` | | `INFRAWEAVE_VCS_DELIVERIES_RETENTION` | `168h`, positive; delivery rows are pruned hourly, separately from the inbox bodies' `48h` object retention |

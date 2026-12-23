@@ -52,6 +52,16 @@ func (twoSpaces) Authorize(_ context.Context, p kernel.Principal, _ accessapi.Ac
 
 func (twoSpaces) Slug(context.Context, kernel.AccountID) (string, error) { return "acme", nil }
 
+// acme is the account the namespace acme names.
+type acme kernel.AccountID
+
+func (a acme) Find(_ context.Context, slug string) (accessapi.OwnerAccount, error) {
+	if slug != "acme" {
+		return accessapi.OwnerAccount{}, accessapi.ErrNoAccount
+	}
+	return accessapi.OwnerAccount{ID: kernel.AccountID(a)}, nil
+}
+
 // runAccesses answers each run's access as the runs domain does for a
 // module-owned run: its module's space, no stack, and whether it is live.
 type runAccesses map[kernel.ULID]accessapi.RunAccess
@@ -94,11 +104,11 @@ func TestAccAModuleRunsTokenListsItsModulesVersions(t *testing.T) {
 	}
 	q := queue.New(db)
 	access := twoSpaces{team: kernel.NewULID(), other: kernel.NewULID()}
+	acct := kernel.AccountID{ULID: kernel.NewULID()}
 	d := New(Deps{
-		DB: db, Spaces: access, Authz: access, Accounts: access, Pools: anyPool{},
+		DB: db, Spaces: access, Authz: access, Accounts: access, Owners: acme(acct), Pools: anyPool{},
 		Objects: blobs.New(db, q, objectstore.WriterOnly(raw), keys, c), Queue: q, Settings: DefaultSettings(),
 	})
-	acct := kernel.AccountID{ULID: kernel.NewULID()}
 	modules, root := map[string]kernel.ULID{}, "network"
 	for repo, space := range map[string]string{"terraform-aws-vpc": "team", "terraform-aws-dns": "other"} {
 		m, err := d.svc.Create(ctx, kernel.Principal{AccountID: acct}, module.CreateInput{

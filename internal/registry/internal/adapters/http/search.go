@@ -38,14 +38,19 @@ func (s Server) Modules(ctx context.Context, req api.ModulesRequestObject) (api.
 }
 
 // SearchModules searches the modules of the caller's account in the
-// spaces it may read. returnModuleSharing is accepted and changes
-// nothing, since every module answered is the account's own.
+// spaces it may read, each answered as the module's view. With
+// returnModuleSharing, the last page goes on with the modules shared to
+// the caller, each as a consumer reads it; their edges carry the cursor
+// of the page's last own edge, so no page follows them.
+//
+// ref: decision 0014 § "Sharing"; DV-150
 func (s Server) SearchModules(ctx context.Context, req api.SearchModulesRequestObject) (api.SearchModulesResponseObject, error) {
 	p, err := principal(ctx)
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.svc.Search(ctx, p, apisearch.Input(req.Body.Input))
+	in := apisearch.Input(req.Body.Input)
+	res, err := s.svc.Search(ctx, p, in)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read; a refusal is answered as it is
 	}
@@ -53,23 +58,52 @@ func (s Server) SearchModules(ctx context.Context, req api.SearchModulesRequestO
 		Edges: make([]api.ModuleConnection, 0, len(res.Edges)), PageInfo: apisearch.PageInfo(res),
 	}
 	for _, e := range res.Edges {
-		out.Edges = append(out.Edges, api.ModuleConnection{
-			Cursor: e.Cursor, Node: api.ModuleRef{Id: e.Node.Slug},
-		})
+		v, err := s.view(ctx, p, e.Node)
+		if err != nil {
+			return nil, err
+		}
+		out.Edges = append(out.Edges, api.ModuleConnection{Cursor: e.Cursor, Node: v})
+	}
+	if res.HasNext || !returnsSharing(req.Body.ReturnModuleSharing) || s.sharing == nil {
+		return api.SearchModules200JSONResponse{Body: out}, nil
+	}
+	shared, err := s.sharing.Searched(ctx, p, in.Predicates, in.FullText)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	for _, sm := range shared {
+		v, err := s.consumerView(ctx, sm.Module)
+		if err != nil {
+			return nil, err
+		}
+		out.Edges = append(out.Edges, api.ModuleConnection{Cursor: res.End, Node: v})
 	}
 	return api.SearchModules200JSONResponse{Body: out}, nil
 }
 
+// returnsSharing reports whether a search's returnModuleSharing is set.
+func returnsSharing(flag *bool) bool { return flag != nil && *flag }
+
 // SearchModulesSuggestions lists the values the modules of the caller's
-// account in the spaces it may read hold.
+// account in the spaces it may read hold; with returnModuleSharing, its
+// count also counts the modules shared to the caller that the predicates
+// keep.
 func (s Server) SearchModulesSuggestions(ctx context.Context, req api.SearchModulesSuggestionsRequestObject) (api.SearchModulesSuggestionsResponseObject, error) {
 	p, err := principal(ctx)
 	if err != nil {
 		return nil, err
 	}
-	got, err := s.svc.Suggest(ctx, p, apisearch.SuggestionsInput(req.Body.Input))
+	in := apisearch.SuggestionsInput(req.Body.Input)
+	got, err := s.svc.Suggest(ctx, p, in)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // as above
+	}
+	if returnsSharing(req.Body.ReturnModuleSharing) && s.sharing != nil {
+		shared, err := s.sharing.Searched(ctx, p, in.Predicates, in.FullText)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the store names the read
+		}
+		got.Count += len(shared)
 	}
 	return api.SearchModulesSuggestions200JSONResponse{Body: apisearch.Suggestions(got)}, nil
 }

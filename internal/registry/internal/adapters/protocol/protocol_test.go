@@ -33,7 +33,9 @@ type fakes struct {
 	run                                               accessapi.RunAccess
 }
 
-func (f *fakes) Slug(context.Context, kernel.AccountID) (string, error) { return "acme", f.slugErr }
+func (f *fakes) Find(context.Context, string) (accessapi.OwnerAccount, error) {
+	return accessapi.OwnerAccount{ID: f.module.Account}, f.slugErr
+}
 
 func (f *fakes) BySlug(context.Context, kernel.AccountID, string, port.Lock) (port.Module, error) {
 	return f.module, f.moduleErr
@@ -55,6 +57,10 @@ func (f *fakes) Authorize(context.Context, kernel.Principal, accessapi.Action, k
 	return f.read, f.authzErr
 }
 
+func (f *fakes) Reads(context.Context, kernel.Principal, port.Module) (bool, error) {
+	return f.read, f.authzErr
+}
+
 func (f *fakes) SignGetFor(context.Context, objectstore.Name, string, time.Duration) (objectstore.Signed, error) {
 	return objectstore.Signed{URL: "https://store.test/c.tar.gz"}, f.signErr
 }
@@ -69,7 +75,7 @@ func (f *fakes) AllowAccount(context.Context, kernel.OrganizationID, kernel.Acco
 
 func (f *fakes) serve(t *testing.T, p *kernel.Principal, path string, signer bool) *httptest.ResponseRecorder {
 	t.Helper()
-	d := Deps{Store: f, Accounts: f, Authz: f, Features: f, URLTTL: time.Minute}
+	d := Deps{Store: f, Accounts: f, Rule: f, Features: f, URLTTL: time.Minute}
 	if signer {
 		d.Signer = f
 	}
@@ -114,10 +120,12 @@ func TestUnitProtocolAnswersEachFault(t *testing.T) {
 		{"a refused signature", fakes{read: true, signErr: errDown}, user, download, true, 503, "service unavailable"},
 		{"an archive no longer held", fakes{read: true, signErr: objectstore.ErrNotFound}, user, download, true, 404, "404 page not found"},
 		{"an unrecorded pull", fakes{read: true, markErr: errDown}, user, download, true, 503, "service unavailable"},
-		{"an unreadable run", fakes{runErr: errDown}, run, versions, true, 503, "service unavailable"},
-		{"an unknown run", fakes{runErr: accessapi.ErrNoSubject}, run, download, true, 404, "404 page not found"},
-		{"another space's run", fakes{module: port.Module{Space: space}, run: accessapi.RunAccess{Space: kernel.NewULID(), Live: true}}, run, download, true, 404, "404 page not found"},
-		{"a module's live run", fakes{module: port.Module{Space: space}, run: accessapi.RunAccess{Space: space, Live: true}}, run, download, true, 204, ""},
+		{"an unreadable run", fakes{module: port.Module{Account: run.AccountID}, runErr: errDown}, run, versions, true, 503, "service unavailable"},
+		{"an unknown run", fakes{module: port.Module{Account: run.AccountID}, runErr: accessapi.ErrNoSubject}, run, download, true, 404, "404 page not found"},
+		{"another space's run", fakes{module: port.Module{Account: run.AccountID, Space: space}, run: accessapi.RunAccess{Space: kernel.NewULID(), Live: true}}, run, download, true, 404, "404 page not found"},
+		{"a module's live run", fakes{module: port.Module{Account: run.AccountID, Space: space}, run: accessapi.RunAccess{Space: space, Live: true}}, run, download, true, 204, ""},
+		{"another account's run", fakes{module: port.Module{Space: space}, run: accessapi.RunAccess{Space: space, Live: true}}, run, download, true, 404, "404 page not found"},
+		{"an unknown namespace", fakes{slugErr: accessapi.ErrNoAccount}, user, download, true, 404, "404 page not found"},
 		{"a tier without modules", fakes{featureErr: &featuresapi.Refusal{Feature: Feature}}, user, versions, true, 403, "feature not in tier"},
 		{"unreadable features", fakes{featureErr: errDown}, user, download, true, 503, "service unavailable"},
 		{"an anonymous caller", fakes{featureErr: errDown}, nil, versions, true, 200, `{"modules":[{"source":"acme/vpc/aws","versions":[]}]}`},

@@ -51,6 +51,7 @@ func settingsOf(u api.ModuleUpdateInput) module.Settings {
 		Administrative: u.Administrative, GithubDeploy: u.GithubActionDeploy, Disabled: u.IsDisabled,
 		LocalPreview: u.LocalPreviewEnabled, Protected: u.ProtectFromDeletion,
 		RunnerImage: u.RunnerImage, SkipVendor: u.SkipVendorBinaryDownload, WorkerPool: u.WorkerPool,
+		SharedAccounts: u.SharedAccounts,
 	}
 	if u.Space != nil {
 		out.Space = *u.Space
@@ -126,6 +127,12 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 		return api.Module{}, err
 	}
 	if err := s.currentAndLatest(ctx, m, &v); err != nil {
+		return api.Module{}, err
+	}
+	if v.SharedAccounts, err = s.sharedAccounts(ctx, m); err != nil {
+		return api.Module{}, err
+	}
+	if err := s.moduleShares(ctx, m, &v); err != nil {
 		return api.Module{}, err
 	}
 	return v, nil

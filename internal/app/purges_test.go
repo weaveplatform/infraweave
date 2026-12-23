@@ -25,7 +25,9 @@ import (
 // its accounts' limits and feature preview settings, their stacks, their contexts with their elements
 // and attachments and the stacks' own elements, their worker pools with
 // their workers, their stacks' state workspaces and locks, and their
-// stacks' schedules, and their modules, and leave
+// stacks' schedules, and their modules, their Terraform provider versions,
+// drafts and published, with their platforms, whose files, pending or
+// live, are marked for deletion, and leave
 // another organization's. An account's own purge removes its limits and
 // feature preview settings alone.
 func TestAccPurges(t *testing.T) {
@@ -33,11 +35,13 @@ func TestAccPurges(t *testing.T) {
 	db := sqltest.Open(t)
 	q := db.Primary()
 	events := testEvents(t, q)
+	keys := testKeyring(t, q)
+	objects := testObjects(t, q, keys).Objects
 	d, err := newDomains(
 		config.Defaults(),
 		db,
-		testKeyring(t, q),
-		nil,
+		keys,
+		objects,
 		nil,
 		events,
 		slog.New(slog.DiscardHandler),
@@ -51,8 +55,8 @@ func TestAccPurges(t *testing.T) {
 	if _, err := newDomains(
 		config.Defaults(),
 		db,
-		testKeyring(t, q),
-		nil,
+		keys,
+		objects,
 		nil,
 		events,
 		slog.New(slog.DiscardHandler),
@@ -106,6 +110,7 @@ func TestAccPurges(t *testing.T) {
 			}
 		}
 		shared, stack, pool, policy := kernel.NewULID(), kernel.NewULID(), kernel.NewULID(), kernel.NewULID()
+		draft, published := kernel.NewULID(), kernel.NewULID()
 		for _, stmt := range []struct {
 			sql  string
 			args []any
@@ -211,6 +216,45 @@ func TestAccPurges(t *testing.T) {
 				`INSERT INTO terraform_providers (account_id, type, space_id) VALUES ($1, 'widgets', $2)`,
 				[]any{kernel.NewULID()},
 			},
+			{
+				`INSERT INTO provider_versions (account_id, id, provider_type, number, status, gpg_key_id,
+				sums_key, sums_sha256, sums_size, signature_key, signature_sha256, signature_size)
+				SELECT $1, $2, 'widgets', '1.2.0', 'DRAFT', id, $3 || '/sums', '00', 1,
+				$3 || '/sig', '00', 1 FROM gpg_keys WHERE account_id = $1`,
+				[]any{draft, x.acct.String()},
+			},
+			{
+				`INSERT INTO provider_version_platforms (account_id, version_id, os, arch, archive_key,
+				archive_sha256, archive_size, binary_sha256)
+				VALUES ($1, $2, 'linux', 'amd64', $3 || '/archive', '00', 1, '00')`,
+				[]any{draft, x.acct.String()},
+			},
+			{
+				`INSERT INTO provider_versions (account_id, id, provider_type, number, status, gpg_key_id,
+				sums_key, sums_sha256, sums_size, signature_key, signature_sha256, signature_size, published_at)
+				SELECT $1, $2, 'widgets', '1.1.0', 'PUBLISHED', id, $3 || '/published-sums', '00', 1,
+				$3 || '/published-sig', '00', 1, now() FROM gpg_keys WHERE account_id = $1`,
+				[]any{published, x.acct.String()},
+			},
+			{
+				`INSERT INTO provider_version_platforms (account_id, version_id, os, arch, archive_key,
+				archive_sha256, archive_size, binary_sha256)
+				VALUES ($1, $2, 'linux', 'amd64', $3 || '/published-archive', '00', 1, '00')`,
+				[]any{published, x.acct.String()},
+			},
+			{
+				`INSERT INTO blob_objects (store, key, size, sha256, state)
+				SELECT 'modules', $2 || k, 1, decode(repeat('00', 32), 'hex'), 'live'
+				FROM unnest(ARRAY['/published-sums', '/published-sig', '/published-archive']) k
+				WHERE $1::uuid IS NOT NULL`,
+				[]any{x.acct.String()},
+			},
+			{
+				`INSERT INTO blob_objects (store, key, size, state, kept)
+				SELECT 'modules', $2 || k, 1, 'pending', true FROM unnest(ARRAY['/sums', '/sig', '/archive']) k
+				WHERE $1::uuid IS NOT NULL`,
+				[]any{x.acct.String()},
+			},
 		} {
 			if _, err := q.Exec(ctx, stmt.sql, append([]any{x.acct}, stmt.args...)...); err != nil {
 				t.Fatal(err)
@@ -257,6 +301,8 @@ func TestAccPurges(t *testing.T) {
 			+ (SELECT count(*) FROM module_versions WHERE account_id = $2)
 			+ (SELECT count(*) FROM module_version_test_runs WHERE account_id = $2)
 			+ (SELECT count(*) FROM gpg_keys WHERE account_id = $2)
+			+ (SELECT count(*) FROM provider_versions WHERE account_id = $2)
+			+ (SELECT count(*) FROM provider_version_platforms WHERE account_id = $2)
 			+ (SELECT count(*) FROM terraform_providers WHERE account_id = $2)`,
 			x.org, x.acct)
 	}
@@ -268,8 +314,8 @@ func TestAccPurges(t *testing.T) {
 	if n := count(`SELECT count(*) FROM accounts WHERE id = $1`, gone.acct); n != 0 {
 		t.Errorf("the deleted organization's account is still there")
 	}
-	if n := held(gone); n != 33 {
-		t.Fatalf("before the purges: %d rows of the deleted organization, want 33", n)
+	if n := held(gone); n != 37 {
+		t.Fatalf("before the purges: %d rows of the deleted organization, want 37", n)
 	}
 
 	reg := queue.NewRegistry()
@@ -296,8 +342,8 @@ func TestAccPurges(t *testing.T) {
 		case <-tick.C:
 		}
 	}
-	if n := held(kept); n != 33 {
-		t.Errorf("another organization keeps %d rows, want 33", n)
+	if n := held(kept); n != 37 {
+		t.Errorf("another organization keeps %d rows, want 37", n)
 	}
 	if _, err := d.Registry.Modules().BySlug(ctx, gone.acct, "terraform-aws-vpc"); !errors.Is(err, registryapi.ErrNotFound) {
 		t.Errorf("a purged account's module reads %v, want registryapi.ErrNotFound", err)
@@ -305,12 +351,24 @@ func TestAccPurges(t *testing.T) {
 	if _, err := d.Registry.Modules().BySlug(ctx, kept.acct, "terraform-aws-vpc"); err != nil {
 		t.Errorf("another account's module reads %v", err)
 	}
+	if n := count(`SELECT count(*) FROM blob_objects WHERE key LIKE $1 AND state <> 'deleting'`,
+		gone.acct.String()+"/%"); n != 0 {
+		t.Errorf("%d of the purged account's provider version files are not deleting or gone", n)
+	}
+	if n := count(`SELECT count(*) FROM blob_objects WHERE key LIKE $1 AND state = 'pending'`,
+		kept.acct.String()+"/%"); n != 3 {
+		t.Errorf("another account keeps %d pending provider version files, want 3", n)
+	}
+	if n := count(`SELECT count(*) FROM blob_objects WHERE key LIKE $1 AND state = 'live'`,
+		kept.acct.String()+"/%"); n != 3 {
+		t.Errorf("another account keeps %d live provider version files, want 3", n)
+	}
 
 	if err := d.Features.Purge(ctx, kept.org, kept.acct, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := held(kept); n != 29 {
-		t.Errorf("after an account's own features purge, %d rows, want 29", n)
+	if n := held(kept); n != 33 {
+		t.Errorf("after an account's own features purge, %d rows, want 33", n)
 	}
 }
 

@@ -28,6 +28,11 @@ const (
 	defaultOAuthAccessTTL  = time.Hour
 	defaultOAuthRefreshTTL = 30 * 24 * time.Hour
 	defaultOAuthCodeTTL    = time.Minute
+	// A Terraform CLI token's, which terraform login stores: infraweave's own
+	// number, as no Spacelift source gives the lifetime.
+	// ref: decision 0006 § "Token kinds"
+	// ref: capture C363
+	defaultTerraformCLITTL = 30 * 24 * time.Hour
 	// The worker protocol's lifetimes: a worker session token, renewed by
 	// the poll; a run token, which the worker protocol accepts only while
 	// its run is in a worker state, so this bounds a token whose run is
@@ -158,6 +163,9 @@ type TokenSettings struct {
 	OAuthAccess  Lifetime `mapstructure:"oauth_access"`
 	OAuthRefresh Lifetime `mapstructure:"oauth_refresh"`
 	OAuthCode    Lifetime `mapstructure:"oauth_code"`
+	// TerraformCLI is a Terraform CLI token's and its session's, which
+	// terraform login and tofu login store.
+	TerraformCLI Lifetime `mapstructure:"terraform_cli"`
 	// Worker is a worker session token's, Run a run token's and RunAPI an
 	// in-run API token's.
 	Worker Lifetime `mapstructure:"worker"`
@@ -171,7 +179,8 @@ type TokenSettings struct {
 // longest is the longest lifetime of a token the api-token signing keys
 // sign, so a retiring key stays published until every one has expired.
 func (t TokenSettings) longest() time.Duration {
-	return max(t.API.TTL, t.OAuthAccess.TTL, t.Worker.TTL, t.Run.TTL, t.RunAPI.TTL)
+	return max(t.API.TTL, t.OAuthAccess.TTL, t.TerraformCLI.TTL, t.Worker.TTL, t.Run.TTL,
+		t.RunAPI.TTL)
 }
 
 // SessionSettings are auth.session: a browser session's limits. It ends
@@ -224,6 +233,7 @@ func DefaultSettings() Settings {
 			OAuthAccess:  Lifetime{TTL: defaultOAuthAccessTTL},
 			OAuthRefresh: Lifetime{TTL: defaultOAuthRefreshTTL},
 			OAuthCode:    Lifetime{TTL: defaultOAuthCodeTTL},
+			TerraformCLI: Lifetime{TTL: defaultTerraformCLITTL},
 			Worker:       Lifetime{TTL: defaultWorkerTTL},
 			Run:          Lifetime{TTL: defaultRunTTL},
 			RunAPI:       Lifetime{TTL: defaultRunAPITTL},
@@ -253,6 +263,7 @@ func (s Settings) Validate() error {
 		{"auth.tokens.oauth_access.ttl", s.Tokens.OAuthAccess.TTL},
 		{"auth.tokens.oauth_refresh.ttl", s.Tokens.OAuthRefresh.TTL},
 		{"auth.tokens.oauth_code.ttl", s.Tokens.OAuthCode.TTL},
+		{"auth.tokens.terraform_cli.ttl", s.Tokens.TerraformCLI.TTL},
 		{"auth.tokens.worker.ttl", s.Tokens.Worker.TTL},
 		{"auth.tokens.run.ttl", s.Tokens.Run.TTL},
 		{"auth.tokens.run_api.ttl", s.Tokens.RunAPI.TTL},

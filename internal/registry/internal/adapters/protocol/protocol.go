@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -14,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
+	"github.com/weaveplatform/infraweave/internal/registry/filetoken"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
 )
@@ -30,6 +34,21 @@ const DownloadPattern = Base + "{namespace}/{name}/{provider}/{version}/download
 // OtherPattern is the route of every other path under Base, which the
 // protocol answers as not found.
 const OtherPattern = Base + "*"
+
+// FilesPattern is the route of a signed file download: the token names
+// the object, and the name after it, the last segment of the object's
+// key, lets a client choose its unpacker by the path's extension.
+const FilesPattern = "/registry/files/{token}/{name}"
+
+// The modes a download hands out file URLs in: Presigned, the object
+// store's own signed URL, and Proxy, a URL of the server, which streams
+// the object.
+//
+// ref: decision 0014 § "Signed file URLs"
+const (
+	Presigned = "presigned"
+	Proxy     = "proxy"
+)
 
 // Store reads what the protocol answers: a module by its slug, and the
 // versions it lists.
@@ -55,17 +74,37 @@ type Signer interface {
 	SignGetFor(ctx context.Context, store objectstore.Name, key string, ttl time.Duration) (objectstore.Signed, error)
 }
 
+// Files streams the objects of the modules store in Proxy mode;
+// blobs.Objects is one.
+type Files interface {
+	// Open streams a live object, or answers objectstore.ErrNotFound.
+	Open(ctx context.Context, store objectstore.Name, key string) (io.ReadCloser, error)
+	// Live reports whether the object is committed and not deleting.
+	Live(ctx context.Context, store objectstore.Name, key string) (bool, error)
+}
+
+// Rule decides whether a caller reads a module; the sharing service's
+// Reads is the registry's one read rule.
+type Rule interface {
+	Reads(ctx context.Context, p kernel.Principal, m port.Module) (bool, error)
+}
+
 // Deps are what the handlers read: the store, the access domain's
-// accounts, whose slug is a module's namespace, its authorizer, which
-// decides whether a caller reads a module's space, and the signer of a
-// download's URL, which lives URLTTL; a download answers 503 while Signer
-// is nil.
+// accounts, whose slug is a module's namespace, the read rule, and the
+// signer of a download's URL, which lives URLTTL; a download answers 503
+// while Signer is nil. In Proxy mode a download answers a URL under
+// PublicURL instead, sealed under Keys, and the file route streams the
+// object through Files; Mode is Presigned when empty.
 type Deps struct {
-	Store    Store
-	Accounts accessapi.Accounts
-	Authz    accessapi.Authorizer
-	Signer   Signer
-	URLTTL   time.Duration
+	Store     Store
+	Accounts  accessapi.AccountsBySlug
+	Rule      Rule
+	Signer    Signer
+	URLTTL    time.Duration
+	Mode      string
+	PublicURL string
+	Keys      filetoken.Keys
+	Files     Files
 	// Features decides whether the caller's organization has modules;
 	// nil admits every caller.
 	Features featuresapi.Options
@@ -87,40 +126,39 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get(VersionsPattern, h.versions)
 	r.Get(DownloadPattern, h.download)
 	r.Get(OtherPattern, unknown)
+	r.Get(FilesPattern, h.file)
 }
 
-// readable is the module the request's path names, when the caller may
-// read it; false for an anonymous caller, a namespace that is not the
-// caller's account's, an unknown module and a module whose space the
-// caller may not read, which the protocol answers alike.
+// readable is the module the request's path names, of the account its
+// namespace names, when the read rule lets the caller, one with no
+// credential included, read it; false for a namespace that names no
+// account, an unknown module and a module the caller may not read, which
+// the protocol answers alike.
 //
 // ref: decision 0014 § "Authentication and authorization"
 func (h *Handler) readable(r *http.Request) (port.Module, bool, error) {
 	ctx := r.Context()
-	p, ok := kernel.PrincipalFrom(ctx)
-	if !ok || p.AccountID.IsZero() {
+	p, _ := kernel.PrincipalFrom(ctx)
+	owner, err := h.d.Accounts.Find(ctx, chi.URLParam(r, "namespace"))
+	if errors.Is(err, accessapi.ErrNoAccount) {
 		return port.Module{}, false, nil
 	}
-	slug, err := h.d.Accounts.Slug(ctx, p.AccountID)
 	if err != nil {
 		return port.Module{}, false, err //nolint:wrapcheck // the access domain names the read
 	}
-	if slug != chi.URLParam(r, "namespace") {
-		return port.Module{}, false, nil
-	}
 	id := "terraform-" + chi.URLParam(r, "provider") + "-" + chi.URLParam(r, "name")
-	m, err := h.d.Store.BySlug(ctx, p.AccountID, id, port.NoLock)
+	m, err := h.d.Store.BySlug(ctx, owner.ID, id, port.NoLock)
 	if errors.Is(err, port.ErrNotFound) {
 		return port.Module{}, false, nil
 	}
 	if err != nil {
 		return port.Module{}, false, err //nolint:wrapcheck // the store names the read
 	}
-	read, err := h.d.Authz.Authorize(ctx, p, accessapi.ActionSpaceRead, m.Space)
+	read, err := h.d.Rule.Reads(ctx, p, m)
 	if err != nil {
-		return port.Module{}, false, err //nolint:wrapcheck // the snapshot's read names itself
+		return port.Module{}, false, err //nolint:wrapcheck // the rule names its read
 	}
-	if !read && p.Kind == kernel.PrincipalRun && p.StackID.IsZero() {
+	if !read && p.Kind == kernel.PrincipalRun && p.StackID.IsZero() && p.AccountID == m.Account {
 		if read, err = h.ownSpace(ctx, p, m.Space); err != nil {
 			return port.Module{}, false, err
 		}
@@ -290,25 +328,98 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request) {
 		notFound(w)
 		return
 	}
-	if err != nil || h.d.Signer == nil {
-		unavailable(w)
-		return
-	}
-	s, err := h.d.Signer.SignGetFor(r.Context(), objectstore.Modules, v.ArchiveKey, h.d.URLTTL)
-	if errors.Is(err, objectstore.ErrNotFound) {
-		notFound(w)
-		return
-	}
 	if err != nil {
 		unavailable(w)
+		return
+	}
+	got, ok := h.fileURL(r.Context(), w, v.ArchiveKey)
+	if !ok {
 		return
 	}
 	if err := h.d.Store.MarkPulled(r.Context(), m.Account, m.ID, v.ID, time.Now()); err != nil {
 		unavailable(w)
 		return
 	}
-	w.Header().Set("X-Terraform-Get", s.URL)
+	w.Header().Set("X-Terraform-Get", got)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// fileURL is the URL of the archive under key that a download answers:
+// the object store's signed URL, or in Proxy mode the server's own, which
+// is the file route's path with a token sealed for the key, living URLTTL.
+// It answers the refusal itself and reports false when it has none.
+func (h *Handler) fileURL(ctx context.Context, w http.ResponseWriter, key string) (string, bool) {
+	if h.d.Mode != Proxy {
+		if h.d.Signer == nil {
+			unavailable(w)
+			return "", false
+		}
+		s, err := h.d.Signer.SignGetFor(ctx, objectstore.Modules, key, h.d.URLTTL)
+		if errors.Is(err, objectstore.ErrNotFound) {
+			notFound(w)
+			return "", false
+		}
+		if err != nil {
+			unavailable(w)
+			return "", false
+		}
+		return s.URL, true
+	}
+	if h.d.Keys == nil || h.d.Files == nil {
+		unavailable(w)
+		return "", false
+	}
+	live, err := h.d.Files.Live(ctx, objectstore.Modules, key)
+	if err != nil {
+		unavailable(w)
+		return "", false
+	}
+	if !live {
+		notFound(w)
+		return "", false
+	}
+	token, err := filetoken.SealFile(h.d.Keys, objectstore.Modules, key, time.Now().Add(h.d.URLTTL))
+	if err != nil {
+		unavailable(w)
+		return "", false
+	}
+	return strings.TrimSuffix(h.d.PublicURL, "/") + "/registry/files/" + token + "/" + path.Base(key), true
+}
+
+// file streams the object a file URL's token names, when the name after
+// the token is the last segment of the object's key. The route is mounted
+// in every mode so that the route table and the document do not depend on
+// configuration, and answers not found to every request outside Proxy
+// mode, before it reads the token. A token that does not open, whatever
+// the reason, and a name that is not the object's are refused alike with
+// an empty body, so a caller learns nothing of which check failed.
+//
+// ref: decision 0014 § "Signed file URLs"
+func (h *Handler) file(w http.ResponseWriter, r *http.Request) {
+	if h.d.Mode != Proxy || h.d.Keys == nil || h.d.Files == nil {
+		notFound(w)
+		return
+	}
+	f, err := filetoken.OpenFile(h.d.Keys, time.Now(), chi.URLParam(r, "token"))
+	if err != nil || chi.URLParam(r, "name") != path.Base(f.Key) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	body, err := h.d.Files.Open(r.Context(), f.Store, f.Key)
+	if errors.Is(err, objectstore.ErrNotFound) {
+		notFound(w)
+		return
+	}
+	if err != nil {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Retry-After", "5")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	defer body.Close()
+	w.Header().Set("Content-Type", "application/gzip")
+	_, _ = io.Copy(w, body)
 }
 
 // notFound answers as Go's router does an unserved path, which is what

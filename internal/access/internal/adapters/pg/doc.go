@@ -9,7 +9,8 @@
 // account_settings, a row created on the first write, so an account without
 // one reads each column's default, organization_admins and
 // organization_keys, account_invitations and managed_user_groups, the OAuth
-// clients, requests and spent refresh tokens, spaces and space_closure,
+// clients, requests and spent refresh tokens, the terraform_login_codes
+// Terraform's login protocol issues, spaces and space_closure,
 // roles, role_actions and role_bindings, and the organization's
 // identity_providers, one per kind its default by a partial unique index,
 // with the member_identities that sign in through each, and member_links.

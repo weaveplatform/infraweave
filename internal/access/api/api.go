@@ -219,6 +219,34 @@ const (
 	OAuthTokenPattern     = "/oauth/token" //nolint:gosec // a route, not a credential
 )
 
+// The routes of Terraform's login protocol, login.v1, outside the API's
+// base URL where the discovery document names them: the authorization
+// endpoint a member's browser opens, which answers the CLI's loopback
+// listener with a code, and the token endpoint the CLI redeems the code
+// at. Neither takes a credential; the authorization endpoint reads the
+// browser's session itself.
+//
+// ref: decision 0014 § "Routes and packages"
+const (
+	TerraformLoginPattern = "/terraform-login"
+	TerraformTokenPattern = "/terraform/token" //nolint:gosec // a route, not a credential
+)
+
+// LoginService is a login.v1 entry of Terraform's service discovery
+// document: its authorization and token endpoints as paths on the
+// listener, which the document serves as absolute URLs under the public
+// URL, the client ID the CLI sends, and the grant types it may use.
+//
+// ref: decision 0014 § "Host and discovery"
+//
+//nolint:tagliatelle // the names Terraform's login protocol sets
+type LoginService struct {
+	Authz      string   `json:"authz"`
+	Client     string   `json:"client"`
+	GrantTypes []string `json:"grant_types"`
+	Token      string   `json:"token"`
+}
+
 // SCIMBaseURL is where the SCIM v2 service provider serves an identity
 // provider's provisioning, outside the API's base URL, and SCIMPatterns
 // the routes it is mounted at: its root and every path below it, whose
@@ -337,6 +365,21 @@ var ErrNoAccount = errors.New("no such account")
 // acct's slug, ErrNoAccount when no account has the ID.
 type Accounts interface {
 	Slug(ctx context.Context, acct kernel.AccountID) (string, error)
+}
+
+// OwnerAccount is an account found by its slug: its ID and its
+// organization's.
+type OwnerAccount struct {
+	ID           kernel.AccountID
+	Organization kernel.OrganizationID
+}
+
+// AccountsBySlug finds an account by its slug, which names it across the
+// installation, for a domain that names accounts by their subdomains, as
+// the module registry protocol's namespace and a module share do: Find
+// answers ErrNoAccount when no account has the slug.
+type AccountsBySlug interface {
+	Find(ctx context.Context, slug string) (OwnerAccount, error)
 }
 
 // OrganizationAccount is one account of an organization, as another

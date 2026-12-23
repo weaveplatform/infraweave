@@ -375,6 +375,13 @@
       "interface": "`stackIntegrationGcpCreate`, `stackIntegrationGcpDelete`, `StackIntegrations.gcp`",
       "phase": "P15",
       "why": "Live in the schema, deprecated there in favour of OIDC (report 26 section 7.6); served so every credential issuing path reaches Google Cloud ([0006](../research/decisions/0006-authentication-and-tokens.md#google-cloud-integration-credentials))"
+    },
+    {
+      "id": "DEP-10",
+      "treatment": "served",
+      "interface": "`Module.sharedAccounts`",
+      "phase": "P17",
+      "why": "Deprecated in the schema with no served replacement, and still the account side of a module's share set, which Spacelift's Terraform provider writes through `sharedAccounts` on the module's create and update inputs; served from the share set ([0014](../research/decisions/0014-module-and-provider-registry.md#sharing))"
     }
   ]
 }

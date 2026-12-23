@@ -54,17 +54,30 @@ func (s *initSteps) register(sc *godog.ScenarioContext) {
 	s.outputs = map[string]string{}
 	sc.After(s.end)
 	harness.ProcessOnly(sc, `^two infraweave servers, A and B, on one database, behind the registry's HTTPS front$`,
+		func(ctx context.Context) error { return s.servers(ctx, "") })
+	harness.ProcessOnly(sc,
+		`^two infraweave servers, A and B, on one database, behind the registry's HTTPS front, with the settings '([^']*)'$`,
 		s.servers)
-	sc.Step(`^(terraform|tofu) init of "([^"]+)" version "([^"]+)" with the API key token of the (\w+) key, `+
+	sc.Step(`^(terraform|tofu) init of "([^"]+)" version "([^"]+)" with (?:no credential|the API key token of the (\w+) key), `+
 		`in the workspace "(\w+)", exits (\d+)$`, s.init)
+	sc.Step(`^(terraform|tofu) init of "([^"]+)" version "([^"]+)" with the stored login of token "(\w+)", `+
+		`in the workspace "(\w+)", exits (\d+)$`, s.initLogin)
 	sc.Step(`^the output of the workspace "(\w+)" holds "([^"]+)"$`, s.holds)
 	sc.Step(`^the workspace "(\w+)" installed "([^"]+)" version "([^"]+)" as the module "(\w+)", `+
 		`holding the files of "([^"]+)" at "(\w+)"$`, s.installed)
 }
 
 // servers binds the HTTPS front, starts the scenario's two servers with
-// the front as their public URL, and serves the front to both.
-func (s *initSteps) servers(ctx context.Context) error {
+// the front as their public URL, and serves the front to both. settings,
+// when not empty, is a JSON object of the sections both servers run with.
+func (s *initSteps) servers(ctx context.Context, settings string) error {
+	if settings != "" {
+		var sections map[string]map[string]any
+		if err := json.Unmarshal([]byte(settings), &sections); err != nil {
+			return fmt.Errorf("%w: the settings %s: %w", harness.ErrStep, settings, err)
+		}
+		maps.Copy(s.w.Settings, sections)
+	}
 	listen, err := harness.ContainerListenHost(ctx)
 	if err != nil {
 		return err //nolint:wrapcheck // names the Docker call
@@ -108,32 +121,70 @@ func (s *initSteps) start(ctx context.Context) error {
 
 // init writes a workspace name whose module m is source at version from
 // the registry host, with a CLI configuration holding the tenant's API key
-// token for the host and the front's CA, runs tool init in it, and checks
-// its exit code.
+// token for the host, none when tenant is empty, and the front's CA, runs
+// tool init in it, and checks its exit code.
 func (s *initSteps) init(ctx context.Context, tool, source, version, tenant, name string, code int) error {
-	pinned := initTools[tool]
-	if !slices.Contains(s.w.Tags, pinned.tag) {
-		return fmt.Errorf("%w: a scenario that runs %s needs %s", harness.ErrStep, tool, pinned.tag)
-	}
 	if err := s.start(ctx); err != nil {
 		return err
 	}
-	t, err := s.w.Tenant(ctx, tenant)
+	config := ""
+	if tenant != "" {
+		t, err := s.w.Tenant(ctx, tenant)
+		if err != nil {
+			return err //nolint:wrapcheck // the harness names the tenant
+		}
+		config = fmt.Sprintf("credentials %q {\n  token = %q\n}\n", s.front.Host(), APIKeyToken(t.Key, t.Secret()))
+	}
+	return s.run(ctx, tool, source, version, name, code, map[string]string{".terraformrc": config},
+		"TF_CLI_CONFIG_FILE=/mnt/workspace/.terraformrc", "HOME=/tmp")
+}
+
+// initLogin is init with the scenario's token name stored where
+// terraform login and tofu login store it: credentials.tfrc.json in
+// ~/.terraform.d, under the registry host, and no CLI configuration.
+//
+// ref: report 15 § 9.5
+func (s *initSteps) initLogin(ctx context.Context, tool, source, version, token, name string, code int) error {
+	if err := s.start(ctx); err != nil {
+		return err
+	}
+	tok, ok := s.w.Tokens[token]
+	if !ok {
+		return fmt.Errorf("%w: no token %q", harness.ErrStep, token)
+	}
+	stored, err := json.Marshal(map[string]any{
+		"credentials": map[string]any{s.front.Host(): map[string]string{"token": tok}},
+	})
 	if err != nil {
-		return err //nolint:wrapcheck // the harness names the tenant
+		return fmt.Errorf("%w: %w", harness.ErrStep, err)
+	}
+	return s.run(ctx, tool, source, version, name, code,
+		map[string]string{"home/.terraform.d/credentials.tfrc.json": string(stored)},
+		"HOME=/mnt/workspace/home")
+}
+
+// run writes a workspace name whose module m is source at version from the
+// registry host, with extra files and the front's CA, runs tool init in it
+// with env besides the automation's, and checks its exit code.
+func (s *initSteps) run(ctx context.Context, tool, source, version, name string, code int, extra map[string]string, env ...string) error {
+	pinned := initTools[tool]
+	if !slices.Contains(s.w.Tags, pinned.tag) {
+		return fmt.Errorf("%w: a scenario that runs %s needs %s", harness.ErrStep, tool, pinned.tag)
 	}
 	dir := filepath.Join(s.w.Dir, "workspace-"+name)
 	host := s.front.Host()
 	files := map[string]string{
 		"main.tf": fmt.Sprintf("module \"m\" {\n  source  = %q\n  version = %q\n}\n", host+"/"+source, version),
-		".terraformrc": fmt.Sprintf("credentials %q {\n  token = %q\n}\n", host,
-			APIKeyToken(t.Key, t.Secret())),
-		"ca.pem": string(s.front.CA),
+		"ca.pem":  string(s.front.CA),
 	}
+	maps.Copy(files, extra)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("workspace: %w", err)
 	}
 	for f, content := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, f)), 0o750); err != nil {
+			return fmt.Errorf("workspace: %w", err)
+		}
 		if err := os.WriteFile(filepath.Join(dir, f), []byte(content), 0o600); err != nil {
 			return fmt.Errorf("workspace: %w", err)
 		}
@@ -153,10 +204,9 @@ func (s *initSteps) init(ctx context.Context, tool, source, version, tenant, nam
 	}
 	run, err := s.host.RunTool(ctx, harness.ToolRun{
 		Scenario: s.label, Network: s.network, Bin: bin, Dir: dir, Image: pinned.image, Hosts: hosts,
-		Env: []string{
-			"TF_IN_AUTOMATION=1", "TF_INPUT=0", "CHECKPOINT_DISABLE=1", "HOME=/tmp",
-			"TF_CLI_CONFIG_FILE=/mnt/workspace/.terraformrc", "SSL_CERT_FILE=/mnt/workspace/ca.pem",
-		},
+		Env: append([]string{
+			"TF_IN_AUTOMATION=1", "TF_INPUT=0", "CHECKPOINT_DISABLE=1", "SSL_CERT_FILE=/mnt/workspace/ca.pem",
+		}, env...),
 		Args: []string{"init", "-no-color"},
 	})
 	if err != nil {

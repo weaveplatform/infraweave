@@ -39,6 +39,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/settings"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/space"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/sso"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/terraformlogin"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/token"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/user"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
@@ -174,6 +175,7 @@ type Domain struct {
 	bindings       *binding.Service
 	holders        *holder.Service
 	oauth          *oauth.Service
+	terraformLogin *terraformlogin.Service
 	scim           *scim.Clients
 	// scimServer is the SCIM v2 service provider at accessapi.SCIMBaseURL.
 	scimServer nethttp.Handler
@@ -384,8 +386,12 @@ func New(d Deps) (*Domain, error) {
 		bindings: binding.NewService(
 			binding.Deps{Store: store, Authz: decide},
 		),
-		holders:    holder.NewService(store, decide),
-		oauth:      grants,
+		holders: holder.NewService(store, decide),
+		oauth:   grants,
+		terraformLogin: terraformlogin.NewService(terraformlogin.Deps{
+			Store: store, Tokens: tokens, Audience: d.Audience, Drop: auth.Cache().Drop,
+			CodeTTL: d.Settings.Tokens.OAuthCode.TTL, TokenTTL: d.Settings.Tokens.TerraformCLI.TTL, Now: now,
+		}),
 		scim:       scimClients,
 		scimServer: scimServer,
 		spaces: space.NewService(
@@ -476,7 +482,8 @@ func (d *Domain) Seats(ctx context.Context, org kernel.OrganizationID, acct kern
 // organization's identity providers at the sign-in and OIDC patterns, an
 // identity link's page and its sign-ins at the link patterns, the security
 // key page and ceremonies at accessapi.MFAPatterns, the
-// authorization server's endpoints at the OAuth patterns, and the
+// authorization server's endpoints at the OAuth patterns, Terraform's login
+// protocol at the Terraform patterns, and the
 // federation issuer's discovery document and JWKS at
 // FederationDiscoveryPatterns. A nil domain's answer 501, as its API
 // partial's operations do, so the routes the controls know of exist.
@@ -489,6 +496,7 @@ func (d *Domain) Routes(r chi.Router) {
 			accessapi.OAuthRegisterPattern, accessapi.OAuthAuthorizePattern,
 			accessapi.OAuthTokenPattern, accessapi.LinkPattern, accessapi.LinkProviderPattern,
 			accessapi.SAMLMetadataPattern, accessapi.SAMLACSPattern, accessapi.GitHubCallbackPattern,
+			accessapi.TerraformLoginPattern, accessapi.TerraformTokenPattern,
 		}, append(accessapi.MFAPatterns, d.FederationDiscoveryPatterns()...)...) {
 			r.HandleFunc(p, func(w nethttp.ResponseWriter, _ *nethttp.Request) {
 				problem.Write(w, problem.NotImplemented.New("No access domain serves this route."))
@@ -511,7 +519,25 @@ func (d *Domain) Routes(r chi.Router) {
 	http.NewMFA(d.mfa, d.signIn, d.authn, d.publicURL).Routes(r)
 	http.NewLinking(d.linking, d.authn).Routes(r)
 	http.NewOAuth(d.oauth).Routes(r)
+	http.NewTerraformLogin(d.terraformLogin, d.authn).Routes(r)
 	http.NewFederationDiscovery(d.federation, d.federationIssuer, d.federationJWKSURI).Routes(r)
+}
+
+// Discovery is the domain's entry of the service discovery document,
+// login.v1: Terraform's login protocol, through which terraform login and
+// tofu login sign a member in, with the client ID terraform-cli and the
+// authorization code grant alone. A nil domain's is the same, so the
+// document names the routes Routes answers 501 at.
+//
+// ref: decision 0014 § "Host and discovery"
+// ref: report 15 § 9.2
+func (*Domain) Discovery() map[string]accessapi.LoginService {
+	return map[string]accessapi.LoginService{"login.v1": {
+		Authz:      accessapi.TerraformLoginPattern,
+		Client:     terraformlogin.ClientID,
+		GrantTypes: []string{terraformlogin.GrantType},
+		Token:      accessapi.TerraformTokenPattern,
+	}}
 }
 
 // FederationDiscoveryPatterns are the routes Routes serves the federation
@@ -670,6 +696,23 @@ func (a accountSlugs) Slug(ctx context.Context, acct kernel.AccountID) (string, 
 	return acc.Slug.String(), err //nolint:wrapcheck // the store names the read
 }
 
+// Find finds the account slug of any organization; accessapi.ErrNoAccount
+// when no account has it.
+func (a accountSlugs) Find(ctx context.Context, slug string) (accessapi.OwnerAccount, error) {
+	acc, err := a.store.AccountWithSlug(ctx, kernel.Slug(slug))
+	switch {
+	case errors.Is(err, port.ErrNotFound):
+		return accessapi.OwnerAccount{}, fmt.Errorf("%w: %s", accessapi.ErrNoAccount, slug)
+	case err != nil:
+		return accessapi.OwnerAccount{}, err //nolint:wrapcheck // the store names the read
+	}
+	return accessapi.OwnerAccount{ID: acc.ID, Organization: acc.OrganizationID}, nil
+}
+
+// AccountsBySlug finds an account by its slug for a domain that names
+// accounts by their subdomains.
+func (d *Domain) AccountsBySlug() accessapi.AccountsBySlug { return accountSlugs{d.store} }
+
 // AccountOrganization is the organization that holds acct, for work
 // outside a request that knows only its account, as a queued job does;
 // the zero ID when no account acct exists.
@@ -697,7 +740,8 @@ func (d *Domain) Cron() []cron.Task {
 		Every: expireEvery,
 		Handler: func(ctx context.Context, _ queue.Job) error {
 			//nolint:wrapcheck // each names itself
-			return errors.Join(d.authn.Expire(ctx), d.oauth.Expire(ctx), d.signIn.Expire(ctx))
+			return errors.Join(d.authn.Expire(ctx), d.oauth.Expire(ctx), d.signIn.Expire(ctx),
+				d.terraformLogin.Expire(ctx))
 		},
 	})
 	if d.manual {

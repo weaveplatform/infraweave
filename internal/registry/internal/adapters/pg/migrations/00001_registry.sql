@@ -322,3 +322,94 @@ CREATE TABLE module_version_test_runs (
     FOREIGN KEY (account_id, module_id, version_id) REFERENCES module_versions (account_id, module_id, id) ON DELETE CASCADE,
     FOREIGN KEY (account_id, module_id, workspace_id) REFERENCES module_workspaces (account_id, module_id, id) ON DELETE CASCADE
 );
+
+-- A share of a module: one target that may consume it beyond its own
+-- space, a space of the module's account in target_space_id or another
+-- account of its organization in target_account_id, never both. Neither
+-- has a foreign key, since spaces and accounts belong to the access
+-- domain: a share holds its target space while it is written, and the
+-- registry's space guard refuses the space's deletion while a share names
+-- it; the registry's purge of a deleted account deletes the shares to it.
+-- A share goes with its module.
+-- ref: decision 0014 § "Sharing", § "Storage"
+CREATE TABLE module_shares (
+    account_id        uuid        NOT NULL,
+    id                uuid        NOT NULL,
+    module_id         uuid        NOT NULL,
+    target_space_id   uuid,
+    target_account_id uuid,
+    created_at        timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, id),
+    UNIQUE (account_id, module_id, target_space_id),
+    UNIQUE (account_id, module_id, target_account_id),
+    CHECK ((target_space_id IS NULL) <> (target_account_id IS NULL)),
+    FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE
+);
+
+-- A space's guard asks for the shares that name it, and a consumer's
+-- listing and the registry protocol for the shares to an account.
+CREATE INDEX module_shares_space ON module_shares (account_id, target_space_id)
+    WHERE target_space_id IS NOT NULL;
+CREATE INDEX module_shares_account ON module_shares (target_account_id)
+    WHERE target_account_id IS NOT NULL;
+
+-- A version of a Terraform provider, a draft until it is published and
+-- revoked after. id is its ULID, the ID the API names it by. number is
+-- unique for its provider whatever the status, so a deleted draft frees
+-- its number and a revoked version never does. gpg_key_id is the
+-- registered key that signs its SHA256SUMS. sums_* and signature_* are
+-- the SHA256SUMS file and its detached signature as the publisher
+-- declared them, each kept in the modules object store under its key.
+-- verified_at and verification_failure record the last verification.
+-- version is raised by every write of the row, and a version's ETag is
+-- derived from it.
+-- ref: decision 0014 § "Provider versions", § "Storage"; report 28 § 12.7
+CREATE TABLE provider_versions (
+    account_id           uuid        NOT NULL,
+    id                   uuid        NOT NULL,
+    provider_type        text        NOT NULL,
+    number               text        NOT NULL,
+    status               text        NOT NULL CHECK (status IN ('DRAFT', 'PUBLISHED', 'REVOKED')),
+    protocol_versions    text[]      NOT NULL DEFAULT '{}',
+    gpg_key_id           uuid        NOT NULL,
+    description          text,
+    sums_key             text        NOT NULL,
+    sums_sha256          text        NOT NULL,
+    sums_size            bigint      NOT NULL,
+    signature_key        text        NOT NULL,
+    signature_sha256     text        NOT NULL,
+    signature_size       bigint      NOT NULL,
+    verified_at          timestamptz,
+    verification_failure text,
+    -- When the version was published; the provider's latest version is the
+    -- PUBLISHED one published last.
+    published_at         timestamptz,
+    version              bigint      NOT NULL DEFAULT 1,
+    created_at           timestamptz NOT NULL DEFAULT now(),
+    updated_at           timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, id),
+    CONSTRAINT provider_versions_number UNIQUE (account_id, provider_type, number),
+    FOREIGN KEY (account_id, provider_type) REFERENCES terraform_providers (account_id, type),
+    FOREIGN KEY (account_id, gpg_key_id) REFERENCES gpg_keys (account_id, id)
+);
+-- The versions each key signs, which the foreign key's checks read.
+CREATE INDEX provider_versions_gpg_key ON provider_versions (account_id, gpg_key_id);
+
+-- A platform a provider version is built for, once per OS and
+-- architecture, with the zip archive declared for it, kept in the modules
+-- object store under archive_key, and its binary's SHA-256. Neither the
+-- OS nor the architecture is validated: Terraform validates them.
+-- ref: decision 0014 § "Provider versions"
+CREATE TABLE provider_version_platforms (
+    account_id     uuid        NOT NULL,
+    version_id     uuid        NOT NULL,
+    os             text        NOT NULL,
+    arch           text        NOT NULL,
+    archive_key    text        NOT NULL,
+    archive_sha256 text        NOT NULL,
+    archive_size   bigint      NOT NULL,
+    binary_sha256  text        NOT NULL,
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, version_id, os, arch),
+    FOREIGN KEY (account_id, version_id) REFERENCES provider_versions (account_id, id)
+);

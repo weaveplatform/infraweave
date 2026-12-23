@@ -368,9 +368,19 @@ components:
         shaSumsFileSHA:
           description: Hex-encoded SHA 256 checksum of the checksums file.
           type: string
+        shaSumsFileSize:
+          description: Size of the checksums file in bytes.
+          format: int64
+          minimum: 0
+          type: integer
         signatureFileSHA:
           description: Hex-encoded SHA 256 checksum of the checksums signature file.
           type: string
+        signatureFileSize:
+          description: Size of the checksums signature file in bytes.
+          format: int64
+          minimum: 0
+          type: integer
         signingKeyId:
           description: |-
             ID of the GPG key used to sign the provider binaries. This key must be
@@ -380,7 +390,9 @@ components:
         - number
         - protocolVersions
         - shaSumsFileSHA
+        - shaSumsFileSize
         - signatureFileSHA
+        - signatureFileSize
         - signingKeyId
       type: object
       x-graphql-type: TerraformProviderVersionInput
@@ -395,6 +407,11 @@ components:
         archiveChecksum:
           description: Hex-encoded SHA 256 checksum of the zip archive.
           type: string
+        archiveSize:
+          description: Size of the zip archive in bytes.
+          format: int64
+          minimum: 0
+          type: integer
         binaryChecksum:
           description: Hex-encoded SHA 256 checksum of the archived binary.
           type: string
@@ -406,6 +423,7 @@ components:
       required:
         - architecture
         - archiveChecksum
+        - archiveSize
         - binaryChecksum
         - os
       type: object
@@ -577,7 +595,9 @@ paths:
                 protocolVersions:
                   - "5.0"
                 shaSumsFileSHA: SHA256SUMS_FILE_SHA_HERE
+                shaSumsFileSize: 1024
                 signatureFileSHA: SIGNATURE_FILE_SHA_HERE
+                signatureFileSize: 566
                 signingKeyId: GPG_KEY_ID_HERE
               provider: PROVIDER_ID_HERE
             schema:
@@ -620,6 +640,7 @@ paths:
       x-infraweave-feature: terraform-provider-registry
       x-infraweave-subject: any
       x-infraweave-divergence:
+        - DV-147
         - idempotency-key
         - rate-limit
       x-rest-style: create
@@ -873,6 +894,7 @@ paths:
             example:
               architecture: amd64
               archiveChecksum: ARCHIVE_SHA256_HERE
+              archiveSize: 10485760
               binaryChecksum: BINARY_SHA256_HERE
               os: linux
             schema:
@@ -918,6 +940,7 @@ paths:
       x-infraweave-feature: terraform-providers
       x-infraweave-subject: path:terraformProviderVersionId:terraform_provider_version
       x-infraweave-divergence:
+        - DV-147
         - idempotency-key
         - rate-limit
       x-rest-style: action

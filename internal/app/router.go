@@ -157,7 +157,7 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 	d.VCS.Routes(r)
 	d.Policies.Routes(r)
 	d.Registry.Routes(r)
-	r.Get(DiscoveryPattern, discovery(c.PublicURL, d.Registry.Discovery()))
+	r.Get(DiscoveryPattern, discovery(c.PublicURL, d.Access.Discovery(), d.Registry.Discovery()))
 	strict := api.NewStrictHandlerWithOptions(
 		apiServer{
 			AccessAPI:        d.Access.API(),

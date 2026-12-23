@@ -10504,7 +10504,8 @@ paths:
       x-rest-style: create
   /modules/search:
     post:
-      description: Search Modules with a set of predicates, ordering and paging.
+      description: >-
+        Search Modules with a set of predicates, ordering and paging. With returnModuleSharing, the modules shared to the caller follow its own, each with only the members a consumer reads, its owner's subdomain among them, and every other member empty; only the name, label and moduleProvider predicates and the full text reach them.
       operationId: searchModules
       x-infraweave-feature: modules
       x-infraweave-action: SPACE_READ
@@ -10548,6 +10549,7 @@ paths:
         type: Query
       x-infraweave-cost: expensive
       x-infraweave-divergence:
+        - DV-150
         - rate-limit
       x-rest-style: search
   /modules/search/suggestions:
@@ -11645,7 +11647,7 @@ paths:
       description: Share a module with another account or another space
       operationId: moduleShare
       x-infraweave-feature: module-sharing
-      x-infraweave-action: SPACE_SHARE_MODULE
+      x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:moduleId:module
       parameters:
         - in: path
@@ -25359,7 +25361,9 @@ paths:
                 protocolVersions:
                   - "5.0"
                 shaSumsFileSHA: SHA256SUMS_FILE_SHA_HERE
+                shaSumsFileSize: 1024
                 signatureFileSHA: SIGNATURE_FILE_SHA_HERE
+                signatureFileSize: 566
                 signingKeyId: GPG_KEY_ID_HERE
               provider: PROVIDER_ID_HERE
             schema:
@@ -25402,6 +25406,7 @@ paths:
       x-infraweave-feature: terraform-provider-registry
       x-infraweave-subject: any
       x-infraweave-divergence:
+        - DV-147
         - idempotency-key
         - rate-limit
       x-rest-style: create
@@ -25655,6 +25660,7 @@ paths:
             example:
               architecture: amd64
               archiveChecksum: ARCHIVE_SHA256_HERE
+              archiveSize: 10485760
               binaryChecksum: BINARY_SHA256_HERE
               os: linux
             schema:
@@ -25700,6 +25706,7 @@ paths:
       x-infraweave-feature: terraform-providers
       x-infraweave-subject: path:terraformProviderVersionId:terraform_provider_version
       x-infraweave-divergence:
+        - DV-147
         - idempotency-key
         - rate-limit
       x-rest-style: action
@@ -35700,6 +35707,12 @@ components:
           items:
             $ref: '#/components/schemas/ConfigElementWithSource'
           type: array
+        sharedAccounts:
+          deprecated: true
+          description: List of the accounts (subdomains) which have access to the Module.
+          items:
+            type: string
+          type: array
         skipVendorBinaryDownload:
           description: Whether vendor binary downloads should be skipped during runs.
           type: boolean
@@ -35750,6 +35763,7 @@ components:
         - repository
         - repositoryTags
         - runtimeConfig
+        - sharedAccounts
         - skipVendorBinaryDownload
         - space
         - spaceDetails
@@ -35782,7 +35796,7 @@ components:
         cursor:
           type: string
         node:
-          $ref: '#/components/schemas/ModuleRef'
+          $ref: '#/components/schemas/Module'
       required:
         - cursor
         - node
@@ -35956,15 +35970,6 @@ components:
         - version
       type: object
       x-graphql-type: ModuleProviderDependency
-    ModuleRef:
-      description: A reference to a Module; fetch it with GET /modules/{moduleId}.
-      properties:
-        id:
-          type: string
-      required:
-        - id
-      type: object
-      x-graphql-type: Module
     ModuleRepositoryMetadata:
       description: ModuleRepositoryMetadata represents the entire module repository metadata.
       properties:
@@ -36162,6 +36167,12 @@ components:
           description: Optional runner image used to process the module metadata during parsing Run.
           nullable: true
           type: string
+        sharedAccounts:
+          description: Optional list of the accounts (subdomains) which have access to the Module.
+          items:
+            type: string
+          nullable: true
+          type: array
         skipVendorBinaryDownload:
           description: Whether vendor binary downloads should be skipped during runs.
           nullable: true
@@ -36262,6 +36273,14 @@ components:
           type: string
           x-terraform:
             - spacelift_module.runner_image
+        sharedAccounts:
+          description: Optional list of the accounts (subdomains) which have access to the Module.
+          items:
+            type: string
+          nullable: true
+          type: array
+          x-terraform:
+            - spacelift_module.shared_accounts
         skipVendorBinaryDownload:
           description: Whether vendor binary downloads should be skipped during runs.
           nullable: true
@@ -44283,9 +44302,19 @@ components:
         shaSumsFileSHA:
           description: Hex-encoded SHA 256 checksum of the checksums file.
           type: string
+        shaSumsFileSize:
+          description: Size of the checksums file in bytes.
+          format: int64
+          minimum: 0
+          type: integer
         signatureFileSHA:
           description: Hex-encoded SHA 256 checksum of the checksums signature file.
           type: string
+        signatureFileSize:
+          description: Size of the checksums signature file in bytes.
+          format: int64
+          minimum: 0
+          type: integer
         signingKeyId:
           description: |-
             ID of the GPG key used to sign the provider binaries. This key must be
@@ -44295,7 +44324,9 @@ components:
         - number
         - protocolVersions
         - shaSumsFileSHA
+        - shaSumsFileSize
         - signatureFileSHA
+        - signatureFileSize
         - signingKeyId
       type: object
       x-graphql-type: TerraformProviderVersionInput
@@ -44310,6 +44341,11 @@ components:
         archiveChecksum:
           description: Hex-encoded SHA 256 checksum of the zip archive.
           type: string
+        archiveSize:
+          description: Size of the zip archive in bytes.
+          format: int64
+          minimum: 0
+          type: integer
         binaryChecksum:
           description: Hex-encoded SHA 256 checksum of the archived binary.
           type: string
@@ -44321,6 +44357,7 @@ components:
       required:
         - architecture
         - archiveChecksum
+        - archiveSize
         - binaryChecksum
         - os
       type: object

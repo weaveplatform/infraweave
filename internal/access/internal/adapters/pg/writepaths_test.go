@@ -29,6 +29,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/settings"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/space"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/sso"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/terraformlogin"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/user"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -198,6 +199,19 @@ func writePaths(w *auditWorld) []writePath {
 					ss.CreatedAt = now
 					return ss, nil
 				})
+			return one(err)
+		}},
+		{"RedeemTerraformLoginCode", func(ctx context.Context) ([]kernel.AccountID, error) {
+			_, hash := session.NewSecret()
+			if err := w.x.s.CreateTerraformLoginCode(ctx, terraformlogin.Code{
+				Hash: hash, OrganizationID: w.x.org, AccountID: w.x.acct, MemberID: w.x.member,
+				RedirectURI: "http://localhost:10000/login", Challenge: oauth.Challenge("audit"),
+				CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Minute),
+			}); err != nil {
+				return nil, err
+			}
+			_, _, err := w.x.s.WithLoginEvaluator(grantAuditEvaluator{}).RedeemTerraformLoginCode(ctx, hash,
+				func(c terraformlogin.Code, o oauth.Owner) (session.Session, error) { return cliSession(c, o), nil })
 			return one(err)
 		}},
 		{"CreateSpace", func(ctx context.Context) (_ []kernel.AccountID, err error) {

@@ -49,7 +49,11 @@ func (s Server) ModulePatch(ctx context.Context, req api.ModulePatchRequestObjec
 		if err != nil {
 			return api.ModuleUpdateV2Input{}, 0, err //nolint:wrapcheck // the access domain names it
 		}
-		return inputView(m, slugs[m.Space]), m.Version, nil
+		shared, err := s.sharedAccounts(ctx, m)
+		if err != nil {
+			return api.ModuleUpdateV2Input{}, 0, err
+		}
+		return inputView(m, slugs[m.Space], shared), m.Version, nil
 	}
 	write := func(body api.ModuleUpdateV2Input, expect kernel.Expect) (port.Module, error) {
 		return s.svc.Update(ctx, p, req.ModuleId, expect, updateInput(body)) //nolint:wrapcheck // as above
@@ -67,8 +71,15 @@ func (s Server) ModulePatch(ctx context.Context, req api.ModulePatchRequestObjec
 	}, nil
 }
 
-// updateInput is a moduleUpdateV2 body as the service takes it.
+// updateInput is a moduleUpdateV2 body as the service takes it; a body
+// that leaves out sharedAccounts shares the module with no account.
+//
+// ref: decision 0022 § "Updates"; capture C367
 func updateInput(b api.ModuleUpdateV2Input) module.UpdateInput {
+	shared := []string{}
+	if b.SharedAccounts != nil {
+		shared = *b.SharedAccounts
+	}
 	in := module.UpdateInput{
 		Repository: b.Repository, RepositoryURL: b.RepositoryURL, VCSIntegration: b.VcsIntegrationId,
 		Settings: module.Settings{
@@ -76,7 +87,8 @@ func updateInput(b api.ModuleUpdateV2Input) module.UpdateInput {
 			Administrative: b.Administrative, GithubDeploy: b.GithubActionDeploy,
 			LocalPreview: b.LocalPreviewEnabled, Protected: b.ProtectFromDeletion,
 			RunnerImage: b.RunnerImage, SkipVendor: b.SkipVendorBinaryDownload,
-			WorkerPool: b.WorkerPool,
+			WorkerPool:     b.WorkerPool,
+			SharedAccounts: &shared,
 		},
 	}
 	if b.Namespace != nil {
@@ -101,9 +113,9 @@ func updateInput(b api.ModuleUpdateV2Input) module.UpdateInput {
 	return in
 }
 
-// inputView is m as a moduleUpdateV2 body, in space, which a merge patch
-// changes.
-func inputView(m port.Module, space string) api.ModuleUpdateV2Input {
+// inputView is m as a moduleUpdateV2 body, in space and shared to the
+// accounts shared names, which a merge patch changes.
+func inputView(m port.Module, space string, shared []string) api.ModuleUpdateV2Input {
 	provider := api.VCSProvider(m.Provider)
 	tool := api.TerraformWorkflowTool(m.WorkflowTool)
 	labels := m.Labels
@@ -114,6 +126,7 @@ func inputView(m port.Module, space string) api.ModuleUpdateV2Input {
 		Administrative: &m.Administrative, GithubActionDeploy: &m.GithubDeploy,
 		LocalPreviewEnabled: &m.LocalPreview, ProtectFromDeletion: &m.Protected,
 		SkipVendorBinaryDownload: &m.SkipVendor, WorkflowTool: &tool,
+		SharedAccounts: &shared,
 	}
 	if m.VCSIntegration != nil {
 		id := m.VCSIntegration.String()
@@ -157,6 +170,24 @@ func (s Server) setDisabled(ctx context.Context, slug string, disabled bool) (ap
 		return api.Module{}, moduleError(err)
 	}
 	return s.view(ctx, p, m)
+}
+
+// ModulePublish makes a module readable by anyone, for good, and answers
+// it.
+func (s Server) ModulePublish(ctx context.Context, req api.ModulePublishRequestObject) (api.ModulePublishResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m, err := s.svc.Publish(ctx, p, req.ModuleId)
+	if err != nil {
+		return nil, moduleError(err)
+	}
+	v, err := s.view(ctx, p, m)
+	if err != nil {
+		return nil, err
+	}
+	return api.ModulePublish200JSONResponse{Body: v}, nil
 }
 
 // ModuleDelete deletes a module and answers it as it was.

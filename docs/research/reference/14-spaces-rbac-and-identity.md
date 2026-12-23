@@ -1458,7 +1458,7 @@ Source: [G].
 | Behaviour | Detail | Source |
 |---|---|---|
 | Token | A JWT bearer token; session `id` equals the JWT ID; GitHub-token logins last about 10 hours | [G] `Session.id`, [D] [api] |
-| Channels | Web, spacectl and `terraform login` keep separate sessions; a new login replaces only the earlier session of the same channel; a spacectl session expires with the browser session it came from but survives browser logout | [RN] 2026-10-12 |
+| Channels | Web, spacectl and `terraform login` keep separate sessions; a new login replaces only the earlier session of the same channel; a spacectl session expires with the browser session it came from but survives browser logout; how a `terraform login` session meets a second login and a browser logout is not yet observed (C363) | [RN] 2026-10-12 |
 | Listing | `sessions` lists active sessions; empty on Starter | [G] |
 | Ending | `logout` (own), `sessionDelete(id)` (not on Starter), `sessionDeleteAll` (all but the caller's) | [G] |
 | Forced invalidation | Switching strategy; any login policy change; enforcing MFA; unlinking SSO; SCIM delete or deactivate | [D] [iam-admin], [D] [login-policy], [D] [mfa], [D] [sso], [D] [scim] |

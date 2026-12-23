@@ -91,6 +91,9 @@ type World struct {
 	// storeRelay's under stress.
 	storePort  string
 	storeRelay *StoreRelay
+	// relayStore asks for the store relay whatever the suite's stress, so a
+	// step can stop and start the store as the servers reach it.
+	relayStore bool
 	// HostPorts are further ports on the host's loopback that the
 	// scenario's run containers reach, such as the cloud token service
 	// fakes' a run exchanges its OIDC federation token at; a step adds
@@ -289,6 +292,16 @@ func (w *World) SignedClient() *http.Client {
 
 var signed = &http.Client{Timeout: 30 * time.Second}
 
+// RelayStore asks that the servers of the scenario reach the object store
+// through the scenario's own relay, which StoreRelay returns once a server
+// has started, whatever the suite's stress; it holds before the first
+// server starts.
+func (w *World) RelayStore() { w.relayStore = true }
+
+// StoreRelay is the relay the scenario's servers reach the object store
+// through, nil until a server has started with one.
+func (w *World) StoreRelay() *StoreRelay { return w.storeRelay }
+
 // Objects is the scenario's object storage root, which all its servers
 // share.
 func (w *World) Objects() string { return filepath.Join(w.Dir, "objects") }
@@ -336,8 +349,9 @@ func (w *World) startProcess(ctx context.Context, settings map[string]any) (*Ser
 // objectStore is config with, for an @objectstore scenario, the s3 driver
 // on the scenario's Bucket, which it creates on first use, and the
 // store's keys in the environment its servers start with, where the
-// driver reads them; under a stress of the store, the driver's endpoint
-// is the scenario's store relay, which it starts on first use. Every
+// driver reads them; under a stress of the store, or when a step asked for
+// one with RelayStore, the driver's endpoint is the scenario's store relay,
+// which it starts on first use. Every
 // other scenario keeps the fs driver under Objects.
 //
 // ref: decision 0016
@@ -350,7 +364,7 @@ func (w *World) objectStore(ctx context.Context, config []byte) ([]byte, error) 
 		return nil, err //nolint:wrapcheck // names @objectstore
 	}
 	endpoint := store.Endpoint
-	if w.Suite.Stress.store() {
+	if w.Suite.Stress.store() || w.relayStore {
 		if w.storeRelay == nil {
 			if w.storeRelay, err = StartStoreRelay(ctx, endpoint, w.Suite.Stress); err != nil {
 				return nil, err

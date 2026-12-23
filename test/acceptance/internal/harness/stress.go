@@ -128,12 +128,14 @@ const maxDrain = 16 << 20
 type StoreRelay struct {
 	// URL is the relay's base URL; Port is its port.
 	URL, Port string
-	srv       *http.Server
-	proxy     *httputil.ReverseProxy
-	stress    Stress
-	mu        sync.Mutex
-	refusals  Refusals
-	calls     []Call
+	// srv serves the relay's listener, and is replaced by Resume; mu
+	// guards it with the counts.
+	srv      *http.Server
+	proxy    *httputil.ReverseProxy
+	stress   Stress
+	mu       sync.Mutex
+	refusals Refusals
+	calls    []Call
 }
 
 // Refusals counts the signed requests a store relay may refuse, uploads
@@ -180,9 +182,41 @@ func StartStoreRelay(ctx context.Context, target string, stress Stress) (*StoreR
 			w.WriteHeader(http.StatusBadGateway)
 		},
 	}
-	r.srv = &http.Server{Handler: r, ReadHeaderTimeout: 10 * time.Second}
-	go func() { _ = r.srv.Serve(ln) }()
+	r.serve(ln)
 	return r, nil
+}
+
+// serve serves the relay on ln, in place of whatever served it.
+func (r *StoreRelay) serve(ln net.Listener) {
+	srv := &http.Server{Handler: r, ReadHeaderTimeout: 10 * time.Second}
+	r.mu.Lock()
+	r.srv = srv
+	r.mu.Unlock()
+	go func() { _ = srv.Serve(ln) }()
+}
+
+// Pause stops the relay's listener and drops its connections, so the
+// servers' requests of the store are refused, as a store that is down
+// refuses them, until Resume.
+func (r *StoreRelay) Pause() error {
+	r.mu.Lock()
+	srv := r.srv
+	r.mu.Unlock()
+	if err := srv.Close(); err != nil {
+		return fmt.Errorf("store relay: %w", err)
+	}
+	return nil
+}
+
+// Resume listens again on the port the relay was started on, which the
+// URLs the servers sign and their store endpoint name.
+func (r *StoreRelay) Resume(ctx context.Context) error {
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:"+r.Port)
+	if err != nil {
+		return fmt.Errorf("store relay: %w", err)
+	}
+	r.serve(ln)
+	return nil
 }
 
 // ServeHTTP holds req for the latency, then refuses it or passes it on.
@@ -300,7 +334,10 @@ func (r *StoreRelay) Calls() []Call {
 
 // Close stops the relay.
 func (r *StoreRelay) Close(ctx context.Context) error {
-	if err := r.srv.Shutdown(ctx); err != nil {
+	r.mu.Lock()
+	srv := r.srv
+	r.mu.Unlock()
+	if err := srv.Shutdown(ctx); err != nil {
 		return fmt.Errorf("store relay: %w", err)
 	}
 	return nil

@@ -317,6 +317,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Spaces:         access.Spaces(),
 		Authz:          access.Authorizer(),
 		Accounts:       access.Accounts(),
+		Owners:         access.AccountsBySlug(),
 		Pools:          workers.Pools(),
 		PoolMetadata:   workers.PoolMetadata(),
 		StackIDs:       stacks.StackIDs(),
@@ -327,6 +328,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		PolicyChanges:  policies.ModuleChanges(),
 		Integrations:   cloud.ModuleIntegrations(),
 		PublicURL:      c.Server.PublicURL,
+		FileKeys:       keys,
 		Features:       features.Entitlements(),
 		Objects:        objects,
 		Queue:          queue.New(db.Primary()),
@@ -342,6 +344,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	registryDomain.BindRuns(runs.RunAccess())
 	access.ResolveSubjects(registryassembly.Entity, registryDomain.SpaceOf())
 	access.ResolveSubjects(registryassembly.ProviderEntity, registryDomain.ProviderSpaceOf())
+	access.ResolveSubjects(registryassembly.ProviderVersionEntity, registryDomain.ProviderVersionSpaceOf())
 	access.ResolveSubjects(AttachmentTarget, attachmentTargets(stacks.SpaceOf(), registryDomain.SpaceOf()))
 	configuration.BindModules(registryDomain.ContextAttachments())
 	policies.BindModules(registryDomain.PolicyAttachments())

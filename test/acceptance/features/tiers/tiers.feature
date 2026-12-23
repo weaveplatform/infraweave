@@ -110,14 +110,28 @@ Feature: Tiers, organization tiers, grants and billing through the operator API
     Then it answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "terraform-provider-registry"
     And the answer's tiers is '["Business","Enterprise"]'
+    When token "h" sends "POST /api/v1/terraform-providers" with '{"type":"widgets","space":"legacy"}' through A
+    And it answers 201
+    And the GPG key fixture "primary-signs" is kept as "primary"
+    And token "h" sends "POST /api/v1/gpg-keys" with '{"name":"old","asciiArmor":"{primary}"}' through A
+    And it answers 201
+    And the answer's id is kept as the version "oldKey"
+    And token "h" sends "POST /api/v1/gpg-keys/{oldKey}/revoke" through B
+    And it answers 200
+    And token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.0.0","protocolVersions":["6.0"],"signingKeyId":"0123456789ABCDEF","shaSumsFileSHA":"0000000000000000000000000000000000000000000000000000000000000000","signatureFileSHA":"0000000000000000000000000000000000000000000000000000000000000000","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    Then it answers a 403 problem "feature-not-in-tier"
+    And the problem names the feature "terraform-provider-registry"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"widgets","input":{"number":"1.0.0","protocolVersions":["6.0"],"signingKeyId":"{oldKey}","shaSumsFileSHA":"0000000000000000000000000000000000000000000000000000000000000000","signatureFileSHA":"0000000000000000000000000000000000000000000000000000000000000000","shaSumsFileSize":1,"signatureFileSize":1}}' through B
+    Then it answers a 403 problem "feature-not-in-tier"
+    And the problem names the feature "terraform-provider-registry"
     When token "op" gives the accountAdmin organization the tier "Starter" through A
     Then "POST /api/v1/terraform-provider-versions" through B with token "h" eventually answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "terraform-provider-registry"
     And the answer's tiers is '["Business","Enterprise"]'
     When token "op" gives the accountAdmin organization the tier "Business" through A
     Then "POST /api/v1/terraform-provider-versions" through B with token "h" eventually answers a 400 problem "invalid-request"
-    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"nosuch","input":{"number":"1.0.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"0000000000000000000000000000000000000000000000000000000000000000","signatureFileSHA":"0000000000000000000000000000000000000000000000000000000000000000"}}' through A
-    Then it answers a 501 problem "not-implemented"
+    When token "h" sends "POST /api/v1/terraform-provider-versions" with '{"provider":"nosuch","input":{"number":"1.0.0","protocolVersions":["6.0"],"signingKeyId":"B50361E549F7E95C","shaSumsFileSHA":"0000000000000000000000000000000000000000000000000000000000000000","signatureFileSHA":"0000000000000000000000000000000000000000000000000000000000000000","shaSumsFileSize":1,"signatureFileSize":1}}' through A
+    Then it answers a 404 problem "not-found"
 
   @op:terraformProviderCreate @op:terraformProviders @case:success
   Scenario: Free serves Terraform providers

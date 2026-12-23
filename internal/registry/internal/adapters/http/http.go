@@ -8,6 +8,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
+	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -16,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/provider"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/sharing"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -27,16 +29,18 @@ import (
 // the caller cannot read; a create decides its own, on the space it
 // resolves.
 type Server struct {
-	svc       *module.Service
-	keys      *gpg.Service
-	providers *provider.Service
-	versions  *version.Service
-	authz     accessapi.Authorizer
-	spaces    accessapi.Spaces
-	accounts  accessapi.Accounts
-	attached  Attached
-	host      string
-	runViews  runsapi.ModuleRunViews
+	svc              *module.Service
+	keys             *gpg.Service
+	providers        *provider.Service
+	providerVersions *provider.Versions
+	versions         *version.Service
+	sharing          *sharing.Service
+	authz            accessapi.Authorizer
+	spaces           accessapi.Spaces
+	accounts         accessapi.Accounts
+	attached         Attached
+	host             string
+	runViews         runsapi.ModuleRunViews
 }
 
 // Attached reads what other domains attach to a module, for its view:
@@ -104,6 +108,9 @@ func principal(ctx context.Context) (kernel.Principal, error) {
 // moduleError answers the service's refusals. A *kernel.Invalid and a
 // stale If-Match are answered as they are.
 func moduleError(err error) error {
+	if r, ok := errors.AsType[*featuresapi.Refusal](err); ok {
+		return refusal(r)
+	}
 	if d, ok := errors.AsType[*module.Denied](err); ok {
 		p := problem.Forbidden.New(fmt.Sprintf("You may not perform %s here.", d.Action))
 		p.Action = string(d.Action)
@@ -116,6 +123,9 @@ func moduleError(err error) error {
 	if _, ok := errors.AsType[*module.IDHeldByStack](err); ok {
 		return problem.AlreadyExists.Error(stacksapi.IDTaken) //nolint:wrapcheck // a problem, answered as it is
 	}
+	if errors.Is(err, module.ErrPublic) {
+		return problem.InvalidState.Error("A public module cannot be deleted.") //nolint:wrapcheck // a problem, answered as it is
+	}
 	if errors.Is(err, runsapi.ErrModuleRunsActive) {
 		//nolint:wrapcheck // a problem, answered as it is
 		return problem.InvalidState.Error("could not delete module when there are runs in progress")
@@ -126,4 +136,21 @@ func moduleError(err error) error {
 			fmt.Sprintf("Another module of this account has the ID %q.", t.Slug))
 	}
 	return err
+}
+
+// refusal answers the features domain's refusal of a feature a request's
+// member needs.
+func refusal(r *featuresapi.Refusal) error {
+	p := problem.FeatureNotInTier.New(fmt.Sprintf("The organization's tier does not include %s.", r.Feature))
+	p.Feature, p.Tiers = r.Feature, r.Tiers
+	if r.Disabled {
+		p = problem.FeatureDisabled.New(fmt.Sprintf("The operator has switched off %s for this installation.", r.Feature))
+		p.Feature = r.Feature
+	}
+	if r.Preview {
+		p = problem.PreviewNotEnabled.New(fmt.Sprintf(
+			"%s is in preview, and this account has not opted in to feature previews.", r.Feature))
+		p.Feature = r.Feature
+	}
+	return &problem.Error{Problem: p}
 }

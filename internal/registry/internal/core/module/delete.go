@@ -10,8 +10,8 @@ import (
 )
 
 // Delete deletes p's module slug, when expect accepts its version, and
-// answers it as it was. A module protected from deletion is refused, as a
-// stack is; its versions do not hold it, and go with it, each with its
+// answers it as it was. A public module is refused before any other
+// check, and so is a module protected from deletion, as a stack is; its versions do not hold it, and go with it, each with its
 // archive and its test runs, and so do its runs once each has ended. A
 // module one of whose runs is under way is refused with
 // runsapi.ErrModuleRunsActive and nothing is deleted.
@@ -25,6 +25,9 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 			return &Missing{Kind: "module", ID: slug}
 		} else if err != nil {
 			return err //nolint:wrapcheck // the store names the read
+		}
+		if m.Public {
+			return ErrPublic
 		}
 		if err := expect.Check(m.Version); err != nil {
 			return err //nolint:wrapcheck // kernel.ErrStale is the answer
@@ -50,3 +53,9 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 	})
 	return m, err //nolint:wrapcheck // each step in the transaction names itself
 }
+
+// ErrPublic refuses deleting a public module, which anyone may have
+// installed.
+//
+// ref: decision 0014 § "Sharing"; capture C368
+var ErrPublic = errors.New("a public module cannot be deleted")

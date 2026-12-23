@@ -172,6 +172,7 @@ func (s *Store) accountsOf(ctx context.Context, orgs []operator.Organization) er
 var deleteOrganization = []string{
 	`UPDATE sessions SET parent_session_id = NULL
 		WHERE organization_id = $1 AND parent_session_id IS NOT NULL`,
+	`DELETE FROM terraform_login_codes WHERE organization_id = $1`,
 	`DELETE FROM sessions WHERE organization_id = $1`,
 	`DELETE FROM api_keys WHERE account_id IN (SELECT id FROM accounts WHERE organization_id = $1)`,
 	`DELETE FROM account_invitations

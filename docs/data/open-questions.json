@@ -4901,6 +4901,205 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C363",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "How does Spacelift's login.v1 flow behave for terraform login? Record: (1) whether the page at authz asks the member to confirm, or to choose an account, before it redirects to the CLI's listener, and what a browser with no session is shown; (2) the members of the token endpoint's answer (access_token, token_type, expires_in, any refresh_token) and the lifetime the stored token's claims give; (3) whether the stored token reads the API beyond the registry: one GraphQL read of a module with it as a bearer; (4) after a second terraform login, whether the first token still reads the registry; (5) after logging out of the browser, whether the token still reads the registry. Drafted until recorded: an immediate redirect with no confirmation page, for the browser session's account; access_token, token_type bearer and expires_in; 30 days (decision 0006, infraweave's own number); a token that reads the served API as its member; a second login replaces the first; the token outlives the browser's logout",
+      "howToCapture": "run terraform login spacelift.io, or the account's own host, in a browser that is already signed in, and once more from a browser with no session; decode the token stored in ~/.terraform.d/credentials.tfrc.json; read a module through GraphQL and through the registry with it; log in a second time and read the registry with the first token; log out of the browser and read the registry with the second",
+      "blocks": "terraform login: the authorization endpoint's immediate redirect, its entry of the one account that admits a member whose session is in none, and its refusal when several or none admit the member; the token answer's members and the token's reads of the API; the replacement of a session by the member's next login; the session's survival of the browser's logout; auth.tokens.terraform_cli.ttl's default. A confirmation or account-choice page, if observed, is a console page: the maintainer decides before one is added",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md",
+        "docs/research/reference/14-spaces-rbac-and-identity.md"
+      ]
+    },
+    {
+      "id": "C364",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Does moduleShare replace a module's whole share set, and what happens to a space a module is shared to when it is deleted? Drafted: the call replaces the whole set, so a share with spaces [t] and then with [u] leaves u alone; a space a module is shared to is in use and its deletion is refused with 422, as the deletion of any space a row names is",
+      "howToCapture": "with a second account: moduleShare a module with spaces [t], then with [u], reading moduleShares after each; then delete space u while the module is shared to it and record the answer and moduleShares",
+      "blocks": "moduleShare's replacement of the share set; the deletion of a space a module is shared to",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
+    },
+    {
+      "id": "C365",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does moduleShare answer an entry that names no space, and one that names no account? Drafted: 422 validation-failed naming the entry, with the same words for an unknown account and another organization's",
+      "howToCapture": "with a second account: moduleShare with a space ID that names no space, and with an account subdomain that names no account; record each status and message",
+      "blocks": "moduleShare's refusal of an unknown space or account",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
+    },
+    {
+      "id": "C366",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does a member of a target account or space see of a shared module, and who in a target account may consume it? Drafted: sharedModulesV2 lists the share with the ModuleShare members; searchModules lists it only with returnModuleSharing true, reduced to the same members, with ownerSubdomain the owner's subdomain; module(id) answers not found; every principal of a target account consumes it",
+      "howToCapture": "with a second account the first shares a module with: as a member of the target account, and of a target space, call sharedModulesV2, searchModules with returnModuleSharing true and false, and module(id) of the shared module; record which calls list it and every member filled, ownerSubdomain included; record whether every member of the target account may consume it, or only some spaces of it",
+      "blocks": "a consumer's view of a shared module; which principals of a target account consume it",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
+    },
+    {
+      "id": "C367",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Does moduleUpdateV2 without sharedAccounts keep a module's account shares, and with an empty list remove them? Drafted: as every update, an absent member of a PUT resets to its default, no account shares, and a PATCH keeps it",
+      "howToCapture": "with a second account: share a module with it through moduleShare, then call moduleUpdateV2 without sharedAccounts and then with an empty list, reading moduleShares and sharedAccounts after each",
+      "blocks": "sharedAccounts on moduleUpdateV2 when absent and when empty",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
+    },
+    {
+      "id": "C368",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What do modulePublish of a module already public and moduleDelete of a public module answer? Spacelift's schema says only \"Public Modules cannot be deleted or marked private.\" Drafted: the second modulePublish answers the module again; moduleDelete is refused with 409 invalid-state",
+      "howToCapture": "on a throwaway module: modulePublish twice, then moduleDelete; record each answer and message",
+      "blocks": "modulePublish of a public module; moduleDelete of a public module",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
+    },
+    {
+      "id": "C369",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "Which provider version numbers does terraformProviderVersionCreate accept, and what does it answer for each of 1.2, v1.2.0, 1.3.0-rc.1, 1.2.0+build.5 and not-a-version? Spacelift's schema says only \"Semantically versioned number\". Until observed, infraweave accepts 1.3.0-rc.1 as sent and refuses the other four with 422 at /input/number. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), create a version with each number; record the number each answers or its error text",
+      "blocks": "the provider version number rule",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C370",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What does terraformProviderVersionCreate answer for a signingKeyId that is unregistered, a revoked key's, a registered key's ID in lower case and a registered key's signing subkey ID, and which signingKeyId does the version read back? Spacelift's schema says \"This key must be registered with the Spacelift account, and may not be revoked.\" Until observed, decision 0014 § \"GPG keys\" stands: either case and a signing subkey's ID name the key, the version reads back the registered key's id, and an unregistered or revoked key answers 422 at /input/signingKeyId with infraweave's own text. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), create a version naming each key ID; record each answer or error text and the version's signingKeyId",
+      "blocks": "the signing key a version names and its refusal texts",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C371",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What error text does terraformProviderVersionCreate answer for a number its provider already has? Spacelift's schema says the number is \"unique for this provider\". Until observed, infraweave answers 409 already-exists and no detail is asserted. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), create one number twice for one provider; record the error text",
+      "blocks": "the duplicate number's detail",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C372",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What does terraformProviderVersionRegisterPlatformV2 answer when a draft's OS and architecture are registered again with the same archiveChecksum, and with another, and what does the version's platforms then hold? Spacelift's request docs say \"This call is idempotent so registering the same platform multiple times will not create multiple copies\". Until observed, infraweave answers the same upload for the same declaration and lets a new declaration replace the old while the version is a draft, the pair listed once. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), register linux/amd64 twice with one archiveChecksum, then with another; record each answer and the version's platforms",
+      "blocks": "a platform registered again with another archive",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C373",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "May a writer, not an admin, of a provider's space create a version and register its platforms, and which allowedActions does a version list for an admin and for a writer? Report 15 § 10.7 says the version actions \"fall back to Writer\" and § 10.3 that the publishing key \"must be admin of the provider's space\". Until observed, a writer may, and a version lists the caller's actions among the catalogue's five that act on a version that exists: TERRAFORM_PROVIDER_VERSION_UPDATE, _DELETE, _PUBLISH, _REVOKE and _REGISTER_PLATFORM. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), with an API key that is a writer of the provider's space, call terraformProviderVersionCreate and terraformProviderVersionRegisterPlatformV2; read the version as the admin and as the writer and record each allowedActions",
+      "blocks": "who publishes a provider version and a version's allowedActions",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C374",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What does terraformProviderDelete answer for a provider that has a draft, a published or a revoked version, and can the provider and the same number be created again afterwards? Until observed, the delete removes the provider's versions, whatever their status, with their platforms and files, and frees their numbers. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), delete a provider that has a draft, create it again and create the same number; repeat with a published version and with a revoked one; record each answer",
+      "blocks": "deleting a provider that has versions",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C375",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "When an account that holds a draft provider version moves to a plan without provider versions, what do terraformProviderVersionUpdate and terraformProviderVersionDelete answer on the draft? Until observed, decision 0014 § \"Features\" stands: creating a version is the only operation the tier gates. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), create a draft, move the account to a plan without provider versions if the plan can be changed, then call terraformProviderVersionUpdate and terraformProviderVersionDelete on the draft; record each answer",
+      "blocks": "which provider version writes the tier gates",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C376",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What does terraformProviderVersionVerify read, and what does it record? On a draft with a correct SHA256SUMS and signature: an archive uploaded with other bytes, an archive never uploaded, a signing key revoked after the version was created, a signature by another key, and a signature made with gpg --detach-sign --digest-algo SHA1. Until observed, Verify compares the file's lines with the registered checksums, reads no archive, succeeds for a key revoked after the version was created, records infraweave's own verificationFailure texts, and fails a SHA-1 signature on every server, because a server that enforces FIPS 140-3 cannot compute SHA-1 and the answer must not depend on that mode. If Spacelift verifies a SHA-1 signature, the maintainer decides before either answer is built. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), create a draft with a correct SHA256SUMS and signature, then call terraformProviderVersionVerify after each change: other bytes as one archive, one archive not uploaded, the signing key revoked; also verify sums signed by another key and a signature made with --digest-algo SHA1; record verifiedAt and verificationFailure each time",
+      "blocks": "what provider verification reads and its failure texts",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C377",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What does terraformProviderVersionPublish answer for a draft whose registered archive was never uploaded, and for a draft with no platform? Until observed, infraweave's recorded deviation DV-053 stands: a missing or mismatched file answers 409 invalid-state naming it and the version stays DRAFT, and a draft with no platform publishes. If Spacelift refuses the first, the maintainer decides before the record changes. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), publish a draft whose registered archive was never uploaded, and a draft with no platform; record each answer",
+      "blocks": "the publish check's refusals",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C378",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "Which artifacts does a provider version list, and when? Spacelift's schema says only \"List of artifacts associated with this provider version.\" Until observed, a version lists terraform-provider-<type>_<number>_SHA256SUMS, its .sig and each platform's terraform-provider-<type>_<number>_<os>_<arch>.zip with its sizeBytes, each once its file is committed by a verification or a publish. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), read a draft's artifacts after its files are uploaded, again after terraformProviderVersionVerify, and after terraformProviderVersionPublish; record each list",
+      "blocks": "a provider version's artifacts",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C379",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "Which version does TerraformProvider.latestVersionNumber name after versions are published out of order and the one it names is revoked? Spacelift's schema says \"The semver number of the last version of the provider that was published.\" Until observed, it names the version published most recently that is still PUBLISHED. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), publish 1.2.0, then 1.1.1, read the provider; revoke the version latestVersionNumber names and read it again; record both values",
+      "blocks": "a provider's latestVersionNumber",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
     }
   ]
 }
