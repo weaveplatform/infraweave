@@ -893,7 +893,12 @@ preparation, obtains a token of its pool's identity from
 `AWS_IAM_ROLE` with the audience `https:` followed by the provider's
 audience, which is Google's default for a provider, and for
 `AZURE_MANAGED_IDENTITY` with the integration's `audience`, because Entra
-ID issues a token only for a registered application. It exchanges that
+ID issues a token only for a registered application. The provider's allowed
+audiences name the token's `aud`, which is not always that `audience`: an
+application that accepts v2.0 tokens is named by its client ID, so the token
+for `api://AzureADTokenExchange` carries
+`fb60f99c-7a34-4190-8149-302f77469936`, Microsoft's public application ID
+in every tenant. It exchanges that
 token at `{sts}/v1/token` for a federated token with the `cloud-platform`
 scope, uses the federated token once to call `generateAccessToken` on the
 customer's account with the integration's scopes, and hands the run

@@ -24,6 +24,13 @@ func TestUnitAWorkerPrincipalNamesWhatItLacks(t *testing.T) {
 	if err != nil || !strings.HasPrefix(got.Audience, want) || !strings.HasSuffix(got.Audience, "/providers/worker-aws") || got.ARN != "" {
 		t.Errorf("WorkerPrincipalOf for gcp = %+v, %v", got, err)
 	}
+	if got.TokenAudience != got.Audience {
+		t.Errorf("an aws launcher's token for %q has the audience %q, want the one it asks for", got.Audience, got.TokenAudience)
+	}
+	got, err = provider.WorkerPrincipalOf(launcher("azure", full), gcp)
+	if err != nil || got.Audience != "api://AzureADTokenExchange" || got.TokenAudience != "fb60f99c-7a34-4190-8149-302f77469936" {
+		t.Errorf("WorkerPrincipalOf an azure launcher for gcp = %+v, %v; want the URI asked for and the application ID its token carries", got, err)
+	}
 	got, err = provider.WorkerPrincipalOf(launcher("azure", full), provider.Target{Cloud: provider.CloudAzure})
 	if err != nil || got != (provider.TrustedPrincipal{Issuer: full.Issuer, Subject: full.Subject}) {
 		t.Errorf("WorkerPrincipalOf for azure = %+v, %v", got, err)

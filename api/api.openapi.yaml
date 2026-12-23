@@ -43271,7 +43271,7 @@ components:
       properties:
         audience:
           description: >-
-            The audience the worker requests its identity's token for when the stack's worker pool declares AZURE_MANAGED_IDENTITY: an application ID URI of an Entra application, which the workload identity provider names among its allowed audiences. Refused unless generateCredentialsInWorker is true; a run of a stack whose pool declares AZURE_MANAGED_IDENTITY fails in preparation without it.
+            The audience the worker requests its identity's token for when the stack's worker pool declares AZURE_MANAGED_IDENTITY: an application ID URI of an Entra application. The provider's allowed audiences name the aud of the token Entra issues for it, which for an application that accepts v2.0 tokens is the application's client ID and not the URI: fb60f99c-7a34-4190-8149-302f77469936, in every tenant, for api://AzureADTokenExchange. Refused unless generateCredentialsInWorker is true; a run of a stack whose pool declares AZURE_MANAGED_IDENTITY fails in preparation without it.
           maxLength: 2048
           type: string
         generateCredentialsInWorker:

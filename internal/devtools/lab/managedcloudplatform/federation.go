@@ -159,6 +159,8 @@ type workerIdentity struct {
 	Issuer   string `json:"issuer"`
 	Subject  string `json:"subject"`
 	Audience string `json:"audience"`
+	// TokenAudience is the aud of the token requested for Audience.
+	TokenAudience string `json:"token_audience"` //nolint:tagliatelle // the root's variable
 }
 
 // awsRoleScope is the aws root's role_scope: the IAM path and permissions
@@ -212,7 +214,7 @@ func (p *Platform) federationVariables(ctx context.Context, f federation, target
 		for _, cloud := range capabilityprofile.WorkerPoolClouds {
 			identities[cloud] = nil
 			if tp, ok := principals[cloud]; ok {
-				identities[cloud] = &workerIdentity{Issuer: tp.Issuer, Subject: tp.Subject, Audience: tp.Audience}
+				identities[cloud] = &workerIdentity{Issuer: tp.Issuer, Subject: tp.Subject, Audience: tp.Audience, TokenAudience: tp.TokenAudience}
 			}
 		}
 		vars["worker_identities"] = identities

@@ -26,10 +26,18 @@ const GCPFederationProjectNumberKey = "federation_project_number"
 // token is requested for when a launcher on AKS presents it to a Google
 // workload identity provider: Entra issues a managed identity's token only
 // for a resource, and this is the identifier URI of the token exchange
-// application every tenant knows. A gcp relying party's worker provider
-// for an azure pool allows exactly this audience, and an integration that
-// proves the path sets it as its token audience.
+// application every tenant knows. An integration that proves the path sets
+// it as its token audience; the token itself carries
+// AzureLauncherTokenAudienceClaim.
 const AzureLauncherTokenAudience = "api://AzureADTokenExchange" //nolint:gosec // an audience URI, no credential
+
+// AzureLauncherTokenAudienceClaim is the aud of the token Entra issues for
+// AzureLauncherTokenAudience: a v2.0 token names the application by its ID,
+// never by the URI it is requested by. The ID is Microsoft's, public and
+// the same in every tenant. A gcp relying party's worker provider for an
+// azure pool allows exactly this audience.
+// ref: https://learn.microsoft.com/en-us/entra/identity-platform/access-token-claims-reference § "Payload claims"
+const AzureLauncherTokenAudienceClaim = "fb60f99c-7a34-4190-8149-302f77469936" //nolint:gosec // a public application ID, no credential
 
 // gcpWorkerAudience is the audience the product's worker exchange presents
 // a launcher's token for on EKS and GKE: "https:" before Google's
@@ -54,10 +62,11 @@ var ErrNoAuditSource = errors.New("the cloud keeps no audit record of a relying 
 
 // TrustedPrincipal is who a relying party in a target cloud trusts a
 // caller as: the AWS principal ARN its role trusts, or the issuer, subject
-// and audience of the token a workload identity provider admits. Only the
-// fields the target cloud reads are set.
+// and audience of the token a workload identity provider admits. Audience
+// is what the token is requested for and TokenAudience the aud it carries.
+// Only the fields the target cloud reads are set.
 type TrustedPrincipal struct {
-	ARN, Issuer, Subject, Audience string
+	ARN, Issuer, Subject, Audience, TokenAudience string
 }
 
 // Target is the cloud a relying party lives in and that cloud's
@@ -109,18 +118,19 @@ func WorkerPrincipalOf(w deployment.WorkerHosting, target Target) (TrustedPrinci
 		}
 		return TrustedPrincipal{ARN: id.AWSPrincipalARN, Issuer: id.Issuer, Subject: id.Subject}, nil
 	case CloudGCP:
-		audience := AzureLauncherTokenAudience
+		audience, claim := AzureLauncherTokenAudience, AzureLauncherTokenAudienceClaim
 		if w.Provider != CloudAzure {
 			number := target.Identifiers[GCPFederationProjectNumberKey]
 			if number == "" {
 				return TrustedPrincipal{}, fmt.Errorf("%w: the gcp identifiers name no %s", ErrNoPrincipal, GCPFederationProjectNumberKey)
 			}
 			audience = gcpWorkerAudience(number, w.Owner, w.Provider)
+			claim = audience
 		}
 		if id.Issuer == "" || id.Subject == "" {
 			return TrustedPrincipal{}, fmt.Errorf("%w: the %s worker identity names no issuer or subject", ErrNoPrincipal, w.Provider)
 		}
-		return TrustedPrincipal{Issuer: id.Issuer, Subject: id.Subject, Audience: audience}, nil
+		return TrustedPrincipal{Issuer: id.Issuer, Subject: id.Subject, Audience: audience, TokenAudience: claim}, nil
 	case CloudAzure:
 		if id.Issuer == "" || id.Subject == "" {
 			return TrustedPrincipal{}, fmt.Errorf("%w: the %s worker identity names no issuer or subject", ErrNoPrincipal, w.Provider)

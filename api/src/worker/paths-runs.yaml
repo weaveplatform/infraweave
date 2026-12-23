@@ -529,8 +529,10 @@ components:
           type: string
           description: >-
             The audience of the identity token an AZURE_MANAGED_IDENTITY
-            pool's worker presents: an application ID URI the provider
-            allows. Absent for the other providers.
+            pool's worker requests: an application ID URI. The token's aud,
+            which the provider allows, is the application's client ID when
+            the application accepts v2.0 tokens. Absent for the other
+            providers.
         identityProvider:
           $ref: '#/components/schemas/RunSpecIdentityProvider'
     RunSpecIdentityProvider:
