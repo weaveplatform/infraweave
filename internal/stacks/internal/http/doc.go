@@ -32,6 +32,7 @@
 // JSON of the tool's output as a string and none for a sensitive output,
 // isDrifted and driftDetectedBy from the run the same StackStatus names
 // as having found the stack drifted, false and none without one,
+// needsApproval from its answer of which stacks need one,
 // isStateRollback from the stacksapi.StateRollbacks BindStateRollbacks
 // binds, read once for a whole page and false until one is bound, and its
 // scheduled runs, tasks and deletes and its integrations' driftDetection

@@ -48,6 +48,10 @@ func (unbound) Drifted(context.Context, kernel.AccountID, []kernel.ULID) (map[ke
 	return map[kernel.ULID]kernel.ULID{}, nil
 }
 
+func (unbound) NeedApproval(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]bool, error) {
+	return map[kernel.ULID]bool{}, nil
+}
+
 func (unbound) AttachedContexts(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]stacksapi.AttachedContext, error) {
 	return map[kernel.ULID][]stacksapi.AttachedContext{}, nil
 }

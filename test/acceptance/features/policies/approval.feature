@@ -157,3 +157,27 @@ Feature: State-scoped approval policies and run reviews
     And token "h" eventually reads the run "run" in the state "FAILED" through A
     And the answer's last state transition's note is "Run rejected by approval policies"
     And the answer's flags is '["queued-reviewed","second-reject"]'
+
+  # A rejected run still lacks its approval, and so does its stack, though
+  # the run has ended and blocks nothing.
+  # ref: Spacelift as observed, 2026-12-23
+  @op:runReview @op:stack @case:success
+  Scenario: A stack needs approval while a run of it does, and after its tracked run was rejected
+    Given token "h" eventually reads the stack "infra" in need of an approval through A
+    When token "h" sends "POST /api/v1/stacks/infra/runs/{run}/cancel" with '{}' through A
+    Then it answers 200
+    When token "h" sends "GET /api/v1/stacks/infra" through B
+    Then the answer's needsApproval is 'false'
+    Given token "h" sends "PATCH /api/v1/policies/{policy}" with '{"body":"package infraweave\nreject if { count(input.reviews.current.rejections) > 0 }\n"}' through A
+    And it answers 200
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through A
+    Then it answers 200
+    And the answer's id names "run"
+    And token "h" eventually reads the stack "infra" in need of an approval through B
+    When token "h" sends "POST /api/v1/stacks/infra/runs/review" with '{"run":"{run}","decision":"REJECT"}' through B
+    Then it answers 200
+    And token "h" eventually reads the run "run" in the state "FAILED" through A
+    And the answer's needsApproval is 'true'
+    When token "h" sends "GET /api/v1/stacks/infra" through B
+    Then the answer's needsApproval is 'true'
+    And the answer's blocked is 'false'

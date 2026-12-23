@@ -645,8 +645,8 @@ type GCPIntegration struct {
 // constructed after stacks and implements it: the run blocking each of
 // the account's stacks, the run that holds its run lock, keyed by stack
 // ID, with a stack no run blocks absent, the stack a run belongs to, the
-// outputs of each stack's last applied run, and the drift detection run
-// that found each drifted stack's drift.
+// outputs of each stack's last applied run, the drift detection run that
+// found each drifted stack's drift, and which stacks need an approval.
 // The stacks domain declares it,
 // so the back edge internal/app binds after construction adds no import.
 //
@@ -663,6 +663,9 @@ type StackStatus interface {
 	// stacks drifted, keyed by stack ID, with a stack that is not drifted
 	// absent.
 	Drifted(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]kernel.ULID, error)
+	// NeedApproval are those of acct's stacks one of whose runs waits for
+	// an approval, or whose tracked run was rejected for want of one.
+	NeedApproval(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]bool, error)
 }
 
 // Output is one of a stack's outputs as its last applied run left it:
