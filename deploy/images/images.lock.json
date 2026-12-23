@@ -3,61 +3,61 @@
     "ansible": {
       "kind": "ansible",
       "platforms": {
-        "linux/amd64": "sha256:77cb90e820a454788eeb179cd2511c694118e2251c6597e9a6be998d7cb9ae86",
-        "linux/arm64": "sha256:3beeb7bf15ef43ce12ef1dffa3f07c7b2ca0365d0a0326b5930c9fb0b304943c"
+        "linux/amd64": "sha256:2195f7ccc3f2ee452480fa81e5b0ccb5d35abcaf5adb12ea014793d5996bda9d",
+        "linux/arm64": "sha256:e118182ed2a0cd4802cd6e81065a052b1d7446af864bbce9b84589c7e4d1cdb5"
       },
-      "recipe": "a8c96f8a8488afc6f4901feefe08d6422e2c100d3cb56173f43fd70a8bd263b2",
-      "reference": "ghcr.io/weaveplatform/infraweave-runner-ansible@sha256:1220633c47f5292f2dc4b34cb3785e5ad2a40107bd48e46dbde02b3e37cfabb4",
-      "source": "3a278d7aefa236f899ba199b3c38bdc92d43b214",
-      "tag": "2.22.1-r15",
+      "recipe": "2a201e92b74aff702a208efcf9d66fcfa3ed9b028088fe85c3068003f4b189b6",
+      "reference": "ghcr.io/weaveplatform/infraweave-runner-ansible@sha256:8cbaf1dd99ba41114ec4f43af197529c9d09bfe7ded2653be698d45ecbdc483b",
+      "source": "901c3b86101e657b0bde2ce9a0a99ea1deabfb9e",
+      "tag": "2.22.1-r16",
       "version": "2.22.1"
     },
     "opentofu": {
       "kind": "opentofu",
       "platforms": {
-        "linux/amd64": "sha256:6655107263a9e024ea46efcaa31169e11db8d8ddaf4cc0216f3a7cbafa51a0ab",
-        "linux/arm64": "sha256:d5ec01f7029fdcf504864fd699092bb11771b906458e94112f5e2cce2af4d815"
+        "linux/amd64": "sha256:051c395590243e4a3bb39067a5835fbcd2f7d76393a67ea7887fca1fd83e8f89",
+        "linux/arm64": "sha256:8e27732c96a0c5a0f3e149266a87b634a5a244f123e8cd7591cda1454bdc1032"
       },
-      "recipe": "a8c96f8a8488afc6f4901feefe08d6422e2c100d3cb56173f43fd70a8bd263b2",
-      "reference": "ghcr.io/weaveplatform/infraweave-runner-opentofu@sha256:eec11a83b9b10cf76971c1bcf5effbe8d0c4942cdc9811e96a7ada905ff48bf7",
-      "source": "3a278d7aefa236f899ba199b3c38bdc92d43b214",
-      "tag": "1.13.12-r15",
-      "version": "1.13.12"
+      "recipe": "2a201e92b74aff702a208efcf9d66fcfa3ed9b028088fe85c3068003f4b189b6",
+      "reference": "ghcr.io/weaveplatform/infraweave-runner-opentofu@sha256:960b6979580097857459db445ac2eb6a688020d040650d87ac70edd8c6729090",
+      "source": "901c3b86101e657b0bde2ce9a0a99ea1deabfb9e",
+      "tag": "1.13.13-r16",
+      "version": "1.13.13"
     },
     "pulumi": {
       "kind": "pulumi",
       "platforms": {
-        "linux/amd64": "sha256:1bc1f0f5beb1f43c55be44ee3fbc66d00fbf223f57df09c08a12328d85dc38d1",
-        "linux/arm64": "sha256:0611340f940201fa792ccb95efd1aeaa96ff5254b446c2729f5f12036d7c1cb1"
+        "linux/amd64": "sha256:03c306f0e3ea96d01ada5c556cf5a4e8f8d3871526407315a91f46b1f1372de0",
+        "linux/arm64": "sha256:f77b4b9efc46e20bfe65c240f1342b00da3870e1e1bc0d8e4b603712f6fce991"
       },
-      "recipe": "a8c96f8a8488afc6f4901feefe08d6422e2c100d3cb56173f43fd70a8bd263b2",
-      "reference": "ghcr.io/weaveplatform/infraweave-runner-pulumi@sha256:9b8a3e44a5ffa6ca50ab722b096300633c1fc5c72d9b458d5fb3f61b3154da09",
-      "source": "3a278d7aefa236f899ba199b3c38bdc92d43b214",
-      "tag": "3.282.0-r15",
-      "version": "3.282.0"
+      "recipe": "2a201e92b74aff702a208efcf9d66fcfa3ed9b028088fe85c3068003f4b189b6",
+      "reference": "ghcr.io/weaveplatform/infraweave-runner-pulumi@sha256:34430dc4eb37ee323381ef75b048b458ec8ad6a7573009e131b1155ea8a873aa",
+      "source": "901c3b86101e657b0bde2ce9a0a99ea1deabfb9e",
+      "tag": "3.283.0-r16",
+      "version": "3.283.0"
     },
     "terraform": {
       "kind": "terraform",
       "platforms": {
-        "linux/amd64": "sha256:36512fe79c213ac6dc1b55b698154284e5e3f2783950cdf576d314fb0f2baa83",
-        "linux/arm64": "sha256:d65bd9faaef5e844d75243420194149726cc2f710d4aadf82f81f094f76236dd"
+        "linux/amd64": "sha256:7750e93a8ffd30737f5657df59626ee163b0abff1c7d8af896960501fd401963",
+        "linux/arm64": "sha256:68575c840d5098804b798ff1295627acbf1a2d446db2b8a314a3414dff60f58c"
       },
-      "recipe": "a8c96f8a8488afc6f4901feefe08d6422e2c100d3cb56173f43fd70a8bd263b2",
-      "reference": "ghcr.io/weaveplatform/infraweave-runner-terraform@sha256:0bb1efac69f9a6d65c4f62ce742635f7011e155e84ce5629f2c87270b4529998",
-      "source": "3a278d7aefa236f899ba199b3c38bdc92d43b214",
-      "tag": "1.17.3-r15",
+      "recipe": "2a201e92b74aff702a208efcf9d66fcfa3ed9b028088fe85c3068003f4b189b6",
+      "reference": "ghcr.io/weaveplatform/infraweave-runner-terraform@sha256:2e83400b0ae2397dde80ad7b422e745541ed6081a6469f3ed0e318259fe540fb",
+      "source": "901c3b86101e657b0bde2ce9a0a99ea1deabfb9e",
+      "tag": "1.17.3-r16",
       "version": "1.17.3"
     },
     "test-support": {
       "kind": "test-support",
       "platforms": {
-        "linux/amd64": "sha256:46279b2ec70eb3c45a7a7bf20271d9c5c9b8bc604aad4a9306dbf4ea0b659000",
-        "linux/arm64": "sha256:fe740722cbd8f71c594e11ae9a97737352439f3cc025cb8058a9dd42d4521ccf"
+        "linux/amd64": "sha256:b7d5ea5fa8df6f609eb0c85768ec5261d5b0eca955a65119c888ac8ddbec06bd",
+        "linux/arm64": "sha256:f7e0de8ac13330c178fe16159e6acfd217460e936bfd2f88deeabe2dcbd89e0b"
       },
-      "recipe": "a8c96f8a8488afc6f4901feefe08d6422e2c100d3cb56173f43fd70a8bd263b2",
-      "reference": "ghcr.io/weaveplatform/infraweave-runner-test-support@sha256:d1d5caffdd1e75600661c57e1b530e49f632d327310fc36d9fabffef4de98f8d",
-      "source": "3a278d7aefa236f899ba199b3c38bdc92d43b214",
-      "tag": "r15",
+      "recipe": "2a201e92b74aff702a208efcf9d66fcfa3ed9b028088fe85c3068003f4b189b6",
+      "reference": "ghcr.io/weaveplatform/infraweave-runner-test-support@sha256:bbe612868032b6fc437d3fb1080fa71b8e9ae8881c9ae1d82d42e6fbbf3cd468",
+      "source": "901c3b86101e657b0bde2ce9a0a99ea1deabfb9e",
+      "tag": "r16",
       "version": ""
     }
   },
@@ -65,14 +65,14 @@
     {
       "kind": "opentofu",
       "platforms": {
-        "linux/amd64": "sha256:dd2f9bad60673f4f287ea000eaece6da407c7060731c0147dbe1a594891e5eb3",
-        "linux/arm64": "sha256:8d1a67248557b34e8d176d1ddf67a6f9a6bcd55cff9518a36dd3911983bdd91c"
+        "linux/amd64": "sha256:c3988e6757db53d86c779b4de7b5d8a38fea61a33e13e5bd491612c663113980",
+        "linux/arm64": "sha256:6facf7a0233bf74dfe6d752bbf7c1784a7d91420fef67fd5f7681f399f5be2fa"
       },
-      "recipe": "a8c96f8a8488afc6f4901feefe08d6422e2c100d3cb56173f43fd70a8bd263b2",
-      "reference": "ghcr.io/weaveplatform/infraweave-runner-opentofu@sha256:e0b6f661276ae12f6da1930602291246552d31464167fb7dcd6c143d9dfa6750",
-      "source": "3a278d7aefa236f899ba199b3c38bdc92d43b214",
-      "tag": "1.12.14-r15",
-      "version": "1.12.14"
+      "recipe": "2a201e92b74aff702a208efcf9d66fcfa3ed9b028088fe85c3068003f4b189b6",
+      "reference": "ghcr.io/weaveplatform/infraweave-runner-opentofu@sha256:383083132e2bd13317e54a55d2f6f5776f7ad1b6ea7f3edbd0d549c06f69a585",
+      "source": "901c3b86101e657b0bde2ce9a0a99ea1deabfb9e",
+      "tag": "1.12.15-r16",
+      "version": "1.12.15"
     }
   ],
   "schema": 1
