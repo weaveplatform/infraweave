@@ -65,17 +65,17 @@ func (s *Service) PushVersion(ctx context.Context, pv registryapi.PushedVersion)
 	if s.fetch == nil || s.objects == nil {
 		return Version{}, fmt.Errorf("%w: no tarball fetch or module object store is bound", kernel.ErrUnavailable)
 	}
-	dir, err := s.fetchTarball(ctx, pv.TarballURL)
+	t, err := s.fetchTarball(ctx, pv.TarballURL)
 	if err != nil {
 		return Version{}, err
 	}
-	defer os.RemoveAll(dir) //nolint:errcheck // a temporary tree
+	defer t.Close() //nolint:errcheck // a temporary tree
 	v := Version{
 		Account: m.Account, Module: m.ID, ID: kernel.NewULID(), Number: n, State: StatePending,
 		Commit:      registryapi.Commit{Hash: pv.CommitSHA, Message: pv.CommitMessage, URL: pv.TarballURL},
 		TriggeredBy: pv.TriggeredBy, CreatedAt: s.now(),
 	}
-	key, obj, md, err := s.pack(ctx, v, m.Name, dir)
+	key, obj, md, err := s.pack(ctx, v, m.Name, t)
 	if err != nil {
 		return Version{}, err
 	}
@@ -147,46 +147,66 @@ func unread(reason string) error {
 
 // fetchTarball fetches the gzipped tarball at u, at most the largest
 // archive and within the fetch timeout, and writes its one top-level
-// directory's tree to a new temporary directory, which the caller
-// removes.
+// directory's tree to a new temporary directory, which closing the
+// answered tree removes.
 //
 // ref: Spacelift as observed, 2026-12-23 (C131): "tarball URL must provide Content-Length header"; one top-level directory is stripped
-func (s *Service) fetchTarball(ctx context.Context, u string) (string, error) {
+func (s *Service) fetchTarball(ctx context.Context, u string) (*unpacked, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.fetchTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return "", unread(err.Error())
+		return nil, unread(err.Error())
 	}
 	resp, err := s.fetch.Do(req)
 	if err != nil {
-		return "", unread(err.Error())
+		return nil, unread(err.Error())
 	}
 	defer resp.Body.Close() //nolint:errcheck // a read
 	switch {
 	case resp.StatusCode != http.StatusOK:
-		return "", unread(fmt.Sprintf("tarball URL answered %d", resp.StatusCode))
+		return nil, unread(fmt.Sprintf("tarball URL answered %d", resp.StatusCode))
 	case resp.ContentLength < 0:
-		return "", unread("tarball URL must provide Content-Length header")
+		return nil, unread("tarball URL must provide Content-Length header")
 	case resp.ContentLength > s.maxArchive:
-		return "", unread(fmt.Sprintf("tarball of %d bytes exceeds the largest module archive of %d bytes", resp.ContentLength, s.maxArchive))
+		return nil, unread(fmt.Sprintf("tarball of %d bytes exceeds the largest module archive of %d bytes", resp.ContentLength, s.maxArchive))
 	}
 	dir, err := os.MkdirTemp("", "module-tarball-*")
 	if err != nil {
-		return "", fmt.Errorf("registry: unpack a tarball: %w", err)
+		return nil, fmt.Errorf("registry: unpack a tarball: %w", err)
 	}
-	if err := unpack(io.LimitReader(resp.Body, s.maxArchive+1), dir, s.maxArchive); err != nil {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
 		_ = os.RemoveAll(dir)
-		return "", err
+		return nil, fmt.Errorf("registry: unpack a tarball: %w", err)
 	}
-	return dir, nil
+	rfs, _ := root.FS().(fs.ReadLinkFS) //nolint:errcheck // os.Root's FS implements fs.ReadLinkFS
+	t := &unpacked{ReadLinkFS: rfs, root: root}
+	if err := unpack(io.LimitReader(resp.Body, s.maxArchive+1), root, s.maxArchive); err != nil {
+		_ = t.Close()
+		return nil, err
+	}
+	return t, nil
+}
+
+// unpacked is a pushed tarball's tree, which Close removes. It is written
+// and read through root, so no link of the tarball, or chain of links,
+// reaches the server's own files.
+type unpacked struct {
+	fs.ReadLinkFS
+	root *os.Root
+}
+
+func (t *unpacked) Close() error {
+	_ = t.root.Close()
+	return os.RemoveAll(t.root.Name()) //nolint:wrapcheck // the directory names the removal
 }
 
 // unpack writes the entries of the gzipped tarball r below its one
-// top-level directory to dir, at most limit bytes of files. A tarball
+// top-level directory to root, at most limit bytes of files. A tarball
 // with a file at its top, or more than one top-level directory, holds no
 // module root; an entry that leaves its directory is refused.
-func unpack(r io.Reader, dir string, limit int64) error {
+func unpack(r io.Reader, root *os.Root, limit int64) error {
 	zr, err := gzip.NewReader(r)
 	if err != nil {
 		return unread("the tarball is not gzipped")
@@ -212,19 +232,19 @@ func unpack(r io.Reader, dir string, limit int64) error {
 		if !nested {
 			continue
 		}
-		target := filepath.Join(dir, filepath.FromSlash(rest))
+		target := filepath.FromSlash(rest)
 		switch h.Typeflag {
 		case tar.TypeDir:
-			err = os.MkdirAll(target, 0o755)
+			err = root.MkdirAll(target, 0o755)
 		case tar.TypeSymlink:
-			if err = os.MkdirAll(filepath.Dir(target), 0o755); err == nil {
-				err = os.Symlink(h.Linkname, target)
+			if err = root.MkdirAll(filepath.Dir(target), 0o755); err == nil {
+				err = root.Symlink(filepath.FromSlash(h.Linkname), target)
 			}
 		case tar.TypeReg:
 			if written += h.Size; written > limit {
 				return unread(fmt.Sprintf("the tarball's files exceed the largest module archive of %d bytes", limit))
 			}
-			err = writeFile(target, tr, h.FileInfo().Mode())
+			err = writeFile(root, target, tr, h.FileInfo().Mode())
 		}
 		if err != nil {
 			return unread(err.Error())
@@ -236,12 +256,13 @@ func unpack(r io.Reader, dir string, limit int64) error {
 	return nil
 }
 
-// writeFile writes r to a new file at name with mode's permissions.
-func writeFile(name string, r io.Reader, mode fs.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+// writeFile writes r to a new file at name in root with mode's
+// permissions.
+func writeFile(root *os.Root, name string, r io.Reader, mode fs.FileMode) error {
+	if err := root.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 		return err //nolint:wrapcheck // the caller names the tarball
 	}
-	f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode.Perm()|0o600)
+	f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode.Perm()|0o600)
 	if err != nil {
 		return err //nolint:wrapcheck // as above
 	}
@@ -252,16 +273,9 @@ func writeFile(name string, r io.Reader, mode fs.FileMode) error {
 	return f.Close() //nolint:wrapcheck // as above
 }
 
-// dirTree is a directory as a fetched tree; Close leaves it, since the
-// caller that wrote it removes it.
-type dirTree struct{ fs.ReadLinkFS }
-
-func (dirTree) Close() error { return nil }
-
-// pack writes the tree at dir as v's archive, puts it, pending, in the
+// pack writes t as v's archive, puts it, pending, in the
 // modules store and describes it as module name's metadata.
-func (s *Service) pack(ctx context.Context, v Version, name, dir string) (string, objectstore.Object, modulemetadata.Metadata, error) {
-	t := dirTree{os.DirFS(dir).(fs.ReadLinkFS)}
+func (s *Service) pack(ctx context.Context, v Version, name string, t registryapi.Tree) (string, objectstore.Object, modulemetadata.Metadata, error) {
 	f, err := os.CreateTemp("", "module-archive-*.tar.gz")
 	if err != nil {
 		return "", objectstore.Object{}, modulemetadata.Metadata{}, fmt.Errorf("registry: archive version %s: %w", v.ID, err)

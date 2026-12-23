@@ -6,8 +6,12 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -440,4 +444,52 @@ func TestUnitWorkspaceTestRunEnded(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestUnitPushedTarballStaysInItsDirectory checks that no entry of a
+// pushed tarball is written or read through a link that leaves the
+// tarball's directory: a file named under such a link is written nowhere,
+// and a README that reaches outside through links that each look
+// contained is not read into the version's metadata.
+func TestUnitPushedTarballStaysInItsDirectory(t *testing.T) {
+	push := func(t *testing.T, tarball []byte) (*fixture, error) {
+		t.Helper()
+		f := newFixture(t)
+		_, err := version.New(version.Deps{
+			Store: f.store, Modules: f.modules, DB: db{}, MaxArchive: 1 << 20, Objects: f.objects, Jobs: f.jobs,
+			Fetch: &http.Client{Transport: serve(tarball)},
+		}).PushVersion(t.Context(), registryapi.PushedVersion{
+			Account: f.store.v.Account, Module: f.store.v.Module, Number: "1.0.0",
+			CommitSHA: strings.Repeat("a", 40), TarballURL: "https://x.test/vpc.tar.gz",
+		})
+		return f, err
+	}
+	reg := byte(tar.TypeReg)
+	t.Run("a file under a link out", func(t *testing.T) {
+		outside := t.TempDir()
+		_, err := push(t, targz(t, entry{name: "a/main.tf", kind: reg}, entry{name: "a/x", body: outside, kind: tar.TypeSymlink},
+			entry{name: "a/x/planted", body: "planted", kind: reg}))
+		if !invalid(err, "", "/tarballURL") {
+			t.Errorf("PushVersion = %v, want the tarball refused", err)
+		}
+		if _, err := os.Stat(filepath.Join(outside, "planted")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("the tarball wrote outside its directory: %v", err)
+		}
+	})
+	t.Run("a README through links out", func(t *testing.T) {
+		tmp := t.TempDir()
+		t.Setenv("TMPDIR", tmp)
+		t.Setenv("TMP", tmp)
+		if err := os.WriteFile(filepath.Join(tmp, "secret"), []byte("the server's own"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f, err := push(t, targz(t, entry{name: "a/main.tf", kind: reg}, entry{name: "a/d/up", body: "..", kind: tar.TypeSymlink},
+			entry{name: "a/README.md", body: "d/up/../secret", kind: tar.TypeSymlink}))
+		if err != nil {
+			t.Fatalf("PushVersion = %v", err)
+		}
+		if got := f.store.metadata.Root.Readme; got != "" {
+			t.Errorf("the metadata's readme is %q, read from outside the tarball", got)
+		}
+	})
 }

@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -249,10 +250,10 @@ var (
 	errLinkLeaves      = errors.New("a symbolic link leaves the project root")
 )
 
-// leaves reports a link at name whose target is absolute or resolves
-// outside the tree's root.
+// leaves reports a link at name whose target, written with slashes, is
+// absolute, names a volume or resolves outside the tree's root.
 func leaves(name, target string) bool {
-	if path.IsAbs(target) {
+	if path.IsAbs(target) || filepath.VolumeName(target) != "" {
 		return true
 	}
 	p := path.Join(path.Dir(name), target)
@@ -297,6 +298,10 @@ func writeArchive(f *os.File, t registryapi.Tree, limit int64) (int64, error) {
 			if err != nil {
 				return err //nolint:wrapcheck // the tree names the read
 			}
+			// Windows answers a link's target with backslashes, which
+			// leaves would take for part of a name and a worker could
+			// not follow.
+			target = filepath.ToSlash(target)
 			if leaves(name, target) {
 				return fmt.Errorf("%w: %s links to %s", errLinkLeaves, name, target)
 			}
