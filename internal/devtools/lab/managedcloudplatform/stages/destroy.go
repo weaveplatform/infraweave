@@ -114,7 +114,9 @@ func (e *Engine) StateList(ctx context.Context, st Stage) ([]string, error) {
 // Terraform's destroy. Otherwise d.Before runs, then terraform.Stage's
 // Destroy, which refuses a state or variables file of another owner, and
 // on the local backend the state after it is saved to the store, so a
-// later cleanup from another process reads what remains.
+// later cleanup from another process reads what remains. A destroy
+// terraform.Retryable says a later attempt can pass runs again within the
+// same bound.
 func (e *Engine) Destroy(ctx context.Context, st Stage, d Destroy) (terraform.Destroyed, error) {
 	name := e.name(st)
 	ts, never, err := e.open(ctx, st)
@@ -148,10 +150,22 @@ func (e *Engine) Destroy(ctx context.Context, st Stage, d Destroy) (terraform.De
 			return terraform.Destroyed{}, fmt.Errorf("%s: %w: Before spent the destroy's bound", name, context.DeadlineExceeded)
 		}
 	}
-	destroyed, err := ts.Destroy(ctx, e.Journal.Owner(), bound)
-	if serr := e.saveState(ctx, st.Key(e.Journal.Owner()), ts); serr != nil {
-		err = errors.Join(err, serr)
-	}
+	var destroyed terraform.Destroyed
+	again := false
+	err = e.retry(ctx, st, bound, func(left time.Duration) error {
+		if again {
+			if err := e.refresh(ctx); err != nil {
+				return err
+			}
+		}
+		again = true
+		var err error
+		destroyed, err = ts.Destroy(ctx, e.Journal.Owner(), left)
+		if serr := e.saveState(ctx, st.Key(e.Journal.Owner()), ts); serr != nil {
+			return unsaved(errors.Join(err, serr), serr)
+		}
+		return err //nolint:wrapcheck // Destroy's failure names the stage
+	})
 	if err != nil {
 		return destroyed, fmt.Errorf("%s: %w", name, err)
 	}

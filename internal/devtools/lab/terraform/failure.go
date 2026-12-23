@@ -14,6 +14,16 @@ type Failure struct {
 	Verb, Where, Stage string
 	Summary            string
 	Excerpt            []string
+	// Errors are every error the command printed, in order.
+	Errors []Diagnostic
+}
+
+// Diagnostic is one error Terraform printed: its text, up to the next
+// error, and whether the command had started to create the resource the
+// error names.
+type Diagnostic struct {
+	Text     string
+	Creating bool
 }
 
 func (f *Failure) Error() string {
@@ -122,4 +132,45 @@ func firstSentence(detail []string) string {
 		text = string(r[:maxSummaryDetail])
 	}
 	return text
+}
+
+// errorResource is the line that names the resource an error is of.
+var errorResource = regexp.MustCompile(`^  with (.+),$`)
+
+// readDiagnostics returns every error of the command whose output the log
+// at path holds from offset start; a log that cannot be read has none.
+func readDiagnostics(path string, start int64) []Diagnostic {
+	raw, err := os.ReadFile(path) //nolint:gosec // the stage's own log
+	if err != nil || start > int64(len(raw)) {
+		return nil
+	}
+	var (
+		found    []Diagnostic
+		text     []string
+		creating = map[string]bool{}
+	)
+	flush := func() {
+		if len(found) > 0 {
+			found[len(found)-1].Text = strings.Join(text, "\n")
+		}
+		text = nil
+	}
+	for _, l := range splitLines(string(raw[start:])) {
+		if address, ok := strings.CutSuffix(l, ": Creating..."); ok {
+			creating[address] = true
+		}
+		if strings.HasPrefix(l, "Error: ") {
+			flush()
+			found = append(found, Diagnostic{})
+		}
+		if len(found) == 0 {
+			continue
+		}
+		text = append(text, l)
+		if m := errorResource.FindStringSubmatch(l); m != nil && creating[m[1]] {
+			found[len(found)-1].Creating = true
+		}
+	}
+	flush()
+	return found
 }

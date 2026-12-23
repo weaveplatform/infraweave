@@ -41,6 +41,7 @@ type Terraform struct {
 
 	mu       sync.Mutex
 	fail     map[string]bool
+	failing  map[string][]string
 	failGone map[string]bool
 	blocked  map[string]chan struct{}
 	leave    map[string]bool
@@ -72,6 +73,41 @@ func (t *Terraform) FailApply(rootKind string) {
 		t.fail = map[string]bool{}
 	}
 	t.fail[rootKind] = true
+}
+
+// FailNextApplies makes the next applies of the root kind, one for each of
+// outputs, print it as Terraform's output and fail after they create
+// their resource.
+func (t *Terraform) FailNextApplies(rootKind string, outputs ...string) {
+	t.failNext("apply "+rootKind, outputs)
+}
+
+// FailNextDestroys makes the next destroys of the root kind, one for each
+// of outputs, print it and fail before they remove anything.
+func (t *Terraform) FailNextDestroys(rootKind string, outputs ...string) {
+	t.failNext("destroy "+rootKind, outputs)
+}
+
+func (t *Terraform) failNext(verb string, outputs []string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.failing == nil {
+		t.failing = map[string][]string{}
+	}
+	t.failing[verb] = append(t.failing[verb], outputs...)
+}
+
+// nextFailure is the failure verb's next run was given, nil for none.
+func (t *Terraform) nextFailure(c call, verb string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	next := t.failing[verb]
+	if len(next) == 0 {
+		return nil
+	}
+	t.failing[verb] = next[1:]
+	_, _ = fmt.Fprintln(c.stderr, next[0])
+	return &command.ExitError{Code: 1}
 }
 
 // FailDestroy makes every destroy of the root kind fail before it removes
@@ -310,6 +346,9 @@ func (t *Terraform) apply(c call) error {
 	t.mu.Lock()
 	fail := t.fail[c.kind]
 	t.mu.Unlock()
+	if err := t.nextFailure(c, "apply "+c.kind); err != nil {
+		return err
+	}
 	if fail || v.Fail {
 		return c.fail("local-exec provisioner error: Error running command 'exit 1': exit status 1.")
 	}
@@ -437,6 +476,9 @@ func (t *Terraform) destroy(c call) error {
 	t.mu.Lock()
 	leave, refuse := t.leave[st.Record.Kind], t.failGone[c.kind]
 	t.mu.Unlock()
+	if err := t.nextFailure(c, "destroy "+c.kind); err != nil {
+		return err
+	}
 	if refuse {
 		return c.fail("deleting " + st.Address + ": the fixture root refuses the destroy")
 	}

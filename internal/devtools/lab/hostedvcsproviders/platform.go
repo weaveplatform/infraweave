@@ -83,12 +83,6 @@ const Listener = "8765"
 
 // Bounds and retries.
 const (
-	// ApplyAttempts is how many times the provider's root is planned and
-	// applied, or destroyed, when an attempt fails with a transient error.
-	ApplyAttempts = 3
-	// ApplyBackoff is the wait before the second attempt, doubled before
-	// the third.
-	ApplyBackoff = 30 * time.Second
 	// applyBound bounds one apply or destroy of the provider's root.
 	applyBound = 20 * time.Minute
 	// sourceBound bounds the source contract.

@@ -324,7 +324,7 @@ func TestUnitAVCSRunRetriesATransientApplyAndNoOther(t *testing.T) {
 	if n := strings.Count(strings.Join(r.events.All(), "\n"), "terraform apply"); n != 1 {
 		t.Errorf("%d applies of a failure that is not transient", n)
 	}
-	if hostedvcsproviders.Transient(errStep) {
+	if _, ok := terraform.Retryable(errStep); ok {
 		t.Error("an error that is no Terraform failure is transient")
 	}
 }

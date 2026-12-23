@@ -397,53 +397,16 @@ func adoption(ctx context.Context, rt root, h Host, a Adopter, suffix string) ([
 	return adopt, nil
 }
 
-// transient are the marks of a failure a provider's service or network
-// causes and a later attempt can pass: a server error, a reset or timed
-// out connection, the bare "(failed)" a push rejected mid-stream reports,
-// and a resource whose read straight after its create found nothing,
-// which an Adopter's next attempt imports.
-var transient = []string{
-	"500 Internal Server Error", "502 Bad Gateway", "503 Service Unavailable", "504 Gateway Timeout",
-	"status code 500", "status code 502", "status code 503", "status code 504",
-	"HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504", "Internal Server Error",
-	"connection reset by peer", "i/o timeout", "TLS handshake timeout", "unexpected EOF",
-	"(failed)", "the remote end hung up unexpectedly",
-	"Root object was present, but now absent",
-}
-
-// Transient reports whether err is a Terraform failure whose summary or
-// log excerpt carries a mark of a transient failure.
-func Transient(err error) bool {
-	var f *terraform.Failure
-	if !errors.As(err, &f) {
-		return false
-	}
-	text := f.Summary + "\n" + strings.Join(f.Excerpt, "\n")
-	return slices.ContainsFunc(transient, func(mark string) bool { return strings.Contains(text, mark) })
-}
-
-// retry runs attempt on stage up to ApplyAttempts times while it fails
-// with a transient error, waiting ApplyBackoff and then twice that
-// between attempts. Applying again re-creates what a failed attempt left
-// tainted, such as a seed whose push failed.
+// retry runs attempt on stage again while terraform.Retryable says a later
+// attempt can pass. Applying again re-creates what a failed attempt left
+// tainted, such as a seed whose push failed, and an Adopter imports a
+// repository the state lost.
 func (p *Provisioner) retry(ctx context.Context, where string, progress *evidence.Progress, attempt func() error) error {
-	wait := ApplyBackoff
-	for n := 1; ; n++ {
-		err := attempt()
-		if err == nil || !Transient(err) || n == ApplyAttempts {
-			if err != nil && n > 1 {
-				return fmt.Errorf("after %d attempts: %w", n, err)
-			}
-			return err
-		}
-		if progress != nil {
-			progress.Line(where, fmt.Sprintf("attempt %d failed transiently; trying again in %s", n, evidence.Duration(wait)))
-		}
-		if err := p.wait(ctx, wait); err != nil {
-			return err
-		}
-		wait *= 2
+	r := terraform.Retrier{Now: p.now, Wait: p.wait}
+	if progress != nil {
+		r.Line = func(message string) { progress.Line(where, message) }
 	}
+	return r.Do(ctx, 0, func(time.Duration) error { return attempt() }) //nolint:wrapcheck // the caller names the stage
 }
 
 // source runs the provider's source contract, TestE2E<Provider>SourceContract, in its
