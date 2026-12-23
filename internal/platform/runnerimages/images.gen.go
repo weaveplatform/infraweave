@@ -4,14 +4,14 @@
 package runnerimages
 
 const (
-	// Terraform is the terraform environment, 1.17.3-r15.
-	Terraform = "ghcr.io/weaveplatform/infraweave-runner-terraform@sha256:0bb1efac69f9a6d65c4f62ce742635f7011e155e84ce5629f2c87270b4529998"
-	// OpenTofu is the opentofu environment, 1.13.12-r15.
-	OpenTofu = "ghcr.io/weaveplatform/infraweave-runner-opentofu@sha256:eec11a83b9b10cf76971c1bcf5effbe8d0c4942cdc9811e96a7ada905ff48bf7"
-	// Pulumi is the pulumi environment, 3.282.0-r15.
-	Pulumi = "ghcr.io/weaveplatform/infraweave-runner-pulumi@sha256:9b8a3e44a5ffa6ca50ab722b096300633c1fc5c72d9b458d5fb3f61b3154da09"
-	// Ansible is the ansible environment, 2.22.1-r15.
-	Ansible = "ghcr.io/weaveplatform/infraweave-runner-ansible@sha256:1220633c47f5292f2dc4b34cb3785e5ad2a40107bd48e46dbde02b3e37cfabb4"
-	// TestSupport is the test-support environment, r15.
-	TestSupport = "ghcr.io/weaveplatform/infraweave-runner-test-support@sha256:d1d5caffdd1e75600661c57e1b530e49f632d327310fc36d9fabffef4de98f8d"
+	// Terraform is the terraform environment, 1.17.3-r16.
+	Terraform = "ghcr.io/weaveplatform/infraweave-runner-terraform@sha256:2e83400b0ae2397dde80ad7b422e745541ed6081a6469f3ed0e318259fe540fb"
+	// OpenTofu is the opentofu environment, 1.13.13-r16.
+	OpenTofu = "ghcr.io/weaveplatform/infraweave-runner-opentofu@sha256:960b6979580097857459db445ac2eb6a688020d040650d87ac70edd8c6729090"
+	// Pulumi is the pulumi environment, 3.283.0-r16.
+	Pulumi = "ghcr.io/weaveplatform/infraweave-runner-pulumi@sha256:34430dc4eb37ee323381ef75b048b458ec8ad6a7573009e131b1155ea8a873aa"
+	// Ansible is the ansible environment, 2.22.1-r16.
+	Ansible = "ghcr.io/weaveplatform/infraweave-runner-ansible@sha256:8cbaf1dd99ba41114ec4f43af197529c9d09bfe7ded2653be698d45ecbdc483b"
+	// TestSupport is the test-support environment, r16.
+	TestSupport = "ghcr.io/weaveplatform/infraweave-runner-test-support@sha256:bbe612868032b6fc437d3fb1080fa71b8e9ae8881c9ae1d82d42e6fbbf3cd468"
 )
