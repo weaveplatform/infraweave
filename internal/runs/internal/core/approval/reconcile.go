@@ -17,7 +17,7 @@ import (
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
-// ScanKind fans account changes into bounded pages of stack-owned jobs. A
+// ScanKind fans account changes into bounded pages of stack- and module-owned jobs. A
 // deletion has no policy row left to consult, so selection reads waiting runs.
 var ScanKind = queue.Kind{Name: "run.approval.scan", Queue: queue.Default, Policy: queue.Coalesce}
 
@@ -27,7 +27,7 @@ var ReevaluateKind = queue.Kind{Name: "run.approval.reevaluate", Queue: queue.De
 
 // ReconcileStore lists account-owned waiting work without reaching policy rows.
 type ReconcileStore interface {
-	WaitingApprovalStacks(context.Context, kernel.AccountID, kernel.ULID, int) ([]kernel.ULID, error)
+	WaitingApprovalOwners(context.Context, kernel.AccountID, kernel.ULID, int) ([]lifecycle.Schedule, error)
 	WaitingApprovals(context.Context, kernel.AccountID, kernel.ULID) ([]lifecycle.Run, error)
 	Lock(context.Context, kernel.AccountID, kernel.ULID) (lifecycle.Run, error)
 }
@@ -74,7 +74,7 @@ func (s *Reconciler) Changed(ctx context.Context, ev outbox.Event, j queue.Job) 
 				return queue.Permanent(fmt.Errorf("%w: stack change", errPayload))
 			}
 			if ch.Change != stacksapi.ChangeDeleted {
-				if err := s.stack(ctx, account, ch.Stack); err != nil {
+				if err := s.reevaluate(ctx, account, lifecycle.Schedule{Stack: ch.Stack}); err != nil {
 					return err
 				}
 			}
@@ -90,8 +90,12 @@ func (s *Reconciler) scan(ctx context.Context, account kernel.AccountID, after k
 	return err //nolint:wrapcheck // queue names enqueue
 }
 
-func (s *Reconciler) stack(ctx context.Context, account kernel.AccountID, stack kernel.ULID) error {
-	_, err := s.d.Jobs.EnqueueTx(ctx, ReevaluateKind, lifecycle.Schedule{Stack: stack}, queue.Account(account.ULID), queue.UniqueKey("stack:"+stack.String()))
+func (s *Reconciler) reevaluate(ctx context.Context, account kernel.AccountID, owner lifecycle.Schedule) error {
+	key := "stack:" + owner.Stack.String()
+	if !owner.Module.IsZero() {
+		key = "module:" + owner.Module.String()
+	}
+	_, err := s.d.Jobs.EnqueueTx(ctx, ReevaluateKind, owner, queue.Account(account.ULID), queue.UniqueKey(key))
 	return err //nolint:wrapcheck // queue names enqueue
 }
 
@@ -104,17 +108,20 @@ func (s *Reconciler) Scan(ctx context.Context, j queue.Job) error {
 	return tx.Do(ctx, s.d.DB, tx.Options{}, func(ctx context.Context) error { //nolint:wrapcheck // owners identify failures
 		account := kernel.AccountID{ULID: j.Account}
 		const batch = 25
-		stacks, err := s.d.Store.WaitingApprovalStacks(ctx, account, page.After, batch+1)
+		owners, err := s.d.Store.WaitingApprovalOwners(ctx, account, page.After, batch+1)
 		if err != nil {
 			return err //nolint:wrapcheck // the owner names the failing operation
 		}
-		for _, id := range stacks[:min(batch, len(stacks))] {
-			if err := s.stack(ctx, account, id); err != nil {
+		for _, o := range owners[:min(batch, len(owners))] {
+			if err := s.reevaluate(ctx, account, o); err != nil {
 				return err
 			}
 		}
-		if len(stacks) > batch {
-			after := stacks[batch-1]
+		if len(owners) > batch {
+			after := owners[batch-1].Stack
+			if after.IsZero() {
+				after = owners[batch-1].Module
+			}
 			if err := s.scan(ctx, account, after, "after:"+after.String()); err != nil {
 				return err
 			}
@@ -124,13 +131,20 @@ func (s *Reconciler) Scan(ctx context.Context, j queue.Job) error {
 }
 
 // Reevaluate rechecks current state after taking space, stack and run fences.
+// A module's runs wait for an approval in QUEUED alone, which its walk decides.
 func (s *Reconciler) Reevaluate(ctx context.Context, j queue.Job) error {
 	var payload lifecycle.Schedule
-	if err := json.Unmarshal(j.Payload, &payload); err != nil || payload.Stack.IsZero() {
+	if err := json.Unmarshal(j.Payload, &payload); err != nil || payload.Stack.IsZero() == payload.Module.IsZero() {
 		return queue.Permanent(fmt.Errorf("%w: reevaluation", errPayload)) //nolint:wrapcheck // the owner names the failing operation
 	}
 	return tx.Do(ctx, s.d.DB, tx.Options{Serializable: true}, func(ctx context.Context) error { //nolint:wrapcheck // owners identify failures
 		account := kernel.AccountID{ULID: j.Account}
+		if !payload.Module.IsZero() {
+			if err := s.d.Scheduler.ScheduleModule(ctx, account, payload.Module); err != nil {
+				return err //nolint:wrapcheck // the owner names the failing operation
+			}
+			return s.d.Jobs.CompleteTx(ctx, j) //nolint:wrapcheck // queue names completion
+		}
 		st, err := s.d.Stacks.Get(ctx, account, payload.Stack)
 		if errors.Is(err, stacksapi.ErrNotFound) {
 			return s.d.Jobs.CompleteTx(ctx, j)

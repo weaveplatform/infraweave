@@ -79,12 +79,14 @@ func checkCases(rc runsapi.RuntimeConfigs, cases []testcase.Case) error {
 // carry v's commit and releaser and test the upload in place of the
 // commit's tree, or, with change set, a proposed change of it, whose runs
 // are on branch and name no releaser. A workspace's v and a change's have
-// no ID.
+// no ID. tracked is the head of the module's tracked branch, set by
+// tracking.
 type suite struct {
 	v         Version
 	workspace kernel.ULID
 	change    kernel.ULID
 	branch    string
+	tracked   runsapi.Commit
 }
 
 // key is the uploads store's key of s's local workspace; empty for a
@@ -123,8 +125,7 @@ func (s suite) runs(ctx context.Context, st Store) ([]TestRun, error) {
 // newTestRun is the creation request of the run of c, a test case of u,
 // a suite of m, carrying elements, m's configuration elements, with
 // c's variables over those of the same name: a module's run carries its
-// environment as elements alone. The module tracks no commit the run
-// names.
+// environment as elements alone.
 //
 // ref: plan § "P17: Module registry", task 5
 // ref: Spacelift as observed, 2026-12-19: one TESTING run per test case, titled by its name
@@ -213,12 +214,51 @@ func runTriggeredBy(v Version) string {
 // startTests creates, in the context's transaction, the run of each of
 // u's cases at indexes and records it.
 func (s *Service) startTests(ctx context.Context, u suite, cases []testcase.Case, indexes []int) error {
+	if len(indexes) == 0 {
+		return nil
+	}
+	u, err := s.tracking(ctx, u)
+	if err != nil {
+		return err
+	}
 	for _, i := range indexes {
 		if _, err := s.startTest(ctx, u, cases, i, ""); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// tracking is u with the head of its module's tracked branch, which its
+// runs carry for the policies that judge them. The module's row holds the
+// head's hash alone, so the module's repository answers the rest, unless
+// u's own commit is the head. A head the repository does not answer is
+// none, so neither a rewritten branch nor a provider that is away keeps a
+// test from starting or a run's end from being recorded.
+//
+// ref: capture C384
+func (s *Service) tracking(ctx context.Context, u suite) (suite, error) {
+	m, err := s.modules.ByID(ctx, u.v.Account, u.v.Module)
+	if err != nil {
+		return u, err //nolint:wrapcheck // the store names the read
+	}
+	if m.TrackedCommit == nil {
+		return u, nil
+	}
+	if *m.TrackedCommit == u.v.Commit.Hash {
+		u.tracked = runCommit(m, u.v)
+		return u, nil
+	}
+	src, err := s.source()
+	if err != nil {
+		return u, err
+	}
+	c, err := src.Resolve(ctx, m.Account, m.ID, *m.TrackedCommit)
+	if err != nil {
+		return u, ctx.Err() //nolint:wrapcheck // the caller's own cancellation
+	}
+	u.tracked = runCommit(m, Version{Commit: c})
+	return u, nil
 }
 
 // startTest creates the run of u's case at index i, and records it,
@@ -242,7 +282,7 @@ func (s *Service) startTest(ctx context.Context, u suite, cases []testcase.Case,
 	if err != nil {
 		return kernel.ULID{}, err
 	}
-	req.SkipNote, req.LocalWorkspace = skip, u.key()
+	req.SkipNote, req.LocalWorkspace, req.Module.TrackedCommit = skip, u.key(), u.tracked
 	created, err := d.Creator.Create(ctx, req)
 	if err != nil {
 		return kernel.ULID{}, fmt.Errorf("registry: create the test run %q of module %s: %w", c.Name, v.Module, err)

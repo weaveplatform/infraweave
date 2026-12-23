@@ -246,8 +246,10 @@ Who calls the engine, when, and what the result does to the run of decision
   aggregate separately from immutable per-policy receipts. Removing the last
   policy replaces the aggregate with `NO_POLICIES`. Policy edits and relation,
   stack and space-inheritance changes commit durable, coalesced reevaluation
-  work. Account scans page into stack jobs; each job reacquires the current
-  space, stack and run fences. An advanced run is never moved by an old job.
+  work. Account scans page into stack and module jobs; each job reacquires the current
+  space, stack and run fences, a module's its space and run. An advanced run is never
+  moved by an old job. The gate a rejection failed a run at stays its latest aggregate, so
+  the failed run still needs an approval.
   A refused confirmation commits its evidence and any rejection before
   returning `invalid-state`; approving `UNCONFIRMED` still does not confirm it.
 - **Plan decision.** The worker's report of a finished plan (decision
@@ -389,6 +391,13 @@ evaluation rather than leaving a rule undefined.
   importer rewrites `package spacelift` to `package infraweave`, and `input.spacelift`
   and `data.spacelift` to `input.infraweave` and `data.infraweave`, in each imported body
   and test, and reports every rewrite.
+- **A module's run.** The input of a policy attached to a module names the module in
+  `infraweave.module` for `PLAN` and in `module` for `INITIALIZATION`, neither with a
+  `stack`. `APPROVAL` has no `module` member: the module is its `stack`, with `state`
+  `NONE`, `autodeploy` false, no `terraform_version`, lock or roles, and the head of the
+  module's tracked branch as `tracked_commit`, while `run.commit` is the version's commit
+  ([15 section 8](../reference/15-module-and-provider-registry.md#8-policies-on-modules),
+  C384). The members come from the module as the run recorded it at its creation.
 - infraweave publishes the JSON Schema it generates from those structs at
   `GET /.well-known/policy-contract.json`, in the shape of Spacelift's contract.
 - **Recorded inputs.** `test/fixtures/policy-inputs` holds eighteen documents Spacelift
@@ -702,7 +711,7 @@ The input builder runs once per attempt inside the joined transaction, only when
 policies apply. Validate against the published typed contract before OPA decodes each
 program's own input; invalid facts fail closed, while operational builder/store
 failures roll back. An empty set returns NO_POLICIES and writes no evidence.
-`GIT_PUSH` and `TRIGGER` policies evaluate on a module target; Intent execution targets remain unavailable.
+`GIT_PUSH`, `TRIGGER`, `PLAN`, `APPROVAL` and `INITIALIZATION` policies evaluate on a module target; Intent execution targets remain unavailable.
 
 `policy.evaluated` and `policy.internal_error` carry safe metadata through the
 existing outbox, with an immutable evaluation subject and target/run correlation

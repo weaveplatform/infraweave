@@ -22541,7 +22541,7 @@ paths:
       x-rest-style: action
   /stacks/{stackId}/runs/review:
     post:
-      description: Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation.
+      description: Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation. The path takes a module's ID as it takes a stack's, for a review of one of the module's test runs.
       operationId: runReview
       x-infraweave-feature: runs
       parameters:
@@ -22595,7 +22595,7 @@ paths:
       x-rest-style: action
       x-infraweave-action: RUN_REVIEW
       x-infraweave-cost: standard
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-subject: path:stackId:attachment_target
       x-infraweave-divergence:
         - idempotency-key
         - rate-limit

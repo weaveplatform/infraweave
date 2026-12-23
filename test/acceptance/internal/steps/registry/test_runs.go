@@ -27,6 +27,8 @@ func (s *testRunSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^token "(\w+)" eventually reads the version "(\w+)" of "([^"]+)" naming (\d+) runs? through ([AB])$`, s.eventuallyRuns)
 	sc.Step(`^the answer's run (\d+) is kept as "(\w+)"$`, s.keepRun)
 	sc.Step(`^token "(\w+)" eventually reads the run "(\w+)" of the module "([^"]+)" as "([A-Z_]+)" through ([AB])$`, s.eventually)
+	sc.Step(`^token "(\w+)" eventually reads the run "(\w+)" of the module "([^"]+)" needing an approval through ([AB])$`, s.eventuallyNeedsApproval)
+	sc.Step(`^the answer's policy receipts name the policies "([^"]*)"$`, s.receipts)
 	sc.Step(`^the answer's run history is "([^"]*)"$`, s.history)
 	sc.Step(`^the answer's run history ends "([^"]*)"$`, s.historyEnds)
 	sc.Step(`^the run "(\w+)" is the run "(\w+)"$`, s.same)
@@ -99,6 +101,40 @@ func (s *testRunSteps) eventuallyRuns(ctx context.Context, token, name, module s
 		got, err := s.runs()
 		return r.Status == http.StatusOK && err == nil && len(got) == n, nil
 	})
+}
+
+// eventuallyNeedsApproval reads the module's run until its approval
+// policies have held it, which they decide once it is scheduled.
+func (s *testRunSteps) eventuallyNeedsApproval(ctx context.Context, token, run, module, replica string) error {
+	target := "/api/v1/modules/" + module + "/run?id=" + s.w.IDs[run]
+	return deps.Eventually(ctx, "run "+run+" to need an approval", func(ctx context.Context) (bool, error) {
+		r, err := s.w.Do(ctx, replica, token, http.MethodGet, target, nil)
+		if err != nil {
+			return false, err //nolint:wrapcheck // the harness names the request
+		}
+		b, err := s.body()
+		return r.Status == http.StatusOK && err == nil && b["needsApproval"] == true, nil
+	})
+}
+
+// receipts checks the names of the policies whose receipts the answered
+// run holds.
+func (s *testRunSteps) receipts(want string) error {
+	b, err := s.body()
+	if err != nil {
+		return err
+	}
+	list, _ := b["policyReceipts"].([]any)
+	names := make([]string, 0, len(list))
+	for _, r := range list {
+		receipt, _ := r.(map[string]any)
+		name, _ := receipt["policyName"].(string)
+		names = append(names, name)
+	}
+	if got := strings.Join(names, ", "); got != want {
+		return fmt.Errorf("%w: the receipts name %q, want %q", harness.ErrStep, got, want)
+	}
+	return nil
 }
 
 // keepRun keeps the answered version's run at index i, from 1, as {name}.

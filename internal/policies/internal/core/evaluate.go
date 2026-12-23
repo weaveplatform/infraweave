@@ -178,7 +178,12 @@ func checkEvaluation(req policyapi.EvaluationRequest) error {
 
 // moduleEvaluated reports whether policies of type t evaluate on a module.
 func moduleEvaluated(t policyapi.Type) bool {
-	return t == policyapi.Push || t == policyapi.Trigger
+	switch t { //nolint:exhaustive // every other type evaluates on no module
+	case policyapi.Push, policyapi.Trigger, policyapi.Plan, policyapi.Approval, policyapi.Initialization:
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Service) selectPolicies(ctx context.Context, req policyapi.EvaluationRequest) ([]Policy, kernel.ULID, error) {

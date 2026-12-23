@@ -18,7 +18,7 @@ func TestUnitEvaluationReservedTargetsRefusedBeforeStorage(t *testing.T) {
 	for _, req := range []policyapi.EvaluationRequest{
 		{},
 		{Account: account, Type: policyapi.Plan, Target: policyapi.Target{Kind: policyapi.StackTarget}},
-		{Account: account, Type: policyapi.Plan, Target: policyapi.Target{Kind: policyapi.ModuleTarget, ID: kernel.NewULID()}},
+		{Account: account, Type: policyapi.Task, Target: policyapi.Target{Kind: policyapi.ModuleTarget, ID: kernel.NewULID()}},
 		{Account: account, Type: policyapi.Intent, Target: policyapi.Target{Kind: policyapi.IntentTarget, ID: kernel.NewULID()}},
 		{Account: account, Type: policyapi.Type("ACCESS"), Target: policyapi.Target{Kind: policyapi.StackTarget, ID: kernel.NewULID()}},
 		{Account: account, Type: policyapi.Login, Target: policyapi.Target{Kind: policyapi.SpaceTarget, ID: kernel.NewULID()}},

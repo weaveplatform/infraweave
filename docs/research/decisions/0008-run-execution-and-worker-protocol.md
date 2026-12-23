@@ -151,7 +151,7 @@ row and walks its `QUEUED` runs oldest first
   only when no run holds it, and takes it in the same transaction; it releases it on
   reaching a terminal state. Proposed and test runs never take it. A blocked run
   reports the holder as its blocker.
-- **Gates.** The run's approval policies have approved; every upstream run it
+- **Gates.** The approval policies of the run's stack or module have approved; every upstream run it
   depends on has finished
   ([18 section 4.4](../reference/18-scheduling-drift-dependencies.md#44-run-ordering-and-states));
   every external dependency is `FINISHED` or `SKIPPED`

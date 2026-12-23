@@ -119,6 +119,9 @@ func (s *Scheduler) Schedule(ctx context.Context, acct kernel.AccountID, stack k
 // transaction. Re-evaluating it here would let its newly written flags change
 // the decision a second time for one review action.
 func (s *Scheduler) ScheduleEvaluated(ctx context.Context, run lifecycle.Run, result policyapi.Evaluation) error {
+	if run.Module != nil {
+		return s.scheduleModule(ctx, run.Account, run.Module.ID, &run, &result)
+	}
 	return s.schedule(ctx, run.Account, run.Stack, &run, &result)
 }
 

@@ -7,7 +7,8 @@
 // # Input and output
 //
 // Evaluate consumes a run at its current state version and returns the combined
-// APPROVAL result. Typed input contains owner-backed stack metadata, immutable
+// APPROVAL result of the policies its stack or its module attaches. Typed input
+// contains owner-backed stack metadata or the module the run carries, immutable
 // runtime values, structural changes and the latest review per author for that
 // exact state/version. Prior reviews remain in the older group.
 //
@@ -16,7 +17,8 @@
 // Evaluation joins the caller's transaction, fences the run and records its
 // aggregate, receipts and policy-owned flags. It does not drive transitions.
 // Reconciler consumes owner changes through durable bounded scan jobs, then
-// acquires space, stack and run fences before reevaluating waiting runs.
+// acquires space, stack and run fences before reevaluating waiting runs; a
+// module's have its space for a fence.
 //
 // # Dependencies
 //

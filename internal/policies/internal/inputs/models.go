@@ -1057,7 +1057,8 @@ type TriggerDecision struct {
 type InitializationInput struct {
 	Commit  Field[Commit]                `json:"commit,omitzero"  contract:"required"`
 	Run     Field[PlanRun]               `json:"run,omitzero"     contract:"required"`
-	Stack   Field[Stack]                 `json:"stack,omitzero"   contract:"required"`
+	Stack   Field[Stack]                 `json:"stack,omitzero"   contract:""`
+	Module  Field[Module]                `json:"module,omitzero"  contract:""`
 	Request Field[InitializationRequest] `json:"request,omitzero" contract:"required"`
 }
 

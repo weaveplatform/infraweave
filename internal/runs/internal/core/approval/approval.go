@@ -67,12 +67,12 @@ func (s *Service) Evaluate(ctx context.Context, run lifecycle.Run) (policyapi.Ev
 	if current.Version != run.Version || current.State != run.State {
 		return policyapi.Evaluation{}, &lifecycle.Conflict{Run: run.ID, State: current.State, Version: current.Version}
 	}
-	if run.Module != nil {
-		// A module's run belongs to no stack its policies attach to.
+	target, judged := policyinput.Target(run)
+	if !judged {
 		return policyapi.Evaluation{Type: policyapi.Approval, Outcome: policyapi.NoPolicies}, nil
 	}
 	result, err := s.d.Evaluator.Evaluate(ctx, policyapi.EvaluationRequest{
-		Account: run.Account, Type: policyapi.Approval, Target: policyapi.Target{Kind: policyapi.StackTarget, ID: run.Stack}, Run: &run.ID,
+		Account: run.Account, Type: policyapi.Approval, Target: target, Run: &run.ID,
 		BuildInput: func(ctx context.Context) (json.RawMessage, error) { return s.input(ctx, run) },
 	})
 	if err != nil {
@@ -98,10 +98,6 @@ func (s *Service) input(ctx context.Context, run lifecycle.Run) (json.RawMessage
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the owner names the failing operation
 	}
-	stack, err := s.d.Stacks.PolicySnapshot(ctx, run.Account, run.Stack)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the owner names the failing operation
-	}
 	records, err := s.d.Store.Reviews(ctx, run.Account, []kernel.ULID{run.ID})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the owner names the failing operation
@@ -111,16 +107,15 @@ func (s *Service) input(ctx context.Context, run lifecycle.Run) (json.RawMessage
 		return nil, fmt.Errorf("runs: invalid approval review history: %w", kernel.ErrUnavailable)
 	}
 	metadata := policyinput.Metadata{Store: s.d.Store, Objects: s.d.Objects, Pools: s.d.Pools, Roles: s.d.Roles, SpaceFacts: s.d.SpaceFacts, Contexts: s.d.Contexts}
-	st, err := metadata.Stack(ctx, run, stack)
+	facts := policyapi.RunInputFacts{Account: run.Account, Type: policyapi.Approval, At: s.d.Now().UTC(), Reviews: known(reviews)}
+	vendor, err := metadata.Owner(ctx, run, s.d.Stacks, &facts)
 	if err != nil {
-		return nil, fmt.Errorf("runs: build approval stack facts: %w", err)
+		return nil, fmt.Errorf("runs: build approval owner facts: %w", err)
 	}
-	changeFacts, err := metadata.Changes(ctx, run, stack.Settings.Vendor)
+	changeFacts, err := metadata.Changes(ctx, run, vendor)
 	if err != nil {
 		return nil, fmt.Errorf("runs: build approval change facts: %w", err)
 	}
-	return s.d.Inputs.BuildRunInput(ctx, policyapi.RunInputFacts{ //nolint:wrapcheck // typed builder owns fact validation
-		Account: run.Account, Type: policyapi.Approval, At: s.d.Now().UTC(),
-		Run: policyinput.Facts(snapshot, snapshot.Environment, changeFacts), Stack: st, Reviews: known(reviews),
-	})
+	facts.Run = policyinput.Facts(snapshot, snapshot.Environment, changeFacts)
+	return s.d.Inputs.BuildRunInput(ctx, facts) //nolint:wrapcheck // typed builder owns fact validation
 }

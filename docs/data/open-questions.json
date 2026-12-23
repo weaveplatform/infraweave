@@ -5147,6 +5147,18 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C384",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which commit does the approval input of a module's test run hold as `stack.tracked_commit` when the version is of an older commit? Observed on 2026-12-23 with `versionCreate` at a commit behind the tracked branch: `stack.tracked_commit.hash` is the head of the module's tracked branch, and `run.commit.hash` is the version's commit",
+      "howToCapture": "Attach an APPROVAL policy with `sample := true` to a module whose tracked branch moved since its last version, call versionCreate with an older commit and read the sample",
+      "blocks": "the tracked commit an approval policy reads of a module",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
     }
 
   ]

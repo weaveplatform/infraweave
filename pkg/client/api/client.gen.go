@@ -22671,7 +22671,7 @@ type ClientInterface interface {
 
 	// RunReviewWithBody Review Run
 	//
-	// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation.
+	// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation. The path takes a module's ID as it takes a stack's, for a review of one of the module's test runs.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -22680,7 +22680,7 @@ type ClientInterface interface {
 
 	// RunReview Review Run
 	//
-	// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation.
+	// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation. The path takes a module's ID as it takes a stack's, for a review of one of the module's test runs.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -34907,7 +34907,7 @@ func (c *Client) RunProposeLocalWorkspace(ctx context.Context, stackId string, p
 
 // RunReviewWithBody Review Run
 //
-// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation.
+// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation. The path takes a module's ID as it takes a stack's, for a review of one of the module's test runs.
 //
 // Takes any type of body and a specified content type.
 //
@@ -34926,7 +34926,7 @@ func (c *Client) RunReviewWithBody(ctx context.Context, stackId string, params *
 
 // RunReview Review Run
 //
-// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation.
+// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation. The path takes a module's ID as it takes a stack's, for a review of one of the module's test runs.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -72364,7 +72364,7 @@ type ClientWithResponsesInterface interface {
 
 	// RunReviewWithBodyWithResponse Review Run
 	//
-	// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation.
+	// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation. The path takes a module's ID as it takes a stack's, for a review of one of the module's test runs.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -72373,7 +72373,7 @@ type ClientWithResponsesInterface interface {
 
 	// RunReviewWithResponse Review Run
 	//
-	// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation.
+	// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation. The path takes a module's ID as it takes a stack's, for a review of one of the module's test runs.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -137468,7 +137468,7 @@ func (c *ClientWithResponses) RunProposeLocalWorkspaceWithResponse(ctx context.C
 
 // RunReviewWithBodyWithResponse Review Run
 //
-// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation.
+// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation. The path takes a module's ID as it takes a stack's, for a review of one of the module's test runs.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -137483,7 +137483,7 @@ func (c *ClientWithResponses) RunReviewWithBodyWithResponse(ctx context.Context,
 
 // RunReviewWithResponse Review Run
 //
-// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation.
+// Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation. The path takes a module's ID as it takes a stack's, for a review of one of the module's test runs.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

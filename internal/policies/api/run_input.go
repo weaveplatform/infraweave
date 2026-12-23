@@ -23,12 +23,20 @@ type RunInputBuilder interface {
 
 // RunInputFacts contains facts owned by run and stack workflows. Plan is an
 // opened, already sanitized artifact; this projection does not sanitize again.
+// The run belongs to Stack or to Module, exactly one of them set;
+// ModuleTrackedCommit, the head of Module's tracked branch, and
+// ModuleWorkflowTool are what only an approval reads of a module.
 type RunInputFacts struct {
-	Account     kernel.AccountID
-	Type        Type
-	At          time.Time
-	Run         RunFacts
-	Stack       StackFacts
+	Account kernel.AccountID
+	Type    Type
+	At      time.Time
+	Run     RunFacts
+	Stack   StackFacts
+
+	Module              *ModuleFacts
+	ModuleTrackedCommit Fact[CommitFacts]
+	ModuleWorkflowTool  Fact[string]
+
 	PreviousRun Fact[RunFacts]
 	Plan        *SanitizedPlan
 	Reviews     Fact[ReviewsFacts]

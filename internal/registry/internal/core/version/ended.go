@@ -145,6 +145,9 @@ func (s *Service) skipDependants(ctx context.Context, u suite, failed TestRun) e
 	for _, t := range runs {
 		started[t.Index] = true
 	}
+	if u, err = s.tracking(ctx, u); err != nil {
+		return err
+	}
 	m, err := s.modules.ByID(ctx, v.Account, v.Module)
 	if err != nil {
 		return err //nolint:wrapcheck // the store names the read

@@ -121,11 +121,15 @@ func (s *Service) ProposeWorkspace(ctx context.Context, acct kernel.AccountID, m
 		if err := s.store.AddWorkspace(ctx, w); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
+		u, err := s.tracking(ctx, w.suite())
+		if err != nil {
+			return err
+		}
 		for i, c := range w.Tests {
 			if len(c.DependsOn) > 0 {
 				continue
 			}
-			run, err := s.startTest(ctx, w.suite(), w.Tests, i, "")
+			run, err := s.startTest(ctx, u, w.Tests, i, "")
 			if err != nil {
 				return err
 			}

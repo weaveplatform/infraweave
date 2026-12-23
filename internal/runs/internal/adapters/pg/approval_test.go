@@ -89,15 +89,17 @@ func TestAccApprovalScanPagesFromAbsentCursor(t *testing.T) {
 	var after kernel.ULID
 	got := []kernel.ULID{}
 	for {
-		page, err := w.store.WaitingApprovalStacks(t.Context(), w.acct, after, 7)
+		page, err := w.store.WaitingApprovalOwners(t.Context(), w.acct, after, 7)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(page) == 0 {
 			break
 		}
-		got = append(got, page...)
-		after = page[len(page)-1]
+		for _, o := range page {
+			got = append(got, o.Stack)
+		}
+		after = page[len(page)-1].Stack
 		if len(got) > len(ids) {
 			t.Fatal("approval scan repeated a page")
 		}
@@ -105,7 +107,7 @@ func TestAccApprovalScanPagesFromAbsentCursor(t *testing.T) {
 	if !slices.Equal(ids, got) {
 		t.Fatalf("approval scan lost or duplicated waiting stacks: got %v want %v", got, ids)
 	}
-	if foreign, err := w.store.WaitingApprovalStacks(t.Context(), kernel.NewAccountID(), kernel.ULID{}, 7); err != nil || len(foreign) != 0 {
+	if foreign, err := w.store.WaitingApprovalOwners(t.Context(), kernel.NewAccountID(), kernel.ULID{}, 7); err != nil || len(foreign) != 0 {
 		t.Fatalf("approval scan crossed account: %+v %v", foreign, err)
 	}
 }

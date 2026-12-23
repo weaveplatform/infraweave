@@ -32,6 +32,13 @@ type releaseWorld struct {
 
 func newReleaseWorld(t *testing.T, body string) releaseWorld {
 	t.Helper()
+	return newPolicyWorld(t, policyapi.Trigger, body)
+}
+
+// newPolicyWorld is a world whose module's one attached policy is of type
+// kind, with body.
+func newPolicyWorld(t *testing.T, kind policyapi.Type, body string) releaseWorld {
+	t.Helper()
 	db := sqltest.Open(t).Primary()
 	acct, space, policy := kernel.NewAccountID(), kernel.NewULID(), kernel.NewULID()
 	kinds := outbox.NewKinds()
@@ -44,8 +51,8 @@ func newReleaseWorld(t *testing.T, body string) releaseWorld {
 	}
 	if _, err := db.Exec(t.Context(), `INSERT INTO policies (account_id, id, space_id, name, body, type,
 		engine_type, created_at, updated_at)
-		VALUES ($1, $2, $3, 'Roll out', $4, 'TRIGGER', 'REGO_V1', now(), now())`,
-		acct, policy, space, "package infraweave\n\n"+body); err != nil {
+		VALUES ($1, $2, $3, 'Roll out', $4, $5, 'REGO_V1', now(), now())`,
+		acct, policy, space, "package infraweave\n\n"+body, string(kind)); err != nil {
 		t.Fatal(err)
 	}
 	registry := &modules{

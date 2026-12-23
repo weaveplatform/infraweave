@@ -51,7 +51,7 @@ func TestAccUnavailableApprovalStorageCannotBecomePolicyFree(t *testing.T) {
 			return err
 		},
 		"durable scan": func() error {
-			_, err := w.store.WaitingApprovalStacks(t.Context(), w.acct, kernel.ULID{}, 25)
+			_, err := w.store.WaitingApprovalOwners(t.Context(), w.acct, kernel.ULID{}, 25)
 			return err
 		},
 		"waiting runs": func() error {

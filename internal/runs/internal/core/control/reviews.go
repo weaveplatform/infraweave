@@ -16,7 +16,8 @@ import (
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
-// Review captures a fresh authorized vote and evaluates this exact state. The
+// Review captures a fresh authorized vote on a run of the stack or the module
+// slug names and evaluates this exact state. The
 // canonical author key makes sessions and personal keys of one person one vote;
 // the shared Idempotency-Key middleware owns exact HTTP request replay.
 func (s *Service) Review(ctx context.Context, p kernel.Principal, slug, raw string, decision review.Decision, note *string, version *int64) (review.Record, error) {
@@ -34,7 +35,7 @@ func (s *Service) Review(ctx context.Context, p kernel.Principal, slug, raw stri
 	}
 	var record review.Record
 	err := tx.Do(ctx, s.d.DB, tx.Options{Serializable: true}, func(ctx context.Context) error {
-		return s.in(ctx, p, slug, raw, func(ctx context.Context, st stacksapi.Stack, run lifecycle.Run) error {
+		return s.inOn(ctx, p, slug, raw, true, func(ctx context.Context, st stacksapi.Stack, run lifecycle.Run) error {
 			ok, err := s.d.Authz.Authorize(ctx, p, accessapi.ActionRunReview, st.Space)
 			if err != nil {
 				return err //nolint:wrapcheck // the owner names the failing operation

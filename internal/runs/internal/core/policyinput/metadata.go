@@ -79,16 +79,8 @@ func (m Metadata) Stack(ctx context.Context, run lifecycle.Run, snapshot stacksa
 		return out, err //nolint:wrapcheck // the owner names the failing operation
 	}
 	out.Space = known(policyapi.SpaceFacts{ID: space.Slug, Name: space.Name, Labels: known(space.Labels)})
-	if run.WorkerPool != nil {
-		pool, err := m.Pools.PoolMetadata(ctx, run.Account, *run.WorkerPool)
-		if err != nil && !errors.Is(err, workersapi.ErrNoPool) {
-			return out, err //nolint:wrapcheck // the owner names the failing operation
-		}
-		if err == nil {
-			out.WorkerPool = known(policyapi.WorkerPoolFacts{ID: known(pool.ID.String()), Name: known(pool.Name), Labels: known(pool.Labels), Public: pool.Public})
-		}
-	}
-	return out, nil
+	out.WorkerPool, err = m.pool(ctx, run)
+	return out, err
 }
 
 func commitAuthor(c stacksapi.Commit) string {

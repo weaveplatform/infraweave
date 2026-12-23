@@ -410,3 +410,45 @@ func TestAccAModuleVersionFollowsItsTestRuns(t *testing.T) {
 		}
 	})
 }
+
+// TestAccATestRunCarriesTheModulesTrackedCommit checks that a version's
+// test runs carry the head of the module's tracked branch, also when the
+// version is of an older commit, and none when the repository no longer
+// answers it.
+//
+// ref: capture C384
+func TestAccATestRunCarriesTheModulesTrackedCommit(t *testing.T) {
+	const older = "fedcba9876543210fedcba9876543210fedcba98"
+	for name, tt := range map[string]struct {
+		commit, want string
+		gone         bool
+	}{
+		"a version of the head":         {want: head},
+		"a version of an older commit":  {commit: older, want: head},
+		"a tracked commit that is gone": {commit: older, gone: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newTestRunHarness(t, "module_version: 0.1.0\ntests:\n  - name: plain\n")
+			if err := h.d.Modules().Pushed(t.Context(), registryapi.Push{
+				Account: h.acct, Module: h.module, Branch: "main", Commit: head, Outcome: registryapi.PushIgnore,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			v, err := h.d.Modules().CreateVersion(t.Context(), registryapi.NewVersion{Account: h.acct, Module: h.module, CommitSHA: tt.commit})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.gone {
+				h.src.resolveErr = registryapi.ErrRefNotFound
+			}
+			h.archive(t)
+			if len(h.runs.got) != 1 || h.runs.got[0].Commit.Hash != v.Commit.Hash {
+				t.Fatalf("the runs created are %+v, want one on %s", h.runs.got, v.Commit.Hash)
+			}
+			got := h.runs.got[0].Module.TrackedCommit
+			if got.Hash != tt.want || (tt.want != "") == got.Timestamp.IsZero() {
+				t.Errorf("the run's module tracks %+v, want %q with its time", got, tt.want)
+			}
+		})
+	}
+}

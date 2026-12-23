@@ -21,8 +21,14 @@ func Facts(snapshot Snapshot, environment policyapi.Fact[map[string]string], cha
 		force = "DISABLED"
 	}
 	command := policyapi.Fact[string]{Known: true}
-	if r.Task != nil {
+	switch {
+	case r.Task != nil:
 		command = known(r.Task.Command)
+	case r.Module != nil:
+		// A test run has the empty command, not none.
+		//
+		// ref: Spacelift as observed, 2026-12-19: the approval input of a TESTING run
+		command = known("")
 	}
 	out := policyapi.RunFacts{
 		ID: r.ID, Type: r.Type, State: r.State, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,

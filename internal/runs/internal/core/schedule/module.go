@@ -6,6 +6,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/external"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
@@ -13,16 +14,20 @@ import (
 
 // ScheduleModule walks acct's module's QUEUED runs oldest first in the
 // transaction ctx carries, after holding the module's space. A module
-// has no stack lock to wait for, no approval policy, no upstream run and
-// no disabled state, so of T2's guards its runs wait on their external
-// dependencies alone: its test runs become ready side by side, limited
-// only by the workers that take them, and its tasks one at a time, each
-// once it takes the module's run lock, as a stack's tasks take the
-// stack's.
+// has no stack lock to wait for, no upstream run and no disabled state,
+// so of T2's guards its runs wait on the module's approval policies and
+// on their external dependencies: its test runs become ready side by
+// side, limited only by the workers that take them, and its tasks one at
+// a time, each once it takes the module's run lock, as a stack's tasks
+// take the stack's.
 //
 // ref: report 15 § 5.1
 // ref: decision 0008 § "From QUEUED to READY"
 func (s *Scheduler) ScheduleModule(ctx context.Context, acct kernel.AccountID, module kernel.ULID) error {
+	return s.scheduleModule(ctx, acct, module, nil, nil)
+}
+
+func (s *Scheduler) scheduleModule(ctx context.Context, acct kernel.AccountID, module kernel.ULID, evaluated *lifecycle.Run, result *policyapi.Evaluation) error {
 	if !tx.In(ctx) {
 		return lifecycle.ErrNoTransaction
 	}
@@ -54,6 +59,13 @@ func (s *Scheduler) ScheduleModule(ctx context.Context, acct kernel.AccountID, m
 			}); err != nil {
 				return err //nolint:wrapcheck // the lifecycle names the move
 			}
+			continue
+		}
+		approved, err := s.approved(ctx, run, evaluated, result)
+		if err != nil {
+			return err
+		}
+		if !approved {
 			continue
 		}
 		if !settled {

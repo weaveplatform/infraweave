@@ -20,14 +20,15 @@ import (
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
-// evaluatePlan evaluates run's plan policies, none for a module's run,
-// which belongs to no stack they attach to.
+// evaluatePlan evaluates the plan policies attached to run's stack or its
+// module.
 func (s *Service) evaluatePlan(ctx context.Context, run lifecycle.Run) (policyapi.Evaluation, error) {
-	if s.d.Policies == nil || run.Module != nil {
+	target, judged := policyinput.Target(run)
+	if s.d.Policies == nil || !judged {
 		return policyapi.Evaluation{Type: policyapi.Plan, Outcome: policyapi.NoPolicies}, nil
 	}
 	result, err := s.d.Policies.Evaluate(ctx, policyapi.EvaluationRequest{
-		Account: run.Account, Type: policyapi.Plan, Target: policyapi.Target{Kind: policyapi.StackTarget, ID: run.Stack}, Run: &run.ID,
+		Account: run.Account, Type: policyapi.Plan, Target: target, Run: &run.ID,
 		BuildInput: func(ctx context.Context) (json.RawMessage, error) { return s.planInput(ctx, run) },
 	})
 	if err != nil {
@@ -72,20 +73,19 @@ func (s *Service) planInput(ctx context.Context, run lifecycle.Run) (json.RawMes
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the owner names the snapshot read
 	}
-	stack, err := s.d.PolicyStacks.PolicySnapshot(ctx, run.Account, run.Stack)
-	if err != nil {
-		return nil, fmt.Errorf("runs: read plan policy stack: %w", err)
+	facts := policyapi.RunInputFacts{
+		Account: run.Account, Type: policyapi.Plan, At: s.d.Now().UTC(), PreviousRun: policyapi.Fact[policyapi.RunFacts]{Known: true},
 	}
-	st, err := s.d.PolicyMetadata.Stack(ctx, run, stack)
+	vendor, err := s.d.PolicyMetadata.Owner(ctx, run, s.d.PolicyStacks, &facts)
 	if err != nil {
-		return nil, fmt.Errorf("runs: build plan policy stack: %w", err)
+		return nil, fmt.Errorf("runs: build plan policy owner: %w", err)
 	}
 	// Required artifacts must belong to this exact PLANNING version. Selecting the
 	// latest plan would let a targeted replan reuse its earlier approved input.
 	required := []string{PlanDocument}
 	// Terragrunt uploads its unit plan without a flattened changes.json. Its
 	// structural changes stay unknown until that vendor projection is available.
-	if stack.Settings.Vendor != string(iac.Terragrunt) {
+	if vendor != string(iac.Terragrunt) {
 		required = append(required, changes.Document)
 	}
 	for _, name := range required {
@@ -106,16 +106,12 @@ func (s *Service) planInput(ctx context.Context, run lifecycle.Run) (json.RawMes
 	if err != nil || len(raw) > plan.MaxSize {
 		return nil, policyapi.ErrInput
 	}
-	changeFacts, err := s.d.PolicyMetadata.Changes(ctx, run, stack.Settings.Vendor)
+	changeFacts, err := s.d.PolicyMetadata.Changes(ctx, run, vendor)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the owner names the structural artifact read
 	}
-	facts := policyapi.RunInputFacts{
-		Account: run.Account, Type: policyapi.Plan, At: s.d.Now().UTC(),
-		Run: policyinput.Facts(snapshot, snapshot.Environment, changeFacts), Stack: st,
-		Plan:        &policyapi.SanitizedPlan{Vendor: stack.Settings.Vendor, Document: raw},
-		PreviousRun: policyapi.Fact[policyapi.RunFacts]{Known: true},
-	}
+	facts.Run = policyinput.Facts(snapshot, snapshot.Environment, changeFacts)
+	facts.Plan = &policyapi.SanitizedPlan{Vendor: vendor, Document: raw}
 	if snapshot.Previous != nil {
 		previous := snapshot.Previous
 		facts.PreviousRun = knownPlan(policyinput.Facts(*previous, previous.Environment, policyapi.Fact[[]policyapi.ChangeFacts]{}))

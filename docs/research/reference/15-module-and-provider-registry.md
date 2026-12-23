@@ -653,6 +653,9 @@ Rules:
 | Trigger | Runs when a new version is released. Input `module` carries the new `version` (`commit`, `created_at`, `id`, `latest`, `number`, `state`, `test_runs[]`), and `stacks` lists the consumers of the previously newest version, assumed to be potential consumers of the new one. Triggering them upgrades the module where the stack's version constraint allows. | [D] trigger-policy |
 | Notification | A `module_version` event exists in notification policy input. | report 09 |
 | Approval and plan | Attachable to modules like stacks. | [D] module-registry |
+| Plan, approval and initialization on a `TESTING` run | All three are evaluated. A plan deny fails the run in `PLANNING` with "denied by plan policy", and a warning holds nothing; an initialization deny is `QUEUED>READY>FAILED`; an undecided approval keeps the run `QUEUED` with `needsApproval` true, `runReview` takes the module's ID, and a rejection fails the run, whose `needsApproval` stays true. Each failure fails the version. | Observed 2026-12-19 |
+| Their inputs | Plan and initialization carry `module` and no `stack`; approval carries the module in `stack`, with `state` `NONE`. | Observed 2026-12-19 |
+| The approval input of a version of an older commit | `stack.tracked_commit.hash` is the head of the module's tracked branch and `run.commit.hash` the version's commit. | Observed 2026-12-23 (C384) |
 
 ## 9. Registry protocol
 

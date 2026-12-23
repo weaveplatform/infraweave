@@ -92,7 +92,7 @@ type testRuns struct {
 	now time.Time
 }
 
-func newTestRuns(t *testing.T) *testRuns {
+func newTestRuns(t *testing.T, opts ...func(*Deps)) *testRuns {
 	t.Helper()
 	db, err := pgxpool.New(t.Context(), sqltest.DSN(t))
 	if err != nil {
@@ -118,10 +118,14 @@ func newTestRuns(t *testing.T) *testRuns {
 			Branch: "main",
 		},
 	}
-	w.domain = New(Deps{
+	deps := Deps{
 		DB: db, Keys: keys, Spaces: heldSpaces{}, ClaimSpaces: heldSpaces{}, ClaimStacks: noStacks{},
 		Events: w.updates, Jobs: w.jobs, Now: w.clock, Settings: DefaultSettings(),
-	})
+	}
+	for _, o := range opts {
+		o(&deps)
+	}
+	w.domain = New(deps)
 	return w
 }
 
