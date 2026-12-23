@@ -60,7 +60,7 @@ func (p *proxied) DerivedKey(purpose string, id uint32) ([]byte, error) {
 func (p *proxied) serve(t *testing.T, mode, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	d := Deps{
-		Store: p, Accounts: p, Authz: p, Features: p, Signer: p, URLTTL: time.Minute, Mode: mode,
+		Store: p, Accounts: p, Rule: p, Features: p, Signer: p, URLTTL: time.Minute, Mode: mode,
 		PublicURL: "https://registry.test/",
 	}
 	if !p.noKeys {

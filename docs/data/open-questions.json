@@ -4781,6 +4781,61 @@
         "docs/research/reference/15-module-and-provider-registry.md",
         "docs/research/reference/14-spaces-rbac-and-identity.md"
       ]
+    },
+    {
+      "id": "C353",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Does moduleShare replace a module's whole share set, and what happens to a space a module is shared to when it is deleted? Drafted: the call replaces the whole set, so a share with spaces [t] and then with [u] leaves u alone; a space a module is shared to is in use and its deletion is refused with 422, as the deletion of any space a row names is",
+      "howToCapture": "with a second account: moduleShare a module with spaces [t], then with [u], reading moduleShares after each; then delete space u while the module is shared to it and record the answer and moduleShares",
+      "blocks": "moduleShare's replacement of the share set; the deletion of a space a module is shared to",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
+    },
+    {
+      "id": "C354",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does moduleShare answer an entry that names no space, and one that names no account? Drafted: 422 validation-failed naming the entry, with the same words for an unknown account and another organization's",
+      "howToCapture": "with a second account: moduleShare with a space ID that names no space, and with an account subdomain that names no account; record each status and message",
+      "blocks": "moduleShare's refusal of an unknown space or account",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
+    },
+    {
+      "id": "C355",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does a member of a target account or space see of a shared module, and who in a target account may consume it? Drafted: sharedModulesV2 lists the share with the ModuleShare members; searchModules lists it only with returnModuleSharing true, reduced to the same members, with ownerSubdomain the owner's subdomain; module(id) answers not found; every principal of a target account consumes it",
+      "howToCapture": "with a second account the first shares a module with: as a member of the target account, and of a target space, call sharedModulesV2, searchModules with returnModuleSharing true and false, and module(id) of the shared module; record which calls list it and every member filled, ownerSubdomain included; record whether every member of the target account may consume it, or only some spaces of it",
+      "blocks": "a consumer's view of a shared module; which principals of a target account consume it",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
+    },
+    {
+      "id": "C356",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Does moduleUpdateV2 without sharedAccounts keep a module's account shares, and with an empty list remove them? Drafted: as every update, an absent member of a PUT resets to its default, no account shares, and a PATCH keeps it",
+      "howToCapture": "with a second account: share a module with it through moduleShare, then call moduleUpdateV2 without sharedAccounts and then with an empty list, reading moduleShares and sharedAccounts after each",
+      "blocks": "sharedAccounts on moduleUpdateV2 when absent and when empty",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
+    },
+    {
+      "id": "C357",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What do modulePublish of a module already public and moduleDelete of a public module answer? Spacelift's schema says only \"Public Modules cannot be deleted or marked private.\" Drafted: the second modulePublish answers the module again; moduleDelete is refused with 409 invalid-state",
+      "howToCapture": "on a throwaway module: modulePublish twice, then moduleDelete; record each answer and message",
+      "blocks": "modulePublish of a public module; moduleDelete of a public module",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ]
     }
   ]
 }

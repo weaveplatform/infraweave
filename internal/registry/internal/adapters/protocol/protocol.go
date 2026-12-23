@@ -82,17 +82,22 @@ type Files interface {
 	Live(ctx context.Context, store objectstore.Name, key string) (bool, error)
 }
 
+// Rule decides whether a caller reads a module; the sharing service's
+// Reads is the registry's one read rule.
+type Rule interface {
+	Reads(ctx context.Context, p kernel.Principal, m port.Module) (bool, error)
+}
+
 // Deps are what the handlers read: the store, the access domain's
-// accounts, whose slug is a module's namespace, its authorizer, which
-// decides whether a caller reads a module's space, and the signer of a
-// download's URL, which lives URLTTL; a download answers 503 while Signer
-// is nil. In Proxy mode a download answers a URL under PublicURL instead,
-// sealed under Keys, and the file route streams the object through Files;
-// Mode is Presigned when empty.
+// accounts, whose slug is a module's namespace, the read rule, and the
+// signer of a download's URL, which lives URLTTL; a download answers 503
+// while Signer is nil. In Proxy mode a download answers a URL under
+// PublicURL instead, sealed under Keys, and the file route streams the
+// object through Files; Mode is Presigned when empty.
 type Deps struct {
 	Store     Store
-	Accounts  accessapi.Accounts
-	Authz     accessapi.Authorizer
+	Accounts  accessapi.AccountsBySlug
+	Rule      Rule
 	Signer    Signer
 	URLTTL    time.Duration
 	Mode      string
@@ -123,38 +128,36 @@ func (h *Handler) Routes(r chi.Router) {
 	r.Get(FilesPattern, h.file)
 }
 
-// readable is the module the request's path names, when the caller may
-// read it; false for an anonymous caller, a namespace that is not the
-// caller's account's, an unknown module and a module whose space the
-// caller may not read, which the protocol answers alike.
+// readable is the module the request's path names, of the account its
+// namespace names, when the read rule lets the caller, one with no
+// credential included, read it; false for a namespace that names no
+// account, an unknown module and a module the caller may not read, which
+// the protocol answers alike.
 //
 // ref: decision 0014 § "Authentication and authorization"
 func (h *Handler) readable(r *http.Request) (port.Module, bool, error) {
 	ctx := r.Context()
-	p, ok := kernel.PrincipalFrom(ctx)
-	if !ok || p.AccountID.IsZero() {
+	p, _ := kernel.PrincipalFrom(ctx)
+	owner, err := h.d.Accounts.Find(ctx, chi.URLParam(r, "namespace"))
+	if errors.Is(err, accessapi.ErrNoAccount) {
 		return port.Module{}, false, nil
 	}
-	slug, err := h.d.Accounts.Slug(ctx, p.AccountID)
 	if err != nil {
 		return port.Module{}, false, err //nolint:wrapcheck // the access domain names the read
 	}
-	if slug != chi.URLParam(r, "namespace") {
-		return port.Module{}, false, nil
-	}
 	id := "terraform-" + chi.URLParam(r, "provider") + "-" + chi.URLParam(r, "name")
-	m, err := h.d.Store.BySlug(ctx, p.AccountID, id, port.NoLock)
+	m, err := h.d.Store.BySlug(ctx, owner.ID, id, port.NoLock)
 	if errors.Is(err, port.ErrNotFound) {
 		return port.Module{}, false, nil
 	}
 	if err != nil {
 		return port.Module{}, false, err //nolint:wrapcheck // the store names the read
 	}
-	read, err := h.d.Authz.Authorize(ctx, p, accessapi.ActionSpaceRead, m.Space)
+	read, err := h.d.Rule.Reads(ctx, p, m)
 	if err != nil {
-		return port.Module{}, false, err //nolint:wrapcheck // the snapshot's read names itself
+		return port.Module{}, false, err //nolint:wrapcheck // the rule names its read
 	}
-	if !read && p.Kind == kernel.PrincipalRun && p.StackID.IsZero() {
+	if !read && p.Kind == kernel.PrincipalRun && p.StackID.IsZero() && p.AccountID == m.Account {
 		if read, err = h.ownSpace(ctx, p, m.Space); err != nil {
 			return port.Module{}, false, err
 		}

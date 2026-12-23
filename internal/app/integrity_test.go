@@ -346,6 +346,28 @@ func TestAccOrphans(t *testing.T) {
 		t.Errorf("after a module is deleted before its runs:\n%s\nwant module runs(account_id, module_id) 1 among them",
 			strings.Join(got, "\n"))
 	}
+	// A share of a module holds its target space as a plain column, which the
+	// count sees when the space is not there.
+	if _, err := q.Exec(ctx, `INSERT INTO module_shares (account_id, id, module_id, target_space_id)
+		SELECT $1, $2, id, $3 FROM modules WHERE account_id = $1 AND slug = 'terraform-aws-vpc'`,
+		acct, kernel.NewULID(), kernel.NewULID()); err != nil {
+		t.Fatal(err)
+	}
+	if got := entities(run()); !slices.Contains(got, "space module_shares(account_id, target_space_id) 1") {
+		t.Errorf("with a share to a space that is not there:\n%s\nwant space module_shares(account_id, target_space_id) 1 among them",
+			strings.Join(got, "\n"))
+	}
+	// A share to another account holds the account as a plain column the
+	// same way.
+	if _, err := q.Exec(ctx, `INSERT INTO module_shares (account_id, id, module_id, target_account_id)
+		SELECT $1, $2, id, $3 FROM modules WHERE account_id = $1 AND slug = 'terraform-aws-vpc'`,
+		acct, kernel.NewULID(), kernel.NewULID()); err != nil {
+		t.Fatal(err)
+	}
+	if got := entities(run()); !slices.Contains(got, "account module_shares(target_account_id) 1") {
+		t.Errorf("with a share to an account that is not there:\n%s\nwant account module_shares(target_account_id) 1 among them",
+			strings.Join(got, "\n"))
+	}
 	db.Close()
 	if err := orphansTask(q, discard()).Handler(ctx, queue.Job{}); err == nil {
 		t.Error("a closed database counted")

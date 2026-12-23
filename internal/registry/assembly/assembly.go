@@ -27,6 +27,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/module"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/provider"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/sharing"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -58,11 +59,14 @@ func SealedColumns() []crypt.Column { return pg.SealedColumns() }
 // hear of each module write, and the installation's public URL, whose
 // host every module's source address starts with.
 type Deps struct {
-	DB             pg.DB
-	Keys           pg.Sealer
-	Spaces         accessapi.Spaces
-	Authz          accessapi.Authorizer
-	Accounts       accessapi.Accounts
+	DB       pg.DB
+	Keys     pg.Sealer
+	Spaces   accessapi.Spaces
+	Authz    accessapi.Authorizer
+	Accounts accessapi.Accounts
+	// Owners finds an account by its slug: the namespace of a module on the
+	// registry protocol, and an account a module is shared to.
+	Owners         accessapi.AccountsBySlug
 	Pools          workersapi.Pools
 	PoolMetadata   workersapi.PoolMetadataReader
 	StackIDs       stacksapi.StackIDs
@@ -163,6 +167,7 @@ type Domain struct {
 	keys  *gpg.Service
 	prov  *provider.Service
 	ver   *version.Service
+	share *sharing.Service
 	store *pg.Store
 	api   http.Server
 	// protocol serves the module registry protocol.
@@ -189,6 +194,10 @@ func New(d Deps) *Domain {
 	})
 	keys := gpg.New(store, d.DB, nil)
 	prov := provider.New(provider.Deps{Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz})
+	share := sharing.New(sharing.Deps{
+		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz, Accounts: d.Owners, Features: d.Features,
+	})
+	svc.BindAccountShares(share)
 	owners := moduleOwners{store: store, svc: svc, contexts: d.Contexts, environment: d.Environment}
 	td := version.TestRunDeps{Creator: d.Runs, Runtime: d.RuntimeConfigs, Elements: owners.elements}
 	if d.Runs == nil || d.RuntimeConfigs == nil {
@@ -196,16 +205,16 @@ func New(d Deps) *Domain {
 	}
 	ver.BindTestRuns(td)
 	return &Domain{
-		svc: svc, keys: keys, prov: prov, ver: ver, store: store, contexts: d.Contexts, environment: d.Environment,
+		svc: svc, keys: keys, prov: prov, ver: ver, share: share, store: store, contexts: d.Contexts, environment: d.Environment,
 		protocol: protocol.New(protocol.Deps{
-			Store: store, Accounts: d.Accounts, Authz: d.Authz, Signer: d.Objects,
+			Store: store, Accounts: d.Owners, Rule: share, Signer: d.Objects,
 			URLTTL: d.Settings.Download.URLTTL, Features: d.Features,
 			Mode: d.Settings.Download.Mode, PublicURL: d.PublicURL, Keys: d.FileKeys, Files: d.Objects,
 		}),
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
 			Integrations: d.Integrations,
-		}, host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithVersions(ver),
+		}, host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithVersions(ver).WithSharing(share),
 	}
 }
 
@@ -303,8 +312,12 @@ func (d *Domain) Jobs() []queue.Registration {
 const PurgeBatch = 500
 
 // Purge deletes the deleted account acct's modules, GPG keys and
-// Terraform providers. internal/app runs it for each accessapi.Deleted.
+// Terraform providers, and the shares of other accounts' modules to it.
+// internal/app runs it for each accessapi.Deleted.
 func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
+	if err := d.share.Purge(ctx, acct, PurgeBatch); err != nil {
+		return err //nolint:wrapcheck // the store names the purge
+	}
 	if err := d.svc.Purge(ctx, acct, PurgeBatch); err != nil {
 		return err //nolint:wrapcheck // the store names the purge
 	}
@@ -319,8 +332,26 @@ func (d *Domain) Purge(ctx context.Context, acct kernel.AccountID) error {
 func (d *Domain) TestHook() runsapi.TestHook { return d.ver }
 
 // SpaceGuard is the domain's say in the access domain's space deletes and
-// moves, which internal/app registers there.
-func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.svc.SpaceGuard() }
+// moves, which internal/app registers there: a space a module lives in, or
+// a module is shared to, is not deleted.
+func (d *Domain) SpaceGuard() accessapi.SpaceGuard {
+	return spaceGuard{SpaceGuard: d.svc.SpaceGuard(), shares: d.share}
+}
+
+// spaceGuard is the module service's guard, which also refuses the
+// deletion of a space a module is shared to.
+type spaceGuard struct {
+	module.SpaceGuard
+	shares *sharing.Service
+}
+
+// SpaceInUse reports whether a module lives in space or is shared to it.
+func (g spaceGuard) SpaceInUse(ctx context.Context, acct kernel.AccountID, space kernel.ULID) (bool, error) {
+	if in, err := g.SpaceGuard.SpaceInUse(ctx, acct, space); err != nil || in {
+		return in, err //nolint:wrapcheck // the store names the read
+	}
+	return g.shares.SpaceInUse(ctx, acct, space) //nolint:wrapcheck // as above
+}
 
 // ModuleIDs is the domain's side of the ID a stack and a module share,
 // which internal/app binds to the stacks domain.

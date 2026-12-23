@@ -367,6 +367,21 @@ type Accounts interface {
 	Slug(ctx context.Context, acct kernel.AccountID) (string, error)
 }
 
+// OwnerAccount is an account found by its slug: its ID and its
+// organization's.
+type OwnerAccount struct {
+	ID           kernel.AccountID
+	Organization kernel.OrganizationID
+}
+
+// AccountsBySlug finds an account by its slug, which names it across the
+// installation, for a domain that names accounts by their subdomains, as
+// the module registry protocol's namespace and a module share do: Find
+// answers ErrNoAccount when no account has the slug.
+type AccountsBySlug interface {
+	Find(ctx context.Context, slug string) (OwnerAccount, error)
+}
+
 // OrganizationAccount is one account of an organization, as another
 // domain's operator operations name it.
 type OrganizationAccount struct {

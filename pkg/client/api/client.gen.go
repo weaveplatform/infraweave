@@ -6352,6 +6352,10 @@ type Module struct {
 	// Module and various integrations.
 	RuntimeConfig []ConfigElementWithSource `json:"runtimeConfig"`
 
+	// SharedAccounts List of the accounts (subdomains) which have access to the Module.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	SharedAccounts []string `json:"sharedAccounts"`
+
 	// SkipVendorBinaryDownload Whether vendor binary downloads should be skipped during runs.
 	SkipVendorBinaryDownload bool `json:"skipVendorBinaryDownload"`
 
@@ -6382,8 +6386,8 @@ type Module struct {
 type ModuleConnection struct {
 	Cursor string `json:"cursor"`
 
-	// Node A reference to a Module; fetch it with GET /modules/{moduleId}.
-	Node ModuleRef `json:"node"`
+	// Node Module is a versioned and tested reusable collection of resources
+	Node Module `json:"node"`
 }
 
 // ModuleCreateInput All arguments to create an individual Module.
@@ -6464,11 +6468,6 @@ type ModuleProviderDependency struct {
 	Namespace string `json:"namespace"`
 	Source    string `json:"source"`
 	Version   string `json:"version"`
-}
-
-// ModuleRef A reference to a Module; fetch it with GET /modules/{moduleId}.
-type ModuleRef struct {
-	Id string `json:"id"`
 }
 
 // ModuleRepositoryMetadata ModuleRepositoryMetadata represents the entire module repository metadata.
@@ -6596,6 +6595,9 @@ type ModuleUpdateInput struct {
 	// RunnerImage Optional runner image used to process the module metadata during parsing Run.
 	RunnerImage *string `json:"runnerImage,omitempty"`
 
+	// SharedAccounts Optional list of the accounts (subdomains) which have access to the Module.
+	SharedAccounts *[]string `json:"sharedAccounts,omitempty"`
+
 	// SkipVendorBinaryDownload Whether vendor binary downloads should be skipped during runs.
 	SkipVendorBinaryDownload *bool `json:"skipVendorBinaryDownload,omitempty"`
 
@@ -6652,6 +6654,9 @@ type ModuleUpdateV2Input struct {
 
 	// RunnerImage Optional runner image used to process the module metadata during parsing Run.
 	RunnerImage *string `json:"runnerImage,omitempty"`
+
+	// SharedAccounts Optional list of the accounts (subdomains) which have access to the Module.
+	SharedAccounts *[]string `json:"sharedAccounts,omitempty"`
 
 	// SkipVendorBinaryDownload Whether vendor binary downloads should be skipped during runs.
 	SkipVendorBinaryDownload *bool `json:"skipVendorBinaryDownload,omitempty"`
@@ -19928,7 +19933,7 @@ type ClientInterface interface {
 
 	// SearchModulesWithBody Search Modules
 	//
-	// Search Modules with a set of predicates, ordering and paging.
+	// Search Modules with a set of predicates, ordering and paging. With returnModuleSharing, the modules shared to the caller follow its own, each with only the members a consumer reads, its owner's subdomain among them, and every other member empty; only the name, label and moduleProvider predicates and the full text reach them.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -19937,7 +19942,7 @@ type ClientInterface interface {
 
 	// SearchModules Search Modules
 	//
-	// Search Modules with a set of predicates, ordering and paging.
+	// Search Modules with a set of predicates, ordering and paging. With returnModuleSharing, the modules shared to the caller follow its own, each with only the members a consumer reads, its owner's subdomain among them, and every other member empty; only the name, label and moduleProvider predicates and the full text reach them.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -29086,7 +29091,7 @@ func (c *Client) ModuleCreate(ctx context.Context, params *ModuleCreateParams, b
 
 // SearchModulesWithBody Search Modules
 //
-// Search Modules with a set of predicates, ordering and paging.
+// Search Modules with a set of predicates, ordering and paging. With returnModuleSharing, the modules shared to the caller follow its own, each with only the members a consumer reads, its owner's subdomain among them, and every other member empty; only the name, label and moduleProvider predicates and the full text reach them.
 //
 // Takes any type of body and a specified content type.
 //
@@ -29105,7 +29110,7 @@ func (c *Client) SearchModulesWithBody(ctx context.Context, contentType string, 
 
 // SearchModules Search Modules
 //
-// Search Modules with a set of predicates, ordering and paging.
+// Search Modules with a set of predicates, ordering and paging. With returnModuleSharing, the modules shared to the caller follow its own, each with only the members a consumer reads, its owner's subdomain among them, and every other member empty; only the name, label and moduleProvider predicates and the full text reach them.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -69349,7 +69354,7 @@ type ClientWithResponsesInterface interface {
 
 	// SearchModulesWithBodyWithResponse Search Modules
 	//
-	// Search Modules with a set of predicates, ordering and paging.
+	// Search Modules with a set of predicates, ordering and paging. With returnModuleSharing, the modules shared to the caller follow its own, each with only the members a consumer reads, its owner's subdomain among them, and every other member empty; only the name, label and moduleProvider predicates and the full text reach them.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -69358,7 +69363,7 @@ type ClientWithResponsesInterface interface {
 
 	// SearchModulesWithResponse Search Modules
 	//
-	// Search Modules with a set of predicates, ordering and paging.
+	// Search Modules with a set of predicates, ordering and paging. With returnModuleSharing, the modules shared to the caller follow its own, each with only the members a consumer reads, its owner's subdomain among them, and every other member empty; only the name, label and moduleProvider predicates and the full text reach them.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -132603,7 +132608,7 @@ func (c *ClientWithResponses) ModuleCreateWithResponse(ctx context.Context, para
 
 // SearchModulesWithBodyWithResponse Search Modules
 //
-// Search Modules with a set of predicates, ordering and paging.
+// Search Modules with a set of predicates, ordering and paging. With returnModuleSharing, the modules shared to the caller follow its own, each with only the members a consumer reads, its owner's subdomain among them, and every other member empty; only the name, label and moduleProvider predicates and the full text reach them.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -132618,7 +132623,7 @@ func (c *ClientWithResponses) SearchModulesWithBodyWithResponse(ctx context.Cont
 
 // SearchModulesWithResponse Search Modules
 //
-// Search Modules with a set of predicates, ordering and paging.
+// Search Modules with a set of predicates, ordering and paging. With returnModuleSharing, the modules shared to the caller follow its own, each with only the members a consumer reads, its owner's subdomain among them, and every other member empty; only the name, label and moduleProvider predicates and the full text reach them.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

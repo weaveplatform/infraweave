@@ -696,6 +696,23 @@ func (a accountSlugs) Slug(ctx context.Context, acct kernel.AccountID) (string, 
 	return acc.Slug.String(), err //nolint:wrapcheck // the store names the read
 }
 
+// Find finds the account slug of any organization; accessapi.ErrNoAccount
+// when no account has it.
+func (a accountSlugs) Find(ctx context.Context, slug string) (accessapi.OwnerAccount, error) {
+	acc, err := a.store.AccountWithSlug(ctx, kernel.Slug(slug))
+	switch {
+	case errors.Is(err, port.ErrNotFound):
+		return accessapi.OwnerAccount{}, fmt.Errorf("%w: %s", accessapi.ErrNoAccount, slug)
+	case err != nil:
+		return accessapi.OwnerAccount{}, err //nolint:wrapcheck // the store names the read
+	}
+	return accessapi.OwnerAccount{ID: acc.ID, Organization: acc.OrganizationID}, nil
+}
+
+// AccountsBySlug finds an account by its slug for a domain that names
+// accounts by their subdomains.
+func (d *Domain) AccountsBySlug() accessapi.AccountsBySlug { return accountSlugs{d.store} }
+
 // AccountOrganization is the organization that holds acct, for work
 // outside a request that knows only its account, as a queued job does;
 // the zero ID when no account acct exists.

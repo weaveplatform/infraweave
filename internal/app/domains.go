@@ -312,6 +312,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Spaces:         access.Spaces(),
 		Authz:          access.Authorizer(),
 		Accounts:       access.Accounts(),
+		Owners:         access.AccountsBySlug(),
 		Pools:          workers.Pools(),
 		PoolMetadata:   workers.PoolMetadata(),
 		StackIDs:       stacks.StackIDs(),

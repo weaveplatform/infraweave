@@ -527,18 +527,18 @@ after one successful (initialized) run [D] trigger-policy.
 Rules:
 - Making a module available to a space needs Admin on the module's space and Write or
   `SPACE_SHARE_MODULE` on the target space; Read on the target space makes it visible in
-  the space picker [D] module-registry.
+  the space picker [D] module-registry. The refusal of an unknown space or account is not yet captured (C354).
 - Consumers see a shared module in the list and search, greyed out, and can only consume
   it: no details, settings, versions or availability changes [D] module-registry. The
-  module list has an availability filter by space [D].
+  module list has an availability filter by space [D]. What a consumer in a target account reads is not yet captured (C355).
 - `searchModules` and `searchModulesSuggestions` take `returnModuleSharing` [G].
-- A public module cannot be deleted or made private again [G]. Public modules answer the
+- A public module cannot be deleted or made private again [G]; the answers of a second `modulePublish` and of its `moduleDelete` are not yet captured (C357). Public modules answer the
   registry protocol without credentials [C] (section 9.3).
 - `moduleShare` takes the complete lists of accounts and spaces and returns the resulting
   `ModuleShare` set. The Terraform provider always sends both full sets [S]
   [tf-module L499](https://github.com/spacelift-io/terraform-provider-spacelift/blob/c72b9bd2f3c3/spacelift/resource_module.go#L499),
-  from which replace semantics are inferred [I]. The provider calls it only when
-  `space_shares` changes; `shared_accounts` alone travels in `moduleUpdateV2` [S].
+  from which replace semantics are inferred [I]; replacement, and the deletion of a space a module is shared to, are not yet captured (C353). The provider calls it only when
+  `space_shares` changes; `shared_accounts` alone travels in `moduleUpdateV2` [S], and whether an update that leaves it out keeps the account shares is not yet captured (C356).
 - `Module.sharedAccounts` is deprecated in favour of `moduleShares` (2026-07-16) and the
   `sharedModules` query in favour of `sharedModulesV2` (2026-08-21) [RN] [G].
 - `ModuleShareSpace` exposes only `id`, `name` and `parentSpace` of the source space so

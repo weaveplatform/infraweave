@@ -32,7 +32,8 @@ Feature: Modules
   Scenario: A Modules operation no handler serves yet answers not-implemented
     Given two infraweave servers, A and B, on one database
     And the accountAdmin key is exchanged through A for token "h"
-    When token "h" sends "GET /api/v1/shared-modules-v2" through A
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/push" with '{"commitMessage":"m","commitSha":"0000000","tarballURL":"https://example.com/m.tgz","version":"1.0.0"}' through A
     Then it answers a 501 problem "not-implemented"
 
   @op:moduleCreate @op:module @case:success
@@ -78,7 +79,7 @@ Feature: Modules
     When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through B
     Then it answers 200
     And the answer leaves out "projectRoot"
-    And the answer leaves out "sharedAccounts"
+    And the answer's sharedAccounts is '[]'
     And the answer leaves out "description"
     And the answer leaves out "runnerImage"
     And the answer leaves out "workerPool"
@@ -402,8 +403,8 @@ Feature: Modules
     Then it answers a 400 problem "invalid-request"
     And the problem refuses the field "/sharedAccounts" as "unknown-field"
     When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","sharedAccounts":["other"]}' through B
-    Then it answers a 400 problem "invalid-request"
-    And the problem refuses the field "/sharedAccounts" as "unknown-field"
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/sharedAccounts/0" as "not-found"
 
   @op:moduleCreate @case:failure
   Scenario: A space that holds a module cannot be deleted
@@ -1650,3 +1651,492 @@ Feature: Modules
     And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
     When tofu init of "acme/vpc/aws" version "1.0.0" with the API key token of the accountAdmin key, in the workspace "first", exits 0
     Then the workspace "first" installed "acme/vpc/aws" version "1.0.0" as the module "m", holding the files of "terraform-aws-vpc" at "head"
+
+  # Sharing. moduleShare replaces a module's whole set of shares: spaces
+  # of its account, and accounts of its organization. Replacement, the
+  # refused delete of a space a module is shared to and the refusals'
+  # messages are drafted: they wait on the captures C353 and C354.
+  # ref: decision 0014 § "Sharing"
+
+  @op:moduleShare @case:success
+  Scenario: A module's admin shares it with other spaces of its account, each share replacing the whole set
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Source","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "s"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Target","description":"","inheritEntities":false,"parentSpace":"{top}"}' through B
+    And the answer's id is the space "t"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Other","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "u"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{s}" through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":["{t}"],"accounts":[]}' through B
+    Then it answers 200
+    And the answer lists the module shares "terraform-aws-vpc acme/{s} > acme/{t}"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
+    Then the answer lists the module shares "terraform-aws-vpc acme/{s} > acme/{t}"
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":["{u}"],"accounts":[]}' through A
+    Then it answers 200
+    And the answer lists the module shares "terraform-aws-vpc acme/{s} > acme/{u}"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through B
+    Then the answer lists the module shares "terraform-aws-vpc acme/{s} > acme/{u}"
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":[],"accounts":[]}' through B
+    Then it answers 200
+    And the answer lists the module shares ""
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
+    Then the answer lists the module shares ""
+
+  @op:moduleShare @case:denial
+  Scenario: Sharing a module needs admin on its space and Write or SPACE_SHARE_MODULE on each target
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Source","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "s"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Written","description":"","inheritEntities":false,"parentSpace":"{top}"}' through B
+    And the answer's id is the space "w"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Hidden","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "x"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Target","description":"","inheritEntities":false,"parentSpace":"{top}"}' through B
+    And the answer's id is the space "t"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Administered","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "u"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Granted","description":"","inheritEntities":false,"parentSpace":"{top}"}' through B
+    And the answer's id is the space "g"
+    And token "h" sends "POST /api/v1/roles" with '{"name":"Module sharers","actions":["SPACE_READ","SPACE_SHARE_MODULE"]}' through A
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{s}" through A
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"infra","repositoryURL":"{infra.url}","name":"net","updateInput":{"branch":"main","space":"{w}"}}' through B
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"infra","repositoryURL":"{infra.url}","name":"edge","updateInput":{"branch":"main","space":"{x}"}}' through A
+    And the noRole key is space-admin on the space "{s}"
+    And the noRole key is space-reader on the space "{t}"
+    And the noRole key is space-writer on the space "{w}"
+    And the noRole key is space-admin on the space "{u}"
+    And the noRole key is module-sharers on the space "{g}"
+    When token "m" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":["{t}"],"accounts":[]}' through A
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "POST /api/v1/modules/terraform-default-net/share" with '{"spaces":["{u}"],"accounts":[]}' through B
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "POST /api/v1/modules/terraform-default-edge/share" with '{"spaces":["{u}"],"accounts":[]}' through A
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through B
+    Then the answer lists the module shares ""
+    When token "m" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":["{g}","{u}"],"accounts":[]}' through B
+    Then it answers 200
+    And the answer lists the module shares "terraform-aws-vpc acme/{s} > acme/{g}, terraform-aws-vpc acme/{s} > acme/{u}"
+
+  @op:moduleShare @case:failure
+  Scenario: A share names spaces of the module's account and a module that exists
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Target","description":"","inheritEntities":false,"parentSpace":"{top}"}' through B
+    And the answer's id is the space "t"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":["{t}"],"accounts":[]}' through B
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":["nowhere"],"accounts":[]}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/spaces/0" as "not-found"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through B
+    Then the answer lists the module shares "terraform-aws-vpc acme/{top} > acme/{t}"
+    When token "h" sends "POST /api/v1/modules/absent/share" with '{"spaces":["{t}"],"accounts":[]}' through A
+    Then it answers a 404 problem "not-found"
+
+  @op:moduleShare @case:failure
+  Scenario: With module-sharing switched off a module is not shared
+    Given the installation switches off the features "module-sharing"
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":["{top}"],"accounts":[]}' through B
+    Then it answers a 403 problem "feature-disabled"
+
+  @op:moduleShare @op:sharedModulesV2 @case:failure
+  Scenario: An organization on the Free tier with billing on shares no module and lists none shared
+    Given two infraweave servers, A and B, on one database, with an operator key
+    And the operator key is exchanged through A for token "op"
+    And the accountAdmin key is exchanged through B for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "op" gives the accountAdmin organization the tier "Free" through A
+    And token "op" turns billing on through A
+    And the tier read through A with token "h" is the tier "Free" as token "op" reads it through A
+    And the tier read through B with token "h" is the tier "Free" as token "op" reads it through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":["{top}"],"accounts":[]}' through B
+    Then it answers a 403 problem "feature-not-in-tier"
+    When token "h" sends "GET /api/v1/shared-modules-v2" through A
+    Then it answers a 403 problem "feature-not-in-tier"
+
+  # Drafted: waits on the capture C353.
+  @op:spaceDelete @case:failure
+  Scenario: A space a module is shared to is not deleted until the share is removed
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Other","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "u"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":["{u}"],"accounts":[]}' through B
+    When token "h" sends "DELETE /api/v1/spaces/{u}" through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem's detail names "still holds entities"
+    Given token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":[],"accounts":[]}' through B
+    When token "h" sends "DELETE /api/v1/spaces/{u}" through A
+    Then it answers 200
+
+  # A consumer reads only the share's members and resolves the module
+  # through the registry protocol; the members it reads wait on the
+  # capture C355.
+  # ref: decision 0014 § "Sharing"
+  @op:sharedModulesV2 @case:success
+  Scenario: A reader of a space a module is shared to lists the share and reads nothing else of the module
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Source","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "s"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Target","description":"","inheritEntities":false,"parentSpace":"{top}"}' through B
+    And the answer's id is the space "t"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{s}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":["{t}"],"accounts":[]}' through B
+    And the noRole key is space-reader on the space "{t}"
+    When token "m" sends "GET /api/v1/shared-modules-v2" through B
+    Then it answers 200
+    And the answer lists the module shares "terraform-aws-vpc acme/{s} > acme/{t}"
+    And the answer's module shares hold only the members a consumer reads
+    And the answer's module share 0's from.space is '{"id":"{s}","name":"Source","parentSpace":"{top}"}'
+    And the answer's module share 0's from.account is '{"subdomain":"acme"}'
+    And the answer's module share 0's to.account is '{"subdomain":"acme"}'
+    And the answer's module share 0's module.id is '"terraform-aws-vpc"'
+    And the answer's module share 0's module.name is '"vpc"'
+    And the answer's module share 0's module.labels is '[]'
+    And the answer's module share 0's module.latest.number is '"1.0.0"'
+    And the answer's module share 0's module.current.number is '"1.0.0"'
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc" through A
+    Then it answers a 404 problem "not-found"
+    When token "m" sends "GET /api/v1/modules/terraform-aws-vpc/versions" through B
+    Then it answers a 404 problem "not-found"
+    Given token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":[],"accounts":[]}' through A
+    When token "m" sends "GET /api/v1/shared-modules-v2" through A
+    Then it answers 200
+    And the answer lists the module shares ""
+
+  @op:sharedModulesV2 @case:denial
+  Scenario: A caller with no credential lists no shared module
+    Given two infraweave servers, A and B, on one database
+    Then "GET /api/v1/shared-modules-v2" with no credential through A answers a 401 problem "unauthenticated"
+
+  @op:sharedModulesV2 @case:failure
+  Scenario: The shared modules list answers 503 while PostgreSQL is down
+    Given a running infraweave server on a PostgreSQL of its own
+    When the accountAdmin key is exchanged through A for token "seen"
+    And its PostgreSQL stops
+    Then "GET /api/v1/shared-modules-v2" through A with token "seen" answers a 503 problem "service-unavailable"
+
+  # A share to another account of the organization admits every principal
+  # of that account, which waits on the capture C355; an account outside
+  # the organization is refused as an unknown one is.
+  # ref: decision 0014 § "Sharing"; decision 0007 § "Tenancy"
+  @op:moduleShare @op:sharedModulesV2 @case:success
+  Scenario: A module is shared with another account of its organization, which lists it and reads nothing else of the source account
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the otherAccount key is exchanged through B for token "b"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Source","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "s"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{s}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"{s}"},"manageState":false}' through A
+    And it answers 201
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":[],"accounts":["acme-dev"]}' through B
+    Then it answers 200
+    And the answer lists the module shares "terraform-aws-vpc acme/{s} > acme-dev"
+    When token "b" sends "GET /api/v1/shared-modules-v2" through A
+    Then it answers 200
+    And the answer lists the module shares "terraform-aws-vpc acme/{s} > acme-dev"
+    And the answer's module shares hold only the members a consumer reads
+    And the answer's module share 0's from.account is '{"subdomain":"acme"}'
+    And the answer's module share 0's to.account is '{"subdomain":"acme-dev"}'
+    And the answer's module share 0's module.latest.number is '"1.0.0"'
+    When token "b" sends "GET /api/v1/modules/terraform-aws-vpc" through B
+    Then it answers a 404 problem "not-found"
+    When token "b" sends "GET /api/v1/modules/terraform-aws-vpc/versions" through A
+    Then it answers a 404 problem "not-found"
+    When token "b" sends "GET /api/v1/modules/terraform-aws-vpc/version?id={v1.0.0}" through B
+    Then it answers a 404 problem "not-found"
+    When token "b" sends "GET /api/v1/modules/terraform-aws-vpc/run?id={v1.0.0}" through A
+    Then it answers a 404 problem "not-found"
+    When token "b" sends "GET /api/v1/stacks/infra" through B
+    Then it answers a 404 problem "not-found"
+
+  @op:moduleShare @case:failure
+  Scenario: A module is shared with no account outside its organization, which is refused as an unknown account is
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And the otherOrg key is exchanged through A for token "g"
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":[],"accounts":["globex"]}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/accounts/0" as "not-found"
+    And the problem is kept as "another organization's"
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":[],"accounts":["no-such-account"]}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem is the one kept as "another organization's" with "no-such-account" in place of "globex"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through B
+    Then the answer lists the module shares ""
+
+  @terraform @tofu @op:registryModuleVersions @op:registryModuleDownload @case:success
+  Scenario Outline: <tool> init in an account a module is shared with installs it, and cannot once the share is removed
+    Given two infraweave servers, A and B, on one database, behind the registry's HTTPS front
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And the head of "main" of "terraform-aws-vpc" is kept as "head"
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And the otherAccount key is exchanged through B for token "b"
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":[],"accounts":["acme-dev"]}' through B
+    And it answers 200
+    When <tool> init of "acme/vpc/aws" version "1.0.0" with the API key token of the otherAccount key, in the workspace "first", exits 0
+    Then the workspace "first" installed "acme/vpc/aws" version "1.0.0" as the module "m", holding the files of "terraform-aws-vpc" at "head"
+    Given token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":[],"accounts":[]}' through A
+    When <tool> init of "acme/vpc/aws" version "1.0.0" with the API key token of the otherAccount key, in the workspace "second", exits 1
+
+    Examples:
+      | tool      |
+      | terraform |
+      | tofu      |
+
+  # Publication cannot be undone; the second modulePublish waits on the
+  # capture C357.
+  # ref: decision 0014 § "Sharing"
+  @op:modulePublish @op:module @case:success
+  Scenario: A module's admin publishes it, and publishing it again answers it again
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/publish" through B
+    Then it answers 200
+    And the answer's public is 'true'
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/publish" through A
+    Then it answers 200
+    And the answer's public is 'true'
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through B
+    Then the answer's public is 'true'
+
+  @op:modulePublish @case:denial
+  Scenario: A writer of a module's space does not publish it
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "team"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{team}" through A
+    And the noRole key is exchanged through A for token "m"
+    And the noRole key is space-writer on the space "{team}"
+    When token "m" sends "POST /api/v1/modules/terraform-aws-vpc/publish" through B
+    Then it answers a 403 problem "forbidden"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
+    Then the answer's public is 'false'
+
+  @op:modulePublish @case:failure
+  Scenario: Publishing a module that does not exist answers not found
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/publish" through A
+    Then it answers a 404 problem "not-found"
+
+  @terraform @tofu @op:registryModuleVersions @op:registryModuleDownload @case:success
+  Scenario Outline: <tool> init with no credential installs a published module's version
+    Given two infraweave servers, A and B, on one database, behind the registry's HTTPS front
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And the head of "main" of "terraform-aws-vpc" is kept as "head"
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/publish" through B
+    And it answers 200
+    When <tool> init of "acme/vpc/aws" version "1.0.0" with no credential, in the workspace "first", exits 0
+    Then the workspace "first" installed "acme/vpc/aws" version "1.0.0" as the module "m", holding the files of "terraform-aws-vpc" at "head"
+
+    Examples:
+      | tool      |
+      | terraform |
+      | tofu      |
+
+  # Spacelift's schema says public modules cannot be deleted and gives no
+  # message; the answer waits on the capture C357.
+  # ref: decision 0014 § "Sharing"
+  @op:moduleDelete @op:modulePublish @case:failure
+  Scenario: A public module is not deleted, and stays installable with no credential
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/publish" through B
+    And it answers 200
+    When token "h" sends "DELETE /api/v1/modules/terraform-aws-vpc" through B
+    Then it answers a 409 problem "invalid-state"
+    And the problem's detail names "A public module cannot be deleted."
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with no credential through A
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+
+  @op:moduleDelete @case:success
+  Scenario: An unpublished module with an active version is deleted
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    When token "h" sends "DELETE /api/v1/modules/terraform-aws-vpc" through B
+    Then it answers 200
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
+    Then it answers a 404 problem "not-found"
+
+  # sharedAccounts writes the account side of a module's shares and leaves
+  # its spaces alone. A PUT without the member removes the account shares
+  # and a PATCH without it keeps them, which waits on the capture C356.
+  # ref: decision 0014 § "Sharing"; decision 0022 § "Updates"
+  @op:moduleUpdateV2 @op:sharedModulesV2 @op:registryModuleVersions @case:success
+  Scenario: A PUT's sharedAccounts shares a module with other accounts of its organization, and leaves its spaces alone
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the otherAccount key is exchanged through B for token "b"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Target","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "t"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":["{t}"],"accounts":[]}' through B
+    And it answers 200
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","sharedAccounts":["acme-dev"]}' through A
+    Then it answers 200
+    And the answer's sharedAccounts is '["acme-dev"]'
+    And the answer lists the module shares "terraform-aws-vpc acme/{top} > acme/{t}, terraform-aws-vpc acme/{top} > acme-dev"
+    When token "b" sends "GET /api/v1/shared-modules-v2" through B
+    Then the answer lists the module shares "terraform-aws-vpc acme/{top} > acme-dev"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the otherAccount key through A
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","sharedAccounts":[]}' through B
+    Then the answer's sharedAccounts is '[]'
+    And the answer lists the module shares "terraform-aws-vpc acme/{top} > acme/{t}"
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","sharedAccounts":["acme-dev"]}' through A
+    And token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main"}' through B
+    Then it answers 200
+    And the answer's sharedAccounts is '[]'
+    When token "b" sends "GET /api/v1/shared-modules-v2" through A
+    Then the answer lists the module shares ""
+
+  @op:modulePatch @op:sharedModulesV2 @op:moduleShare @case:success
+  Scenario: A PATCH's sharedAccounts shares a module, and a PATCH without it keeps the shares
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the otherAccount key is exchanged through B for token "b"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    When token "h" sends "PATCH /api/v1/modules/terraform-aws-vpc" with '{"sharedAccounts":["acme-dev"]}' through A
+    Then it answers 200
+    And the answer's sharedAccounts is '["acme-dev"]'
+    When token "b" sends "GET /api/v1/shared-modules-v2" through B
+    Then the answer lists the module shares "terraform-aws-vpc acme/{top} > acme-dev"
+    When token "h" sends "PATCH /api/v1/modules/terraform-aws-vpc" with '{"description":"Network"}' through B
+    Then it answers 200
+    And the answer's sharedAccounts is '["acme-dev"]'
+    Given token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":[],"accounts":[]}' through A
+    And it answers 200
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":[],"accounts":["acme-dev"]}' through A
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through B
+    Then the answer's sharedAccounts is '["acme-dev"]'
+
+  @op:modulePatch @case:failure
+  Scenario: sharedAccounts names no account outside the module's organization, which is refused as an unknown one is
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the otherOrg key is exchanged through B for token "g"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    When token "h" sends "PATCH /api/v1/modules/terraform-aws-vpc" with '{"sharedAccounts":["globex"]}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/sharedAccounts/0" as "not-found"
+    And the problem is kept as "another organization's"
+    When token "h" sends "PATCH /api/v1/modules/terraform-aws-vpc" with '{"sharedAccounts":["no-such-account"]}' through B
+    Then the problem is the one kept as "another organization's" with "no-such-account" in place of "globex"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
+    Then the answer's sharedAccounts is '[]'
+
+  @op:moduleCreate @op:sharedModulesV2 @case:success
+  Scenario: A create whose updateInput names sharedAccounts answers a module shared with them
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the otherAccount key is exchanged through B for token "b"
+    When token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"{top}","sharedAccounts":["acme-dev"]}}' through A
+    Then it answers 201
+    And the answer's sharedAccounts is '["acme-dev"]'
+    When token "b" sends "GET /api/v1/shared-modules-v2" through B
+    Then the answer lists the module shares "terraform-aws-vpc acme/{top} > acme-dev"
+
+  @op:moduleUpdateV2 @op:moduleCreate @case:failure
+  Scenario: With module-sharing switched off a module names no shared account, and an empty or absent sharedAccounts is accepted
+    Given the installation switches off the features "module-sharing"
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the otherAccount key is exchanged through B for token "b"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","sharedAccounts":["acme-dev"]}' through A
+    Then it answers a 403 problem "feature-disabled"
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main","sharedAccounts":[]}' through B
+    Then it answers 200
+    When token "h" sends "PUT /api/v1/modules/terraform-aws-vpc" with '{"repository":"terraform-aws-vpc","branch":"main"}' through A
+    Then it answers 200
+
+  # A search with returnModuleSharing lists the modules shared to the
+  # caller after its own, each as a consumer reads it; only the name, label
+  # and moduleProvider predicates and the full text reach a shared module,
+  # whose every other member is empty. What a consumer reads waits on the
+  # capture C355.
+  # ref: decision 0014 § "Sharing"
+  @op:searchModules @op:searchModulesSuggestions @op:moduleShare @case:success
+  Scenario: A module search with returnModuleSharing lists the modules shared to the caller after its own, as a consumer reads them
+    Given a Git repository "terraform-aws-dns" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
+    And the otherAccount key is exchanged through B for token "b"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Source","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "s"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Target","description":"","inheritEntities":false,"parentSpace":"{top}"}' through B
+    And the answer's id is the space "t"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{s}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And token "h" creates a module from the Git repository "terraform-aws-dns" in the space "{t}" through B
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":["{t}"],"accounts":["acme-dev"]}' through A
+    And it answers 200
+    And the noRole key is space-reader on the space "{t}"
+    When token "m" sends "POST /api/v1/modules/search" with '{"input":{},"returnModuleSharing":true}' through A
+    Then it answers 200
+    And the answer lists the modules "terraform-aws-dns, terraform-aws-vpc"
+    And the answer's edge 1's node is a consumer's view of a shared module
+    And the answer's edge 1's node's ownerSubdomain is '"acme"'
+    And the answer's edge 1's node's name is '"vpc"'
+    And the answer's edge 1's node's terraformProvider is '"aws"'
+    And the answer's edge 1's node's space is '"{s}"'
+    And the answer's edge 1's node's latest.number is '"1.0.0"'
+    And the answer's edge 0's node's branch is '"main"'
+    When token "m" sends "POST /api/v1/modules/search" with '{"input":{}}' through B
+    Then the answer lists the modules "terraform-aws-dns"
+    When token "m" sends "POST /api/v1/modules/search" with '{"input":{"predicates":[{"field":"name","constraint":{"stringMatches":["vp*"]}}]},"returnModuleSharing":true}' through A
+    Then the answer lists the modules "terraform-aws-vpc"
+    When token "m" sends "POST /api/v1/modules/search" with '{"input":{"predicates":[{"field":"branch","constraint":{"stringEquals":["main"]}}]},"returnModuleSharing":true}' through B
+    Then the answer lists the modules "terraform-aws-dns"
+    When token "h" sends "POST /api/v1/modules/search" with '{"input":{},"returnModuleSharing":true}' through A
+    Then the answer lists the modules "terraform-aws-dns, terraform-aws-vpc"
+    And the answer's edge 1's node's branch is '"main"'
+    When token "b" sends "POST /api/v1/modules/search" with '{"input":{},"returnModuleSharing":true}' through B
+    Then it answers 200
+    And the answer lists the modules "terraform-aws-vpc"
+    And the answer's edge 0's node is a consumer's view of a shared module
+    And the answer's edge 0's node's ownerSubdomain is '"acme"'
+    When token "m" sends "POST /api/v1/modules/search/suggestions" with '{"input":{},"returnModuleSharing":true}' through A
+    Then it answers 200
+    And the answer's filteredCount is '2'
+    When token "m" sends "POST /api/v1/modules/search/suggestions" with '{"input":{}}' through B
+    Then the answer's filteredCount is '1'
+    When token "b" sends "POST /api/v1/modules/search/suggestions" with '{"input":{},"returnModuleSharing":true}' through A
+    Then the answer's filteredCount is '1'
+    Given token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":[],"accounts":[]}' through B
+    And it answers 200
+    When token "m" sends "POST /api/v1/modules/search" with '{"input":{},"returnModuleSharing":true}' through A
+    Then the answer lists the modules "terraform-aws-dns"
+    When token "b" sends "POST /api/v1/modules/search" with '{"input":{},"returnModuleSharing":true}' through B
+    Then the answer lists the modules ""
+    When token "b" sends "POST /api/v1/modules/search/suggestions" with '{"input":{},"returnModuleSharing":true}' through A
+    Then the answer's filteredCount is '0'

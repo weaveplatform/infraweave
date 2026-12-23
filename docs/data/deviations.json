@@ -1489,6 +1489,15 @@
       "why": "Networks where Terraform clients cannot reach the object store still install modules, with the archive's bytes through the installation",
       "impact": "In `proxy` mode archive bytes pass through the `serve` process mode; an expired or forged token answers 403 and an unreachable store 503 with `Retry-After: 5`",
       "source": "[0014 Signed file URLs](../research/decisions/0014-module-and-provider-registry.md#signed-file-urls)"
+    },
+    {
+      "id": "DV-150",
+      "group": "Registry: decision 0014",
+      "spacelift": "Spacelift's REST reference answers each `searchModules` edge as `ModuleRef`, the module's `id` alone (`SearchModulesOutput` in `api/reference/spacelift/spacelift.openapi.yaml`); its GraphQL `searchModules` answers the `Module` type",
+      "infraweave": "Each `searchModules` edge answers the full `Module`. With `returnModuleSharing`, the modules shared to the caller follow its own, each with only the members a consumer reads (`id`, `name`, `description`, `labels`, `current`, `latest`, `terraformProvider`, `ownerSubdomain` and its space's ID) and every other member empty; only the name, label and moduleProvider predicates and the full text reach them",
+      "why": "A consumer needs `ownerSubdomain` and the shared view to find and consume a shared module, which a bare ID does not give, and Spacelift's GraphQL search answers the `Module` type",
+      "impact": "A client that read only `node.id` still finds it; a client may read the rest of the module from the search itself",
+      "source": "[0014 Sharing](../research/decisions/0014-module-and-provider-registry.md#sharing)"
     }
   ]
 }

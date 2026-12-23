@@ -710,3 +710,109 @@ Feature: The module registry protocol
     Given the scenario's object store answers again
     When the registry is asked "GET {file}" with no credential through A
     Then the file answers 200 with the archive of the version "v1.0.0"
+
+  # A share admits a reader of its target space, or of a space inheriting
+  # from it, until it is removed.
+  # ref: decision 0014 § "Sharing"
+  @vcs @op:registryModuleVersions @op:registryModuleDownload @case:success
+  Scenario Outline: A reader of a space a module is shared to installs it until the share is removed
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Source","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "s"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Target","description":"","inheritEntities":false,"parentSpace":"{top}"}' through B
+    And the answer's id is the space "t"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Child","description":"","inheritEntities":true,"parentSpace":"{t}"}' through A
+    And the answer's id is the space "child"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{s}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":["{t}"],"accounts":[]}' through B
+    And the noRole key is space-reader on the space "{<space>}"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the noRole key through A
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the noRole key through B
+    Then the protocol answers 204 with the archive of the version "v1.0.0"
+    Given token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":[],"accounts":[]}' through A
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the noRole key through B
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/vpc/aws","versions":[]}]}'
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the noRole key through A
+    Then the protocol answers 404 as "text/plain" with the body '404 page not found'
+    When token "m" sends "GET /api/v1/shared-modules-v2" through B
+    Then it answers 200
+    And the answer lists the module shares ""
+
+    Examples:
+      | space |
+      | t     |
+      | child |
+
+  @vcs @op:registryModuleVersions @op:registryModuleDownload @case:denial
+  Scenario: A reader of a sibling of the space a module is shared to installs nothing of it
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Source","description":"","inheritEntities":false,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "s"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Target","description":"","inheritEntities":false,"parentSpace":"{top}"}' through B
+    And the answer's id is the space "t"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Sibling","description":"","inheritEntities":true,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "sib"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{s}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":["{t}"],"accounts":[]}' through B
+    And the noRole key is space-reader on the space "{sib}"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the noRole key through A
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/vpc/aws","versions":[]}]}'
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the noRole key through B
+    Then the protocol answers 404 as "text/plain" with the body '404 page not found'
+
+  @vcs @op:registryModuleVersions @op:registryModuleDownload @case:success
+  Scenario: A member of an account a module is shared with installs it, and an account of another organization does not
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And the otherAccount key is exchanged through B for token "b"
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":[],"accounts":["acme-dev"]}' through B
+    And it answers 200
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the otherAccount key through A
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the otherAccount key through B
+    Then the protocol answers 204 with the archive of the version "v1.0.0"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the otherOrg key through A
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/vpc/aws","versions":[]}]}'
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with the API key token of the otherOrg key through B
+    Then the protocol answers 404 as "text/plain" with the body '404 page not found'
+    Given token "h" sends "POST /api/v1/modules/terraform-aws-vpc/share" with '{"spaces":[],"accounts":[]}' through A
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the otherAccount key through B
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/vpc/aws","versions":[]}]}'
+
+  # ref: decision 0014 § "Sharing", § "Authentication and authorization"
+  @vcs @op:registryModuleVersions @op:registryModuleDownload @op:modulePublish @case:success
+  Scenario: A caller with no credential installs a published module, and nothing of an unpublished one
+    Given a Git repository "terraform-aws-vpc" with the files:
+      | main.tf | terraform {} |
+    And a Git repository "terraform-aws-edge" with the files:
+      | main.tf | terraform {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And token "h" creates a module from the Git repository "terraform-aws-edge" in the space "{top}" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-edge" through A
+    And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
+    And token "h" sends "POST /api/v1/modules/terraform-aws-vpc/publish" through B
+    And it answers 200
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with no credential through A
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/1.0.0/download" with no credential through B
+    Then the protocol answers 204 with the archive of the version "v1.0.0"
+    When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with the API key token of the otherOrg key through B
+    Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
+    When the registry is asked "GET /registry/modules/v1/acme/edge/aws/versions" with no credential through A
+    Then the protocol answers 200 as "application/json" with the body '{"modules":[{"source":"acme/edge/aws","versions":[]}]}'

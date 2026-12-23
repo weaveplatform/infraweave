@@ -58,7 +58,7 @@ func (s *initSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc,
 		`^two infraweave servers, A and B, on one database, behind the registry's HTTPS front, with the settings '([^']*)'$`,
 		s.servers)
-	sc.Step(`^(terraform|tofu) init of "([^"]+)" version "([^"]+)" with the API key token of the (\w+) key, `+
+	sc.Step(`^(terraform|tofu) init of "([^"]+)" version "([^"]+)" with (?:no credential|the API key token of the (\w+) key), `+
 		`in the workspace "(\w+)", exits (\d+)$`, s.init)
 	sc.Step(`^(terraform|tofu) init of "([^"]+)" version "([^"]+)" with the stored login of token "(\w+)", `+
 		`in the workspace "(\w+)", exits (\d+)$`, s.initLogin)
@@ -121,17 +121,20 @@ func (s *initSteps) start(ctx context.Context) error {
 
 // init writes a workspace name whose module m is source at version from
 // the registry host, with a CLI configuration holding the tenant's API key
-// token for the host and the front's CA, runs tool init in it, and checks
-// its exit code.
+// token for the host, none when tenant is empty, and the front's CA, runs
+// tool init in it, and checks its exit code.
 func (s *initSteps) init(ctx context.Context, tool, source, version, tenant, name string, code int) error {
 	if err := s.start(ctx); err != nil {
 		return err
 	}
-	t, err := s.w.Tenant(ctx, tenant)
-	if err != nil {
-		return err //nolint:wrapcheck // the harness names the tenant
+	config := ""
+	if tenant != "" {
+		t, err := s.w.Tenant(ctx, tenant)
+		if err != nil {
+			return err //nolint:wrapcheck // the harness names the tenant
+		}
+		config = fmt.Sprintf("credentials %q {\n  token = %q\n}\n", s.front.Host(), APIKeyToken(t.Key, t.Secret()))
 	}
-	config := fmt.Sprintf("credentials %q {\n  token = %q\n}\n", s.front.Host(), APIKeyToken(t.Key, t.Secret()))
 	return s.run(ctx, tool, source, version, name, code, map[string]string{".terraformrc": config},
 		"TF_CLI_CONFIG_FILE=/mnt/workspace/.terraformrc", "HOME=/tmp")
 }

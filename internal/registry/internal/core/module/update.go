@@ -69,7 +69,7 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, e
 			}
 			m.TrackedCommit = head
 		}
-		return nil
+		return s.shareAccounts(ctx, p, *m, in.Settings.SharedAccounts, "/sharedAccounts")
 	})
 }
 
@@ -175,6 +175,19 @@ func (s *Service) write(ctx context.Context, acct kernel.AccountID, slug string,
 func (s *Service) SetDisabled(ctx context.Context, p kernel.Principal, slug string, disabled bool) (port.Module, error) {
 	return s.write(ctx, p.AccountID, slug, kernel.Expect{}, func(_ context.Context, m *port.Module) error {
 		m.Disabled = disabled
+		return nil
+	})
+}
+
+// Publish makes p's module slug readable by anyone, with no credential
+// included, and answers it; a published module is answered as it is. No
+// operation clears the mark. The route has decided MODULE_PUBLISH on its
+// space.
+//
+// ref: decision 0014 § "Sharing"; capture C357
+func (s *Service) Publish(ctx context.Context, p kernel.Principal, slug string) (port.Module, error) {
+	return s.write(ctx, p.AccountID, slug, kernel.Expect{}, func(_ context.Context, m *port.Module) error {
+		m.Public = true
 		return nil
 	})
 }

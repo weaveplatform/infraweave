@@ -328,10 +328,10 @@ func TestUnitUnauthenticated(t *testing.T) {
 
 // TestUnitFailures checks that a failing store, access domain, accounts
 // or a domain whose attachments a module's view shows fails each handler
-// that reaches it, not as a refusal; the searches read no view.
+// that reaches it, not as a refusal; the suggestions read no view.
 func TestUnitFailures(t *testing.T) {
 	t.Parallel()
-	searches := []string{"SearchModules", "SearchModulesSuggestions"}
+	searches := []string{"SearchModulesSuggestions"}
 	for name, c := range map[string]struct {
 		fail   func(*fixture)
 		search bool

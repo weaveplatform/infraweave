@@ -280,3 +280,33 @@ CREATE TABLE module_version_test_runs (
     UNIQUE (account_id, module_id, version_id, test_index),
     FOREIGN KEY (account_id, module_id, version_id) REFERENCES module_versions (account_id, module_id, id) ON DELETE CASCADE
 );
+
+-- A share of a module: one target that may consume it beyond its own
+-- space, a space of the module's account in target_space_id or another
+-- account of its organization in target_account_id, never both. Neither
+-- has a foreign key, since spaces and accounts belong to the access
+-- domain: a share holds its target space while it is written, and the
+-- registry's space guard refuses the space's deletion while a share names
+-- it; the registry's purge of a deleted account deletes the shares to it.
+-- A share goes with its module.
+-- ref: decision 0014 § "Sharing", § "Storage"
+CREATE TABLE module_shares (
+    account_id        uuid        NOT NULL,
+    id                uuid        NOT NULL,
+    module_id         uuid        NOT NULL,
+    target_space_id   uuid,
+    target_account_id uuid,
+    created_at        timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, id),
+    UNIQUE (account_id, module_id, target_space_id),
+    UNIQUE (account_id, module_id, target_account_id),
+    CHECK ((target_space_id IS NULL) <> (target_account_id IS NULL)),
+    FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE
+);
+
+-- A space's guard asks for the shares that name it, and a consumer's
+-- listing and the registry protocol for the shares to an account.
+CREATE INDEX module_shares_space ON module_shares (account_id, target_space_id)
+    WHERE target_space_id IS NOT NULL;
+CREATE INDEX module_shares_account ON module_shares (target_account_id)
+    WHERE target_account_id IS NOT NULL;

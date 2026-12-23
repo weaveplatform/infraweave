@@ -81,7 +81,10 @@ type Service struct {
 	sources  registryapi.ModuleSources
 	versions Versions
 	runs     runsapi.ModuleRuns
-	now      func() time.Time
+	// accountShares writes a module's account shares; nil until
+	// BindAccountShares, and writes none until then.
+	accountShares AccountShares
+	now           func() time.Time
 }
 
 // New returns the service over d.
@@ -126,6 +129,9 @@ type Settings struct {
 	SkipVendor     *bool
 	WorkflowTool   *string
 	WorkerPool     *string
+	// SharedAccounts are the subdomains of the accounts the module is
+	// shared to, the account side of its shares; nil keeps them.
+	SharedAccounts *[]string
 }
 
 // CreateInput is a module's create: its repository and how it is named,
@@ -228,6 +234,9 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in CreateInput
 		}
 		if err := s.store.Create(ctx, m); err != nil {
 			return err //nolint:wrapcheck // the store names the write
+		}
+		if err := s.shareAccounts(ctx, p, m, in.Settings.SharedAccounts, "/updateInput/sharedAccounts"); err != nil {
+			return err
 		}
 		return s.changed(ctx, m.Account, m.ID)
 	})
