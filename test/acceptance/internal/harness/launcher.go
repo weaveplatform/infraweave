@@ -44,8 +44,9 @@ var ErrDockerArch = errors.New("no GOARCH for the Docker daemon's architecture")
 
 // Launchers are what a @docker scenario's launchers need of Docker, made
 // once per test binary: the daemon, RunnerImage, the Linux builds of
-// infraweave and of testdata/forward for the daemon's architecture, and
-// the runner images, each pulled on first use and retained for other suites.
+// infraweave, of testdata/forward and of testdata/standinprovider for the
+// daemon's architecture, and the runner images, each pulled on first use
+// and retained for other suites.
 type Launchers struct {
 	// Host is the daemon's address, which each launcher is given as
 	// DOCKER_HOST, so it reaches the daemon the suite found.
@@ -55,6 +56,8 @@ type Launchers struct {
 	Runner string
 	// Forward is testdata/forward's Linux build.
 	Forward string
+	// StandInProvider is testdata/standinprovider's Linux build.
+	StandInProvider string
 	// Arch is the daemon's architecture as GOARCH names it, which a
 	// binary its containers run is built or fetched for.
 	Arch string
@@ -102,6 +105,10 @@ func (l *Launchers) prepare(ctx context.Context, root, dir string) error {
 	}
 	if l.Forward, err = buildLinux(ctx, root, dir, arch, l.Commit,
 		"./test/acceptance/testdata/forward"); err != nil {
+		return err
+	}
+	if l.StandInProvider, err = buildLinux(ctx, root, dir, arch, l.Commit,
+		"./test/acceptance/testdata/standinprovider"); err != nil {
 		return err
 	}
 	return l.EnsureRunnerImage(ctx, RunnerImage)

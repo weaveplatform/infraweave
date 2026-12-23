@@ -127,16 +127,31 @@ func (s *initSteps) init(ctx context.Context, tool, source, version, tenant, nam
 	if err := s.start(ctx); err != nil {
 		return err
 	}
-	config := ""
-	if tenant != "" {
-		t, err := s.w.Tenant(ctx, tenant)
-		if err != nil {
-			return err //nolint:wrapcheck // the harness names the tenant
-		}
-		config = fmt.Sprintf("credentials %q {\n  token = %q\n}\n", s.front.Host(), APIKeyToken(t.Key, t.Secret()))
+	config, err := s.credentials(ctx, tenant)
+	if err != nil {
+		return err
 	}
-	return s.run(ctx, tool, source, version, name, code, map[string]string{".terraformrc": config},
+	return s.run(ctx, tool, s.module(source, version), name, code, map[string]string{".terraformrc": config},
 		"TF_CLI_CONFIG_FILE=/mnt/workspace/.terraformrc", "HOME=/tmp")
+}
+
+// module is a configuration whose module m is source at version from the
+// registry host.
+func (s *initSteps) module(source, version string) string {
+	return fmt.Sprintf("module \"m\" {\n  source  = %q\n  version = %q\n}\n", s.front.Host()+"/"+source, version)
+}
+
+// credentials is a CLI configuration holding tenant's API key token for the
+// registry host, empty when tenant is.
+func (s *initSteps) credentials(ctx context.Context, tenant string) (string, error) {
+	if tenant == "" {
+		return "", nil
+	}
+	t, err := s.w.Tenant(ctx, tenant)
+	if err != nil {
+		return "", err //nolint:wrapcheck // the harness names the tenant
+	}
+	return fmt.Sprintf("credentials %q {\n  token = %q\n}\n", s.front.Host(), APIKeyToken(t.Key, t.Secret())), nil
 }
 
 // initLogin is init with the scenario's token name stored where
@@ -158,23 +173,22 @@ func (s *initSteps) initLogin(ctx context.Context, tool, source, version, token,
 	if err != nil {
 		return fmt.Errorf("%w: %w", harness.ErrStep, err)
 	}
-	return s.run(ctx, tool, source, version, name, code,
+	return s.run(ctx, tool, s.module(source, version), name, code,
 		map[string]string{"home/.terraform.d/credentials.tfrc.json": string(stored)},
 		"HOME=/mnt/workspace/home")
 }
 
-// run writes a workspace name whose module m is source at version from the
-// registry host, with extra files and the front's CA, runs tool init in it
-// with env besides the automation's, and checks its exit code.
-func (s *initSteps) run(ctx context.Context, tool, source, version, name string, code int, extra map[string]string, env ...string) error {
+// run writes a workspace name whose configuration is main, with extra files
+// and the front's CA, runs tool init in it with env besides the
+// automation's, and checks its exit code.
+func (s *initSteps) run(ctx context.Context, tool, main, name string, code int, extra map[string]string, env ...string) error {
 	pinned := initTools[tool]
 	if !slices.Contains(s.w.Tags, pinned.tag) {
 		return fmt.Errorf("%w: a scenario that runs %s needs %s", harness.ErrStep, tool, pinned.tag)
 	}
 	dir := filepath.Join(s.w.Dir, "workspace-"+name)
-	host := s.front.Host()
 	files := map[string]string{
-		"main.tf": fmt.Sprintf("module \"m\" {\n  source  = %q\n  version = %q\n}\n", host+"/"+source, version),
+		"main.tf": main,
 		"ca.pem":  string(s.front.CA),
 	}
 	maps.Copy(files, extra)
