@@ -34,6 +34,7 @@ const (
 	launcherGCPRole        = "arn:aws:iam::" + launcherAccount + ":role/workers-gcp"
 	launcherAWSAudience    = "api://infraweave-launchers"
 	gcpReadOnlyScope       = "https://www.googleapis.com/auth/devstorage.read_only"
+	gcpEmailScope          = "https://www.googleapis.com/auth/userinfo.email"
 	integrationPathPrefix  = "/api/v1/"
 	preparationStateFailed = "FAILED"
 )
@@ -351,8 +352,8 @@ func (r *relyingPartySteps) azureGrant(ctx context.Context, name, party string) 
 }
 
 // gcpMinted creates the stack of the relying party party of gcp on pool
-// with the Google Cloud integration whose access tokens, with the scope
-// gcpReadOnlyScope, the server mints as the service account it creates
+// with the Google Cloud integration whose access tokens, with the scopes
+// gcpTokenScopes, the server mints as the service account it creates
 // for the stack, and keeps that account's email for the grant step.
 func (r *relyingPartySteps) gcpMinted(ctx context.Context, name, pool, party string) error {
 	p, err := r.pathParty(party, "gcp", deployment.CredentialIssuingPaths[1])
@@ -363,7 +364,7 @@ func (r *relyingPartySteps) gcpMinted(ctx context.Context, name, pool, party str
 		return err
 	}
 	b, err := r.send(ctx, http.MethodPut, "/api/v1/stacks/"+p.Stack+"/gcp-service-account",
-		map[string]any{"tokenScopes": []string{gcpReadOnlyScope}}, http.StatusOK)
+		map[string]any{"tokenScopes": gcpTokenScopes}, http.StatusOK)
 	if err != nil {
 		return err
 	}
@@ -394,7 +395,7 @@ func (r *relyingPartySteps) gcpWorker(ctx context.Context, name, pool, party str
 	}
 	body := map[string]any{
 		"generateCredentialsInWorker": true, "workloadIdentityProvider": p.Principal["workload_identity_provider"],
-		"serviceAccountEmail": p.Principal["service_account"], "tokenScopes": []string{gcpReadOnlyScope},
+		"serviceAccountEmail": p.Principal["service_account"], "tokenScopes": gcpTokenScopes,
 	}
 	if r.pools[pool] == "azure" {
 		body["audience"] = p.Principal["audience"]
@@ -506,6 +507,13 @@ func refusedByIntegration(history []transition, label string) error {
 	}
 	return nil
 }
+
+// gcpTokenScopes are the scopes of a run's Google Cloud access token: the
+// read of the relying party's object, and the one tokeninfo needs to
+// name the token's service account, which is how the run's hook proves
+// who was admitted. Without the second, tokeninfo answers a valid token
+// with no email.
+var gcpTokenScopes = []string{gcpReadOnlyScope, gcpEmailScope}
 
 // appliedPhases are the phases of a tracked run whose hooks each read a
 // relying party's value with the credential the phase was handed.

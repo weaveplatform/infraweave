@@ -51,8 +51,9 @@ func (f *Fake) storageRoutes(r chi.Router) {
 
 // tokenInfo answers tokeninfo as Google Cloud does for the access token in the
 // access_token parameter, of the query or of a form: the email of the
-// service account it was issued for, or 400 invalid_token for any other
-// token, a federated one included.
+// service account it was issued for when the token carries EmailScope
+// and no email without it, or 400 invalid_token for any other token, a
+// federated one included.
 func (f *Fake) tokenInfo(w http.ResponseWriter, r *http.Request) {
 	c := Call{Action: "tokeninfo"}
 	defer func() { f.record(c) }()
@@ -62,6 +63,7 @@ func (f *Fake) tokenInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	email, ok := f.issued[tok]
+	named := f.named[tok]
 	f.mu.Unlock()
 	if !ok {
 		c.Status, c.Error = http.StatusBadRequest, "invalid_token"
@@ -69,7 +71,11 @@ func (f *Fake) tokenInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.Status, c.ServiceAccount = http.StatusOK, email
-	writeJSON(w, http.StatusOK, map[string]string{"email": email, "email_verified": "true", "access_type": "online"})
+	info := map[string]string{"access_type": "online"}
+	if named {
+		info["email"], info["email_verified"] = email, "true"
+	}
+	writeJSON(w, http.StatusOK, info)
 }
 
 // getObject answers objects.get as Cloud Storage does: the content with

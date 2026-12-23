@@ -182,6 +182,8 @@ type Fake struct {
 	// projects are the further projects AddProject added.
 	projects []string
 	issued   map[string]string
+	// named are the issued access tokens that carry EmailScope.
+	named map[string]bool
 	// objects are the Cloud Storage objects by bucket/name.
 	objects map[string]object
 	calls   []Call
@@ -200,7 +202,7 @@ func New(o Options) *Fake {
 	f := &Fake{
 		verifier: federationtest.NewVerifier(), opts: o, providers: map[string]*provider{},
 		accounts: map[string]Policy{}, principals: map[string]principal{},
-		created: map[string]ServiceAccount{}, issued: map[string]string{}, objects: map[string]object{},
+		created: map[string]ServiceAccount{}, issued: map[string]string{}, named: map[string]bool{}, objects: map[string]object{},
 	}
 	f.idle = sync.NewCond(&f.mu)
 	r := chi.NewRouter()
@@ -568,6 +570,10 @@ func (p *provider) mapClaims(claims federationtest.Claims) (builtin, attributes 
 	return builtin, attributes, nil
 }
 
+// EmailScope is the OAuth scope an access token must carry for tokeninfo
+// to name the service account it acts as.
+const EmailScope = "https://www.googleapis.com/auth/userinfo.email"
+
 // generateAccessToken answers IAM Credentials' generateAccessToken of
 // account: for a federated access token whose principal the account's
 // policy lets impersonate it, and for the installation's own token on an
@@ -611,6 +617,7 @@ func (f *Fake) generateAccessToken(w http.ResponseWriter, r *http.Request, accou
 	c.Token, c.Status = "ya29.sa-"+random(), http.StatusOK
 	f.mu.Lock()
 	f.issued[c.Token] = c.ServiceAccount
+	f.named[c.Token] = slices.Contains(body.Scope, EmailScope)
 	f.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"accessToken": c.Token, "expireTime": time.Now().UTC().Add(time.Hour).Format(time.RFC3339),

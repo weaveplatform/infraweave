@@ -74,8 +74,9 @@ func (x *fixture) token(claims map[string]any) string {
 }
 
 // credentials are Google's external account credentials over the token
-// in a file, as a run's credential configuration names them.
-func (x *fixture) credentials(t *testing.T, token string) oauth2.TokenSource {
+// in a file, as a run's credential configuration names them, asking for
+// scopes, or for cloud-platform without any.
+func (x *fixture) credentials(t *testing.T, token string, scopes ...string) oauth2.TokenSource {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "infraweave.oidc")
 	if err := os.WriteFile(file, []byte(token), 0o600); err != nil {
@@ -90,7 +91,10 @@ func (x *fixture) credentials(t *testing.T, token string) oauth2.TokenSource {
 	if err != nil {
 		t.Fatal(err)
 	}
-	creds, err := google.CredentialsFromJSONWithType(t.Context(), config, google.ExternalAccount, "https://www.googleapis.com/auth/cloud-platform")
+	if len(scopes) == 0 {
+		scopes = []string{"https://www.googleapis.com/auth/cloud-platform"}
+	}
+	creds, err := google.CredentialsFromJSONWithType(t.Context(), config, google.ExternalAccount, scopes...)
 	if err != nil {
 		t.Fatal(err)
 	}

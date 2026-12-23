@@ -56,7 +56,8 @@
 // NOT_FOUND for an object it does not hold and 403 PERMISSION_DENIED for
 // a bearer no member names. It serves GET and POST /tokeninfo with
 // access_token, answering the e-mail of the service account a token it
-// issued is for, and 400 invalid_token for any other. Created lists the accounts it holds, AddCreated adds one as an
+// issued is for when the token carries EmailScope, no e-mail for one
+// without it, and 400 invalid_token for any other. Created lists the accounts it holds, AddCreated adds one as an
 // earlier create would have, and AddProject adds a project the
 // installation administers. Issuers are
 // discovered through SetIssuerClient's client, and SetClock moves the
