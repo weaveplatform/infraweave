@@ -112,6 +112,7 @@ spec:
                     - AZURE_MANAGED_IDENTITY
                     - GCP_SERVICE_ACCOUNT
                     - AWS_IAM_ROLE
+                    - KUBERNETES_SERVICE_ACCOUNT
                   issuer:
                     type: string
                     minLength: 1

@@ -13,6 +13,10 @@ import (
 
 const azureIssuer = "https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0"
 
+// aksIssuer is an AKS cluster's OIDC issuer, whose trailing slash its
+// tokens carry in iss, so a pool keeps it.
+const aksIssuer = "https://oidc.example.test/11111111-2222-3333-4444-555555555555/66666666-7777-8888-9999-000000000000/"
+
 // TestAccPoolIdentity checks that a pool declares, changes and drops the
 // identity its workers hold, a managed identity's object ID stored in
 // lower case, and that PoolIdentities answers each of the account's pools
@@ -58,6 +62,14 @@ func TestAccPoolIdentity(t *testing.T) {
 	if err != nil || up.Identity == nil || *up.Identity != role {
 		t.Fatalf("updated %+v, %v", up.Identity, err)
 	}
+	cluster := workersapi.WorkerIdentity{
+		Provider: workersapi.IdentityKubernetesServiceAccount, Issuer: aksIssuer,
+		Subject: "system:serviceaccount:iw-workers:workers-worker-controller",
+	}
+	up, err = f.svc.Update(ctx, f.admin, p.ID.String(), kernel.Expect{}, pool.Input{Name: "Azure", Identity: &cluster})
+	if err != nil || up.Identity == nil || *up.Identity != cluster {
+		t.Fatalf("updated %+v, %v", up.Identity, err)
+	}
 	if up, err = f.svc.Update(ctx, f.admin, p.ID.String(), kernel.Expect{}, pool.Input{Name: "Azure"}); err != nil ||
 		up.Identity != nil {
 		t.Fatalf("dropped %+v, %v", up.Identity, err)
@@ -100,6 +112,18 @@ func TestAccPoolIdentityRefusals(t *testing.T) {
 			Provider: workersapi.IdentityAWSRole, Issuer: "https://0f1e2d3c.tokens.sts.global.api.aws",
 			Subject: "arn:aws:sts::444444444444:assumed-role/workers/session",
 		}, []string{"/identity/subject"}},
+		{"not a service account's subject", workersapi.WorkerIdentity{
+			Provider: workersapi.IdentityKubernetesServiceAccount, Issuer: aksIssuer, Subject: "iw-workers:workers",
+		}, []string{"/identity/subject"}},
+		{"a service account without a namespace", workersapi.WorkerIdentity{
+			Provider: workersapi.IdentityKubernetesServiceAccount, Issuer: aksIssuer, Subject: "system:serviceaccount:workers",
+		}, []string{"/identity/subject"}},
+		{"a name Kubernetes gives no service account", workersapi.WorkerIdentity{
+			Provider: workersapi.IdentityKubernetesServiceAccount, Issuer: aksIssuer, Subject: "system:serviceaccount:iw-workers:Workers",
+		}, []string{"/identity/subject"}},
+		{"a cluster's issuer that is no URL", workersapi.WorkerIdentity{
+			Provider: workersapi.IdentityKubernetesServiceAccount, Issuer: "oidc.example.test/", Subject: "system:serviceaccount:iw-workers:workers",
+		}, []string{"/identity/issuer"}},
 		{"not a URL", workersapi.WorkerIdentity{
 			Provider: workersapi.IdentityGCPServiceAccount, Issuer: "accounts.google.com",
 			Subject: "1",

@@ -3,8 +3,11 @@ Feature: A private worker pool declares the platform identity of its workers
   A pool may declare the identity its workers hold on their cloud
   platform: an Azure managed identity, whose tokens Entra ID issues with
   the issuer https://login.microsoftonline.com/{tenant}/v2.0 and the
-  identity's object ID as the subject, or a Google service account,
-  whose ID tokens name https://accounts.google.com and its unique ID. An
+  identity's object ID as the subject, a Google service account, whose ID
+  tokens name https://accounts.google.com and its unique ID, or the
+  Kubernetes service account of a worker's Pod, whose tokens name the
+  cluster's OIDC issuer, kept with its trailing slash, and
+  system:serviceaccount:{namespace}:{name}. An
   Azure integration that trusts the workers' identity gives its Entra
   application one federated identity credential per identity its stacks'
   pools declare. A create or a full update without an identity declares
@@ -45,6 +48,9 @@ Feature: A private worker pool declares the platform identity of its workers
     When token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"AZURE_MANAGED_IDENTITY","issuer":"https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0","subject":"aaaaaaaa-0000-0000-0000-000000000001"}}' through A
     Then it answers 200
     And the answer's identity is '{"provider":"AZURE_MANAGED_IDENTITY","issuer":"https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0","subject":"aaaaaaaa-0000-0000-0000-000000000001"}'
+    When token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"KUBERNETES_SERVICE_ACCOUNT","issuer":"https://oidc.example.test/cluster/","subject":"system:serviceaccount:iw-workers:workers-worker-controller"}}' through B
+    Then it answers 200
+    And the answer's identity is '{"provider":"KUBERNETES_SERVICE_ACCOUNT","issuer":"https://oidc.example.test/cluster/","subject":"system:serviceaccount:iw-workers:workers-worker-controller"}'
     When token "h" sends "PUT /api/v1/worker-pools/{pool}" with '{"name":"Azure","space":"legacy"}' through B
     Then it answers 200
     And the answer leaves out "identity"
@@ -87,6 +93,9 @@ Feature: A private worker pool declares the platform identity of its workers
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/identity/subject" as "format"
     When token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"AWS_IAM_ROLE","issuer":"https://0f1e2d3c.tokens.sts.global.api.aws","subject":"arn:aws:sts::444444444444:assumed-role/workers/session"}}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/identity/subject" as "format"
+    When token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"KUBERNETES_SERVICE_ACCOUNT","issuer":"https://oidc.example.test/cluster/","subject":"iw-workers:workers-worker-controller"}}' through A
     Then it answers a 422 problem "validation-failed"
     And the problem refuses the field "/identity/subject" as "format"
     When token "h" sends "GET /api/v1/worker-pools/{pool}" through B

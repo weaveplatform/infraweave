@@ -20,12 +20,16 @@ const maxIdentityClaim = 600
 
 // The subjects each provider's tokens carry: a managed identity's object
 // ID, a GUID, a Google service account's unique ID, a run of decimal
-// numerals, and an IAM role's ARN in any partition, which STS's outbound
-// identity federation names a role's session by.
+// numerals, an IAM role's ARN in any partition, which STS's outbound
+// identity federation names a role's session by, and a Kubernetes service
+// account under its namespace, a DNS label and a DNS subdomain.
 var (
 	objectID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	uniqueID = regexp.MustCompile(`^[0-9]{1,64}$`)
 	roleARN  = regexp.MustCompile(`^arn:aws[\w-]*:iam::\d{12}:role/[\w+=,.@/-]+$`)
+
+	serviceAccount = regexp.MustCompile(`^system:serviceaccount:[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?:` +
+		`[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$`)
 )
 
 // checkIdentity refuses each part of id, the identity a pool declares, a
@@ -52,8 +56,12 @@ func checkIdentity(id workersapi.WorkerIdentity) []kernel.FieldError {
 		if !roleARN.MatchString(id.Subject) {
 			add("subject", kernel.ReasonFormat, "An IAM role's subject is its ARN, arn:aws:iam::<account>:role/<name>.")
 		}
+	case workersapi.IdentityKubernetesServiceAccount:
+		if !serviceAccount.MatchString(id.Subject) {
+			add("subject", kernel.ReasonFormat, "A Kubernetes service account's subject is system:serviceaccount:<namespace>:<name>.")
+		}
 	default:
-		add("provider", kernel.ReasonFormat, "The provider is AZURE_MANAGED_IDENTITY, GCP_SERVICE_ACCOUNT or AWS_IAM_ROLE.")
+		add("provider", kernel.ReasonFormat, "The provider is AZURE_MANAGED_IDENTITY, GCP_SERVICE_ACCOUNT, AWS_IAM_ROLE or KUBERNETES_SERVICE_ACCOUNT.")
 	}
 	return errs
 }
