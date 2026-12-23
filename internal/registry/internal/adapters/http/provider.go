@@ -240,7 +240,7 @@ func (s Server) providerView(ctx context.Context, p kernel.Principal, tp port.Pr
 	if err != nil {
 		return api.TerraformProvider{}, err //nolint:wrapcheck // the snapshot's read names itself
 	}
-	versions, err := s.providerVersionViews(ctx, p, tp)
+	versions, latest, err := s.providerVersionViews(ctx, p, tp)
 	if err != nil {
 		return api.TerraformProvider{}, err
 	}
@@ -249,7 +249,7 @@ func (s Server) providerView(ctx context.Context, p kernel.Principal, tp port.Pr
 		AllowedActions: allowed(held), Id: tp.Type, Space: space, SpaceDetails: api.SpaceRef{Id: space},
 		Description: tp.Description, Labels: slices.Clone(tp.Labels), Public: tp.Public,
 		CreatedAt: unix(tp.CreatedAt.Unix()), UpdatedAt: unix(tp.UpdatedAt.Unix()),
-		Versions: versions,
+		Versions: versions, LatestVersionNumber: latest,
 	}, nil
 }
 

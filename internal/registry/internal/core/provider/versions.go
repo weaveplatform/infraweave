@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
+	"github.com/weaveplatform/infraweave/internal/platform/objectstore/blobs"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
@@ -27,6 +29,9 @@ type Objects interface {
 	SignPut(ctx context.Context, store objectstore.Name, key string, size int64, sum []byte) (objectstore.Signed, error)
 	Delete(ctx context.Context, store objectstore.Name, key string) error
 	Keep(ctx context.Context, store objectstore.Name, key string) error
+	CommitUpload(ctx context.Context, store objectstore.Name, key string) (objectstore.Object, error)
+	Live(ctx context.Context, store objectstore.Name, key string) (bool, error)
+	Open(ctx context.Context, store objectstore.Name, key string) (io.ReadCloser, error)
 }
 
 // Keys resolves the GPG key a provider version names; gpg.Service is
@@ -349,6 +354,9 @@ func (s *Versions) RegisterPlatform(ctx context.Context, acct kernel.AccountID, 
 	if err != nil {
 		return objectstore.Signed{}, err
 	}
+	if err := draftOnly(v); err != nil {
+		return objectstore.Signed{}, err
+	}
 	prior, err := s.platform(ctx, acct, id, in.OS, in.Arch)
 	if err != nil {
 		return objectstore.Signed{}, err
@@ -366,7 +374,11 @@ func (s *Versions) RegisterPlatform(ctx context.Context, acct kernel.AccountID, 
 		return objectstore.Signed{}, err
 	}
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		if _, err := s.version(ctx, acct, id, port.Update); err != nil {
+		locked, err := s.version(ctx, acct, id, port.Update)
+		if err != nil {
+			return err
+		}
+		if err := draftOnly(locked); err != nil {
 			return err
 		}
 		prior, err := s.platform(ctx, acct, id, in.OS, in.Arch)
@@ -585,4 +597,250 @@ func (s *Versions) deleteOf(ctx context.Context, acct kernel.AccountID, typ stri
 		}
 	}
 	return nil
+}
+
+// File is one of a version's files under the name it is served as: its
+// SHA256SUMS file, its signature or a platform's archive.
+type File struct {
+	Name   string
+	Upload port.Upload
+}
+
+// Files are v's files in the order they are listed: the SHA256SUMS file,
+// its signature, then each of platforms' archives by OS and architecture.
+// The checksum files are named as GoReleaser's configuration for a
+// provider names them.
+//
+// ref: report 15 § 10.3; C367
+func Files(v port.ProviderVersion, platforms []port.ProviderPlatform) []File {
+	sums := fmt.Sprintf("terraform-provider-%s_%s_SHA256SUMS", v.Provider, v.Number)
+	out := make([]File, 0, 2+len(platforms))
+	out = append(out, File{Name: sums, Upload: v.Sums}, File{Name: sums + ".sig", Upload: v.Signature})
+	for _, p := range platforms {
+		out = append(out, File{Name: ArchiveName(v.Provider, v.Number, p.OS, p.Arch), Upload: p.Archive})
+	}
+	return out
+}
+
+// Artifacts are those of v's files that are committed, with their sizes:
+// a commit refuses any other size than the one declared.
+//
+// ref: C367
+func (s *Versions) Artifacts(ctx context.Context, v port.ProviderVersion, platforms []port.ProviderPlatform) ([]File, error) {
+	out := []File{}
+	if s.objects == nil {
+		return out, nil
+	}
+	for _, f := range Files(v, platforms) {
+		live, err := s.objects.Live(ctx, objectstore.Modules, f.Upload.Key)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the objects name the key
+		}
+		if live {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+// Latest is the number of the PUBLISHED version of versions published
+// last, empty when none is.
+//
+// ref: C368
+func Latest(versions []port.ProviderVersion) string {
+	var latest *port.ProviderVersion
+	for i, v := range versions {
+		if Status(v.Status) != Published || v.PublishedAt == nil {
+			continue
+		}
+		if latest == nil || v.PublishedAt.After(*latest.PublishedAt) {
+			latest = &versions[i]
+		}
+	}
+	if latest == nil {
+		return ""
+	}
+	return latest.Number
+}
+
+// Publish publishes acct's draft id: in one transaction it commits each
+// of the version's files, which checks each against its declared size
+// and SHA-256, and moves the version to PUBLISHED. It does not check the
+// signature. The route has decided TERRAFORM_PROVIDER_VERSION_PUBLISH on
+// the version's provider's space.
+//
+// ref: decision 0014 § "Provider versions"; DV-053; report 15 § 10.5; C366
+func (s *Versions) Publish(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (port.ProviderVersion, error) {
+	if s.objects == nil {
+		return port.ProviderVersion{}, fmt.Errorf("%w: no object store holds provider version files", kernel.ErrUnavailable)
+	}
+	var out port.ProviderVersion
+	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		v, err := s.version(ctx, acct, id, port.Update)
+		if err != nil {
+			return err
+		}
+		to, _, err := Transition(Status(v.Status), Publish)
+		if err != nil {
+			return err
+		}
+		platforms, err := s.store.Platforms(ctx, acct, id)
+		if err != nil {
+			return err //nolint:wrapcheck // the store names the read
+		}
+		for _, f := range Files(v, platforms) {
+			if err := s.commit(ctx, f); err != nil {
+				return err
+			}
+		}
+		now := s.now()
+		prior := v.Version
+		v.Status, v.PublishedAt, v.Version, v.UpdatedAt = string(to), &now, v.Version+1, now
+		out = v
+		return s.store.WriteProviderVersion(ctx, v, prior) //nolint:wrapcheck // the store names the write
+	})
+	return out, err //nolint:wrapcheck // each step in the transaction names itself
+}
+
+// commit commits f's upload in the caller's transaction; one already
+// committed, by a verification, is done. A file that is missing, or is
+// not the size or SHA-256 declared, is ErrInvalidState naming it: the
+// refused upload stays pending, a platform can be registered again with
+// the right checksum, and a checksum file cannot, so its draft is deleted
+// and created again.
+func (s *Versions) commit(ctx context.Context, f File) error {
+	live, err := s.objects.Live(ctx, objectstore.Modules, f.Upload.Key)
+	if err != nil || live {
+		return err //nolint:wrapcheck // the objects name the key
+	}
+	_, err = s.objects.CommitUpload(ctx, objectstore.Modules, f.Upload.Key)
+	switch {
+	case errors.Is(err, blobs.ErrNotUploaded):
+		return fmt.Errorf("%w: %s is not uploaded", ErrInvalidState, f.Name)
+	case errors.Is(err, blobs.ErrChecksum), errors.Is(err, objectstore.ErrSize):
+		return fmt.Errorf("%w: %s is not the file declared; upload the declared bytes, or for a checksum file delete the draft and create it again", ErrInvalidState, f.Name)
+	}
+	return err //nolint:wrapcheck // the objects name the key
+}
+
+// Revoke revokes acct's published version id. It stays listed and keeps
+// its number, which is never used again. The route has decided
+// TERRAFORM_PROVIDER_VERSION_REVOKE on the version's provider's space.
+//
+// ref: Spacelift's request docs, "Revoke a published Terraform provider version."; report 15 § 10.2
+func (s *Versions) Revoke(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (port.ProviderVersion, error) {
+	var out port.ProviderVersion
+	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		v, err := s.version(ctx, acct, id, port.Update)
+		if err != nil {
+			return err
+		}
+		to, _, err := Transition(Status(v.Status), Revoke)
+		if err != nil {
+			return err
+		}
+		prior := v.Version
+		v.Status, v.Version, v.UpdatedAt = string(to), v.Version+1, s.now()
+		out = v
+		return s.store.WriteProviderVersion(ctx, v, prior) //nolint:wrapcheck // the store names the write
+	})
+	return out, err //nolint:wrapcheck // each step in the transaction names itself
+}
+
+// draftOnly refuses changing the files of a version that is not a
+// draft: a published or revoked version's files are fixed.
+//
+// ref: decision 0014 § "Provider versions"; C136
+func draftOnly(v port.ProviderVersion) error {
+	if Status(v.Status) != Draft {
+		return fmt.Errorf("%w: a %s version takes no platform", ErrInvalidState, v.Status)
+	}
+	return nil
+}
+
+// Verify verifies acct's version id: it commits its two checksum files,
+// reads them and checks, with Verify, that the version's key signed the
+// SHA256SUMS file and that the file lists each registered archive with
+// its checksum. It sets verifiedAt and clears verificationFailure, or
+// records the first failure and clears verifiedAt, and never changes the
+// status. It reads no archive, and a key revoked after the version was
+// created still verifies. The route has decided the action that gates
+// verification on the version's provider's space.
+//
+// ref: Spacelift's request docs, "Verify Version"; decision 0014 § "Provider versions"; C365; C138
+func (s *Versions) Verify(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (port.ProviderVersion, error) {
+	if s.objects == nil {
+		return port.ProviderVersion{}, fmt.Errorf("%w: no object store holds provider version files", kernel.ErrUnavailable)
+	}
+	var out port.ProviderVersion
+	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		v, err := s.version(ctx, acct, id, port.Update)
+		if err != nil {
+			return err
+		}
+		platforms, err := s.store.Platforms(ctx, acct, id)
+		if err != nil {
+			return err //nolint:wrapcheck // the store names the read
+		}
+		failure, err := s.check(ctx, v, platforms)
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		prior := v.Version
+		v.VerifiedAt, v.VerificationFailure = &now, nil
+		if failure != "" {
+			v.VerifiedAt, v.VerificationFailure = nil, &failure
+		}
+		v.Version, v.UpdatedAt = v.Version+1, now
+		out = v
+		return s.store.WriteProviderVersion(ctx, v, prior) //nolint:wrapcheck // the store names the write
+	})
+	return out, err //nolint:wrapcheck // each step in the transaction names itself
+}
+
+// check answers why v with platforms fails verification, empty when it
+// passes, or the error that kept it from deciding.
+func (s *Versions) check(ctx context.Context, v port.ProviderVersion, platforms []port.ProviderPlatform) (string, error) {
+	files := Files(v, platforms)
+	contents := make([][]byte, 2)
+	for i, f := range files[:2] {
+		if err := s.commit(ctx, f); errors.Is(err, ErrInvalidState) {
+			return err.Error(), nil
+		} else if err != nil {
+			return "", err
+		}
+		b, err := s.read(ctx, f.Upload)
+		if err != nil {
+			return "", err
+		}
+		contents[i] = b
+	}
+	key, err := s.keys.Resolve(ctx, v.Account, v.KeyID)
+	if err != nil {
+		return "", err //nolint:wrapcheck // the keys name the read
+	}
+	archives := make([]Archive, 0, len(platforms))
+	for i, p := range platforms {
+		archives = append(archives, Archive{Name: files[2+i].Name, SHA256: p.Archive.SHA256})
+	}
+	if err := Verify(key.Armor, contents[0], contents[1], archives); err != nil {
+		return err.Error(), nil
+	}
+	return "", nil
+}
+
+// read answers the bytes of the committed upload u, at most its declared
+// size.
+func (s *Versions) read(ctx context.Context, u port.Upload) ([]byte, error) {
+	r, err := s.objects.Open(ctx, objectstore.Modules, u.Key)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the objects name the key
+	}
+	defer func() { _ = r.Close() }()
+	b, err := io.ReadAll(io.LimitReader(r, u.Size))
+	if err != nil {
+		return nil, fmt.Errorf("registry: read %s: %w", u.Key, err)
+	}
+	return b, nil
 }

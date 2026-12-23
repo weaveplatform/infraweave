@@ -76,6 +76,7 @@ type ProviderVersion struct {
 	Signature           Upload
 	VerifiedAt          *time.Time
 	VerificationFailure *string
+	PublishedAt         *time.Time
 	Version             int64
 	CreatedAt           time.Time
 	UpdatedAt           time.Time

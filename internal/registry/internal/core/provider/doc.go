@@ -2,22 +2,30 @@
 // provider's type, which is its ID, its space, description and labels,
 // and its lifecycle; and its versions: a draft's checksum files and
 // platforms, uploaded to object storage at signed URLs bound to their
-// declared size and SHA-256, its description and its lifecycle. Every
-// write runs in one transaction that holds the space the provider names,
-// or the version's provider.
+// declared size and SHA-256, its description, its publishing, which
+// commits and checks every file, its revoking, and its verification of
+// the GPG signature over its SHA256SUMS file and the checksums it lists.
+// Every write runs in one transaction that holds the space the provider
+// names, or the version's provider.
 //
 // # Input and output
 //
 // Service takes a principal and a provider's create, type or change and
 // answers the provider as the store keeps it, or a *Missing, a
 // *kernel.Invalid or the store's refusals. Versions takes a principal and
-// a version's create, platform, description or delete and answers the
-// version with the signed URLs of its uploads, or a *Missing, a *Denied,
-// a *kernel.Invalid, ErrInvalidState or the store's refusals.
+// a version's create, platform, description, publish, revoke, verify or
+// delete and answers the version, with the signed URLs of its uploads
+// where it declares them, or a *Missing, a *Denied, a *kernel.Invalid,
+// ErrInvalidState or the store's refusals. Verify takes a key's armour,
+// a SHA256SUMS file, its signature and the registered archives and
+// answers nil, ErrSignature, ErrArchiveNotListed or ErrArchiveChecksum.
 //
 // # Dependencies
 //
 // It imports the registry's port and gpg packages, the access api
 // package, which names and holds spaces and decides actions,
-// internal/kernel, platform/objectstore and platform/tx.
+// internal/kernel, platform/objectstore and its blobs package, whose
+// refusals a publish names, platform/tx, and
+// github.com/ProtonMail/go-crypto/openpgp, which reads the key and
+// checks the signature.
 package provider

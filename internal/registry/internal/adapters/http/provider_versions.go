@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
@@ -83,12 +84,22 @@ func (s Server) providerVersionView(ctx context.Context, p kernel.Principal, pv 
 // providerVersionWith is pv as the API answers it to p, with platforms
 // as its platforms.
 func (s Server) providerVersionWith(ctx context.Context, p kernel.Principal, pv port.ProviderVersion, platforms []port.ProviderPlatform) (api.TerraformProviderVersion, error) {
+	files, err := s.providerVersions.Artifacts(ctx, pv, platforms)
+	if err != nil {
+		return api.TerraformProviderVersion{}, err //nolint:wrapcheck // the objects name the key
+	}
+	artifacts := make([]api.TerraformProviderVersionArtifact, 0, len(files))
+	for _, f := range files {
+		// The schema's sizeBytes is an int32, so a larger file reads as its largest value.
+		size := int32(min(f.Upload.Size, math.MaxInt32)) //nolint:gosec // clamped to int32 first
+		artifacts = append(artifacts, api.TerraformProviderVersionArtifact{Filename: f.Name, SizeBytes: size})
+	}
 	held, err := s.authz.Actions(ctx, p, pv.Space)
 	if err != nil {
 		return api.TerraformProviderVersion{}, err //nolint:wrapcheck // the snapshot's read names itself
 	}
 	v := api.TerraformProviderVersion{
-		AllowedActions: allowedOf(held, versionActions), Artifacts: []api.TerraformProviderVersionArtifact{},
+		AllowedActions: allowedOf(held, versionActions), Artifacts: artifacts,
 		Id: pv.ID.String(), Number: pv.Number, Status: api.TerraformProviderVersionStatus(pv.Status),
 		SigningKeyId: pv.KeyID, ProtocolVersions: slices.Clone(pv.ProtocolVersions),
 		Description: pv.Description, Platforms: []api.TerraformProviderPlatform{},
@@ -103,24 +114,27 @@ func (s Server) providerVersionWith(ctx context.Context, p kernel.Principal, pv 
 }
 
 // providerVersionViews are the versions of tp as the API answers them to p,
-// oldest first.
-func (s Server) providerVersionViews(ctx context.Context, p kernel.Principal, tp port.Provider) ([]api.TerraformProviderVersion, error) {
+// oldest first, with the number of the one published last, if any.
+func (s Server) providerVersionViews(ctx context.Context, p kernel.Principal, tp port.Provider) ([]api.TerraformProviderVersion, *string, error) {
 	out := []api.TerraformProviderVersion{}
 	if s.providerVersions == nil {
-		return out, nil
+		return out, nil, nil
 	}
 	versions, err := s.providerVersions.Of(ctx, p.AccountID, tp.Type)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names the read
+		return nil, nil, err //nolint:wrapcheck // the store names the read
 	}
 	for _, pv := range versions {
 		v, err := s.providerVersionView(ctx, p, pv)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		out = append(out, v)
 	}
-	return out, nil
+	if latest := provider.Latest(versions); latest != "" {
+		return out, &latest, nil
+	}
+	return out, nil, nil
 }
 
 // stringMap is the headers a signed URL's request carries, by name.
@@ -133,8 +147,8 @@ func stringMap(signed objectstore.Signed) api.StringMap {
 }
 
 // providerVersionError is err as the API answers it: a missing provider or
-// version as 404, a number its provider has as 409, and anything
-// else as it is.
+// version as 404, a number its provider has and an event its status
+// refuses as 409, and anything else as it is.
 func providerVersionError(err error) error {
 	if d, ok := errors.AsType[*provider.Denied](err); ok {
 		p := problem.Forbidden.New(fmt.Sprintf("You may not perform %s here.", d.Action))
@@ -144,6 +158,9 @@ func providerVersionError(err error) error {
 	if errors.Is(err, port.ErrExists) {
 		//nolint:wrapcheck // a problem, answered as it is
 		return problem.AlreadyExists.Error("this version number already exists for this provider")
+	}
+	if errors.Is(err, provider.ErrInvalidState) {
+		return problem.InvalidState.Error(err.Error()) //nolint:wrapcheck // a problem, answered as it is
 	}
 	if _, ok := errors.AsType[*provider.Missing](err); ok {
 		return problem.NotFound.Error("not found") //nolint:wrapcheck // a problem, answered as it is
@@ -308,4 +325,72 @@ func (s Server) TerraformProviderVersionDelete(ctx context.Context, req api.Terr
 	}
 	v.Deleted = true
 	return api.TerraformProviderVersionDelete200JSONResponse{Body: v}, nil
+}
+
+// TerraformProviderVersionPublish publishes a draft whose files are all
+// uploaded as declared.
+func (s Server) TerraformProviderVersionPublish(
+	ctx context.Context,
+	req api.TerraformProviderVersionPublishRequestObject,
+) (api.TerraformProviderVersionPublishResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := versionID(req.TerraformProviderVersionId)
+	if err != nil {
+		return nil, err
+	}
+	pv, err := s.providerVersions.Publish(ctx, p.AccountID, id)
+	if err != nil {
+		return nil, providerVersionError(err)
+	}
+	v, err := s.providerVersionView(ctx, p, pv)
+	if err != nil {
+		return nil, err
+	}
+	return api.TerraformProviderVersionPublish200JSONResponse{Body: v}, nil
+}
+
+// TerraformProviderVersionRevoke revokes a published version.
+func (s Server) TerraformProviderVersionRevoke(ctx context.Context, req api.TerraformProviderVersionRevokeRequestObject) (api.TerraformProviderVersionRevokeResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := versionID(req.TerraformProviderVersionId)
+	if err != nil {
+		return nil, err
+	}
+	pv, err := s.providerVersions.Revoke(ctx, p.AccountID, id)
+	if err != nil {
+		return nil, providerVersionError(err)
+	}
+	v, err := s.providerVersionView(ctx, p, pv)
+	if err != nil {
+		return nil, err
+	}
+	return api.TerraformProviderVersionRevoke200JSONResponse{Body: v}, nil
+}
+
+// TerraformProviderVersionVerify verifies a version and answers it with
+// the result.
+func (s Server) TerraformProviderVersionVerify(ctx context.Context, req api.TerraformProviderVersionVerifyRequestObject) (api.TerraformProviderVersionVerifyResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := versionID(req.TerraformProviderVersionId)
+	if err != nil {
+		return nil, err
+	}
+	pv, err := s.providerVersions.Verify(ctx, p.AccountID, id)
+	if err != nil {
+		return nil, providerVersionError(err)
+	}
+	v, err := s.providerVersionView(ctx, p, pv)
+	if err != nil {
+		return nil, err
+	}
+	return api.TerraformProviderVersionVerify200JSONResponse{Body: v}, nil
 }

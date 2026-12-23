@@ -339,6 +339,9 @@ CREATE TABLE provider_versions (
     signature_size       bigint      NOT NULL,
     verified_at          timestamptz,
     verification_failure text,
+    -- When the version was published; the provider's latest version is the
+    -- PUBLISHED one published last.
+    published_at         timestamptz,
     version              bigint      NOT NULL DEFAULT 1,
     created_at           timestamptz NOT NULL DEFAULT now(),
     updated_at           timestamptz NOT NULL DEFAULT now(),

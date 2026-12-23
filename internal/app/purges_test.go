@@ -25,8 +25,9 @@ import (
 // its accounts' limits and feature preview settings, their stacks, their contexts with their elements
 // and attachments and the stacks' own elements, their worker pools with
 // their workers, their stacks' state workspaces and locks, and their
-// stacks' schedules, and their modules, their Terraform provider versions
-// with their platforms, whose files are marked for deletion, and leave
+// stacks' schedules, and their modules, their Terraform provider versions,
+// drafts and published, with their platforms, whose files, pending or
+// live, are marked for deletion, and leave
 // another organization's. An account's own purge removes its limits and
 // feature preview settings alone.
 func TestAccPurges(t *testing.T) {
@@ -109,7 +110,7 @@ func TestAccPurges(t *testing.T) {
 			}
 		}
 		shared, stack, pool, policy := kernel.NewULID(), kernel.NewULID(), kernel.NewULID(), kernel.NewULID()
-		draft := kernel.NewULID()
+		draft, published := kernel.NewULID(), kernel.NewULID()
 		for _, stmt := range []struct {
 			sql  string
 			args []any
@@ -229,6 +230,26 @@ func TestAccPurges(t *testing.T) {
 				[]any{draft, x.acct.String()},
 			},
 			{
+				`INSERT INTO provider_versions (account_id, id, provider_type, number, status, gpg_key_id,
+				sums_key, sums_sha256, sums_size, signature_key, signature_sha256, signature_size, published_at)
+				SELECT $1, $2, 'widgets', '1.1.0', 'PUBLISHED', id, $3 || '/published-sums', '00', 1,
+				$3 || '/published-sig', '00', 1, now() FROM gpg_keys WHERE account_id = $1`,
+				[]any{published, x.acct.String()},
+			},
+			{
+				`INSERT INTO provider_version_platforms (account_id, version_id, os, arch, archive_key,
+				archive_sha256, archive_size, binary_sha256)
+				VALUES ($1, $2, 'linux', 'amd64', $3 || '/published-archive', '00', 1, '00')`,
+				[]any{published, x.acct.String()},
+			},
+			{
+				`INSERT INTO blob_objects (store, key, size, sha256, state)
+				SELECT 'modules', $2 || k, 1, decode(repeat('00', 32), 'hex'), 'live'
+				FROM unnest(ARRAY['/published-sums', '/published-sig', '/published-archive']) k
+				WHERE $1::uuid IS NOT NULL`,
+				[]any{x.acct.String()},
+			},
+			{
 				`INSERT INTO blob_objects (store, key, size, state, kept)
 				SELECT 'modules', $2 || k, 1, 'pending', true FROM unnest(ARRAY['/sums', '/sig', '/archive']) k
 				WHERE $1::uuid IS NOT NULL`,
@@ -293,8 +314,8 @@ func TestAccPurges(t *testing.T) {
 	if n := count(`SELECT count(*) FROM accounts WHERE id = $1`, gone.acct); n != 0 {
 		t.Errorf("the deleted organization's account is still there")
 	}
-	if n := held(gone); n != 35 {
-		t.Fatalf("before the purges: %d rows of the deleted organization, want 35", n)
+	if n := held(gone); n != 37 {
+		t.Fatalf("before the purges: %d rows of the deleted organization, want 37", n)
 	}
 
 	reg := queue.NewRegistry()
@@ -321,8 +342,8 @@ func TestAccPurges(t *testing.T) {
 		case <-tick.C:
 		}
 	}
-	if n := held(kept); n != 35 {
-		t.Errorf("another organization keeps %d rows, want 35", n)
+	if n := held(kept); n != 37 {
+		t.Errorf("another organization keeps %d rows, want 37", n)
 	}
 	if _, err := d.Registry.Modules().BySlug(ctx, gone.acct, "terraform-aws-vpc"); !errors.Is(err, registryapi.ErrNotFound) {
 		t.Errorf("a purged account's module reads %v, want registryapi.ErrNotFound", err)
@@ -338,12 +359,16 @@ func TestAccPurges(t *testing.T) {
 		kept.acct.String()+"/%"); n != 3 {
 		t.Errorf("another account keeps %d pending provider version files, want 3", n)
 	}
+	if n := count(`SELECT count(*) FROM blob_objects WHERE key LIKE $1 AND state = 'live'`,
+		kept.acct.String()+"/%"); n != 3 {
+		t.Errorf("another account keeps %d live provider version files, want 3", n)
+	}
 
 	if err := d.Features.Purge(ctx, kept.org, kept.acct, false); err != nil {
 		t.Fatal(err)
 	}
-	if n := held(kept); n != 31 {
-		t.Errorf("after an account's own features purge, %d rows, want 31", n)
+	if n := held(kept); n != 33 {
+		t.Errorf("after an account's own features purge, %d rows, want 33", n)
 	}
 }
 

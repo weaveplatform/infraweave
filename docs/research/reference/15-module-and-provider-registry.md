@@ -895,6 +895,12 @@ provider-registry. A non-empty `verificationFailure` means failure; an empty one
 `verifiedAt` set means success; both empty means never verified [D]; [G]. The UI shows a
 badge and a **Verify version** action [D].
 
+With no version creatable on the free tier, these are *(unverified)*: what verification
+reads, its failure texts and how it answers a SHA-1 signature (C365); what publishing
+accepts for a draft with a missing archive or no platform (C366); which `artifacts` a
+version lists and when (C367); and which version `latestVersionNumber` names after an
+out-of-order publish or a revoke (C368).
+
 ### 10.6 Provider documentation
 
 `terraformProviderVersionUploadDocs(version, archive)` takes a base64-encoded gzipped tar

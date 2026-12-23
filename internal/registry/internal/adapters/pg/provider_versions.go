@@ -23,7 +23,7 @@ const (
 	providerVersionColumns = `v.account_id, v.id, v.provider_type, p.space_id, v.number, v.status,
 	v.protocol_versions, v.gpg_key_id, k.key_id, v.description, v.sums_key, v.sums_sha256,
 	v.sums_size, v.signature_key, v.signature_sha256, v.signature_size, v.verified_at,
-	v.verification_failure, v.version, v.created_at, v.updated_at`
+	v.verification_failure, v.published_at, v.version, v.created_at, v.updated_at`
 	providerVersionFrom = ` FROM provider_versions v
 	JOIN terraform_providers p ON p.account_id = v.account_id AND p.type = v.provider_type
 	JOIN gpg_keys k ON k.account_id = v.account_id AND k.id = v.gpg_key_id`
@@ -34,7 +34,7 @@ func scanProviderVersion(row pgx.Row) (port.ProviderVersion, error) {
 	err := row.Scan(&v.Account, &v.ID, &v.Provider, &v.Space, &v.Number, &v.Status,
 		&v.ProtocolVersions, &v.Key, &v.KeyID, &v.Description, &v.Sums.Key, &v.Sums.SHA256,
 		&v.Sums.Size, &v.Signature.Key, &v.Signature.SHA256, &v.Signature.Size, &v.VerifiedAt,
-		&v.VerificationFailure, &v.Version, &v.CreatedAt, &v.UpdatedAt)
+		&v.VerificationFailure, &v.PublishedAt, &v.Version, &v.CreatedAt, &v.UpdatedAt)
 	return v, err //nolint:wrapcheck // callers name the read
 }
 
@@ -108,10 +108,10 @@ func (s *Store) ProviderVersionsOf(ctx context.Context, acct kernel.AccountID, t
 func (s *Store) WriteProviderVersion(ctx context.Context, v port.ProviderVersion, prior int64) error {
 	tag, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE provider_versions SET status = $4,
 			description = $5, verified_at = $6, verification_failure = $7, version = $8,
-			updated_at = $9
+			updated_at = $9, published_at = $10
 		WHERE account_id = $1 AND id = $2 AND version = $3`,
 		v.Account, v.ID, prior, v.Status, v.Description, v.VerifiedAt, v.VerificationFailure,
-		v.Version, v.UpdatedAt)
+		v.Version, v.UpdatedAt, v.PublishedAt)
 	switch {
 	case err != nil:
 		return fmt.Errorf("registry: write provider version %s: %w", v.ID, sql.Unavailable(err))

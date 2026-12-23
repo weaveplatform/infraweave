@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto"
+	"crypto/fips140"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -14,6 +16,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ProtonMail/go-crypto/openpgp"
+	"github.com/ProtonMail/go-crypto/openpgp/armor"
+	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	"github.com/cucumber/godog"
 
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
@@ -28,6 +33,8 @@ type providerVersionSteps struct {
 	files map[string][]byte
 	// uploads are the signed URLs kept, by name.
 	uploads map[string]upload
+	// keys are the signing keys generated, by name.
+	keys map[string]*openpgp.Entity
 }
 
 // upload is a signed URL and the headers its PUT carries.
@@ -38,7 +45,7 @@ type upload struct {
 
 func (s *providerVersionSteps) register(sc *godog.ScenarioContext) {
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
-		s.files, s.uploads = map[string][]byte{}, map[string]upload{}
+		s.files, s.uploads, s.keys = map[string][]byte{}, map[string]upload{}, map[string]*openpgp.Entity{}
 		return ctx, nil
 	})
 	sc.Step(`^the provider file "(\w+)" holds '([^']*)'$`, s.file)
@@ -49,6 +56,10 @@ func (s *providerVersionSteps) register(sc *godog.ScenarioContext) {
 		`answers (a status below 300|a status of 400 or more|\d+)$`, s.put)
 	sc.Step(`^the answer's provider version is kept as "(\w+)"$`, s.keepVersion)
 	sc.Step(`^the answer's versions lists the provider versions "([^"]*)"$`, s.lists)
+	sc.Step(`^a generated signing key is kept as "(\w+)" with its key ID as "(\w+)"$`, s.signingKey)
+	sc.Step(`^the provider file "(\w+)" signed by the key "(\w+)" is the provider file "(\w+)"$`, s.sign)
+	sc.Step(`^the answer's verifiedAt is a Unix second$`, s.verifiedAt)
+	sc.Step(`^the answer's verificationFailure (is not empty|names "([^"]+)")$`, s.failure)
 }
 
 // keepFile keeps b as the provider file name, with its SHA-256 as
@@ -204,6 +215,94 @@ func (s *providerVersionSteps) lists(want string) error {
 	}
 	if exp := s.w.SlugList(want); !slices.Equal(got, exp) {
 		return fmt.Errorf("%w: the provider lists %q, want %q", harness.ErrStep, got, exp)
+	}
+	return nil
+}
+
+// signingKey generates an RSA key and keeps its public armour, escaped
+// for a JSON string, under name and its long key ID under id. The key is
+// generated with FIPS 140-3 enforcement lifted, since a version 4 key's
+// fingerprint is its SHA-1 and the acceptance binary may run with
+// fips140=only.
+func (s *providerVersionSteps) signingKey(name, id string) error {
+	var (
+		e   *openpgp.Entity
+		err error
+	)
+	fips140.WithoutEnforcement(func() {
+		e, err = openpgp.NewEntity("Widgets "+name, "", "", &packet.Config{
+			Algorithm: packet.PubKeyAlgoRSA, RSABits: 2048, DefaultHash: crypto.SHA256,
+		})
+	})
+	if err != nil {
+		return fmt.Errorf("%w: generate a key: %w", harness.ErrStep, err)
+	}
+	var b bytes.Buffer
+	w, err := armor.Encode(&b, openpgp.PublicKeyType, nil)
+	if err == nil {
+		err = e.Serialize(w)
+	}
+	if err == nil {
+		err = w.Close()
+	}
+	if err != nil {
+		return fmt.Errorf("%w: armour a key: %w", harness.ErrStep, err)
+	}
+	escaped, err := json.Marshal(b.String())
+	if err != nil {
+		return fmt.Errorf("%w: %w", harness.ErrStep, err)
+	}
+	s.keys[name] = e
+	s.w.IDs[name] = string(escaped[1 : len(escaped)-1])
+	s.w.IDs[id] = e.PrimaryKey.KeyIdString()
+	return nil
+}
+
+// sign keeps as the provider file as the detached signature, with
+// SHA-256, that the key name makes over the provider file file, as
+// GoReleaser's gpg --detach-sign does. It signs with enforcement lifted,
+// as signingKey generates.
+func (s *providerVersionSteps) sign(file, name, as string) error {
+	e, ok := s.keys[name]
+	if !ok {
+		return fmt.Errorf("%w: no key %s was generated", harness.ErrStep, name)
+	}
+	var (
+		b   bytes.Buffer
+		err error
+	)
+	fips140.WithoutEnforcement(func() {
+		err = openpgp.DetachSign(&b, e, bytes.NewReader(s.files[file]), &packet.Config{DefaultHash: crypto.SHA256})
+	})
+	if err != nil {
+		return fmt.Errorf("%w: sign %s: %w", harness.ErrStep, file, err)
+	}
+	s.keepFile(as, b.Bytes())
+	return nil
+}
+
+// verifiedAt checks that the last answer's verifiedAt is a Unix second.
+func (s *providerVersionSteps) verifiedAt() error {
+	var v struct {
+		VerifiedAt *int64 `json:"verifiedAt"`
+	}
+	r := s.w.Last()
+	if json.Unmarshal(r.Body, &v) != nil || v.VerifiedAt == nil || *v.VerifiedAt <= 0 {
+		return fmt.Errorf("%w: no verifiedAt: %d %s", harness.ErrStep, r.Status, r.Body)
+	}
+	return nil
+}
+
+// failure checks that the last answer's verificationFailure is set and,
+// when names is not empty, names it.
+func (s *providerVersionSteps) failure(_, names string) error {
+	var v struct {
+		VerificationFailure *string `json:"verificationFailure"`
+	}
+	r := s.w.Last()
+	if json.Unmarshal(r.Body, &v) != nil || v.VerificationFailure == nil || *v.VerificationFailure == "" ||
+		!strings.Contains(*v.VerificationFailure, names) {
+		return fmt.Errorf("%w: verificationFailure does not name %q: %d %s", harness.ErrStep, names, r.Status, r.Body)
 	}
 	return nil
 }

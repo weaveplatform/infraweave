@@ -4920,6 +4920,54 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C365",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What does terraformProviderVersionVerify read, and what does it record? On a draft with a correct SHA256SUMS and signature: an archive uploaded with other bytes, an archive never uploaded, a signing key revoked after the version was created, a signature by another key, and a signature made with gpg --detach-sign --digest-algo SHA1. Until observed, Verify compares the file's lines with the registered checksums, reads no archive, succeeds for a key revoked after the version was created, records infraweave's own verificationFailure texts, and fails a SHA-1 signature on every server, because a server that enforces FIPS 140-3 cannot compute SHA-1 and the answer must not depend on that mode. If Spacelift verifies a SHA-1 signature, the maintainer decides before either answer is built. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), create a draft with a correct SHA256SUMS and signature, then call terraformProviderVersionVerify after each change: other bytes as one archive, one archive not uploaded, the signing key revoked; also verify sums signed by another key and a signature made with --digest-algo SHA1; record verifiedAt and verificationFailure each time",
+      "blocks": "what provider verification reads and its failure texts",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C366",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "What does terraformProviderVersionPublish answer for a draft whose registered archive was never uploaded, and for a draft with no platform? Until observed, infraweave's recorded deviation DV-053 stands: a missing or mismatched file answers 409 invalid-state naming it and the version stays DRAFT, and a draft with no platform publishes. If Spacelift refuses the first, the maintainer decides before the record changes. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), publish a draft whose registered archive was never uploaded, and a draft with no platform; record each answer",
+      "blocks": "the publish check's refusals",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C367",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "Which artifacts does a provider version list, and when? Spacelift's schema says only \"List of artifacts associated with this provider version.\" Until observed, a version lists terraform-provider-<type>_<number>_SHA256SUMS, its .sig and each platform's terraform-provider-<type>_<number>_<os>_<arch>.zip with its sizeBytes, each once its file is committed by a verification or a publish. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), read a draft's artifacts after its files are uploaded, again after terraformProviderVersionVerify, and after terraformProviderVersionPublish; record each list",
+      "blocks": "a provider version's artifacts",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C368",
+      "kind": "capture",
+      "area": "Module and provider registry (report 15)",
+      "question": "Which version does TerraformProvider.latestVersionNumber name after versions are published out of order and the one it names is revoked? Spacelift's schema says \"The semver number of the last version of the provider that was published.\" Until observed, it names the version published most recently that is still PUBLISHED. Accepted as unobtainable by maintainer decision 2026-12-23: the Spacelift account is on the free tier, which refuses creating a provider version (\"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"); the drafted fallback applies",
+      "howToCapture": "on an account whose plan includes provider versions (the free tier refuses every create with \"Sorry, your Spacelift billing tier does not include publishing Terraform provider versions\"), publish 1.2.0, then 1.1.1, read the provider; revoke the version latestVersionNumber names and read it again; record both values",
+      "blocks": "a provider's latestVersionNumber",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
     }
   ]
 }
