@@ -107,7 +107,7 @@ func TestUnitAnObjectIsReadOnlyWithItsPrincipalsToken(t *testing.T) {
 }
 
 // A grant made after the object exists lets its member read it, once,
-// and tokeninfo refuses a token the fake never issued. Google names the
+// and tokeninfo refuses a token the fake never issued. Google Cloud names the
 // service account of an access token only when the token carries the
 // userinfo.email scope: a token with the storage scope alone is valid and
 // answered without an email.
