@@ -43,7 +43,7 @@ func TestAccIdentityProviderServesDiscoveryThroughItsFront(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := newStandIn(t, nil)
-	p := &Platform{Root: repofiles.Root(t), Terraform: bin, Docker: "docker", Tunnel: s, Client: s.server.Client(), Environ: toolEnviron}
+	p := &Platform{Root: repofiles.Root(t), Terraform: bin, Docker: "docker", Tunnel: s, Reached: s.reached, Client: s.server.Client(), Environ: toolEnviron}
 	r := cloudRun(t)
 	r.Progress = evidence.NewProgress(testWriter{t}, &evidence.Redactor{})
 	services := testinfrastructure.Run{Suite: r.Suite, Directory: filepath.Join(r.Directory, ServicesDirectory), Owner: r.Owner, Progress: r.Progress}
