@@ -332,9 +332,7 @@ func (s *Service) TriggerVersion(ctx context.Context, acct kernel.AccountID, mod
 // when it is empty, by m's configuration file, with the file's test
 // cases, and enqueues its archive job. An *InUseError, with the version's
 // number, answers while another version holds the number.
-func (s *Service) release(ctx context.Context, m port.Module, src registryapi.ModuleSources,
-	commit registryapi.Commit, number, by string,
-) (Version, error) {
+func (s *Service) release(ctx context.Context, m port.Module, src registryapi.ModuleSources, commit registryapi.Commit, number, by string) (Version, error) {
 	fileNumber, tests, err := s.readFile(ctx, src, m, commit.Hash, number != "")
 	if err != nil {
 		return Version{}, err
