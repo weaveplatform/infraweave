@@ -1,6 +1,8 @@
 package pg_test
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -103,5 +105,38 @@ func TestAccProviderVersionStore(t *testing.T) {
 	}
 	if left, err := s.ProviderVersionsOf(ctx, other, "widgets"); err != nil || len(left) != 1 {
 		t.Errorf("another account keeps %v, %v; want its version", left, err)
+	}
+}
+
+// TestUnitProviderVersionsUnavailable calls every provider version read
+// and write while PostgreSQL cannot be reached: each answers
+// kernel.ErrUnavailable, not a missing version.
+func TestUnitProviderVersionsUnavailable(t *testing.T) {
+	t.Parallel()
+	s := pg.New(unreachable(t), keys{})
+	acct, id := kernel.NewAccountID(), kernel.NewULID()
+	v := draftOf(acct, id, "1.2.0")
+	result := func(_ any, err error) error { return err }
+	for name, call := range map[string]func(ctx context.Context) error{
+		"CreateProviderVersion": func(ctx context.Context) error { return s.CreateProviderVersion(ctx, v) },
+		"ProviderVersion":       func(ctx context.Context) error { return result(s.ProviderVersion(ctx, acct, id, port.Update)) },
+		"ProviderVersionByNumber": func(ctx context.Context) error {
+			return result(s.ProviderVersionByNumber(ctx, acct, "widgets", "1.2.0"))
+		},
+		"ProviderVersionsOf":    func(ctx context.Context) error { return result(s.ProviderVersionsOf(ctx, acct, "widgets")) },
+		"WriteProviderVersion":  func(ctx context.Context) error { return s.WriteProviderVersion(ctx, v, 1) },
+		"DeleteProviderVersion": func(ctx context.Context) error { return s.DeleteProviderVersion(ctx, acct, id, 1) },
+		"Platforms":             func(ctx context.Context) error { return result(s.Platforms(ctx, acct, id)) },
+		"PutPlatform": func(ctx context.Context) error {
+			return s.PutPlatform(ctx, port.ProviderPlatform{Account: acct, Version: id, OS: "linux", Arch: "amd64"})
+		},
+		"PurgeProviderVersions": func(ctx context.Context) error {
+			_, _, err := s.PurgeProviderVersions(ctx, acct, 1)
+			return err
+		},
+	} {
+		if err := call(t.Context()); !errors.Is(err, kernel.ErrUnavailable) {
+			t.Errorf("%s = %v, want kernel.ErrUnavailable", name, err)
+		}
 	}
 }

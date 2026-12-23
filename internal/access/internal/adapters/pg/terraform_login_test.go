@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/access/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/oauth"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/session"
@@ -121,5 +122,25 @@ func TestAccTerraformLoginCodes(t *testing.T) {
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM terraform_login_codes WHERE account_id = $1`,
 		x.acct).Scan(&left); err != nil || left != 4 {
 		t.Errorf("%d codes left after expiry, want 4: %v", left, err)
+	}
+}
+
+// TestAccTerraformLoginStoreUnavailable calls each login code write on a
+// closed pool: each fails, and a redemption's failure is not a spent
+// code, which would end the session the code issued.
+func TestAccTerraformLoginStoreUnavailable(t *testing.T) {
+	p := pool(t)
+	s := pg.New(p)
+	p.Close()
+	ctx := t.Context()
+	_, hash := session.NewSecret()
+	for name, err := range map[string]error{
+		"create": s.CreateTerraformLoginCode(ctx, terraformlogin.Code{Hash: hash}),
+		"expire": s.ExpireTerraformLoginCodes(ctx, time.Now()),
+		"redeem": func() error { _, _, err := s.RedeemTerraformLoginCode(ctx, hash, nil); return err }(),
+	} {
+		if err == nil || errors.Is(err, port.ErrNotFound) || errors.Is(err, terraformlogin.ErrReused) {
+			t.Errorf("%s on a closed pool = %v", name, err)
+		}
 	}
 }

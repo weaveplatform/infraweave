@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/session"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/terraformlogin"
+	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
@@ -175,5 +176,36 @@ func TestUnitTerraformLoginEntersTheSoleAccount(t *testing.T) {
 	if rec := get(several); rec.Code != http.StatusBadRequest ||
 		!strings.Contains(rec.Body.String(), "no account is selected") {
 		t.Errorf("a member two accounts admit: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// TestUnitTerraformLoginEntryRefused checks a sole account the member
+// cannot enter: with no seat left the login is refused in place, naming
+// the seat, and with the store down it answers 503. Neither issues a
+// code or replaces the browser's cookie.
+func TestUnitTerraformLoginEntryRefused(t *testing.T) {
+	w := newWorld(t)
+	codes := &cliCodes{codes: map[string]terraformlogin.Code{}}
+	h := terraformLoginRouter(w, codes)
+	_, secret := w.member(kernel.AccountID{}, session.Admitted{ID: w.acct, Slug: "home", Name: "Home"})
+	for _, c := range []struct {
+		name  string
+		stage func()
+		code  int
+		says  string
+	}{
+		{"no seat left", func() {
+			w.st.seatless = &featuresapi.LimitError{Limit: featuresapi.Seats, Scope: featuresapi.ScopeAccount, Value: 1}
+		}, http.StatusBadRequest, "the account has no seat left for the member"},
+		{"the store down", func() { w.st.seatless, w.st.down = nil, true }, http.StatusServiceUnavailable, ""},
+	} {
+		c.stage()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, cliAuthorize("terraform-cli"), nil)
+		req.AddCookie(&http.Cookie{Name: session.CookieName, Value: secret})
+		rec := serve(t, h, req)
+		if rec.Code != c.code || !strings.Contains(rec.Body.String(), c.says) ||
+			rec.Header().Get("Set-Cookie") != "" || len(codes.codes) != 0 {
+			t.Errorf("%s: %d %s, cookie %q, %d codes", c.name, rec.Code, rec.Body, rec.Header().Get("Set-Cookie"), len(codes.codes))
+		}
 	}
 }
