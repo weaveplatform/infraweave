@@ -1,6 +1,7 @@
 package vcslive
 
 import (
+	"context"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -198,5 +199,59 @@ func TestUnitAGitHubCheckIsSelectedByItsRunAloneWhenNoStackIDIsKnown(t *testing.
 	}
 	if _, _, err := CurrentCheck("github", []NativeCheck{check}, runURL, "other"); !errors.Is(err, ErrNative) {
 		t.Errorf("a check of another stack was accepted: %v", err)
+	}
+}
+
+// A refused request's status alone does not say whether the token lacks a
+// permission or the provider is throttling, which the provider's headers
+// do; its body and URL stay out of the failure.
+func TestUnitARefusedNativeRequestNamesWhatTheProviderSaysItNeeds(t *testing.T) {
+	r := chi.NewRouter()
+	r.Get("/forbidden", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Accepted-GitHub-Permissions", "checks=read; pull_requests=write")
+		w.Header().Set("X-RateLimit-Remaining", "4987")
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message":"Resource not accessible by personal access token secret-body"}`))
+	})
+	r.Get("/throttled", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "60")
+		w.Header().Set("X-RateLimit-Remaining", "0\r\n"+strings.Repeat("x", 500))
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	r.Get("/plain", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+	srv := httptest.NewServer(r)
+	t.Cleanup(srv.Close)
+	n := &Native{Provider: "github", Host: srv.URL, token: "t", client: srv.Client()}
+	for path, want := range map[string]string{
+		"/forbidden": ErrNative.Error() + ": status403 (accepted permissions: checks=read; pull_requests=write; rate limit remaining: 4987)",
+		"/throttled": ErrNative.Error() + ": status429 (retry after: 60; rate limit remaining: 0 " + strings.Repeat("x", headerLimit-2) + ")",
+		"/plain":     ErrNative.Error() + ": status502",
+	} {
+		err := n.send(t.Context(), http.MethodGet, path, nil, nil)
+		if !errors.Is(err, ErrNative) || err.Error() != want {
+			t.Errorf("%s:\n got %v\nwant %s", path, err, want)
+		}
+	}
+}
+
+// A request the provider never answered in time is a deadline, which a
+// reader must tell from a connection the provider refused.
+func TestUnitANativeRequestThatRunsOutOfTimeSaysSo(t *testing.T) {
+	release := make(chan struct{})
+	r := chi.NewRouter()
+	r.Get("/slow", func(http.ResponseWriter, *http.Request) { <-release })
+	srv := httptest.NewServer(r)
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+	n := &Native{Provider: "github", Host: srv.URL, token: "t", client: srv.Client()}
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	err := n.send(ctx, http.MethodGet, "/slow", nil, nil)
+	if !errors.Is(err, ErrNative) || err.Error() != ErrNative.Error()+": native deadline exceeded" {
+		t.Errorf("a request past its deadline: %v", err)
+	}
+	gone := &Native{Provider: "github", Host: "http://127.0.0.1:1", token: "t", client: srv.Client()}
+	if err := gone.send(t.Context(), http.MethodGet, "/", nil, nil); err == nil || err.Error() != ErrNative.Error()+": native transport" {
+		t.Errorf("a refused connection: %v", err)
 	}
 }

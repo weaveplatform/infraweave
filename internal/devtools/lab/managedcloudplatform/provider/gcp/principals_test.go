@@ -41,22 +41,24 @@ func TestUnitTheReaperDeletesLeftIntegrationServiceAccounts(t *testing.T) {
 	workers := "iw-workers-0123456789@" + project + ".iam.gserviceaccount.com"
 	platform := "iw-platform-01234567@" + project + ".iam.gserviceaccount.com"
 	reaper := "infraweave-lab-reaper@" + project + ".iam.gserviceaccount.com"
-	readbacks := 0
+	deleted, readbacks := false, 0
 	rec := providertest.NewRecorded(t)
 	p := gcp.New(provider.CLI{Commands: &scripted{rec: rec, next: func(args string) []providertest.Rule {
+		// IAM lists a deleted account for a while after the delete.
 		switch {
-		case strings.Contains(args, "service-accounts list"):
-			return []providertest.Rule{say("service-accounts list", []map[string]string{
-				{"email": left}, {"email": recent}, {"email": workers}, {"email": platform}, {"email": reaper},
-			})}
-		case strings.Contains(args, "service-accounts describe"):
-			readbacks++
-			if readbacks < 3 {
-				return []providertest.Rule{say("service-accounts describe", map[string]string{"email": left})}
+		case !strings.Contains(args, "service-accounts list"):
+			deleted = true
+			return []providertest.Rule{{CLI: "gcloud", Match: []string{"service-accounts delete"}}}
+		case deleted:
+			if readbacks++; readbacks >= 3 {
+				return []providertest.Rule{say("service-accounts list", []map[string]string{
+					{"email": recent}, {"email": workers}, {"email": platform}, {"email": reaper},
+				})}
 			}
-			return []providertest.Rule{deny("service-accounts describe", "NOT_FOUND")}
 		}
-		return []providertest.Rule{{CLI: "gcloud", Match: []string{"service-accounts delete"}}}
+		return []providertest.Rule{say("service-accounts list", []map[string]string{
+			{"email": left}, {"email": recent}, {"email": workers}, {"email": platform}, {"email": reaper},
+		})}
 	}}})
 	p.PollInterval = time.Millisecond
 	listed, err := p.Principals(t.Context(), zoned, sweepCutoff)
@@ -89,10 +91,10 @@ func TestUnitTheReaperDeletesLeftIntegrationServiceAccounts(t *testing.T) {
 			t.Fatalf("DeletePrincipal = %v", err)
 		}
 	}
-	describe := "gcloud iam service-accounts describe " + left + " --project " + project + " --format=json"
+	readback := "gcloud iam service-accounts list --project " + project + " --format=json"
 	wantCommands := []string{
 		"gcloud iam service-accounts delete " + left + " --project " + project + " --quiet",
-		describe, describe, describe,
+		readback, readback, readback,
 	}
 	if got := rec.Commands()[listing:]; !slices.Equal(got, wantCommands) {
 		t.Errorf("the sweep's commands:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(wantCommands, "\n"))
@@ -138,14 +140,14 @@ func TestUnitTheIntegrationAccountSweepReportsWhatItCannotRead(t *testing.T) {
 	if err := p.DeletePrincipal(t.Context(), zoned, pr, sweepCutoff); err == nil {
 		t.Error("DeletePrincipal with a refused delete passed")
 	}
-	p, _ = adapter(t, providertest.Rule{CLI: "gcloud", Match: []string{"service-accounts delete"}}, say("service-accounts describe", map[string]string{}))
+	p, _ = adapter(t, providertest.Rule{CLI: "gcloud", Match: []string{"service-accounts delete"}}, say("service-accounts list", []map[string]string{{"email": strings.TrimPrefix(pr.ID, accountID(""))}}))
 	p.PollInterval = time.Millisecond
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
 	defer cancel()
 	if err := p.DeletePrincipal(ctx, zoned, pr, sweepCutoff); !errors.Is(err, gcp.ErrNotDeleted) {
 		t.Errorf("DeletePrincipal of an account that stays = %v, want ErrNotDeleted", err)
 	}
-	p, _ = adapter(t, deny("service-accounts delete", "NOT_FOUND"), deny("service-accounts describe", "NOT_FOUND"))
+	p, _ = adapter(t, deny("service-accounts delete", "NOT_FOUND"), say("service-accounts list", []any{}))
 	if err := p.DeletePrincipal(t.Context(), zoned, pr, sweepCutoff); err != nil {
 		t.Errorf("DeletePrincipal of an account already gone = %v", err)
 	}
@@ -221,12 +223,18 @@ func TestUnitTheReaperDeletesADeadRunsIntegrationAccountInTheIntegrationProject(
 	dead := intEmail(sweepCutoff.Add(-time.Hour))
 	live := intEmail(sweepCutoff.Add(time.Minute))
 	other := "infraweave-lab-other@" + intProject + ".iam.gserviceaccount.com"
-	p, rec := adapter(t,
-		inIntProject("service-accounts list", []map[string]string{{"email": dead}, {"email": live}, {"email": other}}),
-		say("service-accounts list", []any{}),
-		providertest.Rule{CLI: "gcloud", Match: []string{"service-accounts delete"}},
-		deny("service-accounts describe", "NOT_FOUND"),
-	)
+	deleted := false
+	rec := providertest.NewRecorded(t)
+	p := gcp.New(provider.CLI{Commands: &scripted{rec: rec, next: func(args string) []providertest.Rule {
+		held := []map[string]string{{"email": dead}, {"email": live}, {"email": other}}
+		if deleted = deleted || strings.Contains(args, "service-accounts delete"); deleted {
+			held = held[1:]
+		}
+		return []providertest.Rule{
+			inIntProject("service-accounts list", held), say("service-accounts list", []any{}),
+			{CLI: "gcloud", Match: []string{"service-accounts delete"}},
+		}
+	}}})
 	listed, err := p.Principals(t.Context(), integrated, sweepCutoff)
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +265,7 @@ func TestUnitTheReaperDeletesADeadRunsIntegrationAccountInTheIntegrationProject(
 	}
 	deletes := []string{
 		"gcloud iam service-accounts delete " + dead + " --project " + intProject + " --quiet",
-		"gcloud iam service-accounts describe " + dead + " --project " + intProject + " --format=json",
+		"gcloud iam service-accounts list --project " + intProject + " --format=json",
 	}
 	if got := rec.Commands()[len(lists):]; !slices.Equal(got, deletes) {
 		t.Errorf("the sweep's commands:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(deletes, "\n"))

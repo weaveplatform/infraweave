@@ -144,7 +144,7 @@ func TestUnitDeleteRemovesOnlyTheOwnersFederationKindsInTheFederationProject(t *
 	t.Run("the owner's pool and account are deleted there", func(t *testing.T) {
 		t.Parallel()
 		p, rec := adapter(t,
-			inFedProject("service-accounts describe", map[string]string{"displayName": "infraweave federation token " + ownerA}),
+			inFedProject("service-accounts list", []map[string]string{{"email": fedEmail(ownerA, "token"), "displayName": "infraweave federation token " + ownerA}}),
 			providertest.Rule{CLI: "gcloud", Match: []string{" delete "}},
 		)
 		for _, r := range []provider.Resource{
@@ -157,7 +157,7 @@ func TestUnitDeleteRemovesOnlyTheOwnersFederationKindsInTheFederationProject(t *
 		}
 		want := []string{
 			"gcloud iam workload-identity-pools delete iwfed-" + short(ownerA) + " --location global" + tail,
-			"gcloud iam service-accounts describe " + fedEmail(ownerA, "token") + " --project " + fedProject + " --format=json",
+			"gcloud iam service-accounts list --project " + fedProject + " --format=json",
 			"gcloud iam service-accounts delete " + fedEmail(ownerA, "token") + tail,
 		}
 		if !slices.Equal(rec.Commands(), want) {
@@ -193,15 +193,15 @@ func TestUnitDeleteRemovesOnlyTheOwnersFederationKindsInTheFederationProject(t *
 	})
 	t.Run("an account there without the owner's mark is refused", func(t *testing.T) {
 		t.Parallel()
-		p, rec := adapter(t, inFedProject("service-accounts describe", map[string]string{"displayName": "infraweave federation token " + ownerB}))
+		p, rec := adapter(t, inFedProject("service-accounts list", []map[string]string{{"email": fedEmail(ownerA, "token"), "displayName": "infraweave federation token " + ownerB}}))
 		r := provider.Resource{Kind: "service-account", ID: "projects/" + fedProject + "/serviceAccounts/" + fedEmail(ownerA, "token"), Owner: ownerA}
 		if err := p.Delete(t.Context(), federated, r); !errors.Is(err, gcp.ErrRefused) || len(rec.Commands()) != 1 {
-			t.Errorf("Delete = %v after %q, want ErrRefused after the describe alone", err, rec.Commands())
+			t.Errorf("Delete = %v after %q, want ErrRefused after the listing alone", err, rec.Commands())
 		}
 	})
 }
 
-func TestUnitPresentDescribesTheFederationKindsInTheFederationProject(t *testing.T) {
+func TestUnitPresentReadsTheFederationKindsInTheFederationProject(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		r    provider.Resource
@@ -213,10 +213,10 @@ func TestUnitPresentDescribesTheFederationKindsInTheFederationProject(t *testing
 		},
 		{
 			provider.Resource{Kind: "service-account", ID: "projects/" + fedProject + "/serviceAccounts/" + fedEmail(ownerA, "worker")},
-			"gcloud iam service-accounts describe " + fedEmail(ownerA, "worker") + " --project " + fedProject + " --format=json",
+			"gcloud iam service-accounts list --project " + fedProject + " --format=json",
 		},
 	} {
-		p, rec := adapter(t, say("describe", map[string]string{"state": "ACTIVE"}))
+		p, rec := adapter(t, say("describe", map[string]string{"state": "ACTIVE"}), say("service-accounts list", []map[string]string{{"email": fedEmail(ownerA, "worker")}}))
 		if here, err := p.Present(t.Context(), federated, c.r); err != nil || !here {
 			t.Errorf("Present(%s) = %t, %v", c.r.ID, here, err)
 		}
@@ -315,5 +315,46 @@ func TestUnitLabResourcesReportsWhatItCannotReadInTheFederationProject(t *testin
 		if _, err := p.LabResources(t.Context(), federated); !errors.Is(err, provider.ErrUnavailable) {
 			t.Errorf("LabResources with the federation project's %s refused = %v, want ErrUnavailable", fail, err)
 		}
+	}
+}
+
+// goneOrUnreadable is IAM's answer to a describe of a service account
+// that was deleted, which is also its answer for one the caller may not
+// read.
+const goneOrUnreadable = "ERROR: (gcloud.iam.service-accounts.describe) PERMISSION_DENIED: Permission 'iam.serviceAccounts.get' " +
+	"denied on resource (or it may not exist)."
+
+// A describe of a deleted service account is answered as a refusal, so a
+// readback that described it could never read the account absent. The
+// project's listing names every account there is.
+func TestUnitADeletedServiceAccountReadsAbsentFromTheProjectsListing(t *testing.T) {
+	t.Parallel()
+	gone := provider.Resource{Kind: "service-account", ID: "projects/" + fedProject + "/serviceAccounts/" + fedEmail(ownerA, "token"), Owner: ownerA}
+	listing := "gcloud iam service-accounts list --project " + fedProject + " --format=json"
+	others := []map[string]string{{"email": fedEmail(ownerB, "token"), "displayName": "infraweave federation token " + ownerB}}
+
+	p, rec := adapter(t, inFedProject("service-accounts list", others), deny("service-accounts describe", goneOrUnreadable))
+	if here, err := p.Present(t.Context(), federated, gone); err != nil || here {
+		t.Errorf("Present on a deleted account = %t, %v; want absent", here, err)
+	}
+	if err := p.Delete(t.Context(), federated, gone); err != nil {
+		t.Errorf("Delete of a deleted account = %v; want it done", err)
+	}
+	if want := []string{listing, listing}; !slices.Equal(rec.Commands(), want) {
+		t.Errorf("the commands:\n%s\nwant:\n%s", strings.Join(rec.Commands(), "\n"), strings.Join(want, "\n"))
+	}
+
+	held := append([]map[string]string{{"email": fedEmail(ownerA, "token"), "displayName": "infraweave federation token " + ownerA}}, others...)
+	p, _ = adapter(t, inFedProject("service-accounts list", held))
+	if here, err := p.Present(t.Context(), federated, gone); err != nil || !here {
+		t.Errorf("Present on a listed account = %t, %v; want present", here, err)
+	}
+
+	p, _ = adapter(t, deny("service-accounts list", "PERMISSION_DENIED: Permission 'iam.serviceAccounts.list' denied"))
+	if _, err := p.Present(t.Context(), federated, gone); !errors.Is(err, provider.ErrUnavailable) {
+		t.Errorf("Present when the listing is refused = %v; want ErrUnavailable, never absent", err)
+	}
+	if err := p.Delete(t.Context(), federated, gone); !errors.Is(err, provider.ErrUnavailable) {
+		t.Errorf("Delete when the listing is refused = %v; want ErrUnavailable", err)
 	}
 }

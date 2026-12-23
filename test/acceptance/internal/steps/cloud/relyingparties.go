@@ -73,7 +73,7 @@ type relyingPartySteps struct {
 	pools  map[string]string
 	stacks map[string]string
 	// held is the stack and context a deployed target's scenario holds,
-	// deleted and released when it ends.
+	// deleted when it ends and released after the target's cleanup.
 	held *heldStack
 	// grants are the endpoints a deployed target's grant steps call; the
 	// zero value is the clouds' own.
@@ -448,7 +448,7 @@ func (r *relyingPartySteps) created(ctx context.Context, path string, body any, 
 }
 
 // holdStack waits for the slot of slug, which a scenario holds from the
-// stack's creation until its deletion when the scenario ends.
+// stack's creation until the target's cleanup when the scenario ends.
 func (r *relyingPartySteps) holdStack(ctx context.Context, slug string) error {
 	if r.held != nil {
 		return fmt.Errorf("%w: the scenario holds the stack %s already", harness.ErrStep, r.held.slug)
@@ -464,17 +464,20 @@ func (r *relyingPartySteps) holdStack(ctx context.Context, slug string) error {
 	return nil
 }
 
-// releaseStack deletes the held stack's context, the stack and its
-// integrations, then lets another scenario take the slug.
+// releaseStack deletes the held stack, its integrations and then its
+// context, which the server refuses to delete while a stack is attached
+// to it. Another scenario takes the slug once the target's cleanup has
+// ended: that cleanup deletes the stack by its path again, which is the
+// path of the next holder's stack.
 func (r *relyingPartySteps) releaseStack(ctx context.Context) error {
 	h := r.held
 	if h == nil {
 		return nil
 	}
 	r.held = nil
-	defer h.release()
+	r.w.AfterCleanup(h.release)
 	var errs []error
-	for _, path := range append([]string{"/api/v1/contexts/" + h.context, "/api/v1/stacks/" + h.slug}, h.integrations...) {
+	for _, path := range append(append([]string{"/api/v1/stacks/" + h.slug}, h.integrations...), "/api/v1/contexts/"+h.context) {
 		if strings.HasSuffix(path, "/") {
 			continue
 		}

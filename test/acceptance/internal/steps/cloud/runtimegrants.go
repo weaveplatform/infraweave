@@ -47,6 +47,10 @@ const (
 	// sameKeyValue is Graph's code for an object another already holds:
 	// a service principal the tenant already consented to.
 	sameKeyValue = "Request_MultipleObjectsWithSameKeyValue"
+	// noBackingApplication is the detail code of Graph's refusal of a
+	// service principal for an application it has yet to replicate to the
+	// replica that answers.
+	noBackingApplication = "NoBackingApplicationObject"
 )
 
 // cloudGrants are the endpoints and credentials a deployed target's
@@ -61,7 +65,8 @@ type cloudGrants struct {
 	// gcpTokens is the run's Google Cloud token source; nil is the
 	// application default credentials.
 	gcpTokens func(ctx context.Context) (oauth2.TokenSource, error)
-	// retries and wait bound the role assignment's wait for a new service
+	// retries and wait bound the consent's wait for Graph to replicate a
+	// new application, the role assignment's wait for a new service
 	// principal to reach Azure Resource Manager, and the bucket policy's
 	// rewrite when another writer changed it.
 	retries int
@@ -180,26 +185,53 @@ func (g cloudGrants) send(ctx context.Context, method, u, auth string, body any)
 
 // errorCode is the code of a Graph or Azure Resource Manager error body.
 func errorCode(body []byte) string {
+	code, _ := errorCodes(body)
+	return code
+}
+
+// errorCodes are the code of a Graph or Azure Resource Manager error
+// body and the codes of its details.
+func errorCodes(body []byte) (string, []string) {
 	var e struct {
 		Error struct {
-			Code string `json:"code"`
+			Code    string `json:"code"`
+			Details []struct {
+				Code string `json:"code"`
+			} `json:"details"`
 		} `json:"error"`
 	}
 	_ = json.Unmarshal(body, &e) // a body that is no error has no code
-	return e.Error.Code
+	details := make([]string, 0, len(e.Error.Details))
+	for _, d := range e.Error.Details {
+		details = append(details, d.Code)
+	}
+	return e.Error.Code, details
 }
 
 // consent creates the service principal of app in the tenant, as an
 // administrator's consent does, and answers its object ID; a service
-// principal the tenant already holds is read back.
+// principal the tenant already holds is read back. The integration's
+// application was created moments before, so Graph's refusal that it has
+// no backing object is its replication delay, waited out within the
+// grants' retries.
 func (g cloudGrants) consent(ctx context.Context, cred azcore.TokenCredential, app string) (string, error) {
 	auth, err := bearer(ctx, cred, graphScope)
 	if err != nil {
 		return "", err
 	}
-	status, body, err := g.send(ctx, http.MethodPost, g.graph+"/v1.0/servicePrincipals", auth, map[string]string{"appId": app})
-	if err != nil {
-		return "", err
+	var status int
+	var body []byte
+	for attempt := 1; ; attempt++ {
+		status, body, err = g.send(ctx, http.MethodPost, g.graph+"/v1.0/servicePrincipals", auth, map[string]string{"appId": app})
+		if err != nil {
+			return "", err
+		}
+		if _, details := errorCodes(body); status != http.StatusBadRequest || !slices.Contains(details, noBackingApplication) || attempt >= g.retries {
+			break
+		}
+		if err := sleep(ctx, g.wait); err != nil {
+			return "", err
+		}
 	}
 	var created struct {
 		ID    string `json:"id"`

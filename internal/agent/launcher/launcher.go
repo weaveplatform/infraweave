@@ -762,7 +762,7 @@ func (l *Launcher) assign(ctx context.Context, a wire.Assignment) {
 		c, err = l.prepareBy(ctx, a, out)
 	}
 	if err != nil {
-		l.d.Log.ErrorContext(ctx, "preparation failed", "run", a.Run, "error", err)
+		l.d.Log.ErrorContext(ctx, "preparation failed", preparationFailure(a.Run, err)...)
 		l.fail(ctx, a, err)
 		l.st.reset()
 		l.saveOrLog(ctx)
@@ -772,6 +772,18 @@ func (l *Launcher) assign(ctx context.Context, a wire.Assignment) {
 	l.st.Started = l.d.Now()
 	l.saveOrLog(ctx)
 	l.cur = l.watch(ctx, c, out, l.st.Started)
+}
+
+// preparationFailure is what the log says of the run whose preparation
+// failed with err: the failure and, for a cloud role STS refused, STS's
+// own message, which the failure's text, the run's note, leaves out.
+func preparationFailure(run string, err error) []any {
+	attrs := []any{"run", run, "error", err}
+	var refused *cloudauth.Failed
+	if errors.As(err, &refused) && refused.Detail != "" {
+		attrs = append(attrs, "detail", refused.Detail)
+	}
+	return attrs
 }
 
 // prepareBy prepares a within its preparing deadline, naming the deadline

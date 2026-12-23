@@ -34,6 +34,7 @@ const (
 	launcherGCPRole        = "arn:aws:iam::" + launcherAccount + ":role/workers-gcp"
 	launcherAWSAudience    = "api://infraweave-launchers"
 	gcpReadOnlyScope       = "https://www.googleapis.com/auth/devstorage.read_only"
+	gcpEmailScope          = "https://www.googleapis.com/auth/userinfo.email"
 	integrationPathPrefix  = "/api/v1/"
 	preparationStateFailed = "FAILED"
 )
@@ -351,8 +352,8 @@ func (r *relyingPartySteps) azureGrant(ctx context.Context, name, party string) 
 }
 
 // gcpMinted creates the stack of the relying party party of gcp on pool
-// with the Google Cloud integration whose access tokens, with the scope
-// gcpReadOnlyScope, the server mints as the service account it creates
+// with the Google Cloud integration whose access tokens, with the scopes
+// gcpTokenScopes, the server mints as the service account it creates
 // for the stack, and keeps that account's email for the grant step.
 func (r *relyingPartySteps) gcpMinted(ctx context.Context, name, pool, party string) error {
 	p, err := r.pathParty(party, "gcp", deployment.CredentialIssuingPaths[1])
@@ -363,7 +364,7 @@ func (r *relyingPartySteps) gcpMinted(ctx context.Context, name, pool, party str
 		return err
 	}
 	b, err := r.send(ctx, http.MethodPut, "/api/v1/stacks/"+p.Stack+"/gcp-service-account",
-		map[string]any{"tokenScopes": []string{gcpReadOnlyScope}}, http.StatusOK)
+		map[string]any{"tokenScopes": gcpTokenScopes}, http.StatusOK)
 	if err != nil {
 		return err
 	}
@@ -394,7 +395,7 @@ func (r *relyingPartySteps) gcpWorker(ctx context.Context, name, pool, party str
 	}
 	body := map[string]any{
 		"generateCredentialsInWorker": true, "workloadIdentityProvider": p.Principal["workload_identity_provider"],
-		"serviceAccountEmail": p.Principal["service_account"], "tokenScopes": []string{gcpReadOnlyScope},
+		"serviceAccountEmail": p.Principal["service_account"], "tokenScopes": gcpTokenScopes,
 	}
 	if r.pools[pool] == "azure" {
 		body["audience"] = p.Principal["audience"]
@@ -458,17 +459,13 @@ func (r *relyingPartySteps) preparationVerdict(ctx context.Context, party, cloud
 		return err
 	}
 	var got struct {
-		History []struct {
-			State string  `json:"state"`
-			Note  *string `json:"note"`
-		} `json:"history"`
+		History []transition `json:"history"`
 	}
-	if err := json.Unmarshal(b, &got); err != nil || len(got.History) < 2 {
+	if err := json.Unmarshal(b, &got); err != nil {
 		return fmt.Errorf("%w: no run's history in %s", harness.ErrStep, b)
 	}
-	last, before := got.History[len(got.History)-1], got.History[len(got.History)-2]
-	if last.State != preparationStateFailed || before.State != "PREPARING" || last.Note == nil || !strings.Contains(*last.Note, label) {
-		return fmt.Errorf("%w: the run did not fail in preparation naming %q: %s", harness.ErrStep, label, b)
+	if err := refusedByIntegration(got.History, label); err != nil {
+		return fmt.Errorf("%w: %s", err, b)
 	}
 	if !r.w.Deployed() && r.served(p) {
 		return fmt.Errorf("%w: the %s fake served %s's value", harness.ErrStep, cloud, p.Name)
@@ -478,6 +475,45 @@ func (r *relyingPartySteps) preparationVerdict(ctx context.Context, party, cloud
 		RelyingParty: p.Name, Expect: deployment.ExpectRefused, Run: r.w.IDs[run],
 	})
 }
+
+// transition is one entry of a run's history.
+type transition struct {
+	State string  `json:"state"`
+	Note  *string `json:"note"`
+}
+
+// ownRoleRefused are the words of a note for a launcher whose host
+// identity could not assume the launcher's own AWS role, the words of
+// internal/agent/cloudauth's HostRefused.
+const ownRoleRefused = "could not assume its AWS role"
+
+// refusedByIntegration checks that history ends with a failure in
+// preparation whose note names label, the integration of the relying
+// party that refused the run. A launcher that could not assume its own
+// role fails the preparation with a note naming the integration too,
+// before the relying party's role is asked, so that note is no refusal
+// by the relying party.
+func refusedByIntegration(history []transition, label string) error {
+	if len(history) < 2 {
+		return fmt.Errorf("%w: no run's history", harness.ErrStep)
+	}
+	last, before := history[len(history)-1], history[len(history)-2]
+	if last.State != preparationStateFailed || before.State != "PREPARING" || last.Note == nil || !strings.Contains(*last.Note, label) {
+		return fmt.Errorf("%w: the run did not fail in preparation naming %q", harness.ErrStep, label)
+	}
+	if strings.Contains(*last.Note, ownRoleRefused) {
+		return fmt.Errorf("%w: the run failed in preparation because the launcher's own role refused its host identity, "+
+			"so the relying party behind %q was never asked", harness.ErrStep, label)
+	}
+	return nil
+}
+
+// gcpTokenScopes are the scopes of a run's Google Cloud access token: the
+// read of the relying party's object, and the one tokeninfo needs to
+// name the token's service account, which is how the run's hook proves
+// who was admitted. Without the second, tokeninfo answers a valid token
+// with no email.
+var gcpTokenScopes = []string{gcpReadOnlyScope, gcpEmailScope}
 
 // appliedPhases are the phases of a tracked run whose hooks each read a
 // relying party's value with the credential the phase was handed.

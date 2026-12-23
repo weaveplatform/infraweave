@@ -107,8 +107,10 @@ func TestUnitAnObjectIsReadOnlyWithItsPrincipalsToken(t *testing.T) {
 }
 
 // A grant made after the object exists lets its member read it, once,
-// and tokeninfo names the service account an access token was issued
-// for and refuses any other token.
+// and tokeninfo refuses a token the fake never issued. Google Cloud names the
+// service account of an access token only when the token carries the
+// userinfo.email scope: a token with the storage scope alone is valid and
+// answered without an email.
 func TestUnitAGrantAtRunTimeLetsTheServiceAccountReadTheObject(t *testing.T) {
 	x := setup(t, "")
 	impersonated, err := x.credentials(t, x.token(nil)).Token()
@@ -130,13 +132,18 @@ func TestUnitAGrantAtRunTimeLetsTheServiceAccountReadTheObject(t *testing.T) {
 	if status, got := read(t, x, "server/o/value?alt=media", impersonated.AccessToken); status != http.StatusOK || got != "server-value" {
 		t.Fatalf("after the grant objects.get answered %d %q", status, got)
 	}
+	named, err := x.credentials(t, x.token(nil), "https://www.googleapis.com/auth/devstorage.read_only", gcpfake.EmailScope).Token()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name, method, token string
 		status              int
 		want                string
 	}{
-		{"a form's service account token", http.MethodPost, impersonated.AccessToken, http.StatusOK, account},
-		{"a query's service account token", http.MethodGet, impersonated.AccessToken, http.StatusOK, account},
+		{"a form's token with the email scope", http.MethodPost, named.AccessToken, http.StatusOK, account},
+		{"a query's token with the email scope", http.MethodGet, named.AccessToken, http.StatusOK, account},
+		{"a token without the email scope", http.MethodPost, impersonated.AccessToken, http.StatusOK, ""},
 		{"a token the fake never issued", http.MethodPost, "ya29.forged", http.StatusBadRequest, "invalid_token"},
 	} {
 		target, body := x.url+"/tokeninfo", url.Values{"access_token": {tc.token}}.Encode()

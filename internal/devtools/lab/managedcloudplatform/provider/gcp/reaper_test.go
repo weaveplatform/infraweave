@@ -252,7 +252,7 @@ func TestUnitDeleteRunsEachKindsCommand(t *testing.T) {
 	}
 	for _, c := range cases {
 		p, rec := adapter(t,
-			say("service-accounts describe", map[string]string{"displayName": "infraweave platform " + ownerA}),
+			say("service-accounts list", []map[string]string{{"email": email, "displayName": "infraweave platform " + ownerA}}),
 			deny("describe", "ERROR: The resource 'x' was not found"),
 			providertest.Rule{CLI: "gcloud", Match: []string{" delete"}},
 			providertest.Rule{CLI: "gcloud", Match: []string{" rm "}},
@@ -337,7 +337,7 @@ func TestUnitDeleteOfAServiceAccountRequiresTheOwnersMark(t *testing.T) {
 		{"no mark", "workers", "", false},
 	} {
 		p, rec := adapter(t,
-			say("service-accounts describe", map[string]string{"displayName": tc.display, "description": tc.desc}),
+			say("service-accounts list", []map[string]string{{"email": email, "displayName": tc.display, "description": tc.desc}}),
 			providertest.Rule{CLI: "gcloud", Match: []string{"service-accounts delete"}},
 		)
 		err := p.Delete(t.Context(), ids, r)
@@ -346,11 +346,11 @@ func TestUnitDeleteOfAServiceAccountRequiresTheOwnersMark(t *testing.T) {
 			t.Errorf("%s: Delete = %v, deleted %v", tc.name, err, ran)
 		}
 	}
-	p, _ := adapter(t, deny("service-accounts describe", "PERMISSION_DENIED"))
+	p, _ := adapter(t, deny("service-accounts list", "PERMISSION_DENIED"))
 	if err := p.Delete(t.Context(), ids, r); !errors.Is(err, provider.ErrUnavailable) {
 		t.Errorf("Delete with an unreadable account = %v", err)
 	}
-	p, rec := adapter(t, deny("service-accounts describe", "NOT_FOUND"))
+	p, rec := adapter(t, say("service-accounts list", []any{}))
 	if err := p.Delete(t.Context(), ids, r); err != nil || len(rec.Commands()) != 1 {
 		t.Errorf("Delete of an absent account = %v after %v", err, rec.Commands())
 	}
@@ -548,8 +548,6 @@ func federation(owner string) []providertest.Rule {
 			{"email": "infraweave-lab-reaper@" + project + ".iam.gserviceaccount.com", "displayName": "infraweave cloud resource reaper"},
 		}),
 		say("roles list", []any{}), say("record-sets list", []any{}),
-		say("service-accounts describe iwfed-"+short(owner)+"-token", map[string]string{"displayName": "infraweave federation token " + owner}),
-		say("service-accounts describe iwfed-"+short(owner)+"-worker", map[string]string{"displayName": "infraweave federation worker " + owner}),
 		{CLI: "gcloud", Match: []string{" delete "}},
 		{CLI: "gcloud", Match: []string{"storage rm"}},
 	}
@@ -608,9 +606,9 @@ func TestUnitTheReaperDeletesAnOrphanedFederationPoolAccountsAndBuckets(t *testi
 		"gcloud storage rm --recursive gs://" + ownerA + "-fed-token-impersonated" + tail,
 		"gcloud storage rm --recursive gs://" + ownerA + "-fed-worker" + tail,
 		"gcloud iam workload-identity-pools delete iwfed-" + short(ownerA) + " --location global" + tail,
-		"gcloud iam service-accounts describe " + email("token") + " --project " + project + " --format=json",
+		"gcloud iam service-accounts list --project " + project + " --format=json",
 		"gcloud iam service-accounts delete " + email("token") + tail,
-		"gcloud iam service-accounts describe " + email("worker") + " --project " + project + " --format=json",
+		"gcloud iam service-accounts list --project " + project + " --format=json",
 		"gcloud iam service-accounts delete " + email("worker") + tail,
 	}
 	if got := rec.Commands()[listing:]; !slices.Equal(got, wantCommands) {
@@ -642,7 +640,9 @@ func TestUnitTheReaperNeverDeletesAFederationKindOfAnotherOwner(t *testing.T) {
 	})
 	t.Run("an account of another owner's mark is refused", func(t *testing.T) {
 		t.Parallel()
-		p, rec := adapter(t, say("service-accounts describe", map[string]string{"displayName": "infraweave federation token " + ownerB}))
+		p, rec := adapter(t, say("service-accounts list", []map[string]string{{
+			"email": "iwfed-" + short(ownerA) + "-token@" + project + ".iam.gserviceaccount.com", "displayName": "infraweave federation token " + ownerB,
+		}}))
 		err := p.Delete(t.Context(), zoned, provider.Resource{Kind: "service-account", ID: email(ownerA, "token"), Owner: ownerA})
 		if !errors.Is(err, gcp.ErrRefused) || slices.ContainsFunc(rec.Commands(), func(c string) bool { return strings.Contains(c, " delete ") }) {
 			t.Errorf("Delete = %v after %q, want ErrRefused and no delete", err, rec.Commands())
@@ -664,7 +664,6 @@ func TestUnitTheReaperNeverDeletesAFederationKindOfAnotherOwner(t *testing.T) {
 			say("workload-identity-pools list", []any{}),
 			say("service-accounts list", []map[string]string{{"email": "iwfed-" + short(ownerA) + "-token@" + project + ".iam.gserviceaccount.com"}}),
 			say("roles list", []any{}), say("record-sets list", []any{}),
-			say("service-accounts describe", map[string]string{"displayName": "renamed"}),
 		)
 		listed, err := p.LabResources(t.Context(), zoned)
 		if err != nil {

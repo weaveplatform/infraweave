@@ -129,3 +129,19 @@ func TestUnitHostTokenEmpty(t *testing.T) {
 type emptySource struct{}
 
 func (emptySource) Token(context.Context, string) (string, error) { return "", nil }
+
+// The launcher's own role refusing its host identity's token is STS
+// rejecting an issuer, an audience or a subject, which only its message
+// tells apart.
+func TestUnitAHostIdentitySTSRefusesKeepsWhatSTSSaid(t *testing.T) {
+	app := newApp()
+	f, host := managedFixture(t, workersMI, app)
+	_, err := f.azureAssumer(newApp()).Assume(t.Context(), []wire.RunSpecCloudAssumption{worker("ours")}, "")
+	var failed *Failed
+	if !errors.As(err, &failed) || failed.Code != "InvalidIdentityToken" || failed.Detail == "" {
+		t.Fatalf("Assume = %v with the detail %q", err, failed.Detail)
+	}
+	if tok := host.Calls()[0].Token; tok == "" || strings.Contains(failed.Detail, tok) || strings.Contains(err.Error(), failed.Detail) {
+		t.Fatalf("the detail %q holds the token, or the failure's text holds the detail: %v", failed.Detail, err)
+	}
+}
