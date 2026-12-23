@@ -37,6 +37,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 )
 
 // The stand-ins below are what the controls put in place of everything a
@@ -118,6 +119,24 @@ func serveLoopback(ctx context.Context, handler http.Handler, cert *loopbackCert
 }
 
 func (s *loopbackServer) close() { _ = s.server.Close() }
+
+// loopbackResolver stands in for the public resolvers: a stand-in
+// tunnel's URL names a loopback address, which no public resolver knows.
+type loopbackResolver struct{}
+
+func (loopbackResolver) Name() string { return "loopback" }
+
+func (loopbackResolver) Resolves(context.Context, string) (bool, string, error) {
+	return true, "NOERROR", nil
+}
+
+// reachedOnLoopback proves a stand-in tunnel as tunnel.Reach proves a
+// quick tunnel, sending the probe with client.
+func reachedOnLoopback(client *http.Client) func(context.Context, string, func(http.Handler)) error {
+	return tunnel.Reach{
+		Resolvers: []tunnel.Resolver{loopbackResolver{}}, Client: client, Bound: 10 * time.Second, Poll: 10 * time.Millisecond,
+	}.ProveServed
+}
 
 // loopbackTunnel stands in for the quick tunnel: each Open serves an
 // HTTPS listener on loopback, under the controls' certificate, that
