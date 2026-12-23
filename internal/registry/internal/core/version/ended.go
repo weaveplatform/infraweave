@@ -31,6 +31,9 @@ func (s *Service) Ended(ctx context.Context, e runsapi.TestEnded) error {
 	} else if err != nil {
 		return err //nolint:wrapcheck // the store names the read
 	}
+	if !r.Workspace.IsZero() {
+		return s.workspaceEnded(ctx, e, r)
+	}
 	v, err := s.store.LockVersion(ctx, e.Account, r.Module, r.Version)
 	if errors.Is(err, ErrNotFound) {
 		return nil
@@ -46,7 +49,7 @@ func (s *Service) Ended(ctx context.Context, e runsapi.TestEnded) error {
 		if err := s.store.SetVersionState(ctx, v.Account, v.Module, v.ID, StateFailed); err != nil {
 			return err //nolint:wrapcheck // as above
 		}
-		return s.skipDependants(ctx, v, r)
+		return s.skipDependants(ctx, suite{v: v}, r)
 	}
 	runs, err := s.store.TestRuns(ctx, v.Account, v.Module, v.ID)
 	if err != nil {
@@ -65,25 +68,63 @@ func (s *Service) Ended(ctx context.Context, e runsapi.TestEnded) error {
 	if done >= v.TestCount {
 		return s.store.SetVersionState(ctx, v.Account, v.Module, v.ID, StateActive) //nolint:wrapcheck // as above
 	}
-	return s.startReady(ctx, v, started, passedIDs)
+	return s.startReady(ctx, suite{v: v}, started, passedIDs)
 }
 
-// skipDependants gives each of v's cases not yet started that depends on
+// workspaceEnded judges the test case of a proposed local workspace whose
+// run e ended, r its record: a case that passed starts the cases that
+// waited on it, and one that did not skips them, as a version's do. The
+// workspace's row is locked first, so two runs ending together start a
+// dependant once. No version changes.
+//
+// ref: report 15 § 5.1, § 5.2
+func (s *Service) workspaceEnded(ctx context.Context, e runsapi.TestEnded, r TestRun) error {
+	w, err := s.store.LockWorkspace(ctx, e.Account, r.Module, r.Workspace)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	} else if err != nil {
+		return err //nolint:wrapcheck // the store names the read
+	}
+	passed := testcase.Passed(r.Negative, e)
+	recorded, err := s.store.SetTestPassed(ctx, e.Account, e.Run, passed)
+	if err != nil || !recorded {
+		return err //nolint:wrapcheck // the store names the write
+	}
+	u := w.suite()
+	if !passed {
+		return s.skipDependants(ctx, u, r)
+	}
+	runs, err := u.runs(ctx, s.store)
+	if err != nil {
+		return err
+	}
+	started, passedIDs := map[int]bool{}, map[string]bool{}
+	for _, t := range runs {
+		started[t.Index] = true
+		if t.Passed != nil && *t.Passed && t.ID != "" {
+			passedIDs[t.ID] = true
+		}
+	}
+	return s.startReady(ctx, u, started, passedIDs)
+}
+
+// skipDependants gives each of u's cases not yet started that depends on
 // failed's case, directly or through another such case, a run created
 // SKIPPED whose note names the run of the case it depends on.
 //
 // ref: Spacelift as observed, 2026-12-22 (C351): the dependant's history is QUEUED>SKIPPED, noted "run <id> from stack iwcmod, which this stack depends on, did not finish successfully or was skipped"
-func (s *Service) skipDependants(ctx context.Context, v Version, failed TestRun) error {
+func (s *Service) skipDependants(ctx context.Context, u suite, failed TestRun) error {
 	if failed.ID == "" {
 		return nil
 	}
-	cases, err := s.store.TestCases(ctx, v.Account, v.Module, v.ID)
+	v := u.v
+	cases, err := u.cases(ctx, s.store)
 	if err != nil {
-		return err //nolint:wrapcheck // the store names the read
+		return err
 	}
-	runs, err := s.store.TestRuns(ctx, v.Account, v.Module, v.ID)
+	runs, err := u.runs(ctx, s.store)
 	if err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	started := map[int]bool{}
 	for _, t := range runs {
@@ -98,15 +139,15 @@ func (s *Service) skipDependants(ctx context.Context, v Version, failed TestRun)
 		run kernel.ULID
 	}
 	for queue := []upstream{{failed.ID, failed.Run}}; len(queue) > 0; queue = queue[1:] {
-		u := queue[0]
+		up := queue[0]
 		for i, c := range cases {
-			if started[i] || !slices.Contains(c.DependsOn, u.id) {
+			if started[i] || !slices.Contains(c.DependsOn, up.id) {
 				continue
 			}
 			started[i] = true
 			note := fmt.Sprintf("run %s from module %s, which this module depends on, did not finish successfully or was skipped",
-				u.run, m.Slug)
-			run, err := s.startTest(ctx, v, cases, i, note)
+				up.run, m.Slug)
+			run, err := s.startTest(ctx, u, cases, i, note)
 			if err != nil {
 				return err
 			}
@@ -118,14 +159,14 @@ func (s *Service) skipDependants(ctx context.Context, v Version, failed TestRun)
 	return nil
 }
 
-// startReady starts each of v's cases not yet started whose dependencies
+// startReady starts each of u's cases not yet started whose dependencies
 // have all passed.
 //
 // ref: report 15 § 5.1, "in depends_on order when set"
-func (s *Service) startReady(ctx context.Context, v Version, started map[int]bool, passed map[string]bool) error {
-	cases, err := s.store.TestCases(ctx, v.Account, v.Module, v.ID)
+func (s *Service) startReady(ctx context.Context, u suite, started map[int]bool, passed map[string]bool) error {
+	cases, err := u.cases(ctx, s.store)
 	if err != nil {
-		return err //nolint:wrapcheck // the store names the read
+		return err
 	}
 	var ready []int
 	for i, c := range cases {
@@ -136,5 +177,5 @@ func (s *Service) startReady(ctx context.Context, v Version, started map[int]boo
 			ready = append(ready, i)
 		}
 	}
-	return s.startTests(ctx, v, cases, ready)
+	return s.startTests(ctx, u, cases, ready)
 }

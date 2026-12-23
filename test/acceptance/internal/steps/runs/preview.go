@@ -30,6 +30,7 @@ type previewSteps struct {
 func (p *previewSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^a local workspace "(\w+)" holding the files:$`, p.archive)
 	sc.Step(`^the local workspace "(\w+)" is put at the answer's uploadUrl$`, p.put)
+	sc.Step(`^the local workspace "(\w+)" is refused at the answer's uploadUrl$`, p.refused)
 	sc.Step(`^the specification fetches its source from the local workspace "(\w+)"$`,
 		p.source)
 }
@@ -71,6 +72,33 @@ func (p *previewSteps) archive(name string, table *godog.Table) error {
 // its uploadHeaders, with no credential, and checks that the store took
 // it.
 func (p *previewSteps) put(ctx context.Context, name string) error {
+	status, answer, err := p.putAt(ctx, name)
+	if err != nil {
+		return err
+	}
+	if status/100 != 2 {
+		return fmt.Errorf("%w: the workspace's PUT answered %d %s", harness.ErrStep, status, answer)
+	}
+	return nil
+}
+
+// refused PUTs the local workspace name as put does and checks that the
+// store refused it: the URL is signed for another upload's size and
+// digest.
+func (p *previewSteps) refused(ctx context.Context, name string) error {
+	status, answer, err := p.putAt(ctx, name)
+	if err != nil {
+		return err
+	}
+	if status/100 == 2 {
+		return fmt.Errorf("%w: the workspace's PUT answered %d %s, want a refusal", harness.ErrStep, status, answer)
+	}
+	return nil
+}
+
+// putAt PUTs the local workspace name to the last answer's uploadUrl and
+// answers the store's status and body.
+func (p *previewSteps) putAt(ctx context.Context, name string) (int, []byte, error) {
 	r := p.w.Last()
 	var up struct {
 		UploadURL     string `json:"uploadUrl"`
@@ -83,27 +111,23 @@ func (p *previewSteps) put(ctx context.Context, name string) error {
 	}
 	if r.Status != http.StatusCreated || json.Unmarshal(r.Body, &up) != nil ||
 		up.UploadURL == "" {
-		return fmt.Errorf("%w: the upload answered %d %s", harness.ErrStep, r.Status, r.Body)
+		return 0, nil, fmt.Errorf("%w: the upload answered %d %s", harness.ErrStep, r.Status, r.Body)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, up.UploadURL,
 		bytes.NewReader(p.archives[name]))
 	if err != nil {
-		return fmt.Errorf("%w: %w", harness.ErrStep, err)
+		return 0, nil, fmt.Errorf("%w: %w", harness.ErrStep, err)
 	}
 	for _, h := range up.UploadHeaders.Entries {
 		req.Header.Set(h.Key, h.Value)
 	}
 	resp, err := p.w.SignedClient().Do(req)
 	if err != nil {
-		return fmt.Errorf("%w: put the workspace: %w", harness.ErrStep, err)
+		return 0, nil, fmt.Errorf("%w: put the workspace: %w", harness.ErrStep, err)
 	}
 	answer, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
-	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("%w: the workspace's PUT answered %d %s", harness.ErrStep,
-			resp.StatusCode, answer)
-	}
-	return nil
+	return resp.StatusCode, answer, nil
 }
 
 // source checks that the last answer, a run's specification, fetches the

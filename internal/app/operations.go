@@ -37,6 +37,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/fs"
 	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
 	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
+	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
 )
@@ -162,6 +163,15 @@ type Operation struct {
 	//
 	// ref: decision 0007
 	Required *accessapi.Required
+	// ModuleRequired is the x-infraweave-module-action of an operation
+	// whose subject is an attachment_target, decided on the module's
+	// space under ModuleGate, the modules feature, in place of Required
+	// and Gate when the path's ID names a module of the caller's
+	// account; nil for every other operation.
+	//
+	// ref: report 15 § 3
+	ModuleRequired *accessapi.Required
+	ModuleGate     featuresapi.Gate
 }
 
 // Operations maps "METHOD pattern", a method and the chi route pattern it is
@@ -230,10 +240,17 @@ func operationsOf(doc *openapi3.T, base string, authorized bool) (Operations, er
 			if err != nil {
 				return nil, fmt.Errorf("%w: %s %s %w", errSpec, method, path, err)
 			}
-			var required *accessapi.Required
+			var required, moduleRequired *accessapi.Required
+			var moduleGate featuresapi.Gate
 			if authorized {
 				if required, err = requiredOf(op); err != nil {
 					return nil, fmt.Errorf("%w: %s %s %w", errSpec, method, path, err)
+				}
+				if moduleRequired, err = moduleRequiredOf(op, required); err != nil {
+					return nil, fmt.Errorf("%w: %s %s %w", errSpec, method, path, err)
+				}
+				if moduleRequired != nil {
+					moduleGate = featuresapi.Gate{Feature: "modules"}
 				}
 				if costsRuns(required) && cost != ratelimit.Expensive {
 					return nil, fmt.Errorf("%w: %s %s %w", errSpec, method, path, errRunCost)
@@ -259,6 +276,8 @@ func operationsOf(doc *openapi3.T, base string, authorized bool) (Operations, er
 				Query:                   strictParams(op, openapi3.ParameterInQuery),
 				Gate:                    gate,
 				Required:                required,
+				ModuleRequired:          moduleRequired,
+				ModuleGate:              moduleGate,
 			}
 		}
 	}
@@ -321,15 +340,16 @@ var errRunCost = errors.New("creates runs and is not x-infraweave-cost expensive
 //
 // ref: decision 0003 § "Rate limits"
 var createsRuns = map[accessapi.Action]bool{
-	accessapi.ActionRunTrigger:               true,
-	accessapi.ActionRunDestroyTrigger:        true,
-	accessapi.ActionTaskCreate:               true,
-	accessapi.ActionRunProposeWithOverrides:  true,
-	accessapi.ActionRunProposeLocalWorkspace: true,
-	accessapi.ActionRunRetry:                 true,
-	accessapi.ActionRunPromote:               true,
-	accessapi.ActionRunTargetedReplan:        true,
-	accessapi.ActionModuleTriggerVersion:     true,
+	accessapi.ActionRunTrigger:                  true,
+	accessapi.ActionRunDestroyTrigger:           true,
+	accessapi.ActionTaskCreate:                  true,
+	accessapi.ActionRunProposeWithOverrides:     true,
+	accessapi.ActionRunProposeLocalWorkspace:    true,
+	accessapi.ActionRunRetry:                    true,
+	accessapi.ActionRunPromote:                  true,
+	accessapi.ActionRunTargetedReplan:           true,
+	accessapi.ActionModuleTriggerVersion:        true,
+	accessapi.ActionModuleProposeLocalWorkspace: true,
 }
 
 // requiredOf reads op's action, or the list of actions any of which
@@ -371,6 +391,30 @@ func requiredOf(op *openapi3.Operation) (*accessapi.Required, error) {
 		r.Also = actions[1:]
 	}
 	return r, nil
+}
+
+var errModuleAction = errors.New("names a module action on a subject that names no module")
+
+// moduleRequiredOf reads op's x-infraweave-module-action, the action
+// decided on the module's space when r's attachment_target subject names
+// a module; nil when op has none. A module action on another subject, or
+// one the catalogue lacks, fails.
+func moduleRequiredOf(op *openapi3.Operation, r *accessapi.Required) (*accessapi.Required, error) {
+	v, ok := op.Extensions["x-infraweave-module-action"]
+	if !ok {
+		return nil, nil
+	}
+	name, _ := v.(string)
+	a := accessapi.Action(name)
+	if _, known := accessapi.ActionOf(a); !known {
+		return nil, fmt.Errorf("x-infraweave-module-action %q %w", name, errAction)
+	}
+	if r.Subject.Kind != accessapi.SubjectPath || r.Subject.Entity != AttachmentTarget {
+		return nil, fmt.Errorf("x-infraweave-module-action %q %w", name, errModuleAction)
+	}
+	return &accessapi.Required{
+		Action: a, Subject: accessapi.Subject{Kind: accessapi.SubjectPath, Param: r.Subject.Param, Entity: "module"},
+	}, nil
 }
 
 // costsRuns reports whether any of r's actions creates runs.
@@ -890,6 +934,10 @@ type Guards struct {
 	Switch  ratelimit.Switch
 	Buckets ratelimit.Store
 	Keys    idempotency.Store
+	// Modules says whether a path's ID names a module of the caller's
+	// account, which decides an operation's ModuleRequired; nil names
+	// none.
+	Modules stacksapi.ModuleIDs
 }
 
 // Gated builds the feature middleware from a resolver of each request's
@@ -971,6 +1019,9 @@ func Guarded(log *slog.Logger, c config.Server, ops Operations, g Guards, auth a
 				return accessapi.Required{}, false
 			}
 			out := *op.Required
+			if onModule(req, g.Modules, op, rctx) {
+				out = *op.ModuleRequired
+			}
 			out.Params = map[string]string{}
 			for i, k := range rctx.URLParams.Keys {
 				out.Params[k] = rctx.URLParams.Values[i]
@@ -978,7 +1029,11 @@ func Guarded(log *slog.Logger, c config.Server, ops Operations, g Guards, auth a
 			return out, true
 		}),
 		gated(func(req *http.Request) (featuresapi.Gate, bool) {
-			op, ok := resolve(req)
+			pattern, rctx := find(req)
+			op, ok := ops[req.Method+" "+pattern]
+			if onModule(req, g.Modules, op, rctx) {
+				return op.ModuleGate, true
+			}
 			return op.Gate, ok && op.Gate.Feature != ""
 		}),
 		ratelimit.Disabled(g.Switch, caller),
@@ -1018,6 +1073,22 @@ func Guarded(log *slog.Logger, c config.Server, ops Operations, g Guards, auth a
 		}),
 	)
 	return r
+}
+
+// onModule reports whether op decides its ModuleRequired for req: the
+// ID its subject's path parameter carries names a module of the caller's
+// account. A failed lookup decides the operation's own Required, whose
+// subject then answers as one that does not exist.
+func onModule(req *http.Request, modules stacksapi.ModuleIDs, op Operation, rctx *chi.Context) bool {
+	if op.ModuleRequired == nil || modules == nil {
+		return false
+	}
+	p, ok := kernel.PrincipalFrom(req.Context())
+	if !ok {
+		return false
+	}
+	held, err := modules.Held(req.Context(), p.AccountID, rctx.URLParam(op.ModuleRequired.Subject.Param))
+	return err == nil && held
 }
 
 // extendHeld extends the write deadline of a request whose operation

@@ -306,6 +306,10 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	stacks.BindAwsAttachments(cloud.StackAwsAttachments())
 	runs.BindCredentials(cloud.Credentials())
 	stacks.BindCredentials(cloud.StackCredentials())
+	fetch, err := registryassembly.FetchClient(c.Registry)
+	if err != nil {
+		return Domains{}, err //nolint:wrapcheck // names the setting
+	}
 	registryDomain := registryassembly.New(registryassembly.Deps{
 		DB:             db.Primary(),
 		Keys:           keys,
@@ -329,6 +333,8 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Runs:           runs.Creator(),
 		RuntimeConfigs: runs.RuntimeConfigs(),
 		ModuleRuns:     runs.ModuleRuns(),
+		RunViews:       runs.ModuleRunViews(),
+		Fetch:          fetch,
 	})
 	runs.BindTestHooks(registryDomain.TestHook())
 	registryDomain.BindRuns(runs.RunAccess())

@@ -53,13 +53,15 @@ type Version struct {
 	LastPulledAt *time.Time
 }
 
-// TestRun is a version's test run: the run the runs domain created for
+// TestRun is a version's test run, or a proposed local workspace's when
+// Workspace is set and Version is not: the run the runs domain created for
 // the case at Index of the version's test cases, the case's ID, name and
 // whether it is negative, and whether it passed, nil until its run ends.
 type TestRun struct {
 	Account   kernel.AccountID
 	Module    kernel.ULID
 	Version   kernel.ULID
+	Workspace kernel.ULID
 	Run       kernel.ULID
 	Index     int
 	ID        string
@@ -151,6 +153,17 @@ type Store interface {
 	// SetTestPassed records whether acct's test run of run passed, and
 	// reports whether it was unrecorded until then.
 	SetTestPassed(ctx context.Context, acct kernel.AccountID, run kernel.ULID, passed bool) (bool, error)
+	// AddWorkspace records w.
+	AddWorkspace(ctx context.Context, w Workspace) error
+	// Workspace reads acct's module's proposed local workspace id, its
+	// test cases opened; ErrNotFound when the module lacks it.
+	Workspace(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Workspace, error)
+	// LockWorkspace reads as Workspace does, holding the row until the
+	// transaction ends.
+	LockWorkspace(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Workspace, error)
+	// WorkspaceTestRuns reads acct's module's workspace id's test runs,
+	// oldest first.
+	WorkspaceTestRuns(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) ([]TestRun, error)
 }
 
 // Order is n's bytes in semantic version precedence: two numbers' Order

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	nethttp "net/http"
 	"net/url"
 	"time"
 
@@ -89,12 +90,20 @@ type Deps struct {
 	// ModuleRuns deletes a deleted module's runs and keeps a module one
 	// of whose runs is under way.
 	ModuleRuns runsapi.ModuleRuns
+	// RunViews renders the runs a module's local preview starts; the
+	// preview is refused as unavailable while it is nil.
+	RunViews runsapi.ModuleRunViews
+	// Fetch fetches a pushed version's tarball, FetchClient's for the
+	// settings; a push is refused as unavailable while it is nil. Its
+	// redirects are followed to https URLs alone.
+	Fetch *nethttp.Client
 }
 
 // Objects is the object store a version's archive is kept in and signed
 // for download from; blobs.Objects is one.
 type Objects interface {
 	version.Objects
+	version.Uploads
 	protocol.Signer
 }
 
@@ -114,8 +123,15 @@ type DownloadSettings struct {
 // ModuleSettings are the settings of module versions.
 type ModuleSettings struct {
 	// MaxArchiveSize bounds a version's fetched tree and its archive, in
-	// bytes.
+	// bytes, and a pushed version's tarball.
 	MaxArchiveSize int64 `mapstructure:"max_archive_size"`
+	// CAFile is a PEM file of certificate authorities a pushed version's
+	// tarball fetch trusts beside the system's, read at start; empty for
+	// the system's alone.
+	CAFile string `mapstructure:"ca_file"`
+	// FetchTimeout bounds a pushed version's tarball fetch, 30 seconds;
+	// no configuration key sets it.
+	FetchTimeout time.Duration `mapstructure:"-"`
 }
 
 // DefaultSettings bound a version's archive at 64 MiB and sign a
@@ -124,7 +140,7 @@ type ModuleSettings struct {
 // ref: decision 0014 § "Archive", § "Signed file URLs"
 func DefaultSettings() Settings {
 	return Settings{
-		Modules:  ModuleSettings{MaxArchiveSize: 64 << 20},
+		Modules:  ModuleSettings{MaxArchiveSize: 64 << 20, FetchTimeout: version.DefaultFetchTimeout},
 		Download: DownloadSettings{URLTTL: 10 * time.Minute},
 	}
 }
@@ -166,6 +182,14 @@ func New(d Deps) *Domain {
 		Store: store, Modules: store, DB: d.DB, Objects: d.Objects,
 		MaxArchive: d.Settings.Modules.MaxArchiveSize,
 	}
+	if d.Objects != nil {
+		vd.Uploads = d.Objects
+	}
+	if d.Fetch != nil {
+		fetch := *d.Fetch
+		fetch.CheckRedirect = httpsRedirects
+		vd.Fetch, vd.FetchTimeout = &fetch, d.Settings.Modules.FetchTimeout
+	}
 	if d.Queue != nil {
 		vd.Jobs = d.Queue
 	}
@@ -191,7 +215,7 @@ func New(d Deps) *Domain {
 		api: http.New(svc, d.Authz, d.Spaces, d.Accounts, http.Attached{
 			Contexts: d.Contexts, Environment: d.Environment, Policies: d.Policies,
 			Integrations: d.Integrations,
-		}, host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithVersions(ver),
+		}, host(d.PublicURL)).WithKeys(keys).WithProviders(prov).WithVersions(ver).WithRunViews(d.RunViews),
 	}
 }
 

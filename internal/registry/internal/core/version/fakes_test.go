@@ -165,6 +165,20 @@ func (s *store) CommitTestRuns(context.Context, kernel.AccountID, []kernel.ULID,
 	return s.runs, s.err("CommitTestRuns")
 }
 
+func (s *store) AddWorkspace(context.Context, version.Workspace) error { return s.err("AddWorkspace") }
+
+func (s *store) Workspace(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (version.Workspace, error) {
+	return version.Workspace{}, s.err("Workspace")
+}
+
+func (s *store) LockWorkspace(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (version.Workspace, error) {
+	return version.Workspace{}, s.err("LockWorkspace")
+}
+
+func (s *store) WorkspaceTestRuns(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) ([]version.TestRun, error) {
+	return nil, s.err("WorkspaceTestRuns")
+}
+
 func (s *store) TestRunOf(context.Context, kernel.AccountID, kernel.ULID) (version.TestRun, error) {
 	return s.run, s.err("TestRunOf")
 }

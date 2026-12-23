@@ -259,17 +259,37 @@ CREATE UNIQUE INDEX module_versions_held ON module_versions (account_id, module_
 -- The versions list pages by number, highest first.
 CREATE INDEX module_versions_order ON module_versions (account_id, module_id, number_order DESC, created_at DESC);
 
--- A test run of a module version: the run the runs domain created for the
--- version's test case at test_index, in its configuration file's order,
+-- A proposed local workspace of a module: the upload its test runs test,
+-- whose ID is the upload's, and the test cases its configuration file
+-- names, sealed to the row as a version's are, with the commit its runs
+-- carry, the module's branch head, and who proposed it. It creates no
+-- version.
+-- ref: report 15 § 5.2
+CREATE TABLE module_workspaces (
+    account_id        uuid        NOT NULL,
+    module_id         uuid        NOT NULL,
+    id                uuid        NOT NULL,
+    commit            jsonb       NOT NULL,
+    triggered_by      text        NOT NULL,
+    test_cases_sealed bytea,
+    created_at        timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, module_id, id),
+    FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE
+);
+
+-- A test run of a module version, or of a proposed local workspace, one
+-- of version_id and workspace_id: the run the runs domain created for the
+-- test case at test_index, in its configuration file's order,
 -- with the case's ID, empty when it names none, its name and whether it
 -- is negative, and whether it passed, NULL until the run ends. run_id is
 -- the runs domain's, a plain column the orphan count reads.
 -- ref: decision 0014 § "Module versions"; report 15 § 5.1
 CREATE TABLE module_version_test_runs (
-    account_id uuid        NOT NULL,
-    module_id  uuid        NOT NULL,
-    version_id uuid        NOT NULL,
-    run_id     uuid        NOT NULL,
+    account_id   uuid        NOT NULL,
+    module_id    uuid        NOT NULL,
+    version_id   uuid,
+    workspace_id uuid,
+    run_id       uuid        NOT NULL,
     test_index integer     NOT NULL,
     test_id    text        NOT NULL,
     name       text        NOT NULL,
@@ -278,5 +298,8 @@ CREATE TABLE module_version_test_runs (
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (account_id, run_id),
     UNIQUE (account_id, module_id, version_id, test_index),
-    FOREIGN KEY (account_id, module_id, version_id) REFERENCES module_versions (account_id, module_id, id) ON DELETE CASCADE
+    UNIQUE (account_id, module_id, workspace_id, test_index),
+    CHECK ((version_id IS NULL) <> (workspace_id IS NULL)),
+    FOREIGN KEY (account_id, module_id, version_id) REFERENCES module_versions (account_id, module_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (account_id, module_id, workspace_id) REFERENCES module_workspaces (account_id, module_id, id) ON DELETE CASCADE
 );

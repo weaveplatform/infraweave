@@ -26,6 +26,9 @@ var (
 	ErrNoTransaction = errors.New("runs: a run moves only in a transaction")
 	// ErrCreationInput refuses an invalid internal creation request.
 	ErrCreationInput = errors.New("runs: invalid creation request")
+	// ErrLocalWorkspace refuses a local workspace on a run that is not a
+	// module's TESTING run.
+	ErrLocalWorkspace = errors.New("runs: a local workspace is tested only by a module's test run")
 	// ErrCreationRefused marks a disabled, deleting or human-locked stack.
 	ErrCreationRefused = errors.New("runs: creation refused by the stack")
 	// ErrSupersedeInput refuses an incomplete internal superseding request.
@@ -108,6 +111,10 @@ type CreateRequest struct {
 	// and ends it SKIPPED with this note in the creating transaction, for
 	// a test case whose dependency did not pass: it never runs.
 	SkipNote string
+	// LocalWorkspace is the uploads store's key of the local workspace a
+	// module's test run tests in place of its commit's tree; empty for
+	// every other run.
+	LocalWorkspace string
 }
 
 // Module is a module as its run carries it: ID its ULID and Slug its ID

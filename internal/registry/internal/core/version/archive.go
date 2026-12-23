@@ -222,7 +222,7 @@ func (s *Service) archived(ctx context.Context, v Version) error {
 			ready = append(ready, i)
 		}
 	}
-	return s.startTests(ctx, v, cases, ready)
+	return s.startTests(ctx, suite{v: v}, cases, ready)
 }
 
 // Failures of an archive that no retry mends.

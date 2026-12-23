@@ -1831,8 +1831,8 @@
       "id": "C131",
       "kind": "capture",
       "area": "Module and provider registry (report 15)",
-      "question": "What is `versionPush` for, and who calls it? Answered by Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md): Decision 0014 implements versionPush as an archive-based version path: it fetches the tarball URL with a 64 MiB cap and a 30-second timeout and uses it as the version's archive. Its upstream purpose is still undocumented",
-      "howToCapture": "Ask Spacelift",
+      "question": "What is `versionPush` for, and who calls it? Answered by Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md): Decision 0014 implements versionPush as an archive-based version path: it fetches the tarball URL with a 64 MiB cap and a 30-second timeout and uses it as the version's archive. Its upstream purpose is still undocumented. Observed on 2026-12-23: `commitSha` must be a full 40-character SHA, and a short one is refused with \"Commit SHA must be a valid 40 character commit SHA (<sha>)\"; a SHA that names no commit is accepted and kept as the commit's hash, and the commit's URL is the tarball URL; a tarball URL that sends no Content-Length is refused with \"could not read repository contents: tarball URL must provide Content-Length header\"; a tarball whose files sit under one top-level directory releases with that directory stripped, and one with files at its top is refused with \"could not generate repository metadata: no module found in the root directory\"; the version is ACTIVE at once with its metadata parsed from the tarball, its runs are empty although the tarball names test cases, and no PARSE run starts; the download serves a repacked archive with the files at its top",
+      "howToCapture": "Call `versionPush` with a short and a full SHA, a SHA that names no commit, a tarball URL with and without Content-Length, and tarballs with and without one top-level directory; read the version, its runs and its download",
       "blocks": "whether an archive-based version path is needed",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
@@ -4789,6 +4789,30 @@
       "question": "What does a push to a module's tracked branch leave when its file's `module_version` is not a version number? Observed on 2026-12-23 with `module_version: banana`: no version record, not even a failed one, and a commit status with the module's context in the failure state, described \"could not parse module version: invalid semantic version\"",
       "howToCapture": "Push a commit whose `module_version` is `banana`; read `versions(includeFailed: true)` and the commit's statuses",
       "blocks": "what a push whose number is no version reports",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C354",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does a module's local preview do after its workspace is uploaded? Observed on 2026-12-23: with `localPreviewEnabled` false the upload succeeds and `versionProposeLocalWorkspace` refuses with \"you have to enable local preview on this Module before you can trigger local workspace based Runs\"; with it true one TESTING run starts per test case, titled by the case's name, running QUEUED, READY, PREPARING, INITIALIZING, PLANNING, APPLYING, DESTROYING and FINISHED with triggeredBy set, and no version record is created; a `testIds` entry the file lacks starts no run and is no error; a machine session is refused both calls with \"not available for machine sessions\"",
+      "howToCapture": "Upload a workspace for a module with local preview off and on, propose it with and without a `testIds` entry the file lacks, with a person's session and with an API key; read the runs and `versions(includeFailed: true)`",
+      "blocks": "what a module's local preview refuses and starts",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C355",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Which action authorizes `versionPush`? Observed on 2026-12-23: a role holding `MODULE_TRIGGER_VERSION` and `SPACE_READ` is authorized; a space reader alone is refused with \"unauthorized: you need 'Module trigger version' permission or Space admin role to trigger version for this module\"",
+      "howToCapture": "Call `versionPush` with a role holding `MODULE_TRIGGER_VERSION` and `SPACE_READ`, and as a space reader",
+      "blocks": "the action `versionPush` decides",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
       ],

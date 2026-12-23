@@ -17,6 +17,10 @@ var ErrNotFound = errors.New("registry: no such module")
 // it would test with runs a disabled module does not create.
 var ErrModuleDisabled = errors.New("registry: module is disabled")
 
+// ErrLocalPreview reports a proposed local workspace of a module whose
+// local preview is off.
+var ErrLocalPreview = errors.New("registry: the module does not enable local preview")
+
 // Module is a module as other domains read it: its ID, its immutable
 // slug, terraform-<provider>-<name>, its name and Terraform provider, the
 // space it lives in, its labels, sorted, the worker pool it names, if
@@ -60,10 +64,22 @@ type Modules interface {
 	// CommitTests lists the test runs of the newest version of each of
 	// acct's modules whose commit is sha, by module and case order.
 	CommitTests(ctx context.Context, acct kernel.AccountID, modules []kernel.ULID, sha string) ([]CommitTest, error)
+	// ProposeWorkspace starts the test cases of acct's module's uploaded
+	// local workspace upload, narrowed to testIDs when any, as TESTING
+	// runs by the login by, and answers the runs it started; it creates
+	// no version. ErrLocalPreview for a module whose local preview is off,
+	// ErrModuleDisabled for a disabled one, and a *kernel.Invalid at
+	// /workspace for an upload the module lacks.
+	ProposeWorkspace(ctx context.Context, acct kernel.AccountID, module kernel.ULID, upload string, testIDs []string, by string) ([]kernel.ULID, error)
 	// CreateVersion releases a version of nv's module from a commit of
 	// its repository, PENDING until its archive is built; a
 	// *kernel.Invalid for a number or a commit the rules refuse.
 	CreateVersion(ctx context.Context, nv NewVersion) (Version, error)
+	// PushVersion releases pv's number from the tarball at pv's URL,
+	// ACTIVE at once with no test run; a *kernel.Invalid for a number, a
+	// SHA or a URL the rules refuse, or a tarball that cannot be fetched
+	// or read in bounds.
+	PushVersion(ctx context.Context, pv PushedVersion) (Version, error)
 	// DeleteVersion deletes acct's module's version id, with its archive,
 	// and answers it as it was; its number is free again. ErrNoVersion
 	// when the module lacks it.
@@ -119,6 +135,19 @@ type NewVersion struct {
 	Number      string
 	CommitSHA   string
 	TriggeredBy string
+}
+
+// PushedVersion is a version's release from a tarball a caller packaged:
+// the module, the number, the commit SHA and message it names, the
+// tarball's https URL, and the login of who pushes it.
+type PushedVersion struct {
+	Account       kernel.AccountID
+	Module        kernel.ULID
+	Number        string
+	CommitSHA     string
+	CommitMessage string
+	TarballURL    string
+	TriggeredBy   string
 }
 
 // Version is a module version as other domains read it: its ID and

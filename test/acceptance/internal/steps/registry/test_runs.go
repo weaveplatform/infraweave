@@ -23,6 +23,7 @@ type testRunSteps struct{ w *harness.World }
 func (s *testRunSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's id is not the version "(\w+)"$`, s.notVersion)
 	sc.Step(`^the answer's runs name (\d+) runs?$`, s.runCount)
+	sc.Step(`^the answer is the TESTING runs titled "([^"]*)", the first kept as "(\w+)"$`, s.testingRuns)
 	sc.Step(`^token "(\w+)" eventually reads the version "(\w+)" of "([^"]+)" naming (\d+) runs? through ([AB])$`, s.eventuallyRuns)
 	sc.Step(`^the answer's run (\d+) is kept as "(\w+)"$`, s.keepRun)
 	sc.Step(`^token "(\w+)" eventually reads the run "(\w+)" of the module "([^"]+)" as "([A-Z_]+)" through ([AB])$`, s.eventually)
@@ -247,5 +248,32 @@ func (s *testRunSteps) keepCreated(run, name string) error {
 	s.w.IDs[name] = strconv.FormatInt(b.CreatedAt, 10)
 	s.w.IDs[name+"_before"] = strconv.FormatInt(b.CreatedAt-1, 10)
 	s.w.IDs[name+"_after"] = strconv.FormatInt(b.CreatedAt+1, 10)
+	return nil
+}
+
+// testingRuns checks that the last answer is a list of TESTING runs whose
+// titles are want's, comma-separated, in order, and keeps the first's ID
+// as name.
+func (s *testRunSteps) testingRuns(want, name string) error {
+	r := s.w.Last()
+	var runs []struct {
+		ID    string `json:"id"`
+		Type  string `json:"type"`
+		Title string `json:"title"`
+	}
+	if r.Status != http.StatusOK || json.Unmarshal(r.Body, &runs) != nil || len(runs) == 0 {
+		return fmt.Errorf("%w: not a list of runs: %d %s", harness.ErrStep, r.Status, r.Body)
+	}
+	titles := make([]string, len(runs))
+	for i, run := range runs {
+		if run.Type != "TESTING" {
+			return fmt.Errorf("%w: run %s is %s, want TESTING", harness.ErrStep, run.ID, run.Type)
+		}
+		titles[i] = run.Title
+	}
+	if got := strings.Join(titles, ","); got != want {
+		return fmt.Errorf("%w: the runs are titled %q, want %q", harness.ErrStep, got, want)
+	}
+	s.w.IDs[name] = runs[0].ID
 	return nil
 }

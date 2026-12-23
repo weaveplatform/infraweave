@@ -1841,3 +1841,170 @@ Feature: Modules
     When token "h" sends "GET /api/v1/modules/terraform-aws-network/versions?includeFailed=true" through A
     Then it answers 200
     And the answer lists the versions ""
+
+  @op:uploadLocalWorkspace @case:success
+  Scenario: A writer declares a module's local workspace
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    And a local workspace "ws" holding the files:
+      | main.tf | terraform {} |
+    And a local workspace "other" holding the files:
+      | main.tf      | terraform {}       |
+      | variables.tf | variable "name" {} |
+    When token "h" sends "POST /api/v1/stacks/terraform-aws-vpc/local-workspace-uploads" with '{"size":{ws.size},"sha256":"{ws.sha256}"}' through B
+    Then it answers 201
+    And the answer's id names "upload"
+    And the local workspace "other" is refused at the answer's uploadUrl
+    And the local workspace "ws" is put at the answer's uploadUrl
+
+  @op:uploadLocalWorkspace @case:denial
+  Scenario: A stack's upload action does not upload for a module
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "team"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{team}" through A
+    And a local workspace "ws" holding the files:
+      | main.tf | terraform {} |
+    When token "m" sends "POST /api/v1/stacks/terraform-aws-vpc/local-workspace-uploads" with '{"size":{ws.size},"sha256":"{ws.sha256}"}' through B
+    Then it answers a 404 problem "not-found"
+    Given the noRole key is space-reader on the space "{team}"
+    When token "m" sends "POST /api/v1/stacks/terraform-aws-vpc/local-workspace-uploads" with '{"size":{ws.size},"sha256":"{ws.sha256}"}' through B
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"MODULE_UPLOAD_LOCAL_WORKSPACE"'
+    Given token "h" sends "POST /api/v1/roles" with '{"name":"Stack Uploaders","actions":["SPACE_READ","STACK_UPLOAD_LOCAL_WORKSPACE"]}' through A
+    And the noRole key is stack-uploaders on the space "{team}"
+    When token "m" sends "POST /api/v1/stacks/terraform-aws-vpc/local-workspace-uploads" with '{"size":{ws.size},"sha256":"{ws.sha256}"}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"MODULE_UPLOAD_LOCAL_WORKSPACE"'
+
+  @op:uploadLocalWorkspace @case:failure
+  Scenario: An upload names a stack or a module
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    When token "h" sends "POST /api/v1/stacks/terraform-aws-nothing/local-workspace-uploads" with '{"size":1,"sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"}' through B
+    Then it answers a 404 problem "not-found"
+    When token "h" sends "POST /api/v1/stacks/terraform-aws-vpc/local-workspace-uploads" with '{"size":2147483649,"sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"}' through B
+    Then it answers a 400 problem "invalid-request"
+    When token "h" sends "POST /api/v1/stacks/terraform-aws-vpc/local-workspace-uploads" with '{"size":1,"sha256":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a0"}' through A
+    Then it answers a 400 problem "invalid-request"
+
+  @docker @tofu @op:versionProposeLocalWorkspace @case:success
+  Scenario: A module's uncommitted change is tested
+    Given the release indexes serve the recorded fixtures
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through B
+    And a commit to "main" of "terraform-aws-vpc" writing "main.tf":
+      """
+      resource "terraform_data" "this" {
+      """
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"legacy","workerPool":"{pool}","localPreviewEnabled":true}}' through A
+    And a local workspace "ws" holding the files:
+      | main.tf                | resource "terraform_data" "this" {}                                              |
+      | .infraweave/config.yml | {"test_defaults":{"terraform_workflow_tool":"OPEN_TOFU"},"tests":[{"name":"local"}]} |
+    And token "h" sends "POST /api/v1/stacks/terraform-aws-vpc/local-workspace-uploads" with '{"size":{ws.size},"sha256":"{ws.sha256}"}' through B
+    And the answer's id names "upload"
+    And the local workspace "ws" is put at the answer's uploadUrl
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/propose-local-workspace" with '{"workspace":"{upload}"}' through A
+    Then it answers 200
+    And the answer drew on the expensive budget
+    And the answer is the TESTING runs titled "local", the first kept as "local"
+    And token "h" eventually reads the run "local" of the module "terraform-aws-vpc" as "FINISHED" through B
+    And the answer's run history is "QUEUED,READY,PREPARING,INITIALIZING,PLANNING,APPLYING,DESTROYING,FINISHED"
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions?includeFailed=true" through A
+    Then it answers 200
+    And the answer lists the versions ""
+
+  @op:versionProposeLocalWorkspace @case:denial
+  Scenario: A reader cannot propose a module's local workspace
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "team"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{team}" through A
+    And the noRole key is space-reader on the space "{team}"
+    When token "m" sends "POST /api/v1/modules/terraform-aws-vpc/versions/propose-local-workspace" with '{"workspace":"01JBQ6Q4V2ZK5Y3W8N7M6P5R4T"}' through B
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"MODULE_PROPOSE_LOCAL_WORKSPACE"'
+
+  @op:versionProposeLocalWorkspace @case:failure
+  Scenario: A proposal names an upload of a module whose local preview is on
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"legacy","localPreviewEnabled":true}}' through A
+    And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"infra","repositoryURL":"{infra.url}","name":"plain","updateInput":{"branch":"main","space":"legacy"}}' through B
+    And a local workspace "ws" holding the files:
+      | main.tf | terraform {} |
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/propose-local-workspace" with '{"workspace":"01JBQ6Q4V2ZK5Y3W8N7M6P5R4T"}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/workspace" as "not-found"
+    Given token "h" sends "POST /api/v1/stacks/terraform-default-plain/local-workspace-uploads" with '{"size":{ws.size},"sha256":"{ws.sha256}"}' through A
+    And the answer's id names "plainUpload"
+    And the local workspace "ws" is put at the answer's uploadUrl
+    When token "h" sends "POST /api/v1/modules/terraform-default-plain/versions/propose-local-workspace" with '{"workspace":"{plainUpload}"}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's detail is '"you have to enable local preview on this Module before you can trigger local workspace based Runs"'
+
+  @op:versionPush @case:success
+  Scenario: A version is released from a tarball URL
+    Given a tarball "vpc" is served over TLS with the files:
+      | main.tf                | variable "cidr" {}           |
+      | README.md              | # VPC                        |
+      | .infraweave/config.yml | {"tests":[{"name":"plain"}]} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/push" with '{"version":"0.5.0","commitSha":"4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d","commitMessage":"Packaged by CI","tarballURL":"{vpc.url}"}' through B
+    Then it answers 200
+    And the answer's state is '"ACTIVE"'
+    And the answer's number is '"0.5.0"'
+    And the answer's commit.hash is '"4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d"'
+    And the answer's commit.url is '"{vpc.url}"'
+    And the answer's runs is '[]'
+    When token "h" sends "GET /api/v1/modules/terraform-aws-vpc/versions" through A
+    Then the answer lists the version "0.5.0" as "ACTIVE"
+
+  @op:versionPush @case:denial
+  Scenario: Pushing a version takes the module's trigger version action
+    Given a tarball "vpc" is served over TLS with the files:
+      | main.tf | variable "cidr" {} |
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through A for token "m"
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Team","description":"","inheritEntities":true,"parentSpace":"{top}"}' through A
+    And the answer's id is the space "team"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{team}" through A
+    And the noRole key is space-reader on the space "{team}"
+    When token "m" sends "POST /api/v1/modules/terraform-aws-vpc/versions/push" with '{"version":"0.5.0","commitSha":"4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d","commitMessage":"Packaged by CI","tarballURL":"{vpc.url}"}' through B
+    Then it answers a 403 problem "forbidden"
+    And the answer's detail is '"unauthorized: you need \u0027Module trigger version\u0027 permission or Space admin role to trigger version for this module"'
+    Given token "h" sends "POST /api/v1/roles" with '{"name":"Version Triggers","actions":["SPACE_READ","MODULE_TRIGGER_VERSION"]}' through A
+    And the noRole key is version-triggers on the space "{team}"
+    When token "m" sends "POST /api/v1/modules/terraform-aws-vpc/versions/push" with '{"version":"0.5.0","commitSha":"4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d","commitMessage":"Packaged by CI","tarballURL":"{vpc.url}"}' through A
+    Then it answers 200
+    And the answer's state is '"ACTIVE"'
+
+  @op:versionPush @case:failure
+  Scenario: A pushed version names a full commit SHA and an https tarball
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" creates a module from the Git repository "terraform-aws-vpc" in the space "{top}" through A
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/push" with '{"version":"0.5.0","commitSha":"4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d","commitMessage":"Packaged by CI","tarballURL":"http://example.com/vpc.tar.gz"}' through B
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/tarballURL" as "format"
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/push" with '{"version":"0.5.0","commitSha":"abc1234","commitMessage":"Packaged by CI","tarballURL":"https://example.com/vpc.tar.gz"}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/commitSha" as "format"
+    And the answer's detail is '"Commit SHA must be a valid 40 character commit SHA (abc1234)"'
+    When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions/push" with '{"commitSha":"4f1c2d3e5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d","commitMessage":"Packaged by CI","tarballURL":"https://example.com/vpc.tar.gz"}' through B
+    Then it answers a 400 problem "invalid-request"

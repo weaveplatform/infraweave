@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"path"
 	"sync"
 	"time"
@@ -31,6 +32,14 @@ type Deps struct {
 	Jobs    Jobs
 	// MaxArchive is the largest archive, and fetched tree, of a version.
 	MaxArchive int64
+	// Uploads holds the local workspaces a module's proposal tests; a
+	// proposal is refused as unavailable while it is nil.
+	Uploads Uploads
+	// Fetch fetches a pushed version's tarball within FetchTimeout,
+	// DefaultFetchTimeout when it is 0; a push is refused as unavailable
+	// while it is nil.
+	Fetch        *http.Client
+	FetchTimeout time.Duration
 }
 
 // Service is the registry's module version logic.
@@ -40,9 +49,12 @@ type Service struct {
 	db      tx.Beginner
 	now     func() time.Time
 
-	objects    Objects
-	jobs       Jobs
-	maxArchive int64
+	objects      Objects
+	uploads      Uploads
+	fetch        *http.Client
+	fetchTimeout time.Duration
+	jobs         Jobs
+	maxArchive   int64
 
 	mu sync.RWMutex
 	// sources reads a module's repository; nil until BindSources.
@@ -57,9 +69,14 @@ func New(d Deps) *Service {
 	if now == nil {
 		now = time.Now
 	}
+	timeout := d.FetchTimeout
+	if timeout == 0 {
+		timeout = DefaultFetchTimeout
+	}
 	return &Service{
 		store: d.Store, modules: d.Modules, db: d.DB, now: now,
-		objects: d.Objects, jobs: d.Jobs, maxArchive: d.MaxArchive,
+		objects: d.Objects, uploads: d.Uploads, jobs: d.Jobs, maxArchive: d.MaxArchive,
+		fetch: d.Fetch, fetchTimeout: timeout,
 	}
 }
 

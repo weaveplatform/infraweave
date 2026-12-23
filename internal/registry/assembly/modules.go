@@ -102,6 +102,14 @@ func (m modules) CreateVersion(ctx context.Context, nv registryapi.NewVersion) (
 	return versionOf(v), nil
 }
 
+func (m modules) PushVersion(ctx context.Context, pv registryapi.PushedVersion) (registryapi.Version, error) {
+	v, err := m.versions.PushVersion(ctx, pv)
+	if err != nil {
+		return registryapi.Version{}, err //nolint:wrapcheck // the service names the refusal
+	}
+	return versionOf(v), nil
+}
+
 func (m modules) DeleteVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (registryapi.Version, error) {
 	v, err := m.versions.Delete(ctx, acct, module, id)
 	if err != nil {
@@ -161,6 +169,10 @@ func (m modules) PushFacts(ctx context.Context, acct kernel.AccountID, id kernel
 		facts.ProjectRoot = *mod.ProjectRoot
 	}
 	return facts, nil
+}
+
+func (m modules) ProposeWorkspace(ctx context.Context, acct kernel.AccountID, module kernel.ULID, upload string, testIDs []string, by string) ([]kernel.ULID, error) {
+	return m.versions.ProposeWorkspace(ctx, acct, module, upload, testIDs, by) //nolint:wrapcheck // the service names the refusal
 }
 
 func (m modules) CommitTests(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, sha string) ([]registryapi.CommitTest, error) {

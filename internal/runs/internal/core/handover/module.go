@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
@@ -99,11 +100,7 @@ func (s *Service) moduleHandover(ctx context.Context, r lifecycle.Run) (workersa
 			return workersapi.Handover{}, err
 		}
 	}
-	src, err := s.modules.Source(ctx, r.Account, m.ID, r.ID, s.sourceRequest(r, &spec))
-	if err != nil {
-		return workersapi.Handover{}, sourceError(err)
-	}
-	if err := s.signSource(ctx, src, &spec); err != nil {
+	if err := s.moduleSource(ctx, r, &spec); err != nil {
 		return workersapi.Handover{}, err
 	}
 	tok, err := s.tokens.InRunToken(ctx, accessapi.InRunRequest{Account: r.Account, Run: r.ID, Slug: m.Slug})
@@ -198,4 +195,27 @@ func moduleFederationRequest(r lifecycle.Run) accessapi.FederationRequest {
 		CallerType: accessapi.FederationModule, Caller: r.Module.Slug, Space: r.Module.Space,
 		Phase: r.State, Labels: slices.Clone(r.Module.Labels),
 	}
+}
+
+// moduleSource names module run r's source in spec: a local preview's
+// uploaded archive, as a stack's preview names it, with
+// TF_VAR_infraweave_local_preview true, or the archive of the module's
+// commit the vcs domain builds.
+//
+// ref: report 15 § 5.2
+func (s *Service) moduleSource(ctx context.Context, r lifecycle.Run, spec *workersapi.Spec) error {
+	if r.LocalPreview() {
+		if err := s.source(ctx, r, spec); err != nil {
+			return err
+		}
+		on := strconv.FormatBool(true)
+		spec.Environment = append(spec.Environment, workersapi.Variable{Name: "TF_VAR_infraweave_local_preview", Value: &on})
+		slices.SortFunc(spec.Environment, func(a, b workersapi.Variable) int { return strings.Compare(a.Name, b.Name) })
+		return nil
+	}
+	src, err := s.modules.Source(ctx, r.Account, r.Module.ID, r.ID, s.sourceRequest(r, spec))
+	if err != nil {
+		return sourceError(err)
+	}
+	return s.signSource(ctx, src, spec)
 }

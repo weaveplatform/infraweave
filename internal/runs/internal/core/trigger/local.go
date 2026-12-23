@@ -46,22 +46,26 @@ type Upload struct {
 // SHA-256 sum for p's account's stack slug, and signs its PUT, which
 // accepts those bytes alone. A size outside 1 byte to MaxWorkspace, or a
 // sum that is not 32 bytes, is a *kernel.Invalid; a stack that does not
-// enable local previews refuses with ErrLocalPreview. The upload expires
-// with the uploads store's retention, one day by default.
+// enable local previews refuses with ErrLocalPreview. A slug that names
+// no stack but a module of the account declares the module's upload,
+// whatever its localPreviewEnabled: the module's proposal refuses when
+// local preview is off. The upload expires with the uploads store's
+// retention, one day by default.
 //
 // ref: decision 0005 § "The stores of 0003"
+// ref: capture C354
 func (s *Service) UploadWorkspace(ctx context.Context, p kernel.Principal, slug string, size int64, sum []byte) (Upload, error) {
 	if err := declared(size, sum); err != nil {
 		return Upload{}, err
 	}
 	var up Upload
 	err := tx.Do(ctx, s.d.DB, tx.Options{}, func(ctx context.Context) error {
-		st, err := s.previewable(ctx, p.AccountID, slug)
+		owner, err := s.uploadOwner(ctx, p.AccountID, slug)
 		if err != nil {
 			return err
 		}
 		id := kernel.NewULID()
-		k := workspaceKey(p.AccountID, st.ID, id)
+		k := workspaceKey(p.AccountID, owner, id)
 		if err := s.d.Objects.Begin(ctx, objectstore.Uploads, k, size, sum); err != nil {
 			return err //nolint:wrapcheck // blobs names the object
 		}
@@ -123,6 +127,24 @@ func (s *Service) ProposeWorkspace(ctx context.Context, p kernel.Principal, slug
 		return err //nolint:wrapcheck // the read names itself
 	})
 	return v, err //nolint:wrapcheck // each step names itself
+}
+
+// uploadOwner is the ID of acct's stack slug, which must enable local
+// previews, or, when no stack has the slug, of acct's module slug.
+func (s *Service) uploadOwner(ctx context.Context, acct kernel.AccountID, slug string) (kernel.ULID, error) {
+	st, err := s.previewable(ctx, acct, slug)
+	if !noStack(err) {
+		return st.ID, err
+	}
+	owners := s.moduleOwners()
+	if owners == nil {
+		return kernel.ULID{}, err
+	}
+	ref, err := owners.BySlug(ctx, acct, slug)
+	if err != nil {
+		return kernel.ULID{}, err //nolint:wrapcheck // the registry names the read
+	}
+	return ref.ID, nil
 }
 
 // previewable reads acct's stack slug's settings, refusing a stack that
@@ -204,8 +226,8 @@ func declared(size int64, sum []byte) error {
 	return &kernel.Invalid{Detail: "The local workspace's declaration is refused.", Errors: errs}
 }
 
-// workspaceKey is the uploads store's key of acct's stack's local
-// workspace upload id.
+// workspaceKey is the uploads store's key of acct's stack's or module's
+// local workspace upload id; the registry keys a module's the same way.
 func workspaceKey(acct kernel.AccountID, stack, id kernel.ULID) string {
 	return fmt.Sprintf("%s/%s/%s", acct, stack, id)
 }

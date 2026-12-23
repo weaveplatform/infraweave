@@ -38,6 +38,9 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 	if !creationShape(in) {
 		return runsapi.CreatedRun{}, runsapi.ErrCreationInput
 	}
+	if in.LocalWorkspace != "" && (in.Module == nil || in.Type != kernel.RunTypeTesting) {
+		return runsapi.CreatedRun{}, runsapi.ErrLocalWorkspace
+	}
 	if in.Priority != "" && !in.Priority.Valid() || in.PolicyLockCaller != "" &&
 		(!strings.HasPrefix(in.PolicyLockCaller, stacksapi.PolicyLockPrefix) || in.PolicyLockCaller == stacksapi.PolicyLockPrefix) {
 		return runsapi.CreatedRun{}, runsapi.ErrCreationInput
@@ -69,7 +72,7 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 		AlwaysCreate:         in.Mode == runsapi.None, OncePerCommit: in.Mode == runsapi.OncePerCommit,
 		BeforeCreate: in.BeforeCreate,
 		Module:       in.Module, ConfigElements: in.ConfigElements, Title: in.Title,
-		ExpectFailure: in.ExpectFailure,
+		ExpectFailure: in.ExpectFailure, LocalWorkspace: in.LocalWorkspace,
 	})
 	if errors.Is(err, lifecycle.ErrDisabled) || errors.Is(err, lifecycle.ErrDeleting) || errors.Is(err, lifecycle.ErrLocked) {
 		return runsapi.CreatedRun{}, fmt.Errorf("%w: %w", runsapi.ErrCreationRefused, err)

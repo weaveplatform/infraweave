@@ -413,7 +413,21 @@ func TestUnitOperationsOf(t *testing.T) {
 			t.Errorf("a run trigger costing %q: %v", cost, err)
 		}
 	}
-	// Testing a module version again creates its test runs.
+	// Testing a module version again, or a module's local workspace,
+	// creates test runs.
+	for _, cost := range []string{"", "standard"} {
+		ext := map[string]any{
+			"x-infraweave-action": "MODULE_PROPOSE_LOCAL_WORKSPACE", "x-infraweave-subject": "path:moduleId:module",
+		}
+		if cost != "" {
+			ext["x-infraweave-cost"] = cost
+		}
+		_, err := operationsOf(doc("/modules/{moduleId}/versions/propose-local-workspace",
+			&openapi3.Operation{Extensions: ext}), "", true)
+		if !errors.Is(err, errSpec) || !errors.Is(err, errRunCost) {
+			t.Errorf("a local workspace proposal costing %q: %v", cost, err)
+		}
+	}
 	for _, cost := range []string{"", "standard"} {
 		ext := map[string]any{
 			"x-infraweave-action": "MODULE_TRIGGER_VERSION", "x-infraweave-subject": "path:moduleId:module",
@@ -438,6 +452,27 @@ func TestUnitOperationsOf(t *testing.T) {
 		},
 	}), "", true); err != nil {
 		t.Errorf("a standard stack deletion: %v", err)
+	}
+	// An operation whose {stackId} may name a module decides a module's
+	// action, under the modules feature, when it does.
+	upload := apiOperations()["POST "+BaseURL+"/stacks/{stackId}/local-workspace-uploads"]
+	wantModule := &accessapi.Required{Action: accessapi.ActionModuleUploadLocalWorkspace, Subject: accessapi.Subject{Kind: accessapi.SubjectPath, Param: "stackId", Entity: "module"}}
+	if !reflect.DeepEqual(upload.ModuleRequired, wantModule) || !reflect.DeepEqual(upload.ModuleGate, gate("modules")) {
+		t.Errorf("uploadLocalWorkspace's module requirement: %+v under %+v", upload.ModuleRequired, upload.ModuleGate)
+	}
+	for name, ext := range map[string]map[string]any{
+		"a module action on a stack subject": {
+			"x-infraweave-action": "STACK_UPLOAD_LOCAL_WORKSPACE", "x-infraweave-subject": "path:stackId:stack",
+			"x-infraweave-module-action": "MODULE_UPLOAD_LOCAL_WORKSPACE",
+		},
+		"an unknown module action": {
+			"x-infraweave-action": "STACK_UPLOAD_LOCAL_WORKSPACE", "x-infraweave-subject": "path:stackId:attachment_target",
+			"x-infraweave-module-action": "MODULE_FLY",
+		},
+	} {
+		if _, err := operationsOf(doc("/stacks/{stackId}/local-workspace-uploads", &openapi3.Operation{Extensions: ext}), "", true); !errors.Is(err, errSpec) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

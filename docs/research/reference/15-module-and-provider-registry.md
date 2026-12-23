@@ -349,6 +349,14 @@ uploads the archive to the returned `uploadUrl` with `uploadHeaders`, then calls
 `testIds` restricts the run to selected test cases (`--tests`) [S]. The module must have
 `localPreviewEnabled` [D] module-registry.
 
+The upload succeeds whatever `localPreviewEnabled` says; the proposal then refuses with
+"you have to enable local preview on this Module before you can trigger local workspace
+based Runs". With it on, one `TESTING` run starts per test case, titled by the case's
+name, from `QUEUED` through `FINISHED` with `triggeredBy` set, and no version record is
+created. A `testIds` entry the file lacks starts no run and is no error. A machine
+session is refused both calls with "not available for machine sessions" (observed
+2026-12-23, C354).
+
 | Field | Type | Meaning [G] |
 |---|---|---|
 | `id` | `ID!` | No description in the schema |
@@ -439,6 +447,17 @@ no push policy (C352).
 `versionPush(module, commitSha, commitMessage, version, tarballURL)` creates a version
 from an archive URL; the schema gives it no description and no client in the sources
 calls it *(unverified purpose)* (C131) [G].
+
+Observed on 2026-12-23 (C131): `commitSha` must be a full 40-character SHA, though one
+that names no commit is accepted and kept as the commit's hash, whose URL is the tarball
+URL. The tarball URL must answer with a Content-Length. The tarball's files sit under one
+top-level directory, which is stripped; a tarball with files at its top is refused with
+"could not generate repository metadata: no module found in the root directory". The
+version is `ACTIVE` at once with its metadata parsed from the tarball, runs no test case
+and starts no PARSE run, and its download is a repacked archive with the files at its
+top. `MODULE_TRIGGER_VERSION` with space read authorizes the call, and a space reader is
+refused with "unauthorized: you need 'Module trigger version' permission or Space admin
+role to trigger version for this module" (C355).
 
 ### 6.5 Marking a version as bad
 
