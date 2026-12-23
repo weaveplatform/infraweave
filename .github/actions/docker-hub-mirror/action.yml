@@ -1,0 +1,22 @@
+name: Pull Docker Hub images through a mirror
+description: >-
+  Points the Linux runner's Docker daemon at Google's public mirror of Docker
+  Hub, for a job that starts containers. Docker Hub limits unauthenticated
+  pulls by IP address, which hosted runners may share. The daemon asks Docker
+  Hub itself for an image the mirror lacks or fails to serve, and checks an
+  image pinned by digest against its digest whichever served it. Restarts the
+  daemon, so it runs before the job's first container.
+
+runs:
+  using: composite
+  steps:
+    - name: Add the mirror to the Docker daemon
+      shell: bash
+      run: |
+        set -euo pipefail
+        config=/etc/docker/daemon.json
+        current=$(sudo cat "$config" 2>/dev/null || echo '{}')
+        # The runner image's own settings stay.
+        jq '."registry-mirrors" = ["https://mirror.gcr.io"]' <<< "$current" | sudo tee "$config" > /dev/null
+        sudo systemctl restart docker
+        docker info --format '{{join .RegistryConfig.Mirrors " "}}' | grep -F https://mirror.gcr.io

@@ -205,6 +205,9 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
+      - name: Pull Docker Hub images through a mirror
+        uses: ./.github/actions/docker-hub-mirror
+
       - name: Read the pinned Terraform release
         id: pins
         run: |

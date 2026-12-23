@@ -459,6 +459,9 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
+      - name: Pull Docker Hub images through a mirror
+        uses: ./.github/actions/docker-hub-mirror
+
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
@@ -584,6 +587,9 @@ jobs:
       - name: Age main's cache entries
         uses: ./.github/actions/go-cache-age
 
+      - name: Pull Docker Hub images through a mirror
+        uses: ./.github/actions/docker-hub-mirror
+
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
@@ -684,6 +690,8 @@ jobs:
           commit: ${{ needs.test-selection.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
+      - name: Pull Docker Hub images through a mirror
+        uses: ./.github/actions/docker-hub-mirror
       - name: Read the pinned Terraform release
         id: pins
         run: |
@@ -806,6 +814,8 @@ jobs:
           commit: ${{ needs.test-selection.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
+      - name: Pull Docker Hub images through a mirror
+        uses: ./.github/actions/docker-hub-mirror
       - name: Read the pinned Terraform release
         id: pins
         run: |
@@ -990,6 +1000,8 @@ jobs:
         uses: ./.github/actions/go-mod-download
       - name: Age main's cache entries
         uses: ./.github/actions/go-cache-age
+      - name: Pull Docker Hub images through a mirror
+        uses: ./.github/actions/docker-hub-mirror
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
       - name: Stamp each file with its content's time
@@ -1276,6 +1288,8 @@ jobs:
           commit: ${{ needs.test-selection.outputs.merge-base }}
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
+      - name: Pull Docker Hub images through a mirror
+        uses: ./.github/actions/docker-hub-mirror
       - name: Read the pinned Terraform release
         id: pins
         run: |
@@ -2020,6 +2034,9 @@ jobs:
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
+
+      - name: Pull Docker Hub images through a mirror
+        uses: ./.github/actions/docker-hub-mirror
 
       - name: Build infraweave-image
         run: go build -o "$RUNNER_TEMP/bin/infraweave-image" ./tools/infraweave-image
