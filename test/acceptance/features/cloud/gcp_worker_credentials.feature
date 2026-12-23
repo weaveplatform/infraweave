@@ -7,7 +7,8 @@ Feature: Runs read Google Cloud with a token their worker generates
   platform for a token of the identity its pool declares, an AWS role's
   web identity token or a Google service account's ID token for the
   provider's default audience, or an Azure managed identity's token for
-  the integration's audience, exchanges it at the customer's Security
+  the integration's audience, or reads the service account token its
+  Kubernetes cluster projects, exchanges it at the customer's Security
   Token Service and impersonates the service account through IAM
   Credentials, handing the run GOOGLE_OAUTH_ACCESS_TOKEN, which the run's
   log masks. The run's specification names the exchange, and neither its
@@ -18,7 +19,8 @@ Feature: Runs read Google Cloud with a token their worker generates
   SHA-256 of the token, which the scenario compares with the tokens the
   fake Google Cloud issued. The launchers' platform is fake and served
   beside Entra ID; the issuer of each identity is kept as identity.aws,
-  identity.azure or identity.gcp. The customer's provider pool is
+  identity.azure, identity.kubernetes or identity.gcp. The customer's
+  provider pool is
   projects/123456789012/locations/global/workloadIdentityPools/workers.
   The accountAdmin key is space-admin on the account's top space; stacks
   live in legacy and keep their state in infraweave.
@@ -90,6 +92,34 @@ Feature: Runs read Google Cloud with a token their worker generates
     And every exchange at Google Cloud's Security Token Service took a verified token of the launchers' Azure managed identity for the provider "projects/123456789012/locations/global/workloadIdentityPools/workers/providers/azure-hosts", and there was one
     And token "h" reads the run "proposed"'s PLANNING log through B, which holds "{proposal}" and not "token:"
     And the launchers' Azure managed identity answered 1 token
+    And no token Google Cloud issued is in an answer, a server's log, the database or any of at least 2 objects of the scenario's bucket
+    And no token of the launchers' identities is in an answer, a server's log, the database or any of at least 2 objects of the scenario's bucket
+
+  @op:stackIntegrationGcpCreate @op:workerPoolPatch @op:stackProposedRuns @op:runLogs @case:success
+  Scenario: A run on an AKS pool reads Google Cloud with the token its cluster projected
+    Given the launchers hold only the Azure managed identity "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    And the launchers' cluster projects them the token of the service account "system:serviceaccount:iw-workers:workers"
+    And the launchers reach Google Cloud's Security Token Service and IAM Credentials
+    And Google Cloud's provider "projects/123456789012/locations/global/workloadIdentityPools/workers/providers/aks-hosts" trusts the launchers' Kubernetes service account for the audience "api://AzureADTokenExchange"
+    And Google Cloud holds the service account "deploy@customer-infra.iam.gserviceaccount.com", kept as "sa", which the launchers' Kubernetes service account through the provider "projects/123456789012/locations/global/workloadIdentityPools/workers/providers/aks-hosts" may impersonate
+    And two infraweave servers, A and B, on one database
+    And the servers hold no Google Cloud project or credential
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And token "h" sends "PATCH /api/v1/worker-pools/{pool}" with '{"identity":{"provider":"KUBERNETES_SERVICE_ACCOUNT","issuer":"{identity.kubernetes}","subject":"system:serviceaccount:iw-workers:workers"}}' through B
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"afterPlan":["d() { printf %s \"$1\" | sha256sum | cut -c1-64; }; echo \"gcp: $(d \"$GOOGLE_OAUTH_ACCESS_TOKEN\")\""]},"manageState":true}' through B
+    And token "h" sends "PUT /api/v1/stacks/infra/gcp-service-account" with '{"generateCredentialsInWorker":true,"workloadIdentityProvider":"projects/123456789012/locations/global/workloadIdentityPools/workers/providers/aks-hosts","serviceAccountEmail":"deploy@customer-infra.iam.gserviceaccount.com","tokenScopes":["https://www.googleapis.com/auth/compute"]}' through A
+    And it answers 200
+    When token "h" sends "POST /api/v1/stacks/infra/proposed-runs" with '{"commitSha":"{seed}"}' through B
+    And the answer's id names "proposed"
+    Then token "h" eventually reads the run "proposed" in the state "FINISHED" through A
+    And Google Cloud issued the service account "sa" 1 token with the scopes "https://www.googleapis.com/auth/compute" for 3600 seconds, whose digests are kept as "proposal"
+    And every exchange at Google Cloud's Security Token Service took a verified token of the launchers' Kubernetes service account for the provider "projects/123456789012/locations/global/workloadIdentityPools/workers/providers/aks-hosts", and there was one
+    And token "h" reads the run "proposed"'s PLANNING log through B, which holds "{proposal}" and not "token:"
+    And the launchers' Azure managed identity answered 0 tokens
     And no token Google Cloud issued is in an answer, a server's log, the database or any of at least 2 objects of the scenario's bucket
     And no token of the launchers' identities is in an answer, a server's log, the database or any of at least 2 objects of the scenario's bucket
 
