@@ -359,9 +359,10 @@ The upload succeeds whatever `localPreviewEnabled` says; the proposal then refus
 "you have to enable local preview on this Module before you can trigger local workspace
 based Runs". With it on, one `TESTING` run starts per test case, titled by the case's
 name, from `QUEUED` through `FINISHED` with `triggeredBy` set, and no version record is
-created. A `testIds` entry the file lacks starts no run and is no error. A machine
-session is refused both calls with "not available for machine sessions" (observed
-2026-12-23, C354).
+created. A `testIds` entry the file lacks starts no run and is no error. A run's own
+token, even with the Space admin role on `root`, is refused both calls, and a stack's
+`uploadLocalWorkspace` and `runProposeLocalWorkspace`, with "not available for machine
+sessions"; whether an API key is refused was not observed (observed 2026-12-23, C354).
 
 | Field | Type | Meaning [G] |
 |---|---|---|
