@@ -178,6 +178,9 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
+      - name: Pull Docker Hub images through a mirror
+        uses: ./.github/actions/docker-hub-mirror
+
       # Preserve both feature cohorts and every native SQL contract.
       - name: Acceptance on the next major
         id: accept
@@ -256,6 +259,9 @@ jobs:
 
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
+
+      - name: Pull Docker Hub images through a mirror
+        uses: ./.github/actions/docker-hub-mirror
 
       # An empty setting leaves make accept-stress's default, which an
       # empty INFRAWEAVE_ACCEPT_STRESS in the environment would replace.
