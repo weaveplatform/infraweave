@@ -31,26 +31,19 @@ var ErrServerLogDeployment = errors.New("the azure deployment names no Log Analy
 // start line.
 func (p *Provider) ServerLog(ctx context.Context, d provider.Deployment) (io.ReadCloser, error) {
 	subscription := d.Identifiers[SubscriptionKey]
-	var workspace, app string
+	var workspace string
+	_, app := serverApp(d)
 	for _, raw := range d.Inventory {
 		var e struct {
 			Kind string `json:"kind"`
 			ID   string `json:"id"`
 		}
-		if json.Unmarshal(raw, &e) != nil {
+		if json.Unmarshal(raw, &e) != nil || e.Kind != workspaceKind {
 			continue
 		}
 		parts := resourceID.FindStringSubmatch(e.ID)
-		if parts == nil || !strings.EqualFold(parts[1], subscription) {
-			continue
-		}
-		switch e.Kind {
-		case workspaceKind:
+		if parts != nil && strings.EqualFold(parts[1], subscription) {
 			workspace = e.ID
-		case containerAppKind:
-			if m := appIDSuffix.FindStringSubmatch(e.ID[len(parts[0]):]); m != nil {
-				app = m[1]
-			}
 		}
 	}
 	if !uuid.MatchString(subscription) || workspace == "" || !appName.MatchString(app) {

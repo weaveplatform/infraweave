@@ -161,7 +161,7 @@ func (o *recordingOnboarder) offboards() []offboardCall {
 
 // hosting is a run of the aws hosting environment's managed cloud
 // platform on the fake Terraform and the fixture roots, with the stand-in
-// tunnel and services root and the recording onboarder.
+// services root and the recording onboarder.
 type hosting struct {
 	platform *Platform
 	run      testinfrastructure.Run
@@ -170,7 +170,6 @@ type hosting struct {
 	// others are the other worker pool clouds' inputs.
 	others    inputs.Clouds
 	release   inputs.Release
-	tunnel    *standIn
 	services  *host
 	onboarder *recordingOnboarder
 	store     runstate.Directory
@@ -179,13 +178,12 @@ type hosting struct {
 
 func newHosting(t *testing.T) *hosting {
 	t.Helper()
-	tun := newStandIn(t, nil)
 	services := newHost(t, nil)
 	o := &recordingOnboarder{partial: []onboard.Record{
 		{Status: onboard.StatusCreating, Organizations: []onboard.Organization{{Slug: "iwlab-org"}}},
 		{Status: onboard.StatusCreated, Organizations: []onboard.Organization{{Slug: "iwlab-org", ID: "01JORGANIZATION00000000000"}}},
 	}}
-	p := platform(services, tun)
+	p := platform(services)
 	p.Onboarder = o
 	p.Environment = func(name string) (capabilityprofile.Environment, error) {
 		c, err := capabilityprofile.Load()
@@ -233,21 +231,16 @@ func newHosting(t *testing.T) *hosting {
 	}
 	return &hosting{
 		platform: p, run: r, engine: e, inputs: in, release: inputs.Release{ServerImage: serverImage},
-		tunnel: tun, services: services, onboarder: o, store: store, progress: &out,
+		services: services, onboarder: o, store: store, progress: &out,
 	}
 }
 
-// host brings the deployment up, stopping its identity provider when the
-// test ends.
+// host brings the deployment up.
 func (h *hosting) host(t *testing.T) (hosted, error) {
 	t.Helper()
 	clouds := inputs.Clouds{h.run.Suite.HostingEnvironment: h.inputs}
 	maps.Copy(clouds, h.others)
-	got, err := h.platform.host(t.Context(), h.run, h.engine, clouds, h.release)
-	if got.IdentityProvider != nil {
-		t.Cleanup(func() { _ = got.IdentityProvider.Stop(context.Background()) })
-	}
-	return got, err
+	return h.platform.host(t.Context(), h.run, h.engine, clouds, h.release)
 }
 
 func (h *hosting) domain() string { return inputs.DomainName(h.run.Owner, labZone) }
@@ -320,14 +313,10 @@ func TestUnitHostAppliesTheDerivedDomainAndTheHashedOperatorKey(t *testing.T) {
 	if _, ok := v["zone_name"]; ok || string(v["provider_name"]) != `"aws"` {
 		t.Errorf("the inputs' hosting object reached the root as %v", v)
 	}
-	for _, name := range []string{"idp", "idp_image"} {
+	for _, name := range []string{"identity_provider"} {
 		if _, ok := v[name]; ok {
 			t.Errorf("the variables set %s", name)
 		}
-	}
-	dex, _ := h.services.variables["dex"].(map[string]any)
-	if dex["redirect_uri"] != "https://"+h.domain()+"/auth/oidc/callback" {
-		t.Errorf("Dex's redirect URI %v", dex["redirect_uri"])
 	}
 	if got.Platform.PublicURL != "https://"+h.domain() {
 		t.Errorf("the platform's public URL %q", got.Platform.PublicURL)
@@ -381,7 +370,7 @@ func TestUnitHostNeverWritesASecretIntoVariables(t *testing.T) {
 		}
 	}
 	for name, value := range generated {
-		if name == "break-glass hash" || name == "user password bcrypt" {
+		if name == "break-glass hash" {
 			continue
 		}
 		if redacted := h.engine.Redactor.Redact("x" + value + "x"); strings.Contains(redacted, value) {
@@ -411,13 +400,14 @@ func TestUnitAFailedHashNamesNoPassword(t *testing.T) {
 
 func TestUnitHostRefusesAPlatformOutputOfAnotherOwner(t *testing.T) {
 	const owner, domain = "iw-lab-0123456789abcdef0123456789abcdef", "abc.zone.example.test"
-	good := map[string]any{"schema": 1, "kind": "platform", "owner": owner, "hosting_environment": "aws", "public_url": "https://" + domain}
+	good := map[string]any{"schema": 1, "kind": "platform", "owner": owner, "hosting_environment": "aws", "public_url": "https://" + domain, "issuer": fake.Issuer(domain)}
 	for name, change := range map[string]func(map[string]any){
 		"another owner":               func(o map[string]any) { o["owner"] = "iw-lab-ffffffffffffffffffffffffffffffff" },
 		"another hosting environment": func(o map[string]any) { o["hosting_environment"] = "gcp" },
 		"another schema":              func(o map[string]any) { o["schema"] = 2 },
 		"another kind":                func(o map[string]any) { o["kind"] = "worker-cluster" },
 		"no owner":                    func(o map[string]any) { delete(o, "owner") },
+		"no issuer":                   func(o map[string]any) { o["issuer"] = nil },
 	} {
 		o := map[string]any{}
 		for k, v := range good {
@@ -445,7 +435,7 @@ func TestUnitHostRefusesAPublicURLThatIsNotTheDerivedOrigin(t *testing.T) {
 		"https://" + domain + "#top", "https://user:pass@" + domain, "https://" + domain + ":8443",
 		"https://other.zone.example.test", "https://" + domain + ".", "HTTPS://" + domain, "",
 	} {
-		raw, _ := json.Marshal(map[string]any{"schema": 1, "kind": "platform", "owner": owner, "hosting_environment": "aws", "public_url": u})
+		raw, _ := json.Marshal(map[string]any{"schema": 1, "kind": "platform", "owner": owner, "hosting_environment": "aws", "public_url": u, "issuer": fake.Issuer(domain)})
 		_, err := checkPlatform(raw, owner, "aws", domain)
 		if !errors.Is(err, ErrHosting) {
 			t.Errorf("accepted public_url %q", u)
@@ -477,12 +467,12 @@ func TestUnitHostWaitsNoLongerThanTheReadinessBound(t *testing.T) {
 
 	unready := newHosting(t)
 	unready.onboarder.readyErr = &onboard.Refused{Step: "platform readiness"}
-	got, err := unready.host(t)
+	_, err := unready.host(t)
 	if !errors.Is(err, ErrHosting) || !strings.Contains(err.Error(), "platform readiness failed") {
 		t.Fatalf("an unready deployment hosted: %v", err)
 	}
-	if len(unready.onboarder.onboarded) != 0 || got.IdentityProvider == nil {
-		t.Errorf("onboarded %d times; identity provider %v", len(unready.onboarder.onboarded), got.IdentityProvider)
+	if len(unready.onboarder.onboarded) != 0 {
+		t.Errorf("onboarded %d times", len(unready.onboarder.onboarded))
 	}
 	if _, err := os.Stat(filepath.Join(unready.run.Directory, OnboardingDirectory)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("an unready deployment has an onboarding directory: %v", err)
@@ -505,15 +495,12 @@ func TestUnitHostJournalsThePartialOnboardingRecord(t *testing.T) {
 	if recorded.Status != onboard.StatusCreated || len(recorded.Organizations) != 1 || recorded.Organizations[0].ID != partial.Organizations[0].ID {
 		t.Errorf("the journal's onboarding %+v; want %+v", recorded, partial)
 	}
-	if got.Record.Status != onboard.StatusCreated || got.IdentityProvider == nil || got.Config.Platform.PublicURL == "" {
+	if got.Record.Status != onboard.StatusCreated || got.Config.Platform.PublicURL == "" {
 		t.Errorf("a failed onboarding returned %+v", got)
-	}
-	if err := got.IdentityProvider.Healthy(t.Context()); err != nil {
-		t.Errorf("Dex stopped after a failed onboarding, which offboarding signs in through: %v", err)
 	}
 }
 
-func TestUnitHostOnboardsThroughTheTunnelIssuer(t *testing.T) {
+func TestUnitHostOnboardsThroughTheHostingRootsIssuer(t *testing.T) {
 	h := newHosting(t)
 	got, err := h.host(t)
 	if err != nil {
@@ -524,8 +511,8 @@ func TestUnitHostOnboardsThroughTheTunnelIssuer(t *testing.T) {
 		t.Fatalf("onboarded %d times", len(h.onboarder.onboarded))
 	}
 	for name, c := range map[string]onboard.Config{"readiness": h.onboarder.ready[0].config, "onboarding": h.onboarder.onboarded[0].config} {
-		if c.Platform.Issuer != h.tunnel.server.URL || c.Platform.Issuer != got.IdentityProvider.Issuer {
-			t.Errorf("%s's issuer %q; the tunnel's is %q", name, c.Platform.Issuer, h.tunnel.server.URL)
+		if c.Platform.Issuer != fake.Issuer(h.domain()) {
+			t.Errorf("%s's issuer %q; the root's is %q", name, c.Platform.Issuer, fake.Issuer(h.domain()))
 		}
 		if c.Platform.PublicURL != "https://"+h.domain() || c.RootCAs != nil || c.Dial != nil {
 			t.Errorf("%s reaches %q with roots %v and a dialer %t", name, c.Platform.PublicURL, c.RootCAs, c.Dial != nil)
@@ -647,13 +634,12 @@ func pbkdf2Verifies(t *testing.T, hash, secret string) bool {
 
 func TestUnitHostRecordsTheIssuerAndTheServicesStage(t *testing.T) {
 	h := newHosting(t)
-	got, err := h.host(t)
-	if err != nil {
+	if _, err := h.host(t); err != nil {
 		t.Fatal(err)
 	}
 	d, _ := h.journal(t)
-	if d.Issuer != h.tunnel.server.URL || d.Issuer != got.IdentityProvider.Issuer {
-		t.Errorf("the journal's issuer %q; the tunnel's is %q", d.Issuer, h.tunnel.server.URL)
+	if d.Issuer != fake.Issuer(h.domain()) {
+		t.Errorf("the journal's issuer %q; the root's is %q", d.Issuer, fake.Issuer(h.domain()))
 	}
 	if status := d.Clouds["aws"].Stages[string(capabilityprofile.RootRunnerServices)]; status != stages.StatusApplied {
 		t.Errorf("the services stage is %q", status)
@@ -678,17 +664,26 @@ func TestUnitHostRecordsTheIssuerAndTheServicesStage(t *testing.T) {
 		t.Errorf("recorded a malformed services journal: %v", err)
 	}
 
-	// A tunnel that never opens leaves no services journal: nothing is
-	// recorded and nothing is applied.
-	closed := newHosting(t)
-	closed.tunnel.fail = errors.New("cloudflared exited")
-	if _, err := closed.host(t); !errors.Is(err, ErrIdentityProvider) {
-		t.Fatalf("hosted without a tunnel: %v", err)
+	// Runner services that cannot start stop the run before the cloud is
+	// touched.
+	failed := newHosting(t)
+	failed.services.fail = "apply"
+	if _, err := failed.host(t); !errors.Is(err, ErrHosting) {
+		t.Fatalf("hosted without the runner's services: %v", err)
 	}
-	d, _ = closed.journal(t)
-	if d.Issuer != "" || d.Clouds["aws"].Stages[string(capabilityprofile.RootRunnerServices)] != stages.StatusPending ||
+	d, _ = failed.journal(t)
+	if d.Issuer != "" || d.Clouds["aws"].Stages[string(capabilityprofile.RootRunnerServices)] != stages.StatusApplying ||
 		d.Clouds["aws"].Stages[string(capabilityprofile.RootHostingDeployment)] != stages.StatusPending {
-		t.Errorf("a run whose tunnel never opened journalled %+v", d)
+		t.Errorf("a run without its services journalled %+v", d)
+	}
+
+	// An earlier run's services directory is never adopted.
+	taken := newHosting(t)
+	if err := os.Mkdir(filepath.Join(taken.run.Directory, ServicesDirectory), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := taken.host(t); !errors.Is(err, os.ErrExist) {
+		t.Errorf("hosted over an earlier run's services: %v", err)
 	}
 }
 
@@ -699,8 +694,8 @@ func TestUnitHostRefusesWhatItCannotBringUp(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(h.run.Directory, SecretsFile), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.host(t); !errors.Is(err, ErrSecrets) || h.tunnel.opened != "" {
-		t.Errorf("hosted over existing secrets: %v, tunnel %q", err, h.tunnel.opened)
+	if _, err := h.host(t); !errors.Is(err, ErrSecrets) || h.services.variables != nil {
+		t.Errorf("hosted over existing secrets: %v, services %v", err, h.services.variables)
 	}
 	none := newHosting(t)
 	none.platform.Environment = func(string) (capabilityprofile.Environment, error) { return capabilityprofile.Environment{}, nil }
@@ -783,14 +778,13 @@ func TestUnitHostRefusesAnExistingOnboardingDirectory(t *testing.T) {
 func TestUnitHostRetainsTheServicesSectionForAttach(t *testing.T) {
 	h := newHosting(t)
 	if _, ok := h.platform.attachedServices(h.run.Owner); ok {
-		t.Fatal("services are held before the identity provider started")
+		t.Fatal("services are held before the runner's services started")
 	}
-	got, err := h.host(t)
-	if err != nil {
+	if _, err := h.host(t); err != nil {
 		t.Fatal(err)
 	}
 	s, ok := h.platform.attachedServices(h.run.Owner)
-	if !ok || s.Dex == nil || s.Dex.Issuer != got.IdentityProvider.Issuer {
+	if !ok || s.Gitea.CAFile == "" || s.Dex != nil {
 		t.Errorf("held services: %+v %t", s, ok)
 	}
 }

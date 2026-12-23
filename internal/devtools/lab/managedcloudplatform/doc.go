@@ -1,6 +1,6 @@
 // Package managedcloudplatform is the managed cloud platform: a run that
 // hosts the platform in a cloud, its worker pools in every cloud, and
-// onboards it through the runner's one Dex.
+// onboards it through the Dex beside it.
 //
 // New returns the platform infraweave-lab registers for
 // managed-cloud-platform, from the run's Settings and the cloud
@@ -34,9 +34,9 @@
 // deployment's diagnostics in its evidence, and beside its result
 // RefusalsFile, the refusals of its clouds and providers without an
 // identifier, and stops the later ones only
-// when the health gate after it fails: Dex through the tunnel, the
-// deployment's readiness within HealthReadyBound, and the running vCPUs,
-// which are checked after every capability profile.
+// when the health gate after it fails: the deployment's and Dex's
+// readiness within HealthReadyBound, and the running vCPUs, which are
+// checked after every capability profile.
 //
 // With Settings.Coverage, preflight refuses a hosting cloud whose provider
 // returns provider.ErrCoverageNotWired and a run without both -cover
@@ -64,7 +64,7 @@
 // environment with a managed cloud platform: the fixture roots in place
 // of the cloud roots, applied by real Terraform into a fake cloud
 // directory per worker pool cloud; a directory run-state store; the real
-// runner services root with Dex behind a loopback tunnel; and onboarding,
+// runner services root; and onboarding,
 // kubectl, each cluster's API, the GitHub API and gitlab.com's group API as
 // loopback stand-ins.
 // It requires, in order, a passing preflight that a leased App fails
@@ -82,32 +82,21 @@
 // stand-in, and tears down once. Whatever happens it tears
 // down every deployment it brought up and writes controls.json.
 //
-// startIdentityProvider starts that Dex. The cloud deployment fetches its
-// issuer's discovery document itself, so the issuer is the public URL of
-// the run's quick tunnel, which is known only once the tunnel opens. It
-// therefore starts a loopback front that answers 503, opens the tunnel to
-// the front, proves with tunnel.Reach that it carries a request there,
-// opening another up to TunnelAttempts when it does not, applies the runner's services root with Dex alone and that
-// URL as Dex's issuer, points the front at Dex's HTTPS port, verified
-// against the run's CA, and waits up to DiscoveryBound for the issuer's
-// discovery document to name the issuer through the tunnel. The
-// IdentityProvider it returns reads that document again on Healthy, since
-// a tunnel that restarts has another URL and the deployment trusts one
-// issuer, and Stop stops the tunnel and the front; the run's teardown
-// destroys the services root.
-//
 // host brings up the hosting deployment and onboards it. It generates the
 // run's credentials into secrets.json, hashing the break-glass password
 // with PBKDF2 and the test user's with bcrypt in process, and adds every
-// secret to the run's redactor; starts that Dex with the deployment's
-// callback as its redirect URI; and journals the services root's issuer
-// and status under the hosting environment. It applies the
+// secret to the run's redactor; and applies the runner's services root,
+// journalling its status under the hosting environment. It applies the
 // hosting-deployment root with the inputs' hosting object, the run's
 // ownership, the pinned server image, the domain derived from the owner
-// and the operator key's SHA-256, never a secret; holds the platform
-// output to schema 1, the run's owner and hosting environment and a
-// public URL that is exactly https:// and that domain; and journals it
-// and the root's inventory. It then waits up to the readiness bound for
+// and the operator key's SHA-256, never a secret, and gives that stage's
+// Terraform alone the Dex it runs beside the server in
+// TF_VAR_identity_provider: the image, and a configuration with the
+// deployment's callback and without the issuer, which the root sets. It
+// holds the platform output to schema 1, the run's owner and hosting
+// environment, a public URL that is exactly https:// and that domain and
+// an HTTPS issuer at another origin; and journals it, the issuer and the
+// root's inventory. It then waits up to the readiness bound for
 // the deployment's and Dex's discovery documents, reached as the internet
 // reaches them, and onboards the run through the Onboarder, the onboard
 // package unless replaced, with a private-workers grant of the capacity
@@ -115,8 +104,8 @@
 // journalling each partial record so a failed onboarding
 // is offboarded, and publishes the onboarding evidence. Attach names the
 // grant in the manifest's platform section and each cloud's kubeconfig in
-// its workers entry. On a failure after Dex started, what it
-// returns still carries Dex for the caller's teardown.
+// its workers entry. On a failure, what onboarding created is in what it
+// returns, for the caller's teardown.
 //
 // sources applies the run-sources root, the private GitHub repository of
 // the GitHub organization the run's gherkin feature scenarios push their
@@ -162,8 +151,7 @@
 // cloud's launchers; and journals the inventory and the hosting record.
 //
 // Attach builds the deployment manifest from the run and its journal: the
-// services section the run's Dex-only services root reported, with Dex's
-// issuer the journalled tunnel URL; one workers entry for each worker
+// services section the runner's services root reported; one workers entry for each worker
 // pool cloud of the capability profile, named by the cloud ID, from the
 // journalled cluster and the hosting record provision keeps (namespace,
 // its UID, the pool names and the launchers' identity, when they hold
@@ -281,7 +269,7 @@
 // directory, redacted: the journal, review, manifest and cleanup record; each
 // started stage's Terraform log and, once applied, its outputs; each worker
 // pool cloud's Kubernetes diagnostics and a terminating namespace's
-// blockers; the runner services' log and the tunnel session's result. Every
+// blockers; and the runner services' log. Every
 // piece goes through one redactor: the journal's identifiers, each cloud's
 // required identifiers, the run's secrets and what derives from them, the
 // environment's credentials and role, the providers' token files, the
@@ -330,12 +318,8 @@
 //
 // # Input and output
 //
-// Below the run directory it writes tunnel/, the quick tunnel's session,
-// and services/, the services root's run: its journal, which records
-// Dex's issuer, its PKI, its Terraform stage, readiness.json and dex.json,
-// Dex's client secret and the test user's bcrypt hash, each readable by
-// its owner alone. The front listens on a free loopback port; discovery
-// is read over HTTPS through the tunnel.
+// Below the run directory it writes services/, the services root's run:
+// its journal, its PKI, its Terraform stage and readiness.json.
 //
 // host writes secrets.json, the run's credentials, and onboarding/, the
 // key of each tenant onboarding mints, both readable by their owner
@@ -373,12 +357,12 @@
 // Diagnostics reads the journal, review.json, acceptance.json, cleanup.json,
 // each started stage's terraform.log and applied stage's state through
 // terraform output, <cloud>/kubeconfig.json through kubectl, the services
-// directory's log and tunnel/result.json, and writes only below evidence/:
+// directory's log, and writes only below evidence/:
 // deployment.json, review.json, acceptance.json with each key file named by its
 // base name, cleanup.json, <stage directory>/terraform.log and outputs.json,
 // <cloud>-kubernetes-<phase>.log, <cloud>/namespace-blockers.txt,
-// services/terraform.log and tunnel/result.json without its session ID, each
-// readable by its owner alone. It never publishes secrets.json, dex.json,
+// and services/terraform.log, each
+// readable by its owner alone. It never publishes secrets.json,
 // onboarding/, kubeconfig.json, variables.tfvars.json, saved plans, state, the
 // S3 backend file or a token file.
 //
@@ -422,7 +406,7 @@
 // # Dependencies
 //
 // internal/devtools/lab's localdockerservices for the services root,
-// tunnel for the quick tunnel and the public DNS-over-HTTPS resolvers, pki for the run's CA, command for the
+// tunnel for the public DNS-over-HTTPS resolvers, command for the
 // runner of Terraform and Docker, evidence for private files and
 // redaction, deployedserver for the run's Dex client and user and the
 // server's callback, password for the in-process hashes, onboard for

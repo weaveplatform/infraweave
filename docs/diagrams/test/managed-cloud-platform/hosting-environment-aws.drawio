@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="hosting-environment-aws" name="Hosting environment aws">
-    <mxGraphModel dx="3272" dy="1988" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1640" pageHeight="1010" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1993" dy="971" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1640" pageHeight="1010" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -25,7 +25,7 @@
         <mxCell id="test-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="go test" vertex="1">
           <mxGeometry height="22" width="63" x="128.5" y="234" as="geometry" />
         </mxCell>
-        <mxCell id="test-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="gherkin feature scenarios against server.public_url; onboarding signs in through the runner&#39;s Dex over the run&#39;s cloudflared tunnel, and no cloud root runs Dex" vertex="1">
+        <mxCell id="test-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="gherkin feature scenarios against server.public_url; onboarding signs in through the Dex that runs beside infraweave" vertex="1">
           <mxGeometry height="64" width="230" x="45" y="262" as="geometry" />
         </mxCell>
         <mxCell id="coord" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;" value="" vertex="1">
@@ -53,7 +53,7 @@
           <mxGeometry height="44" width="230" x="45" y="652" as="geometry" />
         </mxCell>
         <mxCell id="acct" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#1b1e2b;strokeColor=#ec4899;strokeWidth=1.2;" value="" vertex="1">
-          <mxGeometry height="530" width="630" x="330" y="130" as="geometry" />
+          <mxGeometry height="700" width="630" x="330" y="130" as="geometry" />
         </mxCell>
         <mxCell id="acct-t" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#ec4899;align=center;verticalAlign=middle;spacing=2;" value="Dedicated AWS account · cloud/aws" vertex="1">
           <mxGeometry height="22" width="241" x="524.5" y="119" as="geometry" />
@@ -160,7 +160,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="coord-acct" edge="1" parent="1" source="coord" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#64748b;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;dashed=1;dashPattern=2 3;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.4867924528301887;entryDx=0;entryDy=0;" target="acct" value="applies">
+        <mxCell id="coord-acct" edge="1" parent="1" source="coord" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#64748b;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;dashed=1;dashPattern=2 3;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.36857142857142855;entryDx=0;entryDy=0;" target="acct" value="applies">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="ghcr-pull" edge="1" parent="1" source="ghcr" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.9583333333333334;entryDx=0;entryDy=0;" target="compute" value="">
@@ -440,6 +440,26 @@
         </mxCell>
         <mxCell id="lg6t" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="Terraform applies" vertex="1">
           <mxGeometry height="16" width="114" x="1216" y="975" as="geometry" />
+        </mxCell>
+        <mxCell id="dex" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#64748b;strokeWidth=1.5;dashed=1;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="56" width="56" x="832" y="670" as="geometry" />
+        </mxCell>
+        <mxCell id="dex-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtZmluZ2VycHJpbnQiCiAgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIgogIHdpZHRoPSIyNCIKICBoZWlnaHQ9IjI0IgogIHZpZXdCb3g9IjAgMCAyNCAyNCIKICBmaWxsPSJub25lIgogIHN0cm9rZT0iIzY0NzQ4YiIKICBzdHJva2Utd2lkdGg9IjEuNiIKICBzdHJva2UtbGluZWNhcD0icm91bmQiCiAgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIKPgogIDxwYXRoIGQ9Ik0xMiAxMGEyIDIgMCAwIDAtMiAyYzAgMS4wMi0uMSAyLjUxLS4yNiA0IiAvPgogIDxwYXRoIGQ9Ik0xNCAxMy4xMmMwIDIuMzggMCA2LjM4LTEgOC44OCIgLz4KICA8cGF0aCBkPSJNMTcuMjkgMjEuMDJjLjEyLS42LjQzLTIuMy41LTMuMDIiIC8+CiAgPHBhdGggZD0iTTIgMTJhMTAgMTAgMCAwIDEgMTgtNiIgLz4KICA8cGF0aCBkPSJNMiAxNmguMDEiIC8+CiAgPHBhdGggZD0iTTIxLjggMTZjLjItMiAuMTMxLTUuMzU0IDAtNiIgLz4KICA8cGF0aCBkPSJNNSAxOS41QzUuNSAxOCA2IDE1IDYgMTJhNiA2IDAgMCAxIC4zNC0yIiAvPgogIDxwYXRoIGQ9Ik04LjY1IDIyYy4yMS0uNjYuNDUtMS4zMi41Ny0yIiAvPgogIDxwYXRoIGQ9Ik05IDYuOGE2IDYgMCAwIDEgOSA1LjJ2MiIgLz4KPC9zdmc+Cg==;imageAspect=1;html=1;" value="" vertex="1">
+          <mxGeometry height="28" width="28" x="846" y="684" as="geometry" />
+        </mxCell>
+        <mxCell id="dex-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="Dex" vertex="1">
+          <mxGeometry height="22" width="43" x="838.5" y="734" as="geometry" />
+        </mxCell>
+        <mxCell id="dex-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="one ECS task; signs the test user in at https://&amp;lt;domain&amp;gt;:8443/dex, a second listener on the ALB" vertex="1">
+          <mxGeometry height="56" width="150" x="785" y="762" as="geometry" />
+        </mxCell>
+        <mxCell id="ing-dex" edge="1" parent="1" source="ing" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#f5b13d;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=0;exitY=0.85;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="dex" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="762" y="259.6" />
+              <mxPoint x="762" y="698" />
+            </Array>
+          </mxGeometry>
         </mxCell>
       </root>
     </mxGraphModel>

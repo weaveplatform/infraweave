@@ -46,11 +46,8 @@
 // out; Down has it remove its image and private inputs once the root's
 // absence is read back, and Diagnostics adds the server's and Dex's logs.
 //
-// An IdentityProvider, on a provisioner without a Deployed, applies Dex
-// alone for a deployment that is not on the runner: Up issues Dex's
-// certificate beside Gitea's, has the IdentityProvider set the dex
-// variable, records Dex's issuer in the journal before the apply, and
-// refuses an output without Dex or with a server.
+// ServicesAlone applies PostgreSQL, the object store and Gitea with no
+// server or Dex beside them, for a deployment that is not on the runner.
 //
 // # Input and output
 //

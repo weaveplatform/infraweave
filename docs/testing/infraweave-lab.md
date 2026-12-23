@@ -96,7 +96,7 @@ any rule below breaks.
 
 | Key, below `managedCloudPlatform` | Meaning | Values |
 |---|---|---|
-| `roots` | the Terraform roots, in the order a run applies them; the capability profiles' `terraformRoots` are their paths | `runner-services` (the runner's Docker services, Dex among them) and `hosting-deployment` once each, without `workerPoolCloud`; then for each worker pool cloud a `worker-cluster` before its `worker-pool-deployment`, each naming the cloud in `workerPoolCloud`; then any `credential-federation` root, naming its cloud in `runDeploysIntoCloud`, and any `version-control-provider` root, naming its provider in `versionControlProvider` as its `@version-control-provider:` tag's suffix; every `path` clean, repository-relative and without `..` |
+| `roots` | the Terraform roots, in the order a run applies them; the capability profiles' `terraformRoots` are their paths | `runner-services` (the runner's Docker services) and `hosting-deployment` once each, without `workerPoolCloud`; then for each worker pool cloud a `worker-cluster` before its `worker-pool-deployment`, each naming the cloud in `workerPoolCloud`; then any `credential-federation` root, naming its cloud in `runDeploysIntoCloud`, and any `version-control-provider` root, naming its provider in `versionControlProvider` as its `@version-control-provider:` tag's suffix; every `path` clean, repository-relative and without `..` |
 | `workerPoolClouds` | the clouds whose worker pools attach to the platform, whichever cloud hosts it | `[aws, azure, gcp]`, in that order |
 | `bounds` | the resource, cost and time limits a reviewer approves before billable provisioning | `parallelism`, `ttlMinutes`, `vcpus`, `poolCapacity`, `provisionSeconds`, `readinessSeconds` and `cleanupSeconds`, each an integer within `capabilityprofile.Limits`, where `readinessSeconds` is at least `capabilityprofile.MinReadinessSeconds`, 930, to outlast the 900 seconds a resolver may cache the deployment's new name as absent on Route 53; `TestUnitCloudHostingEnvironmentsKeepTheApprovedBounds` pins the committed values |
 | `capabilityProfiles` | the capability profiles that run on the deployment | at least one, none repeated: every `<name>.yaml` of the directory whose infrastructure is `managed-cloud-platform`, and nothing else |
@@ -169,9 +169,9 @@ capability profile's.
 #### The clouds of `managed-cloud-platform`
 
 `internal/devtools/lab/managedcloudplatform` holds what
-`managed-cloud-platform` is built from. Its `startIdentityProvider` starts
-the runner's one Dex behind the run's quick tunnel, whose public URL is
-Dex's issuer. Each cloud is reached through one interface,
+`managed-cloud-platform` is built from. The
+hosting root it applies runs Dex, the deployment's identity provider,
+beside the server. Each cloud is reached through one interface,
 `provider.Provider` in
 `internal/devtools/lab/managedcloudplatform/provider`, which names no
 cloud. A readback that cannot reach the cloud returns
@@ -1520,8 +1520,8 @@ cloud and needing no secret. `fake.Environment` swaps the hosting
 deployment, worker cluster and worker pool deployment roots for the
 fixture roots, which real Terraform applies into a fake cloud directory
 for each worker pool cloud, read back by a `fake.Provider` for that cloud.
-The run-state store is a directory, the runner services root starts Dex
-on Docker behind a loopback tunnel, and onboarding, `kubectl`, each
+The run-state store is a directory, the runner services root starts
+its services on Docker, and onboarding, `kubectl`, each
 cluster's API and the GitHub API are stand-ins on loopback. Into
 `--directory`, one subdirectory for each hosting environment, it
 requires, in order:
@@ -1582,7 +1582,7 @@ Takes down what a cancelled `controls managed-cloud-platform` run left
 below `--directory`. It finds every journal, `deployment.json`, at any
 depth, and takes down each one that is not of kind
 `managed-cloud-platform` as `down --directory` does: the runner's
-services, such as Dex on Docker. It leaves each `managed-cloud-platform`
+services, such as PostgreSQL on Docker. It leaves each `managed-cloud-platform`
 journal and names it, since that journal's teardown reaches its clouds'
 real providers, while the fake clouds are files below the directory. It
 prints each directory it takes down or leaves and each `cleanup.json`,
@@ -1627,9 +1627,7 @@ Runs a cloudflared quick tunnel, which needs no account, from a public
 `trycloudflare.com` URL to a local origin on the runner. The
 `hosted-vcs-providers` infrastructure opens its own tunnel in process,
 through the same package, as its webhook path, so GitHub, Bitbucket Cloud
-and Azure DevOps can reach a run's ingress; `managed-cloud-platform`'s
-tunnel exposes the runner's Dex, which the cloud deployment trusts for
-onboarding. A session directory, readable by its owner alone, holds one
+and Azure DevOps can reach a run's ingress. A session directory, readable by its owner alone, holds one
 session's `session.json`, `ready.json`, `stop.json` and `result.json`, and
 cloudflared's own output never reaches an error or the log.
 

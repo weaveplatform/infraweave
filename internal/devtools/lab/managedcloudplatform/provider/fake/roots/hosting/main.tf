@@ -49,6 +49,11 @@ variable "cloud_identity" {
   default = {}
 }
 variable "fake_cloud_directories" { type = map(string) }
+variable "identity_provider" {
+  type      = object({ image = string, config = string })
+  sensitive = true
+  default   = null
+}
 variable "fail" {
   type    = bool
   default = false
@@ -103,6 +108,7 @@ output "platform" {
     owner               = var.ownership.owner
     hosting_environment = var.ownership.hosting_environment
     public_url          = "https://${var.domain_name}"
+    issuer              = nonsensitive(var.identity_provider != null) ? "https://${var.domain_name}:8443/dex" : null
   }
 }
 

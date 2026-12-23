@@ -233,7 +233,7 @@ runner's own resolver, before anything is provisioned.
 
 The cloud deployment at its public URL, onboarded through the public API,
 with the EKS, AKS and GKE pools attached concurrently under one owner.
-Onboarding alone signs in through the runner's Dex, over the tunnel: it
+Onboarding alone signs in through the deployment's Dex: it
 signs the test user in, as a customer would, creates the organization,
 the account and one run space, and writes the tenants' key files.
 Gherkin feature scenarios authenticate with those key files only and

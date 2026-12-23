@@ -17,11 +17,10 @@ import (
 
 // What the aws hosting root's coverage run holds: the server tasks'
 // sidecar, which uploads a task's coverage when it stops, and the
-// inventory kinds of the ECS cluster and service the tasks run in.
+// inventory kind of the ECS cluster the tasks run in.
 const (
 	coverageSidecar = "coverage"
 	clusterKind     = "ecs:cluster"
-	serviceKind     = "ecs:service"
 )
 
 // How long FlushCoverage waits for one stopped task: to stop, its server
@@ -55,9 +54,13 @@ type coverageTarget struct {
 	region, cluster, service, bucket string
 }
 
+// coverageTargetOf takes the service from the platform output, which names
+// the server's: the inventory lists every service of the cluster, Dex's
+// among them.
 func coverageTargetOf(d provider.Deployment) (coverageTarget, error) {
 	var platform struct {
-		Bucket struct {
+		Service string `json:"service"`
+		Bucket  struct {
 			Name   string `json:"name"`
 			Region string `json:"region"`
 		} `json:"bucket"`
@@ -65,20 +68,14 @@ func coverageTargetOf(d provider.Deployment) (coverageTarget, error) {
 	if err := json.Unmarshal(d.Platform, &platform); err != nil {
 		return coverageTarget{}, fmt.Errorf("%w: the platform output: %w", ErrCoverageDeployment, err)
 	}
-	t := coverageTarget{region: d.Identifiers[RegionKey], bucket: platform.Bucket.Name}
+	t := coverageTarget{region: d.Identifiers[RegionKey], service: platform.Service, bucket: platform.Bucket.Name}
 	for _, raw := range d.Inventory {
 		var e struct {
 			Kind string `json:"kind"`
 			ID   string `json:"id"`
 		}
-		if json.Unmarshal(raw, &e) != nil {
-			continue
-		}
-		switch e.Kind {
-		case clusterKind:
+		if json.Unmarshal(raw, &e) == nil && e.Kind == clusterKind {
 			t.cluster = e.ID
-		case serviceKind:
-			t.service = e.ID
 		}
 	}
 	if t.region == "" || t.bucket == "" || t.cluster == "" || t.service == "" {

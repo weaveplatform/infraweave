@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="architecture-matrix" name="Test architecture">
-    <mxGraphModel dx="2045" dy="1243" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1760" pageHeight="1440" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1993" dy="971" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1760" pageHeight="1440" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -235,7 +235,7 @@
         <mxCell id="t41i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLXRlcm1pbmFsIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiM2MGE1ZmEiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cG9seWxpbmUgcG9pbnRzPSI0IDE3IDEwIDExIDQgNSIgLz4KICA8bGluZSB4MT0iMTIiIHgyPSIyMCIgeTE9IjE5IiB5Mj0iMTkiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="26" width="26" x="562" y="784" as="geometry" />
         </mxCell>
-        <mxCell id="t42" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#352b1b;strokeColor=#fbbf24;spacingLeft=44;" value="&lt;b&gt;managed-cloud-platform&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Terraform: hosting deployment&lt;br&gt;→ clusters → pool deployments;&lt;br&gt;onboarding signs in through the&lt;br&gt;runner&#39;s Dex, tunnelled&lt;/font&gt;" vertex="1">
+        <mxCell id="t42" parent="1" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontFamily=Helvetica;fontSize=13;fontColor=#e6e8f0;strokeWidth=1.5;spacing=10;align=left;verticalAlign=top;fillColor=#352b1b;strokeColor=#fbbf24;spacingLeft=44;" value="&lt;b&gt;managed-cloud-platform&lt;/b&gt;&lt;br&gt;&lt;font color=&quot;#aab0c4&quot; style=&quot;font-size:12px&quot;&gt;Terraform: hosting deployment&lt;br&gt;→ clusters → pool deployments;&lt;br&gt;onboarding signs in through the&lt;br&gt;Dex beside the server&lt;/font&gt;" vertex="1">
           <mxGeometry height="112" width="240" x="860" y="772" as="geometry" />
         </mxCell>
         <mxCell id="t42i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZwogIGNsYXNzPSJsdWNpZGUgbHVjaWRlLWNsb3VkIgogIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIKICB3aWR0aD0iMjQiCiAgaGVpZ2h0PSIyNCIKICB2aWV3Qm94PSIwIDAgMjQgMjQiCiAgZmlsbD0ibm9uZSIKICBzdHJva2U9IiNmYmJmMjQiCiAgc3Ryb2tlLXdpZHRoPSIxLjYiCiAgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIgogIHN0cm9rZS1saW5lam9pbj0icm91bmQiCj4KICA8cGF0aCBkPSJNMTcuNSAxOUg5YTcgNyAwIDEgMSA2LjcxLTloMS43OWE0LjUgNC41IDAgMSAxIDAgOVoiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">

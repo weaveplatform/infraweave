@@ -19,6 +19,8 @@ output "platform" {
     }
     public_url     = local.public_url
     ca_certificate = null
+    # The issuer the run's organization signs in through, null without one.
+    issuer = length(local.identity_provider) > 0 ? local.issuer : null
     endpoints = {
       api      = "${local.public_url}/api/v1"
       operator = "${local.public_url}/operator/v1"
@@ -31,6 +33,9 @@ output "platform" {
     # The addresses the replicas reach GHCR and the VCS providers from,
     # for an allow list on their side.
     egress_ips = azurerm_container_app.platform.outbound_ip_addresses
+    # The server's own app, which coverage collection restarts and whose
+    # log it reads.
+    service = azurerm_container_app.platform.id
     storage = {
       account_url = azurerm_storage_account.platform.primary_blob_endpoint
       container   = azurerm_storage_container.platform.name
@@ -55,7 +60,7 @@ output "platform" {
   }
 
   # The origin serves HTTPS only once its certificate is bound.
-  depends_on = [module.origin_platform]
+  depends_on = [module.origin_platform, azurerm_container_app.dex]
 }
 
 # Every resource this root creates, and the zone it borrows, for cleanup's
@@ -66,6 +71,7 @@ output "platform" {
 # state is their evidence.
 locals {
   owned = concat(
+    [for a in azurerm_container_app.dex : { kind = "Microsoft.App/containerApps", id = a.id }],
     [for i in azurerm_user_assigned_identity.app : { kind = "Microsoft.ManagedIdentity/userAssignedIdentities", id = i.id }],
     [
       { kind = "Microsoft.Resources/resourceGroups", id = "/subscriptions/${var.subscription_id}/resourceGroups/${azurerm_container_app_environment.platform.infrastructure_resource_group_name}" },

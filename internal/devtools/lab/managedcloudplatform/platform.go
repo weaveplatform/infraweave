@@ -2,7 +2,6 @@ package managedcloudplatform
 
 import (
 	"context"
-	"net/http"
 	"os"
 	"sync"
 	"time"
@@ -12,7 +11,6 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/inputs"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/lab/githubapp"
@@ -32,20 +30,9 @@ type Platform struct {
 	// Environ is the environment Terraform starts from; nil is the
 	// process's.
 	Environ func() []string
-	// Tunnel opens the run's quick tunnel; nil is tunnel.Quick.
-	Tunnel Tunnel
-	// Reached proves that the tunnel at public carries a request to the
-	// origin it was opened to, whose server answers with the handler serve
-	// is given; nil is tunnel.Reach within TunnelReachBound.
-	Reached func(ctx context.Context, public string, serve func(http.Handler)) error
-	// Client reaches Dex's issuer as the internet reaches it; nil is a
-	// client that trusts the system's roots.
-	Client *http.Client
-	// DiscoveryBound bounds the wait for Dex's discovery document through
-	// the tunnel; zero is DiscoveryBound.
-	DiscoveryBound time.Duration
-	// Poll is the interval between discovery requests; zero is Poll.
+	// Poll spaces the handshakes with a worker cluster's API; zero is Poll.
 	Poll time.Duration
+
 	// Git is the git executable that reads the module revision; empty is
 	// git on the PATH.
 	Git string
@@ -130,39 +117,28 @@ type Platform struct {
 	// reads the environment the store signs in with.
 	runStateOpener func(ctx context.Context, uri, role, region string, environ []string) (runstate.Store, error)
 
-	// running holds, by owner, the identity provider each run this
-	// process hosted started, which its teardown stops.
-	running sync.Map
 	// hosted holds, by owner, the onboarding configuration of each
 	// deployment this process hosted, which a whole run's health gate
 	// waits for again.
 	hosted sync.Map
 
 	mu sync.Mutex
-	// attached holds the services section of each run whose identity
-	// provider this process started, by owner, for Attach.
+	// attached holds the services section of each run whose runner services
+	// this process started, by owner, for Attach.
 	attached map[string]deployment.Services
 }
 
-// The defaults of the Platform's bounds.
-const (
-	// DiscoveryBound bounds the wait for Dex's discovery document.
-	DiscoveryBound = 2 * time.Minute
-	// TunnelAttempts is how many quick tunnels a run opens before it gives
-	// up on one that carries requests, and TunnelReachBound how long each
-	// has to. Some quick tunnels' names never appear in public DNS, however
-	// long they are waited for, and a new tunnel has a new name.
-	TunnelAttempts   = 3
-	TunnelReachBound = 5 * time.Minute
-	// Poll is the interval between discovery requests.
-	Poll = time.Second
-	// discoveryRequestBound bounds one discovery request.
-	discoveryRequestBound = 10 * time.Second
-)
+// externalRequestBound bounds one request to a service outside the clouds.
+const externalRequestBound = 10 * time.Second
 
-// services is the runner's services root, applied with p's executables.
+// Poll spaces the handshakes with a worker cluster's API.
+const Poll = time.Second
+
+// services is the runner's services root without a server, which runs in
+// the hosting cloud, applied with p's executables.
 func (p *Platform) services() *localdockerservices.Provisioner {
 	s := localdockerservices.New(localdockerservices.Settings{Terraform: p.Terraform, Docker: p.Docker}, p.Root)
+	s.ServicesAlone = true
 	s.Runner = p.Commands
 	s.Environ = p.Environ
 	return s
@@ -174,34 +150,6 @@ func (p *Platform) generateSecrets(directory string) (Secrets, error) {
 		return p.secrets(directory)
 	}
 	return generateSecrets(directory)
-}
-
-func (p *Platform) tunnel() Tunnel {
-	if p.Tunnel != nil {
-		return p.Tunnel
-	}
-	return tunnel.Quick{}
-}
-
-func (p *Platform) reached(ctx context.Context, public string, serve func(http.Handler)) error {
-	if p.Reached != nil {
-		return p.Reached(ctx, public, serve)
-	}
-	return tunnel.Reach{Client: p.Client, Bound: TunnelReachBound}.ProveServed(ctx, public, serve) //nolint:wrapcheck // the caller names the tunnel
-}
-
-func (p *Platform) client() *http.Client {
-	if p.Client != nil {
-		return p.Client
-	}
-	return &http.Client{Timeout: discoveryRequestBound}
-}
-
-func (p *Platform) discoveryBound() time.Duration {
-	if p.DiscoveryBound > 0 {
-		return p.DiscoveryBound
-	}
-	return DiscoveryBound
 }
 
 func (p *Platform) poll() time.Duration {

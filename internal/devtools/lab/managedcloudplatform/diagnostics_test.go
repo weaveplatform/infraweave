@@ -283,14 +283,13 @@ func TestUnitDiagnosticsReportWhatTheyCannotReadAndKeepGoing(t *testing.T) {
 		t.Fatal(err)
 	}
 	plant(t, filepath.Join(r.directory, "acceptance.json"), "{")
-	plant(t, filepath.Join(r.directory, TunnelDirectory, tunnelResult), "[")
 	plant(t, filepath.Join(r.directory, journal.CleanupFile), "{}")
 	r.platform.RunState = nil
 	err := r.diagnose(t)
 	if err == nil {
 		t.Fatal("unreadable pieces were not reported")
 	}
-	for _, want := range []string{"read hosting/terraform.log", "decode acceptance.json", "the tunnel's result", "outputs of aws/cluster", "no run-state store"} {
+	for _, want := range []string{"read hosting/terraform.log", "decode acceptance.json", "outputs of aws/cluster", "no run-state store"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the error lacks %q: %v", want, err)
 		}
@@ -483,24 +482,17 @@ func TestUnitANamespaceThatIsNotTerminatingHasNoBlockerFile(t *testing.T) {
 	}
 }
 
-func TestUnitDiagnosticsKeepTheRunnerServicesAndTheTunnel(t *testing.T) {
+func TestUnitDiagnosticsKeepTheRunnerServices(t *testing.T) {
 	r := diagnosable(t)
 	plant(t, filepath.Join(r.directory, ServicesDirectory, terraform.LogFile), leak)
-	plant(t, filepath.Join(r.directory, TunnelDirectory, tunnelResult), `{"id":"stop-nonce-0001","ready":true,"requested":false,"success":false,"exited":"signal"}`)
 	if err := r.diagnose(t); err != nil {
 		t.Fatal(err)
 	}
-	files := r.evidenceFiles(t)
-	for _, want := range []string{"services/terraform.log", "tunnel/result.json"} {
-		if !slices.Contains(files, want) {
-			t.Errorf("the evidence %v lacks %s", files, want)
-		}
+	if files := r.evidenceFiles(t); !slices.Contains(files, "services/terraform.log") {
+		t.Errorf("the evidence %v lacks the services' log", files)
 	}
 	if got := r.published(t, "services/terraform.log"); strings.Contains(got, "PRIVATE KEY") || strings.Contains(got, plantedAccount) {
 		t.Errorf("the services' log %s", got)
-	}
-	if got := r.published(t, "tunnel/result.json"); !strings.Contains(got, `"exited": "signal"`) || strings.Contains(got, "stop-nonce") {
-		t.Errorf("the tunnel's result %s", got)
 	}
 }
 
@@ -528,7 +520,6 @@ func TestUnitEvidenceNeverHoldsAnIdentifierSecretOrKey(t *testing.T) {
 		plant(t, log, leak)
 	}
 	plant(t, filepath.Join(r.directory, ServicesDirectory, terraform.LogFile), leak)
-	plant(t, filepath.Join(r.directory, TunnelDirectory, tunnelResult), `{"ready":true}`)
 	plant(t, filepath.Join(r.directory, ReviewFile), `{"problem":`+jsonString(leak)+`}`)
 	plant(t, filepath.Join(r.directory, "acceptance.json"), `{"owner":"`+r.owner+`","note":`+jsonString(leak)+`}`)
 	// The planted secrets are the run's real ones, and the journal and the

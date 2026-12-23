@@ -217,7 +217,6 @@ type environmentControls struct {
 	registry  *provider.Registry
 	store     runstate.Directory
 	cert      loopbackCertificate
-	tunnel    *loopbackTunnel
 	github    *gitHubStandIn
 	gitlab    *loopbackServer
 	apis      map[string]*loopbackServer
@@ -235,7 +234,7 @@ type environmentControls struct {
 }
 
 // invocation is one deployment the controls brought up, the platform
-// that holds its runner's identity provider, and whether a teardown that
+// that holds its runner's services, and whether a teardown that
 // passed has removed it.
 type invocation struct {
 	run      testinfrastructure.Run
@@ -258,9 +257,6 @@ func (e *environmentControls) run(ctx context.Context, cat *capabilityprofile.Ca
 		if _, derr := inv.platform.Down(cleanup, inv.run); derr != nil {
 			failed = append(failed, derr)
 		}
-	}
-	if e.tunnel != nil {
-		e.tunnel.close()
 	}
 	if e.github != nil {
 		e.github.server.close()
@@ -374,7 +370,6 @@ func (e *environmentControls) setUp(ctx context.Context, cat *capabilityprofile.
 	if e.cert, err = newLoopbackCertificate(); err != nil {
 		return err
 	}
-	e.tunnel = &loopbackTunnel{cert: e.cert}
 	e.apis = map[string]*loopbackServer{}
 	for _, cloud := range m.WorkerPoolClouds {
 		if e.apis[cloud], err = serveClusterAPI(ctx, e.cert); err != nil {
@@ -576,7 +571,6 @@ func (e *environmentControls) platform(cloudInputs []string) *Platform {
 	p.Commands = e.Commands
 	p.secrets = e.secrets
 	p.Environment = func(string) (capabilityprofile.Environment, error) { return e.env, nil }
-	p.Tunnel, p.Reached, p.Client = e.tunnel, reachedOnLoopback(e.cert.client()), e.cert.client()
 	p.Resolver = staticResolver{}
 	p.Store = func(context.Context) (StateProbe, error) { return e.store, nil }
 	p.RunState = e.store
@@ -898,21 +892,16 @@ func (e *environmentControls) leftBehind(ctx context.Context) (err error) {
 	return nil
 }
 
-// removeRunner stops the identity provider this process started for r
-// and removes r's runner services, as a teardown's last step does.
+// removeRunner removes r's runner services, as a teardown's last step does.
 func (p *Platform) removeRunner(ctx context.Context, r testinfrastructure.Run) error {
-	var errs []error
-	if idp := p.takeIdentityProvider(r.Owner); idp != nil {
-		errs = append(errs, idp.Stop(context.WithoutCancel(ctx)))
-	}
 	directory := filepath.Join(r.Directory, ServicesDirectory)
 	if _, err := os.Stat(filepath.Join(directory, journal.File)); err == nil {
 		_, err := p.services().Down(ctx, testinfrastructure.Run{
 			Suite: r.Suite, Platform: r.Platform, Directory: directory, Owner: r.Owner, Progress: r.Progress,
 		})
-		errs = append(errs, err)
+		return err //nolint:wrapcheck // the services name the step
 	}
-	return errors.Join(errs...)
+	return nil
 }
 
 // vcsStandIn admits every version control provider and runs each against

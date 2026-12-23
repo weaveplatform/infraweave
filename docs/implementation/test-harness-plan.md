@@ -163,7 +163,7 @@ can be dispatched alone.
 
 ![One cloud hosting environment run](../diagrams/test/managed-cloud-platform/hosting-environment-run.drawio.svg)
 
-- **Stages.** Dex and the tunnel on the CI machine; the hosting root;
+- **Stages.** The runner's services; the hosting root, Dex included;
   readiness; onboarding through Dex and the public API; the worker clusters,
   up to the declared parallelism at once; the pool deployments. Teardown runs
   the stages in reverse and reads every resource back as absent.

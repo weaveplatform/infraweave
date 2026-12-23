@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="terraform-layout" name="Test Terraform layout">
-    <mxGraphModel dx="2727" dy="1657" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1560" pageHeight="880" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1993" dy="971" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1560" pageHeight="880" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -157,7 +157,7 @@
         <mxCell id="pc-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="&amp;lt;cloud&amp;gt;" vertex="1">
           <mxGeometry height="22" width="63" x="1178.5" y="409" as="geometry" />
         </mxCell>
-        <mxCell id="pc-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="the hosting deployment: TLS ingress, two server replicas, PostgreSQL, object store and keys · the deployed target of the run&#39;s capability profiles" vertex="1">
+        <mxCell id="pc-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;" value="the hosting deployment: TLS ingress, two server replicas, PostgreSQL, object store and keys, and the Dex onboarding signs in through · the deployed target of the run&#39;s capability profiles" vertex="1">
           <mxGeometry height="84" width="170" x="1125" y="437" as="geometry" />
         </mxCell>
         <mxCell id="pw" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#3b82f6;strokeWidth=1.5;" value="" vertex="1">
@@ -220,7 +220,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="cap0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;local-docker-services/ and hosted-vcs-providers/&lt;/b&gt;&lt;br&gt;The Docker services run on the developer machine or GitHub runner. hosted-vcs-providers adds the providers beside a fresh local-docker-services root: GitLab CE and Bitbucket DC as containers on the runner; GitHub, Bitbucket Cloud and Azure DevOps hosted. Neither root applies into a cloud account. Cloud deployments onboard through the runner&#39;s Dex over the run&#39;s cloudflared tunnel; no cloud root runs Dex." vertex="1">
+        <mxCell id="cap0" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;local-docker-services/ and hosted-vcs-providers/&lt;/b&gt;&lt;br&gt;The Docker services run on the developer machine or GitHub runner. hosted-vcs-providers adds the providers beside a fresh local-docker-services root: GitLab CE and Bitbucket DC as containers on the runner; GitHub, Bitbucket Cloud and Azure DevOps hosted. Neither root applies into a cloud account: a cloud deployment has a Dex of its own." vertex="1">
           <mxGeometry height="100" width="489.333" x="30" y="710" as="geometry" />
         </mxCell>
         <mxCell id="cap1" parent="1" style="rounded=1;arcSize=12;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#1d2030;strokeColor=#3a3f55;align=left;verticalAlign=top;spacingLeft=8;spacingRight=6;spacingTop=6;" value="&lt;b&gt;Once&lt;/b&gt;&lt;br&gt;A maintainer runs infraweave-lab bootstrap: state/aws on a local backend, then migrated into its bucket; landing-zone; dns/azure and dns/gcp, then dns/aws; workers-identity, objectstore, kek, budget-alerts and reaper-identity in the account landing-zone creates; then state/aws again with the run-state role&#39;s ARN. landing-zone and dns outputs become the next roots&#39; variables; workers-identity, objectstore and kek outputs become environment secrets." vertex="1">
@@ -286,26 +286,6 @@
               <mxPoint x="662" y="540" />
             </Array>
           </mxGeometry>
-        </mxCell>
-        <mxCell id="pc-dex" edge="1" parent="1" source="pc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;arcSize=16;strokeColor=#2ee6c5;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;html=1;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;dashed=1;dashPattern=4 3;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="lab-p" value="onboarding: the runner&#39;s Dex over the run&#39;s cloudflared tunnel">
-          <mxGeometry relative="1" x="0.3" as="geometry">
-            <Array as="points">
-              <mxPoint x="1210" y="300" />
-              <mxPoint x="1490" y="300" />
-              <mxPoint x="1490" y="102" />
-              <mxPoint x="50" y="102" />
-              <mxPoint x="50" y="203" />
-            </Array>
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="lg4" edge="1" parent="1" style="endArrow=block;endFill=1;endSize=5;strokeColor=#2ee6c5;strokeWidth=1.6;dashed=1;dashPattern=4 3;html=1;" value="">
-          <mxGeometry relative="1" as="geometry">
-            <mxPoint x="824" y="852" as="sourcePoint" />
-            <mxPoint x="846" y="852" as="targetPoint" />
-          </mxGeometry>
-        </mxCell>
-        <mxCell id="lg4t" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="Signs in through" vertex="1">
-          <mxGeometry height="16" width="156" x="852" y="845" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

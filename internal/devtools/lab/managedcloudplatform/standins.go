@@ -21,13 +21,10 @@ import (
 	"math/big"
 	"net"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -37,13 +34,11 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/onboard"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 )
 
 // The stand-ins below are what the controls put in place of everything a
-// run reaches on the internet: the quick tunnel, each cluster's API, the
-// GitHub API, DNS, the deployment's onboarding and kubectl. Each listens
-// on loopback alone.
+// run reaches on the internet: each cluster's API, the GitHub API, DNS,
+// the deployment's onboarding and kubectl. Each listens on loopback alone.
 
 // errStandIn is returned when a stand-in cannot start.
 var errStandIn = errors.New("a controls stand-in")
@@ -86,7 +81,7 @@ func (c loopbackCertificate) client() *http.Client {
 	roots := x509.NewCertPool()
 	roots.AppendCertsFromPEM(c.pem)
 	return &http.Client{
-		Timeout:   discoveryRequestBound,
+		Timeout:   externalRequestBound,
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}},
 	}
 }
@@ -119,75 +114,6 @@ func serveLoopback(ctx context.Context, handler http.Handler, cert *loopbackCert
 }
 
 func (s *loopbackServer) close() { _ = s.server.Close() }
-
-// loopbackResolver stands in for the public resolvers: a stand-in
-// tunnel's URL names a loopback address, which no public resolver knows.
-type loopbackResolver struct{}
-
-func (loopbackResolver) Name() string { return "loopback" }
-
-func (loopbackResolver) Resolves(context.Context, string) (bool, string, error) {
-	return true, "NOERROR", nil
-}
-
-// reachedOnLoopback proves a stand-in tunnel as tunnel.Reach proves a
-// quick tunnel, sending the probe with client.
-func reachedOnLoopback(client *http.Client) func(context.Context, string, func(http.Handler)) error {
-	return tunnel.Reach{
-		Resolvers: []tunnel.Resolver{loopbackResolver{}}, Client: client, Bound: 10 * time.Second, Poll: 10 * time.Millisecond,
-	}.ProveServed
-}
-
-// loopbackTunnel stands in for the quick tunnel: each Open serves an
-// HTTPS listener on loopback, under the controls' certificate, that
-// forwards every request to the origin it was opened for, as cloudflared
-// forwards to its origin.
-type loopbackTunnel struct {
-	cert loopbackCertificate
-
-	mu     sync.Mutex
-	opened []*loopbackServer
-}
-
-func (t *loopbackTunnel) Open(ctx context.Context, directory, origin string) (string, func(context.Context) error, error) {
-	if info, err := os.Stat(directory); err != nil || !info.IsDir() {
-		return "", nil, fmt.Errorf("%w: the tunnel's session directory: %w", errStandIn, err)
-	}
-	target, err := url.Parse(origin)
-	if err != nil {
-		return "", nil, fmt.Errorf("%w: the tunnel's origin: %w", errStandIn, err)
-	}
-	var stopped atomic.Bool
-	forward := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(target) }}
-	r := chi.NewRouter()
-	r.Handle("/*", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if stopped.Load() {
-			http.Error(w, "the tunnel is closed", http.StatusBadGateway)
-			return
-		}
-		forward.ServeHTTP(w, req)
-	}))
-	s, err := serveLoopback(ctx, r, &t.cert)
-	if err != nil {
-		return "", nil, err
-	}
-	t.mu.Lock()
-	t.opened = append(t.opened, s)
-	t.mu.Unlock()
-	return s.URL, func(context.Context) error {
-		stopped.Store(true)
-		s.close()
-		return nil
-	}, nil
-}
-
-func (t *loopbackTunnel) close() {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	for _, s := range t.opened {
-		s.close()
-	}
-}
 
 // serveClusterAPI serves a worker cluster's /version under the controls'
 // certificate, which the cluster output names as its CA.

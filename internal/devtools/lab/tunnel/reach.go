@@ -214,19 +214,6 @@ func (r Reach) Prove(ctx context.Context, public, address string) error {
 	return r.wait(ctx, host, strings.TrimSuffix(public, "/"), probes)
 }
 
-// ProveServed is Prove for an origin a server of the caller's already
-// serves: serve gives that server the handler that records the probes,
-// which it must answer requests with until ProveServed returns.
-func (r Reach) ProveServed(ctx context.Context, public string, serve func(http.Handler)) error {
-	host, err := hostOf(public)
-	if err != nil {
-		return err
-	}
-	probes := &probes{seen: map[string]bool{}}
-	serve(probes.router())
-	return r.wait(ctx, host, strings.TrimSuffix(public, "/"), probes)
-}
-
 // hostOf is the hostname of a tunnel's public URL.
 func hostOf(public string) (string, error) {
 	u, err := url.Parse(public)

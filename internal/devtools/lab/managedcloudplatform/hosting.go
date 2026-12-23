@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/deployedserver"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
@@ -24,6 +23,9 @@ import (
 // OnboardingDirectory, in the run directory, receives the key of every
 // tenant onboarding mints.
 const OnboardingDirectory = "onboarding"
+
+// ServicesDirectory, in the run directory, is the services root's run.
+const ServicesDirectory = "services"
 
 // ErrHosting is returned when the hosting deployment cannot be brought up
 // or onboarded.
@@ -66,13 +68,12 @@ func (p *Platform) onboarder() Onboarder {
 }
 
 // hosted is the hosting deployment a run brought up: its validated
-// platform output, what onboarding created, the configuration offboarding
-// reuses, and the runner's Dex, which offboarding signs in through.
+// platform output, what onboarding created, and the configuration
+// offboarding reuses.
 type hosted struct {
-	Platform         PlatformOutput
-	Record           onboard.Record
-	Config           onboard.Config
-	IdentityProvider *IdentityProvider
+	Platform PlatformOutput
+	Record   onboard.Record
+	Config   onboard.Config
 }
 
 // PlatformOutput is the part of the hosting root's platform output a run
@@ -83,19 +84,21 @@ type PlatformOutput struct {
 	Owner              string `json:"owner"`
 	HostingEnvironment string `json:"hosting_environment"` //nolint:tagliatelle // the hosting root's output
 	PublicURL          string `json:"public_url"`          //nolint:tagliatelle // the hosting root's output
+	// Issuer is the Dex the hosting root deploys beside the server.
+	Issuer string `json:"issuer"`
 }
 
 // host brings up the hosting deployment and onboards it: it generates the
-// run's secrets, starts the runner's Dex behind the run's tunnel, applies
-// the hosting root with the domain derived from the owner and the
-// operator key's hash, holds the platform output to the run, journals it
+// run's secrets, starts the runner's services, applies the hosting
+// root with the domain derived from the owner, the operator key's hash and
+// the Dex that signs the run's test user in, holds the platform output to the run, journals it
 // and the root's inventory, waits up to Bounds.ReadinessSeconds for the
 // deployment's and Dex's discovery documents as the internet reaches them,
 // and onboards the run through Dex, journalling each partial record.
 //
-// On an error after Dex started, the returned hosted still carries the
-// identity provider and what onboarding journalled, so the caller's
-// teardown can offboard and then stop Dex; host stops nothing itself.
+// On an error the returned hosted still carries what onboarding
+// journalled, so the caller's teardown can offboard; host removes nothing
+// itself.
 func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages.Engine, clouds inputs.Clouds, rel inputs.Release) (hosted, error) {
 	var h hosted
 	in := clouds[r.Suite.HostingEnvironment]
@@ -114,13 +117,9 @@ func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages
 	}
 	s.redact(e.Redactor)
 
-	idp, err := p.startIdentityProvider(ctx, r, s.dex(), "https://"+domain+deployedserver.OIDCCallbackPath)
+	err = p.startServices(ctx, r)
 	if jerr := p.recordServices(r, e.Journal); jerr != nil {
 		err = errors.Join(err, jerr)
-	}
-	h.IdentityProvider = idp
-	if idp != nil {
-		p.keepIdentityProvider(r.Owner, idp)
 	}
 	if err != nil {
 		return h, err
@@ -136,6 +135,7 @@ func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages
 	if err := p.withCoverage(variables, st.Root); err != nil {
 		return h, err
 	}
+	e.Env = withIdentityProvider(e.Env, s.identityProvider(domain))
 	raw, err := e.Apply(ctx, st, variables)
 	if err != nil {
 		return h, fmt.Errorf("%w: %w", ErrHosting, err)
@@ -145,7 +145,7 @@ func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages
 		return h, err
 	}
 	h.Platform = out
-	if err := e.Journal.Record(cloud, func(c *journal.Cloud) { c.Platform = raw }); err != nil {
+	if err := e.Journal.RecordIssuer(cloud, out.Issuer, func(c *journal.Cloud) { c.Platform = raw }); err != nil {
 		return h, fmt.Errorf("%w: %w", ErrHosting, err)
 	}
 	inventory, err := e.Output(ctx, st, "inventory")
@@ -160,9 +160,8 @@ func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages
 		return h, fmt.Errorf("%w: %w", ErrHosting, err)
 	}
 
-	// No RootCAs and no Dial: the deployment's certificate comes from a
-	// public CA and the tunnel's from Cloudflare's, and both names resolve
-	// in public DNS, so onboarding reaches them as the internet does.
+	// No RootCAs and no Dial: the deployment's certificate and Dex's come
+	// from public CAs, and both names resolve in public DNS, so onboarding reaches them as the internet does.
 	m, err := p.managedCloudPlatform(e.Journal.HostingEnvironment())
 	if err != nil {
 		return h, fmt.Errorf("%w: %w", ErrHosting, err)
@@ -176,7 +175,7 @@ func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages
 		granted += clouds[c].PoolCapacity()
 	}
 	h.Config = onboard.Config{
-		Platform:       onboard.Platform{PublicURL: out.PublicURL, Issuer: idp.Issuer},
+		Platform:       onboard.Platform{PublicURL: out.PublicURL, Issuer: out.Issuer},
 		Secrets:        s.onboarding(),
 		Progress:       func(step string) { progress(r, e.Progress, "onboarding: "+step) },
 		PrivateWorkers: granted,
@@ -231,7 +230,8 @@ func (p *Platform) hostingStage(environment string) (stages.Stage, error) {
 // hostingVariables are the hosting root's variables: the inputs' hosting
 // object, and the run's ownership, the pinned server image, the derived
 // domain, the operator key's hash and the server identity the clouds'
-// inputs compose, which the tool alone sets. No secret is among them.
+// inputs compose, which the tool alone sets. No secret is among them:
+// identityProviderVariable carries Dex's.
 func hostingVariables(in inputs.Cloud, server inputs.Server, ownership journal.Ownership, rel inputs.Release, domain string, s Secrets) map[string]any {
 	v := make(map[string]any, len(in.Hosting)+7)
 	for k, value := range in.Hosting {
@@ -250,7 +250,8 @@ func hostingVariables(in inputs.Cloud, server inputs.Server, ownership journal.O
 // checkPlatform decodes the hosting root's platform output and holds it to
 // the run: schema 1 of kind platform, the run's owner and hosting
 // environment, and a public URL that is exactly https:// and the derived
-// domain, with no path, query, fragment or credentials.
+// domain, with no path, query, fragment or credentials, and Dex's issuer
+// at another origin.
 func checkPlatform(raw json.RawMessage, owner, environment, domain string) (PlatformOutput, error) {
 	var out PlatformOutput
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -267,17 +268,43 @@ func checkPlatform(raw json.RawMessage, owner, environment, domain string) (Plat
 		u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 		return PlatformOutput{}, fmt.Errorf("%w: the platform output's public_url is not https://%s", ErrHosting, domain)
 	}
+	if err := checkIssuer(out.Issuer, out.PublicURL); err != nil {
+		return PlatformOutput{}, err
+	}
 	return out, nil
 }
 
-// recordServices copies the services root's issuer, from its journal, and
-// its status into the cloud run's journal, under the hosting environment:
-// applied once its readiness.json says it passed, and applying while
+// startServices applies the runner's services and holds their section for
+// Attach. The services root, once its journal is written, is left to the
+// run's teardown.
+func (p *Platform) startServices(ctx context.Context, r testinfrastructure.Run) error {
+	sr := testinfrastructure.Run{
+		Suite: r.Suite, Platform: r.Platform, Directory: filepath.Join(r.Directory, ServicesDirectory),
+		Owner: r.Owner, Progress: r.Progress,
+	}
+	if err := mkdirPrivate(sr.Directory); err != nil {
+		return fmt.Errorf("%w: the runner's services: %w", ErrHosting, err)
+	}
+	services := p.services()
+	j, err := services.Up(ctx, sr)
+	if err != nil {
+		return fmt.Errorf("%w: the runner's services: %w", ErrHosting, err)
+	}
+	m, err := services.Attach(ctx, sr, j)
+	if err != nil {
+		return fmt.Errorf("%w: the runner's services: %w", ErrHosting, err)
+	}
+	p.attach(r.Owner, *m.Services)
+	return nil
+}
+
+// recordServices copies the services root's status into the cloud run's
+// journal, under the hosting environment: applied once its readiness.json says it passed, and applying while
 // anything it applied may remain. A services root that never wrote its
 // journal applied nothing and is not recorded.
 func (p *Platform) recordServices(r testinfrastructure.Run, j *journal.Journal) error {
 	directory := filepath.Join(r.Directory, ServicesDirectory)
-	services, err := journal.Read(directory)
+	_, err := journal.Read(directory)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -293,7 +320,7 @@ func (p *Platform) recordServices(r testinfrastructure.Run, j *journal.Journal) 
 		status = stages.StatusApplied
 	}
 	role := string(capabilityprofile.RootRunnerServices)
-	if err := j.RecordIssuer(j.HostingEnvironment(), services.Issuer, func(c *journal.Cloud) {
+	if err := j.Record(j.HostingEnvironment(), func(c *journal.Cloud) {
 		if c.Stages == nil {
 			c.Stages = map[string]string{}
 		}

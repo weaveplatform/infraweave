@@ -41,9 +41,9 @@
 // provider.CoveragePrefix. It waits until the revision runs its minimum of
 // replicas again, each created after the restart. FetchCoverage downloads
 // and deletes those blobs as the caller, retrying for two minutes a
-// refusal that a role assignment not yet in force explains. The app comes
-// from the deployment's inventory, the storage account and container from
-// its platform output. ServerLog queries the Log Analytics workspace the
+// refusal that a role assignment not yet in force explains. The app, the
+// storage account and the container come from the deployment's platform
+// output. ServerLog queries the Log Analytics workspace the
 // inventory names, through az monitor log-analytics, for the server
 // container's start lines. ServerPrincipal and WorkerPrincipal are
 // provider.ServerPrincipalOf and provider.WorkerPrincipalOf; AuditRecords

@@ -31,7 +31,7 @@
 // provider.CoveragePrefix. It waits for the task to stop with its sidecar
 // exited 0 and for the service to run its desired count again before the
 // next. FetchCoverage downloads and deletes those objects. The cluster
-// and service come from the deployment's inventory, the bucket from its
+// comes from the deployment's inventory, the service and bucket from its
 // platform output. ServerLog reads the server container's start lines with
 // logs filter-log-events on the log group the inventory names.
 // ServerPrincipal and WorkerPrincipal are provider.ServerPrincipalOf and

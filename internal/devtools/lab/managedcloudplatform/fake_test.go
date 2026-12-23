@@ -1,20 +1,15 @@
 package managedcloudplatform
 
 import (
-	"context"
 	"crypto/tls"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/http/httputil"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,14 +20,12 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/pki"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/terraform"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
-	"github.com/weaveplatform/infraweave/internal/devtools/lab/tunnel"
 	"github.com/weaveplatform/infraweave/test/deps"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// events records, in order, what the stand-in tunnel and the stand-in
-// Terraform did, so a test can read which came first.
+// events records, in order, what the stand-ins did, so a test can read which came first.
 type events struct {
 	mu   sync.Mutex
 	list []string
@@ -55,75 +48,9 @@ func (e *events) index(event string) int {
 	return -1
 }
 
-// standIn is the stand-in tunnel: an HTTPS listener on loopback that
-// forwards to the origin Open names, as cloudflared forwards to its
-// origin, its URL the tunnel's public URL.
-type standIn struct {
-	server *httptest.Server
-	origin atomic.Pointer[url.URL]
-	events *events
-	fail   error
-	// unreached is how many of the first tunnels carry no request.
-	unreached int
-	tunnels   int
-	opened    string
-	stopped   atomic.Bool
-}
-
-func newStandIn(t *testing.T, e *events) *standIn {
-	t.Helper()
-	s := &standIn{events: e}
-	forward := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(s.origin.Load()) }}
-	s.server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.origin.Load() == nil || s.stopped.Load() {
-			http.Error(w, "the tunnel is closed", http.StatusBadGateway)
-			return
-		}
-		forward.ServeHTTP(w, r)
-	}))
-	t.Cleanup(s.server.Close)
-	return s
-}
-
-func (s *standIn) Open(_ context.Context, directory, origin string) (string, func(context.Context) error, error) {
-	if s.events != nil {
-		s.events.add("tunnel open")
-	}
-	if s.fail != nil {
-		return "", nil, s.fail
-	}
-	if info, err := os.Stat(directory); err != nil || !info.IsDir() {
-		return "", nil, fmt.Errorf("the session directory %s: %w", directory, err)
-	}
-	u, err := url.Parse(origin)
-	if err != nil {
-		return "", nil, err
-	}
-	s.origin.Store(u)
-	s.opened = origin
-	s.tunnels++
-	s.stopped.Store(false)
-	return s.server.URL, func(context.Context) error {
-		if s.events != nil {
-			s.events.add("tunnel stop")
-		}
-		s.stopped.Store(true)
-		return nil
-	}, nil
-}
-
-// reached proves the stand-in tunnel as tunnel.Reach does, unless the
-// tunnel is one of the unreached.
-func (s *standIn) reached(ctx context.Context, public string, serve func(http.Handler)) error {
-	if s.tunnels <= s.unreached {
-		return tunnel.ErrUnreachable
-	}
-	return reachedOnLoopback(s.server.Client())(ctx, public, serve)
-}
-
 // host stands in for Terraform and the Docker CLI on the services root:
 // Terraform's plan reads the variables, and its output names a fake
-// object store, Gitea and Dex served on loopback with the run's PKI. Every
+// object store and Gitea served on loopback with the run's PKI. Every
 // Docker command succeeds and lists nothing.
 type host struct {
 	t      *testing.T
@@ -133,11 +60,6 @@ type host struct {
 	variables map[string]any
 	// fail names a Terraform verb, such as "apply", that exits 1.
 	fail string
-	// dex answers Dex's discovery document; nil names the issuer the
-	// variables set.
-	dex http.HandlerFunc
-	// server adds a server section to the output.
-	server bool
 }
 
 func newHost(t *testing.T, e *events) *host {
@@ -224,24 +146,6 @@ func (h *host) output() map[string]any {
 			"caFile": filepath.Join(directory, pki.CA),
 		},
 	}
-	if dex, ok := h.variables["dex"].(map[string]any); ok {
-		issuer, _ := dex["issuer"].(string)
-		answer := h.dex
-		if answer == nil {
-			answer = func(w http.ResponseWriter, _ *http.Request) {
-				_ = json.NewEncoder(w).Encode(map[string]string{"issuer": issuer})
-			}
-		}
-		r := chi.NewRouter()
-		r.Get(discoveryPath, answer)
-		out["dex"] = map[string]any{
-			"container": strings.Repeat("e", 64), "issuer": issuer,
-			"endpoint": h.serveTLS(directory, pki.CertificateOf(pki.Dex), pki.KeyOf(pki.Dex), r),
-		}
-	}
-	if h.server {
-		out["server"] = map[string]any{"container": strings.Repeat("f", 64), "image": "sha256:" + strings.Repeat("0", 64)}
-	}
 	return out
 }
 
@@ -306,13 +210,12 @@ func reusedSecrets(directory string) (Secrets, error) {
 }
 
 // platform is a Platform on the stand-ins, its waits shortened.
-func platform(h *host, s *standIn) *Platform {
+func platform(h *host) *Platform {
 	return &Platform{
 		secrets: reusedSecrets,
 		// The stand-in Terraform never reads the services root.
 		Root: "/", Terraform: "terraform", Docker: "docker", Commands: h,
 		Environ: func() []string { return []string{"PATH=/bin", "DOCKER_HOST=unix:///var/run/docker.sock"} },
-		Tunnel:  s, Reached: s.reached, Client: s.server.Client(), DiscoveryBound: time.Second, Poll: 10 * time.Millisecond,
 	}
 }
 

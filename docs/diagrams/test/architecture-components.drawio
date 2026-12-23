@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="architecture-components" name="Test architecture components">
-    <mxGraphModel dx="2045" dy="1243" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1740" pageHeight="1620" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="1993" dy="971" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="1740" pageHeight="1620" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -211,7 +211,7 @@
         <mxCell id="onboard-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="onboard" vertex="1">
           <mxGeometry height="22" width="66" x="1157" y="684" as="geometry" />
         </mxCell>
-        <mxCell id="onboard-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="signs in through the runner&#39;s Dex, tunnelled on a cloud; creates organization, account and tenants" vertex="1">
+        <mxCell id="onboard-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="signs in through the Dex beside the server, on the runner or in the cloud; creates organization, account and tenants" vertex="1">
           <mxGeometry height="56" width="160" x="1110" y="712" as="geometry" />
         </mxCell>
         <mxCell id="tunnel" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#34d399;strokeWidth=1.5;" value="" vertex="1">
@@ -223,7 +223,7 @@
         <mxCell id="tunnel-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;align=center;verticalAlign=middle;spacing=2;" value="tunnel · githubapp · pki" vertex="1">
           <mxGeometry height="22" width="178" x="1281" y="684" as="geometry" />
         </mxCell>
-        <mxCell id="tunnel-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="webhook path, Dex for cloud onboarding, run TLS · the GitHub App lives in test/lab/githubapp" vertex="1">
+        <mxCell id="tunnel-c" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;fontSize=10;fontStyle=0;" value="webhook path of a local run, run TLS · the GitHub App lives in test/lab/githubapp" vertex="1">
           <mxGeometry height="56" width="160" x="1290" y="712" as="geometry" />
         </mxCell>
         <mxCell id="cmd" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeColor=#34d399;strokeWidth=1.5;" value="" vertex="1">
