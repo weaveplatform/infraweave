@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/fake"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const (
@@ -128,8 +129,13 @@ func TestUnitOnlyAFailedCapabilityProfileKeepsItsRefusals(t *testing.T) {
 			} else {
 				h.inv.platform.Kube = failingLogs{h.inv.platform.Kube}
 			}
-			if err := h.env.fakes.Clouds["aws"].PutObject(h.inv.run.Owner, fake.ServerLogKey,
-				[]byte(`{"msg":"request","route":"/api/v1/runs/{id}","duration_ms":30001}`+"\n"+`{"msg":"assume","tenant":"`+someTenant+`","role":"arn:aws:iam::123456789012:role/r"}`+"\n")); err != nil {
+			if err := h.env.fakes.Clouds["aws"].PutObject(
+				h.inv.run.Owner,
+				fake.ServerLogKey,
+				[]byte(
+					`{"msg":"request","route":"/api/v1/runs/{id}","duration_ms":30001}`+"\n"+`{"msg":"assume","tenant":"`+someTenant+`","role":"arn:aws:iam::123456789012:role/r"}`+"\n",
+				),
+			); err != nil {
 				t.Fatal(err)
 			}
 			if !c.logs {
@@ -143,8 +149,9 @@ func TestUnitOnlyAFailedCapabilityProfileKeepsItsRefusals(t *testing.T) {
 			if err := journal.ReadJSON(filepath.Join(profiles, "second", RefusalsFile), &got); err != nil {
 				t.Fatal(err)
 			}
-			kept, err := os.ReadFile(filepath.Join(h.inv.run.Directory, evidence.Directory, "second", ServerLogFile))
-			if c.logs && (err != nil || !strings.Contains(string(kept), `"duration_ms":30001`) || strings.Contains(string(kept), someTenant) || strings.Contains(string(kept), "123456789012")) {
+			kept, err := repofiles.Read(t, filepath.Join(h.inv.run.Directory, evidence.Directory, "second", ServerLogFile))
+			if c.logs &&
+				(err != nil || !strings.Contains(string(kept), `"duration_ms":30001`) || strings.Contains(string(kept), someTenant) || strings.Contains(string(kept), "123456789012")) {
 				t.Errorf("the server's log %q, %v", kept, err)
 			}
 			if !c.logs && (!errors.Is(err, os.ErrNotExist) || !slices.ContainsFunc(got.Unread, func(s string) bool { return strings.HasPrefix(s, "aws server log: ") })) {

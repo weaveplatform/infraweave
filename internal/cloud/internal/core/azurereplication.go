@@ -74,9 +74,9 @@ func (y youngApplications) Delete(ctx context.Context, id string) error {
 func (y youngApplications) AddPassword(ctx context.Context, id string, expires time.Time) (pw ClientSecret, err error) {
 	err = y.replicated(ctx, func() error {
 		pw, err = y.Applications.AddPassword(ctx, id, expires)
-		return err
+		return err //nolint:wrapcheck // the adapter's errors are the answers
 	})
-	return pw, err
+	return pw, err //nolint:wrapcheck // as above
 }
 
 func (y youngApplications) RemovePassword(ctx context.Context, id, key string) error {
@@ -86,17 +86,17 @@ func (y youngApplications) RemovePassword(ctx context.Context, id, key string) e
 func (y youngApplications) Passwords(ctx context.Context, id string) (keys []string, err error) {
 	err = y.replicated(ctx, func() error {
 		keys, err = y.Applications.Passwords(ctx, id)
-		return err
+		return err //nolint:wrapcheck // the adapter's errors are the answers
 	})
-	return keys, err
+	return keys, err //nolint:wrapcheck // as above
 }
 
 func (y youngApplications) FederatedCredentials(ctx context.Context, id string) (held []FederatedCredential, err error) {
 	err = y.replicated(ctx, func() error {
 		held, err = y.Applications.FederatedCredentials(ctx, id)
-		return err
+		return err //nolint:wrapcheck // the adapter's errors are the answers
 	})
-	return held, err
+	return held, err //nolint:wrapcheck // as above
 }
 
 func (y youngApplications) AddFederatedCredential(ctx context.Context, id string, c FederatedCredential) error {

@@ -54,8 +54,10 @@ func (p *Provider) ServerLog(ctx context.Context, d provider.Deployment, since t
 	if !since.IsZero() {
 		which = []string{"--start-time", strconv.FormatInt(since.UnixMilli(), 10)}
 	}
-	if err := p.aws(ctx, &out, region, append([]string{"logs", "filter-log-events", "--log-group-name", group,
-		"--log-stream-name-prefix", serverStreamPrefix}, which...)...); err != nil {
+	if err := p.aws(ctx, &out, region, append([]string{
+		"logs", "filter-log-events", "--log-group-name", group,
+		"--log-stream-name-prefix", serverStreamPrefix,
+	}, which...)...); err != nil {
 		return nil, err
 	}
 	var b strings.Builder

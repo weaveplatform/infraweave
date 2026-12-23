@@ -105,8 +105,10 @@ func TestUnitFakePassesTheServerLogContract(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	providertest.RunServerLog(t, providertest.ServerLogSubject{Provider: p, Deployment: provider.Deployment{Owner: owner, Identifiers: ids}, Arrange: arrange,
-		Whole: func(time.Time) bool { return true }})
+	providertest.RunServerLog(t, providertest.ServerLogSubject{
+		Provider: p, Deployment: provider.Deployment{Owner: owner, Identifiers: ids}, Arrange: arrange,
+		Whole: func(time.Time) bool { return true },
+	})
 }
 
 func TestUnitAFakeDeploymentWhoseServersLoggedNothingReadsEmpty(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
+	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 const (
@@ -100,7 +101,7 @@ func TestUnitAWholeRunPublishesNoAccountIdentifier(t *testing.T) {
 	raw, _ := json.Marshal(result)
 	published := map[string]string{"the result": string(raw), "the error": err.Error()}
 	for _, name := range []string{journal.CleanupFile, journal.ResultFile, ProfilesFile} {
-		b, err := os.ReadFile(filepath.Join(h.inv.run.Directory, name))
+		b, err := repofiles.Read(t, filepath.Join(h.inv.run.Directory, name))
 		if err != nil {
 			t.Fatal(err)
 		}
