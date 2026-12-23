@@ -402,7 +402,7 @@ var errModuleAction = errors.New("names a module action on a subject that names 
 func moduleRequiredOf(op *openapi3.Operation, r *accessapi.Required) (*accessapi.Required, error) {
 	v, ok := op.Extensions["x-infraweave-module-action"]
 	if !ok {
-		return nil, nil
+		return nil, nil //nolint:nilnil // no module action is no module requirement
 	}
 	name, _ := v.(string)
 	a := accessapi.Action(name)

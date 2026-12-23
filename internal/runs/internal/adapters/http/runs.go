@@ -185,8 +185,8 @@ func invalidRange(pointer, reason, message string) error {
 	}
 }
 
-// SearchRuns searches the runs of the caller's account's stacks in the
-// spaces it may read, newest first, a page at a time from a cursor or
+// SearchRuns searches the runs of the caller's account's stacks and
+// modules in the spaces it may read, a module in the stack slot, newest first, a page at a time from a cursor or
 // from an offset.
 func (s Server) SearchRuns(ctx context.Context, req api.SearchRunsRequestObject) (api.SearchRunsResponseObject, error) {
 	p, err := principal(ctx)
@@ -213,6 +213,7 @@ func (s Server) SearchRuns(ctx context.Context, req api.SearchRunsRequestObject)
 	for i, e := range res.Edges {
 		out.Edges[i] = api.RunConnection{Cursor: e.Cursor, Node: api.RunWithStack{
 			Run: api.RunRef{Id: e.Node.Run.String()}, Stack: api.StackRef{Id: e.Node.Stack},
+			IsModule: e.Node.IsModule,
 		}}
 	}
 	return api.SearchRuns200JSONResponse{Body: out}, nil

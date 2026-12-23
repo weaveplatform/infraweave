@@ -138,7 +138,7 @@ func TestAccRegistryModuleOwners(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := runsapi.Module{
-		ID: vpc.ID, Slug: "terraform-aws-vpc", Name: "vpc", TerraformProvider: "aws", Space: access.team,
+		ID: vpc.ID, Slug: "terraform-aws-vpc", Name: "vpc", TerraformProvider: "aws", Provider: "GIT", Space: access.team,
 		Labels: []string{"a", "b"}, Administrative: true, Repository: "terraform-aws-vpc", Branch: "main",
 		TrackedCommit: runsapi.Commit{
 			Hash: "c1", URL: "https://git.example/c1", Message: "Add a subnet", AuthorName: "Dev", AuthorLogin: &login, Timestamp: at,

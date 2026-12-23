@@ -144,7 +144,31 @@ type Deps struct {
 }
 
 // Service reads runs as the API answers them.
-type Service struct{ d Deps }
+type Service struct {
+	d Deps
+	// versions reads the versions module test runs test, none until
+	// BindVersionRuns.
+	versions runsapi.VersionRuns
+}
+
+// BindVersionRuns binds the registry's reads of the versions module test
+// runs test.
+func (s *Service) BindVersionRuns(v runsapi.VersionRuns) { s.versions = v }
+
+// versionsOf maps each of acct's runs that tests a module version to the
+// version, none before BindVersionRuns.
+func (s *Service) versionsOf(ctx context.Context, acct kernel.AccountID, runs []lifecycle.Run) (map[kernel.ULID]kernel.ULID, error) {
+	var tests []kernel.ULID
+	for _, r := range runs {
+		if r.Module != nil {
+			tests = append(tests, r.ID)
+		}
+	}
+	if s.versions == nil || len(tests) == 0 {
+		return map[kernel.ULID]kernel.ULID{}, nil
+	}
+	return s.versions.VersionsOf(ctx, acct, tests) //nolint:wrapcheck // the registry names the read
+}
 
 // New returns the service over d.
 func New(d Deps) *Service { return &Service{d: d} }
@@ -194,19 +218,27 @@ type Found struct {
 	Total  int
 }
 
-// Hit is a run a search found and its stack.
+// Hit is a run a search found and the slug of its owner: its stack's,
+// or its module's when IsModule is set.
 type Hit struct {
-	Run   kernel.ULID
-	Stack string
+	Run      kernel.ULID
+	Stack    string
+	IsModule bool
 }
 
-// Run reads p's run raw. The route has decided SPACE_READ on its stack's
+// Run reads p's run raw; ErrNotFound for a module's run, which is read
+// through its module. The route has decided SPACE_READ on its stack's
 // space.
+//
+// ref: capture C357
 func (s *Service) Run(ctx context.Context, p kernel.Principal, raw string) (View, error) {
 	return snapshot(ctx, s.d.DB, func(ctx context.Context) (View, error) {
 		r, err := s.get(ctx, p.AccountID, raw)
 		if err != nil {
 			return View{}, err
+		}
+		if r.Module != nil {
+			return View{}, fmt.Errorf("%w: %s is a module's run", ErrNotFound, raw)
 		}
 		return s.One(ctx, p, r)
 	})
@@ -345,9 +377,9 @@ func (s *Service) StackRuns(ctx context.Context, p kernel.Principal, slug string
 	})
 }
 
-// Search reads a page of the runs of p's account's stacks in the spaces
-// it may read, which the query leaves the others out of, and how many it
-// keeps in all.
+// Search reads a page of the runs of p's account's stacks and modules in
+// the spaces it may read, which the query leaves the others out of, and
+// how many it keeps in all.
 func (s *Service) Search(ctx context.Context, p kernel.Principal, in search.Input) (Found, error) {
 	scope, err := s.scope(ctx, p)
 	if err != nil {
@@ -370,15 +402,17 @@ func (s *Service) Search(ctx context.Context, p kernel.Principal, in search.Inpu
 		Start: res.Start, End: res.End, HasNext: res.HasNext, HasPrevious: res.HasPrevious,
 	}}
 	for i, e := range res.Edges {
-		out.Result.Edges[i] = search.Edge[Hit]{
-			Cursor: e.Cursor, Node: Hit{Run: e.Node.ID, Stack: slugs[e.Node.Stack]},
+		hit := Hit{Run: e.Node.ID, Stack: slugs[e.Node.Stack]}
+		if m := e.Node.Module; m != nil {
+			hit.Stack, hit.IsModule = m.Slug, true
 		}
+		out.Result.Edges[i] = search.Edge[Hit]{Cursor: e.Cursor, Node: hit}
 	}
 	return out, nil
 }
 
-// Suggest lists the values the runs of p's account's stacks in the spaces
-// it may read hold, under in's predicates, so no value or count names a
+// Suggest lists the values the runs of p's account's stacks and modules
+// in the spaces it may read hold, under in's predicates, so no value or count names a
 // run p cannot read.
 func (s *Service) Suggest(ctx context.Context, p kernel.Principal, in search.SuggestionsInput) (search.Suggestions, error) {
 	scope, err := s.scope(ctx, p)
@@ -497,6 +531,10 @@ func (s *Service) Views(ctx context.Context, p kernel.Principal, runs ...lifecyc
 			}
 		}
 	}
+	versions, err := s.versionsOf(ctx, acct, runs)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]View, len(runs))
 	for i, r := range runs {
 		st := settings[r.Stack]
@@ -508,7 +546,7 @@ func (s *Service) Views(ctx context.Context, p kernel.Principal, runs ...lifecyc
 			space = r.Module.Space
 		}
 		blocker, ok := blockers[r.Stack]
-		g := Guards{Retry: RetryBlocker(r, st), Promote: PromoteBlocker(r, st)}
+		g := Guards{Retry: moduleRetryBlocker(r, st, versions), Promote: PromoteBlocker(r, st)}
 		out[i] = View{
 			Run: r, Stack: st.Stack, History: histories[r.ID], Comments: comments[r.ID],
 			External: externals[r.ID],

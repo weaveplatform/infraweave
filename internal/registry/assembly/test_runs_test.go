@@ -202,7 +202,7 @@ tests:
 			t.Fatal(err)
 		}
 		wantModule := runsapi.Module{
-			ID: m.ID, Slug: m.Slug, Name: m.Name, TerraformProvider: m.TerraformProvider, Space: m.Space,
+			ID: m.ID, Slug: m.Slug, Name: m.Name, TerraformProvider: m.TerraformProvider, Provider: m.Provider, Space: m.Space,
 			Labels: []string{}, Repository: m.Repository, Branch: "main", ProjectRoot: "network",
 			WorkflowTool: module.DefaultWorkflowTool,
 		}

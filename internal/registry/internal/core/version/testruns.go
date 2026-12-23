@@ -137,7 +137,8 @@ func newTestRun(rc runsapi.RuntimeConfigs, m port.Module, v Version, c testcase.
 		out = append(out, runsapi.ConfigElement{Name: e.Name, Checksum: hex.EncodeToString(sum[:]), Value: []byte(e.Value)})
 	}
 	mod := runsapi.Module{
-		ID: m.ID, Slug: m.Slug, Name: m.Name, TerraformProvider: m.TerraformProvider, Space: m.Space,
+		ID: m.ID, Slug: m.Slug, Name: m.Name, TerraformProvider: m.TerraformProvider, Provider: m.Provider,
+		Space:  m.Space,
 		Labels: slices.Clone(m.Labels), Administrative: m.Administrative, WorkerPool: m.WorkerPool,
 		Namespace: m.Namespace, Repository: m.Repository, Branch: m.Branch,
 		SparsePaths: slices.Clone(m.SparsePaths), WorkflowTool: m.WorkflowTool,

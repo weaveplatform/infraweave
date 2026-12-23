@@ -4829,6 +4829,42 @@
         "docs/research/reference/15-module-and-provider-registry.md"
       ],
       "status": "resolved"
+    },
+    {
+      "id": "C357",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "Do `run(id)` and `runStack(runId)` answer a module's test run, and where are its logs read? Observed on 2026-12-23: both answer not found; the run and its logs are read only through `module(id) { run(id) { logs } }`",
+      "howToCapture": "Query `run`, `runStack` and `module { run { logs } }` with a module test run's ID",
+      "blocks": "the run and run-log routes for a module's test run",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C358",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does `searchSchedulableRuns` answer for a module's test run waiting on a private pool with no worker, and what do the pool's `users` and `pendingRuns` answer? Observed on 2026-12-23: position 1; `stackId` and `stackName` are the module's; `isModule` true, the module's provider and space; the run `TESTING` in `READY`; `version` the version's ID; `users` lists the module with `isModule` true and `pendingRuns` is 1",
+      "howToCapture": "Create a module on a private pool with no worker, release a version with a test case, and query the pool's `searchSchedulableRuns`, `users` and `pendingRuns`",
+      "blocks": "the queue row of a module's test run and the pool's users",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C359",
+      "kind": "capture",
+      "area": "Module registry (report 15)",
+      "question": "What does `starSet` answer for a module? Observed on 2026-12-23: the module's `id` and `name`, typed `Stack`; the module's `starred` is then true",
+      "howToCapture": "Call `starSet(id: <module id>, star: true)` selecting `id` and `name`, then read `module { starred }`",
+      "blocks": "the body `starSet` answers for a module",
+      "reports": [
+        "docs/research/reference/15-module-and-provider-registry.md"
+      ],
+      "status": "resolved"
     }
   ]
 }

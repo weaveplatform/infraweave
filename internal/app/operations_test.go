@@ -456,7 +456,10 @@ func TestUnitOperationsOf(t *testing.T) {
 	// An operation whose {stackId} may name a module decides a module's
 	// action, under the modules feature, when it does.
 	upload := apiOperations()["POST "+BaseURL+"/stacks/{stackId}/local-workspace-uploads"]
-	wantModule := &accessapi.Required{Action: accessapi.ActionModuleUploadLocalWorkspace, Subject: accessapi.Subject{Kind: accessapi.SubjectPath, Param: "stackId", Entity: "module"}}
+	wantModule := &accessapi.Required{
+		Action:  accessapi.ActionModuleUploadLocalWorkspace,
+		Subject: accessapi.Subject{Kind: accessapi.SubjectPath, Param: "stackId", Entity: "module"},
+	}
 	if !reflect.DeepEqual(upload.ModuleRequired, wantModule) || !reflect.DeepEqual(upload.ModuleGate, gate("modules")) {
 		t.Errorf("uploadLocalWorkspace's module requirement: %+v under %+v", upload.ModuleRequired, upload.ModuleGate)
 	}

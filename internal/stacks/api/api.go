@@ -320,8 +320,26 @@ type ModuleUser struct {
 	CreatedAt   time.Time
 }
 
-// User is a stack or a module that uses an integration, as SearchUsers
-// reads it.
+// ModuleStars stars a module for its caller, a back edge internal/app
+// binds after it constructs the registry domain: a star's ID names a
+// stack or a module, which share IDs.
+type ModuleStars interface {
+	// SetStar stars p's account's module for p when star is set, and
+	// removes p's star otherwise, answering the module's name;
+	// ErrNotFound when the account has no such module.
+	SetStar(ctx context.Context, p kernel.Principal, module string, star bool) (string, error)
+}
+
+// PoolModules reads the modules that run on private worker pools, a back
+// edge internal/app binds after it constructs the registry domain, which
+// owns modules: the stacks domain is constructed before it.
+type PoolModules interface {
+	// OfPools lists acct's modules that name each of pools, by slug.
+	OfPools(ctx context.Context, acct kernel.AccountID, pools []kernel.ULID) (map[kernel.ULID][]ModuleUser, error)
+}
+
+// User is a stack or a module that uses an integration or a worker pool,
+// as SearchUsers and SearchPoolUsers read it.
 type User struct {
 	Slug, Name string
 	Space      kernel.ULID

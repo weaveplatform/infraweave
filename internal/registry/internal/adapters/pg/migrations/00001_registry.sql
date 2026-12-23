@@ -58,6 +58,17 @@ CREATE INDEX modules_space ON modules (account_id, space_id);
 CREATE INDEX modules_worker_pool ON modules (account_id, worker_pool_id)
     WHERE worker_pool_id IS NOT NULL;
 
+-- A caller's star on a module: the actor, a member or an API key, whose
+-- own view and search answer the module starred.
+CREATE TABLE module_stars (
+    account_id uuid NOT NULL,
+    module_id  uuid NOT NULL,
+    actor_kind text NOT NULL,
+    actor_id   uuid NOT NULL,
+    PRIMARY KEY (account_id, module_id, actor_kind, actor_id),
+    FOREIGN KEY (account_id, module_id) REFERENCES modules (account_id, id) ON DELETE CASCADE
+);
+
 -- A context's attachment to a module, which the configuration domain
 -- decides and hands to the registry. context_id has no foreign key
 -- because contexts belong to the configuration domain, which locks the

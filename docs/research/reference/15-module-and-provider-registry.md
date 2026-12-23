@@ -337,6 +337,9 @@ version (observed 2026-12-20, C341).
 | On self-hosted v7.0.0, proposed and module test runs left in `READY` with no worker are cancelled after 2 days (other runs after 7). Whether SaaS applies the same rule is *(unverified)* (C129). | [D] sh-changelog |
 | A version's metadata may be produced by a separate parsing run (`Version.metadataParsingRun`), populated only when parsing happens on a worker. | [G] |
 | A module also takes tasks: `taskCreate` with a module's ID as the stack runs a `TASK` run, which `searchRuns` answers with the module in the `stack` slot and `isModule: true`. | Observed 2026-12-20 (C328) |
+| `run(id)` and `runStack(runId)` answer not found for a module's test run; the run and its logs are read only through `module(id) { run(id) { logs } }`. | Observed 2026-12-23 (C357) |
+| A test run waiting on a private pool with no worker is in `searchSchedulableRuns` at position 1, with the module's `stackId` and `stackName`, `isModule: true`, the module's provider and space, the run `TESTING` and `READY`, and `version` the version's ID; the pool's `users` lists the module with `isModule: true`, and its `pendingRuns` is 1. | Observed 2026-12-23 (C358) |
+| `starSet(id: <module id>, star: true)` answers the module's `id` and `name`, typed `Stack`, and the module's `starred` is then true. | Observed 2026-12-23 (C359) |
 | The `run_updated` notification input of a module's test run could not be sampled: the account records no notification policy evaluation. | Attempted 2026-12-20 (C329) |
 
 ### 5.2 Local preview

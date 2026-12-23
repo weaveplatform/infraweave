@@ -125,7 +125,7 @@ func TestAccAPushedTarballBecomesTheVersionsArchive(t *testing.T) {
 		t.Errorf("the version's metadata is %+v, want the tarball's README and one input", got.Metadata)
 	}
 	entries, _ := h.entries(t, got.ArchiveKey)
-	var names []string
+	names := make([]string, 0, len(entries))
 	for _, e := range entries {
 		names = append(names, e.name)
 	}

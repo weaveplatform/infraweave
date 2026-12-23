@@ -148,14 +148,18 @@ func TestAccAProposedLocalWorkspaceStartsTheModulesTestRuns(t *testing.T) {
 
 	h.previewable(t, false)
 	before := len(h.runs.got)
-	if _, err := h.d.Modules().ProposeWorkspace(t.Context(), h.acct, h.module, h.upload(t, h.module, archive, true).String(), nil, "alice"); !errors.Is(err, registryapi.ErrLocalPreview) || len(h.runs.got) != before {
+	if _, err := h.d.Modules().
+		ProposeWorkspace(t.Context(), h.acct, h.module, h.upload(t, h.module, archive, true).String(), nil, "alice"); !errors.Is(err, registryapi.ErrLocalPreview) ||
+		len(h.runs.got) != before {
 		t.Errorf("a module without local preview: %v, want ErrLocalPreview and no run", err)
 	}
 	h.previewable(t, true)
 	if _, err := h.d.svc.SetDisabled(t.Context(), kernel.Principal{AccountID: h.acct}, "terraform-aws-vpc", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.d.Modules().ProposeWorkspace(t.Context(), h.acct, h.module, h.upload(t, h.module, archive, true).String(), nil, "alice"); !errors.Is(err, registryapi.ErrModuleDisabled) || len(h.runs.got) != before {
+	if _, err := h.d.Modules().
+		ProposeWorkspace(t.Context(), h.acct, h.module, h.upload(t, h.module, archive, true).String(), nil, "alice"); !errors.Is(err, registryapi.ErrModuleDisabled) ||
+		len(h.runs.got) != before {
 		t.Errorf("a disabled module: %v, want ErrModuleDisabled and no run", err)
 	}
 }

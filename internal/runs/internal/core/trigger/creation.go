@@ -21,6 +21,24 @@ import (
 
 var _ runsapi.Creator = (*Service)(nil)
 
+// creationInput is nil when in is a creation Create may take: an
+// ErrCreationInput for one it cannot, and ErrLocalWorkspace for a local
+// workspace on a run other than a module's test run.
+func creationInput(in runsapi.CreateRequest) error {
+	if in.Account.IsZero() || in.Commit.Hash == "" || in.TriggeredBy == "" || !creationOwner(in) ||
+		(in.Mode != runsapi.None && in.Mode != runsapi.OncePerCommit) || !creationShape(in) {
+		return runsapi.ErrCreationInput
+	}
+	if in.LocalWorkspace != "" && (in.Module == nil || in.Type != kernel.RunTypeTesting) {
+		return runsapi.ErrLocalWorkspace
+	}
+	if in.Priority != "" && !in.Priority.Valid() || in.PolicyLockCaller != "" &&
+		(!strings.HasPrefix(in.PolicyLockCaller, stacksapi.PolicyLockPrefix) || in.PolicyLockCaller == stacksapi.PolicyLockPrefix) {
+		return runsapi.ErrCreationInput
+	}
+	return nil
+}
+
 // Create is a trusted domain trigger, joining its caller's fenced transaction.
 // It preserves the source branch and requires an explicit deduplication mode;
 // the human Trigger operation keeps its existing authorization and reuse rules.
@@ -31,19 +49,8 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 	if !tx.In(ctx) {
 		return runsapi.CreatedRun{}, runsapi.ErrNoTransaction
 	}
-	if in.Account.IsZero() || in.Commit.Hash == "" || in.TriggeredBy == "" || !creationOwner(in) ||
-		(in.Mode != runsapi.None && in.Mode != runsapi.OncePerCommit) {
-		return runsapi.CreatedRun{}, runsapi.ErrCreationInput
-	}
-	if !creationShape(in) {
-		return runsapi.CreatedRun{}, runsapi.ErrCreationInput
-	}
-	if in.LocalWorkspace != "" && (in.Module == nil || in.Type != kernel.RunTypeTesting) {
-		return runsapi.CreatedRun{}, runsapi.ErrLocalWorkspace
-	}
-	if in.Priority != "" && !in.Priority.Valid() || in.PolicyLockCaller != "" &&
-		(!strings.HasPrefix(in.PolicyLockCaller, stacksapi.PolicyLockPrefix) || in.PolicyLockCaller == stacksapi.PolicyLockPrefix) {
-		return runsapi.CreatedRun{}, runsapi.ErrCreationInput
+	if err := creationInput(in); err != nil {
+		return runsapi.CreatedRun{}, err
 	}
 	receipts, err := creationReceipts(in.Receipts)
 	if err != nil {

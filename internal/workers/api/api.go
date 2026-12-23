@@ -68,6 +68,7 @@ type Queues interface {
 type PoolUser struct {
 	Slug, Name string
 	Space      kernel.ULID
+	IsModule   bool
 }
 
 // Users is the stacks domain's read of the stacks that select each pool,

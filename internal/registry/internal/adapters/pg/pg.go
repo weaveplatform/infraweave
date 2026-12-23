@@ -213,6 +213,46 @@ func (s *Store) UsersOf(ctx context.Context, acct kernel.AccountID, integration 
 	return out, nil
 }
 
+// SetStar stars acct's module id for actor when on is set, and removes
+// actor's star otherwise.
+func (s *Store) SetStar(ctx context.Context, acct kernel.AccountID, id kernel.ULID, actor port.Actor, on bool) error {
+	q := `DELETE FROM module_stars
+		WHERE account_id = $1 AND module_id = $2 AND actor_kind = $3 AND actor_id = $4`
+	if on {
+		q = `INSERT INTO module_stars (account_id, module_id, actor_kind, actor_id)
+			VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`
+	}
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, q, acct, id, string(actor.Kind), actor.ID); err != nil {
+		return fmt.Errorf("registry: star module %s: %w", id, sql.Unavailable(err))
+	}
+	return nil
+}
+
+// Starred reports whether actor has starred acct's module id.
+func (s *Store) Starred(ctx context.Context, acct kernel.AccountID, id kernel.ULID, actor port.Actor) (bool, error) {
+	var on bool
+	if err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM module_stars
+		WHERE account_id = $1 AND module_id = $2 AND actor_kind = $3 AND actor_id = $4)`,
+		acct, id, string(actor.Kind), actor.ID).Scan(&on); err != nil {
+		return false, fmt.Errorf("registry: read the star of module %s: %w", id, sql.Unavailable(err))
+	}
+	return on, nil
+}
+
+// OfPools lists acct's modules that name one of pools, by slug.
+func (s *Store) OfPools(ctx context.Context, acct kernel.AccountID, pools []kernel.ULID) ([]port.Module, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+columns+` FROM modules m
+		WHERE m.account_id = $1 AND m.worker_pool_id = ANY($2) ORDER BY m.slug`, acct, pools)
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules of pools: %w", sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (port.Module, error) { return scan(row) })
+	if err != nil {
+		return nil, fmt.Errorf("registry: read the modules of pools: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}
+
 // ByRepository lists the modules UsersOf lists whose repository is
 // namespace/name and that are not detached.
 func (s *Store) ByRepository(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string, namespace, name string) ([]port.Module, error) {

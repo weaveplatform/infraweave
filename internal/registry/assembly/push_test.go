@@ -82,30 +82,44 @@ func TestAccAPushReleasesTheNumberItsCommitNamesWhenNoLiveVersionHoldsIt(t *test
 		// the commit reports; empty for none.
 		refused string
 	}{
-		{name: "a free number", file: "module_version: 0.2.0\n", want: "0.2.0",
-			before: func(t *testing.T, h archiveHarness) { h.holding(t, "0.1.0", version.StateActive) }},
-		{name: "below the highest and skipping", file: "module_version: 0.4.0\n", want: "0.4.0",
+		{
+			name: "a free number", file: "module_version: 0.2.0\n", want: "0.2.0",
+			before: func(t *testing.T, h archiveHarness) { h.holding(t, "0.1.0", version.StateActive) },
+		},
+		{
+			name: "below the highest and skipping", file: "module_version: 0.4.0\n", want: "0.4.0",
 			before: func(t *testing.T, h archiveHarness) {
 				for _, n := range []string{"0.1.0", "0.2.0", "0.3.0", "1.0.0", "2.0.0"} {
 					h.holding(t, n, version.StateActive)
 				}
-			}},
-		{name: "held by an ACTIVE version", file: "module_version: 0.2.0\n",
-			before: func(t *testing.T, h archiveHarness) { h.holding(t, "0.2.0", version.StateActive) }},
-		{name: "held by a PENDING version", file: "module_version: 0.2.0\n",
-			before: func(t *testing.T, h archiveHarness) { h.holding(t, "0.2.0", version.StatePending) }},
-		{name: "a failed number", file: "module_version: 0.5.0\n", want: "0.5.0",
-			before: func(t *testing.T, h archiveHarness) { h.holding(t, "0.5.0", version.StateFailed) }},
+			},
+		},
+		{
+			name: "held by an ACTIVE version", file: "module_version: 0.2.0\n",
+			before: func(t *testing.T, h archiveHarness) { h.holding(t, "0.2.0", version.StateActive) },
+		},
+		{
+			name: "held by a PENDING version", file: "module_version: 0.2.0\n",
+			before: func(t *testing.T, h archiveHarness) { h.holding(t, "0.2.0", version.StatePending) },
+		},
+		{
+			name: "a failed number", file: "module_version: 0.5.0\n", want: "0.5.0",
+			before: func(t *testing.T, h archiveHarness) { h.holding(t, "0.5.0", version.StateFailed) },
+		},
 		{name: "no file", want: "0.1.0"},
-		{name: "no number while the default is held", file: "tests: []\n",
-			before: func(t *testing.T, h archiveHarness) { h.holding(t, "0.1.0", version.StateActive) }},
-		{name: "no number after the default was deleted", file: "tests: []\n", want: "0.1.0",
+		{
+			name: "no number while the default is held", file: "tests: []\n",
+			before: func(t *testing.T, h archiveHarness) { h.holding(t, "0.1.0", version.StateActive) },
+		},
+		{
+			name: "no number after the default was deleted", file: "tests: []\n", want: "0.1.0",
 			before: func(t *testing.T, h archiveHarness) {
 				v := h.holding(t, "0.1.0", version.StateActive)
 				if _, err := h.d.Modules().DeleteVersion(t.Context(), h.acct, h.module, v.ID); err != nil {
 					t.Fatal(err)
 				}
-			}},
+			},
+		},
 		{name: "a disabled module", file: "module_version: 0.2.0\n", disabled: true},
 		{name: "a number that is no version", file: "module_version: banana\n", refused: "could not parse module version: invalid semantic version"},
 		{name: "a file that is not YAML", file: "module_version: [0.2.0\n"},

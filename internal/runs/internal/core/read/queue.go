@@ -65,9 +65,15 @@ type Queued struct {
 type QueuedView struct {
 	Run      lifecycle.Run
 	Position int64
+	// Stack is the run's stack, or for a module's run the module's slug,
+	// name and space as the run carries them.
 	Stack    stacksapi.Stack
 	Provider string
 	Space    string
+	// IsModule is whether a module owns the run; Version is the module
+	// version a module's run tests, nil for one that tests none.
+	IsModule bool
+	Version  *kernel.ULID
 }
 
 // SearchQueue reads a page of q's runs on the stacks in the spaces p may
@@ -98,7 +104,27 @@ func (s *Service) SearchQueue(ctx context.Context, p kernel.Principal, q Queue, 
 			Edges: make([]search.Edge[QueuedView], len(res.Edges)),
 			Start: res.Start, End: res.End, HasNext: res.HasNext, HasPrevious: res.HasPrevious,
 		}
+		queued := make([]lifecycle.Run, len(res.Edges))
 		for i, e := range res.Edges {
+			queued[i] = e.Node.Run
+		}
+		versions, err := s.versionsOf(ctx, p.AccountID, queued)
+		if err != nil {
+			return search.Result[QueuedView]{}, err
+		}
+		for i, e := range res.Edges {
+			if m := e.Node.Run.Module; m != nil {
+				v := QueuedView{
+					Run: e.Node.Run, Position: e.Node.Position, Provider: m.Provider, Space: slugs[m.Space],
+					Stack:    stacksapi.Stack{Account: p.AccountID, ID: m.ID, Slug: m.Slug, Name: m.Name, Space: m.Space},
+					IsModule: true,
+				}
+				if version, ok := versions[e.Node.Run.ID]; ok {
+					v.Version = &version
+				}
+				out.Edges[i] = search.Edge[QueuedView]{Cursor: e.Cursor, Node: v}
+				continue
+			}
 			id := e.Node.Run.Stack
 			if _, ok := providers[id]; !ok {
 				st, err := s.d.Stacks.Settings(ctx, p.AccountID, id)

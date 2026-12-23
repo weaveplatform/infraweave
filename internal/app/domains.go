@@ -348,6 +348,8 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	registryDomain.GuardModules(configuration.ModuleGuard(), policies.ModuleGuard(), cloud.ModuleGuard())
 	access.GuardSpaces(registryDomain.SpaceGuard())
 	stacks.BindModuleIDs(registryDomain.ModuleIDs())
+	stacks.BindPoolModules(registryDomain.PoolModules())
+	stacks.BindModuleStars(registryDomain.ModuleStars())
 	workers.GuardPools(registryDomain.PoolGuard())
 	workers.BindModules(registryDomain.SpaceOf())
 	vcs, err := vcsassembly.New(vcsassembly.Deps{
@@ -395,6 +397,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	registryDomain.BindIntegrations(vcs.ModuleIntegrations())
 	registryDomain.BindSources(vcs.ModuleSources())
 	runs.BindModuleOwners(registryDomain.ModuleOwners())
+	runs.BindVersionRuns(registryDomain.VersionRuns())
 	stacks.BindPullRequests(vcs.PullRequests())
 	schedules := schedulesassembly.New(schedulesassembly.Deps{
 		DB:      db.Primary(),

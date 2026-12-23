@@ -83,7 +83,7 @@ func (s Server) searchUsers(ctx context.Context, u core.Users, in search.Input) 
 	}
 	for i, e := range res.Edges {
 		out.Edges[i] = api.WorkerPoolUserConnection{Cursor: e.Cursor, Node: api.WorkerPoolUser{
-			StackId: e.Node.Slug, StackName: e.Node.Name,
+			StackId: e.Node.Slug, StackName: e.Node.Name, IsModule: e.Node.IsModule,
 			SpaceDetails: api.SpaceRef{Id: slugs[e.Node.Space]},
 		}}
 	}

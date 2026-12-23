@@ -124,22 +124,24 @@ type CreateRequest struct {
 // ProjectRoot is the module's directory in its repository, and
 // SparsePaths the paths a sparse checkout fetches.
 type Module struct {
-	ID                kernel.ULID  `json:"id"`
-	Slug              string       `json:"slug"`
-	Name              string       `json:"name"`
-	TerraformProvider string       `json:"terraformProvider"`
-	Space             kernel.ULID  `json:"space"`
-	Labels            []string     `json:"labels"`
-	Administrative    bool         `json:"administrative"`
-	WorkerPool        *kernel.ULID `json:"workerPool,omitempty"`
-	Namespace         string       `json:"namespace,omitempty"`
-	Repository        string       `json:"repository"`
-	Branch            string       `json:"branch"`
-	TrackedCommit     Commit       `json:"trackedCommit"`
-	ProjectRoot       string       `json:"projectRoot,omitempty"`
-	SparsePaths       []string     `json:"sparsePaths,omitempty"`
-	WorkflowTool      string       `json:"workflowTool,omitempty"`
-	RunnerImage       string       `json:"runnerImage,omitempty"`
+	ID                kernel.ULID `json:"id"`
+	Slug              string      `json:"slug"`
+	Name              string      `json:"name"`
+	TerraformProvider string      `json:"terraformProvider"`
+	// Provider is the module's VCS provider, such as GITHUB.
+	Provider       string       `json:"provider,omitempty"`
+	Space          kernel.ULID  `json:"space"`
+	Labels         []string     `json:"labels"`
+	Administrative bool         `json:"administrative"`
+	WorkerPool     *kernel.ULID `json:"workerPool,omitempty"`
+	Namespace      string       `json:"namespace,omitempty"`
+	Repository     string       `json:"repository"`
+	Branch         string       `json:"branch"`
+	TrackedCommit  Commit       `json:"trackedCommit"`
+	ProjectRoot    string       `json:"projectRoot,omitempty"`
+	SparsePaths    []string     `json:"sparsePaths,omitempty"`
+	WorkflowTool   string       `json:"workflowTool,omitempty"`
+	RunnerImage    string       `json:"runnerImage,omitempty"`
 }
 
 // ConfigElement is an environment variable, or a file mounted at Name

@@ -211,6 +211,23 @@ func (s *Store) TestRunOf(ctx context.Context, acct kernel.AccountID, run kernel
 	return r, nil
 }
 
+// VersionsOf maps each of acct's runs that tests a version to the
+// version; a local workspace's run is in no version and not in the map.
+func (s *Store) VersionsOf(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID]kernel.ULID, error) {
+	// A failed Query returns rows that carry its error to ForEachRow.
+	rows, _ := tx.Q(ctx, s.db).Query(ctx, `SELECT run_id, version_id FROM module_version_test_runs
+		WHERE account_id = $1 AND run_id = ANY($2) AND version_id IS NOT NULL`, acct, runs)
+	out := make(map[kernel.ULID]kernel.ULID, len(runs))
+	var run, v kernel.ULID
+	if _, err := pgx.ForEachRow(rows, []any{&run, &v}, func() error {
+		out[run] = v
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("registry: read the versions of test runs: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}
+
 // LockVersion reads acct's module's version id FOR UPDATE.
 func (s *Store) LockVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (version.Version, error) {
 	v, err := scanVersion(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+versionColumns+`

@@ -24598,7 +24598,7 @@ paths:
       operationId: starSet
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_SET_STAR
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - in: path
           name: stackId

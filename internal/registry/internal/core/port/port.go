@@ -84,7 +84,18 @@ type Scope struct {
 	Reachable, Admin, Write []kernel.ULID
 	Spaces                  []accessapi.SpaceNode
 	Pools                   []PoolName
+	// Actor is the caller, whose own stars the starred field reads.
+	Actor Actor
 }
+
+// Actor is a member or an API key, the holder of a star.
+type Actor struct {
+	Kind kernel.PrincipalKind
+	ID   kernel.ULID
+}
+
+// ActorOf is p's actor.
+func ActorOf(p kernel.Principal) Actor { return Actor{Kind: p.Kind, ID: p.ActorID} }
 
 // PoolName is a worker pool's ID and the name the workers domain gives
 // it.
@@ -151,6 +162,11 @@ type Store interface {
 	// ByRepository lists the modules UsersOf lists whose repository is
 	// namespace/name and that are not detached.
 	ByRepository(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, defaults []string, namespace, name string) ([]Module, error)
+	// SetStar stars acct's module id for actor when on is set, and
+	// removes actor's star otherwise.
+	SetStar(ctx context.Context, acct kernel.AccountID, id kernel.ULID, actor Actor, on bool) error
+	// Starred reports whether actor has starred acct's module id.
+	Starred(ctx context.Context, acct kernel.AccountID, id kernel.ULID, actor Actor) (bool, error)
 
 	// AttachContext writes a, or the priority and kind of the attachment
 	// its context already has to its module.

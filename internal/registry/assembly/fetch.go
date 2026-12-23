@@ -37,6 +37,8 @@ func FetchClient(s Settings) (*http.Client, error) {
 
 // errInsecureRedirect refuses a tarball's redirect to a URL that is not
 // https.
+var errRedirectLoop = errors.New("registry: the tarball URL redirects more than ten times")
+
 var errInsecureRedirect = errors.New("registry: the tarball URL redirects to a URL that is not https")
 
 // httpsRedirects follows a redirect to an https URL, at most ten.
@@ -45,7 +47,7 @@ func httpsRedirects(req *http.Request, via []*http.Request) error {
 		return fmt.Errorf("%w: %s", errInsecureRedirect, req.URL.Redacted())
 	}
 	if len(via) >= 10 {
-		return fmt.Errorf("registry: the tarball URL redirects more than %d times", len(via))
+		return errRedirectLoop
 	}
 	return nil
 }

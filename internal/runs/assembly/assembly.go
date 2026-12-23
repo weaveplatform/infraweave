@@ -572,7 +572,14 @@ func (d *Domain) BindModuleSources(s runsapi.ModuleRunSources) { d.handover.Bind
 // BindModuleOwners binds the registry's reads of the module a task names
 // by its ID, the back edge internal/app binds once that domain is
 // constructed.
-func (d *Domain) BindModuleOwners(m runsapi.ModuleOwners) { d.trigger.BindModuleOwners(m) }
+func (d *Domain) BindModuleOwners(m runsapi.ModuleOwners) {
+	d.trigger.BindModuleOwners(m)
+	d.control.BindModuleOwners(m)
+}
+
+// BindVersionRuns binds the registry's reads of the version each module
+// test run tests.
+func (d *Domain) BindVersionRuns(v runsapi.VersionRuns) { d.read.BindVersionRuns(v) }
 
 // ModuleRuns lists and deletes a module's runs, the forward edge
 // internal/app hands the registry, which owns modules.
