@@ -12,7 +12,9 @@ import (
 
 // deletable matches a request that deletes or reads back one thing
 // offboarding removes, never a listing.
-var deletable = regexp.MustCompile(`^/(api/v1/(stacks|contexts|azure-integrations|aws-integrations|spaces|api-keys)|operator/v1/organizations)/[^/]+$`)
+var deletable = regexp.MustCompile(
+	`^/(api/v1/(stacks|modules|terraform-providers|contexts|policies|[a-z-]+-integrations|worker-pools|spaces|api-keys)|operator/v1/organizations)/[^/]+$`,
+)
 
 // removals are the deletions and readbacks the platform received from the
 // request numbered from on, as "METHOD path", in order.
@@ -266,7 +268,7 @@ func TestUnitALeftoverListingThatCannotBeReadStopsOffboarding(t *testing.T) {
 		})
 	}
 	b := cannedBrowser(t, map[string]string{"/api/v1/stacks": "not json"})
-	if _, err := listLeftovers(context.Background(), b, leftoverKinds[0]); err == nil || err.Error() != "stack list answered 200" {
+	if _, err := listLeftovers(context.Background(), b, leftoverKinds[0], spaceTree{}); err == nil || err.Error() != "stack list answered 200" {
 		t.Fatalf("a listing that is not JSON = %v", err)
 	}
 }
@@ -304,7 +306,8 @@ func TestUnitALeftContextIsDeletedAfterTheStacksAndBeforeTheRunSpace(t *testing.
 	}
 }
 
-// A run space that still holds what no listing names refuses its
+// A run space that still holds the run's own worker pool, which its hosting's
+// teardown removes, refuses its
 // deletion, and the failure carries the platform's reason, which names
 // what holds the space.
 func TestUnitARefusedRunSpaceDeletionCarriesThePlatformsReason(t *testing.T) {
@@ -313,7 +316,7 @@ func TestUnitARefusedRunSpaceDeletionCarriesThePlatformsReason(t *testing.T) {
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
-	f.addEntity(contextsRoute, AccountSlug, "unprefixed", r.record.RunSpaceID)
+	f.addEntity(poolsRoute, AccountSlug, "attached", r.record.RunSpaceID)
 	_, err := Offboard(context.Background(), f.config(), r.record)
 	var refusal *Refused
 	if !errors.As(err, &refusal) || refusal.Step != "run space delete" || refusal.Status != http.StatusUnprocessableEntity ||

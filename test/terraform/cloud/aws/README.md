@@ -90,7 +90,7 @@ grant already covers the upload.
 | `fips140` | no | default `off`, which sets nothing and leaves the image's default mode, `on`; `on` or `only` sets `GODEBUG=fips140=<mode>` in the `infraweave` container. A `--fips` run sets `only` |
 | `vpc_cidr` | no | default `10.64.0.0/16`; /20 or larger |
 | `cpu_architecture`, `task_cpu`, `task_memory` | no | default `ARM64`, 1024, 2048 |
-| `postgres_version`, `db_instance_class` | no | default `18`, `db.t4g.micro` |
+| `postgres_version`, `db_instance_class` | no | default `18`, `db.t4g.medium`. `db.t4g.micro` admits the connections of two tasks but has too little memory for them |
 | `log_level`, `log_retention_days` | no | default `info`, 7 |
 
 `image` is the `image` field of `server-image.json`, which

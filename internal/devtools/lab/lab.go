@@ -27,6 +27,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/fipsgate"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/gocache"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/identifiers"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/issue"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/runstate"
@@ -103,6 +104,9 @@ type Config struct {
 	// GoCache holds the gocache commands' settings:
 	// INFRAWEAVE_LAB_GOCACHE_SINCE sets gocache.since.
 	GoCache gocache.Settings `mapstructure:"gocache"`
+	// Identifiers holds the identifiers commands' settings:
+	// INFRAWEAVE_LAB_IDENTIFIERS_FILE sets identifiers.file.
+	Identifiers identifiers.Settings `mapstructure:"identifiers"`
 	// Issue holds issue's settings: INFRAWEAVE_LAB_ISSUE_TITLE sets
 	// issue.title.
 	Issue issue.Settings `mapstructure:"issue"`
@@ -121,7 +125,23 @@ type Config struct {
 // the command's name: tunnel url's --session-directory is
 // tunnel.session-directory.
 var sections = []string{
-	"tunnel", "app", "tls", "password", "maps", "misses", "bootstrap", "fips-gate", "revision", "changed", "baseline", "gocache", "issue", "status", "reap", "publications",
+	"tunnel",
+	"app",
+	"tls",
+	"password",
+	"maps",
+	"misses",
+	"bootstrap",
+	"fips-gate",
+	"revision",
+	"changed",
+	"baseline",
+	"gocache",
+	"identifiers",
+	"issue",
+	"status",
+	"reap",
+	"publications",
 }
 
 // Execute runs infraweave-lab with the process's arguments, cancelling the
@@ -190,6 +210,8 @@ func newRoot(t tools) *cobra.Command {
 			"    and publishes the baseline (baseline);\n" +
 			"  - packs what a job used of Go's build and test cache, for main to publish\n" +
 			"    (gocache);\n" +
+			"  - masks a cloud job's account identifiers in its log and searches what it is\n" +
+			"    about to upload for them (identifiers);\n" +
 			"  - chooses the published worker artifacts and server image a cloud run\n" +
 			"    installs, refusing an older publication whose inputs changed since\n" +
 			"    (publications).\n\n" +
@@ -217,7 +239,7 @@ func newRoot(t tools) *cobra.Command {
 	}
 	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections sel, matrix, unit,\n"+
 		"run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, revision,\n"+
-		"changed, baseline, gocache, issue, status, reap and publications, whose keys are their commands' flag names;\n"+
+		"changed, baseline, gocache, identifiers, issue, status, reap and publications, whose keys are their commands' flag names;\n"+
 		"run, up, down, verify and preflight read run, and the repeated --capability-profile\n"+
 		"of preflight and run is run.capability-profiles.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
@@ -243,6 +265,7 @@ func newRoot(t tools) *cobra.Command {
 			bootstrap.DefaultTools(func() (string, error) { return repositoryRoot(t.dir) })),
 		newFIPSGate(t), newRevision(t), newMtimes(t), newChanged(t), newBaseline(t),
 		gocache.NewCommand(section(func(c *Config) gocache.Settings { return c.GoCache }), gocache.Tools{Now: time.Now, Sleep: gocache.Sleep, Getenv: os.Getenv}),
+		identifiers.NewCommand(section(func(c *Config) identifiers.Settings { return c.Identifiers }), os.Getenv),
 		issue.NewCommand(section(func(c *Config) issue.Settings { return c.Issue }),
 			issue.Tools{Commands: t.commands, GH: "gh", Getenv: os.Getenv}),
 		status.NewCommand(section(func(c *Config) status.Settings { return c.Status }),

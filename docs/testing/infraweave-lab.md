@@ -548,6 +548,8 @@ absence again.
 | [`gocache pack`](#infraweave-lab-gocache-pack) | archives the Go cache entries a job used or wrote | no | no | no |
 | [`gocache unpack`](#infraweave-lab-gocache-unpack) | writes archived entries into a Go cache | no | no | no |
 | [`gocache wait`](#infraweave-lab-gocache-wait) | waits, within a bound, for `main`'s publish run of a commit to save its go caches | no | no | the GitHub API, for the publish run |
+| [`identifiers mask`](#infraweave-lab-identifiers-mask) | registers a cloud job's account identifiers as GitHub log masks | no | no | no |
+| [`identifiers check`](#infraweave-lab-identifiers-check) | fails when a file about to be uploaded holds an account identifier, whole or truncated | no | no | no |
 | [`issue`](#infraweave-lab-issue) | opens or comments on the issue that tracks a scheduled job's failures | no | no | `gh`, for the issue |
 | [`publications choose`](#infraweave-lab-publications-choose) | chooses the published worker artifacts and server image a cloud run installs, refusing an older publication whose image's inputs changed since, or with `--plan` says whether the run publishes its commit itself | no | no | the GitHub API, for the publishing runs and the run's artifacts |
 
@@ -571,7 +573,7 @@ build's version and `--help` the help of any command.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--config` | none | YAML file of settings: fips at the top, and the sections select-tests, matrix, unit, run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline, gocache, issue, status and reap, whose keys are their commands' flag names; run, up, down, verify and preflight read run, and the repeated --capability-profile of preflight and run is run.capability-profiles. | the path of a YAML file. A key that names no setting fails the command. | none; the settings come from flags and INFRAWEAVE_LAB_* variables alone. | to keep settings across commands, such as run.root and run.terraform for up, verify and down; a flag or variable overrides the file. |
+| `--config` | none | YAML file of settings: fips at the top, and the sections select-tests, matrix, unit, run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline, gocache, identifiers, issue, status and reap, whose keys are their commands' flag names; run, up, down, verify and preflight read run, and the repeated --capability-profile of preflight and run is run.capability-profiles. | the path of a YAML file. A key that names no setting fails the command. | none; the settings come from flags and INFRAWEAVE_LAB_* variables alone. | to keep settings across commands, such as run.root and run.terraform for up, verify and down; a flag or variable overrides the file. |
 
 ```sh
 infraweave-lab --config lab.yaml verify
@@ -981,14 +983,18 @@ with its own `coverage/`, `evidence/acceptance.log`,
 deployment's diagnostics in its `evidence/` and `refusals.json`, what the
 clouds and providers refused, without identifiers. After a capability profile
 on the deployed target, the run lists the spaces below the run space, and
-the stacks, contexts and AWS and Azure integrations in or below it, with
-the `accountAdmin` key and records those whose names start `acc-` or
-`fed-`, what a gherkin feature scenario's
-cleanup left, each as its kind and name, in
+every kind that keeps a space from being deleted in or below it, with
+the `accountAdmin` key and records them, whatever their names, as what a
+gherkin feature scenario's cleanup left, each as its kind and name, in
 `evidence/<name>/leftovers.json` of the run directory, an empty list when
 there are none; any such leftover, or a list that cannot be read, fails
-that capability profile. The teardown's offboarding records the stacks,
-contexts and integrations whose names start `acc-` or `fed-`, in every account of every run
+that capability profile. The kinds are stacks, modules, Terraform
+providers, contexts, policies, Azure, AWS and version control
+integrations, and worker pools, of which only one whose name starts
+`acc-` counts, since the run's own are attached there; a test holds the
+list to the guards the product refuses a space's deletion with. The
+teardown's offboarding records the same in the run space, and those whose
+names start `acc-` or `fed-` anywhere else, in every account of every run
 organization, in `evidence/leftovers.json` of the run directory before it
 deletes them; any it names fails the run once they are deleted, as
 [`infraweave-lab down`](#infraweave-lab-down) describes. Beside them:
@@ -1208,15 +1214,18 @@ journal.
 
 Offboarding takes each run organization apart through the platform's API
 as the test user, never its database, in this order. In each account of
-each organization the onboarding record names, it lists the stacks, the
-contexts and the Azure and AWS integrations whose names start `acc-` or
-`fed-`, a relying party's own, and records everything found so far in `evidence/leftovers.json`; then it
-deletes those stacks, whose deletion takes each stack's Google Cloud
-integration and service account with it, then those contexts, which the
-platform keeps while a stack is attached and which keep their space from
-being deleted, then those integrations, each Azure
-deletion taking its Entra application with it, then the run space and
-the keys. Last, the operator deletes each organization. Each deletion is
+each organization the onboarding record names, it lists every kind
+that keeps a space from being deleted, taking what is in the run space or
+below it, whatever its name, and what is elsewhere with a name that starts
+`acc-` or `fed-`, a relying party's own; of the run space's worker pools
+it takes only those named `acc-`, since the others are the run's own. It
+records everything found so far in `evidence/leftovers.json`; then it
+deletes the stacks, whose deletion takes each stack's Google Cloud
+integration and service account with it, then the modules and Terraform
+providers, then what those used, which the platform keeps while a stack or
+a module is attached: the contexts, the policies, the integrations, each
+Azure deletion taking its Entra application with it, and the worker pools.
+Then it deletes the spaces below the run space, the run space and the keys. Last, the operator deletes each organization. Each deletion is
 read back as 404; whatever is already absent counts as done, so a
 repeated teardown passes, and offboarding never waits on an
 organization's purge. A stack that refuses its deletion, such as one with
@@ -2678,6 +2687,64 @@ older cache, as with no publish run. It reads `GH_TOKEN`, a token with
 infraweave-lab gocache wait --commit "$MERGE_BASE" --systems '["ubuntu-latest","windows-latest"]'
 ```
 
+### `infraweave-lab identifiers`
+
+Keeps the account, tenant, subscription and project identifiers of a
+job's clouds out of what a public repository serves to anyone: the job's
+log and its artifacts. The run's own redaction covers what `infraweave-lab`
+prints and publishes; `mask` covers what other tools and the runner print, such
+as the host names of harden-runner's network report, and `check` searches
+the artifacts whoever wrote them. The `ci` rule `cloud-identifiers` holds
+every job that reads a secret naming a cloud account to running `mask` on
+each such secret before any other step reads one, and to uploading nothing
+`check` has not searched and passed.
+
+```sh
+infraweave-lab identifiers --help
+```
+
+#### `infraweave-lab identifiers mask`
+
+Reads `CLOUD_IDENTIFIERS`, the job's cloud configuration one value after
+another: role and key ARNs, resource paths, service accounts, tenant and
+subscription IDs and the inputs files' JSON. It prints one `::add-mask::`
+workflow command for each account, tenant, subscription and project they
+name, which the runner consumes instead of printing, and writes them to
+`--file` for `check`. A mask is an exact text, so the four beginnings a
+tool cuts a GUID to are masked too. A project ID that is part of
+`GITHUB_REPOSITORY` is masked only as `projects/<id>` and
+`<id>.iam.gserviceaccount.com`: as a word it is the repository's public
+name, and masking it would blank that name throughout the log. It fails
+when `CLOUD_IDENTIFIERS` names no account.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--file` | `identifiers.file` | File to keep the identifiers in, readable by its owner alone. | a path; mask creates its directory. | none; it is required. | always; give check the same file. |
+
+```sh
+CLOUD_IDENTIFIERS="$SECRETS" infraweave-lab identifiers mask --file "$RUNNER_TEMP/identifiers/cloud.json"
+```
+
+#### `infraweave-lab identifiers check`
+
+`identifiers check --file <file> <path>...` searches every file the paths
+name, and the files' names, for each identifier of `--file`, whole or
+truncated: a beginning before `...` or `…`, and at least a GUID's first
+group or ten digits of a number anywhere. A path is a file, a directory or
+a pattern with `*`, as an upload's is, and one that matches nothing is
+skipped, as the upload skips it. It fails naming each file, line and kind
+of identifier, never the value. A job runs it before its first upload,
+which depends on it passing, so a missed redaction costs the evidence and
+not the identifier.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--file` | `identifiers.file` | File that holds the identifiers to search for. | the path mask wrote. | none; it is required. | always. |
+
+```sh
+infraweave-lab identifiers check --file "$RUNNER_TEMP/identifiers/cloud.json" "$RUNNER_TEMP/run/evidence"
+```
+
 ### `infraweave-lab issue`
 
 Files a failed scheduled run: it comments on the open issue whose title
@@ -2949,6 +3016,7 @@ and default.
 | `gocache.output` | `--output`, `-o` | `INFRAWEAVE_LAB_GOCACHE_OUTPUT` | `gocache pack` |
 | `gocache.commit` | `--commit` | `INFRAWEAVE_LAB_GOCACHE_COMMIT` | `gocache wait` |
 | `gocache.systems` | `--systems` | `INFRAWEAVE_LAB_GOCACHE_SYSTEMS` | `gocache wait` |
+| `identifiers.file` | `--file` | `INFRAWEAVE_LAB_IDENTIFIERS_FILE` | `identifiers check`, `identifiers mask` |
 | `issue.title` | `--title` | `INFRAWEAVE_LAB_ISSUE_TITLE` | `issue` |
 | `issue.result` | `--result` | `INFRAWEAVE_LAB_ISSUE_RESULT` | `issue` |
 | `issue.directory` | `--directory` | `INFRAWEAVE_LAB_ISSUE_DIRECTORY` | `issue` |

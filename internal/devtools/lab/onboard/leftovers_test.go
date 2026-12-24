@@ -11,9 +11,9 @@ import (
 	"testing"
 )
 
-// Leftovers names the spaces below the run space, at any depth, whose
-// names carry the gherkin feature scenario prefix, and none outside it or without it.
-func TestUnitLeftoversNameThePrefixedSpacesBelowTheRunSpace(t *testing.T) {
+// Leftovers names the spaces below the run space, at any depth and of any
+// name, and none outside it.
+func TestUnitLeftoversNameTheSpacesBelowTheRunSpace(t *testing.T) {
 	f := newFake(t)
 	r := onboardRun(t, f)
 	if r.err != nil {
@@ -28,13 +28,13 @@ func TestUnitLeftoversNameThePrefixedSpacesBelowTheRunSpace(t *testing.T) {
 	for name, parent := range map[string]string{
 		"acc-0a1b2c3d-Team":  r.record.RunSpaceID,
 		"acc-0a1b2c3d-Inner": "acc-0a1b2c3d-Team",
-		"kept":               r.record.RunSpaceID,
+		"unnamed":            r.record.RunSpaceID,
 		"acc-ffffffff-Top":   runSpaceParent,
 	} {
 		f.spaces[account+"/"+name] = &fakeSpace{account: account, parent: parent}
 	}
 	got, err := Leftovers(context.Background(), f.config(), keyFile, r.record.RunSpaceID)
-	if want := []string{"space acc-0a1b2c3d-Inner", "space acc-0a1b2c3d-Team"}; err != nil || !slices.Equal(got, want) {
+	if want := []string{"space acc-0a1b2c3d-Inner", "space acc-0a1b2c3d-Team", "space unnamed"}; err != nil || !slices.Equal(got, want) {
 		t.Fatalf("leftovers = %v, %v; want %v", got, err, want)
 	}
 }
@@ -81,8 +81,8 @@ func TestUnitBelowStopsOnACycle(t *testing.T) {
 
 // A stack or a context in the run space or below it keeps the run space
 // from being deleted at teardown, so the check after each capability
-// profile names those a gherkin feature scenario left there too.
-func TestUnitLeftoversNameThePrefixedStacksAndContextsInOrBelowTheRunSpace(t *testing.T) {
+// profile names those a gherkin feature scenario left there too, whatever their names.
+func TestUnitLeftoversNameTheStacksAndContextsInOrBelowTheRunSpace(t *testing.T) {
 	f := newFake(t)
 	r := onboardRun(t, f)
 	if r.err != nil {
@@ -94,7 +94,7 @@ func TestUnitLeftoversNameThePrefixedStacksAndContextsInOrBelowTheRunSpace(t *te
 	f.spaces[account+"/acc-0a1b2c3d-Team"] = &fakeSpace{account: account, parent: runSpace}
 	f.addEntity(contextsRoute, AccountSlug, "acc-0a1b2c3d-fed-aws-server", runSpace)
 	f.addEntity(contextsRoute, AccountSlug, "acc-0a1b2c3d-inner", "acc-0a1b2c3d-Team")
-	f.addEntity(contextsRoute, AccountSlug, "kept", runSpace)
+	f.addEntity(contextsRoute, AccountSlug, "unnamed", runSpace)
 	f.addEntity(contextsRoute, AccountSlug, "acc-ffffffff-elsewhere", runSpaceParent)
 	f.addEntity(stacksRoute, AccountSlug, "acc-0a1b2c3d-web", runSpace)
 	f.addEntity(stacksRoute, AccountSlug, "acc-ffffffff-elsewhere", runSpaceParent)
@@ -103,7 +103,7 @@ func TestUnitLeftoversNameThePrefixedStacksAndContextsInOrBelowTheRunSpace(t *te
 	got, err := Leftovers(context.Background(), f.config(), keyFile, runSpace)
 	want := []string{
 		"aws integration acc-0a1b2c3d-role", "azure integration fed-azure-worker-ungranted",
-		"context acc-0a1b2c3d-fed-aws-server", "context acc-0a1b2c3d-inner", "space acc-0a1b2c3d-Team", "stack acc-0a1b2c3d-web",
+		"context acc-0a1b2c3d-fed-aws-server", "context acc-0a1b2c3d-inner", "context unnamed", "space acc-0a1b2c3d-Team", "stack acc-0a1b2c3d-web",
 	}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("leftovers = %v, %v; want %v", got, err, want)

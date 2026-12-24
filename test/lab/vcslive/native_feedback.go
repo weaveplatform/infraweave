@@ -313,14 +313,20 @@ func (n *Native) Minimized(ctx context.Context, node string) (bool, error) {
 				Reason    string `json:"minimizedReason"`
 			} `json:"node"`
 		} `json:"data"`
-		Errors []json.RawMessage `json:"errors"`
+		Errors []struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"errors"`
 	}
 	query := map[string]any{"query": `query($id:ID!){node(id:$id){... on IssueComment{id isMinimized minimizedReason}}}`, "variables": map[string]string{"id": node}}
 	if err := n.send(ctx, http.MethodPost, "/graphql", query, &response); err != nil {
 		return false, err
 	}
 	v := response.Data.Node
-	if len(response.Errors) > 0 || v.ID != node || v.Minimized == nil {
+	if len(response.Errors) > 0 {
+		return false, fmt.Errorf("%w: %s: %s", ErrNative, response.Errors[0].Type, response.Errors[0].Message)
+	}
+	if v.ID != node || v.Minimized == nil {
 		return false, ErrNative
 	}
 	return *v.Minimized && v.Reason == "outdated", nil

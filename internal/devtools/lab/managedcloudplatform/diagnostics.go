@@ -68,14 +68,16 @@ const (
 )
 
 var (
-	// emailAddress, bearerToken, userInfo, subscriptionPath, accountARN and
-	// projectNumber find, by form, the values the redactor was never handed,
-	// such as an e-mail address in a provider's error or a token a tool echoed.
+	// emailAddress, bearerToken, userInfo, subscriptionPath, tenantPath, accountARN
+	// and projectNumber find, by form, the values the redactor was never handed,
+	// such as an e-mail address in a provider's error or a token a tool echoed. The paths and the ARN
+	// also match an identifier a tool cut short.
 	emailAddress     = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`)
 	bearerToken      = regexp.MustCompile(`eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*`)
 	userInfo         = regexp.MustCompile(`(://)[^/\s:@"'\\]+:[^/\s@"'\\]+@`)
-	subscriptionPath = regexp.MustCompile(`(?i)(/subscriptions/)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
-	accountARN       = regexp.MustCompile(`(arn:aws[a-z-]*:[a-z0-9-]*:[a-z0-9-]*:)[0-9]{12}(:)`)
+	subscriptionPath = regexp.MustCompile(`(?i)(/subscriptions/)[0-9a-f]{8}(?:-[0-9a-f]{0,12}){0,4}`)
+	tenantPath       = regexp.MustCompile(`(?i)(/tenants/)[0-9a-f]{8}(?:-[0-9a-f]{0,12}){0,4}`)
+	accountARN       = regexp.MustCompile(`(arn:aws[a-z-]*:[a-z0-9-]*:[a-z0-9-]*:)[0-9]{4,12}(:|\.\.\.|…)`)
 	projectNumber    = regexp.MustCompile(`(projects/)[0-9]{6,}`)
 	// secretName matches the environment variables that hold a credential.
 	secretName = regexp.MustCompile(`(?i)(TOKEN|SECRET|PASSWORD|PRIVATE_KEY|ACCESS_KEY_ID|API_KEY|SESSION_KEY)$`)
@@ -92,6 +94,7 @@ func forms(r *evidence.Redactor) {
 	r.Pattern(bearerToken, "[token]")
 	r.Pattern(userInfo, "${1}[redacted]@")
 	r.Pattern(subscriptionPath, "${1}[subscription_id]")
+	r.Pattern(tenantPath, "${1}[tenant_id]")
 	r.Pattern(accountARN, "${1}[account_id]${2}")
 	r.Pattern(projectNumber, "${1}[project_number]")
 }

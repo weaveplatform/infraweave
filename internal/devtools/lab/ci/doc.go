@@ -7,7 +7,8 @@
 // passes without, a job that runs outside the plan's verdict, a Go job off
 // main's cache, a restore of main's cache keyed on another commit than the
 // one the checkout merges into, a record collected before its writer
-// finished, a test job named outside the test taxonomy, a docs check that
+// finished, a cloud job whose log or artifacts could hold an account's
+// identifier, a test job named outside the test taxonomy, a docs check that
 // does not run on every pull request, and the rest that Rules lists.
 //
 // # Input and output

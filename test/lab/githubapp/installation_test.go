@@ -37,7 +37,9 @@ func TestUnitAnInstallationTokenIsNarrowedToTheRunsRepositoryAndKeptWhileItLasts
 		}
 		if asked.Repositories[0] == "refused" {
 			w.WriteHeader(http.StatusUnprocessableEntity)
-			_ = json.NewEncoder(w).Encode(map[string]string{"message": "The permissions requested are not granted to this installation."})
+			_ = json.NewEncoder(w).Encode(map[string]any{"message": "The permissions requested are not granted to this installation.", "errors": []map[string]string{
+				{"resource": "Installation", "field": "permissions", "code": "invalid", "message": "contents"},
+			}})
 			return
 		}
 		minted = append(minted, asked)
@@ -59,7 +61,8 @@ func TestUnitAnInstallationTokenIsNarrowedToTheRunsRepositoryAndKeptWhileItLasts
 	read()
 	read()
 	if len(minted) != 1 || len(minted[0].Repositories) != 1 || minted[0].Repositories[0] != "run" ||
-		len(minted[0].Permissions) != 2 || minted[0].Permissions["checks"] != "read" || minted[0].Permissions["pull_requests"] != "write" {
+		len(minted[0].Permissions) != 3 || minted[0].Permissions["contents"] != "read" ||
+		minted[0].Permissions["checks"] != "read" || minted[0].Permissions["pull_requests"] != "write" {
 		t.Fatalf("minted %+v, want one token for the run's repository alone", minted)
 	}
 
@@ -79,7 +82,7 @@ func TestUnitAnInstallationTokenIsNarrowedToTheRunsRepositoryAndKeptWhileItLasts
 	// GitHub's own message says which permission or installation is missing.
 	refused, _ := InstallationTokensAt("42", syntheticKey(t), "lab", "refused", srv.URL+"/")
 	if _, err := refused(t.Context()); !errors.Is(err, ErrInstallation) ||
-		!strings.Contains(err.Error(), "422: The permissions requested are not granted to this installation.") {
+		!strings.Contains(err.Error(), "422: The permissions requested are not granted to this installation. [Installation permissions invalid contents]") {
 		t.Errorf("a refused token = %v", err)
 	}
 	elsewhere, _ := InstallationTokensAt("42", syntheticKey(t), "elsewhere", "run", srv.URL+"/")

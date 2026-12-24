@@ -105,6 +105,9 @@ value; `TestAccFederationReadScriptPrintsNoSecret` runs it in the
 OpenTofu runner image against the fakes and scans its output. The
 verdict step reads the run's `PLANNING` log, holds the principal and hash
 to the relying party's, and appends the admission to `admissions.json`.
+A relying party no step grants must refuse the read of a run that signed
+in: a refused sign-in fails the step, since it proves nothing about the
+grant.
 The AWS outlines whose runs apply trigger a tracked run, confirm it once
 it is `UNCONFIRMED` and wait for `FINISHED`; their verdict step holds both
 the `PLANNING` and the `APPLYING` log to the principal and hash, and on
@@ -114,8 +117,8 @@ principal in each phase.
 | Step | Local machine | Cloud hosting environment |
 |---|---|---|
 | the servers and the launchers hold the cloud identities | gives the servers the fakes' AWS session, Entra ID application and Google Cloud service account, and each pool's launcher its worker pool cloud's host identity, which the other two clouds' fakes trust | the deployment's own; the step does nothing |
-| a stack with an integration | creates the stack and its AWS, Azure or Google Cloud integration on the server-assumed or worker-assumed path, consenting the Azure application in `entrafake` | the same, with the manifest's tenant and subscription |
-| the grant at run time | grants the integration's application the container in `entrafake`, or its service account the bucket in `gcpfake`; a relying party not granted at run time fails the step | on `azure`, signs in as the grant principal the manifest's `federation.azure.grantClientId` names, with the federated token in `AZURE_FEDERATED_TOKEN_FILE`, consents to the integration's application (`POST /v1.0/servicePrincipals`) and assigns its service principal Storage Blob Data Reader on the relying party's container; on `gcp`, as the run's Google Cloud identity, adds `roles/storage.objectViewer` for the integration's service account to the bucket's policy under the etag it read; a relying party not granted at run time fails the step |
+| a stack with an integration | creates the stack and its AWS, Azure or Google Cloud integration on the server-assumed or worker-assumed path, consenting the Azure application in `entrafake` | the same, with the manifest's tenant and subscription, consenting the Azure application (`POST /v1.0/servicePrincipals`) as the grant principal the manifest's `federation.azure.grantClientId` names, with the federated token in `AZURE_FEDERATED_TOKEN_FILE`, whether or not a later step grants it; one a worker signs in as is given 30 seconds for its federated credential to propagate |
+| the grant at run time | grants the integration's application the container in `entrafake`, or its service account the bucket in `gcpfake`; a relying party not granted at run time fails the step | on `azure`, as the grant principal, assigns the service principal of the integration's application Storage Blob Data Reader on the relying party's container; on `gcp`, as the run's Google Cloud identity, adds `roles/storage.objectViewer` for the integration's service account to the bucket's policy under the etag it read, trying again for up to two minutes while Google Cloud answers that the account does not exist yet; a relying party not granted at run time fails the step |
 | the relying parties of a cloud | serves `awsfake`, `entrafake` and `gcpfake`, holding the relying parties of `test/fixtures/federation/<cloud>/relying-party-<name>.json`, each with a value of random content only its principal reads | the manifest's `relyingParties` of that cloud; none fails the step |
 | a worker pool on a worker pool cloud | creates a pool whose launcher holds that cloud's fake host identity, which the pool declares | attached pool 1 of that cloud |
 | the stack of a relying party | the fakes' endpoints | the cloud's own endpoints; a gherkin feature scenario holds the stack's slug until it ends, since parallel ones share one server |

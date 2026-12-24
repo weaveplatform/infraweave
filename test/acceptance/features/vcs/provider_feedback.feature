@@ -76,17 +76,17 @@ Feature: Hosted providers keep native checks, plan comments and policy evidence
     And token "h" sends "GET /api/v1/policy-runtime" through A
     And it answers 200
     And the runtime version matches the pinned OPA module
-    And token "h" sends "POST /api/v1/policies" with '{"name":"Live push","type":"GIT_PUSH","space":"{space}","engineType":"REGO_V1","body":"package infraweave\npropose if input.push.branch != input.stack.branch\npropose if input.pull_request.action == \"opened\"\nflag contains \"live-push\" if propose\n"}' through A
+    And token "h" sends "POST /api/v1/policies" with '{"name":"{prefix}Live push","type":"GIT_PUSH","space":"{space}","engineType":"REGO_V1","body":"package infraweave\npropose if input.push.branch != input.stack.branch\npropose if input.pull_request.action == \"opened\"\nflag contains \"live-push\" if propose\n"}' through A
     And it answers 201
     And the answer's id names "livePush"
     And token "h" sends "PUT /api/v1/stacks/{prefix}lab/policies/{livePush}" through B
     And it answers 200
-    And token "h" sends "POST /api/v1/policies" with '{"name":"Live plan V1","type":"PLAN","space":"{space}","engineType":"REGO_V1","body":"package infraweave\nnative if { input.terraform.resource_changes[_].address == \"terraform_data.lab\"; count(input.terraform.terraform_version) > 0 }\nwarn contains \"Review actual live plan V1\" if native\ndeny contains \"Missing actual live plan\" if not native\nflag contains \"live-plan-v1\" if native\n"}' through A
+    And token "h" sends "POST /api/v1/policies" with '{"name":"{prefix}Live plan V1","type":"PLAN","space":"{space}","engineType":"REGO_V1","body":"package infraweave\nnative if { input.terraform.resource_changes[_].address == \"terraform_data.lab\"; count(input.terraform.terraform_version) > 0 }\nwarn contains \"Review actual live plan V1\" if native\ndeny contains \"Missing actual live plan\" if not native\nflag contains \"live-plan-v1\" if native\n"}' through A
     And it answers 201
     And the answer's id names "livePlanV1"
     And token "h" sends "PUT /api/v1/stacks/{prefix}lab/policies/{livePlanV1}" through B
     And it answers 200
-    And token "h" sends "POST /api/v1/policies" with '{"name":"Live plan V0","type":"PLAN","space":"{space}","engineType":"REGO_V0","body":"package infraweave\nimport future.keywords\nnative { input.terraform.resource_changes[_].address == \"terraform_data.lab\"; count(input.terraform.terraform_version) > 0 }\nwarn[\"Review actual live plan V0\"] { native }\ndeny[\"Missing actual live plan\"] { not native }\nflag[\"live-plan-v0\"] { native }\n"}' through A
+    And token "h" sends "POST /api/v1/policies" with '{"name":"{prefix}Live plan V0","type":"PLAN","space":"{space}","engineType":"REGO_V0","body":"package infraweave\nimport future.keywords\nnative { input.terraform.resource_changes[_].address == \"terraform_data.lab\"; count(input.terraform.terraform_version) > 0 }\nwarn[\"Review actual live plan V0\"] { native }\ndeny[\"Missing actual live plan\"] { not native }\nflag[\"live-plan-v0\"] { native }\n"}' through A
     And it answers 201
     And the answer's id names "livePlanV0"
     And token "h" sends "PUT /api/v1/stacks/{prefix}lab/policies/{livePlanV0}" through B
@@ -100,10 +100,10 @@ Feature: Hosted providers keep native checks, plan comments and policy evidence
     And the answer's PLAN receipt outcomes are "WARN, WARN"
     And the answer's plan policy outcomes are '[{"deny":[],"warn":["Review actual live plan V0","Review actual live plan V1"]}]'
     And the live run "policyRun" retains these policy owners and receipts:
-      | policy     | name         | type     | engine  | outcome | flag         |
-      | livePush   | Live push    | GIT_PUSH | REGO_V1 | PUSH    | live-push    |
-      | livePlanV0 | Live plan V0 | PLAN     | REGO_V0 | WARN    | live-plan-v0 |
-      | livePlanV1 | Live plan V1 | PLAN     | REGO_V1 | WARN    | live-plan-v1 |
+      | policy     | name                 | type     | engine  | outcome | flag         |
+      | livePush   | {prefix}Live push    | GIT_PUSH | REGO_V1 | PUSH    | live-push    |
+      | livePlanV0 | {prefix}Live plan V0 | PLAN     | REGO_V0 | WARN    | live-plan-v0 |
+      | livePlanV1 | {prefix}Live plan V1 | PLAN     | REGO_V1 | WARN    | live-plan-v1 |
     And the live native check for run "policyRun" reaches success in its original resource
     And the live request has exactly one native plan comment for run "policyRun"
 
@@ -140,12 +140,12 @@ Feature: Hosted providers keep native checks, plan comments and policy evidence
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"{prefix}Lab target","namespace":"{liveNamespace}","repository":"{liveOther}","branch":"main","provider":"{liveProvider}","space":"{space}","vcsIntegrationId":"{liveIntegration}","workerPool":"{pool}","autodeploy":true,"labels":["ghenv:-","glenv:-"],"vendorConfig":{"opentofu":{}}},"manageState":true}' through A
     And it answers 201
     And the live stack "{prefix}lab-target" has its tracked commit kept as "liveTargetHead"
-    And token "h" sends "POST /api/v1/policies" with '{"name":"Live replacement","type":"GIT_PUSH","space":"{space}","engineType":"REGO_V1","body":"package infraweave\ntrack if input.push.branch == input.stack.branch\npriority := \"high\"\ncancel contains run.id if { track; some run in input.in_progress }\nflag contains \"live-push\" if track\n"}' through A
+    And token "h" sends "POST /api/v1/policies" with '{"name":"{prefix}Live replacement","type":"GIT_PUSH","space":"{space}","engineType":"REGO_V1","body":"package infraweave\ntrack if input.push.branch == input.stack.branch\npriority := \"high\"\ncancel contains run.id if { track; some run in input.in_progress }\nflag contains \"live-push\" if track\n"}' through A
     And it answers 201
     And the answer's id names "livePush"
     And token "h" sends "PUT /api/v1/stacks/{prefix}lab/policies/{livePush}" through B
     And it answers 200
-    And token "h" sends "POST /api/v1/policies" with '{"name":"Live OpenTofu plan","type":"PLAN","space":"{space}","engineType":"REGO_V0","body":"package infraweave\nimport future.keywords\nnative { input.opentofu.resource_changes[_].address == \"terraform_data.lab\"; count(input.opentofu.opentofu_version) > 0 }\nwarn[\"Review actual live OpenTofu plan\"] { native }\ndeny[\"Missing actual live OpenTofu plan\"] { not native }\nflag[\"live-plan-v0\"] { native }\n"}' through A
+    And token "h" sends "POST /api/v1/policies" with '{"name":"{prefix}Live OpenTofu plan","type":"PLAN","space":"{space}","engineType":"REGO_V0","body":"package infraweave\nimport future.keywords\nnative { input.opentofu.resource_changes[_].address == \"terraform_data.lab\"; count(input.opentofu.opentofu_version) > 0 }\nwarn[\"Review actual live OpenTofu plan\"] { native }\ndeny[\"Missing actual live OpenTofu plan\"] { not native }\nflag[\"live-plan-v0\"] { native }\n"}' through A
     And it answers 201
     And the answer's id names "livePlanV0"
     And token "h" sends "PUT /api/v1/stacks/{prefix}lab/policies/{livePlanV0}" through B
@@ -155,7 +155,7 @@ Feature: Hosted providers keep native checks, plan comments and policy evidence
     And the live native check for run "livePrior" is pending before its worker reports
     And token "h" eventually reads the run "livePrior" in the state "UNCONFIRMED" through B
     And the answer's PLAN receipt outcomes are "WARN"
-    And token "h" sends "POST /api/v1/policies" with '{"name":"Live terminal target","type":"TRIGGER","space":"{space}","engineType":"REGO_V1","body":"package infraweave\ntrigger contains \"{prefix}lab-target\" if { input.run.id == \"{livePrior}\"; input.run.state == \"DISCARDED\"; \"live-plan-v0\" in input.run.flags; some target in input.stacks; target.id == \"{prefix}lab-target\" }\nflag contains \"live-trigger\" if count(trigger) > 0\n"}' through A
+    And token "h" sends "POST /api/v1/policies" with '{"name":"{prefix}Live terminal target","type":"TRIGGER","space":"{space}","engineType":"REGO_V1","body":"package infraweave\ntrigger contains \"{prefix}lab-target\" if { input.run.id == \"{livePrior}\"; input.run.state == \"DISCARDED\"; \"live-plan-v0\" in input.run.flags; some target in input.stacks; target.id == \"{prefix}lab-target\" }\nflag contains \"live-trigger\" if count(trigger) > 0\n"}' through A
     And it answers 201
     And the answer's id names "liveTrigger"
     And token "h" sends "PUT /api/v1/stacks/{prefix}lab/policies/{liveTrigger}" through B
@@ -174,10 +174,10 @@ Feature: Hosted providers keep native checks, plan comments and policy evidence
     And the answer's triggeredBy is '"policy/{prefix}lab/{livePrior}"'
     And token "h" eventually reads TRIGGER outcomes "TRIGGER" for run "livePrior" through A
     And the live run "livePrior" retains these policy owners and receipts:
-      | policy      | name                 | type     | engine  | outcome | flag         |
-      | livePush    | Live replacement     | GIT_PUSH | REGO_V1 | PUSH    | live-push    |
-      | livePlanV0  | Live OpenTofu plan   | PLAN     | REGO_V0 | WARN    | live-plan-v0 |
-      | liveTrigger | Live terminal target | TRIGGER  | REGO_V1 | TRIGGER | live-trigger |
+      | policy      | name                         | type     | engine  | outcome | flag         |
+      | livePush    | {prefix}Live replacement     | GIT_PUSH | REGO_V1 | PUSH    | live-push    |
+      | livePlanV0  | {prefix}Live OpenTofu plan   | PLAN     | REGO_V0 | WARN    | live-plan-v0 |
+      | liveTrigger | {prefix}Live terminal target | TRIGGER  | REGO_V1 | TRIGGER | live-trigger |
     When token "h" sends "POST /api/v1/stacks/{prefix}lab/runs/discard" with '{"run":"{liveReplacement}"}' through B
     Then it answers 200
     And token "h" eventually reads the run "liveReplacement" in the state "DISCARDED" through A
@@ -211,7 +211,7 @@ Feature: Hosted providers keep native checks, plan comments and policy evidence
   @terraform @case:policy-live-exit
   Scenario Outline: Real upstream edit and revert pushes preserve every touched path
     Given a live "<provider>" lab integration and stack with plan comments "disabled"
-    And token "h" sends "POST /api/v1/policies" with '{"name":"Live reverted range","type":"GIT_PUSH","space":"{space}","engineType":"REGO_V1","body":"package infraweave\ncomplete if { input.push.branch == input.stack.branch; count(input.push.commits) == 2; input.push.affected_files == [\"main.tf\"] }\ntrack if complete\nflag contains \"live-range\" if complete\n"}' through A
+    And token "h" sends "POST /api/v1/policies" with '{"name":"{prefix}Live reverted range","type":"GIT_PUSH","space":"{space}","engineType":"REGO_V1","body":"package infraweave\ncomplete if { input.push.branch == input.stack.branch; count(input.push.commits) == 2; input.push.affected_files == [\"main.tf\"] }\ntrack if complete\nflag contains \"live-range\" if complete\n"}' through A
     And it answers 201
     And the answer's id names "liveRange"
     And token "h" sends "PUT /api/v1/stacks/{prefix}lab/policies/{liveRange}" through B
@@ -221,8 +221,8 @@ Feature: Hosted providers keep native checks, plan comments and policy evidence
     And the live native check for run "rangeRun" is pending before its worker reports
     And token "h" eventually reads the run "rangeRun" in the state "FINISHED" through A
     And the live run "rangeRun" retains these policy owners and receipts:
-      | policy    | name                | type     | engine  | outcome | flag       |
-      | liveRange | Live reverted range | GIT_PUSH | REGO_V1 | PUSH    | live-range |
+      | policy    | name                        | type     | engine  | outcome | flag       |
+      | liveRange | {prefix}Live reverted range | GIT_PUSH | REGO_V1 | PUSH    | live-range |
     And the live native check for run "rangeRun" reaches success in its original resource
 
     @version-control-provider:github @target:deployed

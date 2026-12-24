@@ -41,9 +41,9 @@
 // On a deployed target the grant steps act as a customer's administrator
 // against the clouds' own endpoints: on Azure as the grant principal the
 // manifest names, signed in with the federated token the lab keeps in
-// AZURE_FEDERATED_TOKEN_FILE, they consent to an integration's
-// application through Microsoft Graph and assign it Storage Blob Data
-// Reader on the relying party's container through Azure Resource
+// AZURE_FEDERATED_TOKEN_FILE, they consent to every integration's
+// application through Microsoft Graph and assign a granted one Storage
+// Blob Data Reader on the relying party's container through Azure Resource
 // Manager; on Google Cloud as the run's application default credentials
 // they add roles/storage.objectViewer to the relying party's bucket
 // policy. None signs in as the operator application.

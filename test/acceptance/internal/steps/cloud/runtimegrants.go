@@ -68,9 +68,13 @@ type cloudGrants struct {
 	// retries and wait bound the consent's wait for Graph to replicate a
 	// new application, the role assignment's wait for a new service
 	// principal to reach Azure Resource Manager, and the bucket policy's
-	// rewrite when another writer changed it.
+	// rewrite when another writer changed it or IAM has yet to propagate
+	// the new service account it names.
 	retries int
 	wait    time.Duration
+	// settle is how long after the consent a new application's federated
+	// credential has to propagate before a worker signs in with it.
+	settle time.Duration
 }
 
 // orDefault is g with every unset field the clouds' own.
@@ -98,28 +102,33 @@ func (g cloudGrants) orDefault() cloudGrants {
 	if g.wait == 0 {
 		g.wait = 10 * time.Second
 	}
+	if g.settle == 0 {
+		g.settle = 30 * time.Second
+	}
 	return g
 }
 
-// deployedAzureGrant consents, as the grant principal the manifest's
+// azurePrincipal is an integration's application in the relying parties'
+// tenant: its service principal there and the grant principal's credential.
+type azurePrincipal struct {
+	id   string
+	cred azcore.TokenCredential
+}
+
+// deployedAzureConsent consents, as the grant principal the manifest's
 // federation section names, to the application app in the relying
-// parties' tenant, giving it a service principal there, and assigns that
-// service principal Storage Blob Data Reader on p's container. It never
-// signs in as the operator application, which owns app.
-func (r *relyingPartySteps) deployedAzureGrant(ctx context.Context, app string, p deployment.RelyingParty) error {
-	f := r.w.Suite.Deployment.Federation
-	if f == nil || f.Azure == nil || f.Azure.GrantClientID == "" {
-		return fmt.Errorf("%w: the deployment manifest names no azure grant principal", harness.ErrStep)
+// parties' tenant, giving it a service principal there, once in a
+// scenario. It never signs in as the operator application, which owns app.
+func (r *relyingPartySteps) deployedAzureConsent(ctx context.Context, app string) (azurePrincipal, error) {
+	if p, ok := r.consented[app]; ok {
+		return p, nil
 	}
-	if strings.EqualFold(f.Azure.GrantClientID, f.Azure.OperatorClientID) {
-		return fmt.Errorf("%w: the manifest's azure grant principal is the operator application, which owns the integrations' applications", harness.ErrStep)
-	}
-	scope := p.Principal["scope"]
-	if !strings.HasPrefix(scope, "/subscriptions/"+f.Azure.SubscriptionID+"/") {
-		return fmt.Errorf("%w: the relying party %s of azure names no scope in the federation subscription", harness.ErrStep, p.Name)
+	f, err := r.azureGrantor()
+	if err != nil {
+		return azurePrincipal{}, err
 	}
 	g := r.grants.orDefault()
-	cred, err := azidentity.NewClientAssertionCredential(f.Azure.TenantID, f.Azure.GrantClientID,
+	cred, err := azidentity.NewClientAssertionCredential(f.TenantID, f.GrantClientID,
 		func(context.Context) (string, error) {
 			// Read at each call: the file holds a short-lived token the
 			// lab renews while the capability profile runs.
@@ -134,13 +143,49 @@ func (r *relyingPartySteps) deployedAzureGrant(ctx context.Context, app string, 
 			DisableInstanceDiscovery: true,
 		})
 	if err != nil {
-		return fmt.Errorf("%w: the grant principal's credential: %w", harness.ErrStep, err)
+		return azurePrincipal{}, fmt.Errorf("%w: the grant principal's credential: %w", harness.ErrStep, err)
 	}
-	sp, err := g.consent(ctx, cred, app)
+	id, err := g.consent(ctx, cred, app)
+	if err != nil {
+		return azurePrincipal{}, err
+	}
+	if r.consented == nil {
+		r.consented = map[string]azurePrincipal{}
+	}
+	r.consented[app] = azurePrincipal{id: id, cred: cred}
+	return r.consented[app], nil
+}
+
+// azureGrantor is the manifest's azure federation section, which must name
+// a grant principal that is not the operator application.
+func (r *relyingPartySteps) azureGrantor() (*deployment.FederationAzure, error) {
+	f := r.w.Suite.Deployment.Federation
+	if f == nil || f.Azure == nil || f.Azure.GrantClientID == "" {
+		return nil, fmt.Errorf("%w: the deployment manifest names no azure grant principal", harness.ErrStep)
+	}
+	if strings.EqualFold(f.Azure.GrantClientID, f.Azure.OperatorClientID) {
+		return nil, fmt.Errorf("%w: the manifest's azure grant principal is the operator application, which owns the integrations' applications", harness.ErrStep)
+	}
+	return f.Azure, nil
+}
+
+// deployedAzureGrant assigns the service principal of app in the relying
+// parties' tenant Storage Blob Data Reader on p's container, consenting to
+// app first when no step has.
+func (r *relyingPartySteps) deployedAzureGrant(ctx context.Context, app string, p deployment.RelyingParty) error {
+	f, err := r.azureGrantor()
 	if err != nil {
 		return err
 	}
-	return g.assignReader(ctx, cred, scope, f.Azure.SubscriptionID, sp)
+	scope := p.Principal["scope"]
+	if !strings.HasPrefix(scope, "/subscriptions/"+f.SubscriptionID+"/") {
+		return fmt.Errorf("%w: the relying party %s of azure names no scope in the federation subscription", harness.ErrStep, p.Name)
+	}
+	principal, err := r.deployedAzureConsent(ctx, app)
+	if err != nil {
+		return err
+	}
+	return r.grants.orDefault().assignReader(ctx, principal.cred, scope, f.SubscriptionID, principal.id)
 }
 
 // bearer is a token of cred for scope, as an Authorization header.
@@ -206,6 +251,17 @@ func errorCodes(body []byte) (string, []string) {
 		details = append(details, d.Code)
 	}
 	return e.Error.Code, details
+}
+
+// errorMessage is the message of a Google Cloud error body.
+func errorMessage(body []byte) string {
+	var e struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(body, &e) // a body that is no error has no message
+	return e.Error.Message
 }
 
 // consent creates the service principal of app in the tenant, as an
@@ -329,7 +385,11 @@ type bucketBinding struct {
 // account email on p's bucket, as the run's Google Cloud identity: it
 // reads the bucket's policy, adds the member to the role's unconditional
 // binding and writes the policy back under the etag it read, reading
-// again when another writer changed it in between.
+// again when another writer changed it in between, or when Cloud Storage
+// answers that the service account the server just created does not
+// exist: IAM propagates a new account within a minute or more.
+// ref: https://docs.cloud.google.com/iam/docs/service-accounts-create
+// ref: https://docs.cloud.google.com/iam/docs/access-change-propagation
 func (r *relyingPartySteps) deployedGCPGrant(ctx context.Context, email string, p deployment.RelyingParty) error {
 	g := r.grants.orDefault()
 	u, err := url.Parse(p.Value.Locator)
@@ -369,6 +429,10 @@ func (r *relyingPartySteps) deployedGCPGrant(ctx context.Context, email string, 
 		case status == http.StatusOK:
 			return nil
 		case status == http.StatusPreconditionFailed && attempt < g.retries:
+		case status == http.StatusBadRequest && errorMessage(body) == "Service account "+email+" does not exist." && attempt < g.retries:
+			if err := sleep(ctx, g.wait); err != nil {
+				return err
+			}
 		default:
 			return fmt.Errorf("%w: writing the policy of the bucket %s answered %d %s", harness.ErrStep, bucket, status, body)
 		}

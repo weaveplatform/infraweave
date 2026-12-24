@@ -19,19 +19,19 @@
 // with no grant, holds the businessAdmin key. Its Record, journaled as it
 // grows, holds slugs and IDs only, and Evidence is the part a capability
 // profile run publishes. Offboard signs the test user in again and, in each account,
-// lists the stacks, the contexts and the Azure and AWS integrations whose
-// names carry ScenarioPrefix or RelyingPartyPrefix, hands them to Config.RecordLeftovers,
-// deletes the stacks, then the contexts, then the integrations, then the
-// run space and every key, then
-// has the operator delete each organization, reading each deletion back
+// lists every kind that keeps a space from being deleted, and the spaces,
+// hands Config.RecordLeftovers those in the run space or below it and those
+// whose names carry ScenarioPrefix or RelyingPartyPrefix, deletes them, the
+// stacks and modules before what they use, then the run space and every
+// key, then has the operator delete each organization, reading each deletion back
 // as 404; it skips what a half-finished onboarding never created, counts
 // what is already absent as done, and fails with ErrLeftovers, once
 // everything is gone, when it found any leftover. WaitReady waits for the platform's and the provider's discovery
 // documents through verified TLS. Leftovers exchanges a key file's key
-// and lists the spaces below the run space, and the stacks, contexts
-// and integrations in or below it, whose names carry the ScenarioPrefix or
-// the RelyingPartyPrefix of a gherkin feature scenario's names: what a gherkin
-// feature scenario's cleanup left behind.
+// and lists the spaces below the run space, and the same kinds in or below
+// it, whatever their names: what a gherkin feature scenario's cleanup left
+// behind. The run's own worker pools, which carry no scenario's name, are
+// left out of both.
 //
 // Redirects are never followed implicitly: each hop is checked to stay on
 // the platform or the provider, and the provider must return to the

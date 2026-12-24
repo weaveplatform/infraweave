@@ -657,6 +657,9 @@ func TestUnitTheFormsFindWhatTheRedactorWasNeverHanded(t *testing.T) {
 		{"postgres://user:secret@host:5432/db", "postgres://[redacted]@host:5432/db"},
 		{"/Subscriptions/AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/resourceGroups/g", "/Subscriptions/[subscription_id]/resourceGroups/g"},
 		{"arn:aws:iam::123456789012:role/x arn:aws-us-gov:eks:eu-west-1:210987654321:cluster/c", "arn:aws:iam::[account_id]:role/x arn:aws-us-gov:eks:eu-west-1:[account_id]:cluster/c"},
+		{"[id=/subscriptions/aaaaaaaa-bbbb-cccc-dddd-...]", "[id=/subscriptions/[subscription_id]...]"},
+		{"/tenants/aaaaaaaa-bbbb-cccc...", "/tenants/[tenant_id]..."},
+		{"arn:aws:iam::12345...", "arn:aws:iam::[account_id]..."},
 		{"projects/123456789/locations", "projects/[project_number]/locations"},
 		{"projects/main-project/locations and https://example.org/a@b", "projects/main-project/locations and https://example.org/a@b"},
 	} {

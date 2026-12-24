@@ -398,7 +398,7 @@ func TestUnitEveryRuleHasATest(t *testing.T) {
 		RuleCapabilityProfilesRun, RuleNoLiteralCatalogue, RuleOutputsDeclared, RuleGateNeeds, RuleSelectionGated, RuleOneGatingRun,
 		RulePublishLanded, RuleGoCache, RuleTimings, RuleFIPSFailClosed, RuleRecordsCollected, RuleReadsCollected, RuleCoverNames, RuleEvidence,
 		RuleProvisionedCleanup, RuleMissReport, RuleScheduledGated, RuleScheduledDerived, RuleJobNames, RuleNoPullRequestPathFilters,
-		RuleDocsAlways,
+		RuleDocsAlways, RuleCloudIdentifiers,
 	}
 	if got := Rules(); !slices.Equal(got, tested) {
 		t.Errorf("Rules() = %v; the tests cover %v", got, tested)
@@ -667,5 +667,34 @@ func TestUnitCheckCoverNamesTakesTheHostingEnvironmentMatrix(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("findings = %q, want %q", got, want)
+	}
+}
+
+func TestUnitCheckCloudIdentifiers(t *testing.T) {
+	mask := `          CLOUD_IDENTIFIERS: |
+            ${{ secrets.WORKERS_AWS_ROLE }}
+            ${{ secrets.WORKERS_AZURE_TENANT_ID }}
+`
+	for message, breaks := range map[string][]breakage{
+		"signed-in uses a cloud's secrets and runs no infraweave-lab identifiers mask": {
+			{"cloud.yml", "identifiers mask --file", "version --file"},
+		},
+		"signed-in reads secrets in Early before it masks them": {
+			{"cloud.yml", "      - name: Mask", "      - name: Early\n        run: echo\n        env:\n          ROLE: ${{ secrets.WORKERS_AWS_ROLE }}\n      - name: Mask"},
+		},
+		"signed-in masks nothing of WORKERS_AZURE_TENANT_ID": {
+			{"cloud.yml", mask, strings.ReplaceAll(mask, "            ${{ secrets.WORKERS_AZURE_TENANT_ID }}\n", "")},
+		},
+		"signed-in uploads run/evidence without an infraweave-lab identifiers check that passed": {
+			{"cloud.yml", "if: always() && steps.identifiers.outcome == 'success'", "if: always()"},
+		},
+		"signed-in uploads run/evidence, which its infraweave-lab identifiers check does not search": {
+			{"cloud.yml", `"$RUNNER_TEMP/run/evidence" `, ""},
+		},
+		"signed-in uploads run/cover-X-journeys, which its infraweave-lab identifiers check does not search": {
+			{"cloud.yml", ` "$RUNNER_TEMP/run/cover-*"`, ""},
+		},
+	} {
+		holds(t, RuleCloudIdentifiers, breaks, message)
 	}
 }

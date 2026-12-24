@@ -20,15 +20,15 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// ErrNative reports only the operation, the status and, for a refused
-// request, the provider's headers that say why: the permissions it would
-// accept, when to retry and the rate limit left. Provider response bodies,
-// URLs and credentials are never rendered into the lab's public failures.
+// ErrNative reports the operation and, for a refused request, the status, the
+// provider's headers that say why (the permissions it would accept, when to
+// retry and the rate limit left), and its message and error codes. The
+// request URL, credentials and the rest of an answer stay out of the lab's public failures.
 var ErrNative = errors.New("vcs lab: native provider verification failed")
 
 // errStatusNotFound marks a provider's 404 answer, so a reader can tell a
 // resource the provider no longer has from one it failed to serve. Its text
-// is the status alone, as every other answer's.
+// is the status, which every refusal's failure begins with.
 var errStatusNotFound = fmt.Errorf("status%d", http.StatusNotFound)
 
 // Native is the lab's verification client, independent of product adapters.
@@ -147,15 +147,15 @@ func (n *Native) send(ctx context.Context, method, path string, body, out any) e
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
+	credential := n.token
 	switch n.Provider {
 	case "github":
-		token := n.token
 		if n.tokens != nil {
-			if token, err = n.tokens(ctx); err != nil {
+			if credential, err = n.tokens(ctx); err != nil {
 				return fmt.Errorf("%w: %w", ErrNative, err)
 			}
 		}
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+credential)
 		req.Header.Set("X-GitHub-Api-Version", "2026-03-10")
 	case "gitlab":
 		req.Header.Set("PRIVATE-TOKEN", n.token)
@@ -178,10 +178,10 @@ func (n *Native) send(ctx context.Context, method, path string, body, out any) e
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode == http.StatusNotFound {
-		return fmt.Errorf("%w: %w", ErrNative, errStatusNotFound)
+		return fmt.Errorf("%w: %w: %s", ErrNative, errStatusNotFound, providerMessage(response.Body, credential))
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return fmt.Errorf("%w: status%d%s", ErrNative, response.StatusCode, refusalReason(response.Header))
+		return fmt.Errorf("%w: status%d%s: %s", ErrNative, response.StatusCode, refusalReason(response.Header), providerMessage(response.Body, credential))
 	}
 	if out != nil && json.NewDecoder(io.LimitReader(response.Body, 8<<20)).Decode(out) != nil {
 		return fmt.Errorf("%w: invalid native response", ErrNative)

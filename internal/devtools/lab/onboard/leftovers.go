@@ -32,13 +32,13 @@ func scenarios(name string) bool {
 const keyFileLimit = 4 << 10
 
 // Leftovers lists, through the platform of c with the key in keyFile,
-// every space below runSpace, and every stack, context, AWS and Azure
-// integration in runSpace or below it, whose name starts with
-// ScenarioPrefix or RelyingPartyPrefix: what a gherkin feature
-// scenario created there and its cleanup did not delete. It returns each
-// as its kind and name, sorted. A key file it cannot read, a
-// refused exchange or a refused or malformed page fails, so a check that
-// could not look never passes.
+// every space below runSpace, and every member in runSpace or below it of
+// a kind that keeps a space from being deleted: what a gherkin feature
+// scenario created there and its cleanup did not delete, whatever its
+// name. A worker pool is one only with a scenario's name, since the run's
+// own are attached there. It returns each as its kind and name, sorted. A
+// key file it cannot read, a refused exchange or a refused or malformed
+// page fails, so a check that could not look never passes.
 func Leftovers(ctx context.Context, c Config, keyFile, runSpace string) ([]string, error) {
 	id, secret, err := readKeyFile(keyFile)
 	if err != nil {
@@ -49,58 +49,32 @@ func Leftovers(ctx context.Context, c Config, keyFile, runSpace string) ([]strin
 	if err != nil {
 		return nil, err
 	}
-	spaces, err := listSpaces(ctx, b, token)
+	spaces, err := listSpaces(ctx, b, bearer(token))
 	if err != nil {
 		return nil, err
 	}
-	parent := map[string]string{}
-	for _, s := range spaces {
-		if s.ParentSpace != nil {
-			parent[s.Id] = *s.ParentSpace
-		}
-	}
+	tree := newSpaceTree(spaces, runSpace)
 	var names []string
-	for _, s := range spaces {
-		if scenarios(s.Name) && below(parent, s.Id, runSpace) {
+	for _, s := range tree.left() {
+		if tree.inRunSpace(s.Id) {
 			names = append(names, "space "+s.Name)
 		}
 	}
-	for _, k := range spacedKinds {
+	for _, k := range leftoverKinds {
 		items, err := listNamed(b, "leftover "+k.name+" list", func(cursor *string) (*http.Response, error) {
-			return k.list(ctx, b, cursor, token)
+			return k.list(ctx, b, cursor, bearer(token))
 		})
 		if err != nil {
 			return nil, err
 		}
 		for _, item := range items {
-			if scenarios(item.Name) && (item.Space == runSpace || below(parent, item.Space, runSpace)) {
-				names = append(names, k.name+" "+item.Name)
+			if tree.holds(k, item) {
+				names = append(names, k.name+" "+item.called())
 			}
 		}
 	}
 	slices.Sort(names)
 	return names, nil
-}
-
-// spacedKinds are the kinds that sit in a space and keep it from being
-// deleted while they exist, each with its list route for the bearer of a
-// token.
-var spacedKinds = []struct {
-	name string
-	list func(ctx context.Context, b *browser, cursor *string, token string) (*http.Response, error)
-}{
-	{"stack", func(ctx context.Context, b *browser, cursor *string, token string) (*http.Response, error) {
-		return b.api.Stacks(ctx, &api.StacksParams{Cursor: cursor}, bearer(token))
-	}},
-	{"context", func(ctx context.Context, b *browser, cursor *string, token string) (*http.Response, error) {
-		return b.api.Contexts(ctx, &api.ContextsParams{Cursor: cursor}, bearer(token))
-	}},
-	{"azure integration", func(ctx context.Context, b *browser, cursor *string, token string) (*http.Response, error) {
-		return b.api.AzureIntegrations(ctx, &api.AzureIntegrationsParams{Cursor: cursor}, bearer(token))
-	}},
-	{"aws integration", func(ctx context.Context, b *browser, cursor *string, token string) (*http.Response, error) {
-		return b.api.AwsIntegrations(ctx, &api.AwsIntegrationsParams{Cursor: cursor}, bearer(token))
-	}},
 }
 
 // below reports whether the space id lies under ancestor, following
@@ -119,14 +93,15 @@ func below(parent map[string]string, id, ancestor string) bool {
 	return false
 }
 
-// listSpaces reads every page of the spaces the bearer of token may read.
-func listSpaces(ctx context.Context, b *browser, token string) ([]api.Space, error) {
+// listSpaces reads every page of the spaces the session's user, or the
+// bearer as names, may read.
+func listSpaces(ctx context.Context, b *browser, as ...api.RequestEditorFn) ([]api.Space, error) {
 	const step = "leftover space list"
 	var all []api.Space
 	var cursor *string
 	for {
 		a, err := b.call(step, func() (*http.Response, error) {
-			return b.api.Spaces(ctx, &api.SpacesParams{Cursor: cursor}, bearer(token))
+			return b.api.Spaces(ctx, &api.SpacesParams{Cursor: cursor}, as...)
 		}, http.StatusOK)
 		if err != nil {
 			return nil, err

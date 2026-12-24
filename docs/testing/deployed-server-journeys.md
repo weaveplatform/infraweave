@@ -213,22 +213,22 @@ Every POST to `/api/v1/{spaces,stacks,worker-pools,contexts,api-key-role-binding
 and to each version control provider's integrations
 (`/api/v1/{github-enterprise,gitlab,bitbucket-cloud,bitbucket-datacenter,azure-dev-ops-repo}-integrations`),
 answered 201 is recorded. After the gherkin feature scenario the target
-deletes each, newest first, with the accountAdmin key's token, and reads
+deletes each, newest first and the stacks and modules before what they use, with the accountAdmin key's token, and reads
 it back as 404. Offboarding then signs the test user in again and, in
-each account, deletes the stacks, the contexts and the Azure and AWS
-integrations whose names start `acc-`, then the run space and every key, has the operator
+each account, deletes what gherkin feature scenarios left in the run
+space or named `acc-` elsewhere, then the run space and every key, has the operator
 delete the organizations last, and reads each deletion back as 404; a
 run space that still holds anything refuses its deletion and fails the
-run, and any stack, context or integration offboarding deleted fails it too,
+run, and any leftover offboarding deleted fails it too,
 `evidence/offboarding.json` naming it under `leftovers`.
 [Provisioned test infrastructure](provisioned-test-infrastructure.md#teardown)
 and [`infraweave-lab down`](infraweave-lab.md#infraweave-lab-down)
 describe the teardown order and the leaks rule. On a cloud hosting
 environment, after the
 capability profile ends and before teardown, the run lists the spaces
-below the run space, and the stacks and contexts in or below it, with the
-`accountAdmin` key and fails the capability profile when any whose name
-starts `acc-` remains, recording each as its kind and name,
+below the run space, and every kind that keeps a space from being deleted
+in or below it, with the `accountAdmin` key and fails the capability
+profile when any but the run's own worker pools remains, recording each as its kind and name,
 an empty list when there are none, in
 `evidence/deployed-server-journeys/leftovers.json` of the run directory. The run copies out coverage, destroys the
 root, reads back no container, volume or network with its owner label,

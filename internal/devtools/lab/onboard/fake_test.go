@@ -76,14 +76,22 @@ const (
 	contextsRoute = "contexts"
 	azureRoute    = "azure-integrations"
 	awsRoute      = "aws-integrations"
+	vcsRoute      = "vcs-integrations"
+	poolsRoute    = "worker-pools"
 )
 
-// fakeEntity is a stack, a context or an integration. A stack or a
-// context in a space keeps that space from being deleted; refuse, when
-// set, answers its deletion.
+// vcsRoutes are the routes that delete a VCS integration, by provider.
+var vcsRoutes = map[string]string{
+	"GITHUB": "github-enterprise-integrations", "GITLAB": "gitlab-integrations", "BITBUCKET_CLOUD": "bitbucket-cloud-integrations",
+	"BITBUCKET_DATACENTER": "bitbucket-datacenter-integrations", "AZURE_DEVOPS": "azure-dev-ops-repo-integrations",
+}
+
+// fakeEntity is a member of a kind that keeps its space from being
+// deleted, provider a VCS integration's; refuse, when set, answers its
+// deletion.
 type fakeEntity struct {
-	account, name, space string
-	refuse               int
+	account, name, space, provider string
+	refuse                         int
 }
 
 type session struct {
@@ -274,10 +282,14 @@ func (f *fake) platformRoutes() http.Handler {
 		r.Post("/api-keys", f.keyCreate)
 		r.Get("/api-keys/{key}", f.keyRead)
 		r.Delete("/api-keys/{key}", f.keyDelete)
-		for _, route := range []string{stacksRoute, contextsRoute, azureRoute, awsRoute} {
+		for _, k := range leftoverKinds {
+			route := k.collection
 			r.Get("/"+route, f.entityList(route))
 			r.Get("/"+route+"/{id}", f.entityRead(route))
 			r.Delete("/"+route+"/{id}", f.entityDelete(route))
+		}
+		for _, route := range vcsRoutes {
+			r.Delete("/"+route+"/{id}", f.entityDelete(vcsRoute))
 		}
 	})
 	return r
@@ -750,7 +762,7 @@ func (f *fake) spaceDelete(w http.ResponseWriter, r *http.Request) {
 	switch s := f.spaces[key]; {
 	case s == nil:
 		f.answer(w, http.StatusNotFound, map[string]string{"code": "not-found"})
-	case s.entities > 0:
+	case s.entities > 0 || f.parents(account, chi.URLParam(r, "space")):
 		f.answer(w, http.StatusConflict, map[string]string{"code": "invalid-state"})
 	case f.holds(account, chi.URLParam(r, "space")):
 		w.Header().Set("Content-Type", "application/problem+json")
@@ -763,13 +775,23 @@ func (f *fake) spaceDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 // spaceHeld is the detail of the platform's refusal to delete a space
-// that still holds a stack or a context.
-const spaceHeld = "space still holds stacks or contexts"
+// that still holds a member of any kind.
+const spaceHeld = "space still holds stacks, policies or worker pools"
 
-// holds reports whether a stack or a context of account sits in space.
+// parents reports whether a space of account lies directly under space.
+func (f *fake) parents(account, space string) bool {
+	for _, s := range f.spaces {
+		if s.account == account && s.parent == space {
+			return true
+		}
+	}
+	return false
+}
+
+// holds reports whether an entity of account sits in space.
 func (f *fake) holds(account, space string) bool {
-	for id, e := range f.entities {
-		if (strings.HasPrefix(id, stacksRoute+"/") || strings.HasPrefix(id, contextsRoute+"/")) && e.account == account && e.space == space {
+	for _, e := range f.entities {
+		if e.account == account && e.space == space {
 			return true
 		}
 	}
@@ -803,10 +825,14 @@ func (f *fake) entityList(route string) http.HandlerFunc {
 		}
 		slices.Sort(ids)
 		from, _ := strconv.Atoi(r.URL.Query().Get("cursor"))
-		page := map[string]any{"items": []map[string]string{}}
+		page := map[string]any{"items": []map[string]any{}}
 		if from < len(ids) {
 			e := f.entities[route+"/"+ids[from]]
-			page["items"] = []map[string]string{{"id": ids[from], "name": e.name, "space": e.space}}
+			item := map[string]any{"id": ids[from], "name": e.name, "space": e.space}
+			if route == vcsRoute {
+				item["space"], item["provider"] = map[string]string{"id": e.space}, e.provider
+			}
+			page["items"] = []map[string]any{item}
 		}
 		if from+1 < len(ids) {
 			page["nextCursor"] = strconv.Itoa(from + 1)

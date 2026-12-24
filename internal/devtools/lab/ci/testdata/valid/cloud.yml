@@ -8,3 +8,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: go test -run '^TestE2E' ./pkg/objectstore/...
+  signed-in:
+    name: 'aws · managed-cloud-platform'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - name: Mask
+        id: mask
+        env:
+          CLOUD_IDENTIFIERS: |
+            ${{ secrets.WORKERS_AWS_ROLE }}
+            ${{ secrets.WORKERS_AZURE_TENANT_ID }}
+        run: infraweave-lab identifiers mask --file "$RUNNER_TEMP/identifiers/cloud.json"
+      - name: Sign in
+        env:
+          AWS_ROLE_ARN: ${{ secrets.WORKERS_AWS_ROLE }}
+          AZURE_TENANT_ID: ${{ secrets.WORKERS_AZURE_TENANT_ID }}
+          LAB_GITLAB_TOKEN: ${{ secrets.LAB_GITLAB_TOKEN }}
+        run: aws sts get-caller-identity
+      - name: Check
+        id: identifiers
+        if: always() && steps.mask.outcome == 'success'
+        run: infraweave-lab identifiers check --file "$RUNNER_TEMP/identifiers/cloud.json" "$RUNNER_TEMP/run/evidence" "$RUNNER_TEMP/run/cover-*"
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.identifiers.outcome == 'success'
+        with:
+          name: cloud-evidence
+          path: |
+            ${{ runner.temp }}/run/evidence
+            ${{ runner.temp }}/run/cover-${{ matrix.hosting-environment }}-journeys

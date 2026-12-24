@@ -9,8 +9,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"github.com/weaveplatform/infraweave/pkg/client/api"
 )
 
 // readyInterval is the wait between readiness probes.
@@ -23,26 +21,27 @@ type Offboarded struct {
 	// Revoked are the limit grants removed before their organization was
 	// deleted, each as the limit and the organization's slug.
 	Revoked []string `json:"revoked,omitempty"`
-	// Leftovers are the stacks, contexts and integrations whose names carry
-	// ScenarioPrefix that offboarding found and deleted, each as its kind,
-	// its name and the account it was in.
+	// Leftovers are what gherkin feature scenarios left that offboarding
+	// found and deleted, each as its kind, its name and the account it was
+	// in.
 	Leftovers []string `json:"leftovers,omitempty"`
 }
 
-// ErrLeftovers fails an offboarding that found stacks, contexts or
-// integrations a gherkin feature scenario's cleanup left behind. Offboarding deletes
+// ErrLeftovers fails an offboarding that found resources a gherkin
+// feature scenario's cleanup left behind. Offboarding deletes
 // them first and fails only once everything else is gone too, so the
 // teardown is complete and the leak is still reported.
-var ErrLeftovers = errors.New("gherkin feature scenarios left stacks, contexts or integrations behind")
+var ErrLeftovers = errors.New("gherkin feature scenarios left resources behind")
 
 // Offboard removes what record says onboarding created, and reads each
 // removal back as 404. For each organization whose provider was enabled
-// it signs the test user in, and in each account lists the stacks, the
-// contexts and the Azure and AWS integrations whose names carry
-// ScenarioPrefix or RelyingPartyPrefix, hands everything found so far to
-// Config.RecordLeftovers, then deletes those stacks, then those contexts,
-// then those integrations, then the run space and every key the record
-// names. Then the operator deletes each organization, after
+// it signs the test user in, and in each account lists every kind
+// that keeps a space from being deleted, taking the members in the run
+// space or below it and those elsewhere whose names carry ScenarioPrefix
+// or RelyingPartyPrefix, and the spaces likewise, hands everything found
+// so far to Config.RecordLeftovers, then deletes them, those that use
+// others first, then the run space and every key the record names.
+// Then the operator deletes each organization, after
 // revoking the limit the record says onboarding granted it. Anything the
 // record lacks, onboarding never created; whatever is already absent
 // counts as done, so a repeated offboarding passes. Any other answer
@@ -124,7 +123,11 @@ func (c *Config) offboardMembers(ctx context.Context, org *Organization, runSpac
 		if _, err := switchAccount(ctx, b, account.Slug); err != nil {
 			return err
 		}
-		if err := c.removeLeftovers(ctx, b, account.Slug, done); err != nil {
+		inAccount := ""
+		if i == 0 {
+			inAccount = runSpace
+		}
+		if err := c.removeLeftovers(ctx, b, account.Slug, inAccount, done); err != nil {
 			return err
 		}
 		if i == 0 && runSpace != "" {
@@ -158,97 +161,31 @@ func (c *Config) offboardMembers(ctx context.Context, org *Organization, runSpac
 	return nil
 }
 
-// leftoverKind is a kind a gherkin feature scenario creates that
-// offboarding deletes before the run space: its name in steps and
-// records, and its list, delete and read routes in an account session.
-type leftoverKind struct {
-	name      string
-	list      func(ctx context.Context, b *browser, cursor *string) (*http.Response, error)
-	del, read func(ctx context.Context, b *browser, id string) (*http.Response, error)
-}
-
-// leftoverKinds are in the order offboarding deletes them. Stacks go
-// first: a stack's deletion also deletes its AWS and Azure attachments
-// and its Google Cloud integration with that integration's service
-// account, which belongs to the stack and has no name or list of its own,
-// so no integration is attached when its own deletion comes. Contexts
-// follow the stacks, since the platform refuses to delete a context a
-// stack is attached to, and precede the run space, which refuses its
-// deletion while it holds one.
-var leftoverKinds = []leftoverKind{
-	{
-		name: "stack",
-		list: func(ctx context.Context, b *browser, cursor *string) (*http.Response, error) {
-			return b.api.Stacks(ctx, &api.StacksParams{Cursor: cursor})
-		},
-		del: func(ctx context.Context, b *browser, id string) (*http.Response, error) {
-			return b.api.StackDelete(ctx, id, nil)
-		},
-		read: func(ctx context.Context, b *browser, id string) (*http.Response, error) { return b.api.Stack(ctx, id) },
-	},
-	{
-		name: "context",
-		list: func(ctx context.Context, b *browser, cursor *string) (*http.Response, error) {
-			return b.api.Contexts(ctx, &api.ContextsParams{Cursor: cursor})
-		},
-		del: func(ctx context.Context, b *browser, id string) (*http.Response, error) {
-			return b.api.ContextDelete(ctx, id, nil)
-		},
-		read: func(ctx context.Context, b *browser, id string) (*http.Response, error) {
-			return b.api.Context(ctx, id)
-		},
-	},
-	{
-		name: "azure integration",
-		list: func(ctx context.Context, b *browser, cursor *string) (*http.Response, error) {
-			return b.api.AzureIntegrations(ctx, &api.AzureIntegrationsParams{Cursor: cursor})
-		},
-		del: func(ctx context.Context, b *browser, id string) (*http.Response, error) {
-			return b.api.AzureIntegrationDelete(ctx, id, nil)
-		},
-		read: func(ctx context.Context, b *browser, id string) (*http.Response, error) {
-			return b.api.AzureIntegration(ctx, id)
-		},
-	},
-	{
-		name: "aws integration",
-		list: func(ctx context.Context, b *browser, cursor *string) (*http.Response, error) {
-			return b.api.AwsIntegrations(ctx, &api.AwsIntegrationsParams{Cursor: cursor})
-		},
-		del: func(ctx context.Context, b *browser, id string) (*http.Response, error) {
-			return b.api.AwsIntegrationDelete(ctx, id, nil)
-		},
-		read: func(ctx context.Context, b *browser, id string) (*http.Response, error) {
-			return b.api.AwsIntegration(ctx, id)
-		},
-	},
-}
-
-// named is the part of a listed stack, context or integration offboarding
-// and the leftover check read; Space is the space of a stack or a
-// context.
-type named struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Space string `json:"space"`
-}
-
 // removeLeftovers lists every leftover kind in b's account session, adds
 // what it found to done.Leftovers and hands the whole list to
 // RecordLeftovers before it deletes anything, so a cleanup never removes
 // a leak no record names. Then it deletes each, kind by kind, reading it
 // back as 404; one already gone counts as done.
-func (c *Config) removeLeftovers(ctx context.Context, b *browser, account string, done *Offboarded) error {
+func (c *Config) removeLeftovers(ctx context.Context, b *browser, account, runSpace string, done *Offboarded) error {
+	spaces, err := listSpaces(ctx, b)
+	if err != nil {
+		return err
+	}
+	tree := newSpaceTree(spaces, runSpace)
 	found := make([][]named, len(leftoverKinds))
 	for i, k := range leftoverKinds {
-		items, err := listLeftovers(ctx, b, k)
+		items, err := listLeftovers(ctx, b, k, tree)
 		if err != nil {
 			return err
 		}
 		found[i] = items
 		for _, item := range items {
-			done.Leftovers = append(done.Leftovers, k.name+" "+item.Name+" in "+account)
+			done.Leftovers = append(done.Leftovers, k.name+" "+item.called()+" in "+account)
 		}
+	}
+	left := tree.left()
+	for _, s := range left {
+		done.Leftovers = append(done.Leftovers, "space "+s.Name+" in "+account)
 	}
 	if c.RecordLeftovers != nil {
 		if err := c.RecordLeftovers(append([]string{}, done.Leftovers...)); err != nil {
@@ -257,24 +194,34 @@ func (c *Config) removeLeftovers(ctx context.Context, b *browser, account string
 	}
 	for i, k := range leftoverKinds {
 		for _, item := range found[i] {
-			if err := remove(b, k.name, func() (*http.Response, error) { return k.del(ctx, b, item.ID) },
-				func() (*http.Response, error) { return k.read(ctx, b, item.ID) }); err != nil {
-				return fmt.Errorf("%s %s in %s: %w", k.name, item.Name, account, err)
+			if err := remove(b, k.name, func() (*http.Response, error) { return k.del(ctx, b, item) },
+				func() (*http.Response, error) { return k.read(ctx, b, item) }); err != nil {
+				return fmt.Errorf("%s %s in %s: %w", k.name, item.called(), account, err)
 			}
 			done.Absent = append(done.Absent, k.name+" "+item.ID)
 		}
+	}
+	for _, s := range left {
+		if err := remove(b, "space", func() (*http.Response, error) { return b.api.SpaceDelete(ctx, s.Id, nil) },
+			func() (*http.Response, error) { return b.api.Space(ctx, s.Id) }); err != nil {
+			return fmt.Errorf("space %s in %s: %w", s.Name, account, err)
+		}
+		done.Absent = append(done.Absent, "space "+s.Id)
 	}
 	return nil
 }
 
 // listLeftovers reads every page of k in b's account session and returns
-// those a gherkin feature scenario named.
-func listLeftovers(ctx context.Context, b *browser, k leftoverKind) ([]named, error) {
+// those a gherkin feature scenario left: the ones it named, and the ones in
+// the run space or below it.
+func listLeftovers(ctx context.Context, b *browser, k leftoverKind, tree spaceTree) ([]named, error) {
 	all, err := listNamed(b, k.name+" list", func(cursor *string) (*http.Response, error) { return k.list(ctx, b, cursor) })
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(all, func(item named) bool { return !scenarios(item.Name) }), nil
+	return slices.DeleteFunc(all, func(item named) bool {
+		return !scenarios(item.called()) && !tree.holds(k, item)
+	}), nil
 }
 
 // listNamed reads every page list answers for step.

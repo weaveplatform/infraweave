@@ -174,9 +174,9 @@ variable "postgres_version" {
 }
 
 variable "db_instance_class" {
-  description = "The RDS instance class. Two tasks of 20 connections each, with their listeners, fit the smallest class's connection limit."
+  description = "The RDS instance class. Two tasks hold 40 pooled connections and their listeners, and each backend keeps the plans of the statements it prepared: 4 GiB of memory holds them, while the 1 GiB of db.t4g.micro makes the database swap."
   type        = string
-  default     = "db.t4g.micro"
+  default     = "db.t4g.medium"
 }
 
 variable "log_level" {
