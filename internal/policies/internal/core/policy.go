@@ -121,7 +121,8 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in Input) (Pol
 	if err := checkInput(in); err != nil {
 		return Policy{}, err
 	}
-	if err := checkTemplateOrigin(in); err != nil {
+	origin, err := templateOrigin(in)
+	if err != nil {
 		return Policy{}, err
 	}
 	if in.Engine == "" {
@@ -131,15 +132,18 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in Input) (Pol
 		return Policy{}, s.compileError(err, in.Body)
 	}
 	var out Policy
-	err := tx.Do(ctx, s.deps.DB, tx.Options{}, func(ctx context.Context) error {
+	err = tx.Do(ctx, s.deps.DB, tx.Options{}, func(ctx context.Context) error {
 		if err := s.holdAccount(ctx, p.AccountID); err != nil {
 			return err
 		}
 		if err := s.deps.Store.LockAutoattach(ctx, p.AccountID); err != nil {
 			return err //nolint:wrapcheck // the store names the lock
 		}
-		space, err := s.writeSpace(ctx, p, in.Space)
+		space, err := s.targetSpace(ctx, p.AccountID, in.Space)
 		if err != nil {
+			return err
+		}
+		if err := s.manage(ctx, p, in.Type, accessapi.ActionPolicyCreate, space); err != nil {
 			return err
 		}
 		if err := checkPlacement(in.Type, space, p.AccountID); err != nil {
@@ -156,10 +160,13 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in Input) (Pol
 			Labels:      labels(in.Labels),
 			Type:        in.Type,
 			Engine:      in.Engine,
-			Template:    in.Template,
+			Template:    origin,
 			CreatedAt:   now,
 			UpdatedAt:   now,
 			Version:     1,
+		}
+		if err := s.placeLabels(ctx, p, Policy{}, out); err != nil {
+			return err
 		}
 		if err := s.deps.Store.Create(ctx, out); err != nil {
 			return err //nolint:wrapcheck // the transaction adds the create operation
@@ -203,10 +210,11 @@ type Denied struct{ Action accessapi.Action }
 
 func (e *Denied) Error() string { return fmt.Sprintf("policies: action %s is denied", e.Action) }
 
+// require refuses p anything but administration of space.
 func (s *Service) require(ctx context.Context, p kernel.Principal, space kernel.ULID) error {
 	ok, err := s.deps.Authz.Authorize(ctx, p, accessapi.ActionSpaceAdmin, space)
 	if err != nil {
-		return fmt.Errorf("policies: authorize write: %w", err)
+		return fmt.Errorf("policies: authorize administration: %w", err)
 	}
 	if !ok {
 		return &Denied{Action: accessapi.ActionSpaceAdmin}
@@ -214,11 +222,13 @@ func (s *Service) require(ctx context.Context, p kernel.Principal, space kernel.
 	return nil
 }
 
-func (s *Service) writeSpace(ctx context.Context, p kernel.Principal, slug string) (kernel.ULID, error) {
-	space := p.AccountID.ULID
+// targetSpace resolves and holds acct's space slug, the root space when it is
+// empty. The caller decides what may be done there.
+func (s *Service) targetSpace(ctx context.Context, acct kernel.AccountID, slug string) (kernel.ULID, error) {
+	space := acct.ULID
 	if slug != "" {
 		var err error
-		space, err = s.deps.Spaces.Find(ctx, p.AccountID, slug)
+		space, err = s.deps.Spaces.Find(ctx, acct, slug)
 		if errors.Is(err, accessapi.ErrNoSpace) {
 			return kernel.ULID{}, &Missing{Kind: "space", ID: slug}
 		}
@@ -226,14 +236,11 @@ func (s *Service) writeSpace(ctx context.Context, p kernel.Principal, slug strin
 			return kernel.ULID{}, fmt.Errorf("policies: resolve space: %w", err)
 		}
 	}
-	if err := s.deps.Spaces.Hold(ctx, p.AccountID, space); err != nil {
+	if err := s.deps.Spaces.Hold(ctx, acct, space); err != nil {
 		if errors.Is(err, accessapi.ErrNoSpace) {
 			return kernel.ULID{}, &Missing{Kind: "space", ID: slug}
 		}
 		return kernel.ULID{}, fmt.Errorf("policies: hold space: %w", err)
-	}
-	if err := s.require(ctx, p, space); err != nil {
-		return kernel.ULID{}, err
 	}
 	return space, nil
 }
@@ -267,7 +274,7 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, id string, exp
 		if err := expect.Check(out.Version); err != nil {
 			return fmt.Errorf("policies: update version: %w", err)
 		}
-		if err := s.require(ctx, p, out.Space); err != nil {
+		if err := s.manage(ctx, p, out.Type, accessapi.ActionPolicyUpdate, out.Space); err != nil {
 			return err
 		}
 		engine := in.Engine
@@ -277,9 +284,16 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, id string, exp
 		if err := s.deps.Runtime.Check(ctx, rego.Policy{Type: out.Type, Engine: engine, Body: in.Body}); err != nil {
 			return s.compileError(err, in.Body)
 		}
-		space, err := s.writeSpace(ctx, p, in.Space)
+		space, err := s.targetSpace(ctx, p.AccountID, in.Space)
 		if err != nil {
 			return err
+		}
+		if out.Space != space {
+			// A move puts a policy in a space that had none, so a caller who
+			// may only update policies here cannot place one there.
+			if err := s.manage(ctx, p, out.Type, accessapi.ActionPolicyCreate, space); err != nil {
+				return err
+			}
 		}
 		if err := checkPlacement(out.Type, space, p.AccountID); err != nil {
 			return err
@@ -289,6 +303,7 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, id string, exp
 				return err
 			}
 		}
+		before := out
 		out.Space = space
 		out.Name = strings.TrimSpace(in.Name)
 		out.Body = in.Body
@@ -297,6 +312,9 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, id string, exp
 		out.Engine = engine
 		out.UpdatedAt = s.deps.Now()
 		out.Version++
+		if err := s.placeLabels(ctx, p, before, out); err != nil {
+			return err
+		}
 		if err := s.deps.Store.Update(ctx, out); err != nil {
 			return err //nolint:wrapcheck // the transaction adds the update operation
 		}
@@ -369,7 +387,7 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, id string, exp
 		if err != nil {
 			return fmt.Errorf("policies: lock for delete: %w", err)
 		}
-		if err := s.require(ctx, p, out.Space); err != nil {
+		if err := s.manage(ctx, p, out.Type, accessapi.ActionPolicyDelete, out.Space); err != nil {
 			return err
 		}
 		if err := expect.Check(out.Version); err != nil {

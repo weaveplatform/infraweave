@@ -177,8 +177,8 @@ type Store interface {
 	// ContextAttachment reads acct's module context attachment id; false
 	// when acct has none.
 	ContextAttachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (configapi.ModuleContextAttachment, bool, error)
-	// ContextAttachments lists the module attachments of acct's context.
-	ContextAttachments(ctx context.Context, acct kernel.AccountID, context kernel.ULID) ([]configapi.ModuleContextAttachment, error)
+	// ContextAttachments lists the module attachments of acct's contexts.
+	ContextAttachments(ctx context.Context, acct kernel.AccountID, contexts ...kernel.ULID) ([]configapi.ModuleContextAttachment, error)
 	// ModuleContexts lists the context attachments of acct's module.
 	ModuleContexts(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]configapi.ModuleContextAttachment, error)
 
@@ -191,8 +191,8 @@ type Store interface {
 	// PolicyAttachment reads acct's module policy attachment id; false
 	// when acct has none.
 	PolicyAttachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (policyapi.ModulePolicyAttachment, bool, error)
-	// PolicyAttachments lists the module attachments of acct's policy.
-	PolicyAttachments(ctx context.Context, acct kernel.AccountID, policy kernel.ULID) ([]policyapi.ModulePolicyAttachment, error)
+	// PolicyAttachments lists the module attachments of acct's policies.
+	PolicyAttachments(ctx context.Context, acct kernel.AccountID, policies ...kernel.ULID) ([]policyapi.ModulePolicyAttachment, error)
 	// ModulePolicies lists the policy attachments of acct's module.
 	ModulePolicies(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]policyapi.ModulePolicyAttachment, error)
 	// PolicyDeleted deletes every module attachment of acct's policy.

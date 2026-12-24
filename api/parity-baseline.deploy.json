@@ -523,6 +523,7 @@
     "FeatureFlagEvaluationResultPage.nextCursor": "The set is always empty (plan P3b, task 7).",
     "MessageQueueStats.clientType": "PostgreSQL is the one queue backend (decision 0011).",
     "Module.lastPulledAt": "Observed on Spacelift: a download moves its version's lastPulledAt, and the module's stays null (C348).",
+    "PolicyEvaluationSample.libraries": "infraweave has no policy libraries: none can be stored or attached, and simulation refuses them. Observed on Spacelift, 2026-12-24: a sample of a policy without libraries lists none.",
     "ScheduledDelete.cronSchedule": "A scheduled delete fires once, so it takes a timestamp alone (plan P16).",
     "ScheduledDelete.timezone": "A timezone applies to cron expressions, which a scheduled delete does not take (plan P16).",
     "SearchSuggestionsPossibleValuesBoolean.directCounts": "Always null for a non-hierarchical field, as Spacelift's schema says; kept for consistency with the hierarchical type.",

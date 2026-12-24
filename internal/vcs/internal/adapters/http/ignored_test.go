@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"math"
 	"testing"
@@ -137,5 +138,14 @@ func TestUnitIgnoredTriggerView(t *testing.T) {
 	}
 	if ignoredUnix(time.Unix(math.MaxInt32+1, 0)) != math.MaxInt32 || ignoredUnix(time.Unix(math.MinInt32-1, 0)) != math.MinInt32 {
 		t.Fatal("timestamp overflows served range")
+	}
+}
+
+func TestUnitIgnoredPolicyView(t *testing.T) {
+	kept := kernel.NewULID()
+	got, err := json.Marshal(ignoredPolicies([]ignored.Policy{{ID: kept, Name: "Freeze"}, {ID: kernel.NewULID(), Name: "Gone", Deleted: true}}))
+	want := `[{"policy":{"id":"` + kept.String() + `"},"policyName":"Freeze"},{"policyName":"Gone"}]`
+	if err != nil || string(got) != want {
+		t.Errorf("policies %s, want %s (%v)", got, want, err)
 	}
 }

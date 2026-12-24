@@ -221,9 +221,9 @@ Who calls the engine, when, and what the result does to the run of decision
 | Type | Caller | When | Effect |
 |---|---|---|---|
 | `LOGIN` | `internal/access` (decision [0006](0006-authentication-and-tokens.md)) | Entry into an account (a sign-in, an account switch) and API key exchange, under the `LOGIN_POLICIES` scheme of decision [0007](0007-authorization-spaces-and-roles.md), with every `LOGIN` policy of the account's top space | Allow, admin, roles per space, teams, or denial with messages |
-| `GIT_PUSH` | the `vcs.evaluate_event` job (decision [0012](0012-vcs-integration-model.md)) | Per affected stack or module, before any run exists | Creates the run in `QUEUED` (T1); cancels runs, a queued one to `CANCELED` (T4) and one awaiting confirmation to `DISCARDED` (T27), each with a note naming the run that replaces it; sets lock, priority, external dependencies, module version, commit status. With no matching rule the push is ignored and listed among the stack's ignored runs |
+| `GIT_PUSH` | the `vcs.evaluate_event` job (decision [0012](0012-vcs-integration-model.md)) | Per affected stack or module, before any run exists | Creates the run in `QUEUED` (T1); cancels runs, a queued one to `CANCELED` (T4) and one awaiting confirmation to `DISCARDED` (T27), each with a note naming the run that replaces it; sets lock, priority, external dependencies, module version, commit status. With no matching rule the push is ignored and listed among the stack's ignored runs, with the policies that decided it |
 | `APPROVAL` | `internal/runs` | On entering `QUEUED`, `UNCONFIRMED` and `PENDING_REVIEW`, and on each `runReview`, for proposed and tracked runs alike; a review counts only in the state it was made in, earlier ones reaching the policy as `reviews.older` | `QUEUED` to `READY` waits for approve (T2); reject gives T5, T24 or T29 with the note `Run rejected by approval policies`; approve in `PENDING_REVIEW` gives T23; in `UNCONFIRMED`, confirmation waits for approve |
-| `PLAN` | `internal/runs` | When the worker reports a finished plan, and on each targeted replan | Picks the next state: `FAILED` (T18), `UNCONFIRMED` (T20), `APPLYING` (T21), `PENDING_REVIEW` (T22) or `FINISHED` (T17) |
+| `PLAN` | `internal/runs` | When the worker reports a finished plan, and on each targeted replan | Picks the next state: `FAILED` (T18), `UNCONFIRMED` (T20), `APPLYING` (T21), `PENDING_REVIEW` (T22) or `FINISHED` (T17). `info` is kept beside `deny` and `warn` and never changes the state; the planning log ends with the count of policies evaluated, or that there are none, and each `info`, `warn` and `deny` message, in that order |
 | `INITIALIZATION` (deprecated, server-side) | `internal/runs` | `READY`, before worker assignment/preparation | `deny` takes T46 to `FAILED`; the C52 assignment note counts denying policies, with policy messages retained in receipts |
 | `TASK` (deprecated) | the task create handler | Before the task run is created | `deny` creates no run and answers `403`, problem `forbidden` (decision [0022](0022-api-errors-and-update-semantics.md)), with the messages in `detail` |
 | `TRIGGER` | the `policy.trigger` job | A tracked run or task reaches a terminal state, `FAILED` and `DISCARDED` included; a module version is released | Creates tracked runs on the named stacks, each on its stack's tracked commit, with `triggered_by` `policy/<stack>/<run>` and no `trigger`; the finishing run's flags do not pass to them |
@@ -378,6 +378,9 @@ evaluation rather than leaving a rule undefined.
 - **Captures.** `policyInputCaptures` keeps the newest input per space and capture kind,
   replaced at most once a minute, with the fields the contract marks sensitive removed,
   sealed in the same store.
+- **Readers.** Samples and captured inputs open to `POLICY_SIMULATE`, by the rule for
+  policies of decision
+  [0007](0007-authorization-spaces-and-roles.md#enforcement-point).
 - **Simulation.** `policySimulatev2` compiles and evaluates with the same preamble,
   capabilities, built-ins (never `exec`) and timeouts, writes no receipt and no sample, and
   answers the raw result.
@@ -570,7 +573,13 @@ change event. The REST merge patch uses the same compiler and conditional-write
 path as replacement. Compile diagnostics locate the submitted `body` with
 one-based Unicode columns and an exclusive end across multiline byte spans;
 locations in an internal preamble do not become user-source ranges. LOGIN
-policies stay in the account's root space. These management operations and
+policies stay in the account's root space. A policy created with
+`policyTemplateULID` keeps the library template it names, which
+`Policy.template` and each attachment's `policyTemplateSlug` serve; the template's type
+is not compared with the policy's, and an ID the library does not hold is
+accepted and leaves both null. The policy actions that
+allow these operations are in
+[0007](0007-authorization-spaces-and-roles.md#enforcement-point). These management operations and
 their persisted searches do not deliver attachment selection, evaluation,
 sampling, notification routing or Intent integration owned by later tickets.
 
@@ -654,6 +663,12 @@ stays with its existing owner.
   under this authorization, not claims of observed upstream compatibility.
   A custom policy replaces the default; the label does not override a custom
   policy's result. Existing observed default push/filter behavior is retained.
+  `RunIgnoredTrigger.policyAttachments` names the policies behind the two
+  custom reasons: for CUSTOM_POLICY, each policy whose `ignore` or failed
+  evaluation ignored the push; for CUSTOM_POLICY_NO_TRIGGER, every policy
+  evaluated, as none of them asked for a run. The record keeps each policy's
+  name as it was; the reference to the policy ends when the policy is deleted.
+  The other reasons name none.
 - **C51: reset eligibility.** Follow the documented internal PolicyULID rule
   for interpreting upstream legacy behavior, without inferring that internal
   field from a public slug or ULID. Every newly created infraweave policy has

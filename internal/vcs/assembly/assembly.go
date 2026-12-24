@@ -135,6 +135,7 @@ type Deps struct {
 	Policies            policyapi.Evaluator
 	PolicySelection     policyapi.Selection
 	PolicyInputs        policyapi.PushInputBuilder
+	PolicyIdentities    policyapi.PolicyIdentities
 	PolicyStacks        stacksapi.PolicySnapshots
 	PolicyLocks         stacksapi.PolicyLocks
 	PolicySpaces        accessapi.PolicySpaceReader
@@ -232,7 +233,7 @@ func New(d Deps) (*Domain, error) {
 		Integrations: integrations,
 		Now:          clock,
 	})
-	ignoredTriggers := ignored.New(ignored.Deps{Store: pg.New(d.DB, d.Keys), Stacks: d.Stacks, Authz: d.Authz, Now: clock})
+	ignoredTriggers := ignored.New(ignored.Deps{Store: pg.New(d.DB, d.Keys), Stacks: d.Stacks, Authz: d.Authz, Policies: d.PolicyIdentities, Now: clock})
 	checks := feedback.NewDeployments(queue.New(d.DB), func(ctx context.Context, acct kernel.AccountID) error {
 		if d.Spaces == nil {
 			return accessapi.ErrNoAccount

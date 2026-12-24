@@ -30,10 +30,12 @@ type Stack struct {
 // AttachedPolicy is the readable policy projection of an effective attachment.
 // ID names the attachment; Policy names the independent immutable policy.
 type AttachedPolicy struct {
-	ID, Policy        kernel.ULID
-	Name, Body, Type  string
-	Labels            []string
-	Autoattached      bool
+	ID, Policy       kernel.ULID
+	Name, Body, Type string
+	Labels           []string
+	Autoattached     bool
+	// TemplateSlug names the library template the policy was created from.
+	TemplateSlug      *string
 	EvaluationRecords []PolicyEvaluationRecord
 }
 

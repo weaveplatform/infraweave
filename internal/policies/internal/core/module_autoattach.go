@@ -204,14 +204,22 @@ func (v ModuleView) AttachedPolicies(ctx context.Context, p kernel.Principal, mo
 	}
 	for _, a := range as {
 		row, ok := rows[a.Policy]
-		if !ok || !slices.Contains(read, row.Space) || !moduleAttachable(row.Type) ||
-			!reachable(tree, module.Space, row.Space) || a.Auto && !automaticMatch(row.Labels, module.Labels) {
+		if !ok || !slices.Contains(read, row.Space) || !moduleEffective(tree, row, a, module) {
 			continue
 		}
 		out = append(out, policyapi.AttachedPolicy{
 			Attachment: a, Name: row.Name, Type: string(row.Type), Body: row.Body,
-			Labels: slices.Clone(row.Labels),
+			Labels: slices.Clone(row.Labels), TemplateSlug: row.TemplateSlug(),
 		})
+	}
+	projection, err := s.ProjectionEvidence(ctx, p, ids, &module.ID, false)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		for _, record := range projection.Records[out[i].Attachment.Policy] {
+			out[i].Evaluations = append(out[i].Evaluations, policyapi.EvaluationRecord{ID: record.ID, Outcome: record.Outcome, At: record.At})
+		}
 	}
 	slices.SortFunc(out, func(a, b policyapi.AttachedPolicy) int {
 		if c := strings.Compare(a.Name, b.Name); c != 0 {

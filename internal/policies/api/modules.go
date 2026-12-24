@@ -53,9 +53,9 @@ type ModuleAttachments interface {
 	// PolicyAttachment reads acct's attachment id; false when acct has no
 	// such module attachment.
 	PolicyAttachment(ctx context.Context, acct kernel.AccountID, attachment kernel.ULID) (ModulePolicyAttachment, bool, error)
-	// PolicyAttachments lists the module attachments of acct's policy, by
-	// module.
-	PolicyAttachments(ctx context.Context, acct kernel.AccountID, policy kernel.ULID) ([]ModulePolicyAttachment, error)
+	// PolicyAttachments lists the module attachments of acct's policies, by
+	// policy and then module.
+	PolicyAttachments(ctx context.Context, acct kernel.AccountID, policies ...kernel.ULID) ([]ModulePolicyAttachment, error)
 	// ModulePolicies lists the policy attachments of acct's module.
 	ModulePolicies(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]ModulePolicyAttachment, error)
 	// PolicyDeleted deletes every module attachment of acct's policy, in
@@ -95,13 +95,24 @@ type ModuleChanges interface {
 }
 
 // AttachedPolicy is a policy attached to a module as the module's view
-// shows it: the attachment, and the policy's name, type, body and labels.
+// shows it: the attachment, the policy's name, type, body and labels, the
+// slug of the library template it was created from, nil without one, and its
+// latest evaluations of the module, newest first.
 type AttachedPolicy struct {
-	Attachment ModulePolicyAttachment
-	Name       string
-	Type       string
-	Body       string
-	Labels     []string
+	Attachment   ModulePolicyAttachment
+	Name         string
+	Type         string
+	Body         string
+	Labels       []string
+	TemplateSlug *string
+	Evaluations  []EvaluationRecord
+}
+
+// EvaluationRecord is one evaluation's metadata: no input, source or output.
+type EvaluationRecord struct {
+	ID      kernel.ULID
+	Outcome string
+	At      time.Time
 }
 
 // ModulePolicyView reads the policies a module's view shows, which the

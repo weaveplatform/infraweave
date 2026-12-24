@@ -3,6 +3,9 @@
 // Explicit and automatic stack attachments have independent identities; an
 // explicit promotion wins over label changes. Space/stack guards preserve manual
 // reach, and committed space versions and stack events reconcile automatic rows.
+// A policy that attaches to stacks is managed with the policy actions a role
+// holds in its space; every other type takes space administration, and private
+// evidence opens to the simulate action by the same split.
 // Effective projections recheck current reach and labels before exposing source.
 // Each write appends its policy change in the same transaction. Failed compiler,
 // authorization, storage or event operations commit no partial policy write.
