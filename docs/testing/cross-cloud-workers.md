@@ -224,7 +224,7 @@ None of these is runnable yet, and no Make target or CI job calls them.
 
 Preflight checks, in every cloud, the committed roots and lock files,
 the private inputs, that the credentials resolve to the inputs' account,
-the quota (16 vCPUs), any existing cluster, the run-state role's access
+the quota (16 vCPUs, 4 on aws), any existing cluster, the run-state role's access
 to `runs/` and that the zone is delegated: Cloudflare's and Google's
 DNS-over-HTTPS resolvers each answer name servers for it, never the
 runner's own resolver, before anything is provisioned.

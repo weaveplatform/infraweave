@@ -1035,7 +1035,7 @@ and records what the run requests and every rule it breaks under
 | Bound | What is checked | When | On a violation |
 |---|---|---|---|
 | `ttlMinutes` | `provisionSeconds + readinessSeconds + cleanupSeconds` is at most `ttlMinutes × 60`; `--job-timeout-minutes` is at least `ttlMinutes`, and is required where `GITHUB_ACTIONS` is `true`; the capability-profiles matrix gives the job `ttlMinutes` plus `cleanupSeconds`, rounded up to a minute | preflight | preflight fails; nothing is applied |
-| `vcpus` | the vCPUs each cloud's cluster inputs declare are at most the bound, on every cloud that declares a count (aws declares none); the quota headroom is at least the bound | preflight | preflight fails; nothing is applied |
+| `vcpus` | the vCPUs each cloud's cluster inputs declare are at most the bound, on every cloud that declares a count (aws declares none); the quota headroom is at least the bound, or on aws at least 4, since its nodes start only as Pods need them | preflight | preflight fails; nothing is applied |
 | `poolCapacity` | the sum of each cloud's pools' capacities is at most the bound | preflight | preflight fails; nothing is applied |
 
 #### Concurrent total
