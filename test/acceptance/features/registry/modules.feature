@@ -1706,10 +1706,8 @@ Feature: Modules
     Then the workspace "first" installed "acme/vpc/aws" version "1.0.0" as the module "m", holding the files of "terraform-aws-vpc" at "head"
 
   # Sharing. moduleShare replaces a module's whole set of shares: spaces
-  # of its account, and accounts of its organization. Replacement, the
-  # refused delete of a space a module is shared to and the refusals'
-  # messages are drafted: they wait on the captures C364 and C365.
-  # ref: decision 0014 § "Sharing"
+  # of its account, and accounts of its organization.
+  # ref: decision 0014 § "Sharing"; captures C364 and C365
 
   @op:moduleShare @case:success
   Scenario: A module's admin shares it with other spaces of its account, each share replacing the whole set
@@ -2039,8 +2037,8 @@ Feature: Modules
 
   # sharedAccounts writes the account side of a module's shares and leaves
   # its spaces alone. A PUT without the member removes the account shares
-  # and a PATCH without it keeps them, which waits on the capture C367.
-  # ref: decision 0014 § "Sharing"; decision 0022 § "Updates"
+  # and a PATCH without it keeps them.
+  # ref: decision 0014 § "Sharing"; decision 0022 § "Updates"; capture C367
   @op:moduleUpdateV2 @op:sharedModulesV2 @op:registryModuleVersions @case:success
   Scenario: A PUT's sharedAccounts shares a module with other accounts of its organization, and leaves its spaces alone
     Given two infraweave servers, A and B, on one database

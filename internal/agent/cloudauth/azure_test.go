@@ -2,6 +2,7 @@ package cloudauth
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -205,7 +207,11 @@ func TestUnitAzureExchangeRefused(t *testing.T) {
 	other := trusts(h, identityfake.Azure)
 	other.Subject = "ffffffff-0000-0000-0000-000000000000"
 	f := newAzureFixture(t, other)
+	waits := f.patient(func(int) error { return nil })
 	_, err := f.x.Exchange(t.Context(), exchange(wire.AZUREMANAGEDIDENTITY))
+	if want := []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second}; !slices.Equal(*waits, want) {
+		t.Errorf("a lasting refusal took the waits %v, want %v", *waits, want)
+	}
 	var failed *AzureFailed
 	if !errors.As(err, &failed) || failed.Code != "AADSTS700213" || failed.Integration != "Deploy" {
 		t.Fatalf("Exchange = %v", err)
@@ -221,6 +227,88 @@ func TestUnitAzureExchangeRefused(t *testing.T) {
 	}
 	if !errors.Is(err, failed.Err) || failed.Unwrap() == nil {
 		t.Fatal("the failure unwraps to nothing")
+	}
+}
+
+// patient makes f's exchanger count its waits, calling step before each
+// returns, in place of waiting.
+func (f *azureFixture) patient(step func(n int) error) *[]time.Duration {
+	var waits []time.Duration
+	f.x.wait = func(_ context.Context, d time.Duration) error {
+		waits = append(waits, d)
+		return step(len(waits))
+	}
+	return &waits
+}
+
+// Entra ID may not hold a federated credential just added on the replica
+// that answers, which it says as it says that no credential matches.
+func TestUnitAzureExchangeWaitsForACredentialJustAdded(t *testing.T) {
+	h, _ := sharedHost()
+	other := trusts(h, identityfake.Azure)
+	other.Subject = "ffffffff-0000-0000-0000-000000000000"
+	f := newAzureFixture(t, other)
+	waits := f.patient(func(n int) error {
+		if n == 2 {
+			f.entra.AddFederatedCredentials(azTenant, azClient, trusts(h, identityfake.Azure))
+		}
+		return nil
+	})
+	vars, err := f.x.Exchange(t.Context(), exchange(wire.AZUREMANAGEDIDENTITY))
+	if err != nil || !f.issued(identityfake.Azure, vars[OIDCToken]) {
+		t.Fatalf("Exchange = %v", err)
+	}
+	if !slices.Equal(*waits, azureRetryWaits[:2]) {
+		t.Errorf("waits = %v", *waits)
+	}
+}
+
+// A run whose context or preparing deadline ends while its exchange waits
+// fails at once, still with what Entra ID said.
+func TestUnitAzureExchangeStopsWaitingWithItsRun(t *testing.T) {
+	h, _ := sharedHost()
+	other := trusts(h, identityfake.Azure)
+	other.Subject = "ffffffff-0000-0000-0000-000000000000"
+	f := newAzureFixture(t, other)
+	refusedAs := func(name string, err error) {
+		t.Helper()
+		if failed, ok := errors.AsType[*AzureFailed](err); !ok || failed.Code != "AADSTS700213" {
+			t.Errorf("%s: Exchange = %v", name, err)
+		}
+	}
+	waits := f.patient(func(int) error { return context.Canceled })
+	_, err := f.x.Exchange(t.Context(), exchange(wire.AZUREMANAGEDIDENTITY))
+	refusedAs("a wait cut short", err)
+	if len(*waits) != 1 {
+		t.Errorf("a wait cut short: %d waits", len(*waits))
+	}
+	// The context ends between a wait and the sign-in after it.
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	f.patient(func(int) error { cancel(); return nil })
+	_, err = f.x.Exchange(ctx, exchange(wire.AZUREMANAGEDIDENTITY))
+	refusedAs("a sign-in cut short", err)
+	// The wait itself ends with its context.
+	f.x.wait = pause
+	short, stop := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer stop()
+	_, err = f.x.Exchange(short, exchange(wire.AZUREMANAGEDIDENTITY))
+	refusedAs("a deadline", err)
+	if err := pause(t.Context(), time.Millisecond); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestUnitOnlyRefusalsReplicationExplainsAreRetried(t *testing.T) {
+	for code, want := range map[string]bool{
+		"AADSTS70021": true, "AADSTS700211": true, "AADSTS700213": true, "AADSTS70025": true, "AADSTS7000229": true,
+		// The credential of the issuer and subject is there, for another audience.
+		"AADSTS700212": false,
+		"AADSTS700016": false, "AADSTS700024": false, "AADSTS700231": false, "AADSTS50166": false, "": false,
+	} {
+		if got := replicating(&AzureFailed{Code: code}); got != want {
+			t.Errorf("%q: retried %t, want %t", code, got, want)
+		}
 	}
 }
 

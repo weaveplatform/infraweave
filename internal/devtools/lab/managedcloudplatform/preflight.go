@@ -443,6 +443,20 @@ type familyQuota interface {
 	FamilyQuota(ctx context.Context, ids provider.Identifiers, cluster map[string]json.RawMessage) error
 }
 
+// awsVCPUs is the most vCPUs a run's worker cluster uses on aws, two
+// 2-vCPU nodes, which EKS Auto Mode starts only as Pods need them.
+const awsVCPUs = 4
+
+// vcpusNeeded is the vCPU quota headroom a run needs in cloud before it
+// starts: the bound where the cluster declares its nodes, and on aws, which
+// declares none, what its nodes use.
+func vcpusNeeded(cloud string, b capabilityprofile.Bounds) int {
+	if cloud == "aws" {
+		return min(awsVCPUs, b.VCPUs)
+	}
+	return b.VCPUs
+}
+
 // cloud checks one worker pool cloud's inputs, then its credentials, then
 // its quota, the quota of its node sizes' families where its provider
 // reads them, its cluster and the vCPUs its cluster inputs declare,
@@ -483,8 +497,8 @@ func (p *Platform) cloud(ctx context.Context, owner, cloud, path string, hosting
 	switch {
 	case err != nil:
 		c.fail(&c.Quota, "the vCPU quota could not be read: "+err.Error())
-	case available < b.VCPUs:
-		c.fail(&c.Quota, fmt.Sprintf("the vCPU quota headroom is %d, below the bound of %d", available, b.VCPUs))
+	case available < vcpusNeeded(cloud, b):
+		c.fail(&c.Quota, fmt.Sprintf("the vCPU quota headroom is %d, below the %d a run needs", available, vcpusNeeded(cloud, b)))
 	default:
 		c.Quota = OK
 	}

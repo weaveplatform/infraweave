@@ -96,6 +96,13 @@ keeps it rather than starting another clock. The run Pod's
 run timeout and `cleanup_timeout`: the hard deadline as Kubernetes measures it,
 from a Pod start no earlier than creation, so it never cuts a run short of it.
 
+A run whose Pod is evicted fails, so the run Pod and an initialization
+policy's helper Pod carry `karpenter.sh/do-not-disrupt: "true"` and
+`cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`, which keep voluntary
+node consolidation from evicting them. The WorkerPool names no Pod annotations of
+its own. The [chart's README](../../deploy/helm/infraweave-workers/README.md#run-pods-and-node-consolidation)
+says what they do not protect a run from.
+
 A slot is its launcher's state store. The launcher saves its state before each
 effect a restart must know of: the assignment before preparation, the kill
 intent before deleting the Pod, the runner's start once handed off, and the

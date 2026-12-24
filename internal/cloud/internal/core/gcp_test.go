@@ -178,6 +178,10 @@ type unitServiceAccounts struct {
 	calls   []string
 	fail    *GCPRefused
 	failN   int
+	// unread is how many more reads answer 404, as IAM does before it has
+	// replicated an account; refuseReads refuses every read.
+	unread      int
+	refuseReads *GCPRefused
 }
 
 func (u *unitServiceAccounts) failing() error {
@@ -199,8 +203,26 @@ func (u *unitServiceAccounts) Create(_ context.Context, id, display, description
 		return ServiceAccount{}, err
 	}
 	a := ServiceAccount{Email: id + "@installation.iam.gserviceaccount.com", UniqueID: "100000000000000000001"}
+	if _, taken := u.created[a.Email]; taken {
+		return ServiceAccount{Email: a.Email}, nil
+	}
 	u.created[a.Email] = a
 	return a, nil
+}
+
+func (u *unitServiceAccounts) Get(_ context.Context, email string) (ServiceAccount, error) {
+	u.calls = append(u.calls, "get "+email)
+	if err := u.failing(); err != nil {
+		return ServiceAccount{}, err
+	}
+	if u.refuseReads != nil {
+		return ServiceAccount{}, u.refuseReads
+	}
+	if u.unread > 0 {
+		u.unread--
+		return ServiceAccount{}, &GCPRefused{Status: http.StatusNotFound, Reason: "NOT_FOUND", Message: "Unknown service account", Err: errDown}
+	}
+	return u.created[email], nil
 }
 
 func (u *unitServiceAccounts) Delete(_ context.Context, email string) error {
@@ -293,7 +315,9 @@ func TestUnitSetGCPKeepsTheAccountWhenTheIntegrationExists(t *testing.T) {
 		!second.Created.Equal(first.Created) || !second.Updated.Equal(u.now) {
 		t.Fatalf("second = %+v", second)
 	}
-	if want := []string{"create iw-01jc0000000000000000000000 infra infraweave-acme-01JC0000000000000000000000"}; !slices.Equal(u.sas.calls, want) {
+	if want := []string{
+		"create iw-01jc0000000000000000000000 infra infraweave-acme-01JC0000000000000000000000", "get " + email,
+	}; !slices.Equal(u.sas.calls, want) {
 		t.Fatalf("Google Cloud was called %v", u.sas.calls)
 	}
 	if len(u.store.audits) != 2 {
@@ -813,4 +837,103 @@ func TestUnitSetGCPRefusesWorkerMembersByMode(t *testing.T) {
 func isInvalid(err error, detail string) bool {
 	inv, ok := errors.AsType[*kernel.Invalid](err)
 	return ok && inv.Detail == detail
+}
+
+// IAM answers 404 for an account it has just created until it has
+// replicated it, which a create waits out.
+func TestUnitSetGCPAnswersOnceTheAccountIsReadable(t *testing.T) {
+	u := newGCPUnit(t, true)
+	ctx := t.Context()
+	u.sas.unread = 2
+	i, err := u.svc.SetGCP(ctx, u.p, "infra", GCPInput{TokenScopes: compute})
+	if err != nil || i.ServiceAccountUniqueID == "" {
+		t.Fatalf("SetGCP = %+v, %v", i, err)
+	}
+	if want := []time.Duration{gcpRetryEvery, gcpRetryEvery}; !slices.Equal(u.waits, want) {
+		t.Fatalf("waits = %v", u.waits)
+	}
+}
+
+// An account that stays unreadable belongs to a stored integration, so
+// sending the create again waits for the same account and deleting the
+// integration deletes it.
+func TestUnitAnAccountThatStaysUnreadableKeepsItsIntegration(t *testing.T) {
+	u := newGCPUnit(t, true)
+	ctx := t.Context()
+	in := GCPInput{TokenScopes: compute}
+	u.sas.unread = 1000
+	began := u.now
+	_, err := u.svc.SetGCP(ctx, u.p, "infra", in)
+	unreadable := func(name string, err error) {
+		t.Helper()
+		refused, ok := errors.AsType[*GCPRefused](err)
+		if !errors.As(err, new(*GCPUnreadable)) || !ok || refused.Status != http.StatusNotFound || refused.Reason != "NOT_FOUND" {
+			t.Fatalf("%s = %v", name, err)
+		}
+	}
+	unreadable("a lasting 404", err)
+	if took := u.now.Sub(began); took > gcpReadableFor || took < gcpReadableFor-gcpRetryEvery {
+		t.Fatalf("a lasting 404 took %s", took)
+	}
+	if len(u.gcp.rows) != 1 || len(u.sas.created) != 1 {
+		t.Fatalf("rows %v, accounts %v", u.gcp.rows, u.sas.created)
+	}
+	u.sas.unread = 1
+	again, err := u.svc.SetGCP(ctx, u.p, "infra", in)
+	if err != nil || again.Version != 2 {
+		t.Fatalf("again = %+v, %v", again, err)
+	}
+	if creates := slices.DeleteFunc(slices.Clone(u.sas.calls), func(c string) bool { return !strings.HasPrefix(c, "create ") }); len(creates) != 1 {
+		t.Fatalf("creates = %v", creates)
+	}
+	// A request that ends while it waits answers what Google Cloud said.
+	u.sas.unread = 1000
+	u.svc.wait = func(context.Context, time.Duration) error { return context.Canceled }
+	_, err = u.svc.SetGCP(ctx, u.p, "infra", in)
+	unreadable("a request that ended", err)
+	// So does one whose last read ran out of time.
+	u.svc.wait = func(context.Context, time.Duration) error {
+		u.sas.unread = 0
+		u.sas.fail, u.sas.failN = &GCPRefused{Err: context.DeadlineExceeded}, 1
+		return nil
+	}
+	_, err = u.svc.SetGCP(ctx, u.p, "infra", in)
+	unreadable("a read out of time", err)
+	if _, found, err := u.svc.DeleteGCP(ctx, u.p, "infra"); !found || err != nil || len(u.sas.created) != 0 {
+		t.Fatalf("DeleteGCP = %t %v, accounts %v", found, err, u.sas.created)
+	}
+}
+
+// Another refusal of the read is no replication delay.
+func TestUnitARefusedReadOfTheAccountIsNotRetried(t *testing.T) {
+	u := newGCPUnit(t, true)
+	u.sas.refuseReads = &GCPRefused{Status: http.StatusForbidden, Reason: "PERMISSION_DENIED", Message: "Permission denied.", Err: errDown}
+	_, err := u.svc.SetGCP(t.Context(), u.p, "infra", GCPInput{TokenScopes: compute})
+	if !errors.As(err, new(*GCPUnreadable)) || !strings.Contains(err.Error(), "403 PERMISSION_DENIED") || len(u.waits) != 0 || len(u.gcp.rows) != 1 {
+		t.Fatalf("SetGCP = %v after %v, rows %v", err, u.waits, u.gcp.rows)
+	}
+	u.sas.refuseReads = &GCPRefused{Err: errDown}
+	if _, err := u.svc.SetGCP(t.Context(), u.p, "infra", GCPInput{TokenScopes: compute}); !strings.Contains(err.Error(), "did not answer") {
+		t.Fatalf("no answer = %v", err)
+	}
+}
+
+// A create whose answer was lost left an account that Google Cloud
+// answers 409 for, whose unique ID the integration needs from a read.
+func TestUnitAnAccountALostCreateLeftIsReadBeforeItIsStored(t *testing.T) {
+	u := newGCPUnit(t, true)
+	ctx := t.Context()
+	lost, err := u.sas.Create(ctx, GCPAccountID(u.st.ID), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.sas.unread = 1000
+	if _, err := u.svc.SetGCP(ctx, u.p, "infra", GCPInput{TokenScopes: compute}); !errors.As(err, new(*GCPUnreadable)) || len(u.gcp.rows) != 0 {
+		t.Fatalf("SetGCP = %v, rows %v", err, u.gcp.rows)
+	}
+	u.sas.unread = 1
+	i, err := u.svc.SetGCP(ctx, u.p, "infra", GCPInput{TokenScopes: compute})
+	if err != nil || i.ServiceAccountUniqueID != lost.UniqueID || i.ServiceAccountEmail != lost.Email {
+		t.Fatalf("SetGCP = %+v, %v", i, err)
+	}
 }

@@ -76,6 +76,50 @@ pools:
           limits: {cpu: "2", memory: 4Gi, ephemeral-storage: 12Gi}
 ```
 
+## Run Pods and node consolidation
+
+A run cannot move to another Pod, so a run whose Pod is evicted fails with
+the note "container evicted". The controller therefore creates every run's
+Pods, the helper Pods of an initialization policy included, with two
+annotations that ask the cluster not to remove their node to save
+capacity:
+
+| Annotation | Honoured by |
+|---|---|
+| `karpenter.sh/do-not-disrupt: "true"` | [Karpenter](https://karpenter.sh/docs/concepts/disruption/#pod-level-controls), [EKS Auto Mode](https://docs.aws.amazon.com/eks/latest/userguide/auto-cost-control.html) and [AKS node auto-provisioning](https://learn.microsoft.com/en-us/azure/aks/node-auto-provisioning-disruption#pod-controls) |
+| `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"` | The [cluster autoscaler](https://github.com/kubernetes/autoscaler/blob/master/cluster-autoscaler/FAQ.md), which AKS runs, and [GKE](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/extended-duration-pods), Standard and Autopilot |
+
+They ask an autoscaler not to choose the node. They do not hold a node
+that goes for another reason, and a run on it still fails:
+
+- the node fails, or the provider repairs it;
+- a spot or preemptible node is reclaimed;
+- someone deletes the node, or drains it: `kubectl drain`, and a cluster or
+  node pool upgrade that drains nodes, evict the Pod whatever its
+  annotations say;
+- Karpenter replaces a node that reached its maximum age or that no longer
+  matches its NodePool, once the termination grace period ends. EKS Auto
+  Mode limits a node to 21 days and gives that grace period 24 hours unless
+  the NodePool sets another. AKS node auto-provisioning waits as long as the
+  NodePool's `terminationGracePeriod` says;
+- a Pod of a higher priority preempts it, or the kubelet evicts it because
+  the node runs out of memory or disk.
+
+A node stays, and is billed, until its last run ends, so a pool's nodes
+scale down later than its load does. Runs last at most the run timeout,
+which bounds the delay.
+
+On GKE Autopilot the second annotation makes a run's Pod an extended
+duration Pod. GKE protects one from scale-down and automatic upgrades for
+at least seven days, raises the minimum resources it requests, prefers a
+node of its own for it, admits at most 50 different CPU requests of such
+Pods in a cluster, and does not offer it to Spot Pods or to Pods that select a custom
+compute class. Do not select either in a pool's `spec.pod.nodeSelector`
+there.
+
+A WorkerPool has no field for Pod annotations, so the two cannot be changed
+for a pool.
+
 ## AWS roles assumed on the worker
 
 An AWS integration with `generateCredentialsInWorker` has the worker,
@@ -163,7 +207,10 @@ the kubelet replaces it once a fifth of its lifetime is left, so the
 expiration is at least five times the run timeout: 28800 seconds leave 96
 minutes, where the webhook's default hour leaves 12. No managed identity
 is needed; one declared as `AZURE_MANAGED_IDENTITY` fails on AKS with
-Entra ID's `AADSTS700231`. The same token serves Google Cloud
+Entra ID's `AADSTS700231`. The controller waits up to 30 seconds for a
+trust Entra ID may not have replicated yet, so a run whose application
+lacks the credential or the tenant's consent fails that much later, with
+Entra ID's code and message. The same token serves Google Cloud
 integrations. AWS integrations use the managed identity `cloud.aws` names
 above, whatever the pool declares.
 

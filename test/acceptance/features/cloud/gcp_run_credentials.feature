@@ -144,6 +144,18 @@ Feature: Runs receive an access token of their stack's Google Cloud service acco
     And the answer's last state transition's note contains 'Google Cloud integration of stack infra could not mint a token for {sa}: Google Cloud answered 403 PERMISSION_DENIED: '
     And Google Cloud issued the service account "sa" no token after the 0 it issued
 
+  @op:stackIntegrationGcpCreate @case:success
+  Scenario: Creating the integration waits until Google Cloud lets its service account be read
+    Given the installation creates stacks' Google Cloud service accounts in the project "infraweave-acceptance" as the servers' service account
+    And Google Cloud answers the first 2 reads of each service account it creates as if it were unknown
+    And two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through A
+    When token "h" sends "PUT /api/v1/stacks/infra/gcp-service-account" with '{"tokenScopes":["https://www.googleapis.com/auth/compute"]}' through B
+    Then it answers 200
+    And the answer's serviceAccountEmail is the service account Google Cloud created for the stack "infra" of the account "acme", kept as "sa"
+    And Google Cloud answered the last read of the service account "sa" after refusing 2
+
   @op:stackIntegrationGcpCreate @op:stackIntegrationGcpDelete @case:failure
   Scenario: A member without the stack's write access cannot create or delete the integration
     Given the installation creates stacks' Google Cloud service accounts in the project "infraweave-acceptance" as the servers' service account

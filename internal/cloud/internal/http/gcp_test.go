@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,9 +47,10 @@ func (g *gcpStore) OldestGCP(context.Context, kernel.AccountID, int) ([]core.GCP
 }
 
 // accounts creates service accounts in project installation, or refuses
-// every call with refusal.
+// every call with refusal, or each read with unread.
 type serviceAccounts struct {
 	refusal error
+	unread  error
 	deleted []string
 }
 
@@ -57,6 +59,10 @@ func (g *serviceAccounts) Create(_ context.Context, accountID, _, _ string) (cor
 		return core.ServiceAccount{}, g.refusal
 	}
 	return core.ServiceAccount{Email: accountID + "@installation.iam.gserviceaccount.com", UniqueID: "1"}, nil
+}
+
+func (g *serviceAccounts) Get(_ context.Context, email string) (core.ServiceAccount, error) {
+	return core.ServiceAccount{Email: email, UniqueID: "1"}, g.unread
 }
 
 func (g *serviceAccounts) Delete(_ context.Context, email string) error {
@@ -133,6 +139,13 @@ func TestUnitGCPIntegrationRefusals(t *testing.T) {
 	if e, ok := errors.AsType[*problem.Error](err); !ok || !is(err, problem.UpstreamError) ||
 		e.Problem.Detail != "The stack's Google Cloud integration failed: Google Cloud answered 403 PERMISSION_DENIED." {
 		t.Fatalf("Google Cloud refusing = %v", err)
+	}
+	f, _ = newGCPFixture(&serviceAccounts{unread: &core.GCPRefused{Status: http.StatusForbidden, Reason: "PERMISSION_DENIED", Message: "Denied.", Err: errBroken}})
+	_, err = create(f, "https://www.googleapis.com/auth/compute")
+	if e, ok := errors.AsType[*problem.Error](err); !ok || !is(err, problem.UpstreamError) ||
+		!strings.Contains(e.Problem.Detail, "@installation.iam.gserviceaccount.com cannot be read: Google Cloud answered 403 PERMISSION_DENIED: Denied.") ||
+		strings.Contains(e.Problem.Detail, "..") {
+		t.Fatalf("Google Cloud refusing the read = %v", err)
 	}
 	if _, err := create(f, "compute"); !errors.As(err, new(*kernel.Invalid)) {
 		t.Fatalf("a scope that is not Google's = %v", err)

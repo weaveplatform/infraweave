@@ -378,6 +378,29 @@ func TestUnitPreflightReportsEveryCloudAndNeverSkipsOne(t *testing.T) {
 	}
 }
 
+// The two aws nodes a run starts have 2 vCPUs each, and azure's cluster
+// declares all its nodes, so only aws starts below the bound.
+func TestUnitPreflightNeedsFourVCPUsOnAWSAndTheBoundOnTheOtherClouds(t *testing.T) {
+	const bound = "the vCPU quota headroom is %d, below the %d a run needs"
+	for _, tc := range []struct {
+		cloud     string
+		available int
+		want      string
+	}{
+		{"aws", 8, managedcloudplatform.OK},
+		{"aws", 4, managedcloudplatform.OK},
+		{"aws", 3, fmt.Sprintf(bound, 3, 4)},
+		{"azure", 8, fmt.Sprintf(bound, 8, 16)},
+		{"gcp", 8, fmt.Sprintf(bound, 8, 16)},
+	} {
+		l := newLab(t)
+		l.fakes[tc.cloud].VCPUs(tc.available, 0)
+		if got := l.review(t).Clouds[tc.cloud].Quota; got != tc.want {
+			t.Errorf("%s with %d vCPUs: quota = %q, want %q", tc.cloud, tc.available, got, tc.want)
+		}
+	}
+}
+
 func TestUnitPreflightReportsMissingCredentialsQuotaAndClusters(t *testing.T) {
 	l := newLab(t)
 	l.fakes["azure"].SignIn(provider.Identifiers{fake.AccountKey: "other-account-0001"})
@@ -387,7 +410,7 @@ func TestUnitPreflightReportsMissingCredentialsQuotaAndClusters(t *testing.T) {
 	if c := rv.Clouds["azure"]; !strings.HasPrefix(c.Credentials, "the credentials are missing or resolve to another account") {
 		t.Errorf("azure credentials = %q", c.Credentials)
 	}
-	if c := rv.Clouds["gcp"]; !strings.Contains(c.Quota, "below the bound of") || c.Cluster != managedcloudplatform.OK {
+	if c := rv.Clouds["gcp"]; !strings.Contains(c.Quota, "below the 16 a run needs") || c.Cluster != managedcloudplatform.OK {
 		t.Errorf("gcp = %+v", c)
 	}
 	if c := rv.Clouds["aws"]; c.Cluster != "a cluster of the run's derived name already exists" {

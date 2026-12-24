@@ -556,9 +556,9 @@ A run that is discarded, or that fails while planning or applying, returns it to
 versions the stack consumed before it, or to none on a stack that never finished a run, while `moduleVersionsUsed` keeps what the unsuccessful run resolved. A run
 that fails while it initializes, a proposed run on the tracked branch and a task change
 neither (observed 2026-12-23, C381). A destroy run used the versions the stack already
-consumed, so what one changes cannot be told, and a stopped or canceled run was not
-observed. Nor was whether a finished run with no changes moves what a later unsuccessful
-run returns to: the one seen resolved the version already applied.
+consumed, so what one changes cannot be told. A stopped run returns `consumers` to the last
+finished run's version, cancelling a queued run changes nothing, and a finished run with no
+changes counts as the last finished run (observed, recorded 2026-12-24, C381).
 
 ## 7. Sharing and availability
 
@@ -574,7 +574,11 @@ run returns to: the one seen resolved the version already applied.
 Rules:
 - Making a module available to a space needs Admin on the module's space and Write or
   `SPACE_SHARE_MODULE` on the target space; Read on the target space makes it visible in
-  the space picker [D] module-registry. The refusal of an unknown space or account is not yet captured (C365).
+  the space picker [D] module-registry. What `moduleShare` answers an unknown space or
+  account cannot be observed (C365): infraweave answers 422, by maintainer decision
+  2026-12-24. An unknown account in `sharedAccounts` of an update answers
+  "could not share module: following accounts do not exist: <name>" (observed, recorded
+  2026-12-24, C367); infraweave answers 422 with its own wording.
 - Consumers see a shared module in the list and search, greyed out, and can only consume
   it: no details, settings, versions or availability changes [D] module-registry. The
   module list has an availability filter by space [D]. What a consumer in a target account reads is not yet captured (C366).
@@ -584,8 +588,12 @@ Rules:
 - `moduleShare` takes the complete lists of accounts and spaces and returns the resulting
   `ModuleShare` set. The Terraform provider always sends both full sets [S]
   [tf-module L499](https://github.com/spacelift-io/terraform-provider-spacelift/blob/c72b9bd2f3c3/spacelift/resource_module.go#L499),
-  from which replace semantics are inferred [I]; replacement, and the deletion of a space a module is shared to, are not yet captured (C364). The provider calls it only when
-  `space_shares` changes; `shared_accounts` alone travels in `moduleUpdateV2` [S], and whether an update that leaves it out keeps the account shares is not yet captured (C367).
+  from which replace semantics are inferred [I]; replacement cannot be observed, and infraweave's
+  share replaces the old set by maintainer decision 2026-12-24, while the deletion of a space
+  a module is shared to is not yet captured (C364). The provider calls it only when
+  `space_shares` changes; `shared_accounts` alone travels in `moduleUpdateV2` [S], and whether an update that leaves
+  it out keeps the account shares cannot be observed (C367): in infraweave a full update (PUT)
+  removes them and a partial one (PATCH) keeps them, by maintainer decision 2026-12-24.
 - `Module.sharedAccounts` is deprecated in favour of `moduleShares` (2026-07-16) and the
   `sharedModules` query in favour of `sharedModulesV2` (2026-08-21) [RN] [G].
 - `ModuleShareSpace` exposes only `id`, `name` and `parentSpace` of the source space so

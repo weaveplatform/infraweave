@@ -65,6 +65,9 @@ func TestUnitCommandPodRunsAnIsolatedHelper(t *testing.T) {
 		p.OwnerReferences[0].UID != "worker-uid" {
 		t.Errorf("metadata %+v", p.ObjectMeta)
 	}
+	if p.Annotations["karpenter.sh/do-not-disrupt"] != "true" || p.Annotations["cluster-autoscaler.kubernetes.io/safe-to-evict"] != "false" {
+		t.Errorf("annotations = %v", p.Annotations)
+	}
 	s := p.Spec
 	if *s.ActiveDeadlineSeconds < 35 || *s.ActiveDeadlineSeconds > 40 || *s.AutomountServiceAccountToken || *s.EnableServiceLinks ||
 		*s.ShareProcessNamespace || *s.SecurityContext.RunAsUser != UID || s.NodeSelector["pool"] != "build" ||

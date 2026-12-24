@@ -68,13 +68,15 @@ type AccessToken struct {
 }
 
 // ServiceAccounts is the installation's Google Cloud identity in its project:
-// Create creates the service account accountID, or reads it back when it
-// exists already; Delete deletes one by its email, one already gone
-// included; Token mints an access token of the account email with scopes,
-// valid for lifetime. Each answers a *GCPRefused when Google Cloud refuses or
-// fails the call; none holds a token in its error.
+// Create creates the service account accountID, answering the email alone
+// of one that exists already; Get reads one by its email; Delete deletes
+// one by its email, one already gone included; Token mints an access token
+// of the account email with scopes, valid for lifetime. Each answers a
+// *GCPRefused when Google Cloud refuses or fails the call; none holds a
+// token in its error.
 type ServiceAccounts interface {
 	Create(ctx context.Context, accountID, displayName, description string) (ServiceAccount, error)
+	Get(ctx context.Context, email string) (ServiceAccount, error)
 	Delete(ctx context.Context, email string) error
 	Token(ctx context.Context, email string, scopes []string, lifetime time.Duration) (AccessToken, error)
 }
@@ -111,6 +113,20 @@ func (e *GCPRefused) Detail() string {
 	}
 	return fmt.Sprintf("Google Cloud answered %d %s", e.Status, kernel.Refusal(e.Reason, e.Message))
 }
+
+// GCPUnreadable is a service account the installation created and cannot
+// read: Refused is the last answer of Google Cloud, 404 for an account IAM
+// has not replicated within gcpReadableFor.
+type GCPUnreadable struct {
+	Email   string
+	Refused *GCPRefused
+}
+
+func (e *GCPUnreadable) Error() string {
+	return "cloud: service account " + e.Email + " cannot be read: " + e.Refused.Error()
+}
+
+func (e *GCPUnreadable) Unwrap() error { return e.Refused }
 
 // ErrGCPUnsupported reports an operation of a Google Cloud integration the
 // installation cannot serve because cloud.gcp names no project to create
@@ -171,6 +187,14 @@ const (
 	gcpRetryFor      = 60 * time.Second
 	gcpRetryEvery    = 2 * time.Second
 )
+
+// gcpReadableFor bounds a create's calls to Google Cloud, the wait for the
+// account to be readable included. It leaves the answer 15 of the 60
+// seconds httpkit/serve gives a response, past which the connection
+// closes with no answer.
+//
+// ref: decision 0006 § "Google Cloud integration credentials"
+const gcpReadableFor = 45 * time.Second
 
 // scopePrefix starts every OAuth scope of Google's APIs.
 const scopePrefix = "https://www.googleapis.com/auth/"
@@ -296,12 +320,15 @@ func (s *Service) GCPEnabled() bool { return s.sas != nil }
 // mode, a stack without one gets a service account the installation
 // creates in its project, named for the stack, which a create retried
 // after a lost answer finds again, and a stack with one keeps its
-// account. In the worker-generated mode the installation creates nothing
-// and needs no project: the integration names the customer's account and
-// provider. A create in the other mode than the stack's integration is
-// refused, so no created account is left behind. The route has decided
-// STACK_GCP_INTEGRATION_CREATE on the stack; its refusals point into
-// stackIntegrationGcpCreate's body.
+// account. It answers once Google Cloud lets the installation read a new
+// account, a *GCPUnreadable when it does not in time: the integration is
+// stored before the wait, so the account is never without one, and a
+// create sent again waits again. In the worker-generated mode the
+// installation creates nothing and needs no project: the integration names
+// the customer's account and provider. A create in the other mode than the
+// stack's integration is refused, so no created account is left behind.
+// The route has decided STACK_GCP_INTEGRATION_CREATE on the stack; its
+// refusals point into stackIntegrationGcpCreate's body.
 //
 // ref: report 12 § "5. GCP service-account integration (deprecated)"
 // ref: decision 0006 § "Google Cloud integration credentials"
@@ -317,6 +344,7 @@ func (s *Service) SetGCP(ctx context.Context, p kernel.Principal, slug string, i
 		return GCPIntegration{}, err
 	}
 	var created ServiceAccount
+	until, read := s.now().Add(gcpReadableFor), false
 	existing, err := s.gcpStore.GetGCP(ctx, p.AccountID, st.ID)
 	switch {
 	case err == nil && existing.Worker != in.Worker:
@@ -329,6 +357,14 @@ func (s *Service) SetGCP(ctx context.Context, p kernel.Principal, slug string, i
 		created, err = s.sas.Create(ctx, GCPAccountID(st.ID), GCPDisplayName(st.Slug), DisplayName(account, st.ID))
 		if err != nil {
 			return GCPIntegration{}, err //nolint:wrapcheck // the adapter's errors are the answers
+		}
+		if created.UniqueID == "" {
+			// The account is one a create whose answer was lost left. The
+			// integration keeps its unique ID, so it waits for the read.
+			if created, err = s.readAccount(ctx, created.Email, until); err != nil {
+				return GCPIntegration{}, err
+			}
+			read = true
 		}
 	case err != nil && !errors.Is(err, ErrNotFound):
 		return GCPIntegration{}, err //nolint:wrapcheck // the store names the read
@@ -373,7 +409,40 @@ func (s *Service) SetGCP(ctx context.Context, p kernel.Principal, slug string, i
 	if err != nil {
 		return GCPIntegration{}, err //nolint:wrapcheck // each step in the transaction names itself
 	}
+	if !i.Worker && !read && s.now().Sub(i.Created) < gcpPropagation {
+		if _, err := s.readAccount(ctx, i.ServiceAccountEmail, until); err != nil {
+			return GCPIntegration{}, err
+		}
+	}
 	return i, nil
+}
+
+// readAccount reads the service account email once IAM has replicated it:
+// IAM is eventually consistent, so a 404 is retried every gcpRetryEvery
+// until the time until, and is then the answer, as it is when ctx ends
+// first. Any other refusal is answered at once.
+//
+// ref: https://docs.cloud.google.com/iam/docs/service-accounts-create
+func (s *Service) readAccount(ctx context.Context, email string, until time.Time) (ServiceAccount, error) {
+	var missing *GCPUnreadable
+	for {
+		call, cancel := context.WithTimeout(ctx, until.Sub(s.now()))
+		a, err := s.sas.Get(call, email)
+		cancel()
+		refused, ok := errors.AsType[*GCPRefused](err)
+		switch {
+		case !ok:
+			return a, err //nolint:wrapcheck // the adapter's errors are the answers
+		case refused.Status == 0 && missing != nil:
+			return ServiceAccount{}, missing
+		case refused.Status != http.StatusNotFound:
+			return ServiceAccount{}, &GCPUnreadable{Email: email, Refused: refused}
+		}
+		missing = &GCPUnreadable{Email: email, Refused: refused}
+		if !s.now().Add(gcpRetryEvery).Before(until) || s.wait(ctx, gcpRetryEvery) != nil {
+			return ServiceAccount{}, missing
+		}
+	}
 }
 
 // DeleteGCP deletes the Google Cloud integration of the stack slug with

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/weaveplatform/infraweave/internal/agent/executor/kubernetes"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/aws"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider/azure"
@@ -128,28 +127,6 @@ func TestUnitEachWorkerRootDeclaresItsProvidersRequiredIdentifiers(t *testing.T)
 			if !slices.Equal(got, want) {
 				t.Errorf("%s declares the identifiers %q, want %s's required %q", file, got, cloud, want)
 			}
-		}
-	}
-}
-
-// EKS Auto Mode moves Pods off a node it can do without, and the run whose
-// Pod it moves fails as evicted, whatever the Pod requests. Only a
-// disruption budget the run Pods always exhaust keeps it from taking one.
-func TestUnitTheEKSRootKeepsAutoModeFromEvictingARunningRun(t *testing.T) {
-	t.Parallel()
-	raw, err := repofiles.Read(t, "test/terraform/cloud/workers/aws/deployment/disruption.tf")
-	if err != nil {
-		t.Fatal(err)
-	}
-	code := uncommented(string(raw))
-	for what, want := range map[string]*regexp.Regexp{
-		"a budget":                regexp.MustCompile(`resource "kubernetes_pod_disruption_budget_v1" "runs"`),
-		"the installation's Pods": regexp.MustCompile(`namespace\s*=\s*var\.namespace\.name`),
-		"every run Pod's label":   regexp.MustCompile(`key\s*=\s*"` + regexp.QuoteMeta(kubernetes.LabelRun) + `"\s*\n\s*operator\s*=\s*"Exists"`),
-		"more Pods than ever run": regexp.MustCompile(`min_available\s*=\s*"?[0-9]{5,}"?\n`),
-	} {
-		if !want.MatchString(code) {
-			t.Errorf("the disruption budget does not name %s", what)
 		}
 	}
 }

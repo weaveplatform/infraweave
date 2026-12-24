@@ -16,8 +16,9 @@
 // read-only directories, and at each of its scoped directories the
 // directory the bootstrap creates, for the run's user, in an in-memory
 // emptyDir of its own, which its runner fills and leaves unwritable. The Pod is labelled with the
-// worker, the run, the vendor and the tool, and Runtime names the
-// executor kubernetes. Its bootstrap init container, of the
+// worker, the run, the vendor and the tool, and annotated, as a helper's
+// Pod is, to ask Karpenter and the cluster autoscaler not to evict it to
+// consolidate nodes. Runtime names the executor kubernetes. Its bootstrap init container, of the
 // same-version infraweave image, is attached once it runs and receives
 // the bootstrap package's stream of the workspace and the job's verified
 // tools; once it exits 0, the runner container starts the copied

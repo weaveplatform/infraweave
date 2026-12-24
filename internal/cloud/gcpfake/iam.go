@@ -92,6 +92,7 @@ func (f *Fake) create(w http.ResponseWriter, r *http.Request) {
 	}
 	if !taken {
 		f.created[email] = a
+		f.unread[email] = f.delay
 	}
 	f.mu.Unlock()
 	if taken {
@@ -103,7 +104,8 @@ func (f *Fake) create(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, a)
 }
 
-// get answers IAM's serviceAccounts.get.
+// get answers IAM's serviceAccounts.get: 404 NOT_FOUND for an account the
+// project does not hold, and for one DelayReads holds back.
 func (f *Fake) get(w http.ResponseWriter, r *http.Request) {
 	c := Call{Action: "get", Project: chi.URLParam(r, "project"), ServiceAccount: chi.URLParam(r, "account")}
 	defer func() { f.record(c) }()
@@ -112,6 +114,10 @@ func (f *Fake) get(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	a, ok := f.created[c.ServiceAccount]
+	if f.unread[c.ServiceAccount] > 0 {
+		f.unread[c.ServiceAccount]--
+		ok = false
+	}
 	f.mu.Unlock()
 	if !ok {
 		c.Status, c.Error = gcpError(w, http.StatusNotFound, "NOT_FOUND", "Unknown service account")

@@ -185,16 +185,17 @@ module is not asserted: sharing was not observed on Spacelift.
 | C130, C132, C133 a retest, a yanked version's download and list | Observed 2026-12-19 | [#1812](https://github.com/weaveplatform/infraweave/issues/1812), [#1814](https://github.com/weaveplatform/infraweave/issues/1814), [#1817](https://github.com/weaveplatform/infraweave/issues/1817) | *A failed version is tested again as a new version*; the integrated proof |
 | C131, C355 `versionPush` and its action | Observed 2026-12-23; what the operation is for upstream stays undocumented | [#1816](https://github.com/weaveplatform/infraweave/issues/1816) | *A version is released from a tarball URL*; *Pushing a version takes the module's trigger version action* |
 | C134 a US account's host | infraweave's rule: the installation's one host. Not observed | [#1817](https://github.com/weaveplatform/infraweave/issues/1817) | *A client with no credential discovers the module registry* |
-| C293 a tag | Observed 2026-12-19 for a commit that names no number: no version. Open for one that names a number | [#1815](https://github.com/weaveplatform/infraweave/issues/1815) | *A tag releases a version only through a push policy* |
+| C293 a tag | Observed, recorded 2026-12-24: a tag never releases a version, and a push to the tracked branch uses the number in the file | [#1815](https://github.com/weaveplatform/infraweave/issues/1815) | *A tag releases a version only through a push policy* |
 | C352 a module's push policy | Unobtainable; accepted by the maintainer 2026-12-23: the documented behaviour holds | [#1815](https://github.com/weaveplatform/infraweave/issues/1815) | *A module's push policy holds a release back and names its number* |
 | C353 a push whose number is no version | Observed 2026-12-23 | [#1815](https://github.com/weaveplatform/infraweave/issues/1815) | *A push whose number is no version fails the module's commit status and releases nothing* |
 | C354 a local preview | Observed 2026-12-23; whether an API key is refused is not observed | [#1816](https://github.com/weaveplatform/infraweave/issues/1816) | *A module's uncommitted change is tested*; *A proposal names an upload of a module whose local preview is on* |
 | C348 `lastPulledAt` | Observed 2026-12-19, 2026-12-22 and 2026-12-23: a download moves the version's alone | [#1817](https://github.com/weaveplatform/infraweave/issues/1817) | *A download moves the version's lastPulledAt once a minute* |
 | C363 the login protocol | Open: not observed beyond its discovery values | [#1819](https://github.com/weaveplatform/infraweave/issues/1819) | `registry/protocol.feature`'s login scenarios, of infraweave's own rule |
 | C356 a stack's own registry token and CLI configuration | Observed 2026-12-23 | [#1820](https://github.com/weaveplatform/infraweave/issues/1820) | *A run's registry token is its API token, unless the stack sets its own*; *A mounted CLI configuration is appended to the run's own* |
-| C380, C381 consumers | Observed 2026-12-23; a tracked run that is stopped or canceled is not observed, and follows infraweave's own rule | [#1821](https://github.com/weaveplatform/infraweave/issues/1821) | `registry/module_consumers.feature`; the integrated proof |
+| C380, C381 consumers | Observed 2026-12-23, and recorded 2026-12-24 for a stopped run, a canceled queued run and a finished run with no changes | [#1821](https://github.com/weaveplatform/infraweave/issues/1821) | `registry/module_consumers.feature`; the integrated proof |
 | C55 a trigger policy on a release | Open: Spacelift's documentation and policy contract are followed; no evaluation on a release is observed. The maintainer chose on 2026-12-23 to follow the documentation for the release of an older patch: `stacks` are the consumers of the previously newest version | [#1822](https://github.com/weaveplatform/infraweave/issues/1822) | *A release starts a run on the stack its trigger policy names*; the integrated proof |
-| C364 to C368 sharing and publication | Open: nothing of either was observed | [#1823](https://github.com/weaveplatform/infraweave/issues/1823) | `registry/modules.feature`'s sharing and publication scenarios, of infraweave's own rule |
+| C364, C365, C367 a share's replacement, its unknown space or account, and an update without shared accounts | Unobtainable; accepted by the maintainer 2026-12-24. Observed for C367: an unknown account in `sharedAccounts` is refused by name, in other words than infraweave's 422. Open for C364: the deletion of a space a module is shared to | [#1823](https://github.com/weaveplatform/infraweave/issues/1823) | `registry/modules.feature`'s sharing scenarios, of infraweave's own rule |
+| C366, C368 a consumer's view, and publication | Open: nothing of either was observed | [#1823](https://github.com/weaveplatform/infraweave/issues/1823) | `registry/modules.feature`'s sharing and publication scenarios, of infraweave's own rule |
 | C382, C383 checks and merge requests | Observed 2026-12-23 | [#1825](https://github.com/weaveplatform/infraweave/issues/1825) | `registry/proposed_changes.feature`; the integrated proof |
 | C384 the approval input's tracked commit | Observed 2026-12-23 | [#1826](https://github.com/weaveplatform/infraweave/issues/1826) | The policies domain's input tests |
 | C357 to C359 a test run in the run views, the pool's queue and stars | Observed 2026-12-23 | [#1824](https://github.com/weaveplatform/infraweave/issues/1824) | *A test run is read through its module, and its logs through the run's*; *A test run waits in its pool's queue*; *A module is starred by one caller* |
@@ -216,7 +217,7 @@ module is not asserted: sharing was not observed on Spacelift.
   protocol), DV-112 (shares stay in the organization), DV-149 (`proxy` mode)
   and DV-150 (the search's edges) describe the served behaviour. DV-055 is
   withdrawn.
-- `docs/data/open-questions.json`: C55, C293, C363 and C364 to C368 are open.
+- `docs/data/open-questions.json`: C55, C363, C364, C366 and C368 are open.
 
 ## Capture provenance and open gaps
 
@@ -227,12 +228,13 @@ Each behaviour has one of four provenances:
 | Observed on live Spacelift | The rows above marked observed, with their dates |
 | Stated by Spacelift's own text | C129, the two-day limit; C352, a push policy's number; C55, the trigger input's members and stacks |
 | Recorded as a departure | DV-052, DV-112, DV-149, DV-150 |
-| infraweave's own rule, parity unverified | C134; C329; the open cases of C293, C363 and C364 to C368 |
+| infraweave's own rule, parity unverified | C134; C329; C363 to C368, but for the refusal observed for C367 |
 
-Eight captures are neither observed nor accepted as unobtainable, so P17's exit
+Five captures are neither observed nor accepted as unobtainable, so P17's exit
 criterion on captures waits for the maintainer: C55 (an evaluation on a
-release), C293 (a tag on a commit whose file names a number), C363 (the login
-protocol) and C364 to C368 (sharing and publication).
+release), C363 (the login protocol), C364 (the deletion of a space a module
+is shared to), C366 (a consumer's view of a shared module) and C368
+(publication).
 
 ## Remaining boundaries
 

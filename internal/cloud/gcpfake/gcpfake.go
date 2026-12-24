@@ -189,6 +189,10 @@ type Fake struct {
 	calls   []Call
 	next    Fault
 	nextN   int
+	// delay is how many reads of each account created from now on answer
+	// 404, and unread how many remain by email.
+	delay  int
+	unread map[string]int
 	// inflight counts the requests still being answered, whose calls are
 	// recorded after their answers are written; idle is signalled when it
 	// reaches zero, so Calls and Reset never see a call land after them.
@@ -202,7 +206,7 @@ func New(o Options) *Fake {
 	f := &Fake{
 		verifier: federationtest.NewVerifier(), opts: o, providers: map[string]*provider{},
 		accounts: map[string]Policy{}, principals: map[string]principal{},
-		created: map[string]ServiceAccount{}, issued: map[string]string{}, named: map[string]bool{}, objects: map[string]object{},
+		created: map[string]ServiceAccount{}, issued: map[string]string{}, named: map[string]bool{}, objects: map[string]object{}, unread: map[string]int{},
 	}
 	f.idle = sync.NewCond(&f.mu)
 	r := chi.NewRouter()
@@ -349,6 +353,14 @@ func (f *Fake) FailNext(fault Fault, n int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.next, f.nextN = fault, n
+}
+
+// DelayReads makes IAM answer 404 to the first n reads of each account it
+// creates from now on, as it does until it has replicated one.
+func (f *Fake) DelayReads(n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.delay = n
 }
 
 // Calls returns a copy of every request answered since New or Reset,

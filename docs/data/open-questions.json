@@ -4171,12 +4171,13 @@
       "id": "C293",
       "kind": "capture",
       "area": "Console survey (report 32)",
-      "question": "Does a tag push create a module version when `.spacelift/config.yml` sets no `module_version`, and which wins when both name a version? Observed on a live account on 2026-12-19, with no push policy attached: a tag `v0.6.0` on a commit whose file names no `module_version` created no version, and the module's `repositoryTags` listed the tag. A push policy attached to a module on the same day (`track`, `module_version`, `sample`) left no evaluation record and no sample over several pushes, and so did one attached to a stack as a control, so that attempt was inconclusive. A tag on a commit whose file names a number, and a tag or a push under a push policy that sets `module_version`, are unobserved",
+      "question": "Does a tag push create a module version when `.spacelift/config.yml` sets no `module_version`, and which wins when both name a version? Observed in Spacelift, on 2026-12-19 for a commit whose file names no number and recorded on 2026-12-24 for tags in general: a tag never releases a module version, and the module's `repositoryTags` lists it; a push to the tracked branch uses the version number in the file. What a push policy that sets `module_version` does is C352's",
       "howToCapture": "Push a tag on a module repository with and without `module_version` in the config file, and read the versions list",
       "blocks": "P17's version sources and decision 0014's version events",
       "reports": [
         "docs/research/reference/32-spacelift-console-survey.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C294",
@@ -4919,9 +4920,9 @@
       "id": "C364",
       "kind": "capture",
       "area": "Module registry (report 15)",
-      "question": "Does moduleShare replace a module's whole share set, and what happens to a space a module is shared to when it is deleted? Drafted: the call replaces the whole set, so a share with spaces [t] and then with [u] leaves u alone; a space a module is shared to is in use and its deletion is refused with 422, as the deletion of any space a row names is",
-      "howToCapture": "with a second account: moduleShare a module with spaces [t], then with [u], reading moduleShares after each; then delete space u while the module is shared to it and record the answer and moduleShares",
-      "blocks": "moduleShare's replacement of the share set; the deletion of a space a module is shared to",
+      "question": "What happens to a space a module is shared to when it is deleted? Drafted: the space is in use and its deletion is refused with 422, as the deletion of any space a row names is. Whether moduleShare replaces a module's whole share set is accepted as unobtainable by maintainer decision 2026-12-24; infraweave's choice, in Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md), is that a new share replaces the old set, so a share with spaces [t] and then with [u] leaves u alone",
+      "howToCapture": "with a second account: moduleShare a module with space u, then delete u while the module is shared to it and record the answer and moduleShares",
+      "blocks": "the deletion of a space a module is shared to",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
       ]
@@ -4930,12 +4931,13 @@
       "id": "C365",
       "kind": "capture",
       "area": "Module registry (report 15)",
-      "question": "What does moduleShare answer an entry that names no space, and one that names no account? Drafted: 422 validation-failed naming the entry, with the same words for an unknown account and another organization's",
+      "question": "What does moduleShare answer an entry that names no space, and one that names no account? Accepted as unobtainable by maintainer decision 2026-12-24; infraweave's choice, in Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md), is 422 validation-failed naming the entry, with the same words for an unknown account and another organization's",
       "howToCapture": "with a second account: moduleShare with a space ID that names no space, and with an account subdomain that names no account; record each status and message",
       "blocks": "moduleShare's refusal of an unknown space or account",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C366",
@@ -4952,12 +4954,13 @@
       "id": "C367",
       "kind": "capture",
       "area": "Module registry (report 15)",
-      "question": "Does moduleUpdateV2 without sharedAccounts keep a module's account shares, and with an empty list remove them? Drafted: as every update, an absent member of a PUT resets to its default, no account shares, and a PATCH keeps it",
+      "question": "Does moduleUpdateV2 without sharedAccounts keep a module's account shares, and with an empty list remove them? Accepted as unobtainable by maintainer decision 2026-12-24; infraweave's choice, in Accepted decision [0014](../research/decisions/0014-module-and-provider-registry.md), is that a full update (PUT) without shared accounts removes them, as an absent member resets to its default, and a partial one (PATCH) keeps them. Observed in Spacelift, recorded on 2026-12-24: an unknown account in sharedAccounts answers \"could not share module: following accounts do not exist: <name>\"; infraweave answers 422 with its own wording",
       "howToCapture": "with a second account: share a module with it through moduleShare, then call moduleUpdateV2 without sharedAccounts and then with an empty list, reading moduleShares and sharedAccounts after each",
       "blocks": "sharedAccounts on moduleUpdateV2 when absent and when empty",
       "reports": [
         "docs/research/reference/15-module-and-provider-registry.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C368",
@@ -5118,7 +5121,7 @@
       "id": "C381",
       "kind": "capture",
       "area": "Module registry (report 15)",
-      "question": "Which runs change a stack's `moduleVersionsUsed` and a version's `consumers`? Observed on 2026-12-23: both follow the stack's latest tracked run from the end of its initialization, seen once it was PLANNING, and hold through UNCONFIRMED, CONFIRMED, PREPARING_APPLY, APPLYING and FINISHED. When that run is discarded, or fails while planning or applying, `consumers` returns to the versions the stack consumed before it, none on a stack that never finished a run, and `moduleVersionsUsed` keeps what the run resolved. A tracked run that fails while INITIALIZING, a proposed run on the tracked branch and a task change neither. A destroy run used the versions already consumed, so whether one changes anything cannot be told apart. Not observed: a tracked run that is stopped or canceled, which infraweave treats as a discarded one; and whether a finished run with no changes moves what a later unsuccessful run returns to, since the one seen resolved the version already applied: infraweave takes the last finished run, with or without changes",
+      "question": "Which runs change a stack's `moduleVersionsUsed` and a version's `consumers`? Observed on 2026-12-23: both follow the stack's latest tracked run from the end of its initialization, seen once it was PLANNING, and hold through UNCONFIRMED, CONFIRMED, PREPARING_APPLY, APPLYING and FINISHED. When that run is discarded, or fails while planning or applying, `consumers` returns to the versions the stack consumed before it, none on a stack that never finished a run, and `moduleVersionsUsed` keeps what the run resolved. A tracked run that fails while INITIALIZING, a proposed run on the tracked branch and a task change neither. A destroy run used the versions already consumed, so whether one changes anything cannot be told apart. Observed too, recorded on 2026-12-24: a stopped run returns `consumers` to the last finished run's version, cancelling a queued run changes nothing, and a finished run with no changes counts as the last finished run. infraweave answers the same",
       "howToCapture": "On a new stack, let a proposed run finish and read `moduleVersionsUsed`; apply a tracked run at 1.0.0, then start a tracked run at 1.1.0 and read it while the run is UNCONFIRMED and after it is discarded; repeat with a proposed run on the tracked branch, a task that initializes, a tracked run whose plan changes nothing, and a destroy run, reading both versions' `consumers` too",
       "blocks": "what a stack lists as used after runs that do not apply",
       "reports": [

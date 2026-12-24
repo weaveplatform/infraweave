@@ -181,3 +181,31 @@ func TestUnitIAMTakesTheInstallationAccountsImpersonatedTokens(t *testing.T) {
 		t.Fatalf("create as the installation's account = %d", status)
 	}
 }
+
+// IAM answers an account it created and has not replicated as unknown.
+func TestUnitDelayReadsHidesANewAccountFromItsFirstReads(t *testing.T) {
+	f, base := iam(t, "")
+	send := func(method, path, body string) int {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), method, base+"/v1/projects/"+project+"/serviceAccounts"+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+installation)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close() //nolint:errcheck // nothing is read
+		return resp.StatusCode
+	}
+	f.DelayReads(2)
+	if got := send(http.MethodPost, "", `{"accountId":"iw-01jc0000000000000000000000"}`); got != http.StatusOK {
+		t.Fatalf("create = %d", got)
+	}
+	for n, want := range []int{http.StatusNotFound, http.StatusNotFound, http.StatusOK} {
+		if got := send(http.MethodGet, "/"+stackAccount, ""); got != want {
+			t.Fatalf("read %d = %d, want %d", n+1, got, want)
+		}
+	}
+}

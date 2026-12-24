@@ -43,7 +43,9 @@
 // proves a federated credential of the application trusts the identity;
 // the run receives the identity's token itself in ARM_OIDC_TOKEN, to
 // present as the azurerm provider does, and the token Entra issued is
-// dropped. A failure is an *AzureFailed naming the integration and
+// dropped. A refusal Entra also answers while it replicates a federated
+// credential or service principal just created is retried for 30 seconds,
+// or until the context ends. A failure is an *AzureFailed naming the integration and
 // Entra's AADSTS code, from its error_codes or its error_description,
 // with Entra's description, and never the token; AADSTS700231, its refusal
 // of a managed identity's token from AKS, also names
