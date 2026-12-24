@@ -36,7 +36,12 @@ type requestReader struct {
 	settings []stacksapi.Settings
 	rows     map[kernel.ULID][]stacksapi.PullRequest
 	err      error
+	hostErr  error
 	calls    int
+}
+
+func (r *requestReader) WebHosts(_ context.Context, _ kernel.AccountID, settings []stacksapi.Settings) (map[kernel.ULID]string, error) {
+	return map[kernel.ULID]string{settings[0].ID: "https://gitlab.example.com"}, r.hostErr
 }
 
 func (r *requestReader) PullRequests(_ context.Context, account kernel.AccountID, settings []stacksapi.Settings) (map[kernel.ULID][]stacksapi.PullRequest, error) {
@@ -110,6 +115,13 @@ func TestUnitRequestViewBatchAndLateBinding(t *testing.T) {
 	} //nolint:gosec // bounded fixture dates fit the served int32 timestamps
 	if views[1].PullRequests == nil || len(views[1].PullRequests) != 0 {
 		t.Fatal("missing map entry did not produce a JSON list")
+	}
+	if h := views[0].ApiHost; h == nil || *h != "https://gitlab.example.com" || views[1].ApiHost != nil {
+		t.Errorf("hosts = %v, %v", h, views[1].ApiHost)
+	}
+	reader.hostErr = errors.New("host unavailable")
+	if _, err := copy.views(t.Context(), principal, stacks...); !errors.Is(err, reader.hostErr) {
+		t.Errorf("a host that cannot be read = %v", err)
 	}
 	reader.err = errors.New("VCS unavailable")
 	if views, err := copy.views(t.Context(), principal, stacks...); !errors.Is(err, reader.err) || views != nil {

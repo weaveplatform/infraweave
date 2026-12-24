@@ -1,12 +1,16 @@
 package pg_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -178,5 +182,135 @@ func TestAccStackAttachmentsQueries(t *testing.T) {
 	one, page := read(ids[:1]), read(ids)
 	if one != page || page > 3 {
 		t.Fatalf("one stack ran %d statements and a page of %d ran %d; want the same, at most 3", one, len(ids), page)
+	}
+}
+
+// TestAccStackAzureAttachments reads the stack view's Azure integration
+// attachments: web holds a stored read attachment of deploy on its own
+// subscription and a computed write attachment of the integration
+// labelled for its prod label. A caller who may read team alone sees
+// deploy alone.
+func TestAccStackAzureAttachments(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	f.stacks.labels["web"] = []string{"prod"}
+	deploy := f.createAzure(t, "deploy", "team", core.AzureInput{})
+	direct := f.attachAzure(t, deploy, "web", true, false, new(sub1))
+	auto := f.createAzure(t, "auto", "", core.AzureInput{
+		DefaultSubscription: new(sub1), Autoattach: true, Labels: []string{"autoattach_write:prod"},
+	})
+	ids := []kernel.ULID{f.web.ID, f.data.ID, kernel.NewULID()}
+	got, err := f.svc.AzureAttachments(ctx, f.admin, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[kernel.ULID][]stacksapi.AzureAttachment{f.web.ID: {
+		{
+			ID: direct.ID.String(), Integration: deploy.ID, Name: "deploy", DisplayName: deploy.DisplayName,
+			Labels: []string{}, SubscriptionID: new(sub1), Read: true,
+		},
+		{
+			ID: core.AutoID(auto.ID, f.web.ID), Integration: auto.ID, Name: "auto", DisplayName: auto.DisplayName,
+			Labels: []string{"autoattach_write:prod"}, DefaultSubscriptionID: new(sub1),
+			Write: true, Autoattached: true,
+		},
+	}}
+	if deploy.DisplayName == "" || !reflect.DeepEqual(got, want) {
+		t.Errorf("attachments = %+v, want %+v", got, want)
+	}
+	seen, err := f.svc.AzureAttachments(ctx, f.reader, ids)
+	if err != nil || len(seen[f.web.ID]) != 1 || seen[f.web.ID][0].Integration != deploy.ID {
+		t.Errorf("a team reader's attachments = %+v, %v", seen, err)
+	}
+	if none, err := f.svc.AzureAttachments(ctx, f.admin, []kernel.ULID{f.data.ID}); err != nil || len(none) != 0 {
+		t.Errorf("an unattached stack's attachments = %+v, %v", none, err)
+	}
+	f.svc = core.New(core.Deps{
+		Store: f.store, Azure: pg.NewAzure(f.db, f.keys), DB: f.db, Spaces: f.spaces, Accounts: accounts{}, Stacks: f.stacks,
+		Authz: brokenReach{f.authzOf()}, Roles: f.roles,
+	})
+	if _, err := f.svc.AzureAttachments(ctx, f.admin, ids); !errors.Is(err, errBroken) {
+		t.Errorf("err = %v, want the readable spaces' failure", err)
+	}
+	f.stacks.err = errBroken
+	if _, err := f.svc.AzureAttachments(ctx, f.admin, ids); !errors.Is(err, errBroken) {
+		t.Errorf("err = %v, want the stacks' failure", err)
+	}
+}
+
+// TestAccLegacyAws reads the legacy AWS role of a page of stacks: db's
+// own role, and for web, which has none, the trust policy statement and
+// link its role would need. Both stay empty while the installation's AWS
+// account cannot be read, which is logged once and not asked again until
+// the retry is due, so an STS outage neither fails nor slows a stack's
+// read.
+func TestAccLegacyAws(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	if _, _, err := f.svc.SetLegacy(ctx, f.admin, "db", core.LegacyInput{
+		RoleARN: role("legacy"), Region: new("eu-west-1"), Duration: new(int32(1800)), Worker: true, ExternalID: "ours",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.attach(t, f.create(t, "deploy", "team", core.Input{}), "web", true, false)
+	stacks := []stacksapi.Stack{f.web, f.data}
+
+	var log bytes.Buffer
+	now := f.now
+	r := &roles{err: errBroken}
+	svc := core.New(core.Deps{
+		Store: f.store, Azure: pg.NewAzure(f.db, f.keys), DB: f.db, Spaces: f.spaces, Accounts: accounts{}, Stacks: f.stacks,
+		Authz: f.authzOf(), Roles: r, Now: func() time.Time { return now },
+		Log: slog.New(slog.NewTextHandler(&log, nil)),
+	})
+	for range 2 {
+		got, err := svc.LegacyAws(ctx, f.acct, stacks)
+		if err != nil || got[f.data.ID].RoleARN != role("legacy") || got[f.data.ID].Statement != "" ||
+			got[f.web.ID] != (stacksapi.LegacyAws{}) {
+			t.Fatalf("roles without the installation's account = %+v, %v", got, err)
+		}
+	}
+	if n := strings.Count(log.String(), errBroken.Error()); n != 1 {
+		t.Errorf("the failure is logged %d times: %s", n, log.String())
+	}
+
+	r.err = nil
+	now = now.Add(time.Minute)
+	got, err := svc.LegacyAws(ctx, f.acct, stacks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := "https://console.aws.amazon.com/iam/home#/roles$new?step=type&roleType=crossAccount&accountID=111111111111&externalID=acme%40"
+	want := map[kernel.ULID]stacksapi.LegacyAws{
+		f.web.ID: {
+			Statement: core.PolicyStatement("111111111111", "acme@web"), Link: link + "web",
+		},
+		f.data.ID: {
+			RoleARN: role("legacy"), Region: new("eu-west-1"), Duration: 1800, Worker: true, ExternalID: "ours",
+			Statement: core.PolicyStatement("111111111111", "acme@db"), Link: link + "db",
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("roles = %+v, want %+v", got, want)
+	}
+	if none, err := svc.LegacyAws(ctx, f.acct, nil); err != nil || len(none) != 0 {
+		t.Errorf("no stacks' roles = %+v, %v", none, err)
+	}
+
+	r.none = true
+	bare := core.New(core.Deps{
+		Store: f.store, DB: f.db, Accounts: accounts{err: errBroken}, Roles: r,
+	})
+	if got, err := bare.LegacyAws(ctx, f.acct, stacks); err != nil || got[f.data.ID].Link != "" || got[f.data.ID].RoleARN == "" {
+		t.Errorf("roles without AWS credentials = %+v, %v", got, err)
+	}
+	r.none = false
+	broken := core.New(core.Deps{Store: f.store, DB: f.db, Accounts: accounts{err: errBroken}, Roles: r})
+	if _, err := broken.LegacyAws(ctx, f.acct, stacks); !errors.Is(err, errBroken) {
+		t.Errorf("err = %v, want the account slug's failure", err)
+	}
+	f.db.Close()
+	if _, err := svc.LegacyAws(ctx, f.acct, stacks); err == nil {
+		t.Error("roles of a closed pool were answered")
 	}
 }

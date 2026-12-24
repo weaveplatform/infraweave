@@ -14,6 +14,10 @@ import (
 // checked reach.
 type PullRequestReader interface {
 	PullRequests(ctx context.Context, account kernel.AccountID, modules []Module) (map[kernel.ULID][]PullRequest, error)
+	// WebHost is the web host of the VCS integration a module's repository
+	// is read through, empty for a module detached from it or read without
+	// one.
+	WebHost(ctx context.Context, account kernel.AccountID, module Module) (string, error)
 }
 
 // PullRequest is a request's public metadata and the module's test runs on

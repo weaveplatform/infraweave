@@ -45,7 +45,13 @@ Feature: A destroy run destroys a stack's resources and leaves it disabled
     And token "h" eventually reads the run "run" in the state "UNCONFIRMED" through B
     And token "h" sends "POST /api/v1/stacks/infra/runs/confirm" with '{"run":"{run}"}' through A
     And token "h" eventually reads the run "run" in the state "FINISHED" through B
-    And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through A
+    When token "h" sends "GET /api/v1/stacks/infra" through A
+    Then the answer's stateSetBy is '"{run}"'
+    And the answer's stateSetAt is a time within the scenario's run
+    And the answer's lastApplyAt is a time within the scenario's run
+    And the answer's destroyedByRun is 'null'
+    And the answer's failedDestroyRun is 'null'
+    Given token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through A
     And the answer's id names "busy"
     And token "h" eventually reads the run "busy" in the state "UNCONFIRMED" through B
     When token "h" sends "POST /api/v1/stacks/infra/destroy-runs" through A
@@ -69,6 +75,7 @@ Feature: A destroy run destroys a stack's resources and leaves it disabled
     When token "h" sends "GET /api/v1/stacks/infra" through B
     Then the answer's isDisabled is 'true'
     And the answer's outputs is '[]'
+    And the answer's destroyedByRun.id is '"{destroy}"'
     When token "h" sends "POST /api/v1/stacks/infra/destroy-runs" through A
     Then it answers a 409 problem "invalid-state"
     And the problem's detail names "manages no resources"
@@ -94,6 +101,8 @@ Feature: A destroy run destroys a stack's resources and leaves it disabled
     And the answer's plan policy outcomes are '[{"deny":["Keep the stack"],"warn":[]}]'
     When token "h" sends "GET /api/v1/stacks/infra" through A
     Then the answer's isDisabled is 'false'
+    And the answer's failedDestroyRun.id is '"{denied}"'
+    And the answer's destroyedByRun is 'null'
     When token "h" sends "POST /api/v1/stacks/infra/disable" through B
     Then it answers 200
     When token "h" sends "POST /api/v1/stacks/infra/destroy-runs" through A

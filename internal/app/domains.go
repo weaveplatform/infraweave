@@ -296,6 +296,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Features:     features.Entitlements(),
 		Organization: access.AccountOrganization,
 		Settings:     c.Cloud,
+		Log:          log,
 	})
 	if err != nil {
 		return Domains{}, err //nolint:wrapcheck // names the instrument
@@ -306,7 +307,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	access.ResolveSubjects(cloudassembly.AttachmentEntity, cloud.AttachmentSpaceOf())
 	access.ResolveSubjects(cloudassembly.AzureEntity, cloud.AzureSpaceOf())
 	access.ResolveSubjects(cloudassembly.AzureAttachmentEntity, cloud.AzureAttachmentSpaceOf())
-	stacks.BindAwsAttachments(cloud.StackAwsAttachments())
+	stacks.BindCloudAttachments(cloud.StackAttachments())
 	runs.BindCredentials(cloud.Credentials())
 	stacks.BindCredentials(cloud.StackCredentials())
 	fetch, err := registryassembly.FetchClient(c.Registry)

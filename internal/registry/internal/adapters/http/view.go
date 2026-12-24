@@ -102,6 +102,7 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 		AttachedPolicies:          []api.StackPolicyAttachment{},
 		Config:                    []api.ConfigElement{},
 		RuntimeConfig:             []api.ConfigElementWithSource{},
+		AttachedAwsIntegrations:   []api.StackAwsIntegrationAttachment{},
 		AttachedAzureIntegrations: []api.StackAzureIntegrationAttachment{},
 		ModuleShares:              []api.ModuleShare{},
 		PullRequests:              []api.PullRequest{},
@@ -138,6 +139,9 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 	if err := s.pullRequests(ctx, m, &v); err != nil {
 		return api.Module{}, err
 	}
+	if v.ApiHost, err = s.svc.WebHost(ctx, m); err != nil {
+		return api.Module{}, err //nolint:wrapcheck // the vcs domain names the read
+	}
 	return v, nil
 }
 
@@ -170,11 +174,9 @@ func (s Server) currentAndLatest(ctx context.Context, p kernel.Principal, m port
 	return nil
 }
 
-// integrations fills v's integrations and attachedAzureIntegrations with
-// the cloud integrations that serve m, the other integrations answering
-// as a stack with none of them does. A module's view has no
-// attachedAwsIntegrations: it reaches its AWS integrations through
-// integrations.awsV2. A deleted module, which the cloud domain no longer
+// integrations fills v's integrations, attachedAwsIntegrations and
+// attachedAzureIntegrations with the cloud integrations that serve m, the
+// other integrations answering as a stack with none of them does. A deleted module, which the cloud domain no longer
 // finds, answers none, since its attachments went with it.
 func (s Server) integrations(ctx context.Context, p kernel.Principal, m port.Module, v *api.Module) error {
 	if s.attached.Integrations == nil {
@@ -205,9 +207,9 @@ func (s Server) integrations(ctx context.Context, p kernel.Principal, m port.Mod
 			Read: a.Read, Write: a.Write, IsAutoattached: a.Auto,
 		})
 	}
-	v.AttachedAzureIntegrations = azure
+	v.AttachedAwsIntegrations, v.AttachedAzureIntegrations = aws, azure
 	v.Integrations = &api.StackIntegrations{
-		AwsV2: aws, Azure: slices.Clone(azure),
+		AwsV2: slices.Clone(aws), Azure: slices.Clone(azure),
 		Gcp:      api.StackIntegrationGcp{TokenScopes: []string{}},
 		Slack:    api.StackIntegrationSlack{ChannelNames: []string{}},
 		Webhooks: []api.WebhooksIntegration{},

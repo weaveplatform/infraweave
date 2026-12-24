@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"sync"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -149,8 +151,103 @@ func (s *Service) LegacyPolicy(ctx context.Context, st stacksapi.Stack) (string,
 	if err != nil {
 		return "", "", err //nolint:wrapcheck // the access domain names the read
 	}
-	ext := LegacyExternalID(account, st.Slug)
+	statement, link := legacyPolicy(installation, account, st.Slug)
+	return statement, link, nil
+}
+
+// legacyPolicy is the trust policy statement of the legacy AWS role of the
+// stack whose slug is stack, in the account whose slug is account, and the
+// AWS console's link to create it, both naming the AWS account
+// installation.
+func legacyPolicy(installation, account, stack string) (string, string) {
+	ext := LegacyExternalID(account, stack)
 	link := "https://console.aws.amazon.com/iam/home#/roles$new?step=type&roleType=crossAccount" +
 		"&accountID=" + url.QueryEscape(installation) + "&externalID=" + url.QueryEscape(ext)
-	return PolicyStatement(installation, ext), link, nil
+	return PolicyStatement(installation, ext), link
+}
+
+// LegacyAws are the legacy AWS roles of acct's stacks, an entry for each,
+// with the trust policy statement and link of a role a stack does not yet
+// have.
+func (s *Service) LegacyAws(ctx context.Context, acct kernel.AccountID, stacks []stacksapi.Stack) (map[kernel.ULID]stacksapi.LegacyAws, error) {
+	out := make(map[kernel.ULID]stacksapi.LegacyAws, len(stacks))
+	if len(stacks) == 0 {
+		return out, nil
+	}
+	ids := make([]kernel.ULID, len(stacks))
+	for n, st := range stacks {
+		ids[n] = st.ID
+	}
+	attached, err := s.store.Attachments(ctx, acct, ids, true)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	integrations := map[kernel.ULID]Integration{}
+	if named := attachedIntegrations(attached); len(named) > 0 {
+		if integrations, err = s.store.ByIDs(ctx, acct, named); err != nil {
+			return nil, err //nolint:wrapcheck // as above
+		}
+	}
+	installation, account := s.installation(ctx), ""
+	if installation != "" {
+		if account, err = s.accounts.Slug(ctx, acct); err != nil {
+			return nil, err //nolint:wrapcheck // the access domain names the read
+		}
+	}
+	for _, st := range stacks {
+		var v stacksapi.LegacyAws
+		for _, a := range attached[st.ID] {
+			if i := integrations[a.Integration]; i.Legacy {
+				v = stacksapi.LegacyAws{
+					RoleARN: i.RoleARN, Region: i.Region, Duration: i.Duration, Worker: i.Worker, ExternalID: i.ExternalID,
+				}
+			}
+		}
+		if installation != "" {
+			v.Statement, v.Link = legacyPolicy(installation, account, st.Slug)
+		}
+		out[st.ID] = v
+	}
+	return out, nil
+}
+
+// A stack's read waits installationTimeout for STS to name the
+// installation's AWS account, and asks again installationRetry after STS
+// failed to.
+const (
+	installationTimeout = 2 * time.Second
+	installationRetry   = time.Minute
+)
+
+// installationAccount is the installation's AWS account once STS has named
+// it, and when to ask again until then.
+type installationAccount struct {
+	mu    sync.Mutex
+	id    string
+	retry time.Time
+}
+
+// installation is the installation's AWS account, empty while STS does not
+// name it, which it logs: a stack's read shows the account but needs no
+// AWS, so an STS outage neither fails nor holds up every read. The call
+// outlives the request that made it, whose end says nothing about STS.
+func (s *Service) installation(ctx context.Context) string {
+	s.own.mu.Lock()
+	defer s.own.mu.Unlock()
+	now := s.now()
+	if s.own.id != "" || now.Before(s.own.retry) {
+		return s.own.id
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), installationTimeout)
+	defer cancel()
+	id, err := s.roles.CallerAccount(ctx)
+	if err != nil {
+		s.own.retry = now.Add(installationRetry)
+		if !errors.Is(err, ErrUnsupported) {
+			s.log.WarnContext(ctx, "the installation's AWS account is unknown; stacks show no trust policy statement", "error", err)
+		}
+		return ""
+	}
+	s.own.id = id
+	return id
 }

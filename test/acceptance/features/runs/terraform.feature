@@ -166,6 +166,10 @@ Feature: Runs of a Terraform stack end to end
     And token "h" sends "POST /api/v1/stacks/infra/runs/discard" with '{"run":"{first}","note":"Not this one"}' through B
     Then it answers 200
     And the answer's state is '"DISCARDED"'
+    When token "h" sends "GET /api/v1/stacks/infra" through A
+    Then the answer's stateSetBy is '"{first}"'
+    And the answer's stateSetAt is a time within the scenario's run
+    And the answer's lastApplyAt is 'null'
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through A
     And the answer's id names "next"
     Then token "h" eventually reads the run "next" in the state "UNCONFIRMED" through A

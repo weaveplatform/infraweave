@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -500,5 +502,75 @@ func TestAccHandlersTerragrunt(t *testing.T) {
 	if _, err := s.Stack(admin, api.StackRequestObject{StackId: "pinned"}); !errors.Is(err,
 		f.catalog.err) {
 		t.Errorf("a read while the catalogue fails = %v", err)
+	}
+}
+
+// TestAccHandlersEffectiveVersion reads the release a stack's next run
+// takes when its version is a range, of Terraform in
+// effectiveTerraformVersion and of OpenTofu in its vendorConfig, null for
+// an exact version, none and a range no listed release meets, and
+// OpenTofu's features by the lowest release the version admits.
+func TestAccHandlersEffectiveVersion(t *testing.T) {
+	f := newFixture(t)
+	s := http.New(f.svc, f.graph, f.authz, f.spaces, f.catalog)
+	admin := kernel.WithPrincipal(t.Context(), f.admin)
+	n := 0
+	create := func(top *string, vendor api.StackConfigVendorInput) api.Stack {
+		t.Helper()
+		n++
+		res, err := s.StackCreate(admin, api.StackCreateRequestObject{Body: &api.StackCreateRequest{Input: api.StackInput{
+			Name: fmt.Sprintf("s%d", n), Repository: "infra", Branch: "main", Space: new("team"),
+			Provider: new(api.VCSProviderGIT), TerraformVersion: top, VendorConfig: &vendor,
+		}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.(api.StackCreate201JSONResponse).Body
+	}
+	for _, c := range []struct{ top, own, want *string }{
+		{top: new("~> 1.13.0"), want: new("1.13.4")},
+		{own: new(">= 1.0"), want: new("1.14.0")},
+		{top: new("1.13.4"), own: new(">= 1.0")},
+		{own: new("= 1.13.4")},
+		{own: new(">= 2.0")},
+		{},
+	} {
+		v := create(c.top, api.StackConfigVendorInput{Terraform: &api.StackConfigVendorTerraformInput{Version: c.own}})
+		if !reflect.DeepEqual(v.EffectiveTerraformVersion, c.want) {
+			t.Errorf("Terraform %+v: %v", c, v.EffectiveTerraformVersion)
+		}
+	}
+	for _, c := range []struct {
+		version, want *string
+		missing       string
+	}{
+		{version: new("~> 1.10.0"), want: new("1.10.7"), missing: "CPU_PROFILING 1.11.0,EPHEMERAL_RESOURCES 1.11.0,JSON_INTO 1.12.0"},
+		{version: new("1.9.1"), missing: "CONCISE 1.10.0,CPU_PROFILING 1.11.0,EPHEMERAL_RESOURCES 1.11.0,JSON_INTO 1.12.0,OTEL_TRACING 1.10.0"},
+		{},
+	} {
+		v := create(nil, api.StackConfigVendorInput{Opentofu: &api.StackConfigVendorOpenTofuInput{Version: c.version}})
+		got, err := v.VendorConfig.AsStackConfigVendorOpenTofu()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var missing []string
+		for _, f := range got.SupportedFeatures {
+			if f.Supported != (f.RequiredVersion == nil) {
+				t.Errorf("feature %+v", f)
+			}
+			if !f.Supported {
+				missing = append(missing, string(f.Feature)+" "+*f.RequiredVersion)
+			}
+		}
+		if !reflect.DeepEqual(got.EffectiveVersion, c.want) || len(got.SupportedFeatures) != 7 ||
+			strings.Join(missing, ",") != c.missing || v.EffectiveTerraformVersion != nil {
+			t.Errorf("OpenTofu %v: effective %v, missing %v", c.version, got.EffectiveVersion, missing)
+		}
+	}
+
+	down := errors.New("vendors down")
+	f.catalog.err = down
+	if _, err := s.Stack(admin, api.StackRequestObject{StackId: "s1"}); !errors.Is(err, down) {
+		t.Errorf("a view whose catalogue fails = %v", err)
 	}
 }

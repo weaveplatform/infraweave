@@ -207,12 +207,18 @@ func (s *Store) Active(ctx context.Context, acct kernel.AccountID, stack kernel.
 	return r, true, nil
 }
 
-// Track makes run its stack's tracked run.
+// Track makes run its stack's tracked run, and, when it is a TRACKED run
+// entering APPLYING, the stack's last to apply.
 func (s *Store) Track(ctx context.Context, run lifecycle.Run) error {
-	_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO stack_run_state
-		(account_id, stack_id, tracked_run_id) VALUES ($1, $2, $3)
-		ON CONFLICT (account_id, stack_id) DO UPDATE SET tracked_run_id = excluded.tracked_run_id`,
-		run.Account, run.Stack, run.ID)
+	var applied *time.Time
+	if run.Type == kernel.RunTypeTracked && run.State == kernel.RunStateApplying {
+		applied = &run.StateChangedAt
+	}
+	_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO stack_run_state AS s
+		(account_id, stack_id, tracked_run_id, last_apply_at) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (account_id, stack_id) DO UPDATE SET tracked_run_id = excluded.tracked_run_id,
+			last_apply_at = coalesce(excluded.last_apply_at, s.last_apply_at)`,
+		run.Account, run.Stack, run.ID, applied)
 	if err != nil {
 		return fmt.Errorf("runs: track run %s: %w", run.ID, sql.Unavailable(err))
 	}

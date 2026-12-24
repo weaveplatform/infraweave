@@ -96,7 +96,7 @@ func (r scheduleReader) DriftDetections(_ context.Context, _ kernel.AccountID, s
 }
 
 // TestUnitDriftDetectionView checks that a stack without a drift detection
-// configuration answers no integrations, that one with a configuration
+// configuration answers none among its integrations, that one with a configuration
 // answers it under integrations.driftDetection beside empty integrations
 // of every other kind, its nextSchedule null while detection is in
 // progress, and that a failed read fails the view.
@@ -109,8 +109,8 @@ func TestUnitDriftDetectionView(t *testing.T) {
 	}}}
 	server.BindSchedules(scheduleReader{})
 	views, err := server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...)
-	if err != nil || views[0].Integrations != nil {
-		t.Fatal("a stack without drift detection answers integrations", views, err)
+	if err != nil || views[0].Integrations == nil || views[0].Integrations.DriftDetection != nil {
+		t.Fatal("a stack without drift detection answers one", views, err)
 	}
 	next := time.Unix(300, 0)
 	server.BindSchedules(scheduleReader{detection: &stacksapi.DriftDetection{

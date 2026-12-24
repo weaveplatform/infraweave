@@ -17,11 +17,14 @@ var WorkflowTools = []string{"OPENTOFU", "CUSTOM"}
 
 // ConciseRelease is the first OpenTofu release whose plan takes
 // -concise; apply and destroy take it from ConciseApplyRelease.
+// CPUProfilingRelease is the first that writes a CPU profile to
+// TOFU_CPU_PROFILE; an earlier one ignores it.
 //
 // ref: report 20 section 4.3
 var (
 	ConciseRelease      = version.Version{Segments: []int64{1, 7, 0}}
 	ConciseApplyRelease = version.Version{Segments: []int64{1, 10, 0}}
+	CPUProfilingRelease = version.Version{Segments: []int64{1, 11, 0}}
 )
 
 // ValidateSettings checks a stack's OpenTofu settings: the version

@@ -56,6 +56,7 @@ Feature: GitLab integrations
     Then it answers 201
     When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","namespace":"acme/platform","repository":"infra","branch":"main","provider":"GITLAB","space":"{team}"},"manageState":false}' through B
     Then it answers 201
+    And the answer's apiHost is '"{gitlabHost}"'
     And token "h" eventually reads the stack "infra" tracking the commit kept as "seed" through A
     When a commit to "main" of the GitLab project "acme/platform/infra" is kept as "pushed"
     And token "h" sends "POST /api/v1/stacks/infra/sync-commit" through B

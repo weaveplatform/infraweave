@@ -598,9 +598,27 @@ type AwsAttachment struct {
 	Autoattached bool
 }
 
-// StackAwsAttachments is what the stack view reads of the cloud domain,
-// which is constructed after stacks and implements it: the AWS
-// integration attachments that serve each of the account's stacks,
+// AzureAttachment is an Azure integration attachment as the stack view
+// reads it: the attachment's ID, the integration it attaches with that
+// integration's name, Entra application's display name, labels and default
+// subscription, the attachment's own subscription, which overrides the
+// default, the sides it serves, and whether the integration's labels
+// attach it rather than a stored attachment.
+type AzureAttachment struct {
+	ID                    string
+	Integration           kernel.ULID
+	Name                  string
+	DisplayName           string
+	Labels                []string
+	DefaultSubscriptionID *string
+	SubscriptionID        *string
+	Read, Write           bool
+	Autoattached          bool
+}
+
+// StackCloudAttachments is what the stack view reads of the cloud domain,
+// which is constructed after stacks and implements it: the AWS and the
+// Azure integration attachments that serve each of the account's stacks,
 // stored and computed from labels, keyed by stack ID, with a stack none
 // serves absent. It leaves out an attachment whose integration lives in a
 // space the principal may not read, and reads a whole page of stacks in a
@@ -608,18 +626,20 @@ type AwsAttachment struct {
 // edge internal/app binds after construction adds no import.
 //
 // ref: decision 0004
-type StackAwsAttachments interface {
+type StackCloudAttachments interface {
 	AwsAttachments(ctx context.Context, p kernel.Principal, stacks []kernel.ULID) (map[kernel.ULID][]AwsAttachment, error)
+	AzureAttachments(ctx context.Context, p kernel.Principal, stacks []kernel.ULID) (map[kernel.ULID][]AzureAttachment, error)
 }
 
 // StackCredentials is what the stack view reads of the cloud domain,
 // which is constructed after stacks and implements it: the computed
 // environment variables each of the account's stacks' runs receive their
 // cloud credentials in, by name, keyed by stack ID, with a stack no cloud
-// integration serves absent, and each stack's Google Cloud integration,
-// with a stack that has none absent. The stack's runtimeConfig lists each
-// variable as a computed element unless a stored variable of its name
-// replaces it, and its integrations answer the Google Cloud integration.
+// integration serves absent, each stack's Google Cloud integration, with a
+// stack that has none absent, and the legacy AWS role of every stack asked
+// for. The stack's runtimeConfig lists each variable as a computed element
+// unless a stored variable of its name replaces it, and its integrations
+// answer the Google Cloud integration and the legacy AWS role.
 // The stacks domain declares it, so the back edge internal/app binds after
 // construction adds no import.
 //
@@ -627,6 +647,23 @@ type StackAwsAttachments interface {
 type StackCredentials interface {
 	CredentialVariables(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID][]string, error)
 	GCPIntegrations(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]GCPIntegration, error)
+	LegacyAws(ctx context.Context, acct kernel.AccountID, stacks []Stack) (map[kernel.ULID]LegacyAws, error)
+}
+
+// LegacyAws is a stack's legacy AWS role as its view shows it: the role,
+// empty for a stack that has none, its region, session duration in
+// seconds, whether a private worker assumes it and with which external ID,
+// and the trust policy statement the role needs, with the AWS console's
+// link to create it, which a stack without the role has too. Both are
+// empty when the installation cannot name its AWS account.
+type LegacyAws struct {
+	RoleARN    string
+	Region     *string
+	Duration   int32
+	Worker     bool
+	ExternalID string
+	Statement  string
+	Link       string
 }
 
 // GCPIntegration is a stack's Google Cloud integration as its view shows
@@ -666,6 +703,25 @@ type StackStatus interface {
 	// NeedApproval are those of acct's stacks one of whose runs waits for
 	// an approval, or whose tracked run was rejected for want of one.
 	NeedApproval(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]bool, error)
+	// RunRecords are what the runs of each of acct's stacks did to it,
+	// keyed by stack ID, with a stack no run changed the state of absent.
+	RunRecords(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]RunRecord, error)
+}
+
+// RunRecord is what a stack's runs did to it. StateSetBy is the last run
+// that changed the stack's state and StateSetAt when it did. LastApplyAt
+// is when a tracked run last entered APPLYING, nil while none has.
+// FailedDestroy is the destroy run StateSetBy names when it planned and
+// then failed or was stopped. Destroyed is the destroy run that removed
+// the stack's resources, nil once a tracked run applies after it and
+// while one that may is under way; whether the stack is still disabled,
+// as the destroy left it, is the reader's to check.
+type RunRecord struct {
+	StateSetAt    *time.Time
+	StateSetBy    *kernel.ULID
+	LastApplyAt   *time.Time
+	FailedDestroy *kernel.ULID
+	Destroyed     *kernel.ULID
 }
 
 // Output is one of a stack's outputs as its last applied run left it:

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"maps"
 	"slices"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
@@ -9,9 +10,9 @@ import (
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
-// The service is the stack view's reader of each stack's AWS integration
-// attachments.
-var _ stacksapi.StackAwsAttachments = (*Service)(nil)
+// The service is the stack view's reader of each stack's AWS and Azure
+// integration attachments.
+var _ stacksapi.StackCloudAttachments = (*Service)(nil)
 
 // AwsAttachments are the attachments that serve each of stacks, stored
 // and computed, as Attached orders them, keyed by stack ID, with a stack
@@ -25,13 +26,8 @@ func (s *Service) AwsAttachments(ctx context.Context, p kernel.Principal, stacks
 	if err != nil {
 		return nil, err
 	}
-	var ids []kernel.ULID
-	for _, as := range attached {
-		for _, a := range as {
-			ids = append(ids, a.Integration)
-		}
-	}
 	out := map[kernel.ULID][]stacksapi.AwsAttachment{}
+	ids := attachedIntegrations(attached)
 	if len(ids) == 0 {
 		return out, nil
 	}
@@ -39,8 +35,7 @@ func (s *Service) AwsAttachments(ctx context.Context, p kernel.Principal, stacks
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the snapshot's read names itself
 	}
-	slices.SortFunc(ids, byID)
-	integrations, err := s.store.ByIDs(ctx, p.AccountID, slices.Compact(ids))
+	integrations, err := s.store.ByIDs(ctx, p.AccountID, ids)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read
 	}
@@ -63,6 +58,48 @@ func (s *Service) AwsAttachments(ctx context.Context, p kernel.Principal, stacks
 		}
 	}
 	return out, nil
+}
+
+// AzureAttachments are the Azure attachments that serve each of stacks, as
+// AwsAttachments are the AWS ones.
+func (s *Service) AzureAttachments(ctx context.Context, p kernel.Principal, stacks []kernel.ULID) (map[kernel.ULID][]stacksapi.AzureAttachment, error) {
+	_, attached, err := s.attached(ctx, s.azureKind(), p.AccountID, stacks)
+	if err != nil {
+		return nil, err
+	}
+	out := map[kernel.ULID][]stacksapi.AzureAttachment{}
+	ids := attachedIntegrations(attached)
+	if len(ids) == 0 {
+		return out, nil
+	}
+	readable, err := s.authz.Reachable(ctx, p, accessapi.ActionSpaceRead)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the snapshot's read names itself
+	}
+	integrations, err := s.azure.ByIDs(ctx, p.AccountID, ids)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	for id, as := range attached {
+		for _, a := range as {
+			i, ok := integrations[a.Integration]
+			if !ok || !slices.Contains(readable, i.Space) {
+				continue
+			}
+			out[id] = append(out[id], stacksapi.AzureAttachment{
+				ID: a.APIID(), Integration: i.ID, Name: i.Name, DisplayName: i.DisplayName,
+				Labels: labels(i.Labels), DefaultSubscriptionID: i.DefaultSubscription,
+				SubscriptionID: a.Subscription, Read: a.Read, Write: a.Write, Autoattached: a.Auto,
+			})
+		}
+	}
+	return out, nil
+}
+
+// attachedIntegrations are the IDs of the integrations attached names,
+// sorted and distinct.
+func attachedIntegrations(attached map[kernel.ULID][]Attachment) []kernel.ULID {
+	return integrationsOf(slices.Concat(slices.Collect(maps.Values(attached))...))
 }
 
 // AttachmentExternalID is the external ID an attachment of i to the stack

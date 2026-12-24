@@ -197,6 +197,24 @@ func (s *Store) Read(ctx context.Context, acct kernel.AccountID, id kernel.ULID,
 	return s.one(ctx, "s.id = $2", acct, id, lock)
 }
 
+// ReadAll reads those of acct's stacks ids that it has whole, keyed by ID.
+func (s *Store) ReadAll(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]core.Stack, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+columns+` FROM stacks s
+		WHERE s.account_id = $1 AND s.id = ANY($2)`, acct, ids)
+	if err != nil {
+		return nil, fmt.Errorf("stacks: read whole stacks: %w", sql.Unavailable(err))
+	}
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (core.Stack, error) { return scan(row) })
+	if err != nil {
+		return nil, fmt.Errorf("stacks: read whole stacks: %w", sql.Unavailable(err))
+	}
+	out := make(map[kernel.ULID]core.Stack, len(all))
+	for _, st := range all {
+		out[st.ID] = st
+	}
+	return out, nil
+}
+
 // TryReadForRun locks only an immediately available assignment target.
 func (s *Store) TryReadForRun(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (core.Stack, bool, error) {
 	st, err := scan(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+columns+` FROM stacks s

@@ -1,6 +1,7 @@
 // Package pullrequest maintains provider request snapshots and head history,
 // and resolves the requests whose recorded commits have runs on a stack
-// or a module.
+// or a module. WebHosts and WebHost read the web host of the integration a
+// stack or a module is bound to.
 // Upkeep joins the inbox processor's fenced completion transaction. It never
 // creates a run; runs become associated dynamically by their commit SHA.
 //

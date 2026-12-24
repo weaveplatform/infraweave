@@ -531,10 +531,6 @@ func (s *Service) terragrunt(ctx context.Context, st stacksapi.Settings) (*worke
 	}, nil
 }
 
-// cpuProfiling is the first OpenTofu release that writes a CPU profile to
-// TOFU_CPU_PROFILE; an earlier one ignores it.
-var cpuProfiling = version.Version{Segments: []int64{1, 11, 0}}
-
 // profiles reports whether st's runs profile their tool commands' CPU at
 // release: an OpenTofu stack whose settings enable it, on a release that
 // writes a profile.
@@ -553,7 +549,7 @@ func profiles(st stacksapi.Settings, vendor vendorsapi.Vendor, release string) b
 		return false
 	}
 	v, err := version.Parse(release)
-	return err == nil && v.Compare(cpuProfiling) >= 0
+	return err == nil && v.Compare(opentofu.CPUProfilingRelease) >= 0
 }
 
 // concise reports whether st's runs pass -concise to plan, and to apply

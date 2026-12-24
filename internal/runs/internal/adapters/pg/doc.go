@@ -3,7 +3,7 @@
 // ULID, with the stack it runs on, its type, state, state_version and
 // commit; run_state_transitions holds each transition a run went through,
 // stack_run_locks the run that holds each stack's run lock,
-// stack_run_state each stack's tracked run, stack_outputs the outputs of
+// stack_run_state each stack's tracked run and last apply, stack_outputs the outputs of
 // its last applied run, stack_drift the drift detection run that found
 // each drifted stack's drift, stack_drifted_resources the resources it
 // marked, each with when drift was first detected on it, and run_comments

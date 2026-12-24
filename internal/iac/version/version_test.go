@@ -154,3 +154,15 @@ func TestUnitLowest(t *testing.T) {
 		}
 	}
 }
+
+func TestUnitExact(t *testing.T) {
+	t.Parallel()
+	for s, want := range map[string]bool{
+		"1.9.1": true, "= 1.9.1": true, "~> 1.9.1": false, ">= 1.9": false, ">= 1.0, < 2.0": false, "!= 1.9.1": false,
+	} {
+		cs, err := version.ParseConstraints(s)
+		if err != nil || cs.Exact() != want {
+			t.Errorf("Exact of %q = %v, %v", s, cs.Exact(), err)
+		}
+	}
+}

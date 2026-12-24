@@ -26,6 +26,9 @@ type Store interface {
 	// NeedApproval reads which of acct's stacks have a run that waits for
 	// an approval, or a tracked run rejected for want of one.
 	NeedApproval(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]bool, error)
+	// RunRecords reads what the runs of each of acct's stacks did to it,
+	// keyed by stack ID; a stack no run changed the state of is absent.
+	RunRecords(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]stacksapi.RunRecord, error)
 	// DriftedResources reads the resources of acct's stack that are
 	// marked drifted, in the order of their addresses.
 	DriftedResources(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) ([]runsapi.DriftedResource, error)
@@ -108,6 +111,14 @@ func (s *Service) NeedApproval(ctx context.Context, acct kernel.AccountID, stack
 		return map[kernel.ULID]bool{}, nil
 	}
 	return s.store.NeedApproval(ctx, acct, stacks) //nolint:wrapcheck // the store names the read
+}
+
+// RunRecords answers what the runs of each of acct's stacks did to it.
+func (s *Service) RunRecords(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]stacksapi.RunRecord, error) {
+	if len(stacks) == 0 {
+		return map[kernel.ULID]stacksapi.RunRecord{}, nil
+	}
+	return s.store.RunRecords(ctx, acct, stacks) //nolint:wrapcheck // the store names the read
 }
 
 // DriftedResources answers the resources of acct's stack that are marked
