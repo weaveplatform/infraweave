@@ -5,8 +5,15 @@ components:
     Action:
       description: Action represents an action that a user can perform. The values after AI_INTEGRATION_TOGGLE act on the account's API keys, sessions, managed users and groups, which belong to the account rather than to a space, so they are held on the account's top space.
       enum:
+        - AZURE_INTEGRATION_CLEAR_CONSENT
+        - AZURE_INTEGRATION_CONFIRM_CONSENT
+        - CONTEXT_ADD_PLAINTEXT_CONFIG
+        - CONTEXT_ADD_SECRET_CONFIG
         - CONTEXT_CREATE
+        - CONTEXT_CREATE_PLAINTEXT
         - CONTEXT_DELETE
+        - CONTEXT_DELETE_PLAINTEXT_CONFIG
+        - CONTEXT_DELETE_SECRET_CONFIG
         - CONTEXT_UPDATE
         - DRIFT_DETECTION_INTEGRATION_CREATE
         - DRIFT_DETECTION_INTEGRATION_UPDATE
@@ -57,6 +64,10 @@ components:
         - MODULE_MARK_AS_BAD
         - MODULE_UPLOAD_LOCAL_WORKSPACE
         - MODULE_PROPOSE_LOCAL_WORKSPACE
+        - POLICY_SIMULATE
+        - POLICY_CREATE
+        - POLICY_UPDATE
+        - POLICY_DELETE
         - RUN_CANCEL
         - RUN_CANCEL_BLOCKING
         - RUN_COMMENT
@@ -82,9 +93,15 @@ components:
         - SPACE_WRITE
         - SPACE_SHARE_MODULE
         - STACK_ADD_CONFIG
+        - STACK_ADD_PLAINTEXT_CONFIG
+        - STACK_ADD_SECRET_CONFIG
         - STACK_CREATE
         - STACK_DELETE
         - STACK_DELETE_CONFIG
+        - STACK_DELETE_PLAINTEXT_CONFIG
+        - STACK_DELETE_SECRET_CONFIG
+        - STACK_DEPENDENCIES_MANAGE
+        - STACK_DEPENDENCIES_REFERENCES_MANAGE
         - STACK_DISABLE
         - STACK_ENABLE
         - STACK_LOCK
@@ -132,6 +149,7 @@ components:
         - UPGRADE_BLUEPRINT_DEPLOYMENT
         - ROLLBACK_BLUEPRINT_DEPLOYMENT
         - TEST_BLUEPRINT_DEPLOYMENT
+        - BLUEPRINT_DEPLOYMENT_TASK_CREATE
         - STACK_CONTEXT_ATTACH
         - STACK_CONTEXT_DETACH
         - STACK_POLICY_ATTACH
@@ -178,6 +196,10 @@ components:
         MANAGED_USER_INVITE: Invite people to the account as managed users.
         MANAGED_USER_READ: Read the account's managed users; an admin of any space holds it.
         MANAGED_USER_UPDATE: Update the account's managed users.
+        POLICY_CREATE: Create stack policies. Login, access, notification and intent policies take SPACE_ADMIN.
+        POLICY_DELETE: Delete stack policies. Login, access, notification and intent policies take SPACE_ADMIN.
+        POLICY_SIMULATE: Read a stack policy's evaluation samples and captured inputs. Login, access, notification and intent policies take SPACE_ADMIN.
+        POLICY_UPDATE: Update stack policies. Login, access, notification and intent policies take SPACE_ADMIN.
         SESSION_DELETE: Delete the account's sessions.
         SESSION_READ: Read the account's sessions.
         STACK_AWS_INTEGRATION_ATTACH: Disabled. Do not use.
@@ -819,6 +841,9 @@ components:
           type: string
         spaceDetails:
           $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the context (ULID)
+          type: string
         updatedAt:
           description: Unix timestamp of the last context update.
           format: int32
@@ -836,6 +861,7 @@ components:
         - name
         - space
         - spaceDetails
+        - ulid
         - updatedAt
       type: object
       x-graphql-omitted:
@@ -1832,6 +1858,11 @@ components:
         externalStateAccessEnabled:
           description: Whether external state access is enabled.
           type: boolean
+        lockfileReadonly:
+          description: >-
+            When enabled, the built-in workflow passes -lockfile=readonly to tofu
+            init, which then fails rather than change the dependency lock file.
+          type: boolean
         useSmartSanitization:
           description: Whether smart sanitization is enabled.
           type: boolean
@@ -1847,6 +1878,7 @@ components:
         - concise
         - enableCPUProfiling
         - externalStateAccessEnabled
+        - lockfileReadonly
         - useSmartSanitization
         - workflowTool
       type: object
@@ -1893,6 +1925,11 @@ components:
           type: array
         id:
           type: string
+        info:
+          description: List of info messages, which never change the run's outcome.
+          items:
+            type: string
+          type: array
         warn:
           description: List of warning messages.
           items:
@@ -1902,6 +1939,7 @@ components:
         - createdAt
         - deny
         - id
+        - info
         - warn
       type: object
       x-graphql-type: PlanPoliciesOutcome
@@ -1930,6 +1968,11 @@ components:
         Policy is a rule or collection of rules that allow injecting custom logic into
         infraweave's decision points.
       properties:
+        allowedActions:
+          description: The policy actions the caller may perform on the policy.
+          items:
+            $ref: '#/components/schemas/Action'
+          type: array
         attachedIntentProjects:
           description: List of intent projects attached to this Policy
           items:
@@ -1996,13 +2039,19 @@ components:
           type: string
         spaceDetails:
           $ref: '#/components/schemas/SpaceRef'
+        template:
+          $ref: '#/components/schemas/PolicyTemplateRef'
         type:
           $ref: '#/components/schemas/PolicyType'
+        ulid:
+          description: Unique identifier of the policy (ULID)
+          type: string
         updatedAt:
           description: Unix timestamp of the last policy update.
           format: int32
           type: integer
       required:
+        - allowedActions
         - attachedIntentProjects
         - attachedStacks
         - body
@@ -2020,6 +2069,7 @@ components:
         - space
         - spaceDetails
         - type
+        - ulid
         - updatedAt
       type: object
       x-graphql-omitted:
@@ -2347,6 +2397,11 @@ components:
     Run:
       description: Run represents one execution of a stack.
       properties:
+        deletesStack:
+          description: >-
+            Whether the stack is deleted when this run finishes. True only for the
+            destroy run of a stack deletion.
+          type: boolean
         flags:
           description: Current flags, visible while at least one policy owns them.
           type: array
@@ -2547,6 +2602,7 @@ components:
         - commit
         - commits
         - createdAt
+        - deletesStack
         - dependsOn
         - driftDetection
         - expired
@@ -4162,6 +4218,8 @@ components:
           description: Free-form stack description for the users, supports Markdown.
           nullable: true
           type: string
+        destroyedByRun:
+          $ref: '#/components/schemas/RunRef'
         driftDetectedBy:
           description: |-
             ULID of the run that detected drift on this stack.
@@ -4190,6 +4248,8 @@ components:
           description: Number of entities managed by this stack.
           format: int32
           type: integer
+        failedDestroyRun:
+          $ref: '#/components/schemas/RunRef'
         gitSparseCheckoutPaths:
           description: |-
             The list of paths that are used for sparse checkout, if any. If empty sparse checkout is not used - whole repository is checked out.
@@ -4391,6 +4451,9 @@ components:
         trackedCommitSetBy:
           description: Note about who or what set the current tracked commit, if anything.
           type: string
+        ulid:
+          description: Unique identifier of the stack (ULID)
+          type: string
         vcsDetached:
           description: VCSDetached indicates whether the stack's VCS integration has been deleted.
           type: boolean
@@ -4462,6 +4525,7 @@ components:
         - state
         - stateIsTerminal
         - trackedCommitSetBy
+        - ulid
         - vcsDetached
         - wasMigratedFromTerraform
       type: object
@@ -4810,6 +4874,11 @@ components:
           enum:
             - StackConfigVendorOpenTofu
           type: string
+        lockfileReadonly:
+          description: >-
+            When enabled, the built-in workflow passes -lockfile=readonly to tofu
+            init, which then fails rather than change the dependency lock file.
+          type: boolean
         supportedFeatures:
           description: OpenTofu features supported by the configured version.
           items:
@@ -4835,6 +4904,7 @@ components:
         - enableCPUProfiling
         - externalStateAccessEnabled
         - kind
+        - lockfileReadonly
         - supportedFeatures
         - useSmartSanitization
         - workflowTool
@@ -4861,6 +4931,12 @@ components:
           type: boolean
         externalStateAccessEnabled:
           description: Indicates whether you can access the Stack state file from other stacks or outside of infraweave.
+          nullable: true
+          type: boolean
+        lockfileReadonly:
+          description: >-
+            When enabled, the built-in workflow passes -lockfile=readonly to tofu
+            init, which then fails rather than change the dependency lock file.
           nullable: true
           type: boolean
         useSmartSanitization:
@@ -5985,6 +6061,10 @@ components:
           type: array
         policyName:
           description: Name of the attached Policy.
+          type: string
+        policyTemplateSlug:
+          description: Slug of the library template the attached Policy was created from, if any.
+          nullable: true
           type: string
         policyType:
           $ref: '#/components/schemas/PolicyType'

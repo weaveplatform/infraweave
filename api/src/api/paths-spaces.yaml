@@ -153,6 +153,9 @@ components:
           type: string
         space:
           $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the integration (ULID)
+          type: string
         useGitCheckout:
           type: boolean
         userFacingHost:
@@ -175,6 +178,7 @@ components:
         - labels
         - name
         - organizationURL
+        - ulid
         - useGitCheckout
         - userFacingHost
         - vcsChecks
@@ -264,6 +268,9 @@ components:
           type: string
         space:
           $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the integration (ULID)
+          type: string
         useGitCheckout:
           type: boolean
         userFacingHost:
@@ -290,6 +297,7 @@ components:
         - kind
         - labels
         - name
+        - ulid
         - useGitCheckout
         - userFacingHost
         - username
@@ -596,6 +604,11 @@ components:
           type: string
         space:
           $ref: '#/components/schemas/SpaceRef'
+        triggerRunPerCommit:
+          description: >-
+            Whether a push of several commits starts a run for each of them rather
+            than one for the last.
+          type: boolean
         useGitCheckout:
           type: boolean
         userFacingHost:
@@ -621,6 +634,7 @@ components:
         - kind
         - labels
         - name
+        - triggerRunPerCommit
         - useGitCheckout
         - userFacingHost
         - vcsChecks
@@ -672,6 +686,9 @@ components:
           type: string
         space:
           $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the integration (ULID)
+          type: string
         useGitCheckout:
           type: boolean
         userFacingHost:
@@ -692,6 +709,7 @@ components:
         - kind
         - labels
         - name
+        - ulid
         - useGitCheckout
         - userFacingHost
         - vcsChecks

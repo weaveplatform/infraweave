@@ -201,6 +201,8 @@ components:
             Opting out of every preview leaves it unchanged. It is true for
             a caller that is not a member.
           type: boolean
+        unavailableReason:
+          $ref: '#/components/schemas/FeaturePreviewUnavailableReason'
       required:
         - active
         - description
@@ -210,6 +212,14 @@ components:
         - personalEnabled
       type: object
       x-graphql-type: FeaturePreviewFeature
+    FeaturePreviewUnavailableReason:
+      description: Why nobody in the account can have the preview on.
+      enum:
+        - PLAN
+      type: string
+      x-enum-descriptions:
+        PLAN: The organization's plan does not include the preview.
+      x-graphql-type: FeaturePreviewUnavailableReason
     FeaturePreviewPersonalSettings:
       description: >-
         The caller's own setting, present only when the caller is a member,

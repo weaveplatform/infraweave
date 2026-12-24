@@ -306,9 +306,18 @@ components:
         code:
           description: The code the App's host redirected back with.
           type: string
+        customInput:
+          $ref: '#/components/schemas/CustomVCSInput'
         state:
           description: The state of the manifest form the App was created from.
           type: string
+        triggerRunPerCommit:
+          description: >-
+            Whether a push of several commits starts a run for each of them rather
+            than one for the last. It is off when
+            omitted.
+          nullable: true
+          type: boolean
       required:
         - code
         - state
@@ -326,6 +335,13 @@ components:
           $ref: '#/components/schemas/CustomVCSInput'
         privateKey:
           type: string
+        triggerRunPerCommit:
+          description: >-
+            Whether a push of several commits starts a run for each of them rather
+            than one for the last. It is off when
+            omitted.
+          nullable: true
+          type: boolean
         userFacingHost:
           nullable: true
           type: string
@@ -349,6 +365,13 @@ components:
         privateKey:
           nullable: true
           type: string
+        triggerRunPerCommit:
+          description: >-
+            Whether a push of several commits starts a run for each of them rather
+            than one for the last. The current
+            setting is kept when omitted.
+          nullable: true
+          type: boolean
         userFacingHost:
           nullable: true
           type: string
