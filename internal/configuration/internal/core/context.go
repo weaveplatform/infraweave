@@ -76,6 +76,14 @@ type Attachment struct {
 	CreatedAt    time.Time
 }
 
+// Target is the ID of the stack or the module a attaches to.
+func (a Attachment) Target() kernel.ULID {
+	if a.Module.IsZero() {
+		return a.Stack
+	}
+	return a.Module
+}
+
 // Input is a context's fields as a write gives them, with its space by
 // slug, empty for the account's top space. Config is the input's
 // configAttachments, nil when it has none, and Stacks its stack
