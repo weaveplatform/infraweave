@@ -58,4 +58,4 @@ deploy/images/** text eol=lf
 
 # A database records each migration's checksum and refuses a server whose
 # embedded file differs, so a build from a Windows checkout holds LF too.
-internal/**/migrations/*.sql text eol=lf
+*.sql text eol=lf
