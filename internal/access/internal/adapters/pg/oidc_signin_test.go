@@ -467,3 +467,42 @@ func TestAccBackchannelLogout(t *testing.T) {
 		t.Errorf("an unknown organization = %v", err)
 	}
 }
+
+// TestAccSignInOwner checks that a member's latest sign-in decides whether
+// the accounts admitting it list it as an owner: one asserted or named as its
+// provider's admin does, while that provider is enabled, and a later sign-in
+// without the role does not.
+func TestAccSignInOwner(t *testing.T) {
+	ctx := t.Context()
+	db := pool(t)
+	x := seed(t, db, "hooli")
+	s := x.s.WithSealer(keyring(t, db))
+	p := signInProvider(t, x, s)
+	signIn := func(login string, admin bool) kernel.MemberID {
+		t.Helper()
+		rec := signInRecord(x, p, login, login+"-sub")
+		rec.Identity.Admin = admin
+		ss, err := s.SignInIdentity(ctx, rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(ctx, `INSERT INTO account_users (account_id, organization_id, member_id) VALUES ($1, $2, $3)
+			ON CONFLICT DO NOTHING`, x.acct, x.org, ss.MemberID); err != nil {
+			t.Fatal(err)
+		}
+		return ss.MemberID
+	}
+	owner := func(m kernel.MemberID, want bool) {
+		t.Helper()
+		if u, err := s.User(ctx, x.acct, m); err != nil || u.Owner != want {
+			t.Errorf("%s is an owner: %t, %v; want %t", u.Member.Login, u.Owner, err, want)
+		}
+	}
+	root, octo := signIn("root", false), signIn("octo", true)
+	owner(root, true)
+	owner(octo, true)
+	owner(signIn("mona", false), false)
+	owner(signIn("octo", false), false)
+	exec(t, x, `UPDATE identity_providers SET enabled_at = NULL, admin_login = NULL WHERE id = $1`, p.ID)
+	owner(root, false)
+}

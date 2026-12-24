@@ -108,8 +108,9 @@ func (s *Store) ConsumeSignInRequest(ctx context.Context, stateHash, browserHash
 }
 
 // SignInIdentity resolves rec's identity to a member, records the identity and
-// the member's last_seen_at, last_sign_in_kind and avatar_url, and creates
-// rec.Session for the member, in one transaction. The organization's row lock, which invites take too,
+// the member's last_seen_at, last_sign_in_kind and avatar_url, whether the
+// sign-in administers the organization, and creates rec.Session for the
+// member, in one transaction. The organization's row lock, which invites take too,
 // orders sign-ins and invites of one login, so two never both create a
 // member for one identity or both pass the seats check for the last seat.
 // A link's sign-in needs an identity a member holds already and signs in
@@ -176,6 +177,13 @@ func (s *Store) SignInIdentity(ctx context.Context, rec sso.SignInRecord) (sessi
 				avatar_url = $4
 			WHERE organization_id = $1 AND id = $2`, org, m, rec.Provider.Kind, id.AvatarURL); err != nil {
 			return fmt.Errorf("access: record sign-in: %w", sql.Unavailable(err))
+		}
+		if _, err := q.Exec(ctx, `UPDATE member_identities mi SET organization_admin = $5 OR coalesce(p.admin_login = $6, false)
+			FROM identity_providers p
+			WHERE p.organization_id = mi.organization_id AND p.id = mi.identity_provider_id
+				AND mi.organization_id = $1 AND mi.member_id = $2 AND mi.identity_provider_id = $3 AND mi.subject = $4`,
+			org, m, p, id.Subject, id.Admin || rec.Enable != nil, id.Login); err != nil {
+			return fmt.Errorf("access: record organization admin: %w", sql.Unavailable(err))
 		}
 		ss.MemberID, ss.ActorID = m, m.ULID
 		if err := s.CreateSession(ctx, ss); err != nil {

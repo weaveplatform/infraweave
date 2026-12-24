@@ -226,9 +226,11 @@ glossary's sense ([GLOSSARY](../../../GLOSSARY.md)).
   like any other action, and the served `Action` enum lists them, so
   `allowedActions` can.
 - **Users' and groups' views.** `spaceCount` counts the distinct spaces the
-  actor's own bindings name. `ManagedUser.role` is `ADMIN` for a user that
-  is, itself or through a group, bound `space-admin` on the top space, and
-  `USER` otherwise; no account records an owner, so none answers `OWNER`.
+  actor's own bindings name. `ManagedUser.role` is `OWNER` for a user that
+  administers the organization, by a grant or by its latest sign-in through
+  an enabled provider as that provider's admin. It is `ADMIN` for a user
+  itself bound `space-admin` on the top space, a group's binding not
+  counting, and `USER` otherwise.
   A group's `lastLoginTime` is its members' latest sign-in.
   `identityProvider` is the kind that sign-in came through, else that of the
   provider that provisioned the group by SCIM, else the kind of the

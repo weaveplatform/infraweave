@@ -74,8 +74,9 @@ func TestUnitManagedUserLoginMethod(t *testing.T) {
 }
 
 // TestUnitManagedViews checks what the managed user and group views derive:
-// the number of distinct spaces the bindings name, ADMIN for a member that
-// administers the account, and a group's latest login, identity provider
+// the number of distinct spaces the bindings name, OWNER for a member that
+// administers the organization, ADMIN for one that administers the account,
+// and a group's latest login, identity provider
 // and, once that provider is no longer enabled, INACTIVE.
 func TestUnitManagedViews(t *testing.T) {
 	one, two := kernel.NewULID(), kernel.NewULID()
@@ -84,6 +85,9 @@ func TestUnitManagedViews(t *testing.T) {
 	}
 	if u := managedUser(managed.User{Admin: true}, nil, held); u.SpaceCount != 2 || u.Role != api.UserRoleADMIN {
 		t.Errorf("an admin = %+v", u)
+	}
+	if u := managedUser(managed.User{Owner: true, Admin: true}, nil, nil); u.Role != api.UserRoleOWNER {
+		t.Errorf("an owner = %+v", u)
 	}
 	if u := managedUser(managed.User{}, nil, nil); u.SpaceCount != 0 || u.Role != api.UserRoleUSER {
 		t.Errorf("an ordinary user = %+v", u)

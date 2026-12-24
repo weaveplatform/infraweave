@@ -101,9 +101,13 @@ type User struct {
 	// holding the member, in name order.
 	SCIM       *SCIMUser
 	SCIMGroups []string
-	// Admin is whether the member administers the account: it, or a group
-	// holding it, is bound space-admin on the account's top space.
+	// Admin is whether the member is itself bound space-admin on the
+	// account's top space; a group's binding does not count.
 	Admin bool
+	// Owner is whether the member administers the organization: by a grant,
+	// or by its latest sign-in through an enabled identity provider, as the
+	// provider's admin login or the admin the provider asserted.
+	Owner bool
 }
 
 // Profile is what a member sees of itself in the account it has entered.

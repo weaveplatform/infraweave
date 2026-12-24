@@ -5282,7 +5282,7 @@
       "id": "C395",
       "kind": "capture",
       "area": "Spaces, RBAC and identity (report 14)",
-      "question": "What do the person, managed user and group fields answer? Observed on 2026-12-24 for the account's one member, who signs in with GitHub: `viewer` answers `email`, `since`, the GitHub picture as `avatarURL`, `isFirstUser` false, empty `securityKeys` and `cannotEvaluateAccessPolicies` false, and the managed user `spaceCount` 1, `status` `ACTIVE` and `role` `OWNER`. Not observed: a group's `identityProvider`, `status` and `lastLoginTime`",
+      "question": "What do the person, managed user and group fields answer? Observed on 2026-12-24 for the account's one member, who signs in with GitHub: `viewer` answers `email`, `since`, the GitHub picture as `avatarURL`, `isFirstUser` false, empty `securityKeys` and `cannotEvaluateAccessPolicies` false, and the managed user `spaceCount` 1, `status` `ACTIVE` and `role` `OWNER`, which the self-hosted v2.6.1 documentation gives the account admin, the SSO admin and a GitHub organization's owner. Not observed: a group's `identityProvider`, `status` and `lastLoginTime`",
       "howToCapture": "On an account with an OIDC or SAML provider, read a group before and after a member signs in, and after the provider changes",
       "blocks": "a group's provider and status",
       "reports": [

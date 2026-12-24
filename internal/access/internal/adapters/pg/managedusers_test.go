@@ -324,13 +324,25 @@ func TestAccManagedUserGroups(t *testing.T) {
 		u.Member.LastSignInKind != "OIDC" || u.Admin {
 		t.Errorf("alice = %+v, %v", u, err)
 	}
-	// A group holding the user that is space-admin on the top space, whose
-	// ID is the account's, makes the user an admin.
-	exec(t, x, `INSERT INTO role_bindings (account_id, id, actor_kind, actor_id, role_id, space_id, origin, created_by)
-		SELECT $1, gen_random_uuid(), 'group', $2, id, $1, 'binding', 'test' FROM roles
-		WHERE account_id = $1 AND slug = 'space-admin'`, x.acct, ops.ID)
-	if u, err := x.s.User(ctx, x.acct, x.member); err != nil || !u.Admin {
+	// Being space-admin on the top space, whose ID is the account's, makes
+	// the user an admin by its own binding and not by its group's.
+	bind := func(kind string, actor any) {
+		t.Helper()
+		exec(t, x, `INSERT INTO role_bindings (account_id, id, actor_kind, actor_id, role_id, space_id, origin, created_by)
+			SELECT $1, gen_random_uuid(), $2, $3, id, $1, 'binding', 'test' FROM roles
+			WHERE account_id = $1 AND slug = 'space-admin'`, x.acct, kind, actor)
+	}
+	bind("group", ops.ID)
+	if u, err := x.s.User(ctx, x.acct, x.member); err != nil || u.Admin || u.Owner {
 		t.Errorf("alice in an admin group = %+v, %v", u, err)
+	}
+	bind("user", x.member)
+	if u, err := x.s.User(ctx, x.acct, x.member); err != nil || !u.Admin || u.Owner {
+		t.Errorf("alice bound space-admin = %+v, %v", u, err)
+	}
+	exec(t, x, `INSERT INTO organization_admins (organization_id, member_id, created_by) VALUES ($1, $2, 'test')`, x.org, x.member)
+	if u, err := x.s.User(ctx, x.acct, x.member); err != nil || !u.Owner {
+		t.Errorf("alice administering the organization = %+v, %v", u, err)
 	}
 	if us, err := x.s.GroupUsers(ctx, x.acct, ops.ID, kernel.MemberID{}, 10); err != nil ||
 		len(us) != 1 || us[0].Member.ID != x.member {

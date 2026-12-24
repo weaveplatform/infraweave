@@ -23,9 +23,9 @@ import (
 // userSelect reads managed users from account_users as u, each with its
 // member, how many of the account's groups its latest groups match, and
 // its latest invitation to the account, its latest SCIM provisioning, the
-// names of the SCIM groups holding it, and whether it or a group holding
-// it is space-admin on the account's top space, whose ID is the account's;
-// the caller adds the WHERE.
+// names of the SCIM groups holding it, whether it is itself space-admin on
+// the account's top space, whose ID is the account's, and whether it
+// administers the organization; the caller adds the WHERE.
 const userSelect = `SELECT u.account_id, m.organization_id, m.id, m.login, m.name, m.email,
 	m.status, m.created_at, m.last_seen_at, coalesce(m.last_sign_in_kind, ''),
 	coalesce(u.slack_member_id, ''), u.latest_groups,
@@ -38,9 +38,13 @@ const userSelect = `SELECT u.account_id, m.organization_id, m.id, m.login, m.nam
 		JOIN scim_groups sg ON sg.id = gm.group_id WHERE gm.member_id = m.id ORDER BY 1),
 	EXISTS (SELECT 1 FROM role_bindings b JOIN roles r ON r.account_id = b.account_id AND r.id = b.role_id
 		WHERE b.account_id = u.account_id AND b.space_id = u.account_id AND r.slug = 'space-admin'
-			AND (b.actor_kind = 'user' AND b.actor_id = u.member_id OR b.actor_kind = 'group' AND b.actor_id IN (
-				SELECT g.id FROM managed_user_groups g
-				WHERE g.account_id = u.account_id AND g.name = ANY(u.latest_groups))))
+			AND b.actor_kind = 'user' AND b.actor_id = u.member_id),
+	EXISTS (SELECT 1 FROM organization_admins oa
+		WHERE oa.organization_id = m.organization_id AND oa.member_id = m.id)
+	OR EXISTS (SELECT 1 FROM member_identities mi
+		JOIN identity_providers p ON p.organization_id = mi.organization_id AND p.id = mi.identity_provider_id
+		WHERE mi.organization_id = m.organization_id AND mi.member_id = m.id
+			AND mi.organization_admin AND p.enabled_at IS NOT NULL)
 FROM account_users u JOIN members m ON m.id = u.member_id
 LEFT JOIN LATERAL (SELECT id, email, created_at, sent_at FROM account_invitations
 	WHERE account_id = u.account_id AND member_id = u.member_id
@@ -71,7 +75,7 @@ func scanUser(r pgx.Row) (user.User, error) {
 		&u.Member.LastSeenAt, &u.Member.LastSignInKind, &u.SlackMemberID, &u.LatestGroups, &groups,
 		&invID, &invMail, &created, &sent, &u.Version,
 		&scimID, &sc.ExternalID, &given, &family, &format, &display, &email, &since, &u.SCIMGroups,
-		&u.Admin)
+		&u.Admin, &u.Owner)
 	if err != nil {
 		return user.User{}, err //nolint:wrapcheck // the caller names the read
 	}

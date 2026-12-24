@@ -1283,9 +1283,9 @@ through Terraform land in state [S] `terraform-schema.json`.
 
 | Value | Notes |
 |---|---|
-| `USER` |  |
-| `ADMIN` |  |
-| `OWNER` |  |
+| `USER` | Without admin permissions on the root space [D] user-roles |
+| `ADMIN` | Bound admin on the root space directly; group and integration permissions do not count [D] user-roles |
+| `OWNER` | The account admin, the SSO admin, or an owner of the GitHub organization that owns the account [D] user-roles |
 
 `ManagedUserInvitation` (object) [G]:
 
@@ -1620,6 +1620,7 @@ Documentation (read 2026-10-28):
 - `roles-stacks`: <https://docs.spacelift.io/concepts/authorization/assigning-roles-stacks>
 - `iam`: <https://docs.spacelift.io/concepts/identity-access-management>
 - `iam-admin`: <https://docs.spacelift.io/concepts/identity-access-management/admin>
+- `user-roles`: <https://docs.spacelift.io/self-hosted/v2.6.1/concepts/user-management/admin>
 - `ext-accounts`: <https://docs.spacelift.io/concepts/identity-access-management/external-accounts>
 - `invite`: <https://docs.spacelift.io/getting-started/invite-teammates>
 - `policy`: <https://docs.spacelift.io/concepts/policy>
@@ -1679,6 +1680,7 @@ Other:
 [roles-stacks]: https://docs.spacelift.io/concepts/authorization/assigning-roles-stacks
 [iam]: https://docs.spacelift.io/concepts/identity-access-management
 [iam-admin]: https://docs.spacelift.io/concepts/identity-access-management/admin
+[user-roles]: https://docs.spacelift.io/self-hosted/v2.6.1/concepts/user-management/admin
 [ext-accounts]: https://docs.spacelift.io/concepts/identity-access-management/external-accounts
 [invite]: https://docs.spacelift.io/getting-started/invite-teammates
 [policy]: https://docs.spacelift.io/concepts/policy

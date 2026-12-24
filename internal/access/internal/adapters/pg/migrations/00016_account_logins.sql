@@ -1,10 +1,27 @@
--- What a member's own view shows of the person: the picture their
--- identity provider names, and their first login to each account.
+-- What the views of a person show: the picture their identity provider
+-- names, whether they own the organization, and their first login to each
+-- account.
 -- ref: decision 0006 § "Human login"
 
 -- The https URL of the member's picture, as the identity provider of
 -- their latest sign-in named it; empty when it named none.
 ALTER TABLE members ADD COLUMN avatar_url text NOT NULL DEFAULT '';
+
+-- Whether the identity's latest sign-in administered the organization: with
+-- its provider's admin login, or as the admin the provider asserted. The
+-- user list reads it without the session, which ends.
+ALTER TABLE member_identities ADD COLUMN organization_admin boolean NOT NULL DEFAULT false;
+
+-- The identities that signed in before the column: their latest session
+-- says so, else the login they are recorded with.
+UPDATE member_identities mi SET organization_admin = coalesce(
+    (SELECT ss.idp_admin OR coalesce(p.admin_login = ss.login, false) FROM sessions ss
+        WHERE ss.organization_id = mi.organization_id AND ss.identity_provider_id = p.id
+            AND ss.member_id = mi.member_id AND ss.idp_subject = mi.subject
+        ORDER BY ss.created_at DESC, ss.id DESC LIMIT 1),
+    p.admin_login = mi.login, false)
+FROM identity_providers p
+WHERE p.organization_id = mi.organization_id AND p.id = mi.identity_provider_id;
 
 -- The first time each member entered each account. It outlives the
 -- member's admission and sessions, so a member removed and admitted again

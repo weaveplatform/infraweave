@@ -87,12 +87,16 @@ func signedInThrough(kind string) api.IdentityProvider {
 
 // managedUser is u as Spacelift's ManagedUser, with acts as its
 // allowedActions, the access rules among held, its bindings, and the
-// number of spaces they name. role is ADMIN for a member that administers
-// the account and USER for any other, and loginMethod the kind of the identity provider the member last
-// signed in through.
+// number of spaces they name. role is OWNER for a member that administers
+// the organization, ADMIN for one bound space-admin on the top space and USER
+// for any other, and loginMethod the kind of the identity provider the member
+// last signed in through.
 func managedUser(u managed.User, acts []api.Action, held []binding.Listed) api.ManagedUser {
 	role := api.UserRoleUSER
-	if u.Admin {
+	switch {
+	case u.Owner:
+		role = api.UserRoleOWNER
+	case u.Admin:
 		role = api.UserRoleADMIN
 	}
 	out := api.ManagedUser{

@@ -215,6 +215,11 @@ Feature: Identity provider groups decide each account's managed user groups
     And token "h" sends "GET /api/v1/managed-users/{nora}" through A
     Then the answer's spaceCount is '1'
     And the answer's role is '"ADMIN"'
+    Given the member "root" is invited to the accountAdmin account
+    And the provider "okta" signs in "root-sub" next with the claims '{"preferred_username":"root"}'
+    When the browser signs in through the provider "okta" at A
+    And token "h" sends "GET /api/v1/managed-users/{root}" through B
+    Then the answer's role is '"OWNER"'
     Given the provider "okta" signs in "omar-sub" next with the claims '{"preferred_username":"omar"}'
     When the browser signs in through the provider "okta" at B
     And the browser switches to the accountAdmin account through A
