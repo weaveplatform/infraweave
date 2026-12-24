@@ -15,6 +15,7 @@ import (
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/ignored"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/intake"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
@@ -104,10 +105,10 @@ type ActionEffects interface {
 	RecordCheckAction(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) error
 }
 
-// IgnoredRecorder persists a reason under the same live account/stack holds and
+// IgnoredRecorder persists a reason, and the policies that decided it, under the same live account/stack holds and
 // queue completion transaction as evaluation. Tier gates apply only to reads.
 type IgnoredRecorder interface {
-	Record(context.Context, kernel.AccountID, kernel.ULID, stacksapi.Commit, string) error
+	Record(context.Context, kernel.AccountID, kernel.ULID, stacksapi.Commit, string, []ignored.Policy) error
 }
 
 // CapReporter schedules the failed commit check in the completing child
