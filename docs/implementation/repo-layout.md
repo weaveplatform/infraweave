@@ -76,6 +76,7 @@ infraweave/
 │   ├── ctl/                       infraweavectl's command tree over pkg/sdk only: profile, whoami, version, api,
 │   │                              operator (P3b); the spacectl-shaped groups, flows and mcp (P24b)
 │   ├── devtools/                  libraries behind tools/; never linked into cmd/
+│   │   ├── apiusage/              which operations product code handles, and which response fields it never sets
 │   │   ├── specref/               reference generation, scaffold, inventory, parity       ← internal/specref
 │   │   ├── openapibundle/         fragment bundler                                         ← internal/openapibundle
 │   │   ├── stubgen/               501 UnimplementedStrict generator                        ← internal/stubgen

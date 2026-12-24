@@ -42893,7 +42893,7 @@ components:
       type: object
       x-graphql-omitted:
         dependsOnStackId: superseded under rule S2; use dependsOnStack
-        reference: takes arguments; not reachable from an item route
+        reference: takes arguments; references serves it
         stackId: superseded under rule S2; use stack
       x-graphql-type: StackDependency
     StackDependencyBatchInput:
@@ -43709,7 +43709,7 @@ components:
         - policyType
       type: object
       x-graphql-omitted:
-        evaluationSample: takes arguments; not reachable from an item route
+        evaluationSample: takes arguments; policyEvaluationSample serves it
       x-graphql-type: StackPolicyAttachment
     StackRef:
       description: A reference to a Stack; fetch it with GET /stacks/{stackId}.
