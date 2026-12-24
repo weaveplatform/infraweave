@@ -44,3 +44,45 @@ Feature: Native push commit collections retain completeness
       | provider |
       | GitHub   |
       | GitLab   |
+
+  @op:githubEnterpriseIntegrationPatch
+  Scenario: An App that triggers a run per commit runs every commit of a push, oldest first, once
+    Given a "GitHub" plan-comment stack "infra" using "terraform" with labels '[]'
+    And the event fixture's integration is kept as "app"
+    And token "h" sends "PATCH /api/v1/github-enterprise-integrations/{app}" with '{"triggerRunPerCommit":true}' through A
+    And it answers 200
+    And the event repository prepares 3 real native commits on "main" as "collected"
+    And the event repository's native commits are kept as "one, two, collected"
+    When the event fixture pushes "native" from "seed" to "collected" on "main" with "valid" verification through B and receives 202
+    Then event delivery "native" settles with 3 new runs
+    And the "TRACKED" event run on stack "infra" for commit "one" is kept as "firstRun"
+    And the "TRACKED" event run on stack "infra" for commit "two" is kept as "secondRun"
+    And the "TRACKED" event run on stack "infra" for commit "collected" is kept as "thirdRun"
+    And the runs "firstRun, secondRun, thirdRun" were created in that order
+    And the runs "firstRun, secondRun, thirdRun" report one GitHub check each on the commits "one, two, collected"
+    And token "h" sends "GET /api/v1/runs/{secondRun}" through A
+    And the answer's commits is '["{two}"]'
+    And token "h" sends "GET /api/v1/stacks/infra" through A
+    And the answer tracks the commit kept as "collected" at the branch head kept as "collected"
+    When the event fixture pushes "again" from "seed" to "collected" on "main" with "valid" verification through A and receives 202
+    Then event delivery "again" settles with 0 new runs
+    When the event fixture pushes "branch" from "seed" to "collected" on "feature" with "valid" verification through B and receives 202
+    Then event delivery "branch" settles with 3 new runs
+    And the "PROPOSED" event run on stack "infra" for commit "one" is kept as "firstProposal"
+
+  @op:run @op:runTrigger
+  Scenario: A run names every commit its push bundled, and one started by hand its own
+    Given a "GitHub" plan-comment stack "infra" using "terraform" with labels '[]'
+    And the event repository prepares 3 real native commits on "main" as "collected"
+    And the event repository's native commits are kept as "one, two, collected"
+    When the event fixture pushes "native" from "seed" to "collected" on "main" with "valid" verification through B and receives 202
+    Then event delivery "native" settles with 1 new runs
+    And the "TRACKED" event run on stack "infra" for commit "collected" is kept as "pushed"
+    When token "h" sends "GET /api/v1/runs/{pushed}" through A
+    Then it answers 200
+    And the answer's commits is '["{one}","{two}","{collected}"]'
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{two}"}' through B
+    Then it answers 200
+    And the answer's id names "manual"
+    When token "h" sends "GET /api/v1/runs/{manual}" through A
+    Then the answer's commits is '["{two}"]'

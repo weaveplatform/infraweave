@@ -129,7 +129,7 @@ func TestUnitManifestOption(t *testing.T) {
 			Store: manifestStore{existing: existing}, DB: db, Apps: manifestApps{}, Features: check,
 			Providers: []string{integration.GitHubEnterprise},
 		})
-		_, err := svc.FromManifest(t.Context(), kernel.Principal{}, "code", kernel.NewULID().String())
+		_, err := svc.FromManifest(t.Context(), kernel.Principal{}, integration.ManifestInput{Code: "code", State: kernel.NewULID().String()})
 		if existing {
 			if !errors.Is(err, refused) || check.calls != 1 || db.calls != 1 {
 				t.Fatalf("second manifest: %v, calls=%d, transactions=%d", err, check.calls, db.calls)

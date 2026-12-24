@@ -29,6 +29,9 @@ func creationInput(in runsapi.CreateRequest) error {
 		(in.Mode != runsapi.None && in.Mode != runsapi.OncePerCommit) || !creationShape(in) {
 		return runsapi.ErrCreationInput
 	}
+	if len(in.Commits) > 0 && !slices.Contains(in.Commits, in.Commit.Hash) {
+		return runsapi.ErrCreationInput
+	}
 	if in.LocalWorkspace != "" && (in.Module == nil || in.Type != kernel.RunTypeTesting) {
 		return runsapi.ErrLocalWorkspace
 	}
@@ -71,7 +74,7 @@ func (s *Service) Create(ctx context.Context, in runsapi.CreateRequest) (runsapi
 		overrides = append(overrides, lifecycle.Override{Name: v.Name, Value: v.Value})
 	}
 	run, created, err := s.d.Lifecycle.Create(ctx, lifecycle.NewRun{
-		Account: in.Account, Stack: in.Stack, Type: in.Type, Commit: stacksapi.Commit(in.Commit),
+		Account: in.Account, Stack: in.Stack, Type: in.Type, Commit: stacksapi.Commit(in.Commit), Commits: in.Commits,
 		Actor:    lifecycle.Actor{Caller: in.PolicyLockCaller, Login: in.TriggeredBy},
 		Priority: in.Priority, Receipts: receipts, Task: in.Task, Note: in.Note,
 		RuntimeConfig: in.RuntimeConfig, Overrides: overrides, DriftDetection: in.DriftDetection,

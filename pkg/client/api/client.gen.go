@@ -19551,7 +19551,7 @@ type ClientInterface interface {
 
 	// GithubAppCreateFromManifestWithBody Github App Create From Manifest
 	//
-	// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+	// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -19560,7 +19560,7 @@ type ClientInterface interface {
 
 	// GithubAppCreateFromManifest Github App Create From Manifest
 	//
-	// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+	// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -28066,7 +28066,7 @@ func (c *Client) GithubEnterpriseIntegrationCreate(ctx context.Context, params *
 
 // GithubAppCreateFromManifestWithBody Github App Create From Manifest
 //
-// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 //
 // Takes any type of body and a specified content type.
 //
@@ -28085,7 +28085,7 @@ func (c *Client) GithubAppCreateFromManifestWithBody(ctx context.Context, conten
 
 // GithubAppCreateFromManifest Github App Create From Manifest
 //
-// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -69131,7 +69131,7 @@ type ClientWithResponsesInterface interface {
 
 	// GithubAppCreateFromManifestWithBodyWithResponse Github App Create From Manifest
 	//
-	// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+	// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -69140,7 +69140,7 @@ type ClientWithResponsesInterface interface {
 
 	// GithubAppCreateFromManifestWithResponse Github App Create From Manifest
 	//
-	// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+	// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -132294,7 +132294,7 @@ func (c *ClientWithResponses) GithubEnterpriseIntegrationCreateWithResponse(ctx 
 
 // GithubAppCreateFromManifestWithBodyWithResponse Github App Create From Manifest
 //
-// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -132309,7 +132309,7 @@ func (c *ClientWithResponses) GithubAppCreateFromManifestWithBodyWithResponse(ct
 
 // GithubAppCreateFromManifestWithResponse Github App Create From Manifest
 //
-// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

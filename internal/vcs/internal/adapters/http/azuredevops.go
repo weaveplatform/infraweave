@@ -190,7 +190,7 @@ func azureDevOpsView(in integration.Integration, slugs map[kernel.ULID]string, d
 		projects = []string{}
 	}
 	v := api.AzureDevOpsRepoIntegration{
-		AccessibleProjects: projects, Description: in.Description, Id: in.ID.String(),
+		AccessibleProjects: projects, Description: in.Description, Id: in.ID.String(), Ulid: in.ID.String(),
 		IsDefault: in.IsDefault, Kind: api.AzureDevOpsRepoIntegrationKindAzureDevOpsRepoIntegration,
 		Labels: labels, Name: in.Name, OrganizationURL: in.Settings.OrganizationURL,
 		Space: &api.SpaceRef{Id: slugs[in.Space]}, UseGitCheckout: in.UseGitCheckout,
