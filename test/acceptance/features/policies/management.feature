@@ -129,6 +129,9 @@ Feature: Persisted policy management
     When token "m" sends "PATCH /api/v1/policies/{authored}" with '{"name":"Edited"}' through A
     Then it answers 200
     And the answer's name is '"Edited"'
+    When token "m" sends "PATCH /api/v1/policies/{authored}" with '{"labels":["autoattach:prod"]}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"STACK_POLICY_ATTACH"'
     When token "m" sends "PATCH /api/v1/policies/{authored}" with '{"space":"{elsewhere}"}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"POLICY_CREATE"'

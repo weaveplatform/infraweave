@@ -82,22 +82,18 @@ func (p Policy) TemplateSlug() *string {
 
 // templateOrigin is the library template in names, nil when the catalogue
 // holds none under that ID: the origin is a note about the body, which the
-// caller supplies whole, so an unknown one costs the policy nothing.
+// caller supplies whole, so neither an unknown one nor one of another type is
+// refused.
 func templateOrigin(in Input) (*string, error) {
 	if in.Template == nil {
 		return nil, nil //nolint:nilnil // a policy from no template is no error
 	}
 	row, err := catalogue.Get(*in.Template)
-	switch {
-	case errors.Is(err, catalogue.ErrMissing):
+	if errors.Is(err, catalogue.ErrMissing) {
 		return nil, nil //nolint:nilnil // as above
-	case err != nil:
-		return nil, fmt.Errorf("policies: resolve template origin: %w", err)
-	case row.Type != in.Type:
-		return nil, &kernel.Invalid{
-			Detail: "The template origin does not identify a supported template of this policy type.",
-			Errors: []kernel.FieldError{{Pointer: "/policyTemplateULID", Reason: kernel.ReasonRule, Message: "Choose a served template of the policy type."}},
-		}
 	}
-	return in.Template, nil
+	if err != nil {
+		return nil, fmt.Errorf("policies: resolve template origin: %w", err)
+	}
+	return &row.ID, nil
 }

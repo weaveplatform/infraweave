@@ -376,3 +376,46 @@ func TestAccModuleEvaluationsReachEveryView(t *testing.T) {
 		}
 	}
 }
+
+func TestAccAutoattachLabelNeedsTheAttachAction(t *testing.T) {
+	f := newFixture(t)
+	root := f.principal.AccountID.ULID
+	auto, plain := []string{"autoattach:prod", "team:core"}, []string{"team:core"}
+	attach := accessapi.ActionStackPolicyAttach
+	manage := []accessapi.Action{accessapi.ActionPolicyCreate, accessapi.ActionPolicyUpdate}
+	for _, test := range []struct {
+		name          string
+		before, after []string
+		space         string
+		held          []accessapi.Action
+		denied        accessapi.Action
+	}{
+		{"new label without it", plain, auto, "", manage, attach},
+		{"new label with it", plain, auto, "", append(slices.Clone(manage), attach), ""},
+		{"new label by a space admin", plain, auto, "", []accessapi.Action{accessapi.ActionSpaceAdmin}, ""},
+		{"kept label", auto, auto, "", manage, ""},
+		{"dropped label", auto, plain, "", manage, ""},
+		{"kept label in a new space", auto, auto, "team", manage, attach},
+		{"every stack", auto, []string{"autoattach:*", "autoattach:prod"}, "", manage, attach},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f.authz.grants = nil
+			p, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Guard", Type: rego.Plan, Body: emptyBody, Labels: test.before})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.authz.grants = map[kernel.ULID][]accessapi.Action{root: test.held, f.spaces.nodes[1].ID: test.held}
+			_, err = f.svc.Update(t.Context(), f.principal, p.ID.String(), kernel.Expect{}, core.Input{Name: "Guard", Body: emptyBody, Labels: test.after, Space: test.space})
+			if deniedAction(err) != test.denied || test.denied == "" && err != nil {
+				t.Errorf("update = %v, want denial of %q", err, test.denied)
+			}
+		})
+	}
+	f.authz.grants = map[kernel.ULID][]accessapi.Action{root: manage}
+	if _, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Guard", Type: rego.Plan, Body: emptyBody, Labels: auto}); deniedAction(err) != attach {
+		t.Errorf("create with the label = %v", err)
+	}
+	if _, err := f.svc.Create(t.Context(), f.principal, core.Input{Name: "Guard", Type: rego.Plan, Body: emptyBody, Labels: plain}); err != nil {
+		t.Errorf("create without the label = %v", err)
+	}
+}

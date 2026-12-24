@@ -165,6 +165,9 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in Input) (Pol
 			UpdatedAt:   now,
 			Version:     1,
 		}
+		if err := s.placeLabels(ctx, p, Policy{}, out); err != nil {
+			return err
+		}
 		if err := s.deps.Store.Create(ctx, out); err != nil {
 			return err //nolint:wrapcheck // the transaction adds the create operation
 		}
@@ -300,6 +303,7 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, id string, exp
 				return err
 			}
 		}
+		before := out
 		out.Space = space
 		out.Name = strings.TrimSpace(in.Name)
 		out.Body = in.Body
@@ -308,6 +312,9 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, id string, exp
 		out.Engine = engine
 		out.UpdatedAt = s.deps.Now()
 		out.Version++
+		if err := s.placeLabels(ctx, p, before, out); err != nil {
+			return err
+		}
 		if err := s.deps.Store.Update(ctx, out); err != nil {
 			return err //nolint:wrapcheck // the transaction adds the update operation
 		}

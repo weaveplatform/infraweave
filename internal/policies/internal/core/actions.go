@@ -43,6 +43,25 @@ func (s *Service) manage(ctx context.Context, p kernel.Principal, kind rego.Type
 	return &Denied{Action: action}
 }
 
+// placeLabels refuses p the automatic labels of after when they, or its move
+// from the space before was in, could attach it to stacks p may not attach
+// policies to. A grant in a space holds in every space below it, so the
+// policy's own space answers for all it reaches, stacks not yet labelled
+// included. before is the zero Policy for a new one.
+func (s *Service) placeLabels(ctx context.Context, p kernel.Principal, before, after Policy) error {
+	if !attachable(after.Type) {
+		return nil
+	}
+	added := slices.ContainsFunc(after.Labels, func(label string) bool {
+		names, all := automaticLabels([]string{label})
+		return (all || len(names) > 0) && (before.Space != after.Space || !slices.Contains(before.Labels, label))
+	})
+	if !added {
+		return nil
+	}
+	return s.manage(ctx, p, after.Type, accessapi.ActionStackPolicyAttach, after.Space)
+}
+
 // openEvidence refuses p the private evidence a policy of kind left in
 // spaces: the inputs, sources and printed output its evaluations retain.
 // The root space's administrator reads all of it. Anyone else needs

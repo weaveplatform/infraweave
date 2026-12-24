@@ -39,6 +39,9 @@ Feature: The pinned policy template catalogue is available to authorized authors
     When token "h" sends "POST /api/v1/policies" with '{"name":"Unknown origin","type":"PLAN","body":"package infraweave\n","policyTemplateULID":"01JAAAAAAAAAAAAAAAAAAAAAAA"}' through A
     Then it answers 201
     And the answer's template is 'null'
+    When token "h" sends "POST /api/v1/policies" with '{"name":"Another type","type":"PLAN","body":"package infraweave\n","policyTemplateULID":"01HRPFBHH75YQ0XV7CKM8PT9EG"}' through B
+    Then it answers 201
+    And the answer's template is '{"id":"01HRPFBHH75YQ0XV7CKM8PT9EG"}'
 
   @op:policyTemplate @op:policyCreatev2 @op:policySimulatev2 @case:success
   Scenario Outline: Imported catalogue bodies keep origin and execute in their declared dialect
