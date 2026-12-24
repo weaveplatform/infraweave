@@ -58,7 +58,7 @@
         "phase": "P3",
         "also": "P8, P14, P15",
         "state": "partial",
-        "notes": "`id`, `name`, `type` and `defaultPrivateWorkerPoolRunnerImage` are served (P3), the image as the account's default that `accountUpdateDefaultWorkerPoolRunnerImages` sets (P8), else infraweave's Terraform runner image; `defaultPublicWorkerPoolRunnerImage` and `outgoingIPAddresses` are served (P14), the addresses from the operator's configuration; `spaceliftAwsAccountId` is served as the installation's AWS account (P15); `outgoingIPv6CIDRs` is not served"
+        "notes": "`id`, `name`, `type` and `defaultPrivateWorkerPoolRunnerImage` are served (P3), the image as the account's default that `accountUpdateDefaultWorkerPoolRunnerImages` sets (P8), else infraweave's Terraform runner image; `defaultPublicWorkerPoolRunnerImage` and `outgoingIPAddresses`, with `outgoingIPv6CIDRs`, are served (P14), the addresses from the operator's configuration; `spaceliftAwsAccountId` is served as the installation's AWS account (P15)"
       }
     },
     {
@@ -697,7 +697,7 @@
         "phase": "P13",
         "also": "P13b, P25b (Intent project attachments)",
         "state": "partial",
-        "notes": "Policy CRUD, inherited-space searches, stack attachments, compiler/runtime and committed run-workflow receipts/flags retain the P13 exact-source/API/capture proof and four-provider lab cleanup. The integrated P13b baseline additionally serves LOGIN admission and scheme changes, TASK refusal, server INITIALIZATION, sealed sample/capture readers, no-write simulation, the pinned MIT catalogue and safe policy-page projections. The P13b delivery audit maps every served operation and distinguishes capture replays from approved inferences; final combined CI and the required main lab remain delivery gates. Notification routing and Intent integration retain their later phases, so the complete tag remains partial. Policies serve `ulid`, `template` and `allowedActions`, and attachments `policyTemplateSlug`. `POLICY_CREATE`, `POLICY_UPDATE`, `POLICY_DELETE` and `POLICY_SIMULATE` are enforced for policies that attach to stacks; the other types need `SPACE_ADMIN`."
+        "notes": "Policy CRUD, inherited-space searches, stack attachments, compiler/runtime and committed run-workflow receipts/flags retain the P13 exact-source/API/capture proof and four-provider lab cleanup. The integrated P13b baseline additionally serves LOGIN admission and scheme changes, TASK refusal, server INITIALIZATION, sealed sample/capture readers, no-write simulation, the pinned MIT catalogue and safe policy-page projections. The P13b delivery audit maps every served operation and distinguishes capture replays from approved inferences; final combined CI and the required main lab remain delivery gates. Notification routing and Intent integration retain their later phases, so the complete tag remains partial. Policies serve `ulid`, `template` and `allowedActions`, and attachments `policyTemplateSlug`. `POLICY_CREATE`, `POLICY_UPDATE`, `POLICY_DELETE` and `POLICY_SIMULATE` are enforced for policies that attach to stacks; the other types need `SPACE_ADMIN`, and an `autoattach:` label needs `STACK_POLICY_ATTACH`."
       }
     },
     {

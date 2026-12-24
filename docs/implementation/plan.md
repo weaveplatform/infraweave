@@ -1255,8 +1255,7 @@ catalogue record carries the marker.
 2. The settings and the gate in `internal/features`:
    `account_feature_previews(account_id, enabled, updated_at)` and
    `member_feature_preview_opt_outs(account_id, member_id, updated_at)` in
-   the `features` stream's initial migration, as every table is created
-   before v0.1.0; `featuresapi` methods that read and set both settings and
+   the `features` stream's initial migration; `featuresapi` methods that read and set both settings and
    remove a member's row, which `access` calls in the transaction that
    removes the member from the account; the account's rows deleted by the
    `features` purge of `account.deleted`; a write of the account's setting
