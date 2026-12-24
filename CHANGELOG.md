@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.1](https://github.com/weaveplatform/infraweave/compare/v0.1.0...v0.1.1) (2026-12-24)
+
+
+### Features
+
+* **workers:** keep runs in place and wait for new cloud identities to replicate ([#1983](https://github.com/weaveplatform/infraweave/issues/1983)) ([65d13d8](https://github.com/weaveplatform/infraweave/commit/65d13d8fdefd4cd8575a892e89156a48cbb9b706))
+
+
+### Bug Fixes
+
+* **lab:** start on aws with 4 vCPUs of quota ([#1982](https://github.com/weaveplatform/infraweave/issues/1982)) ([ae2d908](https://github.com/weaveplatform/infraweave/commit/ae2d90872c9122886b3eb66397916de66d043bcc))
+
 ## 0.1.0 (2026-12-24)
 
 
