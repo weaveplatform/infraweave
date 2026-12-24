@@ -451,7 +451,7 @@ func runOf(v read.View) api.Run {
 			AuthorName: r.Commit.AuthorName, AuthorLogin: r.Commit.AuthorLogin,
 			Timestamp: unix(r.Commit.Timestamp.Unix()),
 		},
-		Commits:              []string{r.Commit.Hash},
+		Commits:              r.Bundled(),
 		CreatedAt:            unix(r.CreatedAt.Unix()),
 		Delta:                apidelta.Of(r.Delta),
 		DependsOn:            linksOf(v.Chain.DependsOn),

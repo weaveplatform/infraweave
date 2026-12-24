@@ -35,6 +35,8 @@ func TestUnitInternalCreationValidatesPolicyEvidenceAndPriority(t *testing.T) {
 		{"policy caller", func(r *runsapi.CreateRequest) { r.PolicyLockCaller = "policy:deploy" }, true},
 		{"human caller", func(r *runsapi.CreateRequest) { r.PolicyLockCaller = "user:owner" }, false},
 		{"empty policy caller", func(r *runsapi.CreateRequest) { r.PolicyLockCaller = "policy:" }, false},
+		{"the commits of a push", func(r *runsapi.CreateRequest) { r.Commits = []string{"first", "head"} }, true},
+		{"commits without the head", func(r *runsapi.CreateRequest) { r.Commits = []string{"first"} }, false},
 		{"missing receipt ID", func(r *runsapi.CreateRequest) { r.Receipts[0].ID = kernel.ULID{} }, false},
 		{"missing policy ID", func(r *runsapi.CreateRequest) { r.Receipts[0].Policy = kernel.ULID{} }, false},
 		{"missing policy name", func(r *runsapi.CreateRequest) { r.Receipts[0].PolicyName = "" }, false},
