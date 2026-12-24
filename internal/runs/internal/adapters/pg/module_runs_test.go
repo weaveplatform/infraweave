@@ -846,7 +846,7 @@ func TestAccModuleRunLifecycle(t *testing.T) {
 	m := vpcModule(w, kernel.NewULID(), &pool)
 	policies := &recordingEvaluator{}
 	s := report.New(report.Deps{
-		DB: w.db, Store: w.store, Lifecycle: w.lc, Stacks: w.stacks, Policies: policies,
+		DB: w.db, Store: w.store, Objects: keptLogs{}, Lifecycle: w.lc, Stacks: w.stacks, Policies: policies,
 		Spaces: &creationSpaces{account: w.acct},
 	})
 	started, succeeded, failed := workersapi.ReportStarted, workersapi.ReportSucceeded, workersapi.ReportFailed

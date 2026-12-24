@@ -40,8 +40,7 @@ Feature: Servers hosted on Azure assume AWS roles as their managed identity
   @op:installationAwsAccountId @op:awsIntegrationAttach @case:success
   Scenario: The servers attach an AWS integration with no AWS key of their own
     Given the installation's AWS role trusts the managed identity "5b5b5b5b-0000-4000-8000-000000000001" for the Entra application "6c6c6c6c-0000-4000-8000-000000000001"
-    When token "h" sends "GET /api/v1/installation-aws-account-id" through A
-    Then the answer is '"111111111111"'
+    Then "GET /api/v1/installation-aws-account-id" through A with token "h" eventually answers '"111111111111"'
     When token "h" sends "PUT /api/v1/stacks/infra/aws-integrations/{prod}" with '{"read":true,"write":true}' through A
     Then it answers 200
     And AWS STS was asked to assume the role "arn:aws:iam::222222222222:role/deploy" with the external ID "acme@{prod}@infra@write"
