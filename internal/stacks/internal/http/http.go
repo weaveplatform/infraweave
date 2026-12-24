@@ -518,35 +518,15 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the policies reader names the read
 	}
-	aws, err := s.edges.attachments.AwsAttachments(ctx, p, ids)
+	cloud, err := s.cloud(ctx, p, all, ids)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the cloud domain names the read
-	}
-	azure, err := s.edges.attachments.AzureAttachments(ctx, p, ids)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
+		return nil, err
 	}
 	config, err := s.edges.config.Config(ctx, p.AccountID, ids)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // as above
 	}
 	runtime, err := s.edges.config.RuntimeConfig(ctx, p.AccountID, ids)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
-	}
-	credentials, err := s.edges.credentials.CredentialVariables(ctx, p.AccountID, ids)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the cloud domain names the read
-	}
-	gcp, err := s.edges.credentials.GCPIntegrations(ctx, p.AccountID, ids)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
-	}
-	refs := make([]stacksapi.Stack, 0, len(all))
-	for _, st := range all {
-		refs = append(refs, st.Stack)
-	}
-	legacy, err := s.edges.credentials.LegacyAws(ctx, p.AccountID, refs)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // as above
 	}
@@ -570,21 +550,9 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, err
 	}
-	settings := make([]stacksapi.Settings, 0, len(all))
-	for _, st := range all {
-		settings = append(settings, st.Settings)
-	}
-	requests, err := s.edges.requests.PullRequests(ctx, p.AccountID, settings)
+	source, err := s.source(ctx, p.AccountID, all)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the VCS read port names its failed boundary
-	}
-	hosts, err := s.edges.requests.WebHosts(ctx, p.AccountID, settings)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
-	}
-	tags, err := s.edges.tags.RepositoryTags(ctx, p.AccountID, settings)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
+		return nil, err
 	}
 	releases := s.resolver()
 	var linked []stacksapi.Dependency
@@ -612,17 +580,13 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		for _, c := range attached[st.ID] {
 			v.AttachedContexts = append(v.AttachedContexts, contextView(c))
 		}
-		v.AttachedAwsIntegrations = awsAttachmentViews(aws[st.ID])
-		v.AttachedAzureIntegrations = azureAttachmentViews(azure[st.ID])
+		v.AttachedAwsIntegrations = awsAttachmentViews(cloud.aws[st.ID])
+		v.AttachedAzureIntegrations = azureAttachmentViews(cloud.azure[st.ID])
 		v.Config = elementViews(config[st.ID])
-		v.RuntimeConfig = runtimeViews(withComputed(runtime[st.ID], credentials[st.ID]))
+		v.RuntimeConfig = runtimeViews(withComputed(runtime[st.ID], cloud.credentials[st.ID]))
 		v.Outputs = outputViews(status.outputs[st.ID])
 		v.IsStateRollback = rolledBack[st.ID]
-		v.PullRequests = requestViews(requests[st.ID])
-		v.RepositoryTags = orEmpty(tags[st.ID])
-		if host, ok := hosts[st.ID]; ok {
-			v.ApiHost = &host
-		}
+		source.view(&v, st.ID)
 		if g, ok := graph[st.ID]; ok {
 			v.DependsOn = dependencyViewsOf(g.DependsOn, slugs, vendors)
 			v.RuntimeConfig = withReferences(v.RuntimeConfig, v.DependsOn)
@@ -634,8 +598,8 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		}
 		v.ModuleVersionsUsed = used[st.ID]
 		detection, detects := detections[st.ID]
-		gcpIntegration, integrated := gcp[st.ID]
-		v.Integrations = integrationsView(v.AttachedAwsIntegrations, v.AttachedAzureIntegrations, legacy[st.ID],
+		gcpIntegration, integrated := cloud.gcp[st.ID]
+		v.Integrations = integrationsView(v.AttachedAwsIntegrations, v.AttachedAzureIntegrations, cloud.legacy[st.ID],
 			optional(detection, detects), optional(gcpIntegration, integrated))
 		recordView(&v, status.records[st.ID])
 		v.IsDrifted, v.DriftDetectedBy = driftView(status.drifted, st.ID)

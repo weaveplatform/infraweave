@@ -104,33 +104,41 @@ func (s *Service) Prepare(ctx context.Context, delivery intake.Delivery, events 
 			out.events = append(out.events, prepared)
 			continue
 		}
-		if event.Type == "push" {
-			var revision port.PreparedPush
-			revision, err = s.d.Sources.PreparePush(ctx, delivery.Account, delivery.Integration, delivery.Provider, event)
-			if err != nil {
-				return nil, err //nolint:wrapcheck // intake reduces provider diagnostics to safe errors
-			}
-			prepared.Commit, prepared.Files, prepared.RecoveredCommits = revision.Commit, revision.Files, revision.RecoveredCommits
-			if !strings.EqualFold(prepared.Commit.Hash, event.Head) {
-				return nil, fmt.Errorf("%w: provider resolved another push commit", kernel.ErrUnavailable)
-			}
-			prepared.Commit.Branch = event.Branch
-			if len(revision.Earlier) > 0 {
-				out.events = append(out.events, perCommit(prepared, revision.Earlier)...)
-				continue
-			}
-			prepared.Files = pushAffectedFiles(prepared.Files, event.Commits)
-		} else {
-			var tagged port.PreparedPush
-			tagged, err = s.d.Sources.PrepareTag(ctx, delivery.Account, delivery.Integration, delivery.Provider, event)
-			if err != nil {
-				return nil, fmt.Errorf("vcs: prepare tag: %w", err)
-			}
-			prepared.Commit, prepared.Files = tagged.Commit, tagged.Files
+		revisions, err := s.prepareRevision(ctx, delivery, event)
+		if err != nil {
+			return nil, err
 		}
-		out.events = append(out.events, prepared)
+		out.events = append(out.events, revisions...)
 	}
 	return out, nil
+}
+
+// prepareRevision reads the commit and files of a pushed branch or tag: one
+// event, or one per commit when the integration runs a push commit by commit.
+func (s *Service) prepareRevision(ctx context.Context, delivery intake.Delivery, event vcsapi.Event) ([]Prepared, error) {
+	prepared := Prepared{Event: event}
+	if event.Type == "tag" {
+		tagged, err := s.d.Sources.PrepareTag(ctx, delivery.Account, delivery.Integration, delivery.Provider, event)
+		if err != nil {
+			return nil, fmt.Errorf("vcs: prepare tag: %w", err)
+		}
+		prepared.Commit, prepared.Files = tagged.Commit, tagged.Files
+		return []Prepared{prepared}, nil
+	}
+	revision, err := s.d.Sources.PreparePush(ctx, delivery.Account, delivery.Integration, delivery.Provider, event)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // intake reduces provider diagnostics to safe errors
+	}
+	prepared.Commit, prepared.Files, prepared.RecoveredCommits = revision.Commit, revision.Files, revision.RecoveredCommits
+	if !strings.EqualFold(prepared.Commit.Hash, event.Head) {
+		return nil, fmt.Errorf("%w: provider resolved another push commit", kernel.ErrUnavailable)
+	}
+	prepared.Commit.Branch = event.Branch
+	if len(revision.Earlier) > 0 {
+		return perCommit(prepared, revision.Earlier), nil
+	}
+	prepared.Files = pushAffectedFiles(prepared.Files, event.Commits)
+	return []Prepared{prepared}, nil
 }
 
 // perCommit is head's push as one event for each of its commits, the
