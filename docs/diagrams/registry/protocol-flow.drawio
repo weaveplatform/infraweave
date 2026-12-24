@@ -1,197 +1,241 @@
-<mxfile host="app.diagrams.net"><diagram id="protocol-flow" name="Registry protocol">
-    <mxGraphModel dx="1993" dy="869" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="850" pageHeight="1100" background="#161823" math="0" shadow="0" adaptiveColors="none">
+<mxfile host="localhost">
+  <diagram id="protocol-flow" name="Registry protocol">
+    <mxGraphModel dx="4384" dy="2136" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="850" pageHeight="1100" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
-        <mxCell id="0"/>
-        <mxCell id="1" parent="0"/>
-        <mxCell id="title" parent="1" style="text;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="The module registry protocol: discovery, versions and download" vertex="1">
-          <mxGeometry height="24" width="1000" x="30" y="24" as="geometry"/>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="The registry protocols: discovery, versions and download" vertex="1">
+          <mxGeometry height="24" width="1000" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Terraform or OpenTofu finds the registry through service discovery, lists a module's versions and downloads one through a signed URL from the modules store. The registry serves modules; it has no providers.v1 service." vertex="1">
-          <mxGeometry height="32" width="1060" x="30" y="52" as="geometry"/>
+        <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Terraform or OpenTofu finds the registry through service discovery, lists the versions of a module or a provider and downloads one through signed URLs. With registry.download.mode proxy, the signed URLs are the server&#39;s own, under /registry/files/, and it streams the file from the store." vertex="1">
+          <mxGeometry height="32" width="1060" x="30" y="52" as="geometry" />
         </mxCell>
         <mxCell id="tf" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#2ee6c5;whiteSpace=wrap;html=1;" vertex="1">
-          <mxGeometry height="56" width="56" x="82" y="110" as="geometry"/>
+          <mxGeometry height="56" width="56" x="82" y="110" as="geometry" />
         </mxCell>
         <mxCell id="tf-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMmVlNmM1IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PHBvbHlsaW5lIHBvaW50cz0iNCAxNyAxMCAxMSA0IDUiIC8+PGxpbmUgeDE9IjEyIiB4Mj0iMjAiIHkxPSIxOSIgeTI9IjE5IiAvPjwvc3ZnPiA=;html=1;" vertex="1">
-          <mxGeometry height="28" width="28" x="96" y="124" as="geometry"/>
+          <mxGeometry height="28" width="28" x="96" y="124" as="geometry" />
         </mxCell>
         <mxCell id="tf-l" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;spacing=2;whiteSpace=wrap;html=1;" value="terraform init" vertex="1">
-          <mxGeometry height="22" width="100" x="60" y="174" as="geometry"/>
+          <mxGeometry height="22" width="100" x="60" y="174" as="geometry" />
         </mxCell>
         <mxCell id="tf-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Terraform or OpenTofu, in a run or on a desktop" vertex="1">
-          <mxGeometry height="30" width="170" x="25" y="202" as="geometry"/>
+          <mxGeometry height="30" width="170" x="25" y="202" as="geometry" />
         </mxCell>
         <mxCell id="tf-life" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1.2;dashed=1;dashPattern=4 4;html=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="110" y="238" as="sourcePoint"/>
-            <mxPoint x="110" y="850" as="targetPoint"/>
+            <mxPoint x="110" y="238" as="sourcePoint" />
+            <mxPoint x="110" y="1210" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="rg" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
-          <mxGeometry height="56" width="56" x="372" y="110" as="geometry"/>
+          <mxGeometry height="56" width="56" x="372" y="110" as="geometry" />
         </mxCell>
         <mxCell id="rg-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOGI1Y2Y2IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PHBhdGggZD0iTTExIDIxLjczYTIgMiAwIDAgMCAyIDBsNy00QTIgMiAwIDAgMCAyMSAxNlY4YTIgMiAwIDAgMC0xLTEuNzNsLTctNGEyIDIgMCAwIDAtMiAwbC03IDRBMiAyIDAgMCAwIDMgOHY4YTIgMiAwIDAgMCAxIDEuNzN6IiAvPjxwYXRoIGQ9Ik0xMiAyMlYxMiIgLz48cGF0aCBkPSJtMy4zIDcgNy43MDMgNC43MzRhMiAyIDAgMCAwIDEuOTk0IDBMMjAuNyA3IiAvPjxwYXRoIGQ9Im03LjUgNC4yNyA5IDUuMTUiIC8+PC9zdmc+IA==;html=1;" vertex="1">
-          <mxGeometry height="28" width="28" x="386" y="124" as="geometry"/>
+          <mxGeometry height="28" width="28" x="386" y="124" as="geometry" />
         </mxCell>
         <mxCell id="rg-l" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;spacing=2;whiteSpace=wrap;html=1;" value="registry" vertex="1">
-          <mxGeometry height="22" width="84" x="358" y="174" as="geometry"/>
+          <mxGeometry height="22" width="84" x="358" y="174" as="geometry" />
         </mxCell>
-        <mxCell id="rg-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="/.well-known and /registry/modules/v1 on the API listener" vertex="1">
-          <mxGeometry height="30" width="190" x="305" y="202" as="geometry"/>
+        <mxCell id="rg-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="/.well-known, /registry/modules/v1 and /registry/providers/v1" vertex="1">
+          <mxGeometry height="30" width="190" x="305" y="202" as="geometry" />
         </mxCell>
         <mxCell id="rg-life" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1.2;dashed=1;dashPattern=4 4;html=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="400" y="238" as="sourcePoint"/>
-            <mxPoint x="400" y="850" as="targetPoint"/>
+            <mxPoint x="400" y="238" as="sourcePoint" />
+            <mxPoint x="400" y="1210" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="pg" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#3b82f6;whiteSpace=wrap;html=1;" vertex="1">
-          <mxGeometry height="56" width="56" x="662" y="110" as="geometry"/>
+          <mxGeometry height="56" width="56" x="662" y="110" as="geometry" />
         </mxCell>
         <mxCell id="pg-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjM2I4MmY2IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PGVsbGlwc2UgY3g9IjEyIiBjeT0iNSIgcng9IjkiIHJ5PSIzIiAvPjxwYXRoIGQ9Ik0zIDVWMTlBOSAzIDAgMCAwIDIxIDE5VjUiIC8+PHBhdGggZD0iTTMgMTJBOSAzIDAgMCAwIDIxIDEyIiAvPjwvc3ZnPiA=;html=1;" vertex="1">
-          <mxGeometry height="28" width="28" x="676" y="124" as="geometry"/>
+          <mxGeometry height="28" width="28" x="676" y="124" as="geometry" />
         </mxCell>
         <mxCell id="pg-l" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;spacing=2;whiteSpace=wrap;html=1;" value="PostgreSQL" vertex="1">
-          <mxGeometry height="22" width="90" x="645" y="174" as="geometry"/>
+          <mxGeometry height="22" width="90" x="645" y="174" as="geometry" />
         </mxCell>
-        <mxCell id="pg-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="modules and module_versions" vertex="1">
-          <mxGeometry height="30" width="170" x="605" y="202" as="geometry"/>
+        <mxCell id="pg-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="modules, providers and their versions" vertex="1">
+          <mxGeometry height="30" width="170" x="605" y="202" as="geometry" />
         </mxCell>
         <mxCell id="pg-life" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1.2;dashed=1;dashPattern=4 4;html=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="690" y="238" as="sourcePoint"/>
-            <mxPoint x="690" y="850" as="targetPoint"/>
+            <mxPoint x="690" y="238" as="sourcePoint" />
+            <mxPoint x="690" y="1210" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="st" parent="1" style="rounded=1;arcSize=14;fillColor=#1d2030;strokeWidth=1.5;strokeColor=#3b82f6;whiteSpace=wrap;html=1;" vertex="1">
-          <mxGeometry height="56" width="56" x="952" y="110" as="geometry"/>
+          <mxGeometry height="56" width="56" x="952" y="110" as="geometry" />
         </mxCell>
         <mxCell id="st-i" parent="1" style="shape=image;imageAspect=1;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjM2I4MmY2IiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiA+PHJlY3Qgd2lkdGg9IjIwIiBoZWlnaHQ9IjUiIHg9IjIiIHk9IjMiIHJ4PSIxIiAvPjxwYXRoIGQ9Ik00IDh2MTFhMiAyIDAgMCAwIDIgMmgxMmEyIDIgMCAwIDAgMi0yVjgiIC8+PHBhdGggZD0iTTEwIDEyaDQiIC8+PC9zdmc+IA==;html=1;" vertex="1">
-          <mxGeometry height="28" width="28" x="966" y="124" as="geometry"/>
+          <mxGeometry height="28" width="28" x="966" y="124" as="geometry" />
         </mxCell>
         <mxCell id="st-l" parent="1" style="rounded=1;arcSize=20;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#3a3f55;spacing=2;whiteSpace=wrap;html=1;" value="modules store" vertex="1">
-          <mxGeometry height="22" width="100" x="930" y="174" as="geometry"/>
+          <mxGeometry height="22" width="100" x="930" y="174" as="geometry" />
         </mxCell>
-        <mxCell id="st-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="the archives the archive job wrote" vertex="1">
-          <mxGeometry height="30" width="170" x="895" y="202" as="geometry"/>
+        <mxCell id="st-c" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#9aa0b4;align=center;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="module archives and provider version files" vertex="1">
+          <mxGeometry height="30" width="170" x="895" y="202" as="geometry" />
         </mxCell>
         <mxCell id="st-life" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1.2;dashed=1;dashPattern=4 4;html=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="980" y="238" as="sourcePoint"/>
-            <mxPoint x="980" y="850" as="targetPoint"/>
+            <mxPoint x="980" y="238" as="sourcePoint" />
+            <mxPoint x="980" y="1210" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="m1" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;html=1;" value="GET /.well-known/terraform.json">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="110" y="280" as="sourcePoint"/>
-            <mxPoint x="400" y="280" as="targetPoint"/>
+            <mxPoint x="110" y="280" as="sourcePoint" />
+            <mxPoint x="400" y="280" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="m2" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;dashed=1;html=1;" value="modules.v1: &amp;lt;public URL&amp;gt;/registry/modules/v1/&lt;br&gt;Cache-Control: no-cache">
+        <mxCell id="m2" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;dashed=1;html=1;" value="modules.v1: &amp;lt;public URL&amp;gt;/registry/modules/v1/&lt;br&gt;providers.v1: &amp;lt;public URL&amp;gt;/registry/providers/v1/&lt;br&gt;Cache-Control: no-cache">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="400" y="334" as="sourcePoint"/>
-            <mxPoint x="110" y="334" as="targetPoint"/>
+            <mxPoint x="400" y="334" as="sourcePoint" />
+            <mxPoint x="110" y="334" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="n1" parent="1" style="rounded=1;arcSize=12;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" value="every request below: an API bearer token, a live run's in-run token, or an API key in the registry's form, base64 of api:&amp;lt;id&amp;gt;:&amp;lt;secret&amp;gt;. The registry never challenges; it needs SPACE_READ on the module's space, which a module's own run has, and the modules feature." vertex="1">
-          <mxGeometry height="84" width="266" x="412" y="350" as="geometry"/>
+        <mxCell id="n1" parent="1" style="rounded=1;arcSize=12;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;fillColor=#1d2030;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=6;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" value="every request below but those of signed URLs: an API bearer token, a live run&#39;s in-run token, or an API key in the registry&#39;s form, base64 of api:&amp;lt;id&amp;gt;:&amp;lt;secret&amp;gt;. The registry never challenges. It needs SPACE_READ on the module&#39;s or provider&#39;s space; a public provider needs no credential." vertex="1">
+          <mxGeometry height="92" width="266" x="412" y="346" as="geometry" />
         </mxCell>
         <mxCell id="n1-d" parent="1" style="ellipse;strokeColor=none;fillColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
-          <mxGeometry height="8" width="8" x="396" y="388" as="geometry"/>
+          <mxGeometry height="8" width="8" x="396" y="388" as="geometry" />
         </mxCell>
         <mxCell id="m3" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;html=1;" value="GET /registry/modules/v1/{namespace}/{name}/{provider}/versions&lt;br&gt;namespace: the account slug; the module slug is terraform-&amp;lt;provider&amp;gt;-&amp;lt;name&amp;gt;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="110" y="478" as="sourcePoint"/>
-            <mxPoint x="400" y="478" as="targetPoint"/>
+            <mxPoint x="110" y="478" as="sourcePoint" />
+            <mxPoint x="400" y="478" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="m4" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#f5b13d;html=1;" value="ACTIVE versions that are not yanked, oldest first">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="400" y="524" as="sourcePoint"/>
-            <mxPoint x="690" y="524" as="targetPoint"/>
+            <mxPoint x="400" y="524" as="sourcePoint" />
+            <mxPoint x="690" y="524" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="m5" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;dashed=1;html=1;" value="modules: one source with its versions:&lt;br&gt;version, root, submodules; an empty list without access">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="400" y="578" as="sourcePoint"/>
-            <mxPoint x="110" y="578" as="targetPoint"/>
+            <mxPoint x="400" y="578" as="sourcePoint" />
+            <mxPoint x="110" y="578" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="m6" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;html=1;" value="GET …/{provider}/{version}/download">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="110" y="630" as="sourcePoint"/>
-            <mxPoint x="400" y="630" as="targetPoint"/>
+            <mxPoint x="110" y="630" as="sourcePoint" />
+            <mxPoint x="400" y="630" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="m7" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#f5b13d;html=1;" value="the ACTIVE version, yanked or not; MarkPulled sets&lt;br&gt;last_pulled_at at most once a minute">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="400" y="684" as="sourcePoint"/>
-            <mxPoint x="690" y="684" as="targetPoint"/>
+            <mxPoint x="400" y="684" as="sourcePoint" />
+            <mxPoint x="690" y="684" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="m8" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#f5b13d;html=1;" value="sign a GET for registry.download.url_ttl (10 min)">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="400" y="730" as="sourcePoint"/>
-            <mxPoint x="980" y="730" as="targetPoint"/>
+            <mxPoint x="400" y="730" as="sourcePoint" />
+            <mxPoint x="980" y="730" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="m9" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;dashed=1;html=1;" value="204 with X-Terraform-Get: the signed URL&lt;br&gt;404 without access or an ACTIVE version · 400 for a bad version&lt;br&gt;503 with Retry-After: 5 when the store fails">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="400" y="790" as="sourcePoint"/>
-            <mxPoint x="110" y="790" as="targetPoint"/>
+            <mxPoint x="400" y="790" as="sourcePoint" />
+            <mxPoint x="110" y="790" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="m10" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;html=1;" value="GET the signed URL: &amp;lt;account&amp;gt;/&amp;lt;module&amp;gt;/&amp;lt;version&amp;gt;.tar.gz">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="110" y="836" as="sourcePoint"/>
-            <mxPoint x="980" y="836" as="targetPoint"/>
+            <mxPoint x="110" y="836" as="sourcePoint" />
+            <mxPoint x="980" y="836" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="lg0" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#2ee6c5;whiteSpace=wrap;html=1;" vertex="1">
-          <mxGeometry height="14" width="16" x="30" y="880" as="geometry"/>
+          <mxGeometry height="14" width="16" x="30" y="1240" as="geometry" />
         </mxCell>
         <mxCell id="lg0t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Client" vertex="1">
-          <mxGeometry height="16" width="50" x="58" y="880" as="geometry"/>
+          <mxGeometry height="16" width="50" x="58" y="1240" as="geometry" />
         </mxCell>
         <mxCell id="lg1" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#8b5cf6;whiteSpace=wrap;html=1;" vertex="1">
-          <mxGeometry height="14" width="16" x="120" y="880" as="geometry"/>
+          <mxGeometry height="14" width="16" x="120" y="1240" as="geometry" />
         </mxCell>
         <mxCell id="lg1t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="infraweave server" vertex="1">
-          <mxGeometry height="16" width="120" x="148" y="880" as="geometry"/>
+          <mxGeometry height="16" width="120" x="148" y="1240" as="geometry" />
         </mxCell>
         <mxCell id="lg2" parent="1" style="rounded=1;arcSize=20;fillColor=#1d2030;strokeColor=#3b82f6;whiteSpace=wrap;html=1;" vertex="1">
-          <mxGeometry height="14" width="16" x="280" y="880" as="geometry"/>
+          <mxGeometry height="14" width="16" x="280" y="1240" as="geometry" />
         </mxCell>
         <mxCell id="lg2t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Store" vertex="1">
-          <mxGeometry height="16" width="50" x="308" y="880" as="geometry"/>
+          <mxGeometry height="16" width="50" x="308" y="1240" as="geometry" />
         </mxCell>
         <mxCell id="lg3" edge="1" parent="1" style="endArrow=block;endFill=1;endSize=5;strokeWidth=1.6;strokeColor=#2ee6c5;html=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="370" y="887" as="sourcePoint"/>
-            <mxPoint x="394" y="887" as="targetPoint"/>
+            <mxPoint x="370" y="1247" as="sourcePoint" />
+            <mxPoint x="394" y="1247" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="lg3t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Call into infraweave" vertex="1">
-          <mxGeometry height="16" width="130" x="404" y="880" as="geometry"/>
+          <mxGeometry height="16" width="130" x="404" y="1240" as="geometry" />
         </mxCell>
         <mxCell id="lg4" edge="1" parent="1" style="endArrow=block;endFill=1;endSize=5;strokeWidth=1.6;strokeColor=#f5b13d;html=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="546" y="887" as="sourcePoint"/>
-            <mxPoint x="570" y="887" as="targetPoint"/>
+            <mxPoint x="546" y="1247" as="sourcePoint" />
+            <mxPoint x="570" y="1247" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="lg4t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Inside infraweave" vertex="1">
-          <mxGeometry height="16" width="120" x="580" y="880" as="geometry"/>
+          <mxGeometry height="16" width="120" x="580" y="1240" as="geometry" />
         </mxCell>
         <mxCell id="lg5" edge="1" parent="1" style="endArrow=block;endFill=1;endSize=5;strokeWidth=1.6;strokeColor=#64748b;dashed=1;html=1;">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="712" y="887" as="sourcePoint"/>
-            <mxPoint x="736" y="887" as="targetPoint"/>
+            <mxPoint x="712" y="1247" as="sourcePoint" />
+            <mxPoint x="736" y="1247" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="lg5t" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Answer (dashed)" vertex="1">
-          <mxGeometry height="16" width="110" x="746" y="880" as="geometry"/>
+          <mxGeometry height="16" width="110" x="746" y="1240" as="geometry" />
+        </mxCell>
+        <mxCell id="p1" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;html=1;" value="GET /registry/providers/v1/{namespace}/{type}/versions">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="110" y="896" as="sourcePoint" />
+            <mxPoint x="400" y="896" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p2" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#f5b13d;html=1;" value="PUBLISHED versions and their platforms">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="400" y="936" as="sourcePoint" />
+            <mxPoint x="690" y="936" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p3" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;dashed=1;html=1;" value="versions: version, protocols, platforms&lt;br&gt;401 without a credential · 404 without access">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="400" y="986" as="sourcePoint" />
+            <mxPoint x="110" y="986" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p4" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;html=1;" value="GET …/{type}/{version}/download/{os}/{arch}">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="110" y="1036" as="sourcePoint" />
+            <mxPoint x="400" y="1036" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p5" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#f5b13d;html=1;" value="sign a GET each for the archive, SHA256SUMS and its signature">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="400" y="1080" as="sourcePoint" />
+            <mxPoint x="980" y="1080" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p6" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;dashed=1;html=1;" value="200: the signed URLs, the checksum and the GPG key&lt;br&gt;404: a draft or revoked version, or no such platform">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="400" y="1136" as="sourcePoint" />
+            <mxPoint x="110" y="1136" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="p7" edge="1" parent="1" style="rounded=1;arcSize=16;strokeWidth=1.6;startArrow=oval;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=7;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;verticalAlign=bottom;spacingBottom=2;strokeColor=#2ee6c5;html=1;" value="GET the signed URLs; the client verifies the signature and the checksum">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="110" y="1186" as="sourcePoint" />
+            <mxPoint x="980" y="1186" as="targetPoint" />
+          </mxGeometry>
         </mxCell>
       </root>
     </mxGraphModel>
-  </diagram></mxfile>
+  </diagram>
+</mxfile>

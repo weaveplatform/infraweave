@@ -427,7 +427,8 @@ jobs), not tasks or proposed runs [I: from the value descriptions].
 | `FINISHED`, `FAILED`, `DISCARDED`, `STOPPED` | The last tracked run ended in that state. |
 
 `stateIsTerminal` is true when no run is ongoing; `stateSetBy` is the run that
-last set the state [G]. The UI's predefined tabs group `UNCONFIRMED` as
+last set the state [G]. `destroyedByRun` names the run that destroyed the
+stack [G]. The UI's predefined tabs group `UNCONFIRMED` as
 needing attention, `FAILED` as failed, `NONE`, `CONFIRMED` and `REPLAN_REQUESTED` as on hold,
 `APPLYING`, `DESTROYING`, `INITIALIZING`, `PLANNING`, `PREPARING_APPLY` and `PREPARING_REPLAN` as in progress,
 and `FINISHED` as finished; `PREPARING`, `READY`, `DISCARDED` and `STOPPED` sit in no tab

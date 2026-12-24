@@ -19,7 +19,7 @@ Integration: every system infraweave talks to, the protocol and which side start
 Domains: the domains under `internal/` and the data each one owns.
 
 - [domain-map](system/domain-map.drawio.svg): each domain's responsibility and tables, including registry and schedules, the domains it reads, the ports app binds between domains, and the domain events they exchange through the outbox.
-- [data-model](system/data-model.drawio.svg): the tenancy chain and each domain's tables, with their key fields and references, including the registry's modules, versions and test runs.
+- [data-model](system/data-model.drawio.svg): the tenancy chain and each domain's tables, with their key fields and references, including each cloud's integrations and the registry's modules, providers, versions and test runs.
 
 - [api-surfaces](system/api-surfaces.drawio.svg): the four surfaces one listener serves, each with its own credentials and contract.
 
@@ -31,7 +31,7 @@ Domains: the domains under `internal/` and the data each one owns.
 
 - [version-flow](registry/version-flow.drawio.svg): a module version from versionCreate or versionTrigger through PENDING, the archive job and its delete guard, and the test runs to ACTIVE or FAILED; yank and delete.
 - [test-run-flow](registry/test-run-flow.drawio.svg): a test case's TESTING run: its states, no confirmation, the destroy after every apply, skipped dependants, negative cases, and the rule that sets the version's outcome.
-- [protocol-flow](registry/protocol-flow.drawio.svg): service discovery, the versions list without yanked versions, the download through a signed URL, the credentials the registry accepts, and last_pulled_at.
+- [protocol-flow](registry/protocol-flow.drawio.svg): service discovery, then for modules and for providers the versions list and the download through signed URLs, with the credentials the registry accepts, and last_pulled_at.
 
 ## Runs
 
@@ -84,5 +84,5 @@ A cloud platform hosting environment is one infraweave behind public HTTPS in a 
 - [azure: Container Apps, PostgreSQL Flexible Server, Blob Storage](test/managed-cloud-platform/hosting-environment-azure.drawio.svg): target state.
 - [gcp: HTTPS load balancer, Cloud Run, Cloud SQL, GCS](test/managed-cloud-platform/hosting-environment-gcp.drawio.svg): target state.
 - [managed-cloud-platform/cross-cloud-workers](test/managed-cloud-platform/cross-cloud-workers.drawio.svg): target state: each cloud's dedicated account, its workers identity, and the cluster and deployment stages a run applies in all three clouds.
-- [managed-cloud-platform/cloud-credential-federation](test/managed-cloud-platform/cloud-credential-federation.drawio.svg): target state: the three credential issuing paths, and the 27 combinations of path, worker pool cloud and cloud deployed into.
+- [managed-cloud-platform/cloud-credential-federation](test/managed-cloud-platform/cloud-credential-federation.drawio.svg): the three credential issuing paths, and the 27 combinations of path, worker pool cloud and cloud deployed into.
 - [managed-cloud-platform/cost-safety](test/managed-cloud-platform/cost-safety.drawio.svg): target state: the guards between a cloud run and a bill: approval, preflight's bounds, ownership, teardown with readback, the reaper and the budget alerts.
