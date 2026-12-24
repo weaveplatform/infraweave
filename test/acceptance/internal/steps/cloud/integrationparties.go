@@ -262,9 +262,12 @@ func (r *relyingPartySteps) attachmentVerdict(party string) error {
 // parties' tenant, whose application the server holds a client secret of
 // or the worker signs in as with its pool's identity, and the stack of
 // the relying party party of azure on pool, attached for read and write
-// in the relying parties' subscription. On the process target the tenant
-// then consents to the application, as its administrator does before any
-// role is assigned to it.
+// in the relying parties' subscription. The tenant then consents to
+// the application, as its administrator does before a run can sign in as
+// it, whatever role it is assigned; on a deployed target the grant
+// principal consents, and a worker's sign-in waits for the federated
+// credential Entra ID was just given to propagate.
+// ref: https://learn.microsoft.com/entra/workload-id/workload-identity-federation-considerations#time-for-federated-credential-changes-to-propagate
 func (r *relyingPartySteps) azureIntegration(ctx context.Context, stack, pool, name, how, party string) error {
 	path, credential, mode := deployment.CredentialIssuingPaths[1], "CLIENT_SECRET", "client-secret"
 	if how == "worker signs in as" {
@@ -303,8 +306,15 @@ func (r *relyingPartySteps) azureIntegration(ctx context.Context, stack, pool, n
 	}
 	if !r.w.Deployed() {
 		r.entra.fake.Consent(tenant, app)
+		return nil
 	}
-	return nil
+	if _, err := r.deployedAzureConsent(ctx, app); err != nil {
+		return err
+	}
+	if credential != "WORKER_IDENTITY" {
+		return nil
+	}
+	return sleep(ctx, r.grants.orDefault().settle)
 }
 
 // runTimeParty is the relying party party of cloud, which a grant step
@@ -323,9 +333,8 @@ func (r *relyingPartySteps) runTimeParty(party, cloud string) (deployment.Relyin
 
 // azureGrant lets the application of the Azure integration name read the
 // relying party party's blob, as a customer's administrator does: on a
-// deployed target the grant principal consents to the application in
-// the tenant and assigns its service principal Storage Blob Data Reader
-// on the party's container; on the process target the fake grants the
+// deployed target the grant principal assigns its service principal in
+// the tenant Storage Blob Data Reader on the party's container; on the process target the fake grants the
 // role on the blob's container.
 func (r *relyingPartySteps) azureGrant(ctx context.Context, name, party string) error {
 	p, err := r.runTimeParty(party, "azure")

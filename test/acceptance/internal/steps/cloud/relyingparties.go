@@ -79,6 +79,9 @@ type relyingPartySteps struct {
 	// grants are the endpoints a deployed target's grant steps call; the
 	// zero value is the clouds' own.
 	grants cloudGrants
+	// consented are the applications whose service principal a deployed
+	// target's consent created, by application ID.
+	consented map[string]azurePrincipal
 }
 
 // heldStack is a relying party's stack a scenario holds on a deployed
@@ -664,11 +667,16 @@ func (r *relyingPartySteps) granted(p deployment.RelyingParty) deployment.Relyin
 
 // logVerdict checks text, a run's planning log, for p's verdict want, and
 // answers the hash of the value a granted run read.
+// A relying party no step grants refuses the read of a run that signed in,
+// so a refused sign-in is not its refusal.
 func logVerdict(p deployment.RelyingParty, want, text string) (string, error) {
 	admitted, value, refused := admittedLine.FindStringSubmatch(text), valueLine.FindStringSubmatch(text), refusedLine.FindStringSubmatch(text)
 	if want == deployment.ExpectRefused {
 		if refused == nil || value != nil {
 			return "", fmt.Errorf("%w: the run's log holds no refusal of %s, or a value:\n%s", harness.ErrStep, p.Name, text)
+		}
+		if p.Grant == deployment.GrantNever && admitted == nil {
+			return "", fmt.Errorf("%w: the run was refused its sign-in, not the value of %s: %s", harness.ErrStep, p.Name, refused[1])
 		}
 		return "", nil
 	}

@@ -24,9 +24,9 @@ has relying parties that grant and one that refuses:
 | `token` | `infraweave-issued-oidc-token` | granted | `direct` | the user-assigned identity `<owner>-fed-token`, `{client_id, tenant_id}` | five federated credentials trust `issuer` for `audience` and the exact subjects of the run space's `fed-azure-token` runs; the identity is Storage Blob Data Reader on its container |
 | `token-other-stack` | `infraweave-issued-oidc-token` | refused | `direct` | the identity `<owner>-fed-token-other-stack` | the same five credentials for the stack `fed-azure-elsewhere`, so Entra refuses `fed-azure-token`'s exchange; Storage Blob Data Reader on its own container |
 | `server` | `server-assumed-cloud-role` | granted | `granted-at-run-time` | `{tenant_id, subscription_id, scope}`, `scope` the container's ID | the Entra application the server creates for `fed-azure-server`'s Azure integration, which a gherkin step grants the container |
-| `server-ungranted` | `server-assumed-cloud-role` | refused | `never` | as `server` | no step grants it, so Azure Storage refuses the read |
+| `server-ungranted` | `server-assumed-cloud-role` | refused | `never` | as `server` | its application is consented to and no step grants it, so Azure Storage refuses the read |
 | `worker-aws`, `worker-azure`, `worker-gcp` | `worker-assumed-cloud-role` | granted | `granted-at-run-time` | as `server` | the application of the worker identity integration of `fed-azure-worker-<worker pool cloud>`, which a gherkin step grants the container |
-| `worker-ungranted` | `worker-assumed-cloud-role` | refused | `never` | as `server` | no step grants it, whatever pool a run is on |
+| `worker-ungranted` | `worker-assumed-cloud-role` | refused | `never` | as `server` | its application is consented to and no step grants it, whatever pool a run is on |
 
 The subjects follow the default subject template,
 `space:<space_id>:stack:<stack>:run_type:<run type>:scope:<read or write>`,
