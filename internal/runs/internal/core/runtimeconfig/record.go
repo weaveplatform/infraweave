@@ -95,7 +95,7 @@ type OpenTofu struct {
 	Concise                    bool    `json:"concise"                    yaml:"concise"`
 	EnableCPUProfiling         bool    `json:"enableCPUProfiling"         yaml:"enable_cpu_profiling"`
 	ExternalStateAccessEnabled bool    `json:"externalStateAccessEnabled" yaml:"external_state_access_enabled"`
-	LockfileReadonly           bool    `json:"lockfileReadonly" yaml:"lockfile_readonly"`
+	LockfileReadonly           bool    `json:"lockfileReadonly"           yaml:"lockfile_readonly"`
 	UseSmartSanitization       bool    `json:"useSmartSanitization"       yaml:"use_smart_sanitization"`
 }
 

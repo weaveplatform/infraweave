@@ -349,7 +349,8 @@ func TestAccModuleEvaluationsReachEveryView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if records := got.(api.ModulePolicyAttachment200JSONResponse).Body.EvaluationRecords; len(records) != 1 || records[0].Key != evaluation.String() || records[0].Outcome != "warn" {
+	if records := got.(api.ModulePolicyAttachment200JSONResponse).Body.EvaluationRecords; len(records) != 1 || records[0].Key != evaluation.String() ||
+		records[0].Outcome != "warn" {
 		t.Errorf("the attachment's evaluations = %+v", records)
 	}
 	view := func() api.Policy {

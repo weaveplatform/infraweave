@@ -1255,8 +1255,7 @@ catalogue record carries the marker.
 2. The settings and the gate in `internal/features`:
    `account_feature_previews(account_id, enabled, updated_at)` and
    `member_feature_preview_opt_outs(account_id, member_id, updated_at)` in
-   the `features` stream's initial migration, as every table is created
-   before v0.1.0; `featuresapi` methods that read and set both settings and
+   the `features` stream's initial migration; `featuresapi` methods that read and set both settings and
    remove a member's row, which `access` calls in the transaction that
    removes the member from the account; the account's rows deleted by the
    `features` purge of `account.deleted`; a write of the account's setting
@@ -3091,7 +3090,8 @@ ref: [0015](../research/decisions/0015-events-notifications-webhooks-audit.md).
    `searchNamedWebhooksIntegrations`,
    `searchNamedWebhooksIntegrationsSuggestions`, and per-stack
    `webhooksIntegrationCreate`, `webhooksIntegrationUpdate`,
-   `webhooksIntegrationDelete`. Tests: `TestUnitSignature`,
+   `webhooksIntegrationPatch`, `webhooksIntegrationDelete`, and a stack's
+   `integrations.webhook` with its deliveries and their details. Tests: `TestUnitSignature`,
    `TestUnitHeaderPrecedence`, `TestUnitRetrySchedule`,
    `TestUnitAutoDisable`. The SHA-1 header is left out with
    `events.webhooks.fips: true` and under `fips140=only`. Records DV-056
@@ -3391,7 +3391,7 @@ repositories Spacelift hosts, an Enterprise feature
 3. `BLOB` provider, with `x-infraweave-basis: schema-only` since no
    console surface shows it (C11): `blobStorageIntegrationCreate`,
    `blobStorageIntegration`, `blobStorageIntegrationUpdate`,
-   `blobStorageIntegrationDelete`. Feature: `vcs/blob.feature`. `ORIGIN`
+   `blobStorageIntegrationDelete`, `blobStorageFolders`. Feature: `vcs/blob.feature`. `ORIGIN`
    provider from `vcs.origin`: `originIntegration`,
    `originIntegrationUpdate`, `originIntegrationDelete`,
    `originIntegrationInstallURL`, with a chi fake of Origin's API. Feature:
@@ -3605,7 +3605,11 @@ templates, of which Checkov, Terrascan, Trivy, Trufflehog and Wiz scan
    `openTofuMigrationQueueSearch`, `openTofuMigrationQueueSearchSuggestions`,
    `openTofuMigrate`, `openTofuMigrationQueueClean`, `stackMigrateVendor`,
    `stackMigrateVendorAll`, `stackVendorMigrationQueueCreate`,
-   `stackVendorMigrationQueueClean`; a stack moves only between Terraform and
+   `stackVendorMigrationQueueClean`, `stackVendorMigrationCounts`,
+   `stackVendorMigrationEligibleStackSearch`,
+   `stackVendorMigrationEligibleStackSearchSuggestions`,
+   `stackVendorMigrationQueueSearch`,
+   `stackVendorMigrationQueueSearchSuggestions`; a stack moves only between Terraform and
    OpenTofu at a version each supports, with its state untouched. Feature:
    `vendors/opentofu_migration.feature` (`@terraform`, `@tofu`), where C186
    and C187 are awaited.
@@ -4215,6 +4219,7 @@ policies, locks, review and export to a stack.
    `intentProjectAttachablePolicies`, `searchIntentProjects`,
    `searchIntentProjectsSuggestions`, `workerPoolSearchIntentProjects`,
    `workerPoolSearchIntentProjectsSuggestions`,
+   the public worker pool's `searchIntentProjects` and its suggestions,
    `awsIntegrationIntentProjectAttach`,
    `awsIntegrationIntentProjectDetach`, `policyIntentProjectAttach`,
    `policyIntentProjectDetach`. A project takes a name, description,

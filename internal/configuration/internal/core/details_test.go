@@ -91,7 +91,7 @@ func TestUnitDetailsModules(t *testing.T) {
 		return s.Details(t.Context(), acct, both, only)
 	}
 	slugs := func(d Details, c Context) []string {
-		var out []string
+		out := make([]string, 0, len(d.Attachments[c.ID]))
 		for _, a := range d.Attachments[c.ID] {
 			out = append(out, d.Stacks[a.Target()].Slug)
 		}

@@ -530,6 +530,8 @@
     "SearchSuggestionsPossibleValuesEnum.directCounts": "Always null for a non-hierarchical field, as Spacelift's schema says; kept for consistency with the hierarchical type.",
     "SearchSuggestionsPossibleValuesString.directCounts": "Always null for a non-hierarchical field, as Spacelift's schema says; kept for consistency with the hierarchical type.",
     "Stack.administrative": "Accepted and ignored since Spacelift disabled it; it reads back false (DEP-07).",
+    "User.cannotEvaluateAccessPolicies": "Always true: ACCESS policies are not served, so none is ever evaluated (0007).",
+    "Version.downloadLink": "Always null, as Spacelift answers for a private module's active versions (C390).",
     "WorkerUsage.burst": "Null without a contract percentile, which the private-workers entitlement never has (WorkerUsage in the served schema).",
     "WorkerUsage.concurrencyAtContractedPercentile": "Null without a contract percentile, which the private-workers entitlement never has (WorkerUsage in the served schema).",
     "WorkerUsage.contractedPercentile": "Null without a contract percentile, which the private-workers entitlement never has (WorkerUsage in the served schema)."

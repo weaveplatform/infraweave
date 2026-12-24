@@ -107,7 +107,10 @@ func (s *ignoredSteps) answer(want int, commit, reason, tag string) error {
 	for _, edge := range page.Edges {
 		r := edge.Node
 		c := r.Commit
-		if r.ID == "" || r.CreatedAt == 0 || r.Reason != reason || r.Policies == nil || (len(r.Policies) != 0) != strings.HasPrefix(reason, "CUSTOM_POLICY") || c.Hash != s.w.IDs[commit] || c.Tag != tag || c.URL == "" ||
+		if r.ID == "" || r.CreatedAt == 0 || r.Reason != reason || r.Policies == nil || (len(r.Policies) != 0) != strings.HasPrefix(reason, "CUSTOM_POLICY") ||
+			c.Hash != s.w.IDs[commit] ||
+			c.Tag != tag ||
+			c.URL == "" ||
 			!strings.Contains(c.URL, c.Hash) ||
 			c.Message != subject ||
 			c.AuthorName != native.Author.Name ||

@@ -500,7 +500,16 @@ func (s *Service) AttachedPolicies(ctx context.Context, p kernel.Principal, stac
 			if ok && hasTarget && slices.Contains(read, row.Space) && slices.Contains(read, st.Space) && effective(tree, row, a, st, targetLabels[stack]) {
 				out[stack] = append(
 					out[stack],
-					stacksapi.AttachedPolicy{ID: a.ID, Policy: row.ID, Name: row.Name, Body: row.Body, Type: string(row.Type), Labels: row.Labels, Autoattached: a.Autoattached, TemplateSlug: row.TemplateSlug()},
+					stacksapi.AttachedPolicy{
+						ID:           a.ID,
+						Policy:       row.ID,
+						Name:         row.Name,
+						Body:         row.Body,
+						Type:         string(row.Type),
+						Labels:       row.Labels,
+						Autoattached: a.Autoattached,
+						TemplateSlug: row.TemplateSlug(),
+					},
 				)
 			}
 		}

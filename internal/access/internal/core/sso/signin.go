@@ -231,7 +231,7 @@ type Identity struct {
 	Email string `json:"email"`
 	// AvatarURL is the https URL of the person's picture, which the
 	// provider names itself; empty when it names none.
-	AvatarURL string `json:"avatarURL"`
+	AvatarURL string `json:"avatarUrl"`
 	// Groups are the provider's groups, empty, never nil, when the token
 	// names none.
 	Groups []string `json:"groups"`
