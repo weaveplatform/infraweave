@@ -312,6 +312,10 @@ func TestUnitPreviewGate(t *testing.T) {
 				for _, f := range got.Features {
 					listed = append(listed, f.Name)
 					active[f.Name] = f.Active
+					// The free tier lacks insights alone, and billing off refuses nothing.
+					if held := c.ent.Tier != free.Tier || !c.set.billing || f.Name != "insights"; f.Held != held {
+						t.Errorf("%s held = %t, want %t", f.Name, f.Held, held)
+					}
 					if f.Preview == nil {
 						t.Errorf("%s carries no preview", f.Name)
 					}
