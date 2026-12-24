@@ -466,7 +466,12 @@ func TestUnitMergeKeepsThePushOrder(t *testing.T) {
 			t.Errorf("merge(%v, %v) = %v, want %v", tc.held, tc.listed, got, tc.want)
 		}
 	}
-	if got := Newest([]port.Tag{{Name: "x"}, {Name: "x"}, {Name: "v1", Commit: "1"}, {Name: "v10", Commit: "1"}, {Name: "v2", Commit: "1"}}); !slices.Equal(got, []string{"x", "v10", "v2", "v1"}) {
+	if got := Newest(
+		[]port.Tag{{Name: "x"}, {Name: "x"}, {Name: "v1", Commit: "1"}, {Name: "v10", Commit: "1"}, {Name: "v2", Commit: "1"}},
+	); !slices.Equal(
+		got,
+		[]string{"x", "v10", "v2", "v1"},
+	) {
 		t.Errorf("Newest = %v", got)
 	}
 }

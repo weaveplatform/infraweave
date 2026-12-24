@@ -91,7 +91,7 @@ type graphQLFailure struct {
 // ref: https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api
 func tagFailure(reset time.Time, failures []graphQLFailure) error {
 	messages := make([]string, 0, len(failures))
-	var kind error = kernel.ErrUnavailable
+	kind := kernel.ErrUnavailable
 	for _, f := range failures {
 		messages = append(messages, f.Message)
 		switch f.Type {

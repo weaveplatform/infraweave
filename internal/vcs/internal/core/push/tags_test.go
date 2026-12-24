@@ -62,7 +62,14 @@ func TestUnitDeliveryKeepsEveryTag(t *testing.T) {
 			deps.Lifecycle = repository
 			want = []string{"acme/renamed:v2:false", "acme/renamed:v1:true"}
 		}
-		delivery := intake.Delivery{Account: acct, ID: kernel.NewULID(), Integration: integration, Provider: "GITLAB", ReceivedAt: time.Now(), Deadline: time.Now().Add(time.Minute)}
+		delivery := intake.Delivery{
+			Account:     acct,
+			ID:          kernel.NewULID(),
+			Integration: integration,
+			Provider:    "GITLAB",
+			ReceivedAt:  time.Now(),
+			Deadline:    time.Now().Add(time.Minute),
+		}
 		prepared, err := New(deps).Prepare(t.Context(), delivery, events)
 		if err != nil {
 			t.Fatal(name, err)
