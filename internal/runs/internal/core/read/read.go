@@ -107,6 +107,11 @@ type Store interface {
 	// Blockers reads the run that holds each of acct's stacks' run lock,
 	// with a stack no run holds absent.
 	Blockers(ctx context.Context, acct kernel.AccountID, stacks []kernel.ULID) (map[kernel.ULID]stacksapi.Blocker, error)
+	// Places reads where each of acct's runs stands among its stack's.
+	Places(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID]Place, error)
+	// Workspaces reads the object key of the workspace each of acct's runs
+	// saved last, with a run that saved none absent.
+	Workspaces(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID]string, error)
 	// List reads up to q.Limit+1 of acct's stack's runs of types, as q
 	// pages them.
 	List(ctx context.Context, acct kernel.AccountID, stack kernel.ULID, types []kernel.RunType, q Query) ([]lifecycle.Run, error)
@@ -141,6 +146,10 @@ type Deps struct {
 	PublicPoolEnabled bool
 	// Chains reads the runs of each run's dependency chain, none when nil.
 	Chains ChainStore
+	// Objects tells which saved plans remain; with none, no run is expired.
+	Objects Objects
+	// Now is the clock object expiries are read against, time.Now when nil.
+	Now func() time.Time
 }
 
 // Service reads runs as the API answers them.
@@ -176,7 +185,7 @@ func New(d Deps) *Service { return &Service{d: d} }
 // View is a run as the API answers it: the run, its stack, its
 // transitions and its comments, each oldest first, its external
 // dependencies by ID, why it cannot be
-// retried or promoted, and the actions the caller may take on it.
+// retried, promoted or confirmed, and the actions the caller may take on it.
 type View struct {
 	Run            lifecycle.Run
 	Stack          stacksapi.Stack
@@ -195,6 +204,14 @@ type View struct {
 	TaskPolicy bool
 	// Chain is the run's place in its dependency chain.
 	Chain Chain
+	// Place is where the run stands among its stack's runs.
+	Place Place
+	// Expired is whether the run waits for confirmation without its plan.
+	Expired bool
+	// DeletesStack is whether the run's finish deletes its stack.
+	DeletesStack bool
+	// DetailedResources is whether the run's resource changes can be read.
+	DetailedResources bool
 }
 
 // PolicyReceipt retains the evaluation's metadata snapshot after deletion while
@@ -507,6 +524,14 @@ func (s *Service) Views(ctx context.Context, p kernel.Principal, runs ...lifecyc
 	if err != nil {
 		return nil, err
 	}
+	places, err := s.d.Store.Places(ctx, acct, ids)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	expired, err := s.expired(ctx, acct, runs)
+	if err != nil {
+		return nil, err
+	}
 	settings := make(map[kernel.ULID]stacksapi.Settings, len(stackIDs))
 	held := map[kernel.ULID][]accessapi.Action{}
 	for _, id := range stackIDs {
@@ -546,16 +571,22 @@ func (s *Service) Views(ctx context.Context, p kernel.Principal, runs ...lifecyc
 			space = r.Module.Space
 		}
 		blocker, ok := blockers[r.Stack]
-		g := Guards{Retry: moduleRetryBlocker(r, st, versions), Promote: PromoteBlocker(r, st)}
+		waiting := approvals[r.ID].Waiting()
+		g := Guards{
+			Retry: moduleRetryBlocker(r, st, versions), Promote: PromoteBlocker(r, st),
+			Confirm: ConfirmBlocker(r, expired[r.ID], waiting, held[space]),
+		}
 		out[i] = View{
 			Run: r, Stack: st.Stack, History: histories[r.ID], Comments: comments[r.ID],
 			External: externals[r.ID],
 			Guards:   g, Actions: Allowed(r, ok && blocker.Run == r.ID, held[space], g),
 			PolicyReceipts: evaluations[r.ID].receipts, Flags: evaluations[r.ID].flags,
-			Reviews: reviews[r.ID], NeedsApproval: approvals[r.ID].Waiting(), PlanOutcomes: plans[r.ID],
+			Reviews: reviews[r.ID], NeedsApproval: waiting, PlanOutcomes: plans[r.ID],
 			Chain: chains[r.ID],
+			Place: places[r.ID], Expired: expired[r.ID],
+			DeletesStack: DeletesStack(r, st), DetailedResources: DetailedResources(r, st),
 		}
-		if out[i].NeedsApproval {
+		if g.Confirm != "" {
 			out[i].Actions = slices.DeleteFunc(out[i].Actions, func(a accessapi.Action) bool { return a == accessapi.ActionRunConfirm })
 		}
 		if !approvals[r.ID].HasPolicies {

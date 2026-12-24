@@ -442,7 +442,8 @@ func runOf(v read.View) api.Run {
 		Branch:         r.Commit.Branch,
 		CanPromote:     v.Guards.Promote == "",
 		CanRetry:       v.Guards.Retry == "",
-		CanConfirm:     r.State == kernel.RunStateUnconfirmed && !v.NeedsApproval && slices.Contains(v.Actions, accessapi.ActionRunConfirm),
+		CanConfirm:     v.Guards.Confirm == "",
+		ConfirmBlocker: optional(v.Guards.Confirm),
 		NeedsApproval:  v.NeedsApproval,
 		Command:        command,
 		Comments:       comments,
@@ -451,37 +452,59 @@ func runOf(v read.View) api.Run {
 			AuthorName: r.Commit.AuthorName, AuthorLogin: r.Commit.AuthorLogin,
 			Timestamp: unix(r.Commit.Timestamp.Unix()),
 		},
-		Commits:              []string{r.Commit.Hash},
-		CreatedAt:            unix(r.CreatedAt.Unix()),
-		Delta:                apidelta.Of(r.Delta),
-		DependsOn:            linksOf(v.Chain.DependsOn),
-		DriftDetection:       r.DriftDetection,
-		ExternalDependencies: externalOf(v.External),
-		Finished:             r.State.Terminal(),
-		ForceApplyMode:       force,
-		History:              history,
-		Id:                   r.ID.String(),
-		IsDependedOnBy:       linksOf(v.Chain.DependedOnBy),
-		PlanPoliciesOutcomes: planOutcomesOf(v.PlanOutcomes),
-		PluginLogs:           []api.PluginLogsResponse{},
-		PolicyReceipts:       receiptsOf(v.PolicyReceipts),
-		Flags:                &flags,
-		PriorityPreset:       api.RunPriorityPreset(r.Priority),
-		PromoteBlocker:       sentence(v.Guards.Promote),
-		RetryBlocker:         sentence(v.Guards.Retry),
-		Reviews:              reviewsOf(v.Reviews),
-		RuntimeConfig:        resolvedOf(r.ResolvedConfig),
-		CustomRuntimeConfig:  customOf(r.RuntimeConfig),
-		StackId:              stack,
-		State:                api.RunState(r.State),
-		Title:                title,
-		ExpectFailure:        r.ExpectFailure,
-		TriggeredBy:          triggeredBy,
-		TriggeredRuns:        linksOf(v.Chain.Triggered),
-		Type:                 api.RunType(r.Type),
-		UpdatedAt:            unix(r.UpdatedAt.Unix()),
-		WorkflowId:           r.WorkflowID().String(),
+		Commits:                   []string{r.Commit.Hash},
+		CreatedAt:                 unix(r.CreatedAt.Unix()),
+		Delta:                     apidelta.Of(r.Delta),
+		DependsOn:                 linksOf(v.Chain.DependsOn),
+		DeletesStack:              v.DeletesStack,
+		DriftDetection:            r.DriftDetection,
+		Expired:                   v.Expired,
+		ExternalDependencies:      externalOf(v.External),
+		Finished:                  r.State.Terminal(),
+		ForceApplyMode:            force,
+		History:                   history,
+		Id:                        r.ID.String(),
+		IsDependedOnBy:            linksOf(v.Chain.DependedOnBy),
+		IsMostRecent:              v.Place.MostRecent,
+		Next:                      refOf(v.Place.Next),
+		Previous:                  refOf(v.Place.Previous),
+		PlanPoliciesOutcomes:      planOutcomesOf(v.PlanOutcomes),
+		PluginLogs:                []api.PluginLogsResponse{},
+		PolicyReceipts:            receiptsOf(v.PolicyReceipts),
+		Flags:                     &flags,
+		PriorityPreset:            api.RunPriorityPreset(r.Priority),
+		PromoteBlocker:            sentence(v.Guards.Promote),
+		RetryBlocker:              sentence(v.Guards.Retry),
+		Reviews:                   reviewsOf(v.Reviews),
+		RuntimeConfig:             resolvedOf(r.ResolvedConfig),
+		CustomRuntimeConfig:       customOf(r.RuntimeConfig),
+		StackId:                   stack,
+		State:                     api.RunState(r.State),
+		SupportsDetailedResources: v.DetailedResources,
+		Title:                     title,
+		ExpectFailure:             r.ExpectFailure,
+		TriggeredBy:               triggeredBy,
+		TriggeredRuns:             linksOf(v.Chain.Triggered),
+		Type:                      api.RunType(r.Type),
+		UpdatedAt:                 unix(r.UpdatedAt.Unix()),
+		WorkflowId:                r.WorkflowID().String(),
 	}
+}
+
+// optional is s, nil when it is empty.
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// refOf names the run id, nil for none.
+func refOf(id *kernel.ULID) *api.RunRef {
+	if id == nil {
+		return nil
+	}
+	return &api.RunRef{Id: id.String()}
 }
 
 // linksOf is the runs at the other ends of a run's dependency edges as

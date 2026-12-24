@@ -6,8 +6,7 @@
 ALTER TABLE runs ADD COLUMN deletes_stack boolean NOT NULL DEFAULT false
     CHECK (NOT deletes_stack OR type = 'DESTROY');
 
--- A run's neighbours are the runs of its owner, type and branch created
--- before and after it. Proposed runs spread over many branches, so without
--- the branch the read walks every proposal between two runs of one.
-CREATE INDEX runs_branch ON runs
-    (account_id, coalesce(stack_id, module_id), type, coalesce(commit->>'branch', ''), id);
+-- A tracked run's neighbours are the tracked runs of its stack and branch
+-- created before and after it.
+CREATE INDEX runs_branch ON runs (account_id, stack_id, coalesce(commit->>'branch', ''), id)
+    WHERE type = 'TRACKED';
