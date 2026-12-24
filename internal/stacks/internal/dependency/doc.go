@@ -7,9 +7,11 @@
 // whose Graph.Cycle is not empty as a *kernel.Invalid naming the cycle by
 // slugs, at the edge's dependsOnStackId, so a batch holding a cycle
 // stores nothing and two creates that together close one cannot both
-// succeed. Creating or changing a dependency or its references needs
-// SPACE_ADMIN on the dependant's space, and that the caller may read the
-// upstream, which answers as missing otherwise; a read needs both stacks
+// succeed. Creating, changing or deleting a dependency needs
+// STACK_DEPENDENCIES_MANAGE on the dependant's space, and changing its
+// references STACK_DEPENDENCIES_REFERENCES_MANAGE there, both of which
+// SPACE_ADMIN covers, and that the caller may read the upstream, which
+// answers as missing otherwise; a read needs both stacks
 // readable, and a stack being deleted takes no new dependency, a
 // *Deleting. A taken edge or input name is an *Exists. A dependency
 // carries a version that each change of it or its references bumps,

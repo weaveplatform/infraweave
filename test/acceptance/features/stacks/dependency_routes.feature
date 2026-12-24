@@ -6,8 +6,10 @@ Feature: Stack dependencies
   would close a cycle is refused naming the cycle, and a batch holding one
   stores nothing. A stack that other stacks depend on is not deleted; a
   stack deleted takes its dependencies with it. Creating, changing or
-  deleting a dependency or its references needs SPACE_ADMIN on the
-  dependant's space and a readable stack it depends on, so a space writer
+  deleting a dependency needs SPACE_ADMIN or STACK_DEPENDENCIES_MANAGE on
+  the dependant's space, changing its references SPACE_ADMIN or
+  STACK_DEPENDENCIES_REFERENCES_MANAGE there, and both a readable stack it
+  depends on, so a space writer
   of the dependant changes none, and an admin of the upstream's space
   alone makes no stack it only reads depend on its own; a stack the caller
   cannot read answers as one that does not exist. The accountAdmin key is
@@ -259,3 +261,35 @@ Feature: Stack dependencies
     Then it answers a 403 problem "forbidden"
     When token "m" sends "DELETE /api/v1/stack-dependency-references?ids={vpc}" through B
     Then it answers a 403 problem "forbidden"
+
+  @op:stackDependencyCreate @op:stackDependencyUpdate @op:stackDependencyDelete @op:stackDependenciesAddReference @op:stackDependenciesDeleteReference @case:success @case:denial
+  Scenario: A role holding one dependency action manages dependencies or references alone
+    Given token "h" sends "POST /api/v1/roles" with '{"name":"Dependencies","actions":["SPACE_READ","STACK_DEPENDENCIES_MANAGE"]}' through A
+    And token "h" sends "POST /api/v1/roles" with '{"name":"References","actions":["SPACE_READ","STACK_DEPENDENCIES_REFERENCES_MANAGE"]}' through A
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Wiring","description":"","inheritEntities":false,"parentSpace":"acme"}' through A
+    And the answer's id is the space "wiring"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Web","repository":"web","branch":"main","space":"{wiring}"},"manageState":false}' through A
+    And token "h" sends "POST /api/v1/stack-dependencies" with '{"stackId":"web","dependsOnStackId":"net"}' through A
+    And the answer's id names "webnet"
+    And the noRole key is dependencies on the space "legacy"
+    And the noRole key is references on the space "{wiring}"
+    When token "m" sends "POST /api/v1/stack-dependencies" with '{"stackId":"app","dependsOnStackId":"net"}' through B
+    Then it answers 201
+    And the answer's id names "appnet"
+    When token "m" sends "PUT /api/v1/stack-dependencies/{appnet}" with '{"triggerAlways":true}' through A
+    Then it answers 200
+    When token "m" sends "POST /api/v1/stack-dependencies/{appnet}/references" with '{"outputName":"id","inputName":"ID"}' through B
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"SPACE_ADMIN"'
+    When token "m" sends "DELETE /api/v1/stack-dependencies/{appnet}" through A
+    Then it answers 200
+    When token "m" sends "POST /api/v1/stack-dependencies/{webnet}/references" with '{"outputName":"id","inputName":"ID"}' through B
+    Then it answers 201
+    And the answer's id names "ref"
+    When token "m" sends "PUT /api/v1/stack-dependencies/{webnet}" with '{"triggerAlways":true}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"SPACE_ADMIN"'
+    When token "m" sends "DELETE /api/v1/stack-dependencies/{webnet}" through B
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "DELETE /api/v1/stack-dependency-references/{ref}" through A
+    Then it answers 200

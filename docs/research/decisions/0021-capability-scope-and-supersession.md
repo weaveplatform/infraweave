@@ -536,7 +536,9 @@ infraweave's own catalogue, not over Spacelift's list of previews.
   `personal`; and `visible`, true while the list is not empty. `active` is
   true when the account's entitlement holds the feature, the account has
   opted in and, for a member, the member has opted out neither of every
-  preview nor of this one. Every write answers the same object. The reference's `organization` member and
+  preview nor of this one. `unavailableReason` is `PLAN` when the
+  organization's entitlement does not hold the feature, whatever the account
+  and the member chose, and absent otherwise. Every write answers the same object. The reference's `organization` member and
   `FeaturePreviewOrganizationSettings` schema name Spacelift's account, so
   they are served as `account` and `FeaturePreviewAccountSettings`
   (decision [0001](0001-rest-first-spacelift-surface.md#names), RN-47 and

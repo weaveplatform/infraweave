@@ -46,7 +46,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Conte
 	}
 	for _, c := range all {
 		v := api.Context{
-			Id: c.Slug, Name: c.Name, Description: c.Description, Kind: api.ContextKindContext,
+			Id: c.Slug, Ulid: c.ID.String(), Name: c.Name, Description: c.Description, Kind: api.ContextKindContext,
 			Space: slugs[c.Space], SpaceDetails: api.SpaceRef{Id: slugs[c.Space]},
 			Labels: orEmpty(c.Labels), Hooks: hooksOf(c.Hooks),
 			AllowedActions: actions(held[c.Space]),

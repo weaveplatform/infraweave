@@ -348,6 +348,16 @@ func (s *Store) merge(ctx context.Context, q tx.Querier, l linking.Link) error {
 			"merged account users", `DELETE FROM account_users WHERE organization_id = $1 AND member_id = $2`,
 			[]any{org, gone},
 		},
+		{"account logins", `INSERT INTO account_logins (account_id, organization_id, member_id, first_login_at)
+			SELECT account_id, organization_id, $2, first_login_at
+			FROM account_logins WHERE organization_id = $1 AND member_id = $3
+			ON CONFLICT (account_id, member_id) DO UPDATE
+			SET first_login_at = least(account_logins.first_login_at, excluded.first_login_at)`,
+			[]any{org, keep, gone}},
+		{
+			"merged account logins", `DELETE FROM account_logins WHERE organization_id = $1 AND member_id = $2`,
+			[]any{org, gone},
+		},
 		{"duplicate bindings", `DELETE FROM role_bindings g WHERE g.actor_kind = 'user' AND g.actor_id = $2
 			AND EXISTS (SELECT 1 FROM role_bindings k WHERE k.actor_kind = 'user' AND k.actor_id = $1
 				AND k.role_id = g.role_id AND k.space_id = g.space_id)`, []any{keep, gone}},

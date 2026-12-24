@@ -69,3 +69,36 @@ func ActionOf(a Action) (info ActionInfo, ok bool) {
 	}
 	return catalogue[i], true
 }
+
+// covered are the narrower actions each broad action includes. A stack's
+// or a context's config actions split by kind, plaintext and secret, and
+// a space's admin decides its stacks' dependencies. Holding the narrower
+// ones never adds up to the broad one, which admits more than they name.
+var covered = map[Action][]Action{
+	ActionSpaceAdmin: {ActionStackDependenciesManage, ActionStackDependenciesReferencesManage},
+	ActionStackAddConfig: {
+		ActionStackAddPlaintextConfig, ActionStackAddSecretConfig,
+	},
+	ActionStackDeleteConfig: {
+		ActionStackDeletePlaintextConfig, ActionStackDeleteSecretConfig,
+	},
+	ActionContextCreate: {ActionContextCreatePlaintext},
+	ActionContextUpdate: {
+		ActionContextAddPlaintextConfig, ActionContextAddSecretConfig,
+		ActionContextDeletePlaintextConfig, ActionContextDeleteSecretConfig,
+	},
+}
+
+// WithCovered is held followed by the actions its broad ones cover, once
+// each: what a role holding held may perform.
+func WithCovered(held []Action) []Action {
+	out := slices.Clone(held)
+	for _, a := range held {
+		for _, c := range covered[a] {
+			if !slices.Contains(out, c) {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}

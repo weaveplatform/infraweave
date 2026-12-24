@@ -131,8 +131,8 @@ compatibility path that infers a missing generation from mutable worker state.
     and `GITHUB_OAUTH`, the login providers of report 14
     ([6.1](../reference/14-spaces-rbac-and-identity.md#61-login-providers)).
     An organization holds any number; one per kind is its default.
-  - `members(organization_id, id, login, name, email, status, created_at,
-    last_seen_at)`: a person in the organization.
+  - `members(organization_id, id, login, name, email, status, avatar_url,
+    created_at, last_seen_at)`: a person in the organization.
   - `member_identities(organization_id, member_id, identity_provider_id,
     subject, created_at)`, unique `(identity_provider_id, subject)`: the
     identities that sign in as a member.
@@ -367,7 +367,8 @@ only the break-glass login works. The facts behind the choices below are in
   `claimMapping` entries carry it, may name other claims for `login`,
   `name`, `email` and the groups. The e-mail is
   shown and offered for invitations only when `email_verified` is `true`;
-  nothing is linked or matched by it. The groups come from the mapped
+  nothing is linked or matched by it. `picture`, or GitHub's `avatar_url`, is
+  kept as the member's picture when it is an https URL. The groups come from the mapped
   claim, `groups` by default, as strings; a missing claim, or one replaced
   by `_claim_names`, means no groups, not a failed sign-in. The ID token's
   `sid` is kept in the session for back-channel logout. The provider's
@@ -380,6 +381,13 @@ only the break-glass login works. The facts behind the choices below are in
   session of actor kind `user` with no account, carrying the provider, the
   subject, the groups as its original teams, and `original_member`; account
   switching then enters an account as for any member session.
+- **The person's own view.** `User` answers the caller's own details and no
+  other member's: `email` from the session, or the member when the session
+  names none; `avatarURL` the picture of the latest sign-in; `since` the
+  member's first login to the account; `isFirstUser` true while no other
+  member has logged in to it; and `securityKeys` the member's own.
+  `account_logins` keeps each member's first login to each account, and
+  outlives the admission and the sessions. An API key answers none of them.
 - **Saving a provider.** `oidcCreate` stores the provider disabled, and the
   saving admin's next sign-in through it, started from the answer, enables
   it. Until one sign-in succeeds, a misconfigured provider never replaces a

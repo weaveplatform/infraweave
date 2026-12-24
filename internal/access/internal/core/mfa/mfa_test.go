@@ -471,6 +471,12 @@ func TestUnitKeys(t *testing.T) {
 			t.Errorf("%s lists %v, %v", name, ids(keys), err)
 		}
 	}
+	if own, err := w.svc.Own(ctx, admin.Principal); err != nil || !slices.Equal(ids(own), []kernel.ULID{ka.ID}) {
+		t.Errorf("an organization admin's own = %v, %v", ids(own), err)
+	}
+	if own, err := w.svc.Own(ctx, breakGlass.Principal); err != nil || len(own) != 0 {
+		t.Errorf("no member's own = %v, %v", ids(own), err)
+	}
 	token := orgadmin.Actor{Principal: kernel.Principal{Kind: kernel.PrincipalOrganization, OrganizationID: w.st.org.ID}}
 	if _, err := w.svc.Keys(ctx, token); !errors.Is(err, mfa.ErrNoMember) {
 		t.Errorf("no member = %v", err)

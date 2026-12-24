@@ -349,3 +349,30 @@ Feature: Contexts
     Then the answer's value is '"Bearer *****"'
     And no answer of the scenario, log line of A or B, audit entry or event holds "zebra-quartz-91"
     And no answer of the scenario, log line of A or B, audit entry or event holds "emu-glacier-37"
+
+  @op:contextCreateV2 @op:contextConfigAdd @op:contextConfigSet @op:contextConfigDelete @op:context @case:success @case:denial
+  Scenario: A role holding the plaintext actions alone creates and configures contexts without write-only elements
+    Given token "h" sends "POST /api/v1/roles" with '{"name":"Plain Contexts","actions":["SPACE_READ","CONTEXT_CREATE_PLAINTEXT","CONTEXT_ADD_PLAINTEXT_CONFIG","CONTEXT_DELETE_PLAINTEXT_CONFIG"]}' through A
+    And the noRole key is plain-contexts on the space "{team}"
+    When token "m" sends "POST /api/v1/contexts" with '{"name":"Sealed","space":"{team}","configAttachments":[{"id":"TOKEN","type":"ENVIRONMENT_VARIABLE","value":"one","writeOnly":true}]}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"CONTEXT_CREATE"'
+    When token "h" sends "GET /api/v1/contexts/sealed" through B
+    Then it answers a 404 problem "not-found"
+    When token "m" sends "POST /api/v1/contexts" with '{"name":"Open","space":"{team}","configAttachments":[{"id":"LEVEL","type":"ENVIRONMENT_VARIABLE","value":"info","writeOnly":false}]}' through B
+    Then it answers 201
+    And the answer's allowedActions holds exactly "SPACE_READ,CONTEXT_CREATE_PLAINTEXT,CONTEXT_ADD_PLAINTEXT_CONFIG,CONTEXT_DELETE_PLAINTEXT_CONFIG"
+    And the answer's ulid is a ULID other than its id, kept as "openContext"
+    When token "m" sends "PUT /api/v1/contexts/open/configs/TOKEN" with '{"type":"ENVIRONMENT_VARIABLE","value":"one","writeOnly":true}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"CONTEXT_ADD_SECRET_CONFIG"'
+    When token "m" sends "POST /api/v1/contexts/open/configs" with '{"id":"REGION","type":"ENVIRONMENT_VARIABLE","value":"eu","writeOnly":false}' through B
+    Then it answers 201
+    Given token "h" sends "PUT /api/v1/contexts/open/configs/TOKEN" with '{"type":"ENVIRONMENT_VARIABLE","value":"one","writeOnly":true}' through A
+    When token "m" sends "DELETE /api/v1/contexts/open/configs/TOKEN" through B
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"CONTEXT_DELETE_SECRET_CONFIG"'
+    When token "m" sends "DELETE /api/v1/contexts/open/configs/REGION" through A
+    Then it answers 200
+    When token "m" sends "DELETE /api/v1/contexts/open" through B
+    Then it answers a 403 problem "forbidden"
