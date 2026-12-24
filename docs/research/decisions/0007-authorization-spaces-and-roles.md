@@ -225,6 +225,15 @@ glossary's sense ([GLOSSARY](../../../GLOSSARY.md)).
   lets the admin of any space read keys, users and groups. Roles hold them
   like any other action, and the served `Action` enum lists them, so
   `allowedActions` can.
+- **Users' and groups' views.** `spaceCount` counts the distinct spaces the
+  actor's own bindings name. `ManagedUser.role` is `ADMIN` for a user that
+  is, itself or through a group, bound `space-admin` on the top space, and
+  `USER` otherwise; no account records an owner, so none answers `OWNER`.
+  A group's `lastLoginTime` is its members' latest sign-in.
+  `identityProvider` is the kind that sign-in came through, else that of the
+  provider that provisioned the group by SCIM, else the kind of the
+  organization's enabled providers when they are all of one; `status` is
+  `INACTIVE` once the organization has no enabled provider of that kind.
 - **Served catalogue.** `GET /actions`, infraweave's own and open to any
   authenticated caller, lists every catalogue action in its order with its
   `disabled` and `deprecated` flags, so a Terraform provider's

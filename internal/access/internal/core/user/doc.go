@@ -22,9 +22,11 @@
 // Version is raised by every change of the account's admission of the
 // member; Update and Delete carry a kernel.Expect, and the store refuses
 // an admission whose version it does not accept with kernel.ErrStale,
-// changing nothing. LastSignInKind reads the kind of the identity
-// provider a member's session's member last signed in through, for the
-// viewer, and nothing for any other principal.
+// changing nothing. Profile reads what a member's session's member
+// sees of itself for the viewer, its address, picture, first login and the
+// kind of the identity provider it last signed in through, and nothing for
+// any other principal. A User that is, itself or through a group,
+// space-admin on the account's top space is Admin.
 //
 // ref: decisions 0006, 0007 and 0022
 // ref: captures C125 and C251

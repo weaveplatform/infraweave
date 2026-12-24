@@ -212,6 +212,9 @@ func TestAccMemberMerge(t *testing.T) {
 	exec(t, x, `INSERT INTO security_keys (organization_id, member_id, id, name, credential_id, public_key)
 		VALUES ($1, $2, gen_random_uuid(), 'bob''s', 'cred-bob', 'cose')`, x.org, b)
 
+	exec(t, x, `INSERT INTO account_logins (account_id, organization_id, member_id, first_login_at)
+		VALUES ($1, $2, $3, '2026-11-02'), ($1, $2, $4, '2026-11-01')`, x.acct, x.org, a, b)
+
 	l := newLink(x, a, b)
 	if err := s.CreateLink(ctx, l, byAdmin(x, linking.ActionCreate)); err != nil {
 		t.Fatal(err)
@@ -284,6 +287,7 @@ func TestAccMemberMerge(t *testing.T) {
 		want  int
 	}{
 		"admissions":    {`SELECT count(*) FROM account_users WHERE member_id = $1`, 1},
+		"first login":   {`SELECT count(*) FROM account_logins WHERE member_id = $1 AND first_login_at = '2026-11-01'`, 1},
 		"bindings":      {`SELECT count(*) FROM role_bindings WHERE actor_kind = 'user' AND actor_id = $1`, 2},
 		"keys":          {`SELECT count(*) FROM api_keys WHERE owner_user_id = $1`, 1},
 		"admin":         {`SELECT count(*) FROM organization_admins WHERE member_id = $1`, 1},

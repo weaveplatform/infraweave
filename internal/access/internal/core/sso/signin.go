@@ -229,6 +229,9 @@ type Identity struct {
 	// Email is the address the token names, only when it says
 	// email_verified is true; it is shown, never matched.
 	Email string `json:"email"`
+	// AvatarURL is the https URL of the person's picture, which the
+	// provider names itself; empty when it names none.
+	AvatarURL string `json:"avatarURL"`
 	// Groups are the provider's groups, empty, never nil, when the token
 	// names none.
 	Groups []string `json:"groups"`
@@ -244,7 +247,7 @@ type Identity struct {
 // string; the login, name and e-mail from the first of their claims that
 // is a non-empty string, the login falling back to the subject; the groups
 // as strings from their claim, none when it is absent or replaced by
-// _claim_names; and sid.
+// _claim_names; sid; and picture.
 //
 // ref: decision 0006 § "Human login"
 func (s Settings) Identity(claims map[string]any) (Identity, error) {
@@ -274,8 +277,24 @@ func (s Settings) Identity(claims map[string]any) (Identity, error) {
 	}
 	out.Groups = groups(claims, m[TargetGroups])
 	out.SID, _ = claims["sid"].(string)
+	picture, _ := claims["picture"].(string)
+	out.AvatarURL = avatar(picture)
 	return out, nil
 }
+
+// avatar is raw, a picture's URL as a provider names it, or empty when it
+// is no absolute https URL: a console shows the picture, and any other
+// scheme could run or leak in it.
+func avatar(raw string) string {
+	if u, err := url.Parse(raw); err != nil || u.Scheme != "https" || u.Host == "" || len(raw) > maxAvatarURL {
+		return ""
+	}
+	return raw
+}
+
+// maxAvatarURL is the longest picture URL kept, so a provider that sends
+// the picture itself as a URL stores nothing.
+const maxAvatarURL = 2048
 
 // verified reads email_verified, a boolean, or the string "true" that some
 // providers send.
