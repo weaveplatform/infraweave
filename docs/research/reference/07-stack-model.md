@@ -52,7 +52,7 @@ follows its most recent tracked run, and it is `NONE` while it has no runs
 | Vendor | the concrete type of `Stack.vendorConfig` (union `StackConfigVendor`) | There is no `vendor` field on `Stack`; see [typing traps](#9-typing-traps) [G]. |
 | Source | `provider`, `vcsIntegrationId`, `namespace`, `repository`, `repositoryURL`, `branch`, `projectRoot`, `additionalProjectGlobs`, `gitSparseCheckoutPaths` | VCS behaviour is report 11. |
 | State | `managesStateFile: Boolean!`, set once by `stackCreate(manageState:)` | Report 16. |
-| Current state | `state: StackState!`, `stateIsTerminal`, `stateSetAt`, `stateSetBy` | See [section 6](#6-stack-state). |
+| Current state | `state: StackState!`, `stateIsTerminal`, `stateSetAt`, `stateSetBy` | See [section 6](#6-stack-state); values observed in C390. |
 | Run blocker | `blocked: Boolean!`, `blocker: Run` | The run holding the stack's run lock; distinct from the user lock in [section 5](#5-lock-and-unlock-enable-and-disable) [G]. |
 | User lock | `lockedAt: Int`, `lockedBy: String`, `lockNote: String` | [G] |
 | Enabled flag | `isDisabled: Boolean!` | [G] |
@@ -252,6 +252,7 @@ prunes labelled resources whose YAML has gone; because pruning relies on `--prun
 | `externalStateAccessEnabled` | `Boolean` | `Boolean!` | TF `false` [S] | Read-only access to the state from outside the stack; needs managed state (report 16). | `opentofu.external_state_access` |
 | `concise` | `Boolean` | `Boolean!` | when unset at creation: `true` on 1.7+, else `false` [G] | Passes `-concise` to plan (1.7+) and to apply and destroy (1.10+) [D](https://docs.spacelift.io/vendors/opentofu); the schema's description names plan, apply and refresh instead [G]; which holds is *(unverified)* (C31). While on, a version constraint admitting anything below 1.7.0 is rejected, checked against the lowest admitted version [D](https://docs.spacelift.io/vendors/opentofu). Built-in workflow tool only. | `opentofu.logging.concise` (TF default `true`) |
 | `enableCPUProfiling` | `Boolean` | `Boolean!` | when unset at creation: `true` on 1.11+, else `false` [G] | Sets `TOFU_CPU_PROFILE` and uploads one pprof profile per run state; silently skipped below 1.11 [G] [D](https://docs.spacelift.io/vendors/opentofu). Built-in workflow tool only. | none; the provider does not expose it [D](https://docs.spacelift.io/vendors/opentofu/migration) |
+| `lockfileReadonly` | `Boolean` | `Boolean!` | none stated; off when unset | Passes `-lockfile=readonly` to `tofu init`, suppressing changes to the lock file [G]. | not checked |
 | `workflowTool` | `OpenTofuWorkflowTool` | `OpenTofuWorkflowTool!` | `OPENTOFU`, applied by the server (provider attribute optional and computed) [S] [D](https://docs.spacelift.io/concepts/configuration/runtime-configuration) | `OPENTOFU` or `CUSTOM` [G]; `CUSTOM` reads `.spacelift/workflow.yml` (report 20). | `opentofu.workflow_tool` |
 | `supportedFeatures` | none | `[OpenTofuFeatureCheck!]!` | read only | Per-feature support for the configured version [G]. | none |
 
@@ -427,7 +428,9 @@ jobs), not tasks or proposed runs [I: from the value descriptions].
 | `FINISHED`, `FAILED`, `DISCARDED`, `STOPPED` | The last tracked run ended in that state. |
 
 `stateIsTerminal` is true when no run is ongoing; `stateSetBy` is the run that
-last set the state [G]. The UI's predefined tabs group `UNCONFIRMED` as
+last set the state [G]. `destroyedByRun` names the run that destroyed the
+stack, and `failedDestroyRun` a planned destroy run that failed or was
+stopped [G] (C394). The UI's predefined tabs group `UNCONFIRMED` as
 needing attention, `FAILED` as failed, `NONE`, `CONFIRMED` and `REPLAN_REQUESTED` as on hold,
 `APPLYING`, `DESTROYING`, `INITIALIZING`, `PLANNING`, `PREPARING_APPLY` and `PREPARING_REPLAN` as in progress,
 and `FINISHED` as finished; `PREPARING`, `READY`, `DISCARDED` and `STOPPED` sit in no tab

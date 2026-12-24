@@ -337,7 +337,10 @@ func current(r *http.Request) *oauthUser {
 
 func (f *Fake) user(w http.ResponseWriter, r *http.Request) {
 	u := current(r)
-	answer(w, http.StatusOK, map[string]any{"id": u.id, "login": u.login, "name": u.name, "type": "User"})
+	answer(w, http.StatusOK, map[string]any{
+		"id": u.id, "login": u.login, "name": u.name, "type": "User",
+		"avatar_url": "https://avatars.example.com/" + u.login,
+	})
 }
 
 func (f *Fake) emails(w http.ResponseWriter, r *http.Request) {

@@ -30,7 +30,7 @@ const runColumns = `account_id, id, stack_id, type, state, state_version, state_
 	stop_requested_at, coalesce(stop_requested_by, ''), coalesce(stop_note, ''), stop_delivered_at,
 	kill_requested_at, coalesce(kill_requested_by, ''), coalesce(kill_note, ''), kill_delivered_at,
 	logs_deleted_at, resolved_config, organization_id, public_worker_pool_id,
-	workflow_id, module, title, coalesce(failed_in, ''), destroy_skipped, expect_failure`
+	workflow_id, module, title, coalesce(failed_in, ''), destroy_skipped, expect_failure, deletes_stack, commits`
 
 // insertColumns are runColumns as an INSERT names them, with the
 // priority_tier the claim orders by and without the delta, which a plan
@@ -39,7 +39,7 @@ const insertColumns = `account_id, id, stack_id, type, state, state_version, sta
 	commit, triggered_by, priority, drift_detection, runtime_config, force_apply_mode,
 	local_workspace, worker_pool_id, worker_id, created_at, updated_at, priority_tier, command,
 	skip_initialization, resolved_config, organization_id, public_worker_pool_id, workflow_id,
-	module_id, module, title, expect_failure`
+	module_id, module, title, expect_failure, deletes_stack, commits`
 
 // scanRun reads one row of runColumns.
 func scanRun(row pgx.Row) (lifecycle.Run, error) {
@@ -57,7 +57,8 @@ func scanRun(row pgx.Row) (lifecycle.Run, error) {
 		&skipInit, &r.ReplanTargets,
 		&stop.at, &stop.by, &stop.note, &stop.delivered,
 		&kill.at, &kill.by, &kill.note, &kill.delivered, &r.LogsDeletedAt, &r.ResolvedConfig,
-		&r.Organization, &r.PublicWorkerPool, &r.Workflow, &module, &r.Title, &failedIn, &r.DestroySkipped, &r.ExpectFailure)
+		&r.Organization, &r.PublicWorkerPool, &r.Workflow, &module, &r.Title, &failedIn, &r.DestroySkipped, &r.ExpectFailure,
+		&r.DeletesStack, &r.Commits)
 	if err != nil {
 		return lifecycle.Run{}, err //nolint:wrapcheck // the caller names the read
 	}
@@ -162,13 +163,13 @@ func (s *Store) Insert(ctx context.Context, run lifecycle.Run, step lifecycle.St
 	}
 	_, err = tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO runs (`+insertColumns+`)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, nullif($13, ''),
-			nullif($14, ''), $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)`,
+			nullif($14, ''), $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31)`,
 		run.Account, run.ID, run.Stack, string(run.Type), string(run.State), run.Version,
 		run.StateChangedAt, commit, run.TriggeredBy, string(run.Priority), run.DriftDetection,
 		[]byte(run.RuntimeConfig), run.ForceApply, run.LocalWorkspace, run.WorkerPool, run.Worker,
 		run.CreatedAt, run.UpdatedAt, kernel.RunTier(run.Priority, run.Type, run.DriftDetection),
 		command, skipInit, run.ResolvedConfig, run.Organization, run.PublicWorkerPool, run.Workflow,
-		moduleID, module, run.Title, run.ExpectFailure)
+		moduleID, module, run.Title, run.ExpectFailure, run.DeletesStack, run.Commits)
 	if err != nil {
 		return fmt.Errorf("runs: insert run %s: %w", run.ID, sql.Unavailable(err))
 	}
@@ -207,12 +208,18 @@ func (s *Store) Active(ctx context.Context, acct kernel.AccountID, stack kernel.
 	return r, true, nil
 }
 
-// Track makes run its stack's tracked run.
+// Track makes run its stack's tracked run, and, when it is a TRACKED run
+// entering APPLYING, the stack's last to apply.
 func (s *Store) Track(ctx context.Context, run lifecycle.Run) error {
-	_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO stack_run_state
-		(account_id, stack_id, tracked_run_id) VALUES ($1, $2, $3)
-		ON CONFLICT (account_id, stack_id) DO UPDATE SET tracked_run_id = excluded.tracked_run_id`,
-		run.Account, run.Stack, run.ID)
+	var applied *time.Time
+	if run.Type == kernel.RunTypeTracked && run.State == kernel.RunStateApplying {
+		applied = &run.StateChangedAt
+	}
+	_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO stack_run_state AS s
+		(account_id, stack_id, tracked_run_id, last_apply_at) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (account_id, stack_id) DO UPDATE SET tracked_run_id = excluded.tracked_run_id,
+			last_apply_at = coalesce(excluded.last_apply_at, s.last_apply_at)`,
+		run.Account, run.Stack, run.ID, applied)
 	if err != nil {
 		return fmt.Errorf("runs: track run %s: %w", run.ID, sql.Unavailable(err))
 	}

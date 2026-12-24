@@ -211,7 +211,8 @@ func TestAccTriggerBatchBroken(t *testing.T) {
 	}
 }
 
-// TestAccTriggerDestroy creates a stack's DESTROY run as the caller in
+// TestAccTriggerDestroy creates a deleted stack's DESTROY run, marked as
+// the one that deletes the stack, as the caller in
 // the caller's transaction, on its tracked commit, else its branch head;
 // it refuses a disabled stack, one another caller locked, naming the
 // holder, and one with no commit with a *stacksapi.Undestroyable, creating
@@ -229,7 +230,7 @@ func TestAccTriggerDestroy(t *testing.T) {
 		t.Helper()
 		if err := w.in(t, func(ctx context.Context) error {
 			r, ok, err := w.store.Active(ctx, w.acct, ids[slug], kernel.RunTypeDestroy, hash, "")
-			if err == nil && (!ok || r.TriggeredBy != "alice" || r.Commit.Branch != "main") {
+			if err == nil && (!ok || r.TriggeredBy != "alice" || r.Commit.Branch != "main" || !r.DeletesStack) {
 				t.Errorf("the destroy run of %s on %s = %+v, %v", slug, hash, r, ok)
 			}
 			return err

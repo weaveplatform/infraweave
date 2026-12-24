@@ -1027,6 +1027,99 @@
       ]
     },
     {
+      "id": "AuditTrailDestination",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "id",
+          "type": "ID!",
+          "nullable": false
+        },
+        {
+          "name": "endpoint",
+          "type": "String!",
+          "nullable": false
+        },
+        {
+          "name": "protocol",
+          "type": "AuditTrailDestinationProtocol!",
+          "nullable": false
+        },
+        {
+          "name": "headerNames",
+          "type": "[String!]!",
+          "nullable": false
+        },
+        {
+          "name": "batchSize",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "state",
+          "type": "AuditTrailDestinationState!",
+          "nullable": false
+        },
+        {
+          "name": "pauseReason",
+          "type": "AuditTrailDestinationPauseReason",
+          "nullable": true
+        },
+        {
+          "name": "pauseError",
+          "type": "AuditTrailDestinationDeliveryError",
+          "nullable": true
+        },
+        {
+          "name": "stateChangedAt",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "createdAt",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "lastDeliveredAt",
+          "type": "Int",
+          "nullable": true
+        }
+      ]
+    },
+    {
+      "id": "AuditTrailDestinationDeliveryError",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "httpStatus",
+          "type": "Int",
+          "nullable": true
+        },
+        {
+          "name": "message",
+          "type": "String!",
+          "nullable": false
+        },
+        {
+          "name": "occurredAt",
+          "type": "Int!",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "id": "AuditTrailDestinationTestResult",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "error",
+          "type": "AuditTrailDestinationDeliveryError",
+          "nullable": true
+        }
+      ]
+    },
+    {
       "id": "AuditTrailDriftDetectionIntegrationMetadata",
       "kind": "OBJECT",
       "fields": [
@@ -4513,6 +4606,11 @@
           "name": "afterUnknown",
           "type": "Boolean!",
           "nullable": false
+        },
+        {
+          "name": "context",
+          "type": "Boolean!",
+          "nullable": false
         }
       ]
     },
@@ -4627,6 +4725,13 @@
         },
         {
           "name": "attributeChanges",
+          "args": [
+            {
+              "name": "includeContext",
+              "type": "Boolean",
+              "nullable": true
+            }
+          ],
           "type": "[EntityAttributeChange!]!",
           "nullable": false
         }
@@ -4887,6 +4992,11 @@
           "name": "personalEnabled",
           "type": "Boolean!",
           "nullable": false
+        },
+        {
+          "name": "unavailableReason",
+          "type": "FeaturePreviewUnavailableReason",
+          "nullable": true
         }
       ]
     },
@@ -6988,6 +7098,11 @@
           "nullable": true
         },
         {
+          "name": "attachedAwsIntegrations",
+          "type": "[StackAwsIntegrationAttachment!]!",
+          "nullable": false
+        },
+        {
           "name": "attachedAzureIntegrations",
           "type": "[StackAzureIntegrationAttachment!]!",
           "nullable": false
@@ -8055,6 +8170,83 @@
           "name": "auditTrailDeleteWebhook",
           "type": "AuditTrailWebhook",
           "nullable": true
+        },
+        {
+          "name": "auditTrailDestinationCreate",
+          "args": [
+            {
+              "name": "input",
+              "type": "AuditTrailDestinationCreateInput!",
+              "nullable": false
+            }
+          ],
+          "type": "AuditTrailDestination!",
+          "nullable": false
+        },
+        {
+          "name": "auditTrailDestinationDelete",
+          "args": [
+            {
+              "name": "id",
+              "type": "ID!",
+              "nullable": false
+            }
+          ],
+          "type": "ID!",
+          "nullable": false
+        },
+        {
+          "name": "auditTrailDestinationPause",
+          "args": [
+            {
+              "name": "id",
+              "type": "ID!",
+              "nullable": false
+            }
+          ],
+          "type": "AuditTrailDestination!",
+          "nullable": false
+        },
+        {
+          "name": "auditTrailDestinationResume",
+          "args": [
+            {
+              "name": "id",
+              "type": "ID!",
+              "nullable": false
+            }
+          ],
+          "type": "AuditTrailDestination!",
+          "nullable": false
+        },
+        {
+          "name": "auditTrailDestinationTest",
+          "args": [
+            {
+              "name": "id",
+              "type": "ID!",
+              "nullable": false
+            }
+          ],
+          "type": "AuditTrailDestinationTestResult!",
+          "nullable": false
+        },
+        {
+          "name": "auditTrailDestinationUpdate",
+          "args": [
+            {
+              "name": "id",
+              "type": "ID!",
+              "nullable": false
+            },
+            {
+              "name": "input",
+              "type": "AuditTrailDestinationUpdateInput!",
+              "nullable": false
+            }
+          ],
+          "type": "AuditTrailDestination!",
+          "nullable": false
         },
         {
           "name": "auditTrailSetWebhook",
@@ -14732,6 +14924,11 @@
           "name": "concise",
           "type": "Boolean!",
           "nullable": false
+        },
+        {
+          "name": "lockfileReadonly",
+          "type": "Boolean!",
+          "nullable": false
         }
       ]
     },
@@ -15170,6 +15367,11 @@
         {
           "name": "sampleCount",
           "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "allowedActions",
+          "type": "[Action!]!",
           "nullable": false
         }
       ]
@@ -16115,6 +16317,11 @@
           "name": "auditTrailWebhook",
           "type": "AuditTrailWebhook",
           "nullable": true
+        },
+        {
+          "name": "auditTrailDestinations",
+          "type": "[AuditTrailDestination!]!",
+          "nullable": false
         },
         {
           "name": "searchAuditTrailEntries",
@@ -18075,6 +18282,23 @@
           "nullable": true
         },
         {
+          "name": "blobStorageFolders",
+          "args": [
+            {
+              "name": "vcsIntegrationID",
+              "type": "ID!",
+              "nullable": false
+            },
+            {
+              "name": "prefix",
+              "type": "String",
+              "nullable": true
+            }
+          ],
+          "type": "[String!]!",
+          "nullable": false
+        },
+        {
           "name": "branches",
           "args": [
             {
@@ -18662,6 +18886,111 @@
         {
           "name": "openTofuMigrationCounts",
           "type": "OpenTofuMigrationCounts!",
+          "nullable": false
+        },
+        {
+          "name": "stackVendorMigrationQueueSearch",
+          "args": [
+            {
+              "name": "input",
+              "type": "SearchInput!",
+              "nullable": false
+            },
+            {
+              "name": "sourceVendor",
+              "type": "StackVendor!",
+              "nullable": false
+            },
+            {
+              "name": "targetVendor",
+              "type": "StackVendor!",
+              "nullable": false
+            }
+          ],
+          "type": "StackVendorMigrationQueueSearchOutput!",
+          "nullable": false
+        },
+        {
+          "name": "stackVendorMigrationQueueSearchSuggestions",
+          "args": [
+            {
+              "name": "input",
+              "type": "SearchSuggestionsInput!",
+              "nullable": false
+            },
+            {
+              "name": "sourceVendor",
+              "type": "StackVendor!",
+              "nullable": false
+            },
+            {
+              "name": "targetVendor",
+              "type": "StackVendor!",
+              "nullable": false
+            }
+          ],
+          "type": "SearchSuggestionsOutput!",
+          "nullable": false
+        },
+        {
+          "name": "stackVendorMigrationEligibleStackSearch",
+          "args": [
+            {
+              "name": "input",
+              "type": "SearchInput!",
+              "nullable": false
+            },
+            {
+              "name": "sourceVendor",
+              "type": "StackVendor!",
+              "nullable": false
+            },
+            {
+              "name": "targetVendor",
+              "type": "StackVendor!",
+              "nullable": false
+            }
+          ],
+          "type": "SearchStacksOutput!",
+          "nullable": false
+        },
+        {
+          "name": "stackVendorMigrationEligibleStackSearchSuggestions",
+          "args": [
+            {
+              "name": "input",
+              "type": "SearchSuggestionsInput!",
+              "nullable": false
+            },
+            {
+              "name": "sourceVendor",
+              "type": "StackVendor!",
+              "nullable": false
+            },
+            {
+              "name": "targetVendor",
+              "type": "StackVendor!",
+              "nullable": false
+            }
+          ],
+          "type": "SearchSuggestionsOutput!",
+          "nullable": false
+        },
+        {
+          "name": "stackVendorMigrationCounts",
+          "args": [
+            {
+              "name": "sourceVendor",
+              "type": "StackVendor!",
+              "nullable": false
+            },
+            {
+              "name": "targetVendor",
+              "type": "StackVendor!",
+              "nullable": false
+            }
+          ],
+          "type": "StackVendorMigrationCounts!",
           "nullable": false
         },
         {
@@ -22232,8 +22561,13 @@
         },
         {
           "name": "value",
-          "type": "String!",
-          "nullable": false
+          "type": "String",
+          "nullable": true
+        },
+        {
+          "name": "values",
+          "type": "[String!]",
+          "nullable": true
         }
       ]
     },
@@ -24267,6 +24601,11 @@
           "nullable": true
         },
         {
+          "name": "failedDestroyRun",
+          "type": "Run",
+          "nullable": true
+        },
+        {
           "name": "afterApply",
           "type": "[String!]!",
           "nullable": false,
@@ -24466,6 +24805,11 @@
         },
         {
           "name": "entityCount",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "resourceCount",
           "type": "Int!",
           "nullable": false
         },
@@ -25167,6 +25511,11 @@
           "nullable": false
         },
         {
+          "name": "lockfileReadonly",
+          "type": "Boolean!",
+          "nullable": false
+        },
+        {
           "name": "workflowTool",
           "type": "OpenTofuWorkflowTool!",
           "nullable": false
@@ -25838,6 +26187,43 @@
       ]
     },
     {
+      "id": "StackVendorMigrationCounts",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "eligible",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "queued",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "succeeded",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "failed",
+          "type": "Int!",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "id": "StackVendorMigrationFailedIssue",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "failureReason",
+          "type": "String",
+          "nullable": true
+        }
+      ]
+    },
+    {
       "id": "StackVendorMigrationQueueCleanResult",
       "kind": "OBJECT",
       "fields": [
@@ -25854,6 +26240,90 @@
       "fields": [
         {
           "name": "queued",
+          "type": "Int!",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "id": "StackVendorMigrationQueueEntry",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "id",
+          "type": "ID!",
+          "nullable": false
+        },
+        {
+          "name": "stack",
+          "type": "Stack!",
+          "nullable": false
+        },
+        {
+          "name": "state",
+          "type": "StackVendorMigrationState!",
+          "nullable": false
+        },
+        {
+          "name": "issues",
+          "type": "[StackVendorMigrationIssue!]!",
+          "nullable": false
+        },
+        {
+          "name": "createdAt",
+          "type": "Int!",
+          "nullable": false
+        },
+        {
+          "name": "updatedAt",
+          "type": "Int!",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "id": "StackVendorMigrationQueueEntryConnection",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "cursor",
+          "type": "String!",
+          "nullable": false
+        },
+        {
+          "name": "node",
+          "type": "StackVendorMigrationQueueEntry!",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "id": "StackVendorMigrationQueueSearchOutput",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "edges",
+          "type": "[StackVendorMigrationQueueEntryConnection!]!",
+          "nullable": false
+        },
+        {
+          "name": "pageInfo",
+          "type": "PageInfo!",
+          "nullable": false
+        }
+      ]
+    },
+    {
+      "id": "StackVendorMigrationWaitingForRunsIssue",
+      "kind": "OBJECT",
+      "fields": [
+        {
+          "name": "runs",
+          "type": "[Run!]!",
+          "nullable": false
+        },
+        {
+          "name": "totalCount",
           "type": "Int!",
           "nullable": false
         }
@@ -29164,6 +29634,14 @@
       ]
     },
     {
+      "id": "StackVendorMigrationIssue",
+      "kind": "UNION",
+      "members": [
+        "StackVendorMigrationFailedIssue",
+        "StackVendorMigrationWaitingForRunsIssue"
+      ]
+    },
+    {
       "id": "TerraformEntity",
       "kind": "UNION",
       "members": [
@@ -29355,6 +29833,53 @@
         {
           "name": "oidcClaimMappings",
           "type": "ClaimMappingInput",
+          "nullable": true
+        }
+      ]
+    },
+    {
+      "id": "AuditTrailDestinationCreateInput",
+      "kind": "INPUT_OBJECT",
+      "fields": [
+        {
+          "name": "endpoint",
+          "type": "String!",
+          "nullable": false
+        },
+        {
+          "name": "headers",
+          "type": "StringMapInput",
+          "nullable": true
+        },
+        {
+          "name": "batchSize",
+          "type": "Int",
+          "nullable": true
+        }
+      ]
+    },
+    {
+      "id": "AuditTrailDestinationUpdateInput",
+      "kind": "INPUT_OBJECT",
+      "fields": [
+        {
+          "name": "endpoint",
+          "type": "String",
+          "nullable": true
+        },
+        {
+          "name": "setHeaders",
+          "type": "StringMapInput",
+          "nullable": true
+        },
+        {
+          "name": "removeHeaderNames",
+          "type": "[String!]",
+          "nullable": true
+        },
+        {
+          "name": "batchSize",
+          "type": "Int",
           "nullable": true
         }
       ]
@@ -31958,8 +32483,13 @@
         },
         {
           "name": "value",
-          "type": "String!",
-          "nullable": false
+          "type": "String",
+          "nullable": true
+        },
+        {
+          "name": "values",
+          "type": "[String!]",
+          "nullable": true
         }
       ]
     },
@@ -32459,6 +32989,11 @@
         },
         {
           "name": "enableCPUProfiling",
+          "type": "Boolean",
+          "nullable": true
+        },
+        {
+          "name": "lockfileReadonly",
           "type": "Boolean",
           "nullable": true
         },
@@ -33697,6 +34232,18 @@
           "name": "MODULE_PROPOSE_LOCAL_WORKSPACE"
         },
         {
+          "name": "POLICY_SIMULATE"
+        },
+        {
+          "name": "POLICY_CREATE"
+        },
+        {
+          "name": "POLICY_UPDATE"
+        },
+        {
+          "name": "POLICY_DELETE"
+        },
+        {
           "name": "RUN_CANCEL"
         },
         {
@@ -34066,6 +34613,45 @@
       ]
     },
     {
+      "id": "AuditTrailDestinationPauseReason",
+      "kind": "ENUM",
+      "values": [
+        {
+          "name": "REQUESTED"
+        },
+        {
+          "name": "SETTINGS_REJECTED"
+        },
+        {
+          "name": "DELIVERY_FAILING"
+        },
+        {
+          "name": "OTHER"
+        }
+      ]
+    },
+    {
+      "id": "AuditTrailDestinationProtocol",
+      "kind": "ENUM",
+      "values": [
+        {
+          "name": "OTLP_HTTP"
+        }
+      ]
+    },
+    {
+      "id": "AuditTrailDestinationState",
+      "kind": "ENUM",
+      "values": [
+        {
+          "name": "ACTIVE"
+        },
+        {
+          "name": "PAUSED"
+        }
+      ]
+    },
+    {
       "id": "AuditTrailEventType",
       "kind": "ENUM",
       "values": [
@@ -34388,22 +34974,13 @@
       "kind": "ENUM",
       "values": [
         {
-          "name": "FREE"
-        },
-        {
           "name": "CLOUD"
         },
         {
           "name": "ENTERPRISE"
         },
         {
-          "name": "V3_FREE"
-        },
-        {
           "name": "V3_CLOUD"
-        },
-        {
-          "name": "V4_FREE"
         },
         {
           "name": "V4_STARTER"
@@ -34778,6 +35355,18 @@
         },
         {
           "name": "FAILED"
+        }
+      ]
+    },
+    {
+      "id": "FeaturePreviewUnavailableReason",
+      "kind": "ENUM",
+      "values": [
+        {
+          "name": "PLAN"
+        },
+        {
+          "name": "SPACELIFT_INTELLIGENCE"
         }
       ]
     },
@@ -35670,6 +36259,9 @@
           "name": "NUMBER"
         },
         {
+          "name": "STRING_LIST"
+        },
+        {
           "name": "OTHER"
         }
       ]
@@ -35977,6 +36569,21 @@
         },
         {
           "name": "Terragrunt"
+        }
+      ]
+    },
+    {
+      "id": "StackVendorMigrationState",
+      "kind": "ENUM",
+      "values": [
+        {
+          "name": "QUEUED"
+        },
+        {
+          "name": "SUCCEEDED"
+        },
+        {
+          "name": "FAILED"
         }
       ]
     },

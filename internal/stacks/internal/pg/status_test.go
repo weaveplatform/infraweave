@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
@@ -24,6 +25,8 @@ type status struct {
 	driftErr error
 	waiting  map[kernel.ULID]bool
 	waitErr  error
+	records  map[kernel.ULID]stacksapi.RunRecord
+	recErr   error
 }
 
 func (status) RunStack(context.Context, kernel.AccountID, kernel.ULID) (kernel.ULID, error) {
@@ -40,6 +43,10 @@ func (s status) Drifted(context.Context, kernel.AccountID, []kernel.ULID) (map[k
 
 func (s status) NeedApproval(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]bool, error) {
 	return s.waiting, errors.Join(s.err, s.waitErr)
+}
+
+func (s status) RunRecords(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]stacksapi.RunRecord, error) {
+	return s.records, errors.Join(s.err, s.recErr)
 }
 
 func (s status) Outputs(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]stacksapi.Output, error) {
@@ -142,7 +149,30 @@ func TestAccHandlersStatus(t *testing.T) {
 		t.Errorf("a stack whose run waits for an approval: needsApproval %v, %v", v.NeedsApproval, err)
 	}
 
+	if v.Ulid != infra.ID.String() || v.StateSetAt != nil || v.StateSetBy != nil || v.LastApplyAt != nil ||
+		v.DestroyedByRun != nil || v.FailedDestroyRun != nil {
+		t.Errorf("a stack no run changed the state of: %+v", v)
+	}
+	at, applied, destroy := time.Unix(1_800_000_003, 0), time.Unix(1_800_000_000, 0), kernel.NewULID()
+	s.SetStackStatus(status{records: map[kernel.ULID]stacksapi.RunRecord{infra.ID: {
+		StateSetAt: &at, StateSetBy: &run, LastApplyAt: &applied, FailedDestroy: &run, Destroyed: &destroy,
+	}}})
+	if v, err = read(); err != nil || *v.StateSetAt != 1_800_000_003 || *v.StateSetBy != run.String() ||
+		*v.LastApplyAt != 1_800_000_000 || v.FailedDestroyRun.Id != run.String() || v.DestroyedByRun != nil {
+		t.Errorf("an enabled stack its runs changed: %+v, %v", v, err)
+	}
+	if _, err := f.svc.SetDisabled(ctx, f.admin, "infra", true); err != nil {
+		t.Fatal(err)
+	}
+	if v, err = read(); err != nil || v.DestroyedByRun == nil || v.DestroyedByRun.Id != destroy.String() {
+		t.Errorf("a destroyed stack: destroyedByRun %+v, %v", v.DestroyedByRun, err)
+	}
+
 	down := errors.New("runs down")
+	s.SetStackStatus(status{recErr: down})
+	if _, err := read(); !errors.Is(err, down) {
+		t.Errorf("a view whose run records fail = %v", err)
+	}
 	s.SetStackStatus(status{waitErr: down})
 	if _, err := read(); !errors.Is(err, down) {
 		t.Errorf("a view whose approvals fail = %v", err)

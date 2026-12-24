@@ -235,6 +235,7 @@ func (f *Fake) Handler() http.Handler {
 			r.Get("/pull-requests/{request}", f.nativeRequest)
 			r.Get("/webhooks", f.listWebhooks)
 			r.Get("/branches", f.branches)
+			r.Get("/tags", f.tags)
 			r.Get("/tags/*", f.tag)
 			r.Get("/commits/{commit}", f.commit)
 			r.Get("/commits", f.commits)
@@ -380,6 +381,28 @@ func (f *Fake) branches(w http.ResponseWriter, r *http.Request) {
 				"latestCommit": b.Commit, "latestChangeset": b.Commit,
 			})
 		}
+	}
+	paged(w, r, out)
+}
+
+// tags lists the repository's tags by their last change, the newest first as
+// the request must ask.
+func (f *Fake) tags(w http.ResponseWriter, r *http.Request) {
+	repo := r.Context().Value(repoKey).(*repository) //nolint:forcetypeassert // member sets it
+	if r.URL.Query().Get("orderBy") != "MODIFICATION" {
+		answer(w, http.StatusBadRequest, problem("the fake lists tags by modification alone"))
+		return
+	}
+	ts, err := repo.repo.Tags()
+	if err != nil {
+		answer(w, http.StatusInternalServerError, problem(err.Error()))
+		return
+	}
+	out := make([]map[string]any, 0, len(ts))
+	for _, tag := range ts {
+		out = append(out, map[string]any{
+			"id": "refs/tags/" + tag.Name, "displayId": tag.Name, "type": "TAG", "latestCommit": tag.Commit, "hash": tag.Object,
+		})
 	}
 	paged(w, r, out)
 }

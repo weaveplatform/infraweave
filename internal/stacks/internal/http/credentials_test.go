@@ -3,10 +3,12 @@ package http
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	"github.com/weaveplatform/infraweave/internal/stacks/internal/core"
 )
@@ -17,6 +19,7 @@ import (
 type credentialReader struct {
 	names   map[kernel.ULID][]string
 	gcp     map[kernel.ULID]stacksapi.GCPIntegration
+	legacy  map[kernel.ULID]stacksapi.LegacyAws
 	err     error
 	failing string
 }
@@ -33,6 +36,13 @@ func (c credentialReader) GCPIntegrations(context.Context, kernel.AccountID, []k
 		return nil, c.err
 	}
 	return c.gcp, nil
+}
+
+func (c credentialReader) LegacyAws(context.Context, kernel.AccountID, []stacksapi.Stack) (map[kernel.ULID]stacksapi.LegacyAws, error) {
+	if c.failing == "legacy" {
+		return nil, c.err
+	}
+	return c.legacy, nil
 }
 
 // storedConfig answers one stored variable for every stack.
@@ -84,7 +94,7 @@ func TestUnitRuntimeConfigCredentials(t *testing.T) {
 		t.Errorf("bare stack's elements %+v", views[1].RuntimeConfig)
 	}
 	broken := errors.New("cloud unavailable")
-	for _, failing := range []string{"variables", "gcp"} {
+	for _, failing := range []string{"variables", "gcp", "legacy"} {
 		server.BindCredentials(credentialReader{err: broken, failing: failing})
 		if _, err := server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...); !errors.Is(err, broken) {
 			t.Fatalf("%s: err = %v", failing, err)
@@ -95,8 +105,7 @@ func TestUnitRuntimeConfigCredentials(t *testing.T) {
 // TestUnitStackIntegrationsAnswerTheGCPIntegration checks that a
 // stack's integrations answer its Google Cloud integration activated with
 // its account and scopes, and its provider when its worker generates the
-// token, and that a stack without one or drift detection answers no
-// integrations.
+// token, and that a stack without one answers it inactive.
 func TestUnitStackIntegrationsAnswerTheGCPIntegration(t *testing.T) {
 	t.Parallel()
 	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
@@ -130,7 +139,43 @@ func TestUnitStackIntegrationsAnswerTheGCPIntegration(t *testing.T) {
 		*w.Gcp.WorkloadIdentityProvider != provider {
 		t.Fatalf("a worker's integrations = %+v", w)
 	}
-	if views[1].Integrations != nil {
-		t.Fatalf("a stack without integrations answers %+v", views[1].Integrations)
+	if in := views[1].Integrations; in == nil || in.Gcp.Activated || in.Gcp.TokenScopes == nil || in.Aws.Activated {
+		t.Fatalf("a stack without integrations answers %+v", in)
+	}
+}
+
+// TestUnitStackIntegrationsAnswerTheLegacyAwsRole checks that a stack's
+// integrations answer its legacy AWS role activated, and a stack without
+// one the trust policy statement and link its role would need, inactive.
+func TestUnitStackIntegrationsAnswerTheLegacyAwsRole(t *testing.T) {
+	t.Parallel()
+	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	account := kernel.NewAccountID()
+	stacks := []core.Stack{
+		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "a"}, VendorConfig: []byte(`{}`)}},
+		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "b"}, VendorConfig: []byte(`{}`)}},
+	}
+	server.BindCredentials(credentialReader{legacy: map[kernel.ULID]stacksapi.LegacyAws{
+		stacks[0].ID: {
+			RoleARN: "arn:aws:iam::222222222222:role/l", Region: new("eu-west-1"), Duration: 900, Worker: true,
+			ExternalID: "ours", Statement: "statement a", Link: "link a",
+		},
+		stacks[1].ID: {Statement: "statement b", Link: "link b"},
+	}})
+	views, err := server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []api.StackIntegrationAws{
+		{
+			Activated: true, AssumedRoleArn: new("arn:aws:iam::222222222222:role/l"), Region: new("eu-west-1"),
+			DurationSeconds: new(int32(900)), GenerateCredentialsInWorker: true, ExternalID: new("ours"),
+			AssumeRolePolicyStatement: "statement a", AssumeRoleLink: "link a",
+		},
+		{AssumeRolePolicyStatement: "statement b", AssumeRoleLink: "link b"},
+	} {
+		if got := views[i].Integrations.Aws; !reflect.DeepEqual(got, want) {
+			t.Errorf("stack %d's aws = %+v, want %+v", i, got, want)
+		}
 	}
 }

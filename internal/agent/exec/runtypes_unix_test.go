@@ -123,16 +123,18 @@ func TestUnitExecTaskSkipsInitialization(t *testing.T) {
 // the destroy, and a test run's after it applies, between the destroy
 // hooks; a failed destroy or task fails its phase, naming its exit
 // status, and runs no after-hook of it. A concise run's plan, apply and
-// destroy pass -concise.
+// destroy pass -concise, and a run with a read-only lock file passes its
+// flag to init.
 func TestUnitExecDestroys(t *testing.T) {
 	for name, c := range map[string]struct {
-		typ     wire.RunSpecRunType
-		concise bool
-		then    map[wire.WorkerState]string
-		task    *wire.RunSpecTask
-		env     []string
-		events  []string
-		traced  []string
+		typ      wire.RunSpecRunType
+		concise  bool
+		readonly bool
+		then     map[wire.WorkerState]string
+		task     *wire.RunSpecTask
+		env      []string
+		events   []string
+		traced   []string
 	}{
 		"a destroy run": {
 			typ:  wire.DESTROY,
@@ -166,9 +168,10 @@ func TestUnitExecDestroys(t *testing.T) {
 				"after_run FAILED",
 			},
 		},
-		"a concise test run": {
-			typ:     wire.TESTING,
-			concise: true,
+		"a concise test run with a read-only lock file": {
+			typ:      wire.TESTING,
+			concise:  true,
+			readonly: true,
 			then: map[wire.WorkerState]string{
 				wire.WorkerStatePLANNING: "APPLYING", wire.WorkerStateAPPLYING: "DESTROYING",
 			},
@@ -177,7 +180,7 @@ func TestUnitExecDestroys(t *testing.T) {
 				"APPLYING succeeded 6", "DESTROYING succeeded 7",
 			},
 			traced: []string{
-				"init -input=false -lock-timeout=5m0s",
+				"init -input=false -lock-timeout=5m0s -lockfile=readonly",
 				"plan -input=false -lock-timeout=5m0s -lock=true -concise -out=infraweave.plan",
 				"show -json infraweave.plan",
 				"apply -input=false -lock-timeout=5m0s -concise infraweave.plan",
@@ -236,6 +239,9 @@ func TestUnitExecDestroys(t *testing.T) {
 			w.h.Spec.Run.Type, w.h.Spec.Task = c.typ, c.task
 			if c.concise {
 				w.h.Spec.Tool.ConcisePlan, w.h.Spec.Tool.ConciseApply = &c.concise, &c.concise
+			}
+			if c.readonly {
+				w.h.Spec.Tool.LockfileReadonly = &c.readonly
 			}
 			w.h.Spec.Hooks = map[string][]string{
 				"before_destroy": {hook("before_destroy", "TF_VAR_infraweave_run_state")},

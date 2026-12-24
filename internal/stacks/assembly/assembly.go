@@ -189,10 +189,12 @@ func (d *Domain) BindConfiguration(c stacksapi.StackConfiguration) {
 	d.api.BindConfiguration(c)
 }
 
-// BindAwsAttachments binds the cloud domain's reader of each stack's AWS
-// integration attachments, a back edge internal/app binds after it
+// BindCloudAttachments binds the cloud domain's reader of each stack's AWS
+// and Azure integration attachments, a back edge internal/app binds after it
 // constructs that domain; until then a stack lists none.
-func (d *Domain) BindAwsAttachments(a stacksapi.StackAwsAttachments) { d.api.BindAwsAttachments(a) }
+func (d *Domain) BindCloudAttachments(a stacksapi.StackCloudAttachments) {
+	d.api.BindCloudAttachments(a)
+}
 
 // BindCredentials binds the cloud domain's reader of the computed
 // variables each stack's runs receive their cloud credentials in, a back
@@ -222,6 +224,11 @@ func (d *Domain) BindSchedules(s stacksapi.StackSchedules) { d.api.BindSchedules
 // versions each stack uses, a back edge internal/app binds after it
 // constructs that domain.
 func (d *Domain) BindModuleVersions(m stacksapi.ModuleVersionsUsed) { d.api.BindModuleVersions(m) }
+
+// BindRepositoryTags binds the vcs domain's reader of the tags of stacks'
+// repositories, a back edge internal/app binds after it constructs that
+// domain; until then a stack lists none.
+func (d *Domain) BindRepositoryTags(r stacksapi.RepositoryTagReader) { d.api.BindRepositoryTags(r) }
 
 // BindPullRequests binds the VCS request history reader after construction.
 func (d *Domain) BindPullRequests(r stacksapi.PullRequestReader) { d.api.BindPullRequests(r) }

@@ -177,7 +177,7 @@ func New(d Deps) *Domain {
 		svc: svc, workers: wk, samples: samples, log: log,
 		api: http.New(svc, images.New(store), wk, d.Authz, d.Spaces).WithOptions(http.Options{
 			Quotas: d.Quotas, PublicEnabled: d.PublicPool.Enabled,
-			Egress: d.PublicPool.OutgoingIPAddresses, Samples: samples,
+			Egress: d.PublicPool.OutgoingIPAddresses, EgressIPv6: d.PublicPool.OutgoingIPv6CIDRs, Samples: samples,
 		}),
 	}
 }

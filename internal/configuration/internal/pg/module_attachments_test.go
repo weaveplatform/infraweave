@@ -122,8 +122,8 @@ func (r *registry) where(method string, keep func(configapi.ModuleContextAttachm
 	return out, nil
 }
 
-func (r *registry) ContextAttachments(_ context.Context, _ kernel.AccountID, c kernel.ULID) ([]configapi.ModuleContextAttachment, error) {
-	return r.where("ContextAttachments", func(a configapi.ModuleContextAttachment) bool { return a.Context == c })
+func (r *registry) ContextAttachments(_ context.Context, _ kernel.AccountID, cs ...kernel.ULID) ([]configapi.ModuleContextAttachment, error) {
+	return r.where("ContextAttachments", func(a configapi.ModuleContextAttachment) bool { return slices.Contains(cs, a.Context) })
 }
 
 func (r *registry) ModuleContexts(_ context.Context, _ kernel.AccountID, m kernel.ULID) ([]configapi.ModuleContextAttachment, error) {

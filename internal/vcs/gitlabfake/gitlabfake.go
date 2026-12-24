@@ -249,6 +249,7 @@ func (f *Fake) Handler() http.Handler {
 			r.Get("/repository/commits", f.commits)
 			r.Get("/repository/tree", f.tree)
 			r.Get("/repository/merge_base", f.mergeBase)
+			r.Get("/repository/tags", f.tags)
 			r.Get("/repository/tags/{tag}", f.tag)
 			r.Get("/repository/files/{file}/raw", f.raw)
 			r.Get("/repository/compare", f.compare)
@@ -492,6 +493,26 @@ func (f *Fake) branches(w http.ResponseWriter, r *http.Request) {
 			out,
 			map[string]any{"name": b.Name, "commit": map[string]string{"id": b.Commit}},
 		)
+	}
+	paged(w, r, out)
+}
+
+// tags lists the project's tags, the most recently updated first as the
+// request must ask.
+func (f *Fake) tags(w http.ResponseWriter, r *http.Request) {
+	p := r.Context().Value(projectKey).(*project) //nolint:forcetypeassert // member sets it
+	if q := r.URL.Query(); q.Get("order_by") != "updated" || q.Get("sort") != "desc" {
+		answer(w, http.StatusBadRequest, message("the fake lists tags by update alone"))
+		return
+	}
+	ts, err := p.repo.Tags()
+	if err != nil {
+		answer(w, http.StatusInternalServerError, message(err.Error()))
+		return
+	}
+	out := make([]map[string]any, 0, len(ts))
+	for _, tag := range ts {
+		out = append(out, map[string]any{"name": tag.Name, "target": tag.Object, "commit": map[string]string{"id": tag.Commit}})
 	}
 	paged(w, r, out)
 }

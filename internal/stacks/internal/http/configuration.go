@@ -28,6 +28,14 @@ func (unbound) PullRequests(context.Context, kernel.AccountID, []stacksapi.Setti
 	return map[kernel.ULID][]stacksapi.PullRequest{}, nil
 }
 
+func (unbound) WebHosts(context.Context, kernel.AccountID, []stacksapi.Settings) (map[kernel.ULID]string, error) {
+	return map[kernel.ULID]string{}, nil
+}
+
+func (unbound) RepositoryTags(context.Context, kernel.AccountID, []stacksapi.Settings) (map[kernel.ULID][]string, error) {
+	return map[kernel.ULID][]string{}, nil
+}
+
 func (unbound) RolledBack(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]bool, error) {
 	return map[kernel.ULID]bool{}, nil
 }
@@ -68,6 +76,18 @@ func (unbound) AwsAttachments(context.Context, kernel.Principal, []kernel.ULID) 
 	return map[kernel.ULID][]stacksapi.AwsAttachment{}, nil
 }
 
+func (unbound) AzureAttachments(context.Context, kernel.Principal, []kernel.ULID) (map[kernel.ULID][]stacksapi.AzureAttachment, error) {
+	return map[kernel.ULID][]stacksapi.AzureAttachment{}, nil
+}
+
+func (unbound) LegacyAws(context.Context, kernel.AccountID, []stacksapi.Stack) (map[kernel.ULID]stacksapi.LegacyAws, error) {
+	return map[kernel.ULID]stacksapi.LegacyAws{}, nil
+}
+
+func (unbound) RunRecords(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]stacksapi.RunRecord, error) {
+	return map[kernel.ULID]stacksapi.RunRecord{}, nil
+}
+
 func (unbound) CredentialVariables(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]string, error) {
 	return map[kernel.ULID][]string{}, nil
 }
@@ -91,10 +111,11 @@ func (unbound) ModuleVersionsUsed(context.Context, kernel.Principal, []kernel.UL
 // edges holds the server's back edges. Every copy of a Server shares
 // one, so a binding made after the server was handed out reaches it.
 type edges struct {
-	aws         stacksapi.StackAwsAttachments
+	attachments stacksapi.StackCloudAttachments
 	credentials stacksapi.StackCredentials
 	policies    stacksapi.StackPolicies
 	requests    stacksapi.PullRequestReader
+	tags        stacksapi.RepositoryTagReader
 	config      stacksapi.StackConfiguration
 	status      stacksapi.StackStatus
 	rollbacks   stacksapi.StateRollbacks
@@ -111,16 +132,21 @@ func policyView(p stacksapi.AttachedPolicy) api.StackPolicyAttachment {
 		records = append(records, api.PolicyEvaluationRecord{Key: record.ID.String(), Outcome: record.Outcome, Timestamp: unix(record.CreatedAt.Unix())})
 	}
 	return api.StackPolicyAttachment{
-		Id:                p.ID.String(),
-		PolicyId:          p.Policy.String(),
-		PolicyName:        p.Name,
-		PolicyBody:        p.Body,
-		PolicyLabels:      orEmpty(p.Labels),
-		PolicyType:        api.PolicyType(p.Type),
-		IsAutoattached:    p.Autoattached,
-		EvaluationRecords: records,
+		Id:                 p.ID.String(),
+		PolicyId:           p.Policy.String(),
+		PolicyName:         p.Name,
+		PolicyBody:         p.Body,
+		PolicyLabels:       orEmpty(p.Labels),
+		PolicyType:         api.PolicyType(p.Type),
+		PolicyTemplateSlug: p.TemplateSlug,
+		IsAutoattached:     p.Autoattached,
+		EvaluationRecords:  records,
 	}
 }
+
+// BindRepositoryTags binds the read of the tags of stacks' repositories
+// after VCS construction.
+func (s Server) BindRepositoryTags(r stacksapi.RepositoryTagReader) { s.edges.tags = r }
 
 // BindPullRequests binds the request history read after VCS construction.
 func (s Server) BindPullRequests(r stacksapi.PullRequestReader) { s.edges.requests = r }
@@ -129,10 +155,10 @@ func (s Server) BindPullRequests(r stacksapi.PullRequestReader) { s.edges.reques
 // runs during construction, before the server serves a request.
 func (s Server) BindConfiguration(c stacksapi.StackConfiguration) { s.edges.config = c }
 
-// BindAwsAttachments makes a what every copy of s reads a stack's AWS
-// integration attachments through. It runs during construction, before
+// BindCloudAttachments makes a what every copy of s reads a stack's AWS
+// and Azure integration attachments through. It runs during construction, before
 // the server serves a request.
-func (s Server) BindAwsAttachments(a stacksapi.StackAwsAttachments) { s.edges.aws = a }
+func (s Server) BindCloudAttachments(a stacksapi.StackCloudAttachments) { s.edges.attachments = a }
 
 // awsAttachmentViews are a stack's AWS integration attachments as the API
 // answers them.
@@ -147,6 +173,36 @@ func awsAttachmentViews(as []stacksapi.AwsAttachment) []api.StackAwsIntegrationA
 		})
 	}
 	return out
+}
+
+// azureAttachmentViews are a stack's Azure integration attachments as the
+// API answers them.
+func azureAttachmentViews(as []stacksapi.AzureAttachment) []api.StackAzureIntegrationAttachment {
+	out := make([]api.StackAzureIntegrationAttachment, 0, len(as))
+	for _, a := range as {
+		out = append(out, api.StackAzureIntegrationAttachment{
+			Id: a.ID, IntegrationId: a.Integration.String(), IntegrationName: a.Name,
+			IntegrationDisplayName: a.DisplayName, Labels: orEmpty(a.Labels),
+			DefaultSubscriptionId: a.DefaultSubscriptionID, SubscriptionId: a.SubscriptionID,
+			Read: a.Read, Write: a.Write, IsAutoattached: a.Autoattached,
+		})
+	}
+	return out
+}
+
+// legacyAwsView is a stack's legacy AWS role as the API answers it,
+// inactive with the policy a role would need when the stack has none.
+func legacyAwsView(l stacksapi.LegacyAws) api.StackIntegrationAws {
+	v := api.StackIntegrationAws{AssumeRoleLink: l.Link, AssumeRolePolicyStatement: l.Statement}
+	if l.RoleARN == "" {
+		return v
+	}
+	v.Activated, v.AssumedRoleArn, v.DurationSeconds = true, &l.RoleARN, &l.Duration
+	v.GenerateCredentialsInWorker, v.Region = l.Worker, l.Region
+	if l.ExternalID != "" {
+		v.ExternalID = &l.ExternalID
+	}
+	return v
 }
 
 // BindCredentials makes c what every copy of s reads the computed cloud
@@ -240,13 +296,15 @@ func scheduleViews(v *api.Stack, slug string, ss []stacksapi.Schedule) error {
 	return nil
 }
 
-// integrationsView is a stack's integrations as the API answers them for
-// a stack with the drift detection configuration d: awsV2 its AWS
-// attachments, aws, azure, slack and webhooks empty, as no domain keeps
-// them.
-func integrationsView(aws []api.StackAwsIntegrationAttachment, d *stacksapi.DriftDetection, gcp *stacksapi.GCPIntegration) *api.StackIntegrations {
+// integrationsView is a stack's integrations as the API answers them:
+// awsV2 and azure its attachments aws and azure, aws its legacy AWS role,
+// gcp its Google Cloud integration, inactive when nil, and its drift
+// detection d; slack and webhooks are empty, as no domain keeps them.
+func integrationsView(aws []api.StackAwsIntegrationAttachment, azure []api.StackAzureIntegrationAttachment, legacy stacksapi.LegacyAws,
+	d *stacksapi.DriftDetection, gcp *stacksapi.GCPIntegration,
+) *api.StackIntegrations {
 	v := &api.StackIntegrations{
-		AwsV2: aws, Azure: []api.StackAzureIntegrationAttachment{},
+		AwsV2: aws, Azure: azure, Aws: legacyAwsView(legacy),
 		Gcp:      api.StackIntegrationGcp{TokenScopes: []string{}},
 		Slack:    api.StackIntegrationSlack{ChannelNames: []string{}},
 		Webhooks: []api.WebhooksIntegration{},
@@ -401,21 +459,6 @@ func runtimeViews(es []stacksapi.ConfigElementWithSource) []api.ConfigElementWit
 		out = append(out, v)
 	}
 	return out
-}
-
-// stackIntegrations are the integrations of the stack id as its view
-// answers them, given its AWS attachments, the page's drift detections
-// and Google Cloud integrations; none when the stack has neither of the
-// last two.
-func stackIntegrations(aws []api.StackAwsIntegrationAttachment, detections map[kernel.ULID]stacksapi.DriftDetection,
-	gcp map[kernel.ULID]stacksapi.GCPIntegration, id kernel.ULID,
-) *api.StackIntegrations {
-	d, detects := detections[id]
-	g, integrated := gcp[id]
-	if !detects && !integrated {
-		return nil
-	}
-	return integrationsView(aws, optional(d, detects), optional(g, integrated))
 }
 
 // optional is &v when ok, nil otherwise.

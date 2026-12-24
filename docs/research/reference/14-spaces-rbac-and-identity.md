@@ -1323,7 +1323,7 @@ through Terraform land in state [S] `terraform-schema.json`.
 | `managedUsers` | `[ManagedUser!]!` | Members of this group, returned as ManagedUser resolvers. |
 | `accessRules` | `[SpaceAccessRule!]!` | List of permissions given explicitly to given user group. |
 | `identityProvider` | `IdentityProvider!` | Identity provider authorized with group permissions. |
-| `lastLoginTime` | `Int` | Unix timestamp (in seconds) at which user from this group was last authenticated. |
+| `lastLoginTime` | `Int` | Unix timestamp (in seconds) at which user from this group was last authenticated (C395). |
 | `status` | `UserGroupStatus!` | Status is user group status. |
 | `description` | `String!` | Description is optional, user-provided text describing the group resource or serving as a human-readable name. |
 | `userRoleBindings` | `[UserGroupRoleBinding!]!` | List of user group role bindings for this group. |

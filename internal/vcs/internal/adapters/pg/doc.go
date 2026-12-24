@@ -16,6 +16,9 @@
 // Center versions. Bind, current-head holds, native-reference acknowledgement
 // and minimization bookkeeping join the caller's transaction. Account purge
 // removes these credential-free records in bounded batches.
+// Repository tag lists carry a revision, which a provider's listing must
+// still match to be written, so it never undoes a push it did not see;
+// TagsOf reads the lists of a page of stacks or modules in one query.
 //
 // # Input and output
 //
@@ -24,7 +27,7 @@
 //
 // # Dependencies
 //
-// It imports pgx, the domain's integration and source packages,
+// It imports pgx, the domain's integration and source and tags packages,
 // internal/kernel and its search package, platform/crypt, platform/sql
 // and its search, integrity and migrate packages, and platform/tx. The
 // domain's assembly constructs it and internal/app registers its stream.

@@ -24,10 +24,12 @@ func (s *Service) StackElement(ctx context.Context, acct kernel.AccountID, slug,
 
 // SetStackElement creates or replaces the element in.Name of p's
 // account's stack slug and reports whether it created it, holding the
-// stack so a delete of it waits. The route has decided STACK_ADD_CONFIG
-// on the stack's space. Refusals point under at, the element's place in
-// the request body, and its name at at+name. A new element may not take a
-// name an attached context sets; replacing the stack's own stays allowed.
+// stack so a delete of it waits. The element's kind, plaintext or secret,
+// takes its own action on the stack's space, which STACK_ADD_CONFIG
+// covers, and replacing one of the other kind both kinds'. Refusals
+// point under at, the element's place in the request body, and its name
+// at at+name. A new element may not take a name an attached context sets;
+// replacing the stack's own stays allowed.
 //
 // ref: decision 0008 § "The run specification and its secrets"
 func (s *Service) SetStackElement(ctx context.Context, p kernel.Principal, slug string, in ElementInput, at, name string) (Element, bool, error) {
@@ -40,14 +42,14 @@ func (s *Service) SetStackElement(ctx context.Context, p kernel.Principal, slug 
 	var e Element
 	var created bool
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		owner, err := s.stackOwner(ctx, p.AccountID, slug)
+		owner, space, err := s.stackOwner(ctx, p.AccountID, slug)
 		if err != nil {
 			return err
 		}
 		if err := s.stackElementName(ctx, p.AccountID, owner, in.Name, at+name); err != nil {
 			return err
 		}
-		e, created, err = s.set(ctx, p.AccountID, owner, in, at)
+		e, created, err = s.set(ctx, p.AccountID, owner, in, at, s.permit(p, addToStack, space))
 		return err
 	})
 	return e, created, err //nolint:wrapcheck // each step in the transaction names itself
@@ -93,17 +95,21 @@ func (s *Service) stackElementName(ctx context.Context, acct kernel.AccountID, o
 }
 
 // DeleteStackElement deletes the element name of p's account's stack slug
-// and answers it as it was. The route has decided STACK_DELETE_CONFIG on
-// the stack's space.
+// and answers it as it was. The element's kind, plaintext or secret,
+// takes its own action on the stack's space, which STACK_DELETE_CONFIG
+// covers.
 func (s *Service) DeleteStackElement(ctx context.Context, p kernel.Principal, slug, name string) (Element, error) {
 	var e Element
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		owner, err := s.stackOwner(ctx, p.AccountID, slug)
+		owner, space, err := s.stackOwner(ctx, p.AccountID, slug)
 		if err != nil {
 			return err
 		}
 		if e, err = s.element(ctx, p.AccountID, owner, name); err != nil {
 			return err //nolint:wrapcheck // the store names the read
+		}
+		if err := s.permit(p, deleteFromStack, space)(ctx, e.WriteOnly); err != nil {
+			return err
 		}
 		//nolint:wrapcheck // as above
 		return s.deleteElements(ctx, p.AccountID, owner, []string{name})
@@ -138,33 +144,33 @@ func (s *Service) stack(ctx context.Context, acct kernel.AccountID, slug string)
 }
 
 // stackOwner is the owner of acct's stack slug's elements, or of its
-// module slug's when no stack has it, with the stack held and its
-// elements locked for the caller's transaction: a stack's row is the
-// stacks domain's, and a module's the registry's, so no row lock orders
-// two writers of one element as a context's row does.
-func (s *Service) stackOwner(ctx context.Context, acct kernel.AccountID, slug string) (Owner, error) {
+// module slug's when no stack has it, and its space, with the stack held
+// and its elements locked for the caller's transaction: a stack's row is
+// the stacks domain's, and a module's the registry's, so no row lock
+// orders two writers of one element as a context's row does.
+func (s *Service) stackOwner(ctx context.Context, acct kernel.AccountID, slug string) (Owner, kernel.ULID, error) {
 	st, err := s.stack(ctx, acct, slug)
 	if _, missing := errors.AsType[*Missing](err); missing && s.modules != nil {
 		m, merr := s.modules.Target(ctx, acct, slug)
 		if errors.Is(merr, configapi.ErrNoModule) {
-			return Owner{}, err
+			return Owner{}, kernel.ULID{}, err
 		} else if merr != nil {
-			return Owner{}, merr //nolint:wrapcheck // the registry names the read
+			return Owner{}, kernel.ULID{}, merr //nolint:wrapcheck // the registry names the read
 		}
 		owner := Owner{Module: m.ID}
-		return owner, s.lockElements(ctx, acct, owner)
+		return owner, m.Space, s.lockElements(ctx, acct, owner)
 	}
 	if err != nil {
-		return Owner{}, err
+		return Owner{}, kernel.ULID{}, err
 	}
 	if err := s.stacks.Hold(ctx, acct, st.ID); errors.Is(err, stacksapi.ErrNotFound) {
-		return Owner{}, &Missing{Kind: "stack", ID: slug}
+		return Owner{}, kernel.ULID{}, &Missing{Kind: "stack", ID: slug}
 	} else if err != nil {
-		return Owner{}, err //nolint:wrapcheck // the stacks domain names the lock
+		return Owner{}, kernel.ULID{}, err //nolint:wrapcheck // the stacks domain names the lock
 	}
 	owner := Owner{Stack: st.ID}
 	if err := s.lockElements(ctx, acct, owner); err != nil {
-		return Owner{}, err //nolint:wrapcheck // the store names the lock
+		return Owner{}, kernel.ULID{}, err //nolint:wrapcheck // the store names the lock
 	}
-	return owner, nil
+	return owner, st.Space, nil
 }

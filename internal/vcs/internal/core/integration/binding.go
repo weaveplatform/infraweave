@@ -13,7 +13,7 @@ import (
 // Binding resolves the account's provider binding without opening credentials.
 // Feedback selection uses its ID; only its queued provider job calls Use.
 func (s *Service) Binding(ctx context.Context, acct kernel.AccountID, provider string, id *kernel.ULID) (port.Integration, bool, error) {
-	canonical := canonicalProvider(provider)
+	canonical := CanonicalProvider(provider)
 	if !slices.Contains(s.providers, canonical) {
 		return port.Integration{}, false, nil
 	}

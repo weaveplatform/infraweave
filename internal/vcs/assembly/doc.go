@@ -33,6 +33,10 @@
 // intake, then drops deliveries and schedules their bodies for deletion.
 // A minute reconciliation task settles deliveries whose processing jobs died or
 // were discarded, using bounded pages and durable cursor continuations.
+// RepositoryTags and ModuleRepositoryTags read the tags of stacks' and
+// modules' repositories, which internal/app binds in those domains; Jobs
+// lists a repository's tags from its provider, and an hourly sweep starts
+// the lists of repositories in use, refreshes old ones and drops unused ones.
 //
 // # Input and output
 //
@@ -52,6 +56,6 @@
 // platform/crypt, platform/gen/api, platform/outbox, platform/queue, platform/sql's
 // integrity and migrate packages, platform/tx and the domain's api, http,
 // azuredevops, bitbucketcloud, bitbucketdc, github, gitlab, pg, rawgit,
-// integration, feedback, port and source packages. Only internal/app and cmd/ import it, as the
+// integration, feedback, port, source and tags packages. Only internal/app and cmd/ import it, as the
 // constructors rule enforces.
 package assembly

@@ -14,13 +14,13 @@
 // there, its attached contexts and config elements from the
 // stacksapi.StackConfiguration BindConfiguration binds, read once for a
 // whole page and empty until one is bound, with a write-only value left
-// out, its AWS integration attachments, stored and computed from labels,
-// from the stacksapi.StackAwsAttachments BindAwsAttachments binds, read
+// out, its AWS and Azure integration attachments, stored and computed from
+// labels, from the stacksapi.StackCloudAttachments BindCloudAttachments binds, read
 // once for a whole page, without those whose integration lives in a space
 // the caller may not read, and empty until one is bound, the computed
 // cloud credential variables the stacksapi.StackCredentials
-// BindCredentials binds names, with the Google Cloud integration it
-// answers in the stack's integrations, listed in its runtimeConfig as computed
+// BindCredentials binds names, with the Google Cloud integration and the
+// legacy AWS role it answers in the stack's integrations, listed in its runtimeConfig as computed
 // write-only elements unless a stored variable of the same name replaces
 // one, and each input a reference of its dependencies maps, listed there
 // as a computed element whose stackDependency is its source unless an
@@ -37,10 +37,14 @@
 // binds, read once for a whole page and false until one is bound, and its
 // scheduled runs, tasks and deletes and its integrations' driftDetection
 // from the stacksapi.StackSchedules BindSchedules binds, read once for a
-// whole page and empty until one is bound; integrations is answered only
-// for a stack with a drift detection configuration, its awsV2 the stack's
-// AWS attachments and its other integrations empty. Unbound
-// domain projections retain their empty values. A Terragrunt
+// whole page and empty until one is bound; integrations is answered for
+// every stack. The run that set its state and when, its last apply, its
+// failed destroy run and, while it is disabled, the run that destroyed it
+// come from the same StackStatus, and its apiHost from the
+// stacksapi.PullRequestReader. Unbound
+// domain projections retain their empty values. A Terraform or OpenTofu
+// stack whose version is a range answers the release it resolves to, and
+// an OpenTofu stack which features the lowest release it allows supports. A Terragrunt
 // stack reads back as Terragrunt, its useStateManagement whether
 // infraweave keeps its state and its effectiveVersions the Terragrunt and
 // tool releases its runs' handover would resolve from the
@@ -75,7 +79,7 @@
 //
 // It imports accessapi, stacksapi, vendorsapi, the domain's core and
 // dependency packages,
-// internal/iac, iac/terragrunt, internal/kernel, kernel/search,
+// internal/iac, iac/opentofu, iac/terragrunt, iac/version, internal/kernel, kernel/search,
 // platform/gen/api,
 // platform/httpkit/apidelta, platform/httpkit/apisearch,
 // platform/httpkit/page,

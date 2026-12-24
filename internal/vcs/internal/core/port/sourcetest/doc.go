@@ -8,7 +8,9 @@
 // path and base are port.ErrNotFound and that the source URL is set. Run
 // fails a test with every clause Check reports broken. Repository
 // describes what the repository under test holds, and Lab what a
-// repository holds once labrepo's history is pushed to it.
+// repository holds once labrepo's history is pushed to it. Tags checks
+// that a port.Tagger lists a repository's tags with their commits, no more
+// than its limit, and refuses a repository its host lacks.
 //
 // For the vcs suite, LabEnv reads the lab a provider's TestE2E test runs
 // against, failing the test when a variable is unset; Reads and Scope

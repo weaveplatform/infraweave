@@ -5,9 +5,10 @@
 // them, check fails when the committed output is stale, scaffold copies a
 // reference tag into a served-API fragment, inventory writes or checks the
 // product's inventory register (and, for Deploy, the data model inventory
-// report, which summarizes it), and parity decides each reference operation's outcome
-// (served, served with divergence, superseded or missing), checks the
-// capabilities register's states against the acceptance results with
+// report, which summarizes it), and parity decides each reference
+// operation's outcome (served, served with divergence, superseded or
+// missing), compares the fields and enum values of those served, checks the
+// result against the parity baseline, checks the capabilities register's states against the acceptance results with
 // --states, and rewrites the parity baseline; actions writes or checks
 // Deploy's action catalogue, internal/access/api/actions.gen.go. Logic lives in
 // internal/devtools/specref.
@@ -88,6 +89,9 @@ type config struct {
 	WriteBaseline     bool   `mapstructure:"write-baseline"`
 	Renames           string `mapstructure:"renames"`
 	Supersessions     string `mapstructure:"supersessions"`
+	Plan              string `mapstructure:"plan"`
+	Deviations        string `mapstructure:"deviations"`
+	Source            string `mapstructure:"source"`
 	States            bool   `mapstructure:"states"`
 	Cucumber          string `mapstructure:"cucumber"`
 	Capabilities      string `mapstructure:"capabilities"`
@@ -313,13 +317,21 @@ func newRoot() *cobra.Command {
 			"of docs/data/supersessions.json lists it) or missing. A served operation that\n" +
 			"differs in method, route or parameters without recording the difference in\n" +
 			"x-infraweave-divergence fails, as does a superseded operation that is served.\n" +
-			"Only the served operations under the product's own tags are compared. It prints\n" +
-			"the counts by tag (and with --list every operation), then how the report differs\n" +
-			"from the baseline. --states computes each record's state of\n" +
+			"Only the served operations under the product's own tags are compared.\n" +
+			"\n" +
+			"An operation no code under --source handles is missing. For the others it lists\n" +
+			"the request fields, response fields and enum values the reference has and the\n" +
+			"served document lacks, and the response fields no code sets, or sets only to one\n" +
+			"literal. The baseline accepts each gap for a phase of --plan that is not done, a\n" +
+			"record of --deviations or --supersessions, or the reference's own deprecation.\n" +
+			"\n" +
+			"It prints the counts by tag (and with --list every operation and gap), then how\n" +
+			"the report differs from the baseline. --states computes each record's state of\n" +
 			"docs/data/capabilities.json from the acceptance results in --cucumber. --check\n" +
 			"fails on a rule broken, a baseline difference or, with --states, a record that\n" +
-			"claims more or less than the results show. --write-baseline rewrites the baseline to\n" +
-			"the computed missing list, keeping each recorded reason.",
+			"claims more or less than the results show. --write-baseline removes the baseline's\n" +
+			"closed entries and adds the new gaps under an empty reason, which fails until\n" +
+			"it is given one.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := decode(v)
@@ -336,18 +348,20 @@ func newRoot() *cobra.Command {
 				Baseline:      c.Baseline,
 				Renames:       c.Renames,
 				Supersessions: c.Supersessions,
+				Plan:          c.Plan,
+				Deviations:    c.Deviations,
+				Source:        c.Source,
 				Product:       p,
+			}
+			if p.Introspection != "" {
+				files.Introspection = filepath.Join(c.Dir, p.Introspection)
 			}
 			if c.WriteBaseline {
 				b, err := specref.WriteParityBaseline(files)
 				if err != nil {
 					return err
 				}
-				missing := 0
-				for _, ids := range b.Missing {
-					missing += len(ids)
-				}
-				cmd.Printf("%s: %d missing\n", c.Baseline, missing)
+				cmd.Printf("%s: %d reasons\n", c.Baseline, len(b.Accepted))
 				return nil
 			}
 			res, err := specref.ParityCheck(files)
@@ -382,7 +396,7 @@ func newRoot() *cobra.Command {
 	pyf.String(
 		"baseline",
 		"",
-		"accepted missing operations (default the product's, such as "+
+		"accepted gaps and their reasons (default the product's, such as "+
 			specref.Deploy.Baseline+")",
 	)
 	pyf.String(
@@ -393,7 +407,22 @@ func newRoot() *cobra.Command {
 	pyf.String(
 		"supersessions",
 		filepath.Join("docs", "data", "supersessions.json"),
-		"the supersession register, whose operations members list superseded operations",
+		"the supersession register, whose records list superseded operations, fields and enum values",
+	)
+	pyf.String(
+		"plan",
+		filepath.Join("docs", "implementation", "plan.md"),
+		"the implementation plan, whose unfinished phases may accept a gap",
+	)
+	pyf.String(
+		"deviations",
+		filepath.Join("docs", "data", "deviations.json"),
+		"the deviations register, whose records may accept a gap",
+	)
+	pyf.String(
+		"source",
+		".",
+		"the repository root whose Go source is read for handlers and unset response fields; empty to skip",
 	)
 	pyf.Bool("states", false, "compute each capability record's state from the acceptance results")
 	pyf.String(
@@ -415,7 +444,7 @@ func newRoot() *cobra.Command {
 	pyf.Bool(
 		"write-baseline",
 		false,
-		"rewrite the baseline to accept the report instead of printing it",
+		"rewrite the baseline to list the report's gaps instead of printing it",
 	)
 	actions := &cobra.Command{
 		Use:   "actions",

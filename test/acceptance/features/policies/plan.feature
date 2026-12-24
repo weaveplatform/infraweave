@@ -38,7 +38,26 @@ Feature: Plan policies select the next state of real Terraform family workers
     And the answer's last state transition's note is "denied by plan policy"
     And the answer's flags is '["plan-denied"]'
     And the answer's plan policy outcomes are '[{"deny":["terraform_data requires review"],"warn":[]}]'
+    And token "h" reads the run "run"'s PLANNING log through A, which holds "Evaluated 1 plan policy\nDenied by policy: terraform_data requires review\nFailing the run as per plan policy" and not "No plan policies to evaluate"
     And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through A
+
+  @terraform @case:success
+  Scenario: An info message is kept beside the plan and holds nothing
+    Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","autodeploy":true,"vendorConfig":{"terraform":{}}},"manageState":true}' through B
+    And it answers 201
+    And token "h" eventually reads the stack "infra" tracking the commit kept as "seed" through A
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Count the changes","type":"PLAN","space":"legacy","body":"package infraweave\ninfo contains sprintf(\"%d planned change\", [count(input.terraform.resource_changes)]) if { true }\n"}' through A
+    And it answers 201
+    And the answer's id names "policy"
+    And token "h" sends "PUT /api/v1/stacks/infra/policies/{policy}" through B
+    And it answers 200
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED"}' through A
+    Then it answers 200
+    And the answer's id names "run"
+    And token "h" eventually reads the run "run" in the state "FINISHED" through B
+    And the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, PLANNING, APPLYING, FINISHED"
+    And the answer's plan policy outcomes are '[{"deny":[],"warn":[],"info":["1 planned change"]}]'
+    And token "h" reads the run "run"'s PLANNING log through A, which holds "Evaluated 1 plan policy\nPlan policy info: 1 planned change" and not "Plan policy warning"
 
   @terraform @op:runReview @case:success
   Scenario: A proposed plan warning waits for a state-scoped review that reads the plan flag

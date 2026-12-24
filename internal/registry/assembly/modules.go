@@ -68,7 +68,7 @@ func (m modules) UsersOfIntegration(ctx context.Context, acct kernel.AccountID, 
 	for i, mod := range ms {
 		out[i] = registryapi.IntegrationUser{
 			ID: mod.ID, Slug: mod.Slug, Name: mod.Name, Space: mod.Space, Description: mod.Description,
-			Labels: slices.Clone(mod.Labels), Repository: mod.Repository, Branch: mod.Branch,
+			Labels: slices.Clone(mod.Labels), Namespace: mod.Namespace, Repository: mod.Repository, Branch: mod.Branch,
 			ProjectRoot: mod.ProjectRoot, Provider: mod.Provider, Disabled: mod.Disabled, CreatedAt: mod.CreatedAt,
 		}
 	}

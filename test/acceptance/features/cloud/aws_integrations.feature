@@ -102,6 +102,9 @@ Feature: AWS integrations
     And the answer's activated is 'true'
     And the answer's assumedRoleArn is '"arn:aws:iam::222222222222:role/legacy"'
     And AWS STS was asked to assume the role "arn:aws:iam::222222222222:role/legacy" with the external ID "acme@infra"
+    When token "h" sends "GET /api/v1/stacks/infra" through B
+    Then the answer's integrations.aws.activated is 'true'
+    And the answer's integrations.aws.assumedRoleArn is '"arn:aws:iam::222222222222:role/legacy"'
     When token "h" sends "GET /api/v1/aws-integrations" through B
     Then the answer lists the AWS integrations ""
     When token "h" sends "GET /api/v1/aws-integrations?includeLegacy=true" through A

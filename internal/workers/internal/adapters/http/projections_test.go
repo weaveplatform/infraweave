@@ -72,7 +72,7 @@ func projected(f *fixture, p *projections, enabled bool, img images.Store) http.
 	svc := pool.New(pool.Deps{Store: f.store, DB: db{}, Spaces: f.sp, Authz: f.az})
 	wk := worker.New(worker.Deps{Store: workers{s: f.store}, DB: db{}})
 	srv := http.New(svc, images.New(img), wk, f.az, f.sp).WithOptions(http.Options{
-		Quotas: p, PublicEnabled: enabled, Egress: []string{"203.0.113.7"},
+		Quotas: p, PublicEnabled: enabled, Egress: []string{"203.0.113.7"}, EgressIPv6: []string{"2001:db8:1::/48"},
 		Samples: sample.New(sample.Deps{Retention: 365 * 24 * time.Hour, Now: func() time.Time { return now }}),
 	})
 	srv.Bind(p, p)
@@ -164,9 +164,20 @@ func TestUnitAccountPoolReads(t *testing.T) {
 			t.Errorf("enabled %t: OutgoingIPAddresses = %+v, %v", enabled, res, err)
 		}
 	}
+	for enabled, want := range map[bool][]string{true: {"2001:db8:1::/48"}, false: {}} {
+		srv := projected(f, &projections{}, enabled, img)
+		res, err := srv.OutgoingIPv6CIDRs(ctx, api.OutgoingIPv6CIDRsRequestObject{})
+		got, ok := res.(api.OutgoingIPv6CIDRs200JSONResponse)
+		if err != nil || !ok || got.Body == nil || !slices.Equal(got.Body, want) {
+			t.Errorf("enabled %t: OutgoingIPv6CIDRs = %+v, %v", enabled, res, err)
+		}
+	}
 	for _, call := range []func(context.Context) error{
 		func(ctx context.Context) error {
 			return second(srv.OutgoingIPAddresses(ctx, api.OutgoingIPAddressesRequestObject{}))
+		},
+		func(ctx context.Context) error {
+			return second(srv.OutgoingIPv6CIDRs(ctx, api.OutgoingIPv6CIDRsRequestObject{}))
 		},
 		func(ctx context.Context) error {
 			return second(srv.DefaultPublicWorkerPoolRunnerImage(ctx, api.DefaultPublicWorkerPoolRunnerImageRequestObject{}))

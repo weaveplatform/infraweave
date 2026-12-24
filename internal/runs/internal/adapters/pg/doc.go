@@ -3,7 +3,7 @@
 // ULID, with the stack it runs on, its type, state, state_version and
 // commit; run_state_transitions holds each transition a run went through,
 // stack_run_locks the run that holds each stack's run lock,
-// stack_run_state each stack's tracked run, stack_outputs the outputs of
+// stack_run_state each stack's tracked run and last apply, stack_outputs the outputs of
 // its last applied run, stack_drift the drift detection run that found
 // each drifted stack's drift, stack_drifted_resources the resources it
 // marked, each with when drift was first detected on it, and run_comments
@@ -16,7 +16,8 @@
 // holds each of some stacks' run lock, deletes a deleted stack's runs,
 // with their transitions, and its run lock, tracked run, outputs and
 // drift,
-// reads a run's account, stack and state by its ID alone without locking
+// reads each tracked run's neighbours on its branch and the workspace it
+// saved last, reads a run's account, stack and state by its ID alone without locking
 // its row, for the state access its token asks, reads a stack's runs
 // that have not ended with their types and states, for the state
 // domain's import, and which of an account's runs have not ended, for its

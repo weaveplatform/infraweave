@@ -3,9 +3,11 @@ package http
 import (
 	"context"
 
+	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/apisearch"
+	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 )
 
 // Modules lists the modules of the caller's account in the spaces it may
@@ -23,9 +25,13 @@ func (s Server) Modules(ctx context.Context, req api.ModulesRequestObject) (api.
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read; a bad cursor is a problem
 	}
+	tags, err := s.pageTags(ctx, p, res.Edges)
+	if err != nil {
+		return nil, err
+	}
 	out := api.ModulePage{Items: make([]api.Module, 0, len(res.Edges))}
 	for _, e := range res.Edges {
-		v, err := s.view(ctx, p, e.Node)
+		v, err := s.tagged(ctx, p, e.Node, tags[e.Node.ID])
 		if err != nil {
 			return nil, err
 		}
@@ -35,6 +41,15 @@ func (s Server) Modules(ctx context.Context, req api.ModulesRequestObject) (api.
 		out.NextCursor = &res.End
 	}
 	return api.Modules200JSONResponse{Body: out}, nil
+}
+
+// pageTags reads the tags of a page's modules' repositories, by module.
+func (s Server) pageTags(ctx context.Context, p kernel.Principal, page []search.Edge[port.Module]) (map[kernel.ULID][]string, error) {
+	modules := make([]port.Module, len(page))
+	for i, e := range page {
+		modules[i] = e.Node
+	}
+	return s.svc.RepositoryTags(ctx, p.AccountID, modules) //nolint:wrapcheck // the vcs domain names the read
 }
 
 // SearchModules searches the modules of the caller's account in the
@@ -54,11 +69,15 @@ func (s Server) SearchModules(ctx context.Context, req api.SearchModulesRequestO
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read; a refusal is answered as it is
 	}
+	tags, err := s.pageTags(ctx, p, res.Edges)
+	if err != nil {
+		return nil, err
+	}
 	out := api.SearchModulesOutput{
 		Edges: make([]api.ModuleConnection, 0, len(res.Edges)), PageInfo: apisearch.PageInfo(res),
 	}
 	for _, e := range res.Edges {
-		v, err := s.view(ctx, p, e.Node)
+		v, err := s.tagged(ctx, p, e.Node, tags[e.Node.ID])
 		if err != nil {
 			return nil, err
 		}

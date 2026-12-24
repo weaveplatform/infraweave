@@ -427,9 +427,8 @@ func (f *Fake) repositories(w http.ResponseWriter, r *http.Request) {
 	answer(w, http.StatusOK, map[string]any{"count": len(out), "value": out})
 }
 
-// refs lists the branches whose names under refs/ start with the filter,
-// a page at a time, and the tag a filter names in full, peeled when
-// peelTags is set.
+// refs lists the branches, then the tags, whose names under refs/ start with
+// the filter, each by name and a page at a time; peelTags peels the tags.
 func (f *Fake) refs(w http.ResponseWriter, r *http.Request) {
 	repo := repoOf(r).repo
 	filter := r.URL.Query().Get("filter")
@@ -440,11 +439,13 @@ func (f *Fake) refs(w http.ResponseWriter, r *http.Request) {
 			out = append(out, map[string]any{"name": "refs/" + name, "objectId": b.Commit})
 		}
 	}
-	if tag, ok := strings.CutPrefix(filter, "tags/"); ok {
-		if obj, _, c, err := repo.TagOf(tag); err == nil {
-			ref := map[string]any{"name": "refs/tags/" + tag, "objectId": obj}
-			if r.URL.Query().Get("peelTags") == "true" && obj != c.Hash.String() {
-				ref["peeledObjectId"] = c.Hash.String()
+	ts, _ := repo.Tags() //nolint:errcheck // a failure lists none
+	slices.SortFunc(ts, func(a, b gitmem.TagRef) int { return strings.Compare(a.Name, b.Name) })
+	for _, tag := range ts {
+		if name := "tags/" + tag.Name; strings.HasPrefix(name, filter) {
+			ref := map[string]any{"name": "refs/" + name, "objectId": tag.Object}
+			if r.URL.Query().Get("peelTags") == "true" && tag.Object != tag.Commit {
+				ref["peeledObjectId"] = tag.Commit
 			}
 			out = append(out, ref)
 		}

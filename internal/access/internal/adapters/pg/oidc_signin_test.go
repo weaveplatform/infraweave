@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/session"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/sso"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/user"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
@@ -193,10 +194,13 @@ func signInRecord(x seeded, p sso.Provider, login, subject string) sso.SignInRec
 	_, h := session.NewSecret()
 	return sso.SignInRecord{
 		Provider: p,
-		Identity: sso.Identity{Subject: subject, Login: login, Name: login, Groups: []string{"dev"}, SID: "sid-" + subject},
+		Identity: sso.Identity{
+			Subject: subject, Login: login, Name: login, Groups: []string{"dev"}, SID: "sid-" + subject,
+			AvatarURL: "https://avatars.test/" + subject,
+		},
 		Session: session.Session{
 			ID: kernel.NewULID(), OrganizationID: x.org, Channel: session.ChannelWeb,
-			ActorKind: kernel.PrincipalUser, Login: login, Name: login, Teams: []string{"dev"},
+			ActorKind: kernel.PrincipalUser, Login: login, Name: login, Email: login + "@x.test", Teams: []string{"dev"},
 			OriginalMember: &member, OriginalTeamsKnown: true, OriginalTeams: []string{"dev"},
 			IdentityProviderID: p.ID, IDPSubject: &sub, IDPSID: "sid-" + subject,
 			CreatedAt: now, ExpiresAt: now.Add(10 * time.Hour), IdleExpiresAt: now.Add(time.Hour), SecretHash: h,
@@ -243,14 +247,23 @@ func TestAccSignInIdentity(t *testing.T) {
 	if first.MemberID != carol || first.ActorID != carol.ULID || status != "active" || seen == nil {
 		t.Errorf("first sign-in: session %+v, member %s %s %v", first, carol, status, seen)
 	}
-	if kind, err := s.LastSignInKind(ctx, x.org, carol); err != nil || kind != "OIDC" {
-		t.Errorf("carol's last sign-in kind = %q, %v", kind, err)
+	if me, err := s.Profile(ctx, first.Principal()); err != nil || me.SignInKind != "OIDC" ||
+		me.AvatarURL != "https://avatars.test/carol-sub" || me.Email != "carol@x.test" || me.FirstLogin != nil || me.OnlyLogin {
+		t.Errorf("carol's profile = %+v, %v", me, err)
 	}
-	if kind, err := s.LastSignInKind(ctx, x.org, x.member); err != nil || kind != "" {
-		t.Errorf("a member never signed in through a provider = %q, %v", kind, err)
+	alice := kernel.Principal{Kind: kernel.PrincipalUser, OrganizationID: x.org, AccountID: x.acct, MemberID: x.member}
+	if me, err := s.Profile(ctx, alice); err != nil || me != (user.Profile{Email: "alice@example.com"}) {
+		t.Errorf("a member never signed in through a provider = %+v, %v", me, err)
 	}
-	if _, err := s.LastSignInKind(ctx, x.org, kernel.NewMemberID()); !errors.Is(err, port.ErrNotFound) {
-		t.Errorf("an unknown member's last sign-in kind = %v", err)
+	stranger := alice
+	stranger.MemberID = kernel.NewMemberID()
+	if _, err := s.Profile(ctx, stranger); !errors.Is(err, port.ErrNotFound) {
+		t.Errorf("an unknown member's profile = %v", err)
+	}
+	// Another member's session names no address of the caller's.
+	alice.SessionID = first.ID
+	if me, err := s.Profile(ctx, alice); err != nil || me.Email != "alice@example.com" {
+		t.Errorf("a profile over another member's session = %+v, %v", me, err)
 	}
 	read, err := s.Session(ctx, first.ID)
 	if err != nil || read.IDPSID != "sid-carol-sub" || read.IdentityProviderID != p.ID || !read.AccountID.IsZero() {

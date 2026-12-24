@@ -87,6 +87,10 @@ MODULE_VERSION_DELETE: {subject: module, fallback: writer}
 MODULE_MARK_AS_BAD: {subject: module, fallback: writer}
 MODULE_UPLOAD_LOCAL_WORKSPACE: {subject: module, fallback: writer}
 MODULE_PROPOSE_LOCAL_WORKSPACE: {subject: module, fallback: writer}
+POLICY_SIMULATE: {subject: policy, fallback: admin}
+POLICY_CREATE: {subject: policy, fallback: admin}
+POLICY_UPDATE: {subject: policy, fallback: admin}
+POLICY_DELETE: {subject: policy, fallback: admin}
 RUN_CANCEL: {subject: run, fallback: reader}
 RUN_CANCEL_BLOCKING: {subject: run, fallback: writer}
 RUN_COMMENT: {subject: run, fallback: reader}

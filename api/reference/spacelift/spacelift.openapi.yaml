@@ -523,6 +523,10 @@ components:
         - MODULE_MARK_AS_BAD
         - MODULE_UPLOAD_LOCAL_WORKSPACE
         - MODULE_PROPOSE_LOCAL_WORKSPACE
+        - POLICY_SIMULATE
+        - POLICY_CREATE
+        - POLICY_UPDATE
+        - POLICY_DELETE
         - RUN_CANCEL
         - RUN_CANCEL_BLOCKING
         - RUN_COMMENT
@@ -634,6 +638,13 @@ components:
         - UPDATE_BLUEPRINT_DEPLOYMENT
         - UPDATE_BLUEPRINT_DEPLOYMENT_INPUTS
       x-enum-descriptions:
+        POLICY_CREATE: |-
+          Create, update and delete stack policies. Same policy types as POLICY_SIMULATE;
+          login, access, notification and intent policies stay Space admin only.
+        POLICY_SIMULATE: |-
+          Read a stack policy's evaluation samples and captured inputs in the policy
+          workbench (push, approval, initialization, plan, task and trigger policies).
+          Login, access, notification and intent policies stay Space admin only.
         STACK_AWS_INTEGRATION_ATTACH: Disabled. Do not use.
         STACK_AWS_INTEGRATION_DETACH: Disabled. Do not use.
         STACK_AWS_INTEGRATION_UPDATE: Disabled. Do not use.
@@ -1637,6 +1648,165 @@ components:
         - name
       type: object
       x-graphql-type: AuditTrailContextMetadata
+    AuditTrailDestination:
+      description: |-
+        AuditTrailDestination is an endpoint that the audit events of the account are
+        delivered to.
+      properties:
+        batchSize:
+          description: Largest number of audit events in one request to the endpoint.
+          format: int32
+          type: integer
+        createdAt:
+          description: Unix timestamp (in seconds) at which the destination was created.
+          format: int32
+          type: integer
+        endpoint:
+          description: URL that the audit events are sent to.
+          type: string
+        headerNames:
+          description: |-
+            Names of the HTTP headers that are sent with every delivery, in lower
+            case. Their values are never returned.
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        lastDeliveredAt:
+          description: |-
+            Unix timestamp (in seconds) of the last delivery that the endpoint
+            accepted, null before the first one.
+          format: int32
+          nullable: true
+          type: integer
+        pauseError:
+          $ref: '#/components/schemas/AuditTrailDestinationDeliveryError'
+        pauseReason:
+          $ref: '#/components/schemas/AuditTrailDestinationPauseReason'
+        protocol:
+          $ref: '#/components/schemas/AuditTrailDestinationProtocol'
+        state:
+          $ref: '#/components/schemas/AuditTrailDestinationState'
+        stateChangedAt:
+          description: Unix timestamp (in seconds) at which the destination entered its state.
+          format: int32
+          type: integer
+      required:
+        - batchSize
+        - createdAt
+        - endpoint
+        - headerNames
+        - id
+        - protocol
+        - state
+        - stateChangedAt
+      type: object
+      x-graphql-type: AuditTrailDestination
+    AuditTrailDestinationCreateInput:
+      properties:
+        batchSize:
+          description: Largest number of audit events in one request to the endpoint.
+          format: int32
+          nullable: true
+          type: integer
+        endpoint:
+          description: URL of the OTLP logs endpoint that the audit events are sent to.
+          type: string
+        headers:
+          $ref: '#/components/schemas/StringMapInput'
+      required:
+        - endpoint
+      type: object
+      x-graphql-type: AuditTrailDestinationCreateInput
+    AuditTrailDestinationDeliveryError:
+      description: |-
+        AuditTrailDestinationDeliveryError describes a delivery that an endpoint
+        rejected or did not answer.
+      properties:
+        httpStatus:
+          description: HTTP status that the endpoint answered with, null when no answer came.
+          format: int32
+          nullable: true
+          type: integer
+        message:
+          description: What the endpoint answered, or what went wrong when no answer came.
+          type: string
+        occurredAt:
+          description: Unix timestamp (in seconds) of the delivery.
+          format: int32
+          type: integer
+      required:
+        - message
+        - occurredAt
+      type: object
+      x-graphql-type: AuditTrailDestinationDeliveryError
+    AuditTrailDestinationPauseReason:
+      enum:
+        - REQUESTED
+        - SETTINGS_REJECTED
+        - DELIVERY_FAILING
+        - OTHER
+      type: string
+      x-enum-descriptions:
+        DELIVERY_FAILING: Deliveries kept failing for another reason.
+        OTHER: |-
+          The destination is paused for a reason that has no value of its own in
+          this enum.
+        REQUESTED: The destination was paused on request.
+        SETTINGS_REJECTED: |-
+          The endpoint kept refusing the settings of the destination, such as its
+          headers or its address.
+      x-graphql-type: AuditTrailDestinationPauseReason
+    AuditTrailDestinationProtocol:
+      enum:
+        - OTLP_HTTP
+      type: string
+      x-enum-descriptions:
+        OTLP_HTTP: OTLP logs over HTTP with a protobuf body.
+      x-graphql-type: AuditTrailDestinationProtocol
+    AuditTrailDestinationState:
+      enum:
+        - ACTIVE
+        - PAUSED
+      type: string
+      x-enum-descriptions:
+        ACTIVE: Audit events are delivered to the destination.
+        PAUSED: Nothing is delivered to the destination.
+      x-graphql-type: AuditTrailDestinationState
+    AuditTrailDestinationTestResult:
+      description: |-
+        AuditTrailDestinationTestResult is the outcome of a test event that was sent
+        to the endpoint of a destination.
+      properties:
+        error:
+          $ref: '#/components/schemas/AuditTrailDestinationDeliveryError'
+      type: object
+      x-graphql-type: AuditTrailDestinationTestResult
+    AuditTrailDestinationUpdateInput:
+      properties:
+        batchSize:
+          description: New largest number of audit events in one request to the endpoint.
+          format: int32
+          nullable: true
+          type: integer
+        endpoint:
+          description: |-
+            New URL of the endpoint. The destination keeps its endpoint when this is
+            null. Moving to another scheme, host or port requires every header that
+            the destination keeps to be given again in setHeaders.
+          nullable: true
+          type: string
+        removeHeaderNames:
+          description: Names of the headers to remove. A name that is also in setHeaders is set.
+          items:
+            type: string
+          nullable: true
+          type: array
+        setHeaders:
+          $ref: '#/components/schemas/StringMapInput'
+      type: object
+      x-graphql-type: AuditTrailDestinationUpdateInput
     AuditTrailDriftDetectionIntegrationMetadata:
       properties:
         id:
@@ -4035,12 +4205,9 @@ components:
         BillingTier represents a billing tier for a user. Please see https://spacelift.io/pricing for
         more information about each tier.
       enum:
-        - FREE
         - CLOUD
         - ENTERPRISE
-        - V3_FREE
         - V3_CLOUD
-        - V4_FREE
         - V4_STARTER
         - V4_STARTER_PLUS
         - V4_BUSINESS
@@ -4063,12 +4230,9 @@ components:
       x-enum-descriptions:
         CLOUD: Cloud billing tier.
         ENTERPRISE: Enterprise billing tier.
-        FREE: Free billing tier.
         V3_CLOUD: Cloud billing tier.
-        V3_FREE: Free billing tier.
         V4_BUSINESS: BUSINESS Billing tier.
         V4_ENTERPRISE: BUSINESS Billing tier.
-        V4_FREE: Free Billing tier.
         V4_STARTER: Starter Billing tier.
         V4_STARTER_PLUS: Starter Plus Billing tier.
         V5_BUSINESS: Business Billing tier (V5).
@@ -5222,61 +5386,6 @@ components:
         - node
       type: object
       x-graphql-type: BlueprintsConnection
-    ChangeValue:
-      discriminator:
-        mapping:
-          ChangeValueBoolean: '#/components/schemas/ChangeValueBoolean'
-          ChangeValueFloat: '#/components/schemas/ChangeValueFloat'
-          ChangeValueString: '#/components/schemas/ChangeValueString'
-        propertyName: kind
-      oneOf:
-        - $ref: '#/components/schemas/ChangeValueBoolean'
-        - $ref: '#/components/schemas/ChangeValueString'
-        - $ref: '#/components/schemas/ChangeValueFloat'
-      x-graphql-kind: UNION
-      x-graphql-type: ChangeValue
-    ChangeValueBoolean:
-      properties:
-        kind:
-          description: The concrete type, for union and interface responses.
-          enum:
-            - ChangeValueBoolean
-          type: string
-        value:
-          type: boolean
-      required:
-        - kind
-        - value
-      type: object
-      x-graphql-type: ChangeValueBoolean
-    ChangeValueFloat:
-      properties:
-        kind:
-          description: The concrete type, for union and interface responses.
-          enum:
-            - ChangeValueFloat
-          type: string
-        value:
-          type: number
-      required:
-        - kind
-        - value
-      type: object
-      x-graphql-type: ChangeValueFloat
-    ChangeValueString:
-      properties:
-        kind:
-          description: The concrete type, for union and interface responses.
-          enum:
-            - ChangeValueString
-          type: string
-        value:
-          type: string
-      required:
-        - kind
-        - value
-      type: object
-      x-graphql-type: ChangeValueString
     ClaimMapping:
       properties:
         entries:
@@ -6145,48 +6254,6 @@ components:
         - tool
       type: object
       x-graphql-type: EffectiveTerragruntVersionResult
-    EntityAttributeChange:
-      properties:
-        changeForPhase:
-          $ref: '#/components/schemas/EntityAttributeChangeForPhase'
-        path:
-          description: JSON path to the changed property
-          type: string
-      required:
-        - changeForPhase
-        - path
-      type: object
-      x-graphql-type: EntityAttributeChange
-    EntityAttributeChangeForPhase:
-      properties:
-        after:
-          $ref: '#/components/schemas/ChangeValue'
-        afterUnknown:
-          description: |-
-            True when the after value is "known after apply" — the value cannot be determined
-            at plan time and will only be resolved during apply. Clients should render this
-            as "(known after apply)" rather than treating `after` as a literal null.
-          type: boolean
-        before:
-          $ref: '#/components/schemas/ChangeValue'
-        metadata:
-          $ref: '#/components/schemas/EntityAttributeChangeForPhaseMetadata'
-      required:
-        - afterUnknown
-        - metadata
-      type: object
-      x-graphql-type: EntityAttributeChangeForPhase
-    EntityAttributeChangeForPhaseMetadata:
-      properties:
-        phase:
-          $ref: '#/components/schemas/EntityChangePhase'
-        type:
-          $ref: '#/components/schemas/EntityChangeType'
-      required:
-        - phase
-        - type
-      type: object
-      x-graphql-type: EntityAttributeChangeForPhaseMetadata
     EntityChangeCollectionInputV2:
       properties:
         after:
@@ -6336,13 +6403,6 @@ components:
         address:
           description: The address of the resource
           type: string
-        attributeChanges:
-          description: |-
-            Changes here is a list of the changes that happened to the individual resource
-            For example: if someone edited the tags on an EC2 instance, this would be a list of the tags that changed
-          items:
-            $ref: '#/components/schemas/EntityAttributeChange'
-          type: array
         metadata:
           $ref: '#/components/schemas/EntityChangeMetadata'
         previousAddress:
@@ -6350,10 +6410,11 @@ components:
           type: string
       required:
         - address
-        - attributeChanges
         - metadata
         - previousAddress
       type: object
+      x-graphql-omitted:
+        attributeChanges: takes arguments; not reachable from an item route
       x-graphql-type: EntityChangeV3
     EntityChangesInputV3:
       properties:
@@ -6722,6 +6783,8 @@ components:
             False while the current user has opted out of this preview on its own. Opting out of all
             previews does not change it.
           type: boolean
+        unavailableReason:
+          $ref: '#/components/schemas/FeaturePreviewUnavailableReason'
       required:
         - active
         - description
@@ -6771,6 +6834,16 @@ components:
         - enabled
       type: object
       x-graphql-args-of: featurePreviewSetPersonalFeatureEnabled
+    FeaturePreviewUnavailableReason:
+      description: Which check keeps a feature preview off for the whole organization. When both fail, PLAN wins.
+      enum:
+        - PLAN
+        - SPACELIFT_INTELLIGENCE
+      type: string
+      x-enum-descriptions:
+        PLAN: The organization's plan does not include the preview.
+        SPACELIFT_INTELLIGENCE: The preview requires Spacelift Intelligence, which is off for the organization.
+      x-graphql-type: FeaturePreviewUnavailableReason
     FederationProvider:
       description: All supported federation providers.
       enum:
@@ -9141,6 +9214,11 @@ components:
             Module's original VCS provider has been removed.
           nullable: true
           type: string
+        attachedAwsIntegrations:
+          description: List of AWS integrations attached to this Module.
+          items:
+            $ref: '#/components/schemas/StackAwsIntegrationAttachment'
+          type: array
         attachedAzureIntegrations:
           description: List of Azure integrations attached to this Module.
           items:
@@ -9315,6 +9393,7 @@ components:
           $ref: '#/components/schemas/TerraformWorkflowTool'
       required:
         - administrative
+        - attachedAwsIntegrations
         - attachedAzureIntegrations
         - attachedContexts
         - attachedPolicies
@@ -10464,7 +10543,7 @@ components:
       type: object
       x-graphql-type: OpenTofuMigrationQueueCleanResult
     OpenTofuMigrationQueueEntry:
-      description: A single row in opentofu_migration_stacks exposed to the API.
+      description: The latest Terraform–OpenTofu migration of a stack.
       properties:
         createdAt:
           description: Unix timestamp (seconds) when the queue entry was created.
@@ -10583,6 +10662,9 @@ components:
         externalStateAccessEnabled:
           description: Whether external state access is enabled.
           type: boolean
+        lockfileReadonly:
+          description: When enabled, Spacelift passes -lockfile=readonly to tofu init, so it suppress the lockfile changes.
+          type: boolean
         useSmartSanitization:
           description: Whether smart sanitization is enabled.
           type: boolean
@@ -10598,6 +10680,7 @@ components:
         - concise
         - enableCPUProfiling
         - externalStateAccessEnabled
+        - lockfileReadonly
         - useSmartSanitization
         - workflowTool
       type: object
@@ -11034,6 +11117,11 @@ components:
         Policy is a rule or collection of rules that allow injecting custom logic into
         Spacelift's decision points.
       properties:
+        allowedActions:
+          description: Policy actions the current user is allowed to perform on policy.
+          items:
+            $ref: '#/components/schemas/Action'
+          type: array
         attachedIntentProjects:
           description: List of intent projects attached to this Policy
           items:
@@ -11112,6 +11200,7 @@ components:
           format: int32
           type: integer
       required:
+        - allowedActions
         - attachedIntentProjects
         - attachedStacks
         - body
@@ -15053,13 +15142,15 @@ components:
         - STRING
         - BOOL
         - NUMBER
+        - STRING_LIST
         - OTHER
       type: string
       x-enum-descriptions:
         NUMBER: Written as a decimal string.
         OTHER: |-
-          The list call takes a value no single string can spell, so none can be set
-          through the API.
+          The list call takes a value neither a string nor a list of strings can spell,
+          so none can be set through the API.
+        STRING_LIST: Set through values rather than value.
       x-graphql-type: ScanParameterType
     ScanProvider:
       description: ScanProvider is the cloud provider a Scan targets.
@@ -15742,10 +15833,17 @@ components:
         name:
           type: string
         value:
+          description: Null for a STRING_LIST parameter, which has values instead.
+          nullable: true
           type: string
+        values:
+          description: Null for every parameter but STRING_LIST.
+          items:
+            type: string
+          nullable: true
+          type: array
       required:
         - name
-        - value
       type: object
       x-graphql-type: ScanScopeParameter
     ScanScopeParameterInput:
@@ -15757,12 +15855,18 @@ components:
           type: string
         value:
           description: |-
-            Always a string, converted against the parameter's ScanParameterType. A
-            parameter of type OTHER takes no value at all.
+            Converted against the parameter's ScanParameterType. Set exactly one of
+            value and values: values for STRING_LIST, value for every other type. A
+            parameter of type OTHER takes neither.
+          nullable: true
           type: string
+        values:
+          items:
+            type: string
+          nullable: true
+          type: array
       required:
         - name
-        - value
       type: object
       x-graphql-type: ScanScopeParameterInput
     ScheduledDelete:
@@ -18104,9 +18208,13 @@ components:
             $ref: '#/components/schemas/ManagedEntity'
           type: array
         entityCount:
-          description: Number of entities managed by this stack.
+          description: |-
+            Number of entities managed by this stack: its resources and outputs, not
+            its modules.
           format: int32
           type: integer
+        failedDestroyRun:
+          $ref: '#/components/schemas/RunRef'
         gitSparseCheckoutPaths:
           description: |-
             The list of paths that are used for sparse checkout, if any. If empty sparse checkout is not used - whole repository is checked out.
@@ -18229,6 +18337,12 @@ components:
           description: Git repository URL tracked by this stack.
           nullable: true
           type: string
+        resourceCount:
+          description: |-
+            Number of resources managed by this stack: its entities other than
+            outputs and modules.
+          format: int32
+          type: integer
         runnerImage:
           description: Optional runner image used to process the Run.
           nullable: true
@@ -18368,6 +18482,7 @@ components:
         - pullRequests
         - repository
         - repositoryTags
+        - resourceCount
         - runtimeConfig
         - scheduledDeletes
         - scheduledRuns
@@ -18718,6 +18833,9 @@ components:
           enum:
             - StackConfigVendorOpenTofu
           type: string
+        lockfileReadonly:
+          description: When enabled, Spacelift passes -lockfile=readonly to tofu init, so it suppress the lockfile changes.
+          type: boolean
         supportedFeatures:
           description: OpenTofu features supported by the configured version.
           items:
@@ -18743,6 +18861,7 @@ components:
         - enableCPUProfiling
         - externalStateAccessEnabled
         - kind
+        - lockfileReadonly
         - supportedFeatures
         - useSmartSanitization
         - workflowTool
@@ -18768,6 +18887,10 @@ components:
           type: boolean
         externalStateAccessEnabled:
           description: Indicates whether you can access the Stack state file from other stacks or outside of Spacelift.
+          nullable: true
+          type: boolean
+        lockfileReadonly:
+          description: When enabled, Spacelift passes -lockfile=readonly to tofu init, so it suppress the lockfile changes.
           nullable: true
           type: boolean
         useSmartSanitization:
@@ -20108,6 +20231,48 @@ components:
         - Terragrunt
       type: string
       x-graphql-type: StackVendor
+    StackVendorMigrationCounts:
+      description: Counters of the vendor migrations
+      properties:
+        eligible:
+          description: Stacks that stackVendorMigrationQueueCreate with the same source and target can queue.
+          format: int32
+          type: integer
+        failed:
+          description: Entries in state FAILED.
+          format: int32
+          type: integer
+        queued:
+          description: Entries in state QUEUED.
+          format: int32
+          type: integer
+        succeeded:
+          description: Entries in state SUCCEEDED.
+          format: int32
+          type: integer
+      required:
+        - eligible
+        - failed
+        - queued
+        - succeeded
+      type: object
+      x-graphql-type: StackVendorMigrationCounts
+    StackVendorMigrationFailedIssue:
+      description: The migration failed. Only a FAILED entry has it.
+      properties:
+        failureReason:
+          description: Human-readable reason, set by the drain.
+          nullable: true
+          type: string
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - StackVendorMigrationFailedIssue
+          type: string
+      required:
+        - kind
+      type: object
+      x-graphql-type: StackVendorMigrationFailedIssue
     StackVendorMigrationInput:
       description: Configuration for vendor migration. Used when migrating stacks between vendor types
       properties:
@@ -20121,6 +20286,18 @@ components:
           $ref: '#/components/schemas/TerragruntMigrationInput'
       type: object
       x-graphql-type: StackVendorMigrationInput
+    StackVendorMigrationIssue:
+      description: An issue that keeps a vendor migration from finishing.
+      discriminator:
+        mapping:
+          StackVendorMigrationFailedIssue: '#/components/schemas/StackVendorMigrationFailedIssue'
+          StackVendorMigrationWaitingForRunsIssue: '#/components/schemas/StackVendorMigrationWaitingForRunsIssue'
+        propertyName: kind
+      oneOf:
+        - $ref: '#/components/schemas/StackVendorMigrationFailedIssue'
+        - $ref: '#/components/schemas/StackVendorMigrationWaitingForRunsIssue'
+      x-graphql-kind: UNION
+      x-graphql-type: StackVendorMigrationIssue
     StackVendorMigrationQueueCleanRequest:
       description: The arguments of stackVendorMigrationQueueClean not carried in the path.
       properties:
@@ -20175,12 +20352,108 @@ components:
         - queued
       type: object
       x-graphql-type: StackVendorMigrationQueueCreateResult
+    StackVendorMigrationQueueEntry:
+      description: The latest vendor migration of a stack.
+      properties:
+        createdAt:
+          description: Unix timestamp (seconds) when the migration was created.
+          format: int32
+          type: integer
+        id:
+          description: Vendor migration ID.
+          type: string
+        issues:
+          description: Issues that keep this entry from finishing.
+          items:
+            $ref: '#/components/schemas/StackVendorMigrationIssue'
+          type: array
+        stack:
+          $ref: '#/components/schemas/StackRef'
+        state:
+          $ref: '#/components/schemas/StackVendorMigrationState'
+        updatedAt:
+          description: Unix timestamp (seconds) when the state was last updated.
+          format: int32
+          type: integer
+      required:
+        - createdAt
+        - id
+        - issues
+        - stack
+        - state
+        - updatedAt
+      type: object
+      x-graphql-type: StackVendorMigrationQueueEntry
+    StackVendorMigrationQueueEntryConnection:
+      properties:
+        cursor:
+          type: string
+        node:
+          $ref: '#/components/schemas/StackVendorMigrationQueueEntry'
+      required:
+        - cursor
+        - node
+      type: object
+      x-graphql-type: StackVendorMigrationQueueEntryConnection
     StackVendorMigrationQueueInput:
       properties:
         terragrunt:
           $ref: '#/components/schemas/TerragruntMigrationInput'
       type: object
       x-graphql-type: StackVendorMigrationQueueInput
+    StackVendorMigrationQueueSearchOutput:
+      description: Paginated search output for stackVendorMigrationQueueSearch.
+      properties:
+        edges:
+          items:
+            $ref: '#/components/schemas/StackVendorMigrationQueueEntryConnection'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - edges
+        - pageInfo
+      type: object
+      x-graphql-type: StackVendorMigrationQueueSearchOutput
+    StackVendorMigrationState:
+      description: State of a vendor migration.
+      enum:
+        - QUEUED
+        - SUCCEEDED
+        - FAILED
+      type: string
+      x-enum-descriptions:
+        FAILED: |-
+          The migration failed. See issues for the reason. Queue the stack again
+          with stackVendorMigrationQueueCreate.
+        QUEUED: Queued. The drain has not processed it yet.
+        SUCCEEDED: The stack migrated to the target vendor.
+      x-graphql-type: StackVendorMigrationState
+    StackVendorMigrationWaitingForRunsIssue:
+      description: |-
+        Blocking runs exist on the stack. Only a QUEUED entry has it. The drain
+        processes the entry after the runs finish.
+      properties:
+        kind:
+          description: The concrete type, for union and interface responses.
+          enum:
+            - StackVendorMigrationWaitingForRunsIssue
+          type: string
+        runs:
+          description: The oldest blocking runs, at most 10.
+          items:
+            $ref: '#/components/schemas/RunRef'
+          type: array
+        totalCount:
+          description: Number of all blocking runs.
+          format: int32
+          type: integer
+      required:
+        - kind
+        - runs
+        - totalCount
+      type: object
+      x-graphql-type: StackVendorMigrationWaitingForRunsIssue
     StackWithAccessToSpaceEdge:
       properties:
         cursor:
@@ -23773,7 +24046,7 @@ components:
 info:
   description: The Spacelift GraphQL API projected onto resource-oriented REST routes. Generated by `specref generate` from the pinned introspection snapshot, the spacelift-api-bruno collection and the Spacelift Terraform provider; see docs/research/reference/02-graphql-to-rest-mapping.md. Every operation names the GraphQL field it stands for in `x-graphql`.
   title: Spacelift API reference (REST projection)
-  version: schema-4b669b24ab2a
+  version: schema-a38926fc6403
   x-sources:
     bruno:
       ref: addefaad78138f597c51ab7b5196ffdfed36dd0e
@@ -23781,7 +24054,7 @@ info:
       sha256: 62806b08a2a8d8fc41b262c4b58b4a961085c9f783d345830d760a236ac819ab
     introspection:
       endpoint: https://demo.app.spacelift.io/graphql
-      sha256: 4b669b24ab2ad0fc7b3c0fd942b93520e644c331a216db0f7f2c779b0bdc2034
+      sha256: a38926fc6403031f5787d10e5becbc8fcbf8567d90a7cb0dbf2e0b98d34b7a9f
     provider:
       ref: v1.62.0
       repository: spacelift-io/terraform-provider-spacelift
@@ -25820,6 +26093,217 @@ paths:
         operation: query
         type: Query
       x-rest-style: read
+  /audit-trail-destinations:
+    get:
+      description: List the audit trail destinations of the account, the oldest first.
+      operationId: auditTrailDestinations
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/AuditTrailDestination'
+                type: array
+          description: The auditTrailDestinations result.
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Audit trail destinations
+      x-graphql:
+        field: auditTrailDestinations
+        operation: query
+        type: Query
+      x-rest-style: list
+    post:
+      description: |-
+        Create an audit trail destination. It is saved only when its endpoint
+        accepts a test event.
+      operationId: auditTrailDestinationCreate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditTrailDestinationCreateInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestination'
+          description: Created.
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Audit trail destination create
+      x-graphql:
+        field: auditTrailDestinationCreate
+        operation: mutation
+        type: Mutation
+      x-rest-style: create
+  /audit-trail-destinations/{auditTrailDestinationId}:
+    delete:
+      description: Delete an audit trail destination and return its ID.
+      operationId: auditTrailDestinationDelete
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: The auditTrailDestinationDelete result.
+        "404":
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Audit trail destination delete
+      x-graphql:
+        field: auditTrailDestinationDelete
+        operation: mutation
+        type: Mutation
+      x-rest-style: delete
+    put:
+      description: |-
+        Update an audit trail destination. A change of the endpoint or the headers
+        is saved only when the endpoint accepts a test event.
+      operationId: auditTrailDestinationUpdate
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditTrailDestinationUpdateInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestination'
+          description: The auditTrailDestinationUpdate result.
+        "404":
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Audit trail destination update
+      x-graphql:
+        field: auditTrailDestinationUpdate
+        operation: mutation
+        type: Mutation
+      x-rest-style: update
+  /audit-trail-destinations/{auditTrailDestinationId}/pause:
+    post:
+      description: |-
+        Pause an audit trail destination. A batch of audit events that is already
+        on its way can still arrive after the pause. A destination paused with
+        this mutation never gets the audit events that it missed, also when
+        Spacelift had paused it before. Pausing a destination that this mutation
+        paused already changes nothing.
+      operationId: auditTrailDestinationPause
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestination'
+          description: The auditTrailDestinationPause result.
+        "404":
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Audit trail destination pause
+      x-graphql:
+        field: auditTrailDestinationPause
+        operation: mutation
+        type: Mutation
+      x-rest-style: action
+  /audit-trail-destinations/{auditTrailDestinationId}/resume:
+    post:
+      description: |-
+        Resume a paused audit trail destination. A destination that Spacelift
+        paused gets the audit events that it missed and then the later ones. One
+        that was paused with auditTrailDestinationPause starts at the next audit
+        event. The endpoint is not tested before the destination is resumed.
+        Resuming an active destination changes nothing.
+      operationId: auditTrailDestinationResume
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestination'
+          description: The auditTrailDestinationResume result.
+        "404":
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Audit trail destination resume
+      x-graphql:
+        field: auditTrailDestinationResume
+        operation: mutation
+        type: Mutation
+      x-rest-style: action
+  /audit-trail-destinations/{auditTrailDestinationId}/test:
+    post:
+      description: |-
+        Send a test event to the endpoint of an audit trail destination, in any
+        state of the destination. The test event is not an audit event of the
+        account, and the destination is not changed. An endpoint that rejects the
+        test event or does not answer is reported in the result, not as an error
+        of the mutation.
+      operationId: auditTrailDestinationTest
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestinationTestResult'
+          description: The auditTrailDestinationTest result.
+        "404":
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Audit trail destination test
+      x-graphql:
+        field: auditTrailDestinationTest
+        operation: mutation
+        type: Mutation
+      x-rest-style: action
   /audit-trail-entries/search:
     post:
       description: Searches for audit trail entries.
@@ -27488,9 +27972,13 @@ paths:
         Usage of the requested billable products in one billing period: one
         result per product, in request order. `products` must not be empty.
         `cyclesAgo` selects the period the same way as in `workerUsage`: null or
-        0 is the current period, 1 is the most recent completed one. Returns
-        stubbed data that is the same for every `cyclesAgo`, and an error unless
-        the v6-billable-usage-api feature flag is on.
+        0 is the current period, 1 is the most recent completed one, and valid
+        values range from 0 through 5. Returns an error unless the
+        v6-billable-usage-api feature flag is on. With the usage-service feature
+        flag off, returns stubbed data that is the same for every `cyclesAgo`.
+        With it on, the period, `used`, the allowances and the daily data come
+        from the usage service for the selected period. The contract terms and
+        the overage stay stubbed.
       operationId: billableUsage
       parameters:
         - in: query
@@ -27633,8 +28121,6 @@ paths:
       requestBody:
         content:
           application/json:
-            example:
-              tier: FREE
             schema:
               $ref: '#/components/schemas/SubscriptionUpdateV2Input'
         required: true
@@ -27700,8 +28186,6 @@ paths:
       requestBody:
         content:
           application/json:
-            example:
-              tier: FREE
             schema:
               $ref: '#/components/schemas/BillingSubscriptionUpdateTierRequest'
         required: true
@@ -28150,6 +28634,39 @@ paths:
       x-bruno: VCS Integrations/Bitbucket Datacenter/Get Webhooks Endpoint.bru
       x-graphql:
         field: bitbucketDatacenterWebhooksEndpoint
+        operation: query
+        type: Query
+      x-rest-style: read
+  /blob-storage-folders:
+    get:
+      description: Suggest immediate folders relative to the integration base URI. Results may be incomplete.
+      operationId: blobStorageFolders
+      parameters:
+        - in: query
+          name: vcsIntegrationID
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: vcsIntegrationID
+        - in: query
+          name: prefix
+          schema:
+            type: string
+          x-graphql-arg: prefix
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  type: string
+                type: array
+          description: The blobStorageFolders result.
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Blob storage folders
+      x-graphql:
+        field: blobStorageFolders
         operation: query
         type: Query
       x-rest-style: read
@@ -35412,8 +35929,8 @@ paths:
   /open-tofu-migration-queue-search:
     get:
       description: |-
-        Searches the OpenTofu migration queue (opentofu_migration_stacks table). Powers
-        the dashboard widget, per-stack migration status checks, and the in-progress UI.
+        Searches the OpenTofu migration queue. Powers the dashboard widget, per-stack
+        migration status checks, and the in-progress UI.
         Uses the same SearchInput envelope as other search queries; predicates apply to
         the queue row fields (state, createdAt, updatedAt) and to the migrated stack
         (stackName, stackSlug, space, label).
@@ -38667,8 +39184,10 @@ paths:
       x-rest-style: override
     post:
       description: |-
-        Start generating a new scan coverage report. Schedules nothing within 10 minutes of
-        the last one that didn't fail. Account admins only.
+        Start generating the scan coverage report. Returns the same as scanCoverage for
+        the provider. One generation refreshes every provider's report, and they share
+        the cooldown: nothing is scheduled within 10 minutes of the last one that didn't
+        fail. Account admins only.
       operationId: scanCoverageGenerate
       requestBody:
         content:
@@ -38896,7 +39415,9 @@ paths:
     get:
       description: |-
         The resources this run discovered, with a set of predicates, ordering and
-        paging.
+        paging. A resource that lives in a Spacelift space is left out unless the
+        caller can read that space, so the search can return fewer resources than
+        the run's counts say.
       operationId: scanRunSearchResources
       parameters:
         - description: Selects the parent object.
@@ -39330,7 +39851,8 @@ paths:
     get:
       description: |-
         The resource identities ignored in this scan, with a set of predicates,
-        ordering and paging.
+        ordering and paging. A resource that lives in a Spacelift space is left
+        out unless the caller can read that space.
       operationId: scanSearchIgnoredResources
       parameters:
         - description: Selects the parent object.
@@ -41026,6 +41548,213 @@ paths:
         operation: mutation
         type: Mutation
       x-rest-style: update
+  /stack-vendor-migration-counts:
+    get:
+      description: |-
+        Returns the counters of the vendor migrations from sourceVendor to
+        targetVendor, for every stack in the account that the caller can see.
+      operationId: stackVendorMigrationCounts
+      parameters:
+        - in: query
+          name: sourceVendor
+          required: true
+          schema:
+            $ref: '#/components/schemas/StackVendor'
+          x-graphql-arg: sourceVendor
+        - in: query
+          name: targetVendor
+          required: true
+          schema:
+            $ref: '#/components/schemas/StackVendor'
+          x-graphql-arg: targetVendor
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackVendorMigrationCounts'
+          description: The stackVendorMigrationCounts result.
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Stack vendor migration counts
+      x-graphql:
+        field: stackVendorMigrationCounts
+        operation: query
+        type: Query
+      x-rest-style: read
+  /stack-vendor-migration-eligible-stack-search:
+    get:
+      description: |-
+        Searches the stacks that stackVendorMigrationQueueCreate queues for the
+        same pair and the same filter. The query queues nothing.
+        Supported pairs: the pairs of stackVendorMigrationQueueCreate.
+      operationId: stackVendorMigrationEligibleStackSearch
+      parameters:
+        - content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchInput'
+          in: query
+          name: input
+          required: true
+          x-graphql-arg: input
+        - in: query
+          name: sourceVendor
+          required: true
+          schema:
+            $ref: '#/components/schemas/StackVendor'
+          x-graphql-arg: sourceVendor
+        - in: query
+          name: targetVendor
+          required: true
+          schema:
+            $ref: '#/components/schemas/StackVendor'
+          x-graphql-arg: targetVendor
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchStacksOutput'
+          description: The stackVendorMigrationEligibleStackSearch result.
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Stack vendor migration eligible stack search
+      x-graphql:
+        field: stackVendorMigrationEligibleStackSearch
+        operation: query
+        type: Query
+      x-rest-style: read
+  /stack-vendor-migration-eligible-stack-search-suggestions:
+    get:
+      description: |-
+        Returns search suggestions for stackVendorMigrationEligibleStackSearch:
+        the same stacks and the same predicates.
+        Supported pairs: the pairs of stackVendorMigrationQueueCreate.
+      operationId: stackVendorMigrationEligibleStackSearchSuggestions
+      parameters:
+        - content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchSuggestionsInput'
+          in: query
+          name: input
+          required: true
+          x-graphql-arg: input
+        - in: query
+          name: sourceVendor
+          required: true
+          schema:
+            $ref: '#/components/schemas/StackVendor'
+          x-graphql-arg: sourceVendor
+        - in: query
+          name: targetVendor
+          required: true
+          schema:
+            $ref: '#/components/schemas/StackVendor'
+          x-graphql-arg: targetVendor
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchSuggestionsOutput'
+          description: The stackVendorMigrationEligibleStackSearchSuggestions result.
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Stack vendor migration eligible stack search suggestions
+      x-graphql:
+        field: stackVendorMigrationEligibleStackSearchSuggestions
+        operation: query
+        type: Query
+      x-rest-style: read
+  /stack-vendor-migration-queue-search:
+    get:
+      description: |-
+        Searches the vendor migrations from sourceVendor to targetVendor.
+        Each stack has one entry: its latest migration. A stack whose latest
+        migration is of another pair has no entry.
+        Supported pairs: the pairs of stackVendorMigrationQueueCreate.
+      operationId: stackVendorMigrationQueueSearch
+      parameters:
+        - content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchInput'
+          in: query
+          name: input
+          required: true
+          x-graphql-arg: input
+        - in: query
+          name: sourceVendor
+          required: true
+          schema:
+            $ref: '#/components/schemas/StackVendor'
+          x-graphql-arg: sourceVendor
+        - in: query
+          name: targetVendor
+          required: true
+          schema:
+            $ref: '#/components/schemas/StackVendor'
+          x-graphql-arg: targetVendor
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StackVendorMigrationQueueSearchOutput'
+          description: The stackVendorMigrationQueueSearch result.
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Stack vendor migration queue search
+      x-graphql:
+        field: stackVendorMigrationQueueSearch
+        operation: query
+        type: Query
+      x-rest-style: read
+  /stack-vendor-migration-queue-search-suggestions:
+    get:
+      description: |-
+        Returns search suggestions for stackVendorMigrationQueueSearch: the same
+        entries and the same predicates.
+        Supported pairs: the pairs of stackVendorMigrationQueueCreate.
+      operationId: stackVendorMigrationQueueSearchSuggestions
+      parameters:
+        - content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchSuggestionsInput'
+          in: query
+          name: input
+          required: true
+          x-graphql-arg: input
+        - in: query
+          name: sourceVendor
+          required: true
+          schema:
+            $ref: '#/components/schemas/StackVendor'
+          x-graphql-arg: sourceVendor
+        - in: query
+          name: targetVendor
+          required: true
+          schema:
+            $ref: '#/components/schemas/StackVendor'
+          x-graphql-arg: targetVendor
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchSuggestionsOutput'
+          description: The stackVendorMigrationQueueSearchSuggestions result.
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Stack vendor migration queue search suggestions
+      x-graphql:
+        field: stackVendorMigrationQueueSearchSuggestions
+        operation: query
+        type: Query
+      x-rest-style: read
   /stack-vendor-migration-queue/clean:
     post:
       description: |-
@@ -41059,9 +41788,7 @@ paths:
         Queues the vendor migration of every stack that matches the search filter,
         from sourceVendor to targetVendor. The drain migrates the stacks one by one.
         The input must have a predicate or a full-text search.
-        Supported pairs: Terraform to OpenTofu, OpenTofu to Terraform, Terraform to
-        Terragrunt, and Terragrunt to Terraform. Terragrunt to Terraform restores
-        the 'terragrunt' label.
+        Supported pairs: the migrations of stackMigrateVendor.
 
         When triggerRun is true, the drain triggers a tracked run on each stack
         after its migration succeeds.
@@ -42313,8 +43040,9 @@ paths:
     post:
       description: |-
         Migrate stack vendor configuration.
-        Supports bidirectional migration between Terraform stacks and native Terragrunt.
-        The migration back to Terraform restores the 'terragrunt' label.
+        Supported migrations:
+        - Terraform -> Terragrunt (+ rollback - restores 'terragrunt' label)
+        - Terraform with OpenTofu workflow tool -> OpenTofu (+ rollback)
       operationId: stackMigrateVendor
       parameters:
         - in: path
@@ -44593,6 +45321,7 @@ paths:
     post:
       description: |-
         Migrate stack vendor configuration for all stacks that need it.
+        Supports Terraform and Terragrunt only; use stackVendorMigrationQueueCreate for OpenTofu.
         The operation has a time limit and may not migrate all stacks in a single call.
       operationId: stackMigrateVendorAll
       requestBody:

@@ -579,6 +579,10 @@ func (d *Domain) BindIntegrations(i registryapi.ModuleIntegrations) { d.svc.Bind
 // requests.
 func (d *Domain) BindPullRequests(r registryapi.PullRequestReader) { d.svc.BindPullRequests(r) }
 
+// BindRepositoryTags binds the vcs domain's read of the tags of modules'
+// repositories.
+func (d *Domain) BindRepositoryTags(r registryapi.RepositoryTagReader) { d.svc.BindRepositoryTags(r) }
+
 // BindSources binds the vcs domain's reads of a module's repository,
 // the back edge internal/app binds once that domain is constructed.
 func (d *Domain) BindSources(m registryapi.ModuleSources) {

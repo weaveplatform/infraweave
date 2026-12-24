@@ -1,5 +1,6 @@
-<mxfile host="app.diagrams.net"><diagram id="domain-map" name="Domain map">
-    <mxGraphModel dx="5480" dy="2390" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2980" pageHeight="1800" background="#161823" math="0" shadow="0" adaptiveColors="none">
+<mxfile host="localhost">
+  <diagram id="domain-map" name="Domain map">
+    <mxGraphModel dx="4384" dy="2136" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2980" pageHeight="1800" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
@@ -108,9 +109,7 @@
             <mxPoint x="1150" y="494" as="targetPoint"/>
           </mxGeometry>
         </mxCell>
-        <mxCell id="access-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="tenancy, identity and authorization&lt;br&gt;owns: &lt;font color=&quot;#9aa0b4&quot;&gt;organizations, accounts, members, account users, the space tree, roles, role bindings, API keys, sessions, signing keys, identity providers, SCIM users and groups, break-glass&lt;/font&gt;&lt;br&gt;reads: &lt;font color=&quot;#9aa0b4&quot;&gt;features&lt;/font&gt;&lt;br&gt;publishes: &lt;font color=&quot;#9aa0b4&quot;&gt;account.deleted (every domain purges), account.authorization_scheme_changed&lt;/font&gt;&lt;br&gt;bound in: &lt;font color=&quot;#9aa0b4&quot;&gt;stack subjects (stacks), LoginEvaluator (policies), RunAccess (runs)&lt;/font&gt;" vertex="1">
-          <mxGeometry height="202" width="476" x="674" y="500" as="geometry"/>
-        </mxCell>
+        <mxCell id="access-f" value="tenancy, identity and authorization&lt;br&gt;owns: &lt;font color=&quot;#9aa0b4&quot;&gt;organizations, accounts, members, account users and their first logins, the space tree, roles, role bindings, API keys, sessions, signing keys, identity providers, SCIM users and groups, break-glass&lt;/font&gt;&lt;br&gt;reads: &lt;font color=&quot;#9aa0b4&quot;&gt;features&lt;/font&gt;&lt;br&gt;publishes: &lt;font color=&quot;#9aa0b4&quot;&gt;account.deleted (every domain purges), account.authorization_scheme_changed&lt;/font&gt;&lt;br&gt;bound in: &lt;font color=&quot;#9aa0b4&quot;&gt;stack subjects (stacks), LoginEvaluator (policies), RunAccess (runs)&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" vertex="1" parent="1"><mxGeometry x="674" y="500" width="476" height="202" as="geometry"/></mxCell>
         <mxCell id="workers" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#f5b13d;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="250" width="500" x="1240" y="460" as="geometry"/>
         </mxCell>
@@ -252,7 +251,7 @@
             <mxPoint x="570" y="1174" as="targetPoint"/>
           </mxGeometry>
         </mxCell>
-        <mxCell id="cloud-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="AWS and Azure integrations that stacks attach&lt;br&gt;owns: &lt;font color=&quot;#9aa0b4&quot;&gt;AWS and Azure integrations and their stack attachments; Azure client secrets sealed&lt;/font&gt;&lt;br&gt;reads: &lt;font color=&quot;#9aa0b4&quot;&gt;access, features, stacks, workers&lt;/font&gt;&lt;br&gt;exposes: &lt;font color=&quot;#9aa0b4&quot;&gt;Credentials, which a run's phase reads&lt;/font&gt;" vertex="1">
+        <mxCell id="cloud-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="AWS, Azure and Google Cloud integrations that stacks attach&lt;br&gt;owns: &lt;font color=&quot;#9aa0b4&quot;&gt;AWS and Azure integrations and their stack attachments, each stack's Google Cloud integration; Azure client secrets sealed&lt;/font&gt;&lt;br&gt;reads: &lt;font color=&quot;#9aa0b4&quot;&gt;access, features, stacks, workers&lt;/font&gt;&lt;br&gt;exposes: &lt;font color=&quot;#9aa0b4&quot;&gt;Credentials, which a run's phase reads&lt;/font&gt;" vertex="1">
           <mxGeometry height="202" width="476" x="94" y="1180" as="geometry"/>
         </mxCell>
         <mxCell id="policies" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
@@ -288,9 +287,7 @@
             <mxPoint x="1730" y="1174" as="targetPoint"/>
           </mxGeometry>
         </mxCell>
-        <mxCell id="vcs-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="commits from Git, GitHub, GitLab, Bitbucket Cloud and Data Center, Azure DevOps; webhooks, checks, PR comments, deployments; fetches each run's and module version's source with the integration's credential, which never leaves vcs&lt;br&gt;owns: &lt;font color=&quot;#9aa0b4&quot;&gt;VCS integrations, installations, deliveries and prepared events, pull requests, check bindings and requests, PR comments, deployments, ignored triggers&lt;/font&gt;&lt;br&gt;reads: &lt;font color=&quot;#9aa0b4&quot;&gt;access, configuration, features, policies, registry, runs, stacks, workers&lt;/font&gt;&lt;br&gt;consumes: &lt;font color=&quot;#9aa0b4&quot;&gt;stack.changed, to track a stack's branch&lt;/font&gt;&lt;br&gt;jobs: &lt;font color=&quot;#9aa0b4&quot;&gt;vcs.process_delivery, evaluate_event, report_check, report_comment, report_deployment, deliveries.prune, deliveries.reconcile&lt;/font&gt;" vertex="1">
-          <mxGeometry height="202" width="476" x="1254" y="1180" as="geometry"/>
-        </mxCell>
+        <mxCell id="vcs-f" value="commits from Git, GitHub, GitLab, Bitbucket Cloud and Data Center, Azure DevOps; webhooks, checks, PR comments, deployments; fetches each run's and module version's source with the integration's credential, which never leaves vcs&lt;br&gt;owns: &lt;font color=&quot;#9aa0b4&quot;&gt;VCS integrations, installations, deliveries and prepared events, pull requests, repository tags, check bindings and requests, PR comments, deployments, ignored triggers&lt;/font&gt;&lt;br&gt;reads: &lt;font color=&quot;#9aa0b4&quot;&gt;access, configuration, features, policies, registry, runs, stacks, workers&lt;/font&gt;&lt;br&gt;consumes: &lt;font color=&quot;#9aa0b4&quot;&gt;stack.changed, to track a stack's branch&lt;/font&gt;&lt;br&gt;jobs: &lt;font color=&quot;#9aa0b4&quot;&gt;vcs.process_delivery, evaluate_event, report_check, report_comment, report_deployment, tags.list, tags.sweep, deliveries.prune, deliveries.reconcile&lt;/font&gt;" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" vertex="1" parent="1"><mxGeometry x="1254" y="1180" width="476" height="202" as="geometry"/></mxCell>
         <mxCell id="events" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="250" width="500" x="1820" y="1140" as="geometry"/>
         </mxCell>
@@ -514,7 +511,7 @@
             <mxPoint x="1150" y="1514" as="targetPoint"/>
           </mxGeometry>
         </mxCell>
-        <mxCell id="registry-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="modules, their versions and test runs, Terraform providers and GPG keys; serves the module registry protocol under /registry/modules/v1&lt;br&gt;owns: &lt;font color=&quot;#9aa0b4&quot;&gt;modules, module attachments and config elements (values sealed), module versions (archives in the modules object store), version test runs, Terraform providers, GPG keys&lt;/font&gt;&lt;br&gt;reads: &lt;font color=&quot;#9aa0b4&quot;&gt;access, cloud, configuration, features, policies, runs, stacks, workers&lt;/font&gt;&lt;br&gt;bound in: &lt;font color=&quot;#9aa0b4&quot;&gt;ModuleSources and ModuleIntegrations (vcs)&lt;/font&gt;&lt;br&gt;publishes: &lt;font color=&quot;#9aa0b4&quot;&gt;no domain event; a TESTING run's end calls its TestHook in the same transaction&lt;/font&gt;&lt;br&gt;job: &lt;font color=&quot;#9aa0b4&quot;&gt;registry.archive&lt;/font&gt;" vertex="1">
+        <mxCell id="registry-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="modules and Terraform providers, their versions, module test runs and GPG keys; serves the module and provider registry protocols under /registry/modules/v1 and /registry/providers/v1&lt;br&gt;owns: &lt;font color=&quot;#9aa0b4&quot;&gt;modules, their attachments, config elements (values sealed), shares and consumers; module versions (archives in the modules object store) and test runs; Terraform providers, their versions, platforms and documentation; GPG keys&lt;/font&gt;&lt;br&gt;reads: &lt;font color=&quot;#9aa0b4&quot;&gt;access, cloud, configuration, features, policies, runs, stacks, workers&lt;/font&gt;&lt;br&gt;bound in: &lt;font color=&quot;#9aa0b4&quot;&gt;ModuleSources and ModuleIntegrations (vcs)&lt;/font&gt;&lt;br&gt;publishes: &lt;font color=&quot;#9aa0b4&quot;&gt;no domain event; a TESTING run's end calls its TestHook in the same transaction&lt;/font&gt;&lt;br&gt;job: &lt;font color=&quot;#9aa0b4&quot;&gt;registry.archive&lt;/font&gt;" vertex="1">
           <mxGeometry height="202" width="476" x="674" y="1520" as="geometry"/>
         </mxCell>
         <mxCell id="schedules" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#2ee6c5;strokeWidth=1.5;whiteSpace=wrap;html=1;" value="" vertex="1">
@@ -562,4 +559,5 @@
         </mxCell>
       </root>
     </mxGraphModel>
-  </diagram></mxfile>
+  </diagram>
+</mxfile>

@@ -49,7 +49,7 @@ func (s Server) StackSearchRunIgnoredTriggers(ctx context.Context, req api.Stack
 					Id:                r.ID.String(),
 					CreatedAt:         ignoredUnix(r.CreatedAt),
 					ReasonType:        api.RunIgnoredTriggerReasonType(r.Reason),
-					PolicyAttachments: []api.RunIgnoredTriggerPolicyAttachments{},
+					PolicyAttachments: ignoredPolicies(r.Policies),
 					Commit: api.Commit{
 						Hash:        c.Hash,
 						Tag:         c.Tag,
@@ -64,6 +64,20 @@ func (s Server) StackSearchRunIgnoredTriggers(ctx context.Context, req api.Stack
 		)
 	}
 	return api.StackSearchRunIgnoredTriggers200JSONResponse{Body: out}, nil
+}
+
+// ignoredPolicies names each policy as it was then, and refers to those that
+// still exist.
+func ignoredPolicies(policies []ignored.Policy) []api.RunIgnoredTriggerPolicyAttachments {
+	out := make([]api.RunIgnoredTriggerPolicyAttachments, 0, len(policies))
+	for _, policy := range policies {
+		view := api.RunIgnoredTriggerPolicyAttachments{PolicyName: &policy.Name}
+		if !policy.Deleted {
+			view.Policy = &api.PolicyRef{Id: policy.ID.String()}
+		}
+		out = append(out, view)
+	}
+	return out
 }
 
 func ignoredUnix(value time.Time) int32 {

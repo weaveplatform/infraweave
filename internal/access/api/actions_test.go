@@ -1,9 +1,12 @@
 package api
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // TestUnitActions checks the generated catalogue against the counts report
-// 14 section 3.3 gives: 156 values, 18 disabled, 2 deprecated, followed by
+// 14 section 3.3 gives: 169 values, 18 disabled, 2 deprecated, followed by
 // infraweave's 15 account actions, none disabled or deprecated.
 func TestUnitActions(t *testing.T) {
 	all := Actions()
@@ -11,7 +14,7 @@ func TestUnitActions(t *testing.T) {
 	for i, a := range all {
 		if a.Infraweave {
 			own++
-			if i < 156 || a.Disabled || a.Deprecated {
+			if i < 169 || a.Disabled || a.Deprecated {
 				t.Errorf("infraweave's %s at %d: disabled %t, deprecated %t",
 					a.Action, i, a.Disabled, a.Deprecated)
 			}
@@ -28,9 +31,9 @@ func TestUnitActions(t *testing.T) {
 			t.Errorf("%s: Assignable = %t", a.Action, a.Assignable())
 		}
 	}
-	if len(all)-own != 165 || disabled != 18 || deprecated != 2 || own != 15 {
+	if len(all)-own != 169 || disabled != 18 || deprecated != 2 || own != 15 {
 		t.Errorf("catalogue holds %d enum values, %d disabled and %d deprecated, and %d "+
-			"of infraweave's; want 165, 18, 2 and 15", len(all)-own, disabled, deprecated, own)
+			"of infraweave's; want 169, 18, 2 and 15", len(all)-own, disabled, deprecated, own)
 	}
 	if a, ok := ActionOf(ActionApiKeyRead); !ok || !a.Infraweave || !a.Anywhere ||
 		a.Subject != "api_key" {
@@ -73,6 +76,46 @@ func TestUnitFallbackWithin(t *testing.T) {
 	} {
 		if got := tc.f.Within(tc.level); got != tc.want {
 			t.Errorf("%s.Within(%s) = %t, want %t", tc.f, tc.level, got, tc.want)
+		}
+	}
+}
+
+// TestUnitWithCovered checks that a broad action brings the narrower ones
+// it covers, once each, and that a narrow one brings nothing.
+func TestUnitWithCovered(t *testing.T) {
+	for _, tc := range []struct{ held, want []Action }{
+		{nil, nil},
+		{
+			[]Action{ActionStackAddConfig},
+			[]Action{ActionStackAddConfig, ActionStackAddPlaintextConfig, ActionStackAddSecretConfig},
+		},
+		{
+			[]Action{ActionStackDeletePlaintextConfig, ActionStackDeleteConfig},
+			[]Action{ActionStackDeletePlaintextConfig, ActionStackDeleteConfig, ActionStackDeleteSecretConfig},
+		},
+		{
+			[]Action{ActionContextUpdate},
+			[]Action{
+				ActionContextUpdate, ActionContextAddPlaintextConfig, ActionContextAddSecretConfig,
+				ActionContextDeletePlaintextConfig, ActionContextDeleteSecretConfig,
+			},
+		},
+		{[]Action{ActionContextCreate}, []Action{ActionContextCreate, ActionContextCreatePlaintext}},
+		{
+			[]Action{ActionSpaceAdmin},
+			[]Action{ActionSpaceAdmin, ActionStackDependenciesManage, ActionStackDependenciesReferencesManage},
+		},
+		{[]Action{ActionStackAddSecretConfig}, []Action{ActionStackAddSecretConfig}},
+	} {
+		if got := WithCovered(tc.held); !slices.Equal(got, tc.want) {
+			t.Errorf("WithCovered(%v) = %v, want %v", tc.held, got, tc.want)
+		}
+	}
+	for broad, narrow := range covered {
+		for _, a := range append([]Action{broad}, narrow...) {
+			if i, ok := ActionOf(a); !ok || !i.Assignable() {
+				t.Errorf("%s of %s is no assignable action", a, broad)
+			}
 		}
 	}
 }

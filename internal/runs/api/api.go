@@ -221,6 +221,7 @@ type Updated struct {
 type PlanPolicyDecision struct {
 	Deny []string `json:"deny"`
 	Warn []string `json:"warn"`
+	Info []string `json:"info"`
 }
 
 // PolicyReceiptSummary is the notification contract's committed evidence. It
@@ -303,7 +304,8 @@ var UpdatedSchema = []byte(`{
             "required": ["deny", "warn"],
             "properties": {
                 "deny": {"type":"array", "items":{"type":"string"}},
-                "warn": {"type":"array", "items":{"type":"string"}}
+                "warn": {"type":"array", "items":{"type":"string"}},
+                "info": {"type":"array", "items":{"type":"string"}}
             }, "additionalProperties": false
         },
 		"policy_receipts": {

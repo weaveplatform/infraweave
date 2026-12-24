@@ -25,8 +25,16 @@ const (
 	APIKEYREAD                               Action = "API_KEY_READ"
 	APIKEYRESET                              Action = "API_KEY_RESET"
 	APIKEYUPDATE                             Action = "API_KEY_UPDATE"
+	AZUREINTEGRATIONCLEARCONSENT             Action = "AZURE_INTEGRATION_CLEAR_CONSENT"
+	AZUREINTEGRATIONCONFIRMCONSENT           Action = "AZURE_INTEGRATION_CONFIRM_CONSENT"
+	BLUEPRINTDEPLOYMENTTASKCREATE            Action = "BLUEPRINT_DEPLOYMENT_TASK_CREATE"
+	CONTEXTADDPLAINTEXTCONFIG                Action = "CONTEXT_ADD_PLAINTEXT_CONFIG"
+	CONTEXTADDSECRETCONFIG                   Action = "CONTEXT_ADD_SECRET_CONFIG"
 	CONTEXTCREATE                            Action = "CONTEXT_CREATE"
+	CONTEXTCREATEPLAINTEXT                   Action = "CONTEXT_CREATE_PLAINTEXT"
 	CONTEXTDELETE                            Action = "CONTEXT_DELETE"
+	CONTEXTDELETEPLAINTEXTCONFIG             Action = "CONTEXT_DELETE_PLAINTEXT_CONFIG"
+	CONTEXTDELETESECRETCONFIG                Action = "CONTEXT_DELETE_SECRET_CONFIG"
 	CONTEXTUPDATE                            Action = "CONTEXT_UPDATE"
 	CREATEBLUEPRINTDEPLOYMENT                Action = "CREATE_BLUEPRINT_DEPLOYMENT"
 	CREATEBLUEPRINTSVERSIONEDGROUP           Action = "CREATE_BLUEPRINTS_VERSIONED_GROUP"
@@ -80,6 +88,10 @@ const (
 	MODULETRIGGERVERSION                     Action = "MODULE_TRIGGER_VERSION"
 	MODULEUPLOADLOCALWORKSPACE               Action = "MODULE_UPLOAD_LOCAL_WORKSPACE"
 	MODULEVERSIONDELETE                      Action = "MODULE_VERSION_DELETE"
+	POLICYCREATE                             Action = "POLICY_CREATE"
+	POLICYDELETE                             Action = "POLICY_DELETE"
+	POLICYSIMULATE                           Action = "POLICY_SIMULATE"
+	POLICYUPDATE                             Action = "POLICY_UPDATE"
 	REPOCREATE                               Action = "REPO_CREATE"
 	REPODELETE                               Action = "REPO_DELETE"
 	REPOUPDATE                               Action = "REPO_UPDATE"
@@ -112,6 +124,8 @@ const (
 	SPACESHAREMODULE                         Action = "SPACE_SHARE_MODULE"
 	SPACEWRITE                               Action = "SPACE_WRITE"
 	STACKADDCONFIG                           Action = "STACK_ADD_CONFIG"
+	STACKADDPLAINTEXTCONFIG                  Action = "STACK_ADD_PLAINTEXT_CONFIG"
+	STACKADDSECRETCONFIG                     Action = "STACK_ADD_SECRET_CONFIG"
 	STACKAWSINTEGRATIONATTACH                Action = "STACK_AWS_INTEGRATION_ATTACH"
 	STACKAWSINTEGRATIONDETACH                Action = "STACK_AWS_INTEGRATION_DETACH"
 	STACKAWSINTEGRATIONUPDATE                Action = "STACK_AWS_INTEGRATION_UPDATE"
@@ -123,6 +137,10 @@ const (
 	STACKCREATE                              Action = "STACK_CREATE"
 	STACKDELETE                              Action = "STACK_DELETE"
 	STACKDELETECONFIG                        Action = "STACK_DELETE_CONFIG"
+	STACKDELETEPLAINTEXTCONFIG               Action = "STACK_DELETE_PLAINTEXT_CONFIG"
+	STACKDELETESECRETCONFIG                  Action = "STACK_DELETE_SECRET_CONFIG"
+	STACKDEPENDENCIESMANAGE                  Action = "STACK_DEPENDENCIES_MANAGE"
+	STACKDEPENDENCIESREFERENCESMANAGE        Action = "STACK_DEPENDENCIES_REFERENCES_MANAGE"
 	STACKDISABLE                             Action = "STACK_DISABLE"
 	STACKENABLE                              Action = "STACK_ENABLE"
 	STACKGCPINTEGRATIONCREATE                Action = "STACK_GCP_INTEGRATION_CREATE"
@@ -197,9 +215,25 @@ func (e Action) Valid() bool {
 		return true
 	case APIKEYUPDATE:
 		return true
+	case AZUREINTEGRATIONCLEARCONSENT:
+		return true
+	case AZUREINTEGRATIONCONFIRMCONSENT:
+		return true
+	case BLUEPRINTDEPLOYMENTTASKCREATE:
+		return true
+	case CONTEXTADDPLAINTEXTCONFIG:
+		return true
+	case CONTEXTADDSECRETCONFIG:
+		return true
 	case CONTEXTCREATE:
 		return true
+	case CONTEXTCREATEPLAINTEXT:
+		return true
 	case CONTEXTDELETE:
+		return true
+	case CONTEXTDELETEPLAINTEXTCONFIG:
+		return true
+	case CONTEXTDELETESECRETCONFIG:
 		return true
 	case CONTEXTUPDATE:
 		return true
@@ -307,6 +341,14 @@ func (e Action) Valid() bool {
 		return true
 	case MODULEVERSIONDELETE:
 		return true
+	case POLICYCREATE:
+		return true
+	case POLICYDELETE:
+		return true
+	case POLICYSIMULATE:
+		return true
+	case POLICYUPDATE:
+		return true
 	case REPOCREATE:
 		return true
 	case REPODELETE:
@@ -371,6 +413,10 @@ func (e Action) Valid() bool {
 		return true
 	case STACKADDCONFIG:
 		return true
+	case STACKADDPLAINTEXTCONFIG:
+		return true
+	case STACKADDSECRETCONFIG:
+		return true
 	case STACKAWSINTEGRATIONATTACH:
 		return true
 	case STACKAWSINTEGRATIONDETACH:
@@ -392,6 +438,14 @@ func (e Action) Valid() bool {
 	case STACKDELETE:
 		return true
 	case STACKDELETECONFIG:
+		return true
+	case STACKDELETEPLAINTEXTCONFIG:
+		return true
+	case STACKDELETESECRETCONFIG:
+		return true
+	case STACKDEPENDENCIESMANAGE:
+		return true
+	case STACKDEPENDENCIESREFERENCESMANAGE:
 		return true
 	case STACKDISABLE:
 		return true

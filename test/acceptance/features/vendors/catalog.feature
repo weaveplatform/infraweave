@@ -115,3 +115,21 @@ Feature: Version Catalog
     Then it answers a 401 problem "unauthenticated"
     When a caller with no token sends "GET /api/v1/open-tofu-effective-version?constraints=1.6.0" through B
     Then it answers a 401 problem "unauthenticated"
+
+  @op:stackCreate @op:stack @op:stackPatch @case:success
+  Scenario: A stack whose version is a range answers the release it resolves to, and OpenTofu's the features it supports
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first, without the newest
+    And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    When token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Tofu","repository":"infra","branch":"main","space":"legacy","vendorConfig":{"opentofu":{"version":"~> 1.6.0"}}},"manageState":true}' through A
+    Then it answers 201
+    And the answer's vendorConfig.effectiveVersion is '"1.6.3"'
+    And the answer's vendorConfig.supportedFeatures is '[{"feature":"CONCISE","supported":false,"requiredVersion":"1.10.0"},{"feature":"CONCISE_PLAN","supported":false,"requiredVersion":"1.7.0"},{"feature":"CPU_PROFILING","supported":false,"requiredVersion":"1.11.0"},{"feature":"EPHEMERAL_RESOURCES","supported":false,"requiredVersion":"1.11.0"},{"feature":"JSON_INTO","supported":false,"requiredVersion":"1.12.0"},{"feature":"OTEL_TRACING","supported":false,"requiredVersion":"1.10.0"},{"feature":"STATE_ENCRYPTION","supported":false,"requiredVersion":"1.7.0"}]'
+    And the answer's effectiveTerraformVersion is 'null'
+    When token "h" sends "PATCH /api/v1/stacks/tofu" with '{"vendorConfig":{"opentofu":{"version":"1.6.2"}}}' through B
+    Then it answers 200
+    And the answer's vendorConfig.effectiveVersion is 'null'
+    When token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Terra","repository":"infra","branch":"main","space":"legacy","terraformVersion":"~> 1.5.0","vendorConfig":{"terraform":{}}},"manageState":true}' through B
+    Then it answers 201
+    And the answer's effectiveTerraformVersion is '"1.5.7"'

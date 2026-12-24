@@ -1055,6 +1055,34 @@ func TestUnitHandoverConcise(t *testing.T) {
 	}
 }
 
+// TestUnitHandoverLockfileReadonly checks that a run's init keeps the
+// dependency lock file on every release of an OpenTofu stack whose
+// settings ask it, and on no other stack's.
+func TestUnitHandoverLockfileReadonly(t *testing.T) {
+	w := newWorld(t)
+	w.sources.src = runsapi.Source{Archive: "acct/run"}
+	constraint := ">= 1.6"
+	w.stacks.settings.TerraformVersion = &constraint
+	for _, c := range []struct {
+		vendor, settings, release string
+		want                      bool
+	}{
+		{"opentofu", `{"lockfileReadonly":true}`, "1.13.9", true},
+		{"opentofu", `{"lockfileReadonly":true}`, "1.6.0", true},
+		{"opentofu", `{"lockfileReadonly":false}`, "1.13.9", false},
+		{"opentofu", `{}`, "1.13.9", false},
+		{"terraform", `{}`, "1.14.2", false},
+	} {
+		w.stacks.settings.Vendor = c.vendor
+		w.stacks.settings.VendorConfig = json.RawMessage(c.settings)
+		w.catalog.effective = c.release
+		h, err := w.firstHandover(t, w.run.ID)
+		if err != nil || h.Spec.Tool == nil || h.Spec.Tool.LockfileReadonly != c.want {
+			t.Errorf("%s %s at %s: %+v, %v", c.vendor, c.settings, c.release, h.Spec.Tool, err)
+		}
+	}
+}
+
 // TestUnitHandoverSourceAndTool checks a raw Git source, with no
 // credential and not narrowed; an OpenTofu stack's tofu at the release
 // its terraformVersion resolves to, over its settings' version, run from

@@ -178,6 +178,7 @@ type IntegrationUser struct {
 	Space       kernel.ULID
 	Description *string
 	Labels      []string
+	Namespace   string
 	Repository  string
 	Branch      string
 	ProjectRoot *string

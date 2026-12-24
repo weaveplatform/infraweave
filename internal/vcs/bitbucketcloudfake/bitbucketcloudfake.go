@@ -229,6 +229,7 @@ func (f *Fake) Handler() http.Handler {
 			r.Get("/hooks", f.listWebhooks)
 			r.Get("/refs/branches", f.branches)
 			r.Get("/refs/branches/*", f.branch)
+			r.Get("/refs/tags", f.tags)
 			r.Get("/refs/tags/*", f.tag)
 			r.Get("/commit/{commit}", f.commit)
 			r.Get("/src/{commit}/*", f.src)
@@ -412,6 +413,26 @@ func (f *Fake) branch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	answer(w, http.StatusNotFound, problem("Branch not found"))
+}
+
+// tags lists the repository's tags by their commit's date, the newest first
+// as the request must ask.
+func (f *Fake) tags(w http.ResponseWriter, r *http.Request) {
+	repo := r.Context().Value(repoKey).(*repository) //nolint:forcetypeassert // member sets it
+	if r.URL.Query().Get("sort") != "-target.date" {
+		answer(w, http.StatusBadRequest, problem("the fake lists tags by commit date alone"))
+		return
+	}
+	ts, err := repo.repo.Tags()
+	if err != nil {
+		answer(w, http.StatusInternalServerError, problem(err.Error()))
+		return
+	}
+	out := make([]map[string]any, 0, len(ts))
+	for _, tag := range ts {
+		out = append(out, map[string]any{"type": "tag", "name": tag.Name, "target": map[string]any{"hash": tag.Commit}})
+	}
+	paged(w, r, out)
 }
 
 func (f *Fake) tag(w http.ResponseWriter, r *http.Request) {

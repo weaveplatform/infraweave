@@ -138,7 +138,7 @@ func stackUse(in Integration) stacksapi.Use {
 // browsed is the integration p browses, with its secrets opened: the
 // id, of provider when it is not empty; or provider's default when id is empty.
 func (s *Service) browsed(ctx context.Context, p kernel.Principal, provider, id string) (port.Integration, error) {
-	provider = canonicalProvider(provider)
+	provider = CanonicalProvider(provider)
 	if id == "" && provider == "" {
 		return port.Integration{}, &kernel.Invalid{
 			Detail: invalidDetail,

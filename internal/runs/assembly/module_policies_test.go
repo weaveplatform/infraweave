@@ -72,6 +72,7 @@ func newPolicedTestRuns(t *testing.T, p *modulePolicies) *testRuns {
 	t.Helper()
 	p.policy = kernel.NewULID()
 	w := newTestRuns(t, func(d *Deps) {
+		d.Objects = &memObjects{data: map[string][]byte{}}
 		d.PolicyEvaluator, d.PolicyInputs, d.PolicySpaces, d.PolicyPools = p, p, p, p
 	})
 	w.module.Labels, w.module.WorkflowTool = []string{"network"}, "OPEN_TOFU"

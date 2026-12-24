@@ -16,8 +16,10 @@
 // what the stack view reads of the configuration domain, a back edge that
 // domain implements, with AttachedContext and ConfigElement its answers,
 // and StackStatus what it reads of the runs domain, the run blocking each
-// stack, each stack's outputs and the run that found it drifted. StackAwsAttachments is what it reads of the cloud domain, the
-// AwsAttachment list of each stack its caller may read, and StackSchedules
+// stack, each stack's outputs, its RunRecord and the run that found it
+// drifted. StackCloudAttachments is what it reads of the cloud domain, the
+// AwsAttachment and AzureAttachment lists of each stack its caller may
+// read, and StackSchedules
 // what it reads of the schedules domain, each stack's Schedule list and
 // its DriftDetection configuration. StackDestroyer is what a delete with destroyResources creates its
 // destroy run through, another back edge the runs domain implements, with
@@ -33,7 +35,9 @@
 // through, a back edge the vcs domain implements, with ErrRefNotFound for
 // a ref the repository lacks, and StackIntegrations what a stack's write
 // checks the VCS integration it names with, another, with
-// ErrNoIntegration for one it may not bind. Changed is the event the
+// ErrNoIntegration for one it may not bind. RepositoryTagReader is what
+// the stack view reads a page of stacks' repository tags through, another
+// back edge the vcs domain implements. Changed is the event the
 // domain appends to the outbox whenever a stack is created, changed,
 // locked, unlocked or deleted, marking a change that
 // gives or changes its source, with ChangedSchema its document's schema.
@@ -56,6 +60,6 @@
 // implements Stacks, StackDeletes and StackDependencies, those domains StackGuard, the configuration domain
 // StackConfiguration, the runs domain StackStatus and StackDestroyer, the
 // state domain ManagedState and StateRollbacks, the cloud domain
-// StackAwsAttachments, the vcs domain StackSources and
+// StackCloudAttachments, the vcs domain StackSources and
 // StackIntegrations, and the schedules domain StackSchedules.
 package api

@@ -1,6 +1,7 @@
 // Package lifecycle follows native repository identities and GitHub App
 // installation availability. It repoints matching stacks before delivery fan-out
 // and retains removed membership independently of the current repository map.
+// A repository that moves takes its list of tags with it.
 //
 // # Input and output
 //

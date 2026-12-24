@@ -14,6 +14,7 @@ import (
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/intake"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/tags"
 )
 
 var _ intake.Dispatcher = (*Service)(nil)
@@ -103,29 +104,67 @@ func (s *Service) Prepare(ctx context.Context, delivery intake.Delivery, events 
 			out.events = append(out.events, prepared)
 			continue
 		}
-		if event.Type == "push" {
-			var revision port.PreparedPush
-			revision, err = s.d.Sources.PreparePush(ctx, delivery.Account, delivery.Integration, delivery.Provider, event)
-			if err != nil {
-				return nil, err //nolint:wrapcheck // intake reduces provider diagnostics to safe errors
-			}
-			prepared.Commit, prepared.Files, prepared.RecoveredCommits = revision.Commit, revision.Files, revision.RecoveredCommits
-			if !strings.EqualFold(prepared.Commit.Hash, event.Head) {
-				return nil, fmt.Errorf("%w: provider resolved another push commit", kernel.ErrUnavailable)
-			}
-			prepared.Commit.Branch = event.Branch
-			prepared.Files = pushAffectedFiles(prepared.Files, event.Commits)
-		} else {
-			var tagged port.PreparedPush
-			tagged, err = s.d.Sources.PrepareTag(ctx, delivery.Account, delivery.Integration, delivery.Provider, event)
-			if err != nil {
-				return nil, fmt.Errorf("vcs: prepare tag: %w", err)
-			}
-			prepared.Commit, prepared.Files = tagged.Commit, tagged.Files
+		revisions, err := s.prepareRevision(ctx, delivery, event)
+		if err != nil {
+			return nil, err
 		}
-		out.events = append(out.events, prepared)
+		out.events = append(out.events, revisions...)
 	}
 	return out, nil
+}
+
+// prepareRevision reads the commit and files of a pushed branch or tag: one
+// event, or one per commit when the integration runs a push commit by commit.
+func (s *Service) prepareRevision(ctx context.Context, delivery intake.Delivery, event vcsapi.Event) ([]Prepared, error) {
+	prepared := Prepared{Event: event}
+	if event.Type == "tag" {
+		tagged, err := s.d.Sources.PrepareTag(ctx, delivery.Account, delivery.Integration, delivery.Provider, event)
+		if err != nil {
+			return nil, fmt.Errorf("vcs: prepare tag: %w", err)
+		}
+		prepared.Commit, prepared.Files = tagged.Commit, tagged.Files
+		return []Prepared{prepared}, nil
+	}
+	revision, err := s.d.Sources.PreparePush(ctx, delivery.Account, delivery.Integration, delivery.Provider, event)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // intake reduces provider diagnostics to safe errors
+	}
+	prepared.Commit, prepared.Files, prepared.RecoveredCommits = revision.Commit, revision.Files, revision.RecoveredCommits
+	if !strings.EqualFold(prepared.Commit.Hash, event.Head) {
+		return nil, fmt.Errorf("%w: provider resolved another push commit", kernel.ErrUnavailable)
+	}
+	prepared.Commit.Branch = event.Branch
+	if len(revision.Earlier) > 0 {
+		return perCommit(prepared, revision.Earlier), nil
+	}
+	prepared.Files = pushAffectedFiles(prepared.Files, event.Commits)
+	return []Prepared{prepared}, nil
+}
+
+// perCommit is head's push as one event for each of its commits, the
+// earlier ones first, each as though it had been pushed alone onto the one
+// before it: its own files, its own policy input and its own decision.
+func perCommit(head Prepared, earlier []stacksapi.Commit) []Prepared {
+	out := make([]Prepared, 0, len(earlier)+1)
+	before := head.Event.Before
+	for _, commit := range append(slices.Clone(earlier), head.Commit) {
+		one := head
+		one.PerCommit, one.Commit = true, commit
+		one.Commit.Branch = head.Commit.Branch
+		one.Event.Before, one.Event.Head = before, commit.Hash
+		one.Event.Commits = port.OwnCommit(head.Event.Commits, commit.Hash)
+		one.RecoveredCommits = port.OwnCommit(head.RecoveredCommits, commit.Hash)
+		if commit.Hash != head.Commit.Hash {
+			own := one.RecoveredCommits
+			if own == nil {
+				own = one.Event.Commits
+			}
+			one.Files, _ = port.NativeCommitFiles(own)
+		}
+		before = commit.Hash
+		out = append(out, one)
+	}
+	return out
 }
 
 // Commit runs only after the parent holds its queue fence. Database errors roll
@@ -145,6 +184,9 @@ func (p *plan) Commit(ctx context.Context) error {
 		if err := p.s.d.Lifecycle.Apply(ctx, p.delivery.Account, p.delivery.Integration, use, p.delivery.ReceivedAt, p.normalized); err != nil {
 			return err //nolint:wrapcheck // the called boundary names the failed operation
 		}
+	}
+	if err := p.commitTags(ctx); err != nil {
+		return err
 	}
 	events := make([]Prepared, 0, len(p.events))
 	for _, prepared := range p.events {
@@ -210,6 +252,36 @@ func (p *plan) Commit(ctx context.Context) error {
 			queue.OrderingKey("module:"+module.String()),
 		); err != nil {
 			return err //nolint:wrapcheck // the queue names the bounded child write
+		}
+	}
+	return nil
+}
+
+// commitTags applies every tag the delivery pushed or deleted, at the path
+// its repository has now, whether or not a stack or module acts on it.
+func (p *plan) commitTags(ctx context.Context) error {
+	if p.s.d.Tags == nil {
+		return nil
+	}
+	for _, event := range p.normalized {
+		if event.Type != "tag" || event.Tag == "" {
+			continue
+		}
+		repo := event.Repository
+		if p.s.d.Lifecycle != nil {
+			current, allowed, err := p.s.d.Lifecycle.FanoutRepository(ctx, p.delivery.Account, p.delivery.Integration, p.delivery.ReceivedAt, repo)
+			if err != nil {
+				return err //nolint:wrapcheck // lifecycle names the read
+			}
+			if !allowed {
+				continue
+			}
+			repo = current
+		}
+		if err := p.s.d.Tags.Pushed(ctx, tags.Key{
+			Account: p.delivery.Account, Integration: p.delivery.Integration, Namespace: repo.Namespace, Name: repo.Name,
+		}, event.Tag, port.ZeroCommit(event.Head)); err != nil {
+			return err //nolint:wrapcheck // the tag service names the write
 		}
 	}
 	return nil

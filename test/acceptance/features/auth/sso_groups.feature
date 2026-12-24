@@ -185,3 +185,47 @@ Feature: Identity provider groups decide each account's managed user groups
     Then the problem names the limit "seats" of the organization at 1
     When token "h" sends "GET /api/v1/managed-users" through A
     Then the answer lists the managed users ""
+
+  @op:viewer @op:managedUser @op:managedUserGroup @case:success @case:denial
+  Scenario: A member's viewer shows the person their provider names, their first login and their own security keys, and no other member's
+    Given the member "nora" is invited to the accountAdmin account
+    And the member "omar" is invited to the accountAdmin account
+    And token "h" sends "POST /api/v1/managed-user-groups" with '{"groupName":"platform","roleBindings":[{"roleID":"space-reader","spaceID":"legacy"}]}' through A
+    And the answer's id names "platform"
+    And the answer's spaceCount is '1'
+    And the provider "okta" signs in "nora-sub" next with the claims '{"preferred_username":"nora","email":"nora@example.com","email_verified":true,"picture":"https://avatars.example.com/nora","groups":["platform"]}'
+    When the browser signs in through the provider "okta" at A
+    And the browser registers the P-256 security key "yubi" through A
+    And the browser switches to the accountAdmin account through B
+    And the browser sends "GET /api/v1/viewer" through A
+    Then the answer's email is '"nora@example.com"'
+    And the answer's avatarURL is '"https://avatars.example.com/nora"'
+    And the answer's since is a time within the last minute
+    And the answer's isFirstUser is 'true'
+    And the answer's securityKeys are named "yubi"
+    And the answer's cannotEvaluateAccessPolicies is 'true'
+    When token "h" sends "GET /api/v1/managed-user-groups/{platform}" through B
+    Then the answer's lastLoginTime is a time within the last minute
+    And the answer's identityProvider is '"OIDC"'
+    And the answer's status is '"ACTIVE"'
+    When token "h" sends "GET /api/v1/managed-users/{nora}" through A
+    Then the answer's spaceCount is '0'
+    And the answer's role is '"USER"'
+    When token "h" sends "POST /api/v1/user-role-bindings" with '{"userID":"{nora}","roleID":"space-admin","spaceID":"acme"}' through B
+    And token "h" sends "GET /api/v1/managed-users/{nora}" through A
+    Then the answer's spaceCount is '1'
+    And the answer's role is '"ADMIN"'
+    Given the provider "okta" signs in "omar-sub" next with the claims '{"preferred_username":"omar"}'
+    When the browser signs in through the provider "okta" at B
+    And the browser switches to the accountAdmin account through A
+    And the browser sends "GET /api/v1/viewer" through B
+    Then the answer's id is '"omar"'
+    And the answer's email is '""'
+    And the answer's avatarURL is '""'
+    And the answer's isFirstUser is 'false'
+    And the answer's securityKeys are named ""
+    When token "h" sends "GET /api/v1/viewer" through A
+    Then the answer's email is '""'
+    And the answer's isFirstUser is 'false'
+    And the answer's securityKeys are named ""
+    And the answer leaves out "since"

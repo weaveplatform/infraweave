@@ -31,6 +31,9 @@ Feature: Stacks
     And the answer's state is '"NONE"'
     When token "h" sends "GET /api/v1/stacks/infra" through B
     Then it answers 200
+    And the answer's ulid is a ULID other than its id, kept as "infra"
+    And the answer's stateSetBy is 'null'
+    And the answer's lastApplyAt is 'null'
     And the answer's hooks is '{"beforeInit":[],"afterInit":[],"beforePlan":["make"],"afterPlan":[],"beforeApply":[],"afterApply":[],"beforeDestroy":[],"afterDestroy":[],"beforePerform":[],"afterPerform":[],"afterRun":[]}'
     And the answer's provider is '"GIT"'
     And the answer's outputs is '[]'

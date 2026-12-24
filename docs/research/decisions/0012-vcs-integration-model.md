@@ -94,7 +94,8 @@ not provider names.
   [28 section 12.6](../reference/28-data-model.md#126-vcs-and-cloud-integrations):
   provider, `slug` (from the immutable name), space, labels, `is_default`, check
   mode and options, `use_git_checkout`, provider settings (`api_host`,
-  `user_facing_host`, app ID), `credentials_sealed` (private key,
+  `user_facing_host`, app ID, and for a GitHub App whether a push triggers a
+  run per commit), `credentials_sealed` (private key,
   token or password), `webhook_secret_sealed`, and
   `previous_webhook_secret_sealed` with `previous_secret_valid_until`. Sealing
   is [0013](0013-secrets-at-rest.md)'s.
@@ -132,6 +133,12 @@ not provider names.
   that account. Reads retain the provider and integration the write named;
   resolution does not copy a default onto the stack. A write with no
   integration to resolve answers `422` at `/provider`.
+- **Manifest forms.** Completing a form without `customInput` stores the App
+  in the top space, named after the App, as the default when the account has
+  none. With `customInput` it takes the name, space, default, labels and
+  checks as a create does, and the caller must administer that space. The
+  fields are checked before the form is taken: a code converts once, so a
+  refusal after the conversion would lose the App's key.
 - **Installations (D22).** GitHub App installations and their repositories
   are integration state, separate from provider settings. Events keep this
   state current; they never create or rename an account.
@@ -323,6 +330,43 @@ user: infraweave never creates or deletes provider hooks.
   safely rather than silently substituting another comparison.
   [Range completeness verification](../../implementation/push-range-completeness.md)
   records each provider's native pagination, limits and actual-service evidence.
+- **Run per commit.** A GitHub App integration with `triggerRunPerCommit`,
+  off by default, has each commit of a push evaluated as though it had been
+  pushed alone onto the one before it, in the provider's order, oldest
+  first. Each commit has its own prepared event with its own files, policy
+  input, affected-stack count, decision, check, ignored trigger and place
+  under the run cap, so the push's last commits are the ones a cap refuses.
+  The head's event also carries the paths the whole push changed that no
+  commit lists, such as those a force push removed. The rule holds on the
+  tracked branch, on other branches and for modules, and covers every commit
+  the provider lists, a merge's side included. The tracked commit and the
+  branch head end on the newest commit that moves each. The integration's
+  setting is read once, at preparation, and frozen with the events. A push
+  whose commit list is complete with one commit, and a tag or pull request
+  event, are evaluated once.
+- **Bundled commits.** A run a push creates keeps the hash of every commit
+  the push lists, oldest first, which `Run.commits` answers. A run per
+  commit keeps its own alone, and so does every run no push started. A
+  module's run keeps its version's commit alone.
+- **Repository tags.** `Stack.repositoryTags` and `Module.repositoryTags`
+  read a stored list, never the provider: `vcs_repository_tags` holds the
+  newest 100 tags of each repository of an integration, and a page of stacks
+  or modules reads its lists in one query. The first stack or module on a
+  repository enqueues its listing in the background queue, so creation never
+  waits for the provider or fails with it; a failed listing is logged with
+  the provider's reason and retried by the queue. A tag event changes the
+  list in the transaction that commits its delivery's plan: a created or
+  moved tag goes first and a deleted one is removed. A listing that a tag
+  event overtook is discarded and repeated. An hourly sweep starts the list
+  of any repository in use that has none, lists each again after 24 hours,
+  which mends events a provider never sent, such as GitHub's for a push of
+  more than three tags, and drops the lists nothing uses. It enqueues at most
+  500 listings per integration an hour, behind the queue's other work.
+  GitHub, GitLab and both Bitbucket products list by date; tags on one commit
+  order by version, highest first. Azure DevOps dates no ref, so its first
+  listing orders by version alone. Raw Git has no events and no listing, so
+  its stacks answer an empty list, as does another account's view of a shared
+  module.
 - **Ignored triggers (D9, D17).** Record tracked pushes with no affected
   root files, tag pushes on every stack of the repository
   (`TAGS_IGNORED_BY_DEFAULT`), and stacks beyond the cap
@@ -377,7 +421,9 @@ user: infraweave never creates or deletes provider hooks.
   together. A capped/refused tracked push can update its branch head but never
   moves the tracked commit to a commit for which no run was admitted.
 - **Superseded proposed runs.** A branch push stops its older proposed
-  runs still in `PLANNING`.
+  runs still in `PLANNING`. A commit of a push evaluated per commit stops
+  them only when it creates a run, so evaluating the push again never has one
+  commit stop another's plan.
 - **Renames (D15).** `vcs` maps integration plus stable provider repository
   ID to path. A changed path renames every stack on the old path through
   a `stacksapi` method that bumps its version and appends `stack.changed`,
@@ -476,8 +522,8 @@ user: infraweave never creates or deletes provider hooks.
   fixed newest-first search edges/pageInfo with first/after/requestedPage;
   cursors are scoped to the account and integration.
 
-New tables join their domain's initial `00001_*.sql` `CREATE`s; no `ALTER`
-is added before v0.1.0.
+New tables and columns arrive in a new file of their domain's stream; a
+released file never changes ([0005](0005-persistence-postgresql.md#migrations)).
 
 ref: [0008](0008-run-execution-and-worker-protocol.md), [0009](0009-policy-engine-opa.md), [0011](0011-persistent-work-queue.md), [0013](0013-secrets-at-rest.md), [0015](0015-events-notifications-webhooks-audit.md), C46, C76, C269, C285.
 

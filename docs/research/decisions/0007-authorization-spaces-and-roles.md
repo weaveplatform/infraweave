@@ -206,7 +206,7 @@ glossary's sense ([GLOSSARY](../../../GLOSSARY.md)).
 ### Roles and the action catalogue
 
 - **Source.** The action catalogue is the `Action` enum of the committed
-  introspection snapshot (165 values), then infraweave's own account actions.
+  introspection snapshot (169 values), then infraweave's own account actions.
   `specref` generates `internal/access/api/actions.gen.go` from it, and a
   hand-maintained `internal/access/api/actions.yaml` gives each value its
   subject, legacy fallback (`reader`, `writer`, `admin`), and `disabled` and
@@ -225,6 +225,15 @@ glossary's sense ([GLOSSARY](../../../GLOSSARY.md)).
   lets the admin of any space read keys, users and groups. Roles hold them
   like any other action, and the served `Action` enum lists them, so
   `allowedActions` can.
+- **Users' and groups' views.** `spaceCount` counts the distinct spaces the
+  actor's own bindings name. `ManagedUser.role` is `ADMIN` for a user that
+  is, itself or through a group, bound `space-admin` on the top space, and
+  `USER` otherwise; no account records an owner, so none answers `OWNER`.
+  A group's `lastLoginTime` is its members' latest sign-in.
+  `identityProvider` is the kind that sign-in came through, else that of the
+  provider that provisioned the group by SCIM, else the kind of the
+  organization's enabled providers when they are all of one; `status` is
+  `INACTIVE` once the organization has no enabled provider of that kind.
 - **Served catalogue.** `GET /actions`, infraweave's own and open to any
   authenticated caller, lists every catalogue action in its order with its
   `disabled` and `deprecated` flags, so a Terraform provider's
@@ -240,6 +249,25 @@ glossary's sense ([GLOSSARY](../../../GLOSSARY.md)).
   `validation-failed`, naming the action. A role with bindings can be
   deleted only after its bindings are; the answer otherwise is `409`, problem
   `invalid-state`.
+- **Covered actions.** Some actions decide part of what a broader one does.
+  A role that holds the broader action holds the narrower ones, in every
+  decision and in every `allowedActions` answer; a role that holds only a
+  narrower one is admitted to its part alone. `accessapi.WithCovered` holds
+  the table:
+
+  | Action | Covers |
+  |---|---|
+  | `SPACE_ADMIN` | `STACK_DEPENDENCIES_MANAGE`, `STACK_DEPENDENCIES_REFERENCES_MANAGE` |
+  | `STACK_ADD_CONFIG` | `STACK_ADD_PLAINTEXT_CONFIG`, `STACK_ADD_SECRET_CONFIG` |
+  | `STACK_DELETE_CONFIG` | `STACK_DELETE_PLAINTEXT_CONFIG`, `STACK_DELETE_SECRET_CONFIG` |
+  | `CONTEXT_CREATE` | `CONTEXT_CREATE_PLAINTEXT` |
+  | `CONTEXT_UPDATE` | `CONTEXT_ADD_PLAINTEXT_CONFIG`, `CONTEXT_ADD_SECRET_CONFIG`, `CONTEXT_DELETE_PLAINTEXT_CONFIG`, `CONTEXT_DELETE_SECRET_CONFIG` |
+
+  A config element is secret when it is write-only, which a value whose
+  template reads a write-only one is too, whatever the request says. A
+  write that turns an element from one kind to the other needs both kinds'
+  add actions. `CONTEXT_CREATE_PLAINTEXT` creates a context without secret
+  elements.
 - **System roles** are infraweave's own: seeded per account, immutable, and
   defined from the fallback column, so legacy levels and system roles are
   one thing. Their slugs and contents are fixed here, and nothing in this
@@ -369,7 +397,10 @@ session, admitted and active, with `personalApiKeysEnabled` on), the same
 query the creation runs under its locks, and `User.apiKeys` and
 `ownedApiKeys` are that service's too; `User.admin` and `User.actions` are
 the evaluator's. `ApiKey.allowedActions` is the `apikey` service's reading of
-its managers' rule; `Session.allowedActions` and
+its managers' rule, and `Policy.allowedActions` the `policies` service's
+reading of the rule for policies below: `POLICY_SIMULATE`, `POLICY_UPDATE`
+and `POLICY_DELETE`, never `POLICY_CREATE`, as the policy exists;
+`Session.allowedActions` and
 `ManagedUser.allowedActions` are the evaluator's account actions on their
 kind.
 
@@ -439,7 +470,8 @@ so that member sees an empty list.
 ### Enforcement point
 
 - **In the spec.** Every operation in `api/api.openapi.yaml` carries
-  `x-infraweave-action` (an `Action` value, or the pseudo-actions
+  `x-infraweave-action` (an `Action` value, a list of them of which any one
+  admits and the first is named in the refusal, or the pseudo-actions
   `ACCOUNT_ADMIN`, `ORGANIZATION_ADMIN` and `AUTHENTICATED`) and
   `x-infraweave-subject`, which says where the subject's space comes from:
 
@@ -462,7 +494,8 @@ so that member sees an empty list.
   `policy`, `worker_pool`, `run`, and so on) and calls `Authorize`. A subject
   whose entity no domain registers answers `501`, as no domain serves its
   operations. Handlers make extra checks only where an operation needs two
-  (stack bindings, the Spaces operations' tree changes, module sharing) or
+  (stack bindings, the Spaces operations' tree changes, module sharing,
+  the kind of a config element) or
   where the owning service's rule is narrower than the route's: API key
   management takes `any` at the route, and the `apikey` service refuses a
   caller who is not space-admin on the top space while non-admin managers
@@ -470,6 +503,24 @@ so that member sees an empty list.
   `RUN_TRIGGER_WITH_CUSTOM_RUNTIME_CONFIG` on the stack's space, whose
   fallback is admin, beside the route's writer-level `RUN_TRIGGER`; a
   denial names that additional action ([0008](0008-run-execution-and-worker-protocol.md)).
+- **Policies.** `POLICY_CREATE`, `POLICY_UPDATE` and `POLICY_DELETE` let a
+  role manage policies in a space without administering it, and
+  `POLICY_SIMULATE` lets it read what their evaluations retain: samples and
+  captured inputs. They cover the types that attach to a stack, `GIT_PUSH`,
+  `APPROVAL`, `INITIALIZATION`, `PLAN`, `TASK` and `TRIGGER`. A `LOGIN`,
+  `ACCESS`, `NOTIFICATION` or `INTENT` policy decides beyond the space it
+  lives in and takes `SPACE_ADMIN` alone, which allows every one of these
+  operations. The route admits either action, and the `policies` service
+  applies the type's rule. An update decides on the space the policy is in,
+  and one that moves it also needs `POLICY_CREATE` in the space it moves to,
+  so no move reaches a space the caller could not have created the policy in;
+  a policy's type never changes. An `autoattach:` label attaches the policy to
+  every stack and module it matches, now or later, so adding one, or moving a
+  policy that has one, also needs `STACK_POLICY_ATTACH` in the policy's space,
+  whose grants hold in every space below. Evidence needs `POLICY_SIMULATE` in the
+  policy's space and in the space of the stack or module evaluated, or
+  `SPACE_ADMIN` on the top space, which alone opens the evidence of the other
+  types.
 - **Deny by default.** A route the router serves with no route-table entry
   answers `403`, and `api/authorization_test.go` fails when any operation
   lacks either extension, names an action the catalogue lacks, or names a

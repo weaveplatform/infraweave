@@ -51,6 +51,7 @@ var Routes = []Route{
 	{http.MethodGet, "/projects/{project}/repository/commits"},
 	{http.MethodGet, "/projects/{project}/repository/tree"},
 	{http.MethodGet, "/projects/{project}/repository/merge_base"},
+	{http.MethodGet, "/projects/{project}/repository/tags"},
 	{http.MethodGet, "/projects/{project}/repository/tags/{tag}"},
 	{http.MethodGet, "/projects/{project}/repository/files/{file}/raw"},
 	{http.MethodGet, "/projects/{project}/repository/compare"},

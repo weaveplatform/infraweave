@@ -288,11 +288,11 @@ func referenceViews(refs []stacksapi.Reference) []api.StackDependencyReference {
 }
 
 func (s Server) dependencyView(ctx context.Context, p kernel.Principal, d stacksapi.Dependency) (api.StackDependency, error) {
-	slugs, err := s.spaces.Slugs(ctx, p.AccountID)
+	vs, err := s.dependencyViews(ctx, p, []dependency.Dependency{{Dependency: d}})
 	if err != nil {
-		return api.StackDependency{}, err //nolint:wrapcheck // the access domain names the read
+		return api.StackDependency{}, err
 	}
-	return dependencyOf(d, slugs), nil
+	return vs[0], nil
 }
 
 func (s Server) dependencyViews(ctx context.Context, p kernel.Principal, ds []dependency.Dependency) ([]api.StackDependency, error) {
@@ -300,20 +300,54 @@ func (s Server) dependencyViews(ctx context.Context, p kernel.Principal, ds []de
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the access domain names the read
 	}
-	out := make([]api.StackDependency, len(ds))
+	all := make([]stacksapi.Dependency, len(ds))
 	for i, d := range ds {
-		out[i] = dependencyOf(d.Dependency, slugs)
+		all[i] = d.Dependency
+	}
+	vendors, err := s.vendorConfigs(ctx, p.AccountID, s.resolver(), all)
+	if err != nil {
+		return nil, err
+	}
+	return dependencyViewsOf(all, slugs, vendors), nil
+}
+
+// resolver resolves releases for one request.
+func (s Server) resolver() resolver {
+	return resolver{catalog: s.catalog, seen: map[resolution]*string{}}
+}
+
+// vendorConfigs are the vendorConfig of each stack ds name, as that
+// stack's own view answers it, read at once.
+func (s Server) vendorConfigs(ctx context.Context, acct kernel.AccountID, releases resolver, ds []stacksapi.Dependency) (map[kernel.ULID]*api.StackConfigVendor, error) {
+	ids := make([]kernel.ULID, 0, 2*len(ds))
+	for _, d := range ds {
+		ids = append(ids, d.Stack.ID, d.DependsOn.ID)
+	}
+	stacks, err := s.stacks.ReadAll(ctx, acct, ids)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	out := make(map[kernel.ULID]*api.StackConfigVendor, len(stacks))
+	for id, st := range stacks {
+		versions, err := releases.versions(ctx, st)
+		if err != nil {
+			return nil, err
+		}
+		if out[id], err = vendorView(st, versions); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
 
 // dependencyOf is d as the API answers it, with each stack by slug and
-// its space by slug in slugs. No stack is managed by a template
+// its space by slug in slugs, and its vendorConfig in vendors. No stack is managed by a template
 // deployment, so none is locked by one.
-func dependencyOf(d stacksapi.Dependency, slugs map[kernel.ULID]string) api.StackDependency {
+func dependencyOf(d stacksapi.Dependency, slugs map[kernel.ULID]string, vendors map[kernel.ULID]*api.StackConfigVendor) api.StackDependency {
 	detail := func(st stacksapi.Stack) api.StackDependencyDetail {
 		return api.StackDependencyDetail{
 			Id: st.Slug, Name: st.Name, Space: api.SpaceRef{Id: slugs[st.Space]},
+			VendorConfig: vendors[st.ID],
 		}
 	}
 	refs := referenceViews(d.References)
@@ -324,10 +358,10 @@ func dependencyOf(d stacksapi.Dependency, slugs map[kernel.ULID]string) api.Stac
 	}
 }
 
-func dependencyViewsOf(ds []stacksapi.Dependency, slugs map[kernel.ULID]string) []api.StackDependency {
+func dependencyViewsOf(ds []stacksapi.Dependency, slugs map[kernel.ULID]string, vendors map[kernel.ULID]*api.StackConfigVendor) []api.StackDependency {
 	out := make([]api.StackDependency, len(ds))
 	for i, d := range ds {
-		out[i] = dependencyOf(d, slugs)
+		out[i] = dependencyOf(d, slugs, vendors)
 	}
 	return out
 }

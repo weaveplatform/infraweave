@@ -9,9 +9,9 @@
 // another domain's stacksapi.StackGuard, which a stack's move and delete
 // ask; BindConfiguration binds the configuration domain's
 // stacksapi.StackConfiguration, the back edge the stack view reads a
-// stack's contexts and config elements through; BindAwsAttachments binds
-// the cloud domain's stacksapi.StackAwsAttachments, the back edge it
-// reads a stack's AWS integration attachments through, and
+// stack's contexts and config elements through; BindCloudAttachments binds
+// the cloud domain's stacksapi.StackCloudAttachments, the back edge it
+// reads a stack's AWS and Azure integration attachments through, and
 // BindCredentials its stacksapi.StackCredentials, the back edge it reads
 // the computed cloud credential variables of a stack's runtimeConfig
 // through; SetStackStatus binds the

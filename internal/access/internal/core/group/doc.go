@@ -1,7 +1,9 @@
 // Package group is Spacelift's managed user groups, each one account's: a
 // group names an identity provider group, and its members are the
 // account's managed users whose latest sign-in to the account reported
-// that name, so a group reaches no other account. Service lists, creates,
+// that name, so a group reaches no other account. A Group also tells
+// its members' latest sign-in, and the kind of identity provider it comes
+// from with whether the organization still has one enabled. Service lists, creates,
 // reads, describes and deletes the caller's account's groups, lists a
 // group's members, and lists the names the account's latest sign-ins
 // reported. A name another group of the account holds is

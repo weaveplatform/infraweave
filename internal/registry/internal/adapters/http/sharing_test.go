@@ -157,6 +157,7 @@ type sharingFixture struct {
 	srv     registryhttp.Server
 	store   *sharedModules
 	version version.Version
+	svc     *module.Service
 }
 
 func newSharingFixture(t *testing.T, f *faults) *sharingFixture {
@@ -189,6 +190,7 @@ func newSharingFixture(t *testing.T, f *faults) *sharingFixture {
 		}})
 	}
 	svc := module.New(module.Deps{Store: out.store, DB: db{}, Spaces: access, Authz: access, Pools: pools{}})
+	out.svc = svc
 	versions := version.New(version.Deps{Store: &heldVersion{v: out.version, f: f}, Modules: out.store, DB: db{}})
 	share := sharing.New(sharing.Deps{
 		Store: out.store, DB: db{}, Spaces: access, Authz: access, Accounts: accounts,
@@ -345,7 +347,8 @@ func TestUnitSharingAndVersionProblems(t *testing.T) {
 // TestUnitSharedModulesPages checks that the shares a caller consumes
 // come one page at a time, each once, that a cursor of another list or
 // position is refused, and that a consumer reads which version is
-// yanked and by whom but none of the owner's settings.
+// yanked and by whom but none of the owner's settings, its repository's
+// tags among them.
 func TestUnitSharedModulesPages(t *testing.T) {
 	t.Parallel()
 	x := newSharingFixture(t, &faults{})
@@ -374,6 +377,8 @@ func TestUnitSharedModulesPages(t *testing.T) {
 		t.Errorf("a cursor that is none = %v, want 400", err)
 	}
 
+	tags := &repositoryTags{}
+	x.svc.BindRepositoryTags(tags)
 	res, err := x.srv.SearchModules(x.ctx, api.SearchModulesRequestObject{
 		Body: &api.SearchModulesRequest{ReturnModuleSharing: new(true)},
 	})
@@ -388,5 +393,8 @@ func TestUnitSharedModulesPages(t *testing.T) {
 	if node.Id != "terraform-aws-net" || node.Repository != "" || node.Current == nil || !node.Current.Yanked ||
 		node.Current.YankedBy == nil || *node.Current.YankedBy != "bob" {
 		t.Errorf("the shared module reads %+v, want its yanked version and no repository", node)
+	}
+	if len(edges[0].Node.RepositoryTags) == 0 || node.RepositoryTags == nil || len(node.RepositoryTags) != 0 || len(tags.sources) != 1 {
+		t.Errorf("the caller's own tags = %v, the shared module's = %v, asked of %v", edges[0].Node.RepositoryTags, node.RepositoryTags, tags.sources)
 	}
 }

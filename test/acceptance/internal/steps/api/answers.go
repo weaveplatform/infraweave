@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/cucumber/godog"
 
@@ -18,9 +19,13 @@ import (
 // check answers with: a request sent through either server by the
 // browser or with a named token, with a body of a given size or under a
 // declared Content-Type, and the last answer's status, problem and members.
-type answerSteps struct{ w *harness.World }
+type answerSteps struct {
+	w       *harness.World
+	started time.Time
+}
 
 func (a *answerSteps) register(sc *godog.ScenarioContext) {
+	a.started = time.Now()
 	sc.Step(
 		`^(the browser|token "\w+") sends "([A-Z]+) ([^"]+)"(?: with '([^']*)')? through ([AB])$`,
 		a.w.SendAs,
@@ -32,6 +37,7 @@ func (a *answerSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^it answers (\d+)$`, a.answers)
 	sc.Step(`^it answers a (\d+) problem "([a-z-]+)"$`, a.answersProblem)
 	sc.Step(`^the answer's ([\w.]+) is '([^']*)'$`, a.member)
+	sc.Step(`^the answer's (stateSetAt|lastApplyAt) is a time within the scenario's run$`, a.recent)
 	sc.Step(`^the answer leaves out "([^"]+)"$`, a.leavesOut)
 }
 
@@ -87,6 +93,22 @@ func (a *answerSteps) member(name, want string) error {
 	}
 	if !reflect.DeepEqual(g, w) {
 		return fmt.Errorf("%w: %s is not %s: %d %s", harness.ErrStep, name, want, r.Status, r.Body)
+	}
+	return nil
+}
+
+// recent checks that the last answer's member name is a Unix time between
+// the scenario's start and now.
+func (a *answerSteps) recent(name string) error {
+	r := a.w.Last()
+	var doc map[string]json.RawMessage
+	var got *int64
+	if json.Unmarshal(r.Body, &doc) != nil || json.Unmarshal(doc[name], &got) != nil || got == nil {
+		return fmt.Errorf("%w: %s is no time: %d %s", harness.ErrStep, name, r.Status, r.Body)
+	}
+	if now := time.Now().Unix(); *got < a.started.Unix() || *got > now {
+		return fmt.Errorf("%w: %s %d is outside the scenario's run, %d to %d", harness.ErrStep, name, *got,
+			a.started.Unix(), now)
 	}
 	return nil
 }

@@ -101,6 +101,24 @@ type User struct {
 	// holding the member, in name order.
 	SCIM       *SCIMUser
 	SCIMGroups []string
+	// Admin is whether the member administers the account: it, or a group
+	// holding it, is bound space-admin on the account's top space.
+	Admin bool
+}
+
+// Profile is what a member sees of itself in the account it has entered.
+type Profile struct {
+	// SignInKind is the kind of the identity provider the member last
+	// signed in through, such as OIDC; empty before the first such sign-in.
+	SignInKind string
+	Email      string
+	// AvatarURL is the https URL of the member's picture; empty when its
+	// identity provider names none.
+	AvatarURL string
+	// FirstLogin is when the member first entered the account, nil before
+	// it has, and OnlyLogin whether no other member ever did.
+	FirstLogin *time.Time
+	OnlyLogin  bool
 }
 
 // SCIMUser is what a SCIM client provisioned of a member.
@@ -167,10 +185,10 @@ type Store interface {
 	// RecordRequest records e, a request of a managed user or a person, on
 	// the account's trail.
 	RecordRequest(ctx context.Context, e kernel.AuditEntry) error
-	// LastSignInKind is the kind of the identity provider the
-	// organization's member last signed in through, empty before the
-	// first such sign-in.
-	LastSignInKind(ctx context.Context, org kernel.OrganizationID, id kernel.MemberID) (string, error)
+	// Profile is what the organization's member p acts as knows of itself:
+	// the e-mail address of p's session, the member's when that names
+	// none, and its logins to p's account.
+	Profile(ctx context.Context, p kernel.Principal) (Profile, error)
 }
 
 // Deps are what the service needs.
@@ -206,16 +224,14 @@ func (s *Service) User(ctx context.Context, p kernel.Principal, id string) (User
 	return s.d.Store.User(ctx, p.AccountID, m) //nolint:wrapcheck // as above
 }
 
-// LastSignInKind is the kind of the identity provider p's member last
-// signed in through, such as OIDC. It is empty before the member's first
-// sign-in through one, and for a principal that is no member's session,
-// such as an API key's or the break-glass admin's.
-func (s *Service) LastSignInKind(ctx context.Context, p kernel.Principal) (string, error) {
+// Profile is what p's member sees of itself, and never another's. It is
+// zero for a principal that is no member's session, such as an API key's
+// or the break-glass admin's.
+func (s *Service) Profile(ctx context.Context, p kernel.Principal) (Profile, error) {
 	if p.Kind != kernel.PrincipalUser || p.MemberID.IsZero() {
-		return "", nil
+		return Profile{}, nil
 	}
-	//nolint:wrapcheck // the store names the read
-	return s.d.Store.LastSignInKind(ctx, p.OrganizationID, p.MemberID)
+	return s.d.Store.Profile(ctx, p) //nolint:wrapcheck // the store names the read
 }
 
 // Invite invites the person in names to p's account.
