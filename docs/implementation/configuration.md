@@ -50,6 +50,7 @@ list of the settings themselves.
 | `auth.signing.kms_keys` | | file only | none; required by `kms`: a list of `{provider, ref}`, oldest first, whose newest key signs once it has been published for 48 hours. `awskms`: a key ID or key ARN of an `ECC_NIST_P256` `SIGN_VERIFY` key, not an alias. `gcpkms`: an `EC_SIGN_P256_SHA256` CryptoKeyVersion's resource name. `azurekv`: an EC P-256 key's ID with its version, `https://<vault>/keys/<name>/<version>`. `vault`: `<mount>/<key name>/<version>` of an `ecdsa-p256` Transit key, on the Vault `secrets.kek.vault.address` and `.auth` reach. Credentials are each KEK provider's. Every key is read at start, and one that cannot sign ES256 stops it, naming the key |
 | `auth.federation.kms_keys` | | file only | none; required by `kms`, which otherwise stops the start, naming the setting: the federation signing keys, a list of `{provider, ref}` in `auth.signing.kms_keys`' forms, oldest first, none of them in that list, whose newest key signs once it has been published for 48 hours. Each must sign `auth.federation.algorithm`: under `RS256` and `PS256` an RSA key of at least 3072 bits (`awskms`: `RSA_3072` or `RSA_4096` `SIGN_VERIFY`; `gcpkms`: `RSA_SIGN_PKCS1_3072_SHA256` or its 4096 form for `RS256`, `RSA_SIGN_PSS_3072_SHA256` or its 4096 form for `PS256`; `azurekv`: an RSA key; `vault`: `rsa-3072` or `rsa-4096`), under `ES256` a P-256 key as above. Every key is read at start, and one that cannot sign the algorithm stops it, naming the key |
 | `database.url` | | `INFRAWEAVE_DATABASE_URL` | required |
+| `database.max_conns` | | `INFRAWEAVE_DATABASE_MAX_CONNS` | `20`: the connection pool of each replica, which opens one more connection to listen on; see [Sizing the database](#sizing-the-database) |
 | `features.disabled` | | `INFRAWEAVE_FEATURES_DISABLED` (comma-separated) | none: the capabilities and options of [the catalogue](tiers.md) switched off for every organization of the installation, read at start; an operation of one answers `403 feature-disabled`, and an unknown name, a limit, `billing` or `operator` fails startup |
 | `secrets.kek.provider` | | `INFRAWEAVE_SECRETS_KEK_PROVIDER` | required by `serve`, `scheduler` and `all`: `local`, `awskms`, `gcpkms`, `azurekv` or `vault` |
 | `secrets.kek.local.key_file` | | `INFRAWEAVE_SECRETS_KEK_LOCAL_KEY_FILE` | a file holding the KEK, base64 of 32 bytes; or the KEK itself in `INFRAWEAVE_SECRETS_KEK` |
@@ -84,6 +85,19 @@ list of the settings themselves.
 | `policy.timeouts.push_event` | | `INFRAWEAVE_POLICY_TIMEOUTS_PUSH_EVENT` | `10m`, positive; verified deliveries keep a received-time deadline across queue attempts |
 | `log.format` | | `INFRAWEAVE_LOG_FORMAT` | `json` (or `text`) |
 | `log.level` | `--log-level` | `INFRAWEAVE_LOG_LEVEL` | `info` (`debug`, `warn`, `error`) |
+
+## Sizing the database
+
+Set PostgreSQL's `max_connections` to at least the sum over all replicas of
+`database.max_conns` plus one listening connection, with 20% headroom: two
+servers with the default pool of 20 need 42 connections, so at least 51.
+
+Give the database at least 4 GB of memory for two servers with the default
+pool of 20 connections each. Each connection is a PostgreSQL process that
+keeps the plans of the statements it prepared, so memory runs out before
+`max_connections` does. 4 GB is a cautious figure and not a measured limit:
+in infraweave's own lab a database with 1 GB swaps under two such servers. Give a larger pool or more
+replicas more memory, and watch the database for swapping.
 
 ## Bootstrapping an installation
 

@@ -398,7 +398,8 @@ sees the same keys, buckets and switches.
    schema, under the migration rules above.
 6. **Connection budget.** Each replica uses `database.max_conns` plus one
    listening connection. The deployment guides (decision 0020) size PostgreSQL's
-   `max_connections` from the replica count.
+   `max_connections` from the replica count, and state the memory two servers
+   with the default pool need.
 
 ## Rationale
 
