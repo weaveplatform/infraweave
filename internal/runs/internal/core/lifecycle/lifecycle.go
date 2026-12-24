@@ -992,7 +992,7 @@ func (l *Lifecycle) updated(ctx context.Context, run Run, step Step, timer runsa
 		}
 		for _, outcome := range outcomes[run.ID] {
 			if outcome.Current {
-				planDecision = &runsapi.PlanPolicyDecision{Deny: outcome.Deny, Warn: outcome.Warn}
+				planDecision = &runsapi.PlanPolicyDecision{Deny: outcome.Deny, Warn: outcome.Warn, Info: outcome.Info}
 			}
 		}
 	}

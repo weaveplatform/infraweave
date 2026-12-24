@@ -1108,6 +1108,8 @@ them, and adds `infraweave` to the stack's `ANSIBLE_CALLBACKS_ENABLED`.
   their output goes to stdout alone. Each chunk is uploaded by pre-signed
   `PUT`, then `log-chunks` commits it and indexes it in
   `run_log_chunks(run, state_version, seq, state, object key, bytes, first_at, last_at, lost)`;
+  the plan decision adds one chunk of the server's own after the worker's last, what
+  the run's plan policies said ([0009](0009-policy-engine-opa.md#evaluation-points));
   a chunk already indexed is skipped, so a repeated `seq` is not duplicated.
   Readers tail the index; logs therefore exist per state and state version.
 - **A signature the store refuses.** Every transfer to or from a
