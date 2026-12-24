@@ -15,6 +15,7 @@ type PublicPoolSettings struct {
 	Enabled             bool          `mapstructure:"enabled"`
 	AllowedRegistries   []string      `mapstructure:"allowed_registries"`
 	OutgoingIPAddresses []string      `mapstructure:"outgoing_ip_addresses"`
+	OutgoingIPv6CIDRs   []string      `mapstructure:"outgoing_ipv6_cidrs"`
 	PreparingTimeout    time.Duration `mapstructure:"preparing_timeout"`
 }
 
@@ -26,6 +27,7 @@ func defaultPublicPoolSettings() PublicPoolSettings {
 			"quay.io", "registry.gitlab.com", "registry.hub.docker.com",
 		},
 		OutgoingIPAddresses: []string{},
+		OutgoingIPv6CIDRs:   []string{},
 		PreparingTimeout:    pool.DefaultPreparingTimeout,
 	}
 }
@@ -44,6 +46,17 @@ func (s PublicPoolSettings) Validate() error {
 		}
 		if seen[value] {
 			return fmt.Errorf("%w: worker.public_pool.outgoing_ip_addresses repeats %q", ErrConfig, value)
+		}
+		seen[value] = true
+	}
+	seen = make(map[string]bool, len(s.OutgoingIPv6CIDRs))
+	for _, value := range s.OutgoingIPv6CIDRs {
+		prefix, err := netip.ParsePrefix(value)
+		if err != nil || !prefix.Addr().Is6() || prefix.Addr().Is4In6() || prefix.Masked() != prefix || prefix.String() != value {
+			return fmt.Errorf("%w: worker.public_pool.outgoing_ipv6_cidrs contains a noncanonical IPv6 range %q", ErrConfig, value)
+		}
+		if seen[value] {
+			return fmt.Errorf("%w: worker.public_pool.outgoing_ipv6_cidrs repeats %q", ErrConfig, value)
 		}
 		seen[value] = true
 	}

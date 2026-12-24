@@ -13,7 +13,7 @@ Feature: Pool projections count what the caller's account may read
   ref: decision 0008
 
   Background:
-    Given two infraweave servers, A and B, on one database, with an operator key and the settings '{"worker":{"public_pool":{"enabled":true,"outgoing_ip_addresses":["203.0.113.7","2001:db8::7"]},"samples":{"retention":"8760h"}}}'
+    Given two infraweave servers, A and B, on one database, with an operator key and the settings '{"worker":{"public_pool":{"enabled":true,"outgoing_ip_addresses":["203.0.113.7","2001:db8::7"],"outgoing_ipv6_cidrs":["2001:db8:1::/48"]},"samples":{"retention":"8760h"}}}'
     And the operator key is exchanged through A for token "op"
     And the accountAdmin key is exchanged through A for token "h"
     And the noRole key is exchanged through B for token "m"
@@ -58,7 +58,7 @@ Feature: Pool projections count what the caller's account may read
     When token "s" sends "GET /api/v1/worker-pools/{pool}/search-users?input=%7B%7D" through B
     Then it answers a 404 problem "not-found"
 
-  @op:defaultPublicWorkerPoolRunnerImage @op:outgoingIPAddresses @op:workerUsage @op:publicWorkerPool @case:success
+  @op:defaultPublicWorkerPoolRunnerImage @op:outgoingIPAddresses @op:outgoingIPv6CIDRs @op:workerUsage @op:publicWorkerPool @case:success
   Scenario: The account reads answer its public runner image, the declared egress, its public quota and its usage cycles
     When token "h" sends "GET /api/v1/default-public-worker-pool-runner-image" through A
     Then the answer is the pinned Terraform runner image
@@ -68,6 +68,8 @@ Feature: Pool projections count what the caller's account may read
     Then the answer is '"ghcr.io/acme/public:1"'
     When token "m" sends "GET /api/v1/outgoing-ip-addresses" through B
     Then the answer is '["203.0.113.7","2001:db8::7"]'
+    When token "m" sends "GET /api/v1/outgoing-ipv6-cidrs" through A
+    Then the answer is '["2001:db8:1::/48"]'
     When token "h" sends "GET /api/v1/worker-usage" through A
     Then the answer selects the cycle 0 of 6 calendar months
     And the answer's multiAccountContract is 'false'
@@ -82,7 +84,7 @@ Feature: Pool projections count what the caller's account may read
     Then the answer's contractedLimit is '3'
     And the answer's multiAccountContract is 'true'
 
-  @op:publicWorkerPool @op:publicWorkerPoolSearchUsers @op:publicWorkerPoolSearchUsersSuggestions @op:publicWorkerPoolSearchSchedulableRuns @op:publicWorkerPoolSearchSchedulableRunsSuggestions @op:defaultPublicWorkerPoolRunnerImage @op:outgoingIPAddresses @op:workerUsage @op:workerPoolSearchUsers @op:workerPoolSearchUsersSuggestions @op:workerPoolSearchSchedulableRuns @op:workerPoolSearchSchedulableRunsSuggestions @case:denial
+  @op:publicWorkerPool @op:publicWorkerPoolSearchUsers @op:publicWorkerPoolSearchUsersSuggestions @op:publicWorkerPoolSearchSchedulableRuns @op:publicWorkerPoolSearchSchedulableRunsSuggestions @op:defaultPublicWorkerPoolRunnerImage @op:outgoingIPAddresses @op:outgoingIPv6CIDRs @op:workerUsage @op:workerPoolSearchUsers @op:workerPoolSearchUsersSuggestions @op:workerPoolSearchSchedulableRuns @op:workerPoolSearchSchedulableRunsSuggestions @case:denial
   Scenario: A tier without the pool and account capabilities is refused every projection
     Given token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "pool"
@@ -101,6 +103,9 @@ Feature: Pool projections count what the caller's account may read
     When token "h" sends "GET /api/v1/worker-pools/public/search-schedulable-runs-suggestions?input=%7B%7D" through B
     Then it answers a 403 problem "feature-not-in-tier"
     When token "h" sends "GET /api/v1/outgoing-ip-addresses" through A
+    Then it answers a 403 problem "feature-not-in-tier"
+    And the problem names the feature "worker-pools"
+    When token "h" sends "GET /api/v1/outgoing-ipv6-cidrs" through B
     Then it answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "worker-pools"
     When token "h" sends "GET /api/v1/default-public-worker-pool-runner-image" through B
