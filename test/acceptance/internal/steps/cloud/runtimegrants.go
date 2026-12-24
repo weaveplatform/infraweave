@@ -253,7 +253,7 @@ func errorCodes(body []byte) (string, []string) {
 	return e.Error.Code, details
 }
 
-// errorMessage is the message of a Google error body.
+// errorMessage is the message of a Google Cloud error body.
 func errorMessage(body []byte) string {
 	var e struct {
 		Error struct {
