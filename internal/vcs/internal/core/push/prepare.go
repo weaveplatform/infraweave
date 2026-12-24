@@ -114,6 +114,10 @@ func (s *Service) Prepare(ctx context.Context, delivery intake.Delivery, events 
 				return nil, fmt.Errorf("%w: provider resolved another push commit", kernel.ErrUnavailable)
 			}
 			prepared.Commit.Branch = event.Branch
+			if len(revision.Earlier) > 0 {
+				out.events = append(out.events, perCommit(prepared, revision.Earlier)...)
+				continue
+			}
 			prepared.Files = pushAffectedFiles(prepared.Files, event.Commits)
 		} else {
 			var tagged port.PreparedPush
@@ -126,6 +130,32 @@ func (s *Service) Prepare(ctx context.Context, delivery intake.Delivery, events 
 		out.events = append(out.events, prepared)
 	}
 	return out, nil
+}
+
+// perCommit is head's push as one event for each of its commits, the
+// earlier ones first, each as though it had been pushed alone onto the one
+// before it: its own files, its own policy input and its own decision.
+func perCommit(head Prepared, earlier []stacksapi.Commit) []Prepared {
+	out := make([]Prepared, 0, len(earlier)+1)
+	before := head.Event.Before
+	for _, commit := range append(slices.Clone(earlier), head.Commit) {
+		one := head
+		one.PerCommit, one.Commit = true, commit
+		one.Commit.Branch = head.Commit.Branch
+		one.Event.Before, one.Event.Head = before, commit.Hash
+		one.Event.Commits = port.OwnCommit(head.Event.Commits, commit.Hash)
+		one.RecoveredCommits = port.OwnCommit(head.RecoveredCommits, commit.Hash)
+		if commit.Hash != head.Commit.Hash {
+			own := one.RecoveredCommits
+			if own == nil {
+				own = one.Event.Commits
+			}
+			one.Files, _ = port.NativeCommitFiles(own)
+		}
+		before = commit.Hash
+		out = append(out, one)
+	}
+	return out
 }
 
 // Commit runs only after the parent holds its queue fence. Database errors roll

@@ -87,8 +87,8 @@
 // browser's hashes, so two callbacks consume it once. A sign-in takes the
 // organization's row lock, as an invite does, resolves the identity to a
 // member, checks a new member's seat, records the identity,
-// last_seen_at and last_sign_in_kind, creates the session and seals its ID token into
-// sessions.idp_id_token_sealed, and, for an enable, sets the provider's
+// last_seen_at, last_sign_in_kind and avatar_url, creates the session and
+// seals its ID token into sessions.idp_id_token_sealed, and, for an enable, sets the provider's
 // enabled_at and admin_login with its trail entry, all in one transaction;
 // an account switch carries the ID token to the session it creates.
 // IsOrganizationAdmin also admits a session signed in through one of the

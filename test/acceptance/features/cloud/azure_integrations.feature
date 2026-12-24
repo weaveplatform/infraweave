@@ -183,6 +183,22 @@ Feature: Azure integrations
     And the answer's action is '"STACK_AZURE_INTEGRATION_DETACH"'
     And Microsoft Graph holds 2 Entra applications
 
+  @op:azureIntegrationConsentConfirm @op:azureIntegrationConsentClear @op:azureIntegrationPatch @case:success @case:denial
+  Scenario: A role holding only the consent actions records an Azure integration's consent and changes nothing else
+    Given token "h" sends "POST /api/v1/roles" with '{"name":"Consent","actions":["SPACE_READ","AZURE_INTEGRATION_CONFIRM_CONSENT","AZURE_INTEGRATION_CLEAR_CONSENT"]}' through A
+    And token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Open","space":"legacy","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through B
+    And the answer's id names "open"
+    And the noRole key is consent on the space "legacy"
+    When token "m" sends "POST /api/v1/azure-integrations/{open}/consent-confirm" through A
+    Then it answers 200
+    And the answer's adminConsentProvided is 'true'
+    When token "m" sends "POST /api/v1/azure-integrations/{open}/consent-clear" through B
+    Then it answers 200
+    And the answer's adminConsentProvided is 'false'
+    When token "m" sends "PATCH /api/v1/azure-integrations/{open}" with '{"labels":["x"]}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"SPACE_ADMIN"'
+
   @op:azureIntegrations @op:azureIntegration @op:azureIntegrationByName @op:azureIntegrationCreate @op:azureIntegrationUpdate @op:azureIntegrationPatch @op:azureIntegrationDelete @op:azureIntegrationAttachedStack @op:azureIntegrationAttach @op:azureIntegrationAttachmentUpdate @op:azureIntegrationDetach @op:azureIntegrationConsentConfirm @op:azureIntegrationConsentClear @op:attachableAzureIntegrationsInSpace @op:stackAttachableAzureIntegrations @op:integrationsCount @case:failure
   Scenario: An Azure integration needs a sound tenant, a free name and a default subscription to auto-attach, and a stack holds one read and one write attachment
     When token "h" sends "POST /api/v1/azure-integrations" with '{"name":"","space":"{team}","tenantID":"acme","labels":[]}' through A

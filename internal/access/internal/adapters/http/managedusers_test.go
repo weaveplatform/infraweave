@@ -7,11 +7,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/binding"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/group"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/member"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/organization"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	managed "github.com/weaveplatform/infraweave/internal/access/internal/core/user"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
+	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 )
@@ -67,6 +70,32 @@ func TestUnitManagedUserLoginMethod(t *testing.T) {
 		if u.LoginMethod != want {
 			t.Errorf("loginMethod of %q = %s, want %s", kind, u.LoginMethod, want)
 		}
+	}
+}
+
+// TestUnitManagedViews checks what the managed user and group views derive:
+// the number of distinct spaces the bindings name, ADMIN for a member that
+// administers the account, and a group's latest login, identity provider
+// and, once that provider is no longer enabled, INACTIVE.
+func TestUnitManagedViews(t *testing.T) {
+	one, two := kernel.NewULID(), kernel.NewULID()
+	held := []binding.Listed{
+		{Binding: binding.Binding{SpaceID: one}}, {Binding: binding.Binding{SpaceID: one}}, {Binding: binding.Binding{SpaceID: two}},
+	}
+	if u := managedUser(managed.User{Admin: true}, nil, held); u.SpaceCount != 2 || u.Role != api.UserRoleADMIN {
+		t.Errorf("an admin = %+v", u)
+	}
+	if u := managedUser(managed.User{}, nil, nil); u.SpaceCount != 0 || u.Role != api.UserRoleUSER {
+		t.Errorf("an ordinary user = %+v", u)
+	}
+	seen := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
+	g := managedGroup(group.Group{LastLogin: &seen, ProviderKind: "OIDC", ProviderEnabled: true}, held)
+	if g.SpaceCount != 2 || g.LastLoginTime == nil || *g.LastLoginTime != unix(seen) ||
+		g.IdentityProvider != api.IdentityProviderOIDC || g.Status != api.UserGroupStatusACTIVE {
+		t.Errorf("a group = %+v", g)
+	}
+	if g := managedGroup(group.Group{ProviderKind: "SAML"}, nil); g.LastLoginTime != nil || g.Status != api.UserGroupStatusINACTIVE {
+		t.Errorf("a group of a disabled provider = %+v", g)
 	}
 }
 

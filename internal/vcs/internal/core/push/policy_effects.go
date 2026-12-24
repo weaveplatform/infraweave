@@ -11,9 +11,13 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
+// advanceHead stops a branch's older plans and moves the stack's branch
+// head. A commit of a push evaluated per commit stops them only once it
+// creates a run, since evaluating the push again would otherwise have each
+// commit stop the plans of the others.
 func (s *Service) advanceHead(ctx context.Context, input Evaluation, stack stacksapi.Settings, event Prepared, evaluation policyapi.Evaluation) error {
 	if event.Event.Type == "push" {
-		if !evaluation.HasPolicies {
+		if !evaluation.HasPolicies && !event.PerCommit {
 			if err := s.supersede(ctx, input, event); err != nil {
 				return err
 			}

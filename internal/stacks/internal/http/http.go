@@ -629,9 +629,9 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		}
 		v.ModuleVersionsUsed = used[st.ID]
 		detection, detects := detections[st.ID]
-		google, integrated := gcp[st.ID]
+		gcpIntegration, integrated := gcp[st.ID]
 		v.Integrations = integrationsView(v.AttachedAwsIntegrations, v.AttachedAzureIntegrations, legacy[st.ID],
-			optional(detection, detects), optional(google, integrated))
+			optional(detection, detects), optional(gcpIntegration, integrated))
 		recordView(&v, status.records[st.ID])
 		v.IsDrifted, v.DriftDetectedBy = driftView(status.drifted, st.ID)
 		v.NeedsApproval = status.waiting[st.ID]

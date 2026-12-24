@@ -22,8 +22,10 @@ import (
 
 // userSelect reads managed users from account_users as u, each with its
 // member, how many of the account's groups its latest groups match, and
-// its latest invitation to the account, its latest SCIM provisioning and
-// the names of the SCIM groups holding it; the caller adds the WHERE.
+// its latest invitation to the account, its latest SCIM provisioning, the
+// names of the SCIM groups holding it, and whether it or a group holding
+// it is space-admin on the account's top space, whose ID is the account's;
+// the caller adds the WHERE.
 const userSelect = `SELECT u.account_id, m.organization_id, m.id, m.login, m.name, m.email,
 	m.status, m.created_at, m.last_seen_at, coalesce(m.last_sign_in_kind, ''),
 	coalesce(u.slack_member_id, ''), u.latest_groups,
@@ -33,7 +35,12 @@ const userSelect = `SELECT u.account_id, m.organization_id, m.id, m.login, m.nam
 	su.id, coalesce(su.external_id, ''), su.given_name, su.family_name, su.formatted_name,
 	su.display_name, su.email, su.provisioned_at,
 	ARRAY(SELECT DISTINCT sg.display_name FROM scim_group_members gm
-		JOIN scim_groups sg ON sg.id = gm.group_id WHERE gm.member_id = m.id ORDER BY 1)
+		JOIN scim_groups sg ON sg.id = gm.group_id WHERE gm.member_id = m.id ORDER BY 1),
+	EXISTS (SELECT 1 FROM role_bindings b JOIN roles r ON r.account_id = b.account_id AND r.id = b.role_id
+		WHERE b.account_id = u.account_id AND b.space_id = u.account_id AND r.slug = 'space-admin'
+			AND (b.actor_kind = 'user' AND b.actor_id = u.member_id OR b.actor_kind = 'group' AND b.actor_id IN (
+				SELECT g.id FROM managed_user_groups g
+				WHERE g.account_id = u.account_id AND g.name = ANY(u.latest_groups))))
 FROM account_users u JOIN members m ON m.id = u.member_id
 LEFT JOIN LATERAL (SELECT id, email, created_at, sent_at FROM account_invitations
 	WHERE account_id = u.account_id AND member_id = u.member_id
@@ -63,7 +70,8 @@ func scanUser(r pgx.Row) (user.User, error) {
 		&u.Member.Name, &u.Member.Email, &u.Member.Status, &u.Member.CreatedAt,
 		&u.Member.LastSeenAt, &u.Member.LastSignInKind, &u.SlackMemberID, &u.LatestGroups, &groups,
 		&invID, &invMail, &created, &sent, &u.Version,
-		&scimID, &sc.ExternalID, &given, &family, &format, &display, &email, &since, &u.SCIMGroups)
+		&scimID, &sc.ExternalID, &given, &family, &format, &display, &email, &since, &u.SCIMGroups,
+		&u.Admin)
 	if err != nil {
 		return user.User{}, err //nolint:wrapcheck // the caller names the read
 	}
@@ -373,14 +381,20 @@ func (s *Store) RecordRequest(ctx context.Context, e kernel.AuditEntry) error {
 	return nil
 }
 
-// LastSignInKind reads the kind of the identity provider the
-// organization's member id last signed in through, empty before the first
-// such sign-in.
-func (s *Store) LastSignInKind(ctx context.Context, org kernel.OrganizationID, id kernel.MemberID) (string, error) {
-	var kind string
-	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT coalesce(last_sign_in_kind, '') FROM members
-		WHERE organization_id = $1 AND id = $2`, org, id).Scan(&kind)
-	return kind, read(err, "member", id)
+// Profile reads what p's member sees of itself in p's account.
+func (s *Store) Profile(ctx context.Context, p kernel.Principal) (user.Profile, error) {
+	var out user.Profile
+	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT coalesce(m.last_sign_in_kind, ''),
+			coalesce((SELECT nullif(ss.email, '') FROM sessions ss
+				WHERE ss.id = $4 AND ss.member_id = m.id), m.email),
+			m.avatar_url, l.first_login_at,
+			l.member_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM account_logins o
+				WHERE o.account_id = l.account_id AND o.member_id <> l.member_id)
+		FROM members m LEFT JOIN account_logins l ON l.account_id = $3 AND l.member_id = m.id
+		WHERE m.organization_id = $1 AND m.id = $2`,
+		p.OrganizationID, p.MemberID, p.AccountID, p.SessionID).
+		Scan(&out.SignInKind, &out.Email, &out.AvatarURL, &out.FirstLogin, &out.OnlyLogin)
+	return out, read(err, "member", p.MemberID)
 }
 
 // recordAccount runs write, unless nil, and records e on its account's
@@ -398,22 +412,36 @@ func (s *Store) recordAccount(ctx context.Context, e kernel.AuditEntry, write fu
 	})
 }
 
-// groupSelect reads groups as g with their members' logins and the
-// externalId of the organization's oldest SCIM group of its name.
+// groupSelect reads groups as g with their members' logins and latest
+// sign-in, the externalId of the organization's oldest SCIM group of its
+// name, and the kind of the identity provider it comes from with whether
+// the organization still has one of the kind enabled. That kind is the one
+// the member of the group that signed in latest came through, else that of
+// the SCIM group's provider, else the organization's when its enabled
+// providers are all of one.
 const groupSelect = `SELECT g.account_id, g.id, g.name, g.description, g.created_at,
 	ARRAY(SELECT m.login FROM account_users u JOIN members m ON m.id = u.member_id
 		WHERE u.account_id = g.account_id AND g.name = ANY(u.latest_groups) ORDER BY m.login),
-	g.version,
-	(SELECT coalesce(sg.external_id, '') FROM scim_groups sg JOIN accounts a
-		ON a.organization_id = sg.organization_id
-		WHERE a.id = g.account_id AND sg.display_name = g.name
-		ORDER BY sg.created_at, sg.id LIMIT 1)
-FROM managed_user_groups g`
+	g.version, sg.external_id, latest.last_seen_at, coalesce(src.kind, ''),
+	src.kind IS NULL OR EXISTS (SELECT 1 FROM identity_providers p
+		WHERE p.organization_id = a.organization_id AND p.kind = src.kind AND p.enabled_at IS NOT NULL)
+FROM managed_user_groups g JOIN accounts a ON a.id = g.account_id
+LEFT JOIN LATERAL (SELECT coalesce(s.external_id, '') AS external_id, p.kind FROM scim_groups s
+	JOIN identity_providers p ON p.id = s.identity_provider_id
+	WHERE s.organization_id = a.organization_id AND s.display_name = g.name
+	ORDER BY s.created_at, s.id LIMIT 1) sg ON true
+LEFT JOIN LATERAL (SELECT m.last_seen_at, m.last_sign_in_kind FROM account_users u
+	JOIN members m ON m.id = u.member_id
+	WHERE u.account_id = g.account_id AND g.name = ANY(u.latest_groups) AND m.last_seen_at IS NOT NULL
+	ORDER BY m.last_seen_at DESC, m.id LIMIT 1) latest ON true
+LEFT JOIN LATERAL (SELECT coalesce(latest.last_sign_in_kind, sg.kind, (SELECT min(p.kind)
+	FROM identity_providers p WHERE p.organization_id = a.organization_id AND p.enabled_at IS NOT NULL
+	HAVING count(DISTINCT p.kind) = 1)) AS kind) src ON true`
 
 func scanGroup(r pgx.Row) (group.Group, error) {
 	var g group.Group
 	err := r.Scan(&g.AccountID, &g.ID, &g.Name, &g.Description, &g.CreatedAt, &g.Members,
-		&g.Version, &g.SCIMExternalID)
+		&g.Version, &g.SCIMExternalID, &g.LastLogin, &g.ProviderKind, &g.ProviderEnabled)
 	return g, err //nolint:wrapcheck // the caller names the read
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -46,7 +47,7 @@ func (s *Service) AddReferences(ctx context.Context, p kernel.Principal, id stri
 		out[i].ID = kernel.NewULID()
 	}
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		d, err := newReads(s, p).editable(ctx, id, true)
+		d, err := newReads(s, p).editable(ctx, id, true, accessapi.ActionStackDependenciesReferencesManage)
 		if err != nil {
 			return err
 		}
@@ -67,7 +68,7 @@ func (s *Service) AddReferences(ctx context.Context, p kernel.Principal, id stri
 
 // UpdateReferences replaces the fields of each of p's account's
 // references ups names, all or none, and answers them in order. Each
-// needs what changing its dependency needs; a reference p may not read is
+// needs STACK_DEPENDENCIES_REFERENCES_MANAGE on its dependant's space; a reference p may not read is
 // a *NoReference, as one the account lacks is.
 func (s *Service) UpdateReferences(ctx context.Context, p kernel.Principal, ups []ReferenceUpdate, at func(int) string) ([]stacksapi.Reference, error) {
 	ins := make([]ReferenceInput, len(ups))
@@ -171,7 +172,7 @@ func (s *Service) lockReferences(ctx context.Context, p kernel.Principal, ids []
 	checks := newReads(s, p)
 	deps := map[kernel.ULID]Dependency{}
 	for _, dep := range sortedIDs(depIDs) {
-		d, err := checks.editable(ctx, dep.String(), true)
+		d, err := checks.editable(ctx, dep.String(), true, accessapi.ActionStackDependenciesReferencesManage)
 		if err != nil {
 			return nil, nil, err
 		}

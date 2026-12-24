@@ -36,6 +36,7 @@ func (s Server) GithubEnterpriseIntegrationCreate(
 		Provider: integration.GitHubEnterprise, Labels: []string{},
 		Settings: port.Settings{
 			APIHost: b.ApiHost, UserFacingHost: or(b.UserFacingHost, b.ApiHost), AppID: b.AppID,
+			TriggerRunPerCommit: deref(b.TriggerRunPerCommit),
 		},
 		Secrets: &integration.Secrets{
 			Credential: []byte(b.PrivateKey), WebhookSecret: []byte(secret),
@@ -77,7 +78,8 @@ func (s Server) GithubEnterpriseIntegration(ctx context.Context, req api.GithubE
 
 // GithubEnterpriseIntegrationUpdate replaces a GitHub Enterprise
 // integration's settings, keeping its private key when the request
-// carries none and each custom field the request leaves out.
+// carries none, whether a push runs per commit when it leaves that out,
+// and each custom field the request leaves out.
 func (s Server) GithubEnterpriseIntegrationUpdate(
 	ctx context.Context,
 	req api.GithubEnterpriseIntegrationUpdateRequestObject,
@@ -90,6 +92,7 @@ func (s Server) GithubEnterpriseIntegrationUpdate(
 	in := gitHubUpdateInput{
 		APIHost: b.ApiHost, CustomInput: b.CustomInput, PrivateKey: b.PrivateKey,
 		UserFacingHost: b.UserFacingHost, WebhookSecret: &b.WebhookSecret,
+		TriggerRunPerCommit: b.TriggerRunPerCommit,
 	}
 	out, err := s.updateGitHub(ctx, p, req.GithubEnterpriseIntegrationId, strict.IfMatch(req.Params.IfMatch), in)
 	if err != nil {
@@ -112,7 +115,10 @@ func (s Server) updateGitHub(ctx context.Context, p kernel.Principal, id string,
 	in := customUpdate(cur, b.CustomInput)
 	in.Settings = port.Settings{
 		APIHost: b.APIHost, UserFacingHost: or(b.UserFacingHost, b.APIHost),
-		AppID: cur.Settings.AppID,
+		AppID: cur.Settings.AppID, TriggerRunPerCommit: cur.Settings.TriggerRunPerCommit,
+	}
+	if b.TriggerRunPerCommit != nil {
+		in.Settings.TriggerRunPerCommit = *b.TriggerRunPerCommit
 	}
 	if b.PrivateKey != nil || b.WebhookSecret != nil {
 		in.Secrets = &integration.Secrets{}
@@ -208,13 +214,22 @@ func (s Server) GithubAppGenerateManifest(ctx context.Context, req api.GithubApp
 }
 
 // GithubAppCreateFromManifest creates a GitHub Enterprise integration from
-// the App a manifest form created.
+// the App a manifest form created, with the custom fields the request
+// carries as a create takes them.
 func (s Server) GithubAppCreateFromManifest(ctx context.Context, req api.GithubAppCreateFromManifestRequestObject) (api.GithubAppCreateFromManifestResponseObject, error) {
 	p, err := principal(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.svc.FromManifest(ctx, p, req.Body.Code, req.Body.State)
+	b := req.Body
+	in := integration.ManifestInput{
+		Code: b.Code, State: b.State, TriggerRunPerCommit: deref(b.TriggerRunPerCommit),
+	}
+	if b.CustomInput != nil {
+		in.Custom = &integration.Input{Labels: []string{}}
+		custom(in.Custom, b.CustomInput)
+	}
+	out, err := s.svc.FromManifest(ctx, p, in)
 	if err != nil {
 		return nil, integrationError(err)
 	}
@@ -254,10 +269,11 @@ func enterpriseView(in integration.Integration, slugs map[kernel.ULID]string, d 
 		Kind:           api.GithubEnterpriseIntegrationKindGithubEnterpriseIntegration,
 		Space:          &api.SpaceRef{Id: slugs[in.Space]},
 		UseGitCheckout: in.UseGitCheckout, UserFacingHost: in.Settings.UserFacingHost,
-		VcsChecks:       api.VCSCheck(in.Checks.Mode),
-		VcsCheckOptions: checkOptionsView(in.Checks),
-		Installations:   []api.GithubEnterpriseIntegrationInstallation{},
-		GithubAppStatus: api.GitHubAppStatus(port.AppError),
+		TriggerRunPerCommit: in.Settings.TriggerRunPerCommit,
+		VcsChecks:           api.VCSCheck(in.Checks.Mode),
+		VcsCheckOptions:     checkOptionsView(in.Checks),
+		Installations:       []api.GithubEnterpriseIntegrationInstallation{},
+		GithubAppStatus:     api.GitHubAppStatus(port.AppError),
 	}
 	if d == nil {
 		return v

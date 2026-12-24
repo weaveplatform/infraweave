@@ -3,8 +3,8 @@
 // a sign-in's code with golang.org/x/oauth2 at the endpoints
 // sso.GitHubEndpointsOf builds from the provider's base URL, so GitHub
 // Enterprise Server works as github.com does, and keeps only the access
-// token; User reads the user, its primary verified e-mail, its teams and
-// its membership of the provider's GitHub organization with go-github;
+// token; User reads the user, its picture, its primary verified e-mail, its
+// teams and its membership of the provider's GitHub organization with go-github;
 // Check confirms, as the OAuth App, that GitHub issued a token to the App
 // and names the user it acts for, a token of another App or of none being
 // sso.ErrToken.

@@ -5,14 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"text/tabwriter"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/weaveplatform/infraweave/internal/devtools/apiusage"
+	refgen "github.com/weaveplatform/infraweave/test/specref"
 )
 
 // Parity decides one of four outcomes for every reference operation:
@@ -20,8 +21,11 @@ import (
 // operation is matched with the served one that has its operationId, or the
 // name the rename table gives it. The match is then compared by method,
 // route and its query, header and cookie parameters; path parameters are
-// compared as part of the route, and response shapes and headers are not
-// compared. The API conventions (pagination, idempotency keys, rate limits)
+// compared as part of the route, and response headers are not compared. A
+// match that product code does not handle answers 501, so its reference
+// operation is missing. The bodies of a handled match are compared too, and
+// each field or enum value they lack is a Gap, as is each response field
+// product code gives no value. The API conventions (pagination, idempotency keys, rate limits)
 // are recorded by the scaffolder, so the parameters they add are never a
 // difference, and an operation that differs only by them is served.
 //
@@ -59,7 +63,6 @@ var conventionParams = map[string][]string{
 var (
 	ErrNoOperationID = errors.New("specref: operation has no operationId")
 	ErrDuplicateOp   = errors.New("specref: operationId is defined twice")
-	ErrBaseline      = errors.New("specref: invalid parity baseline")
 	ErrRegister      = errors.New("specref: invalid register")
 )
 
@@ -101,6 +104,8 @@ type ParityOperation struct {
 	// RootField is the GraphQL root field a Deploy reference operation
 	// projects, which ties it to the Terraform provider's calls.
 	RootField string
+
+	node ymap
 }
 
 // Route is "METHOD /path", the form the report and the baseline print.
@@ -123,6 +128,9 @@ type OperationParity struct {
 	Served       *ParityOperation
 	Differences  []string
 	Supersession string
+	// Unhandled marks a match that answers 501: the served document
+	// declares it and no product code handles it.
+	Unhandled bool
 }
 
 // TagParity is the comparison for one tag. Reference operations are filed
@@ -154,6 +162,9 @@ func (t TagParity) Count(o Outcome) int {
 type ParityReport struct {
 	Tags     []TagParity
 	Failures []string
+	// Gaps are the members the served operations lack, and the infraweave-only
+	// operations no product code handles, by kind and name.
+	Gaps []Gap
 }
 
 // ParityCounts totals a report.
@@ -197,9 +208,15 @@ type ParityRegisters struct {
 	//
 	// ref: decision 0001
 	Renames map[string]string
+	// Members maps a renamed field or enum value, as its schema's name, a
+	// dot and its reference name, to the name infraweave serves.
+	Members map[string]string
 	// Superseded maps each of the product's reference operationIds that a
 	// superseded record lists to that record's id.
 	Superseded map[string]string
+	// SupersededMembers does the same for the fields and enum values,
+	// Type.member, that a superseded record lists.
+	SupersededMembers map[string]string
 }
 
 // ReadParityRegisters reads docs/data/renames.json and
@@ -222,14 +239,23 @@ func ReadParityRegisters(renames, supersessions []byte, product string) (*Parity
 			ID         string   `json:"id"`
 			Treatment  string   `json:"treatment"`
 			Operations []string `json:"operations"`
+			Fields     []string `json:"fields"`
+			EnumValues []string `json:"enumValues"`
 		} `json:"records"`
 	}
 	if err := json.Unmarshal(supersessions, &sup); err != nil {
 		return nil, fmt.Errorf("%w: supersessions: %w", ErrRegister, err)
 	}
-	reg := &ParityRegisters{Renames: map[string]string{}, Superseded: map[string]string{}}
+	reg := &ParityRegisters{
+		Renames: map[string]string{}, Members: map[string]string{},
+		Superseded: map[string]string{}, SupersededMembers: map[string]string{},
+	}
 	for _, r := range rn.Records {
-		if r.Kind == "identifier" && r.Schema == "" && !strings.Contains(r.Reference, "*") {
+		switch {
+		case r.Kind != "identifier" || strings.Contains(r.Reference, "*"):
+		case r.Schema != "":
+			reg.Members[r.Schema+"."+r.Reference] = r.Infraweave
+		default:
 			reg.Renames[r.Reference] = r.Infraweave
 		}
 	}
@@ -242,6 +268,12 @@ func ReadParityRegisters(renames, supersessions []byte, product string) (*Parity
 				reg.Superseded[id] = r.ID
 			}
 		}
+		// Only Deploy's schema has members the register names.
+		if product == Deploy.Name {
+			for _, m := range slices.Concat(r.Fields, r.EnumValues) {
+				reg.SupersededMembers[m] = r.ID
+			}
+		}
 	}
 	return reg, nil
 }
@@ -250,6 +282,25 @@ func ReadParityRegisters(renames, supersessions []byte, product string) (*Parity
 func (reg *ParityRegisters) renameID(id string) string {
 	if to, ok := reg.Renames[id]; ok {
 		return to
+	}
+	return id
+}
+
+// renameMember is the name infraweave serves for the member name of the
+// reference schema owner.
+func (reg *ParityRegisters) renameMember(owner, name string) string {
+	if to, ok := reg.Members[owner+"."+name]; ok {
+		return to
+	}
+	return reg.renameID(name)
+}
+
+// referenceID is the reference's name for a served identifier.
+func (reg *ParityRegisters) referenceID(id string) string {
+	for from, to := range reg.Renames {
+		if to == id {
+			return from
+		}
 	}
 	return id
 }
@@ -290,26 +341,36 @@ func (reg *ParityRegisters) renamePath(p string) string {
 // ParityOperations lists every operation of an OpenAPI document, sorted by
 // operationId. Every operation needs a unique operationId, since that is
 // what parity matches on.
-func ParityOperations(spec []byte) ([]ParityOperation, error) {
-	var doc struct {
-		Paths      map[string]ymap `yaml:"paths"`
-		Components struct {
-			Parameters map[string]ymap `yaml:"parameters"`
-		} `yaml:"components"`
+func ParityOperations(data []byte) ([]ParityOperation, error) {
+	doc, err := readSpec(data)
+	if err != nil {
+		return nil, err
 	}
-	if err := yaml.Unmarshal(spec, &doc); err != nil {
+	return doc.operations()
+}
+
+func readSpec(data []byte) (*spec, error) {
+	var doc struct {
+		Paths      map[string]ymap            `yaml:"paths"`
+		Components map[string]map[string]ymap `yaml:"components"`
+	}
+	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return nil, fmt.Errorf("specref: parse spec: %w", err)
 	}
+	return &spec{paths: doc.Paths, components: doc.Components, shapes: map[string]*shape{}}, nil
+}
+
+func (s *spec) operations() ([]ParityOperation, error) {
 	var out []ParityOperation
 	seen := map[string]string{}
-	for _, p := range sortedKeys(doc.Paths) {
-		item := doc.Paths[p]
+	for _, p := range sortedKeys(s.paths) {
+		item := s.paths[p]
 		for _, m := range methods {
 			op, ok := item[m].(ymap)
 			if !ok {
 				continue
 			}
-			o := ParityOperation{Method: strings.ToUpper(m), Path: p, Tag: Untagged}
+			o := ParityOperation{Method: strings.ToUpper(m), Path: p, Tag: Untagged, node: op}
 			o.OperationID, _ = op["operationId"].(string)
 			if o.OperationID == "" {
 				return nil, fmt.Errorf("%w: %s", ErrNoOperationID, o.Route())
@@ -328,7 +389,7 @@ func ParityOperations(spec []byte) ([]ParityOperation, error) {
 				o.Tag = ts[0]
 			}
 			o.Designed = op["x-upstream"] == "none" || o.Tag == OrganizationTag
-			o.Params = params(doc.Components.Parameters, item["parameters"], op["parameters"])
+			o.Params = params(s.components["parameters"], item["parameters"], op["parameters"])
 			o.Divergence = tags(ymap{"tags": op["x-infraweave-divergence"]})
 			if g, ok := op["x-graphql"].(ymap); ok &&
 				(g["type"] == "Query" || g["type"] == "Mutation") {
@@ -369,25 +430,45 @@ func params(components map[string]ymap, lists ...any) map[string]bool {
 	return out
 }
 
-// CompareParity decides the outcome of every reference operation against
-// the whole served document, with no renames and no supersessions.
-func CompareParity(reference, served []byte) (*ParityReport, error) {
-	return compareParity(reference, served, nil, nil)
+// ParityInput is what a comparison reads.
+type ParityInput struct {
+	// Reference and Served are the two OpenAPI documents.
+	Reference, Served []byte
+	// Introspection is the GraphQL introspection response Reference
+	// projects, which says what is deprecated and holds the fields the
+	// projection omits. Empty for a product without one.
+	Introspection []byte
+	// Registers rename and supersede; nil does neither.
+	Registers *ParityRegisters
+	// Usage is what product code does with Served; nil takes every served
+	// operation as handled and every response field as set.
+	Usage *apiusage.Usage
 }
 
-// compareParity is CompareParity over the served operations whose tag owns
-// accepts, or all of them when owns is nil, with the registers reg.
-func compareParity(reference, served []byte, owns func(tag string) bool, reg *ParityRegisters) (*ParityReport, error) {
+// compareParity decides the outcome of every reference operation over the
+// served operations whose tag owns accepts, or all of them when owns is nil.
+func compareParity(in ParityInput, owns func(tag string) bool) (*ParityReport, error) {
+	reg, usage := in.Registers, in.Usage
 	if reg == nil {
 		reg = &ParityRegisters{}
 	}
-	refOps, err := ParityOperations(reference)
+	refSpec, refOps, err := readOperations(in.Reference)
 	if err != nil {
 		return nil, fmt.Errorf("reference: %w", err)
 	}
-	servedOps, err := ParityOperations(served)
+	servedSpec, servedOps, err := readOperations(in.Served)
 	if err != nil {
 		return nil, fmt.Errorf("served: %w", err)
+	}
+	if len(in.Introspection) > 0 {
+		if refSpec.graph, err = refgen.ParseIntrospection(in.Introspection); err != nil {
+			return nil, fmt.Errorf("reference: %w", err)
+		}
+	}
+	bodies := shapes{reference: refSpec, served: servedSpec, reg: reg, handled: map[string]bool{}, gaps: map[string]*Gap{}}
+	for _, o := range servedOps {
+		answered := !unhandled(usage, o.OperationID)
+		bodies.handled[o.OperationID], bodies.handled[o.Route()] = answered, answered
 	}
 	if owns != nil {
 		servedOps = slices.DeleteFunc(
@@ -425,6 +506,11 @@ func compareParity(reference, served []byte, owns func(tag string) bool, reg *Pa
 			if len(op.Differences) > 0 || slices.ContainsFunc(s.Divergence, notConvention) {
 				op.Outcome = OutcomeDivergent
 			}
+			if op.Unhandled = unhandled(usage, s.OperationID); op.Unhandled {
+				op.Outcome = OutcomeMissing
+			} else if _, sup := reg.Superseded[r.OperationID]; !sup {
+				bodies.operation(r.OperationID, r.node, s.node)
+			}
 			at := fmt.Sprintf("%s: %s (%s) is served as %s (%s)",
 				r.Tag, r.OperationID, r.Route(), s.OperationID, s.Route())
 			if len(unrecorded) > 0 {
@@ -451,17 +537,52 @@ func compareParity(reference, served []byte, owns func(tag string) bool, reg *Pa
 		g := group(r.Tag)
 		g.Operations = append(g.Operations, op)
 	}
+	owned := map[string]bool{}
 	for _, s := range servedOps {
+		owned[s.OperationID] = true
 		if !matched[s.OperationID] {
 			g := group(s.Tag)
 			g.Only = append(g.Only, s)
+			if unhandled(usage, s.OperationID) {
+				bodies.add(Gap{Kind: GapOperation, Name: s.OperationID})
+			}
+		}
+	}
+	if usage != nil {
+		for _, u := range usage.Unset {
+			ops := slices.DeleteFunc(slices.Clone(u.Operations), func(id string) bool { return !owned[id] })
+			if len(ops) > 0 {
+				bodies.add(Gap{
+					Kind: GapUnsetField, Name: u.Name(), Value: u.Value, Operations: ops,
+					Retired: bodies.retiredField(u.Name()),
+				})
+			}
 		}
 	}
 	for _, tag := range sortedKeys(groups) {
 		rep.Tags = append(rep.Tags, *groups[tag])
 	}
 	slices.Sort(rep.Failures)
+	rep.Gaps = bodies.sorted()
 	return rep, nil
+}
+
+func readOperations(data []byte) (*spec, []ParityOperation, error) {
+	s, err := readSpec(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	ops, err := s.operations()
+	return s, ops, err
+}
+
+// unhandled reports whether usage shows no product code answers id.
+func unhandled(usage *apiusage.Usage, id string) bool {
+	if usage == nil {
+		return false
+	}
+	handled, declared := usage.Handled[id]
+	return declared && !handled
 }
 
 func notConvention(name string) bool {
@@ -570,6 +691,9 @@ func (r *ParityReport) Text() string {
 	}
 	row("Total", c.Reference, c.By[OutcomeServed], c.By[OutcomeDivergent],
 		c.By[OutcomeSuperseded], c.By[OutcomeMissing], c.Only)
+	fmt.Fprintf(&b, "\nThe operations served lack %d request fields, %d response fields and %d enum values; "+
+		"%d response fields have no value of their own.\n",
+		r.gaps(GapRequestField), r.gaps(GapResponseField), r.gaps(GapEnumValue), r.gaps(GapUnsetField))
 	if len(r.Failures) > 0 {
 		fmt.Fprintf(&b, "\nFailures (%d):\n", len(r.Failures))
 		for _, f := range r.Failures {
@@ -579,7 +703,18 @@ func (r *ParityReport) Text() string {
 	return b.String()
 }
 
-// Listing renders every operation of each tag with its outcome.
+func (r *ParityReport) gaps(kind GapKind) int {
+	n := 0
+	for _, g := range r.Gaps {
+		if g.Kind == kind {
+			n++
+		}
+	}
+	return n
+}
+
+// Listing renders every operation of each tag with its outcome, then every
+// gap.
 func (r *ParityReport) Listing() string {
 	var b bytes.Buffer
 	for _, t := range r.Tags {
@@ -594,6 +729,8 @@ func (r *ParityReport) Listing() string {
 				switch {
 				case o == OutcomeSuperseded:
 					detail += " (" + op.Supersession + ")"
+				case op.Unhandled:
+					detail += ", served without a handler"
 				case op.Served != nil && o == OutcomeDivergent:
 					detail += fmt.Sprintf(", served as %s %s: %s", op.Served.OperationID,
 						op.Served.Route(), strings.Join(divergences(op), ", "))
@@ -605,6 +742,12 @@ func (r *ParityReport) Listing() string {
 			fmt.Fprintf(ow, "  infraweave-only\t%s\t%s\n", o.OperationID, o.Route())
 		}
 		_ = ow.Flush()
+	}
+	if len(r.Gaps) > 0 {
+		b.WriteString("\nGaps\n")
+		for _, g := range r.Gaps {
+			fmt.Fprintf(&b, "  %s\n", g.Text())
+		}
 	}
 	return b.String()
 }
@@ -619,242 +762,4 @@ func divergences(op OperationParity) []string {
 		}
 	}
 	return out
-}
-
-// ParityBaseline is a product's api/parity-baseline.<product>.json: the
-// computed missing list, operationIds by reference tag. Reasons optionally
-// says why a missing operation is accepted, by operationId; a rewrite keeps
-// a reason while its operation stays missing.
-type ParityBaseline struct {
-	Missing map[string][]string `json:"missing"`
-	Reasons map[string]string   `json:"reasons,omitempty"`
-}
-
-// ReadParityBaseline decodes a baseline. It rejects an unknown member, which
-// would otherwise be dropped unread, and an operationId listed twice, which
-// would leave it unclear which entry the check applies.
-func ReadParityBaseline(data []byte) (*ParityBaseline, error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	var b ParityBaseline
-	if err := dec.Decode(&b); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrBaseline, err)
-	}
-	seen := map[string]bool{}
-	for _, tag := range sortedKeys(b.Missing) {
-		for _, id := range b.Missing[tag] {
-			if seen[id] {
-				return nil, fmt.Errorf("%w: %s is listed twice", ErrBaseline, id)
-			}
-			seen[id] = true
-		}
-	}
-	return &b, nil
-}
-
-// Baseline is the baseline that accepts the report as it stands, keeping
-// the reasons prev gives for operations still missing.
-func (r *ParityReport) Baseline(prev *ParityBaseline) *ParityBaseline {
-	b := &ParityBaseline{Missing: map[string][]string{}}
-	for _, t := range r.Tags {
-		for _, op := range t.Operations {
-			if op.Outcome != OutcomeMissing {
-				continue
-			}
-			id := op.Reference.OperationID
-			b.Missing[t.Tag] = append(b.Missing[t.Tag], id)
-			if reason := prev.reason(id); reason != "" {
-				if b.Reasons == nil {
-					b.Reasons = map[string]string{}
-				}
-				b.Reasons[id] = reason
-			}
-		}
-	}
-	return b
-}
-
-func (b *ParityBaseline) reason(id string) string {
-	if b == nil {
-		return ""
-	}
-	return b.Reasons[id]
-}
-
-// JSON encodes the baseline as the committed file holds it.
-func (b *ParityBaseline) JSON() []byte {
-	var out bytes.Buffer
-	enc := json.NewEncoder(&out)
-	enc.SetIndent("", "  ")
-	// A reason is prose, so & and < stay as written rather than escaped.
-	enc.SetEscapeHTML(false)
-	// Strings, slices and a string-keyed map always encode.
-	_ = enc.Encode(b)
-	return out.Bytes()
-}
-
-// ParityDiff is how a report differs from a baseline. Regressions are
-// missing reference operations the baseline does not list. Improvements are
-// entries the report no longer needs: the operation is served, superseded,
-// filed under another tag, or gone from the reference. Both fail the check:
-// a regression until the spec serves the operation or the baseline accepts
-// it, an improvement until make parity-baseline shrinks the baseline.
-type ParityDiff struct {
-	Regressions  []string
-	Improvements []string
-}
-
-// Clean reports whether the baseline accepts the report exactly.
-func (d ParityDiff) Clean() bool { return len(d.Regressions) == 0 && len(d.Improvements) == 0 }
-
-// Diff compares the report with the baseline b.
-func (r *ParityReport) Diff(b *ParityBaseline) ParityDiff {
-	var d ParityDiff
-	missingTag := map[string]string{}
-	for tag, ids := range b.Missing {
-		for _, id := range ids {
-			missingTag[id] = tag
-		}
-	}
-	for _, t := range r.Tags {
-		for _, op := range t.Operations {
-			if _, ok := missingTag[op.Reference.OperationID]; op.Outcome == OutcomeMissing && !ok {
-				d.Regressions = append(d.Regressions, fmt.Sprintf(
-					"%s: %s (%s) is missing, and the baseline does not list it",
-					t.Tag, op.Reference.OperationID, op.Reference.Route()))
-			}
-		}
-	}
-	for tag, ids := range b.Missing {
-		for _, id := range ids {
-			op, ok := r.Operation(id)
-			switch {
-			case !ok:
-				d.Improvements = append(d.Improvements, fmt.Sprintf(
-					"%s: %s is listed as missing, and the reference no longer has it", tag, id))
-			case op.Outcome != OutcomeMissing:
-				d.Improvements = append(d.Improvements, fmt.Sprintf(
-					"%s: %s is listed as missing, and is %s now", tag, id, op.Outcome))
-			case op.Reference.Tag != tag:
-				d.Improvements = append(d.Improvements, fmt.Sprintf(
-					"%s: %s is listed as missing here, and the reference files it under %s",
-					tag, id, op.Reference.Tag))
-			}
-		}
-	}
-	for _, id := range sortedKeys(b.Reasons) {
-		if _, ok := missingTag[id]; !ok {
-			d.Improvements = append(d.Improvements, fmt.Sprintf(
-				"%s has a reason, and the baseline does not list it as missing", id))
-		}
-	}
-	slices.Sort(d.Regressions)
-	slices.Sort(d.Improvements)
-	return d
-}
-
-// Text renders the diff for a reader who must act on it.
-func (d ParityDiff) Text() string {
-	if d.Clean() {
-		return "The baseline accepts the report exactly.\n"
-	}
-	var b strings.Builder
-	for _, s := range d.Regressions {
-		fmt.Fprintf(&b, "regression: %s\n", s)
-	}
-	for _, s := range d.Improvements {
-		fmt.Fprintf(&b, "improvement (apply with make parity-baseline): %s\n", s)
-	}
-	return b.String()
-}
-
-// ParityFiles names the inputs of a parity run. Product scopes the served
-// operations to its own tags; the zero Product compares them all. Renames
-// and Supersessions are the registers; either may be empty for none.
-type ParityFiles struct {
-	Reference, Served, Baseline string
-	Renames, Supersessions      string
-	Product                     Product
-}
-
-// ParityResult is a parity run: the report, the baseline it was checked
-// against (empty when the file does not exist yet) and the diff.
-type ParityResult struct {
-	Report   *ParityReport
-	Baseline *ParityBaseline
-	Diff     ParityDiff
-}
-
-// Passed reports whether the run breaks no rule and the baseline accepts it
-// exactly.
-func (r *ParityResult) Passed() bool { return len(r.Report.Failures) == 0 && r.Diff.Clean() }
-
-// ParityCheck compares the files f name.
-func ParityCheck(f ParityFiles) (*ParityResult, error) {
-	ref, err := os.ReadFile(f.Reference)
-	if err != nil {
-		return nil, fmt.Errorf("specref: %w", err)
-	}
-	served, err := os.ReadFile(f.Served)
-	if err != nil {
-		return nil, fmt.Errorf("specref: %w", err)
-	}
-	reg, err := readRegisters(f)
-	if err != nil {
-		return nil, err
-	}
-	rep, err := f.Product.Parity(ref, served, reg)
-	if err != nil {
-		return nil, err
-	}
-	b := &ParityBaseline{}
-	data, err := os.ReadFile(f.Baseline)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
-		return nil, fmt.Errorf("specref: %w", err)
-	default:
-		if b, err = ReadParityBaseline(data); err != nil {
-			return nil, err
-		}
-	}
-	return &ParityResult{Report: rep, Baseline: b, Diff: rep.Diff(b)}, nil
-}
-
-func readRegisters(f ParityFiles) (*ParityRegisters, error) {
-	read := func(p string) ([]byte, error) {
-		if p == "" {
-			return []byte("{}"), nil
-		}
-		data, err := os.ReadFile(p)
-		if err != nil {
-			return nil, fmt.Errorf("specref: %w", err)
-		}
-		return data, nil
-	}
-	rn, err := read(f.Renames)
-	if err != nil {
-		return nil, err
-	}
-	sup, err := read(f.Supersessions)
-	if err != nil {
-		return nil, err
-	}
-	return ReadParityRegisters(rn, sup, f.Product.Name)
-}
-
-// WriteParityBaseline rewrites the baseline file to accept the current
-// report, keeping the reasons it records for operations still missing, and
-// returns the baseline it wrote.
-func WriteParityBaseline(f ParityFiles) (*ParityBaseline, error) {
-	res, err := ParityCheck(f)
-	if err != nil {
-		return nil, err
-	}
-	b := res.Report.Baseline(res.Baseline)
-	files := map[string][]byte{filepath.Base(f.Baseline): b.JSON()}
-	if err := writeFiles(filepath.Dir(f.Baseline), files); err != nil {
-		return nil, fmt.Errorf("specref: %w", err)
-	}
-	return b, nil
 }

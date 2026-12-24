@@ -111,6 +111,7 @@ const Entity = "run"
 // Objects are the objects a run's worker uploads and its logs are
 // compacted into, as blob_objects records them; blobs.Objects is one.
 type Objects interface {
+	read.Objects
 	report.Objects
 	logs.Objects
 	trigger.Objects
@@ -238,6 +239,8 @@ func New(d Deps) *Domain {
 			Plans:        store,
 			Queue:        store,
 			Chains:       store,
+			Objects:      d.Objects,
+			Now:          d.Now,
 
 			PublicPoolEnabled: d.PublicPoolEnabled,
 		},

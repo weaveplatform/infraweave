@@ -57,6 +57,7 @@ Feature: A destroy run destroys a stack's resources and leaves it disabled
     When token "h" sends "POST /api/v1/stacks/infra/destroy-runs" through A
     Then it answers 201
     And the answer's type is '"DESTROY"'
+    And the answer's deletesStack is 'false'
     And the answer's state is '"QUEUED"'
     And the answer's commits is '["{seed}"]'
     And the answer's id names "destroy"

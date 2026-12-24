@@ -274,16 +274,18 @@ type SpecSource struct {
 // SpecTool is the infrastructure tool a Spec's launcher mounts: Name, the
 // binary the runner calls, terraform or tofu; Version, the release;
 // Download, false when the runner image's own binary runs instead;
-// CPUProfiling, whether the runner profiles each tool command's CPU; and
+// CPUProfiling, whether the runner profiles each tool command's CPU;
 // ConcisePlan and ConciseApply, whether the built-in plan, and apply and
-// destroy, commands pass -concise.
+// destroy, commands pass -concise; and LockfileReadonly, whether the
+// built-in init passes -lockfile=readonly.
 type SpecTool struct {
-	Name         string
-	Version      string
-	Download     bool
-	CPUProfiling bool
-	ConcisePlan  bool
-	ConciseApply bool
+	Name             string
+	Version          string
+	Download         bool
+	CPUProfiling     bool
+	ConcisePlan      bool
+	ConciseApply     bool
+	LockfileReadonly bool
 }
 
 // SpecTerragrunt is the Terragrunt a Spec's launcher mounts: Version, the

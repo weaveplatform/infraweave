@@ -94,7 +94,8 @@ not provider names.
   [28 section 12.6](../reference/28-data-model.md#126-vcs-and-cloud-integrations):
   provider, `slug` (from the immutable name), space, labels, `is_default`, check
   mode and options, `use_git_checkout`, provider settings (`api_host`,
-  `user_facing_host`, app ID), `credentials_sealed` (private key,
+  `user_facing_host`, app ID, and for a GitHub App whether a push triggers a
+  run per commit), `credentials_sealed` (private key,
   token or password), `webhook_secret_sealed`, and
   `previous_webhook_secret_sealed` with `previous_secret_valid_until`. Sealing
   is [0013](0013-secrets-at-rest.md)'s.
@@ -132,6 +133,12 @@ not provider names.
   that account. Reads retain the provider and integration the write named;
   resolution does not copy a default onto the stack. A write with no
   integration to resolve answers `422` at `/provider`.
+- **Manifest forms.** Completing a form without `customInput` stores the App
+  in the top space, named after the App, as the default when the account has
+  none. With `customInput` it takes the name, space, default, labels and
+  checks as a create does, and the caller must administer that space. The
+  fields are checked before the form is taken: a code converts once, so a
+  refusal after the conversion would lose the App's key.
 - **Installations (D22).** GitHub App installations and their repositories
   are integration state, separate from provider settings. Events keep this
   state current; they never create or rename an account.
@@ -323,6 +330,24 @@ user: infraweave never creates or deletes provider hooks.
   safely rather than silently substituting another comparison.
   [Range completeness verification](../../implementation/push-range-completeness.md)
   records each provider's native pagination, limits and actual-service evidence.
+- **Run per commit.** A GitHub App integration with `triggerRunPerCommit`,
+  off by default, has each commit of a push evaluated as though it had been
+  pushed alone onto the one before it, in the provider's order, oldest
+  first. Each commit has its own prepared event with its own files, policy
+  input, affected-stack count, decision, check, ignored trigger and place
+  under the run cap, so the push's last commits are the ones a cap refuses.
+  The head's event also carries the paths the whole push changed that no
+  commit lists, such as those a force push removed. The rule holds on the
+  tracked branch, on other branches and for modules, and covers every commit
+  the provider lists, a merge's side included. The tracked commit and the
+  branch head end on the newest commit that moves each. The integration's
+  setting is read once, at preparation, and frozen with the events. A push
+  whose commit list is complete with one commit, and a tag or pull request
+  event, are evaluated once.
+- **Bundled commits.** A run a push creates keeps the hash of every commit
+  the push lists, oldest first, which `Run.commits` answers. A run per
+  commit keeps its own alone, and so does every run no push started. A
+  module's run keeps its version's commit alone.
 - **Ignored triggers (D9, D17).** Record tracked pushes with no affected
   root files, tag pushes on every stack of the repository
   (`TAGS_IGNORED_BY_DEFAULT`), and stacks beyond the cap
@@ -377,7 +402,9 @@ user: infraweave never creates or deletes provider hooks.
   together. A capped/refused tracked push can update its branch head but never
   moves the tracked commit to a commit for which no run was admitted.
 - **Superseded proposed runs.** A branch push stops its older proposed
-  runs still in `PLANNING`.
+  runs still in `PLANNING`. A commit of a push evaluated per commit stops
+  them only when it creates a run, so evaluating the push again never has one
+  commit stop another's plan.
 - **Renames (D15).** `vcs` maps integration plus stable provider repository
   ID to path. A changed path renames every stack on the old path through
   a `stacksapi` method that bumps its version and appends `stack.changed`,

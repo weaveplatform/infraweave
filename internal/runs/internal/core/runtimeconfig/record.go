@@ -36,11 +36,12 @@ type Execution struct {
 
 // Tool retains the tool's execution flags, without duplicating its release.
 type Tool struct {
-	Name         string `json:"name"`
-	Download     bool   `json:"download"`
-	CPUProfiling bool   `json:"cpuProfiling"`
-	ConcisePlan  bool   `json:"concisePlan"`
-	ConciseApply bool   `json:"conciseApply"`
+	Name             string `json:"name"`
+	Download         bool   `json:"download"`
+	CPUProfiling     bool   `json:"cpuProfiling"`
+	ConcisePlan      bool   `json:"concisePlan"`
+	ConciseApply     bool   `json:"conciseApply"`
+	LockfileReadonly bool   `json:"lockfileReadonly"`
 }
 
 // Configuration is the served RuntimeConfig shape, without execution metadata.
@@ -94,6 +95,7 @@ type OpenTofu struct {
 	Concise                    bool    `json:"concise"                    yaml:"concise"`
 	EnableCPUProfiling         bool    `json:"enableCPUProfiling"         yaml:"enable_cpu_profiling"`
 	ExternalStateAccessEnabled bool    `json:"externalStateAccessEnabled" yaml:"external_state_access_enabled"`
+	LockfileReadonly           bool    `json:"lockfileReadonly" yaml:"lockfile_readonly"`
 	UseSmartSanitization       bool    `json:"useSmartSanitization"       yaml:"use_smart_sanitization"`
 }
 
@@ -150,6 +152,7 @@ func New(spec workersapi.Spec, managesState bool) (*Record, error) {
 		e.Tool = &Tool{
 			Name: spec.Tool.Name, Download: spec.Tool.Download, CPUProfiling: spec.Tool.CPUProfiling,
 			ConcisePlan: spec.Tool.ConcisePlan, ConciseApply: spec.Tool.ConciseApply,
+			LockfileReadonly: spec.Tool.LockfileReadonly,
 		}
 	}
 	var settings struct {
@@ -157,6 +160,7 @@ func New(spec workersapi.Spec, managesState bool) (*Record, error) {
 		Concise                           bool   `json:"concise"`
 		EnableCPUProfiling                bool   `json:"enableCPUProfiling"` //nolint:tagliatelle // the settings name it so
 		ExternalStateAccessEnabled        bool   `json:"externalStateAccessEnabled"`
+		LockfileReadonly                  bool   `json:"lockfileReadonly"`
 		UseSmartSanitization              bool   `json:"useSmartSanitization"`
 		UseStateManagement                bool   `json:"useStateManagement"`
 		PrefixResourceNamesWithModuleName *bool  `json:"prefixResourceNamesWithModuleName"`
@@ -181,6 +185,7 @@ func New(spec workersapi.Spec, managesState bool) (*Record, error) {
 			Version: &c.TerraformVersion, WorkflowTool: workflow,
 			Concise: settings.Concise, EnableCPUProfiling: settings.EnableCPUProfiling,
 			ExternalStateAccessEnabled: settings.ExternalStateAccessEnabled,
+			LockfileReadonly:           settings.LockfileReadonly,
 			UseSmartSanitization:       settings.UseSmartSanitization,
 		}
 	case "terragrunt":
@@ -233,6 +238,7 @@ func (r *Record) Apply(spec *workersapi.Spec) {
 			Name: e.Tool.Name, Version: c.TerraformVersion,
 			Download: e.Tool.Download, CPUProfiling: e.Tool.CPUProfiling,
 			ConcisePlan: e.Tool.ConcisePlan, ConciseApply: e.Tool.ConciseApply,
+			LockfileReadonly: e.Tool.LockfileReadonly,
 		}
 	}
 	if c.Terragrunt != nil {

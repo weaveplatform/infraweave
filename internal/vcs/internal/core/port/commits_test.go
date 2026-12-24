@@ -54,3 +54,14 @@ func TestUnitNativeCommitsRefuseRepeatedObjectIdentities(t *testing.T) {
 		t.Fatal("legacy duplicate collection bypassed completeness validation")
 	}
 }
+
+func TestUnitOwnCommit(t *testing.T) {
+	one, two := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	native := NativeCommits("commits", []vcsapi.PushCommit{{Hash: one}, {Hash: two}}, "")
+	if got := OwnCommit(native, strings.ToUpper(two)); got == nil || got.Source != "commits" || len(got.Items) != 1 || got.Items[0].Hash != two {
+		t.Errorf("a listed commit = %+v", got)
+	}
+	if OwnCommit(native, strings.Repeat("c", 40)) != nil || OwnCommit(nil, one) != nil {
+		t.Error("a commit no list names was found")
+	}
+}

@@ -86,10 +86,15 @@ func signedInThrough(kind string) api.IdentityProvider {
 }
 
 // managedUser is u as Spacelift's ManagedUser, with acts as its
-// allowedActions and the access rules among held, its bindings. role is
-// USER, and loginMethod the kind of the identity provider the member last
+// allowedActions, the access rules among held, its bindings, and the
+// number of spaces they name. role is ADMIN for a member that administers
+// the account and USER for any other, and loginMethod the kind of the identity provider the member last
 // signed in through.
 func managedUser(u managed.User, acts []api.Action, held []binding.Listed) api.ManagedUser {
+	role := api.UserRoleUSER
+	if u.Admin {
+		role = api.UserRoleADMIN
+	}
 	out := api.ManagedUser{
 		AccessRules:          rules(held),
 		AllowedActions:       acts,
@@ -97,8 +102,9 @@ func managedUser(u managed.User, acts []api.Action, held []binding.Listed) api.M
 		Id:                   u.Member.ID.String(),
 		LatestGroups:         nonNil(u.LatestGroups),
 		LoginMethod:          signedInThrough(u.Member.LastSignInKind),
-		Role:                 api.UserRoleUSER,
+		Role:                 role,
 		ScimGroupMemberships: nonNil(u.SCIMGroups),
+		SpaceCount:           spaceCount(held),
 		Status:               userStatuses[u.Member.Status],
 		Username:             u.Member.Login,
 	}
@@ -134,17 +140,26 @@ func managedUser(u managed.User, acts []api.Action, held []binding.Listed) api.M
 }
 
 // managedGroup is g as Spacelift's ManagedUserGroup, with the access
-// rules among held, its bindings.
+// rules among held, its bindings, and the number of spaces they name. A
+// group whose identity provider the organization no longer has enabled is
+// INACTIVE, as no sign-in can report it.
 func managedGroup(g group.Group, held []binding.Listed) api.ManagedUserGroup {
 	out := api.ManagedUserGroup{
 		AccessRules:      rules(held),
 		Description:      g.Description,
 		GroupName:        g.Name,
 		Id:               g.ID.String(),
-		IdentityProvider: identityProviderNone,
+		IdentityProvider: signedInThrough(g.ProviderKind),
 		MemberCount:      int32(min(len(g.Members), 1<<31-1)), //nolint:gosec // clamped
 		Members:          nonNil(g.Members),
+		SpaceCount:       spaceCount(held),
 		Status:           api.UserGroupStatusACTIVE,
+	}
+	if !g.ProviderEnabled {
+		out.Status = api.UserGroupStatusINACTIVE
+	}
+	if g.LastLogin != nil {
+		out.LastLoginTime = new(unix(*g.LastLogin))
 	}
 	if g.SCIMExternalID != nil {
 		out.ScimMetadata = &api.SCIMGroupMetadata{ExternalId: *g.SCIMExternalID}
@@ -386,14 +401,18 @@ func (s Server) ManagedUserDelete(ctx context.Context, req api.ManagedUserDelete
 	if err != nil {
 		return nil, err
 	}
-	u, err := s.users.Delete(ctx, p, from(ctx).addr, req.ManagedUserId,
-		strict.IfMatch(req.Params.IfMatch))
+	u, err := s.users.User(ctx, p, req.ManagedUserId)
 	if err != nil {
 		return nil, managedError(err, "managed user")
 	}
+	// The removal takes the user's bindings, which its answer counts.
 	v, err := s.userView(ctx, p, u)
 	if err != nil {
 		return nil, err
+	}
+	if _, err := s.users.Delete(ctx, p, from(ctx).addr, req.ManagedUserId,
+		strict.IfMatch(req.Params.IfMatch)); err != nil {
+		return nil, managedError(err, "managed user")
 	}
 	return api.ManagedUserDelete200JSONResponse{Body: v}, nil
 }
@@ -633,12 +652,21 @@ func (s Server) ManagedUserGroupDelete(ctx context.Context, req api.ManagedUserG
 	if err != nil {
 		return nil, err
 	}
+	cur, err := s.groups.Group(ctx, p, req.ManagedUserGroupId)
+	if err != nil {
+		return nil, managedError(err, "managed user group")
+	}
+	// The deletion takes the group's bindings, which its answer counts.
+	held, err := s.bindings.Held(ctx, p.AccountID, binding.ActorGroup, cur.ID)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
 	g, err := s.groups.Delete(ctx, p, from(ctx).addr, req.ManagedUserGroupId,
 		strict.IfMatch(req.Params.IfMatch))
 	if err != nil {
 		return nil, managedError(err, "managed user group")
 	}
-	return api.ManagedUserGroupDelete200JSONResponse{Body: managedGroup(g, nil)}, nil
+	return api.ManagedUserGroupDelete200JSONResponse{Body: managedGroup(g, held)}, nil
 }
 
 // ManagedUserGroupManagedUsers lists a managed user group's members.

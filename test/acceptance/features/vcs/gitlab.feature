@@ -24,6 +24,7 @@ Feature: GitLab integrations
     When token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Lab","spaceID":"{team}","labels":["infra"]}}' through A
     Then it answers 201
     And the answer's id names "g"
+    And the answer's ulid is '"{g}"'
     And the answer's userFacingHost is '"{gitlabHost}"'
     And the answer's webhookUrl is '"http://infraweave.test/webhooks/vcs/gitlab/{g}"'
     When token "h" sends "POST /api/v1/gitlab-integrations/{g}/test" through B
@@ -32,6 +33,7 @@ Feature: GitLab integrations
     When token "h" sends "GET /api/v1/gitlab-integrations/{g}" through B
     Then it answers 200
     And the answer's name is '"Lab"'
+    And the answer's ulid is '"{g}"'
     And the answer's labels is '["infra"]'
     And the answer leaves out "privateToken"
     When token "h" sends "GET /api/v1/vcs-integrations/{g}?provider=GITLAB" through A

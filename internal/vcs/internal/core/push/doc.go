@@ -9,6 +9,8 @@
 // database transactions, bounded by the delivery's received-time deadline.
 // Its plan stores full prepared facts once and enqueues small references: one
 // child per delivery/stack, preserving the order of every applicable ref.
+// A push whose integration triggers a run per commit becomes one prepared
+// event per commit, oldest first, each decided as a push of its own.
 // The intake processor commits that plan, dispatched state and queue completion
 // under the same queue lease fence.
 //

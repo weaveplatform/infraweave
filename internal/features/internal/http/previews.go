@@ -114,6 +114,9 @@ func previewBody(v core.Previews, p kernel.Principal) api.FeaturePreview {
 			Active:          f.Active,
 			PersonalEnabled: f.PersonalEnabled,
 		}
+		if !f.Held {
+			out.UnavailableReason = new(api.FeaturePreviewUnavailableReasonPLAN)
+		}
 		if img := f.Preview.ImageURL; img != "" {
 			out.ImageUrl = &img
 		}

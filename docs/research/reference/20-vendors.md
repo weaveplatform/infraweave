@@ -113,7 +113,7 @@ attribute names for every field are tabulated in report 07, sections 3.1 to 3.7.
 | Vendor | Settings [G] | Notes |
 |---|---|---|
 | Terraform | `version`, `workspace`, `useSmartSanitization`, `externalStateAccessEnabled`, `workflowTool` | `StackInput.terraformVersion` takes precedence over `vendorConfig.terraform.version` [G]. |
-| OpenTofu | `version`, `workspace`, `useSmartSanitization`, `externalStateAccessEnabled`, `concise`, `enableCPUProfiling`, `workflowTool`; read-only `effectiveVersion` (the highest supported match of a range, null for an exact version) and `supportedFeatures` | `version` is required; empty or `latest` is rejected [D] opentofu. |
+| OpenTofu | `version`, `workspace`, `useSmartSanitization`, `externalStateAccessEnabled`, `concise`, `enableCPUProfiling`, `lockfileReadonly`, `workflowTool`; read-only `effectiveVersion` (the highest supported match of a range, null for an exact version) and `supportedFeatures` | `version` is required; empty or `latest` is rejected [D] opentofu. |
 | Terragrunt | `terraformVersion`, `terragruntVersion`, `useRunAll`, `useSmartSanitization`, `tool`, `useStateManagement`, `skipReplan`, `skipReplanWhenRunAll` (deprecated), `prefixResourceNamesWithModuleName`; read-only `effectiveVersions` | Section 6. |
 | Pulumi | `loginURL`, `stackName` (both required) | Section 7. |
 | CloudFormation | `entryTemplateFile`, `templateBucket`, `stackName`, `region` (all required) | Section 8. |
@@ -282,7 +282,7 @@ differences [D] tofu-workflow:
 
 | Key | Built-in command | Extra template parameters |
 |---|---|---|
-| `init` | `tofu init -input=false` | none |
+| `init` | `tofu init -input=false`, with `-lockfile=readonly` when the stack's `lockfileReadonly` is on [G] | none documented |
 | `workspaceSelect`, `workspaceNew` | `tofu workspace select` / `new "{{ .WorkspaceName }}"` | none |
 | `plan` | `tofu plan -input=false -lock={{ .Lock }}` with optional `-refresh=false`, `-concise`, `-json-into="{{ .JsonIntoPath }}"`, then `-out={{ .PlanFileName }}` and the `-target` list | `.Refresh` is always true on OpenTofu stacks; `.Concise`; `.JsonIntoPath` |
 | `showState`, `showPlan`, `getOutputs` | `tofu show -json`, `tofu show -json "{{ .PlanFileName }}"`, `tofu output -json` | none |
@@ -332,6 +332,7 @@ runs; it only loses the feature [D] opentofu.
 |---|---|---|---|
 | `concise` | Removes "Refreshing state" lines from plan and per-resource progress lines (and provisioner output) from apply and destroy; errors and the final summary remain. Applies to new runs only. | On for 1.7+, off below | [D] opentofu; [G] |
 | `enableCPUProfiling` | Sets `TOFU_CPU_PROFILE` and uploads one pprof profile per run state (initializing, planning, applying, destroying), merging every command of that state; the `spacelift.command` sample label separates commands. Best-effort: failure does not affect the run. | On for 1.11+, off below | [D] opentofu; [G] |
+| `lockfileReadonly` | Passes `-lockfile=readonly` to `tofu init`, which leaves `.terraform.lock.hcl` as it is and fails when a provider the configuration needs is not in it | Off when unset; the schema states no default and no minimum version | [G] |
 
 Profiles download from the run view or `Run.cpuProfileDownloadURL(state: RunState!): LogsDownloadURL`
 (`url`, `ongoing`, `expired`, `deleted`) [G] [D] opentofu. Space reader is enough to download

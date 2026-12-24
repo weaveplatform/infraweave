@@ -125,6 +125,7 @@ func vendorView(st core.Stack, versions effective) (*api.StackConfigVendor, erro
 		ExternalStateAccessEnabled bool    `json:"externalStateAccessEnabled"`
 		UseSmartSanitization       bool    `json:"useSmartSanitization"`
 		Concise                    bool    `json:"concise"`
+		LockfileReadonly           bool    `json:"lockfileReadonly"`
 		EnableCPUProfiling         bool    `json:"enableCPUProfiling"` //nolint:tagliatelle // the reference names it so
 	}
 	if err := json.Unmarshal(st.VendorConfig, &c); err != nil {
@@ -160,6 +161,7 @@ func vendorView(st core.Stack, versions effective) (*api.StackConfigVendor, erro
 			Concise:                    c.Concise, EnableCPUProfiling: c.EnableCPUProfiling,
 			EffectiveVersion:  versions.openTofu,
 			SupportedFeatures: featureChecks(c.Version),
+			LockfileReadonly:  c.LockfileReadonly,
 		})
 	default:
 		tool := api.TerraformWorkflowToolTERRAFORMFOSS
