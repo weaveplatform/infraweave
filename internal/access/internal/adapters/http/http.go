@@ -308,9 +308,11 @@ func principal(ctx context.Context) (kernel.Principal, error) {
 // field another domain decides is that domain's answer from the rule its
 // operations enforce, never a copy of the rule here, so the view and the
 // operation cannot disagree: the API keys p created and owns and whether
-// p may create a personal key are the apikey service's. identityProvider
-// is the kind of the identity provider p's member last signed in through,
-// EMPTY for a principal of no member and before such a sign-in.
+// p may create a personal key are the apikey service's. The person's own
+// fields are p's member's alone, empty for a principal of no member:
+// identityProvider is the kind of the identity provider it last signed in
+// through, EMPTY before such a sign-in; since is its first login to the
+// account, and isFirstUser whether no other member has logged in to it.
 //
 // ref: decision 0007 § "Evaluation"
 func (s Server) userOf(ctx context.Context, p kernel.Principal, token string, until time.Time) (api.User, error) {
@@ -327,11 +329,22 @@ func (s Server) userOf(ctx context.Context, p kernel.Principal, token string, un
 	if u.Actions, err = s.spaceActions(ctx, p); err != nil {
 		return api.User{}, err
 	}
-	kind, err := s.users.LastSignInKind(ctx, p)
+	me, err := s.users.Profile(ctx, p)
 	if err != nil {
 		return api.User{}, err //nolint:wrapcheck // the store marks an unreachable database
 	}
-	u.IdentityProvider = string(signedInThrough(kind))
+	u.IdentityProvider = string(signedInThrough(me.SignInKind))
+	u.Email, u.AvatarURL, u.IsFirstUser = me.Email, me.AvatarURL, me.OnlyLogin
+	if me.FirstLogin != nil {
+		u.Since = new(unix(*me.FirstLogin))
+	}
+	if s.mfa != nil {
+		keys, err := s.mfa.Own(ctx, p)
+		if err != nil {
+			return api.User{}, err //nolint:wrapcheck // as above
+		}
+		u.SecurityKeys = keyViews(p, keys)
+	}
 	return u, nil
 }
 
@@ -397,24 +410,25 @@ func keyRefs(ids []kernel.ULID) []api.ApiKeyRef {
 }
 
 // user is the part of the User shape the principal alone decides. Lists
-// populated by userOf and security keys start empty, never absent, as the
-// shape requires.
+// populated by userOf start empty, never absent, as the shape requires.
 func user(p kernel.Principal, token string, until time.Time) api.User {
 	id := p.Login
 	if p.Kind == kernel.PrincipalAPIKey {
 		id = authn.APIKeySubject + p.ActorID.String()
 	}
 	return api.User{
-		Actions:      []api.SpaceActions{},
-		Admin:        p.Admin,
-		ApiKeys:      []api.ApiKeyRef{},
-		Id:           id,
-		Jwt:          token,
-		Name:         p.Name,
-		OwnedApiKeys: []api.ApiKeyRef{},
-		SecurityKeys: []api.SecurityKey{},
-		Teams:        nonNil(p.Teams),
-		ValidUntil:   unix(until),
+		Actions: []api.SpaceActions{},
+		Admin:   p.Admin,
+		ApiKeys: []api.ApiKeyRef{},
+		// Bindings and login policies decide access, never access policies.
+		CannotEvaluateAccessPolicies: true,
+		Id:                           id,
+		Jwt:                          token,
+		Name:                         p.Name,
+		OwnedApiKeys:                 []api.ApiKeyRef{},
+		SecurityKeys:                 []api.SecurityKey{},
+		Teams:                        nonNil(p.Teams),
+		ValidUntil:                   unix(until),
 	}
 }
 

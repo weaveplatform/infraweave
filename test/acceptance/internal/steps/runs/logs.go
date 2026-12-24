@@ -37,9 +37,11 @@ var store = &http.Client{Timeout: 30 * time.Second}
 func (l *logSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^token "(\w+)" writes log chunk (\d+) of the run "(\w+)" in state version (\d+) `+
 		`at (\d+) holding `+quoted+` through ([AB])$`, l.write)
-	sc.Step(`^token "(\w+)" uploads the observability object "([\w.-]+)" of the run "(\w+)" `+
-		`in state version (\d+) holding `+quoted+` through ([AB])$`, l.observe)
+	sc.Step(`^token "(\w+)" uploads the (observability object|workspace) "([\w.-]+)" of the run "(\w+)" `+
+		`in state version (\d+) holding `+quoted+` through ([AB])$`, l.record)
+	harness.ProcessOnly(sc, `^the saved workspace of the run "(\w+)" expires$`, l.expire)
 	sc.Step(`^the answer's nextToken is kept as "(\w+)"$`, l.keep)
+	sc.Step(`^the answer's messages are '([^']*)' and then the server's line `+quoted+`$`, l.serverLine)
 	sc.Step(`^token "(\w+)" eventually reads a download URL of the run "(\w+)"'s ([A-Z_]+) log `+
 		`through ([AB])$`, l.eventually)
 	sc.Step(`^the answer's url downloads `+quoted+`$`, l.downloads)
@@ -95,22 +97,26 @@ func (l *logSteps) write(ctx context.Context, token string, seq int64, run strin
 	return nil
 }
 
-// observe uploads text as the observability object name of the run kept
-// as run, in state version version, with the run token kept as token, as
-// the runner uploads a CPU profile, and records it through artifacts. The
-// record's answer is the last.
-func (l *logSteps) observe(ctx context.Context, token, name, run string, version int64, text, replica string) error {
+// record uploads text as the workspace or observability object name of the
+// run kept as run, in state version version, with the run token kept as
+// token, as the runner uploads a saved plan or a CPU profile, and records
+// it through artifacts. The record's answer is the last.
+func (l *logSteps) record(ctx context.Context, token, what, name, run string, version int64, text, replica string) error {
 	body, err := unquote(text)
 	if err != nil {
 		return err
 	}
+	kind := "workspace"
+	if what != kind {
+		kind = "observability"
+	}
 	path := "/worker/v1/runs/" + l.w.IDs[run]
-	if err := l.put(ctx, token, path, version, "observability", name, body, replica); err != nil {
+	if err := l.put(ctx, token, path, version, kind, name, body, replica); err != nil {
 		return err
 	}
 	record, err := json.Marshal(map[string]any{
 		"stateVersion": version,
-		"artifacts":    []map[string]any{{"kind": "observability", "name": name}},
+		"artifacts":    []map[string]any{{"kind": kind, "name": name}},
 	})
 	if err != nil {
 		return fmt.Errorf("%w: %w", harness.ErrStep, err)
@@ -122,6 +128,26 @@ func (l *logSteps) observe(ctx context.Context, token, name, run string, version
 	}
 	if r.Status != http.StatusNoContent {
 		return fmt.Errorf("%w: artifacts answered %d %s", harness.ErrStep, r.Status, r.Body)
+	}
+	return nil
+}
+
+// expire ends the retention of each workspace of the run kept as run. A real
+// server's clock cannot be moved, so the objects age instead.
+func (l *logSteps) expire(ctx context.Context, run string) error {
+	var n int
+	if err := l.w.Row(ctx, `WITH o AS (
+			UPDATE blob_objects o SET expires_at = now() - interval '1 minute'
+			FROM run_artifacts a
+			WHERE a.account_id = $1 AND a.run_id = $2 AND a.kind = 'workspace'
+				AND o.store = 'workspaces' AND o.key = a.object_key
+			RETURNING 1)
+		SELECT count(*) FROM o`,
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(l.w.IDs[run])}, &n); err != nil {
+		return err //nolint:wrapcheck // names the query
+	}
+	if n == 0 {
+		return fmt.Errorf("%w: the run %s saved no workspace", harness.ErrStep, run)
 	}
 	return nil
 }
@@ -187,6 +213,28 @@ func (l *logSteps) keep(name string) error {
 		return fmt.Errorf("%w: no nextToken in %d %s", harness.ErrStep, last.Status, last.Body)
 	}
 	l.w.IDs[name] = page.NextToken
+	return nil
+}
+
+// serverLine checks the answer's messages: want, then one line of the
+// server's own, whose time the scenario cannot know.
+func (l *logSteps) serverLine(want, line string) error {
+	type message struct {
+		Message   string `json:"message"`
+		Timestamp int64  `json:"timestamp"`
+	}
+	var before []message
+	if err := json.Unmarshal([]byte(want), &before); err != nil {
+		return fmt.Errorf("%w: the messages %q: %w", harness.ErrStep, want, err)
+	}
+	var page struct {
+		Messages []message `json:"messages"`
+	}
+	last := l.w.Last()
+	if json.Unmarshal(last.Body, &page) != nil || len(page.Messages) != len(before)+1 ||
+		!slices.Equal(page.Messages[:len(before)], before) || page.Messages[len(before)].Message != line {
+		return fmt.Errorf("%w: messages %s, want %s and then %q", harness.ErrStep, last.Body, want, line)
+	}
 	return nil
 }
 

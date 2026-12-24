@@ -497,6 +497,7 @@ func (s *Service) tool(ctx context.Context, st stacksapi.Settings) (*workersapi.
 		Name: t.binary, Version: version, Download: !st.SkipVendorBinaryDownload,
 		CPUProfiling: profiles(st, t.vendor, version),
 		ConcisePlan:  concisePlan, ConciseApply: conciseApply,
+		LockfileReadonly: lockfileReadonly(st, t.vendor),
 	}, nil
 }
 
@@ -577,6 +578,20 @@ func concise(st stacksapi.Settings, vendor vendorsapi.Vendor, release string) (p
 		return false, false
 	}
 	return v.Compare(opentofu.ConciseRelease) >= 0, v.Compare(opentofu.ConciseApplyRelease) >= 0
+}
+
+// lockfileReadonly reports whether st's runs pass -lockfile=readonly to
+// init: an OpenTofu stack whose settings enable it. The flag is older than
+// the first OpenTofu release, so no release lacks it.
+//
+// ref: https://github.com/opentofu/opentofu/blob/v1.6.0/internal/command/init.go
+func lockfileReadonly(st stacksapi.Settings, vendor vendorsapi.Vendor) bool {
+	var c struct {
+		LockfileReadonly bool `json:"lockfileReadonly"`
+	}
+	// The stack's write checked its settings, so a document that does not
+	// decode enables nothing.
+	return vendor == vendorsapi.OpenTofu && json.Unmarshal(st.VendorConfig, &c) == nil && c.LockfileReadonly
 }
 
 // constraint is st's version constraint and the pointer of the setting

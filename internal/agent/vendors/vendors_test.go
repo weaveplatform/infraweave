@@ -27,7 +27,7 @@ func params() workflow.Params {
 // each that locks waiting the lock timeout; planning without the lock,
 // without refreshing and against targets adds their flags, and a
 // destroy's planning adds -destroy. A concise run's plan, apply and
-// destroy add -concise. PERFORMING,
+// destroy add -concise, and a read-only lock file adds its flag to init. PERFORMING,
 // whose command is the task's, has no workflow phase.
 func TestUnitVendorsCommands(t *testing.T) {
 	for _, tool := range []wire.RunSpecToolName{wire.Terraform, wire.Tofu} {
@@ -43,13 +43,18 @@ func TestUnitVendorsCommands(t *testing.T) {
 		destroy.Refresh, destroy.Destroy = false, true
 		concise := params()
 		concise.ConcisePlan, concise.ConciseApply = true, true
+		readonly := params()
+		readonly.LockfileReadonly = true
 		for _, c := range []struct {
 			state wire.WorkerState
 			p     workflow.Params
 			want  []vendors.Command
 		}{
 			{state: wire.WorkerStateINITIALIZING, p: params(), want: []vendors.Command{
-				{Key: workflow.Init, Line: bin + " init -input=false -lock-timeout='5m0s'"},
+				{Key: workflow.Init, Line: bin + " init -input=false -lock-timeout='5m0s' "},
+			}},
+			{state: wire.WorkerStateINITIALIZING, p: readonly, want: []vendors.Command{
+				{Key: workflow.Init, Line: bin + " init -input=false -lock-timeout='5m0s' '-lockfile=readonly'"},
 			}},
 			{state: wire.WorkerStatePLANNING, p: params(), want: []vendors.Command{
 				{Key: workflow.Plan, Line: bin + " plan -input=false -lock-timeout='5m0s' " +

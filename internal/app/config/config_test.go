@@ -934,3 +934,37 @@ func TestUnitLoadRegistryProviders(t *testing.T) {
 		t.Errorf("a largest documentation archive of 0: %v", err)
 	}
 }
+
+// TestUnitLoadPublicPoolEgress checks that the IPv6 ranges public workers
+// leave from are none by default, load from the file, are overridden by
+// the environment, and are refused beside a misspelt key and when not
+// canonical, naming the key.
+func TestUnitLoadPublicPoolEgress(t *testing.T) {
+	ranges := func(args ...string) []string {
+		t.Helper()
+		c, err := loadArgs(t, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Worker.PublicPool.OutgoingIPv6CIDRs
+	}
+	if got := ranges(); got == nil || len(got) != 0 {
+		t.Errorf("default ranges %#v, want an empty list", got)
+	}
+	file := writeFile(t, "worker:\n  public_pool:\n    outgoing_ipv6_cidrs: [\"2001:db8:1::/48\"]\n")
+	if got := ranges("--config", file); !slices.Equal(got, []string{"2001:db8:1::/48"}) {
+		t.Errorf("ranges from the file %v", got)
+	}
+	misspelt := writeFile(t, "worker:\n  public_pool:\n    outgoing_ipv6_cidr: []\n")
+	if _, err := loadArgs(t, "--config", misspelt); err == nil || !strings.Contains(err.Error(), "outgoing_ipv6_cidr") {
+		t.Errorf("a misspelt key: %v", err)
+	}
+	t.Setenv("INFRAWEAVE_WORKER_PUBLIC_POOL_OUTGOING_IPV6_CIDRS", "2001:db8:2::/48,2001:db8:3::/48")
+	if got := ranges("--config", file); !slices.Equal(got, []string{"2001:db8:2::/48", "2001:db8:3::/48"}) {
+		t.Errorf("ranges from the environment %v", got)
+	}
+	t.Setenv("INFRAWEAVE_WORKER_PUBLIC_POOL_OUTGOING_IPV6_CIDRS", "192.0.2.0/24")
+	if _, err := loadArgs(t); err == nil || !strings.Contains(err.Error(), "worker.public_pool.outgoing_ipv6_cidrs") {
+		t.Errorf("an IPv4 range: %v", err)
+	}
+}

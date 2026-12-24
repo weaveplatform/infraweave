@@ -41,6 +41,7 @@ func ValidateSettings(s json.RawMessage) []kernel.FieldError {
 	c.Bool("useSmartSanitization")
 	c.Bool("concise")
 	c.Bool("enableCPUProfiling")
+	c.Bool("lockfileReadonly")
 	errs := c.Errors()
 	if len(errs) > 0 {
 		return errs

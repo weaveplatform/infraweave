@@ -216,6 +216,11 @@ var (
 	_ stacksapi.StackIntegrations = (*Service)(nil)
 )
 
+// Denied refuses an action the caller may not perform in a space it reads.
+type Denied struct{ Action accessapi.Action }
+
+func (d *Denied) Error() string { return fmt.Sprintf("vcs: the caller may not perform %s", d.Action) }
+
 // Missing is an entity a request names that the account lacks or the
 // caller cannot read, which answers as one that does not exist: a space
 // or an integration, by Kind.
@@ -455,6 +460,38 @@ func defaultRefused(message string) error {
 	}}
 }
 
+// defaultTaken is the refusal of a second default integration of provider.
+func defaultTaken(provider string) error {
+	return defaultRefused(fmt.Sprintf("The account has a default %s integration.", provider))
+}
+
+// optional refuses an integration that is not its provider's default to
+// an account without the option. The spec gate sees only a present false;
+// omitted isDefault has the same effective value and must pass this check.
+func (s *Service) optional(ctx context.Context, p kernel.Principal, in Input) error {
+	if in.IsDefault {
+		return nil
+	}
+	if s.features == nil {
+		return fmt.Errorf("vcs: integration option policy: %w", kernel.ErrUnavailable)
+	}
+	//nolint:wrapcheck // the features domain names the refusal
+	return s.features.AllowAccount(ctx, p.OrganizationID, p.AccountID, "multiple-vcs-integrations")
+}
+
+// place is the ID of in's space, which p may read, and refuses a default
+// outside the top space.
+func (s *Service) place(ctx context.Context, p kernel.Principal, in Input) (kernel.ULID, error) {
+	space, err := s.readable(ctx, p, in.Space)
+	if err != nil {
+		return kernel.ULID{}, err
+	}
+	if in.IsDefault && space != p.AccountID.ULID {
+		return kernel.ULID{}, defaultRefused("A default integration lives in the account's top space.")
+	}
+	return space, nil
+}
+
 // Create creates an integration of p's account from in. The route has
 // decided SPACE_ADMIN on in's space. A default outside the top space,
 // and a second default of a provider, are refused at isDefault.
@@ -467,24 +504,14 @@ func (s *Service) create(ctx context.Context, p kernel.Principal, id kernel.ULID
 	if err := s.check(in, true); err != nil {
 		return Integration{}, err
 	}
-	// The spec gate sees only a present false; omitted isDefault has the
-	// same effective value and must pass the domain's entitlement check.
-	if !in.IsDefault {
-		if s.features == nil {
-			return Integration{}, fmt.Errorf("vcs: integration option policy: %w", kernel.ErrUnavailable)
-		}
-		if err := s.features.AllowAccount(ctx, p.OrganizationID, p.AccountID, "multiple-vcs-integrations"); err != nil {
-			return Integration{}, err //nolint:wrapcheck // the features domain names the refusal
-		}
+	if err := s.optional(ctx, p, in); err != nil {
+		return Integration{}, err
 	}
 	var out Integration
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		space, err := s.readable(ctx, p, in.Space)
+		space, err := s.place(ctx, p, in)
 		if err != nil {
 			return err
-		}
-		if in.IsDefault && space != p.AccountID.ULID {
-			return defaultRefused("A default integration lives in the account's top space.")
 		}
 		if err := s.spaces.Hold(ctx, p.AccountID, space); errors.Is(err, accessapi.ErrNoSpace) {
 			return &Missing{Kind: "space", ID: in.Space}
@@ -504,9 +531,7 @@ func (s *Service) create(ctx context.Context, p kernel.Principal, id kernel.ULID
 		}
 		err = s.store.Create(ctx, out, sec)
 		if errors.Is(err, ErrDefaultTaken) {
-			return defaultRefused(
-				fmt.Sprintf("The account has a default %s integration.", in.Provider),
-			)
+			return defaultTaken(in.Provider)
 		}
 		if errors.Is(err, ErrSlugTaken) {
 			return &kernel.Invalid{Detail: invalidDetail, Errors: []kernel.FieldError{

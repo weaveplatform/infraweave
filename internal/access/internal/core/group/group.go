@@ -40,6 +40,15 @@ type Group struct {
 	// the group's name, its oldest when several providers' are; nil when
 	// none is.
 	SCIMExternalID *string
+	// LastLogin is when a member of the group last signed in; nil when
+	// none has.
+	LastLogin *time.Time
+	// ProviderKind is the kind of the identity provider the group comes
+	// from, such as OIDC; empty when nothing tells. ProviderEnabled is
+	// whether the organization has one of the kind enabled, and true when
+	// the kind is empty.
+	ProviderKind    string
+	ProviderEnabled bool
 }
 
 // Store keeps the account's groups. A group of another account is

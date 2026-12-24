@@ -25,8 +25,10 @@ func TestUnitContract(t *testing.T) {
 	iactest.Run(t, v, []iactest.Case{
 		{Name: "every setting", Settings: `{"version": "1.8.3", "workflowTool": "OPENTOFU",
 			"workspace": "default", "externalStateAccessEnabled": false, "useSmartSanitization": true,
-			"concise": true, "enableCPUProfiling": false}`},
+			"concise": true, "enableCPUProfiling": false,
+			"lockfileReadonly": true}`},
 		{Name: "a range", Settings: `{"version": "~> 1.8, != 1.8.1"}`},
+		{Name: "a read-only lock file on an old release", Settings: `{"version": "1.6.0", "lockfileReadonly": true}`},
 		{Name: "a custom tool", Settings: `{"workflowTool": "CUSTOM"}`},
 		{
 			Name:     "a version that does not parse",
@@ -62,8 +64,8 @@ func TestUnitContract(t *testing.T) {
 		},
 		{
 			Name:     "switches that are strings",
-			Settings: `{"concise": "on", "enableCPUProfiling": "off"}`,
-			Refused:  []string{"/concise", "/enableCPUProfiling"},
+			Settings: `{"concise": "on", "enableCPUProfiling": "off", "lockfileReadonly": "yes"}`,
+			Refused:  []string{"/concise", "/enableCPUProfiling", "/lockfileReadonly"},
 		},
 	}, plans...)
 }

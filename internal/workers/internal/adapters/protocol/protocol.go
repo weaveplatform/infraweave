@@ -351,6 +351,9 @@ func runSpec(spec worker.RunSpec) gen.RunSpec {
 		if t.ConciseApply {
 			out.Tool.ConciseApply = &t.ConciseApply
 		}
+		if t.LockfileReadonly {
+			out.Tool.LockfileReadonly = &t.LockfileReadonly
+		}
 	}
 	if t := spec.Terragrunt; t != nil {
 		out.Terragrunt = &gen.RunSpecTerragrunt{Version: t.Version, Download: t.Download, RunAll: t.RunAll}

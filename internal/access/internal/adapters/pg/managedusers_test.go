@@ -280,6 +280,32 @@ func TestAccManagedUserGroups(t *testing.T) {
 		t.Errorf("ops in another account: %v", err)
 	}
 
+	// ops came through SAML, as its member did, whose sign-in no provider
+	// of the kind explains any longer; nothing tells where qa comes from.
+	if ops.ProviderKind != "" || ops.LastLogin != nil {
+		t.Errorf("ops, whose member never signed in = %+v", ops)
+	}
+	seen := at.Add(-time.Hour)
+	exec(t, x, `UPDATE members SET last_seen_at = $2 WHERE id = $1`, x.member, seen)
+	source := func(id kernel.ULID, kind string, enabled bool) group.Group {
+		t.Helper()
+		g, err := x.s.Group(ctx, x.acct, id)
+		if err != nil || g.ProviderKind != kind || g.ProviderEnabled != enabled {
+			t.Errorf("%s comes from %q, enabled %t, %v; want %q, %t", g.Name, g.ProviderKind, g.ProviderEnabled, err, kind, enabled)
+		}
+		return g
+	}
+	if g := source(ops.ID, "SAML", false); g.LastLogin == nil || !g.LastLogin.Equal(seen) {
+		t.Errorf("ops' last login = %v, want %v", g.LastLogin, seen)
+	}
+	source(qa.ID, "", true)
+	// An organization with one kind of provider brings every group from it.
+	signInProvider(t, x, x.s.WithSealer(keyring(t, db)))
+	source(qa.ID, "OIDC", true)
+	source(ops.ID, "SAML", false)
+	exec(t, x, `UPDATE members SET last_sign_in_kind = 'OIDC' WHERE id = $1`, x.member)
+	source(ops.ID, "OIDC", true)
+
 	gs, err := x.s.Groups(ctx, x.acct, kernel.ULID{}, 10)
 	if err != nil || len(gs) != 2 || gs[0].ID != ops.ID {
 		t.Fatalf("groups = %+v, %v", gs, err)
@@ -295,8 +321,16 @@ func TestAccManagedUserGroups(t *testing.T) {
 	}
 	u, err := x.s.User(ctx, x.acct, x.member)
 	if err != nil || u.GroupCount != 1 || !slices.Equal(u.LatestGroups, []string{"ops", "dev"}) ||
-		u.Member.LastSignInKind != "SAML" {
+		u.Member.LastSignInKind != "OIDC" || u.Admin {
 		t.Errorf("alice = %+v, %v", u, err)
+	}
+	// A group holding the user that is space-admin on the top space, whose
+	// ID is the account's, makes the user an admin.
+	exec(t, x, `INSERT INTO role_bindings (account_id, id, actor_kind, actor_id, role_id, space_id, origin, created_by)
+		SELECT $1, gen_random_uuid(), 'group', $2, id, $1, 'binding', 'test' FROM roles
+		WHERE account_id = $1 AND slug = 'space-admin'`, x.acct, ops.ID)
+	if u, err := x.s.User(ctx, x.acct, x.member); err != nil || !u.Admin {
+		t.Errorf("alice in an admin group = %+v, %v", u, err)
 	}
 	if us, err := x.s.GroupUsers(ctx, x.acct, ops.ID, kernel.MemberID{}, 10); err != nil ||
 		len(us) != 1 || us[0].Member.ID != x.member {

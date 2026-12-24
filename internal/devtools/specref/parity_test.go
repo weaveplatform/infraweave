@@ -101,7 +101,9 @@ func parityRegisters(t *testing.T) *ParityRegisters {
 
 func compare(t *testing.T, served string) *ParityReport {
 	t.Helper()
-	r, err := compareParity([]byte(parityReference), []byte(served), nil, parityRegisters(t))
+	r, err := compareParity(ParityInput{
+		Reference: []byte(parityReference), Served: []byte(served), Registers: parityRegisters(t),
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,9 +322,40 @@ func TestUnitParityText(t *testing.T) {
 	golden(t, "parity.txt", []byte(r.Text()+r.Listing()))
 }
 
+// parityReasons are the reasons a fixture's baseline may give.
+func parityReasons(t *testing.T) *ParityReasons {
+	t.Helper()
+	p, err := ReadParityReasons([]byte(parityPlan), []byte(parityDeviations), []byte(paritySupersessions))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+const (
+	parityPlan = `
+| Phase | Status |
+| ----- | ------ |
+| P1 Foundations | Done |
+| P18b Usage | Not started |
+`
+	parityDeviations = `{"records": [{"id": "DV-001"}]}`
+)
+
+// acceptedFixture is a baseline that accepts what compareFixture lacks.
+func acceptedFixture(t *testing.T) *ParityBaseline {
+	t.Helper()
+	b := compareFixture(t).Baseline(nil)
+	if len(b.Accepted) != 1 || b.Accepted[0].Reason != "" {
+		t.Fatalf("a first baseline is %+v", b.Accepted)
+	}
+	b.Accepted[0].Reason = "P18b"
+	return b
+}
+
 func TestUnitParityBaselineRoundTrip(t *testing.T) {
-	r := compareFixture(t)
-	b := r.Baseline(nil)
+	b := acceptedFixture(t)
+	b.Accepted[0].Note = "Waits on <PD-99> & more."
 	golden(t, "parity-baseline.json", b.JSON())
 	back, err := ReadParityBaseline(b.JSON())
 	if err != nil {
@@ -331,119 +364,102 @@ func TestUnitParityBaselineRoundTrip(t *testing.T) {
 	if diff := cmp.Diff(b, back); diff != "" {
 		t.Errorf("round trip (-wrote +read):\n%s", diff)
 	}
-	if d := r.Diff(b); !d.Clean() || d.Text() != "The baseline accepts the report exactly.\n" {
-		t.Errorf("the written baseline: %s", d.Text())
-	}
-	b.Reasons = map[string]string{"contexts": "Waits on <PD-99> & more."}
-	if !strings.Contains(string(b.JSON()), "<PD-99> & more") {
-		t.Error("the baseline escapes a reason")
+	if d := compareFixture(t).Diff(b, parityReasons(t)); !d.Clean() || d.Text() != "The baseline accepts the report exactly.\n" {
+		t.Errorf("the baseline: %s", d.Text())
 	}
 }
 
 func TestUnitParityDiff(t *testing.T) {
 	r := compareFixture(t)
-	cases := []struct {
-		name         string
-		edit         func(b *ParityBaseline)
-		regressions  []string
-		improvements []string
-	}{
-		{
-			name: "missing operation not listed",
-			edit: func(b *ParityBaseline) { delete(b.Missing, "Contexts") },
-			regressions: []string{
-				"Contexts: contexts (GET /contexts) is missing, and the baseline does not list it",
-			},
-		},
-		{
-			name:         "served operation listed as missing",
-			edit:         func(b *ParityBaseline) { b.Missing["Stacks"] = append(b.Missing["Stacks"], "stacks") },
-			improvements: []string{"Stacks: stacks is listed as missing, and is served now"},
-		},
-		{
-			name: "divergent operation listed as missing",
-			edit: func(b *ParityBaseline) { b.Missing["Stacks"] = append(b.Missing["Stacks"], "stackLock") },
-			improvements: []string{
-				"Stacks: stackLock is listed as missing, and is served with divergence now",
-			},
-		},
-		{
-			name: "superseded operation listed as missing",
-			edit: func(b *ParityBaseline) { b.Missing["Policies"] = []string{"policySimulate"} },
-			improvements: []string{
-				"Policies: policySimulate is listed as missing, and is superseded now",
-			},
-		},
-		{
-			name: "missing operation under another tag",
-			edit: func(b *ParityBaseline) {
-				delete(b.Missing, "Contexts")
-				b.Missing["Spaces"] = []string{"contexts"}
-			},
-			improvements: []string{
-				"Spaces: contexts is listed as missing here, and the reference files it under Contexts",
-			},
-		},
-		{
-			name: "missing entry the reference lacks",
-			edit: func(b *ParityBaseline) { b.Missing["Gone"] = []string{"gone"} },
-			improvements: []string{
-				"Gone: gone is listed as missing, and the reference no longer has it",
-			},
-		},
-		{
-			name: "reason without a missing entry",
-			edit: func(b *ParityBaseline) { b.Reasons = map[string]string{"stacks": "Stale."} },
-			improvements: []string{
-				"stacks has a reason, and the baseline does not list it as missing",
-			},
-		},
+	list := func(id string) func(*ParityBaseline) {
+		return func(b *ParityBaseline) { b.Accepted[0].Operations = append(b.Accepted[0].Operations, id) }
 	}
-	for _, tc := range cases {
+	reason := func(why string) func(*ParityBaseline) {
+		return func(b *ParityBaseline) {
+			b.Accepted[0].Operations = []string{"sessionDeleteAll", "stackOutputs"}
+			b.Accepted = append(b.Accepted, AcceptedGaps{Reason: why, Operations: []string{"contexts"}})
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(b *ParityBaseline)
+		want ParityDiff
+	}{
+		{"missing operation not listed", func(b *ParityBaseline) {
+			b.Accepted[0].Operations = []string{"sessionDeleteAll", "stackOutputs"}
+		}, ParityDiff{Regressions: []string{
+			"Contexts: contexts (GET /contexts) is missing, and the baseline does not list it",
+		}}},
+		{"served operation listed", list("stacks"), ParityDiff{Improvements: []string{
+			"Stacks: stacks is listed as missing, and is served now",
+		}}},
+		{"divergent operation listed", list("stackLock"), ParityDiff{Improvements: []string{
+			"Stacks: stackLock is listed as missing, and is served with divergence now",
+		}}},
+		{"superseded operation listed", list("policySimulate"), ParityDiff{Improvements: []string{
+			"Policies: policySimulate is listed as missing, and is superseded now",
+		}}},
+		{"operation the reference lacks", list("gone"), ParityDiff{Improvements: []string{
+			"gone is listed as missing, and is no operation that lacks a handler now",
+		}}},
+		{"field that is no gap", func(b *ParityBaseline) {
+			b.Accepted[0].ResponseFields = []string{"Stack.id"}
+		}, ParityDiff{Improvements: []string{"response field Stack.id is listed, and is no gap now"}}},
+		{"a phase", reason("P18b"), ParityDiff{}},
+		{"a deviation", reason("DV-001"), ParityDiff{}},
+		{"a supersession", reason("SUP-99"), ParityDiff{}},
+		{"no reason", reason(""), ParityDiff{Refusals: []string{
+			"operation contexts is accepted for nothing: its group gives no reason",
+		}}},
+		{"a finished phase", reason("P1"), ParityDiff{Refusals: []string{
+			"operation contexts is accepted for nothing: P1 is done",
+		}}},
+		{"a phase the plan lacks", reason("P99"), ParityDiff{Refusals: []string{
+			"operation contexts is accepted for nothing: the plan has no phase P99",
+		}}},
+		{"a record that supersedes nothing", reason("DEP-01"), ParityDiff{Refusals: []string{
+			"operation contexts is accepted for nothing: DEP-01 is no phase, deviation or supersession",
+		}}},
+		{"deprecated and not marked so", reason(ReasonDeprecated), ParityDiff{Refusals: []string{
+			"operation contexts is accepted as deprecated, and the reference does not mark it so",
+		}}},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			b := r.Baseline(nil)
+			b := acceptedFixture(t)
 			tc.edit(b)
-			d := r.Diff(b)
-			if diff := cmp.Diff(tc.regressions, d.Regressions); diff != "" {
-				t.Errorf("regressions (-want +got):\n%s", diff)
-			}
-			if diff := cmp.Diff(tc.improvements, d.Improvements); diff != "" {
-				t.Errorf("improvements (-want +got):\n%s", diff)
+			d := r.Diff(b, parityReasons(t))
+			if diff := cmp.Diff(tc.want, d); diff != "" {
+				t.Errorf("diff (-want +got):\n%s", diff)
 			}
 			text := d.Text()
-			for _, s := range tc.regressions {
-				if !strings.Contains(text, "regression: "+s+"\n") {
-					t.Errorf("text lacks regression %q:\n%s", s, text)
-				}
-			}
-			for _, s := range tc.improvements {
-				if !strings.Contains(
-					text,
-					"improvement (apply with make parity-baseline): "+s+"\n",
-				) {
-					t.Errorf("text lacks improvement %q:\n%s", s, text)
+			for prefix, lines := range map[string][]string{
+				"regression: ": tc.want.Regressions, "refused: ": tc.want.Refusals,
+				"improvement (apply with make parity-baseline): ": tc.want.Improvements,
+			} {
+				for _, s := range lines {
+					if !strings.Contains(text, prefix+s+"\n") {
+						t.Errorf("text lacks %q:\n%s", prefix+s, text)
+					}
 				}
 			}
 		})
 	}
 }
 
-// TestUnitParityReasons proves a missing operation's reason survives a
-// rewrite while it stays missing and goes when it is served.
-func TestUnitParityReasons(t *testing.T) {
-	r := compareFixture(t)
-	prev := r.Baseline(nil)
-	if prev.Reasons != nil || strings.Contains(string(prev.JSON()), "reasons") {
-		t.Errorf("a baseline without reasons writes none: %s", prev.JSON())
-	}
-	prev.Reasons = map[string]string{"contexts": "Waits on PD-99.", "stacks": "Stale."}
-	next := r.Baseline(prev)
-	if d := cmp.Diff(map[string]string{"contexts": "Waits on PD-99."}, next.Reasons); d != "" {
-		t.Errorf("reasons (-want +got):\n%s", d)
-	}
-	back, err := ReadParityBaseline(next.JSON())
-	if err != nil || back.Reasons["contexts"] != "Waits on PD-99." {
-		t.Errorf("round trip: %+v %v", back, err)
+// TestUnitParityBaselineRewrite proves a rewrite keeps each open gap under
+// its reason and drops the closed ones.
+func TestUnitParityBaselineRewrite(t *testing.T) {
+	prev := &ParityBaseline{Accepted: []AcceptedGaps{
+		{Reason: "DV-001", Note: "Kept.", Operations: []string{"stackOutputs", "stacks"}},
+		{Reason: "P18b", Operations: []string{"stackLock"}},
+	}, Constant: map[string]string{"Stack.id": "Closed."}}
+	want := &ParityBaseline{Accepted: []AcceptedGaps{
+		{Reason: "DV-001", Note: "Kept.", Operations: []string{"stackOutputs"}},
+		{Operations: []string{"contexts", "sessionDeleteAll"}},
+	}}
+	got := compareFixture(t).Baseline(prev)
+	if d := cmp.Diff(want, got); d != "" {
+		t.Errorf("rewritten baseline (-want +got):\n%s", d)
 	}
 }
 
@@ -462,7 +478,7 @@ func TestUnitParityErrors(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := CompareParity([]byte(tc.reference), []byte(tc.served))
+			_, err := compareParity(ParityInput{Reference: []byte(tc.reference), Served: []byte(tc.served)}, nil)
 			if err == nil {
 				t.Fatal("compared")
 			}
@@ -473,9 +489,10 @@ func TestUnitParityErrors(t *testing.T) {
 	}
 	for name, data := range map[string]string{
 		"not JSON":              "{",
-		"unknown member":        `{"missing": {}, "moved": []}`,
-		"listed twice":          `{"missing": {"A": ["a"], "B": ["a"]}}`,
-		"wrong type of missing": `{"missing": []}`,
+		"unknown member":        `{"accepted": [], "moved": []}`,
+		"listed twice":          `{"accepted": [{"operations": ["a"]}, {"operations": ["a"]}]}`,
+		"constant and accepted": `{"accepted": [{"unsetFields": ["A.b"]}], "constant": {"A.b": "x"}}`,
+		"wrong type":            `{"accepted": {}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := ReadParityBaseline([]byte(data)); !errors.Is(err, ErrBaseline) {
@@ -502,6 +519,21 @@ func TestUnitParityErrors(t *testing.T) {
 	}
 }
 
+func TestUnitParityReasonErrors(t *testing.T) {
+	for name, tc := range map[string][3]string{
+		"plan without statuses":  {"# Plan", "{}", "{}"},
+		"deviations not JSON":    {parityPlan, "{", "{}"},
+		"supersessions not JSON": {parityPlan, "{}", "{"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ReadParityReasons([]byte(tc[0]), []byte(tc[1]), []byte(tc[2]))
+			if !errors.Is(err, ErrRegister) {
+				t.Errorf("error %v, want ErrRegister", err)
+			}
+		})
+	}
+}
+
 func parityFiles(t *testing.T) ParityFiles {
 	t.Helper()
 	dir := t.TempDir()
@@ -511,6 +543,8 @@ func parityFiles(t *testing.T) ParityFiles {
 		Baseline:      filepath.Join(dir, "baseline.json"),
 		Renames:       filepath.Join(dir, "renames.json"),
 		Supersessions: filepath.Join(dir, "supersessions.json"),
+		Plan:          filepath.Join(dir, "plan.md"),
+		Deviations:    filepath.Join(dir, "deviations.json"),
 		Product:       Deploy,
 	}
 	for p, data := range map[string]string{
@@ -518,6 +552,8 @@ func parityFiles(t *testing.T) ParityFiles {
 		f.Served:        parityServed,
 		f.Renames:       parityRenames,
 		f.Supersessions: paritySupersessions,
+		f.Plan:          parityPlan,
+		f.Deviations:    parityDeviations,
 	} {
 		writeFile(t, p, data)
 	}
@@ -531,14 +567,20 @@ func TestUnitParityFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	// With no baseline file yet, every missing operation is a regression.
-	if len(res.Diff.Regressions) != 3 || len(res.Baseline.Missing) != 0 || res.Passed() {
+	if len(res.Diff.Regressions) != 3 || len(res.Baseline.Accepted) != 0 || res.Passed() {
 		t.Errorf("without a baseline: %+v", res.Diff)
 	}
-	if _, err := WriteParityBaseline(f); err != nil {
+	b, err := WriteParityBaseline(f)
+	if err != nil {
 		t.Fatal(err)
 	}
+	if res, err = ParityCheck(f); err != nil || res.Passed() || len(res.Diff.Refusals) != 3 {
+		t.Fatalf("a written baseline passes before it gives reasons: %v %+v", err, res)
+	}
+	b.Accepted[0].Reason = "P18b"
+	writeFile(t, f.Baseline, string(b.JSON()))
 	if res, err = ParityCheck(f); err != nil || !res.Passed() {
-		t.Fatalf("after writing the baseline: %v %+v", err, res)
+		t.Fatalf("after giving the reason: %v %+v", err, res)
 	}
 	// Without the registers, the rename is missing and the supersession
 	// served nowhere is missing too.
@@ -556,6 +598,11 @@ func TestUnitParityFilesErrors(t *testing.T) {
 		"no served document": func(f *ParityFiles) { f.Served += ".absent" },
 		"no renames":         func(f *ParityFiles) { f.Renames += ".absent" },
 		"no supersessions":   func(f *ParityFiles) { f.Supersessions += ".absent" },
+		"no plan":            func(f *ParityFiles) { f.Plan += ".absent" },
+		"no introspection":   func(f *ParityFiles) { f.Introspection = f.Plan + ".absent" },
+		"no source":          func(f *ParityFiles) { f.Source = filepath.Dir(f.Plan) },
+		"invalid plan":       func(f *ParityFiles) { writeFile(t, f.Plan, "") },
+		"invalid schema":     func(f *ParityFiles) { f.Introspection = f.Plan },
 		"invalid renames":    func(f *ParityFiles) { writeFile(t, f.Renames, "{") },
 		"invalid served":     func(f *ParityFiles) { f.Served = f.Baseline; writeFile(t, f.Baseline, "paths: [") },
 		"baseline a directory": func(f *ParityFiles) {
@@ -645,7 +692,7 @@ paths:
 		{Deploy, nil, []string{"flowsIntegration", "livez", "stacks"}},
 		{Product{}, []string{"listProjects"}, []string{"flowsIntegration", "listMembers", "livez", "stacks"}},
 	} {
-		r, err := tc.p.Parity([]byte(reference), []byte(served), nil)
+		r, err := tc.p.Parity(ParityInput{Reference: []byte(reference), Served: []byte(served)})
 		if err != nil {
 			t.Fatal(err)
 		}

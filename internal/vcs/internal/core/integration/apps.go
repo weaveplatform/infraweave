@@ -189,13 +189,25 @@ func (s *Service) OpenManifest(ctx context.Context, p kernel.Principal, host, ap
 		s.public+"/vcs/github-enterprise/manifest", m.ID.String())
 }
 
-// FromManifest completes p's account's manifest form state with code,
-// which the App's host redirected back with: it converts the code into
-// the App and stores it as a GitHub Enterprise integration in the top
-// space, with the form's ID, named after the App, and the default when
-// the account has none. A form that is unknown, expired or completed is
-// refused at state; the route has decided SPACE_ADMIN on the top space.
-func (s *Service) FromManifest(ctx context.Context, p kernel.Principal, code, state string) (Integration, error) {
+// ManifestInput completes a manifest form: its State, the Code the App's
+// host redirected back with, whether a push runs per commit, and Custom,
+// the fields every provider's create shares, nil to take them from the App.
+type ManifestInput struct {
+	Code                string
+	State               string
+	TriggerRunPerCommit bool
+	Custom              *Input
+}
+
+// FromManifest completes p's account's manifest form in.State with
+// in.Code: it converts the code into the App and stores it as a GitHub
+// Enterprise integration with the form's ID. With no custom fields it
+// lives in the top space, named after the App, and is the default when
+// the account has none; with them it takes each as Create does. They are
+// checked before the form is taken, since a converted code cannot be
+// converted again and the App's key would be lost. A form that is
+// unknown, expired or completed is refused at state; the route has decided SPACE_ADMIN on the top space.
+func (s *Service) FromManifest(ctx context.Context, p kernel.Principal, in ManifestInput) (Integration, error) {
 	if s.apps == nil {
 		return Integration{}, fmt.Errorf("%w: GitHub Apps", ErrNotConfigured)
 	}
@@ -203,9 +215,15 @@ func (s *Service) FromManifest(ctx context.Context, p kernel.Principal, code, st
 		Pointer: "/state", Reason: kernel.ReasonNotFound,
 		Message: "The manifest form has expired, was completed, or was never opened.",
 	}}}
-	id, err := kernel.ParseULID(state)
+	id, err := kernel.ParseULID(in.State)
 	if err != nil {
 		return Integration{}, gone
+	}
+	if in.Custom != nil {
+		in.Custom.Provider = GitHubEnterprise
+		if err := s.admits(ctx, p, *in.Custom); err != nil {
+			return Integration{}, err
+		}
 	}
 	var m Manifest
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
@@ -218,7 +236,7 @@ func (s *Service) FromManifest(ctx context.Context, p kernel.Principal, code, st
 	if err != nil {
 		return Integration{}, err //nolint:wrapcheck // the store names the write
 	}
-	app, err := s.apps.Convert(ctx, m.APIHost, code)
+	app, err := s.apps.Convert(ctx, m.APIHost, in.Code)
 	if errors.Is(err, port.ErrNotFound) {
 		return Integration{}, &kernel.Invalid{Detail: invalidDetail, Errors: []kernel.FieldError{{
 			Pointer: "/code", Reason: kernel.ReasonNotFound,
@@ -228,17 +246,60 @@ func (s *Service) FromManifest(ctx context.Context, p kernel.Principal, code, st
 	if err != nil {
 		return Integration{}, err //nolint:wrapcheck // the provider names its failure
 	}
-	_, err = s.store.Default(ctx, p.AccountID, GitHubEnterprise)
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		return Integration{}, err //nolint:wrapcheck // the store names the read
+	out := in.Custom
+	if out == nil {
+		taken, err := s.hasDefault(ctx, p.AccountID, GitHubEnterprise)
+		if err != nil {
+			return Integration{}, err
+		}
+		out = &Input{Provider: GitHubEnterprise, Name: app.Name, IsDefault: !taken, Labels: []string{}}
 	}
-	return s.create(ctx, p, m.ID, Input{
-		Provider: GitHubEnterprise, Name: app.Name, IsDefault: err != nil, Labels: []string{},
-		Settings: port.Settings{
-			APIHost: m.APIHost, UserFacingHost: m.UserFacingHost, AppID: app.AppID,
-		},
-		Secrets: &Secrets{Credential: app.PrivateKey, WebhookSecret: app.WebhookSecret},
-	})
+	out.Settings = port.Settings{
+		APIHost: m.APIHost, UserFacingHost: m.UserFacingHost, AppID: app.AppID,
+		TriggerRunPerCommit: in.TriggerRunPerCommit,
+	}
+	out.Secrets = &Secrets{Credential: app.PrivateKey, WebhookSecret: app.WebhookSecret}
+	return s.create(ctx, p, m.ID, *out)
+}
+
+// admits refuses the fields of in that Create would refuse before it
+// writes, a default its provider has already, and a space p does not
+// administer: a create's route decides its space, a form's only the top.
+func (s *Service) admits(ctx context.Context, p kernel.Principal, in Input) error {
+	if err := s.check(in, true); err != nil {
+		return err
+	}
+	if err := s.optional(ctx, p, in); err != nil {
+		return err
+	}
+	space, err := s.place(ctx, p, in)
+	if err != nil {
+		return err
+	}
+	admin, err := s.authz.Authorize(ctx, p, accessapi.ActionSpaceAdmin, space)
+	if err != nil {
+		return err //nolint:wrapcheck // the snapshot's read names itself
+	}
+	if !admin {
+		return &Denied{Action: accessapi.ActionSpaceAdmin}
+	}
+	if !in.IsDefault {
+		return nil
+	}
+	taken, err := s.hasDefault(ctx, p.AccountID, in.Provider)
+	if err == nil && taken {
+		return defaultTaken(in.Provider)
+	}
+	return err
+}
+
+// hasDefault reports whether acct has a default integration of provider.
+func (s *Service) hasDefault(ctx context.Context, acct kernel.AccountID, provider string) (bool, error) {
+	_, err := s.store.Default(ctx, acct, provider)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err //nolint:wrapcheck // the store names the read
 }
 
 // Details are in's webhook secret and URL, and its App, for an

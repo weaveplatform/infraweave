@@ -103,16 +103,20 @@ the operations above already count.
 
 ### Dependency permissions
 
-Creating, changing or deleting a dependency or its references, singly, in a
-batch or through the reference operations, needs `SPACE_ADMIN` on the
-dependant's space and `SPACE_READ` on the upstream's (C166). The route's
-`x-infraweave-action` and the dependency service both decide it.
+Creating, changing or deleting a dependency, singly or in a batch, needs
+`SPACE_ADMIN` or `STACK_DEPENDENCIES_MANAGE` on the dependant's space, and
+adding, changing or deleting its references `SPACE_ADMIN` or
+`STACK_DEPENDENCIES_REFERENCES_MANAGE` there; both need `SPACE_READ` on the
+upstream's (C166). Deleting a dependency deletes its references with it. The
+route's `x-infraweave-action` and the dependency service both decide it.
 `stacks/dependency_routes.feature` holds the denials: *A space writer of the
 dependant changes no dependency and no reference* refuses all eleven write
 operations with 403 naming `SPACE_ADMIN`, and *An admin of one space makes its
 stacks depend on stacks it only reads, and no stack it only reads depend on its
 own* creates, changes and deletes a dependency on a stack the caller only
 reads, while every write whose dependant the caller only reads answers 403.
+*A role holding one dependency action manages dependencies or references
+alone* admits each action to its own operations.
 
 ## Integrated proof
 
@@ -163,7 +167,7 @@ across two servers*, and missed firings once after a restart of both.
 | C161 | Maintainer decision 2026-12-02: a scheduled delete of a stack with dependants is postponed until they are gone; a failed destroy run leaves the stack, clears its deleting mark and consumes the one-shot schedule | [#972](https://github.com/weaveplatform/infraweave/issues/972), [#828](https://github.com/weaveplatform/infraweave/issues/828) | `runs/scheduled_runs.feature` as for C151; `stacks/destroy.feature`: *A scheduled delete whose destroy run fails leaves the stack, no longer deleting, and fires no more* |
 | C163 | `ignoreState` admits every stack state; without it drift detection fires on a FINISHED stack alone | [#974](https://github.com/weaveplatform/infraweave/issues/974) | `runs/drift_detection.feature`: *A drift detection fires once per time across two servers, on a FINISHED stack or one whose state it ignores, and waits for its run* |
 | C165 | Capture 2026-12-01: a reference without `type` reads back `ENVIRONMENT_VARIABLE`; `FILE_MOUNT` is stored and reaches the run as an environment variable named by `inputName` | [#970](https://github.com/weaveplatform/infraweave/issues/970), [#975](https://github.com/weaveplatform/infraweave/issues/975) | `stacks/dependency_routes.feature`: *References map outputs to inputs and round-trip their expressions*; `runs/schedules_delivery.feature`, c's `FILE_MOUNT` reference |
-| C166 | Maintainer decision 2026-12-02: read on the upstream's space and admin on the dependant's | [#977](https://github.com/weaveplatform/infraweave/issues/977) | `stacks/dependency_routes.feature`, the two scenarios under [Dependency permissions](#dependency-permissions) |
+| C166 | Maintainer decision 2026-12-02: read on the upstream's space and admin on the dependant's | [#977](https://github.com/weaveplatform/infraweave/issues/977) | `stacks/dependency_routes.feature`, the scenarios under [Dependency permissions](#dependency-permissions) |
 | C168 | Capture 2026-12-01: marking an ID no run carries answers `phantom: true`; a finished or failed mark is kept and later marks fail | [#971](https://github.com/weaveplatform/infraweave/issues/971) | `runs/external_dependencies.feature`: *An ID no run carries is marked and keeps its mark* |
 | C274 | Capture 2026-12-01: the pool form sends `driftDetectionRunLimit` 0 to disable, the number to limit, -1 with the switch off | [#974](https://github.com/weaveplatform/infraweave/issues/974) | `runs/drift_detection.feature`, the two pool-limit scenarios of C60; `workers/pools.feature` reads the limit back |
 | C307 | Maintainer decision 2026-12-02: a drift run marks every address its plan's `resource_changes` would change | [#976](https://github.com/weaveplatform/infraweave/issues/976) | `runs/drift_detection.feature`: *A drift run marks its stack and every resource its plan would change until a tracked run finishes*; `runs/schedules_delivery.feature` |

@@ -34,6 +34,20 @@ func NativeCommits(source string, items []vcsapi.PushCommit, omission string) *v
 	return out
 }
 
+// OwnCommit is native narrowed to the one commit hash, nil when native
+// lists none of it.
+func OwnCommit(native *vcsapi.CommitCollection, hash string) *vcsapi.CommitCollection {
+	if native == nil {
+		return nil
+	}
+	for _, item := range native.Items {
+		if strings.EqualFold(item.Hash, hash) {
+			return &vcsapi.CommitCollection{Source: native.Source, Items: []vcsapi.PushCommit{item}}
+		}
+	}
+	return nil
+}
+
 // NativeCommitFiles returns the touched-path union only when every native
 // commit has complete required facts. An intermediate edit and revert is still
 // relevant even if the before/head trees are equal.

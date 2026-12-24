@@ -6562,10 +6562,10 @@ paths:
       x-rest-style: list
     post:
       description: >-
-        Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+        Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
       operationId: contextCreateV2
       x-infraweave-feature: contexts
-      x-infraweave-action: CONTEXT_CREATE
+      x-infraweave-action: [CONTEXT_CREATE, CONTEXT_CREATE_PLAINTEXT]
       x-infraweave-subject: body:space
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -7059,10 +7059,10 @@ paths:
   /contexts/{contextId}/configs:
     post:
       description: >-
-        Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+        Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
       operationId: contextConfigAdd
       x-infraweave-feature: contexts
-      x-infraweave-action: CONTEXT_UPDATE
+      x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_ADD_PLAINTEXT_CONFIG, CONTEXT_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
       parameters:
         - description: ID of the context on which the environment variable is defined
@@ -7144,10 +7144,11 @@ paths:
       x-rest-style: create
   /contexts/{contextId}/configs/{configId}:
     delete:
-      description: Delete a config element of a context.
+      description: >-
+        Delete a config element of a context. CONTEXT_DELETE_PLAINTEXT_CONFIG and CONTEXT_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
       operationId: contextConfigDelete
       x-infraweave-feature: contexts
-      x-infraweave-action: CONTEXT_UPDATE
+      x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_DELETE_PLAINTEXT_CONFIG, CONTEXT_DELETE_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
       parameters:
         - in: path
@@ -7198,10 +7199,10 @@ paths:
       x-rest-style: delete
     put:
       description: >-
-        Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+        Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
       operationId: contextConfigSet
       x-infraweave-feature: contexts
-      x-infraweave-action: CONTEXT_UPDATE
+      x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_ADD_PLAINTEXT_CONFIG, CONTEXT_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
       parameters:
         - in: path
@@ -7858,7 +7859,7 @@ paths:
   /github-enterprise-integrations/from-manifest:
     post:
       description: >-
-        Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+        Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
       operationId: githubAppCreateFromManifest
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
@@ -18320,7 +18321,7 @@ paths:
       description: Create a new stack dependency.
       operationId: stackDependencyCreate
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: body:stackId:stack
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -18377,7 +18378,7 @@ paths:
       description: Creates multiple stack dependencies in a single request.
       operationId: stackDependenciesCreateInBatch
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: any
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -18437,7 +18438,7 @@ paths:
       description: Delete a stack dependency.
       operationId: stackDependencyDelete
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - in: path
@@ -18489,7 +18490,7 @@ paths:
         Change the members of StackDependencyUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackDependencyUpdate, so it validates and persists as the PUT does.
       operationId: stackDependencyPatch
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - description: ID of the stack dependency to update.
@@ -18551,7 +18552,7 @@ paths:
       description: Update an existing stack dependency.
       operationId: stackDependencyUpdate
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - description: ID of the stack dependency to update.
@@ -18616,7 +18617,7 @@ paths:
       description: Adds reference output/input
       operationId: stackDependenciesAddReference
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - description: Immutable ID of stack dependency
@@ -18685,7 +18686,7 @@ paths:
       description: Adds multiple references output/input in a single request.
       operationId: stackDependenciesAddReferences
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - in: path
@@ -18753,7 +18754,7 @@ paths:
       description: Deletes multiple references from stack dependency.
       operationId: stackDependenciesDeleteReferences
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: any
       parameters:
         - in: query
@@ -18802,7 +18803,7 @@ paths:
       description: Updates multiple references output/input in a single request.
       operationId: stackDependenciesUpdateReferences
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: any
       requestBody:
         content:
@@ -18856,7 +18857,7 @@ paths:
       description: Deletes reference output/input from stack dependency
       operationId: stackDependenciesDeleteReference
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:referenceId:stack_dependency_reference
       parameters:
         - in: path
@@ -18903,7 +18904,7 @@ paths:
       description: Updates reference output/input
       operationId: stackDependenciesUpdateReference
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:referenceId:stack_dependency_reference
       parameters:
         - in: path
@@ -20452,10 +20453,10 @@ paths:
   /stacks/{stackId}/configs:
     post:
       description: >-
-        Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+        Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
       operationId: stackConfigAdd
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_ADD_CONFIG
+      x-infraweave-action: [STACK_ADD_CONFIG, STACK_ADD_PLAINTEXT_CONFIG, STACK_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - description: ID of the stack on which the environment variable is defined
@@ -20537,10 +20538,11 @@ paths:
       x-rest-style: create
   /stacks/{stackId}/configs/{configId}:
     delete:
-      description: Delete a config element of a stack.
+      description: >-
+        Delete a config element of a stack. STACK_DELETE_PLAINTEXT_CONFIG and STACK_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
       operationId: stackConfigDelete
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_DELETE_CONFIG
+      x-infraweave-action: [STACK_DELETE_CONFIG, STACK_DELETE_PLAINTEXT_CONFIG, STACK_DELETE_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - in: path
@@ -20591,10 +20593,10 @@ paths:
       x-rest-style: delete
     put:
       description: >-
-        Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+        Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
       operationId: stackConfigSet
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_ADD_CONFIG
+      x-infraweave-action: [STACK_ADD_CONFIG, STACK_ADD_PLAINTEXT_CONFIG, STACK_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - in: path
@@ -36744,7 +36746,7 @@ components:
           type: boolean
         lockfileReadonly:
           description: >-
-            When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then fails rather than change the dependency lock file.
+            When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then leaves the dependency lock file as it is and fails when the file does not lock a provider the configuration needs.
           type: boolean
         useSmartSanitization:
           description: Whether smart sanitization is enabled.
@@ -42457,7 +42459,7 @@ components:
           type: string
         lockfileReadonly:
           description: >-
-            When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then fails rather than change the dependency lock file.
+            When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then leaves the dependency lock file as it is and fails when the file does not lock a provider the configuration needs.
           type: boolean
         supportedFeatures:
           description: OpenTofu features supported by the configured version.
@@ -42515,7 +42517,7 @@ components:
           type: boolean
         lockfileReadonly:
           description: >-
-            When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then fails rather than change the dependency lock file.
+            When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then leaves the dependency lock file as it is and fails when the file does not lock a provider the configuration needs.
           nullable: true
           type: boolean
         useSmartSanitization:
@@ -42893,7 +42895,7 @@ components:
       type: object
       x-graphql-omitted:
         dependsOnStackId: superseded under rule S2; use dependsOnStack
-        reference: takes arguments; not reachable from an item route
+        reference: takes arguments; references serves it
         stackId: superseded under rule S2; use stack
       x-graphql-type: StackDependency
     StackDependencyBatchInput:
@@ -43709,7 +43711,7 @@ components:
         - policyType
       type: object
       x-graphql-omitted:
-        evaluationSample: takes arguments; not reachable from an item route
+        evaluationSample: takes arguments; policyEvaluationSample serves it
       x-graphql-type: StackPolicyAttachment
     StackRef:
       description: A reference to a Stack; fetch it with GET /stacks/{stackId}.

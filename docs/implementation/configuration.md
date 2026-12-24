@@ -82,6 +82,11 @@ list of the settings themselves.
 | `vcs.webhook_secret_overlap` | | `INFRAWEAVE_VCS_WEBHOOK_SECRET_OVERLAP` | `24h`, positive; regenerating a webhook secret keeps the preceding secret valid for this window; another regenerate replaces that preceding secret |
 | `vcs.event_runs_ceiling` | | `INFRAWEAVE_VCS_EVENT_RUNS_CEILING` | `500`, at least 1; bounds the runs created by one delivery, including when its account has no configured cap; account limits can be null or 1 through this ceiling |
 | `policy.timeouts.push_event` | | `INFRAWEAVE_POLICY_TIMEOUTS_PUSH_EVENT` | `10m`, positive; verified deliveries keep a received-time deadline across queue attempts |
+| `worker.public_pool.enabled` | | `INFRAWEAVE_WORKER_PUBLIC_POOL_ENABLED` | `false`: whether the installation runs the public worker pool |
+| `worker.public_pool.allowed_registries` | | `INFRAWEAVE_WORKER_PUBLIC_POOL_ALLOWED_REGISTRIES` (comma-separated) | the registries [the public pool](public-worker-pool.md#enablement-and-configuration) lists; empty admits no image |
+| `worker.public_pool.outgoing_ip_addresses` | | `INFRAWEAVE_WORKER_PUBLIC_POOL_OUTGOING_IP_ADDRESSES` (comma-separated) | none: the canonical IPv4 and IPv6 addresses public workers' traffic leaves from, which `GET /outgoing-ip-addresses` answers while the public pool is enabled |
+| `worker.public_pool.outgoing_ipv6_cidrs` | | `INFRAWEAVE_WORKER_PUBLIC_POOL_OUTGOING_IPV6_CIDRS` (comma-separated) | none: the canonical IPv6 CIDRs public workers' traffic leaves from, which `GET /outgoing-ipv6-cidrs` answers while the public pool is enabled |
+| `worker.public_pool.preparing_timeout` | | `INFRAWEAVE_WORKER_PUBLIC_POOL_PREPARING_TIMEOUT` | `15m`, positive whole seconds: how long a public run may prepare |
 | `log.format` | | `INFRAWEAVE_LOG_FORMAT` | `json` (or `text`) |
 | `log.level` | `--log-level` | `INFRAWEAVE_LOG_LEVEL` | `info` (`debug`, `warn`, `error`) |
 

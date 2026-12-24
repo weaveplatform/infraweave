@@ -1145,6 +1145,9 @@ type RunSpecTool struct {
 	// EnableCPUProfiling Whether the runner profiles each tool command's CPU and uploads each state's merged profile. Only an OpenTofu stack that enables CPU profiling, on release 1.11 or later, sets it.
 	EnableCPUProfiling *bool `json:"enableCPUProfiling,omitempty"`
 
+	// LockfileReadonly Whether the built-in init command passes -lockfile=readonly, as the lockfileReadonly workflow template parameter does. Only an OpenTofu stack that enables a read-only lock file sets it.
+	LockfileReadonly *bool `json:"lockfileReadonly,omitempty"`
+
 	// Name The binary the runner calls.
 	Name RunSpecToolName `json:"name"`
 

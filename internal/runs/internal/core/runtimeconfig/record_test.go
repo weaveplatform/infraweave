@@ -19,7 +19,7 @@ func TestUnitRecord(t *testing.T) {
 	}{
 		{"terraform", "terraform", `{"workspace":"production"}`, "terraform"},
 		{"custom", "terraform", `{"workflowTool":"CUSTOM"}`, "terraform"},
-		{"opentofu", "opentofu", `{"concise":true,"enableCPUProfiling":true,"externalStateAccessEnabled":true,"useSmartSanitization":true}`, "tofu"},
+		{"opentofu", "opentofu", `{"concise":true,"enableCPUProfiling":true,"externalStateAccessEnabled":true,"lockfileReadonly":true,"useSmartSanitization":true}`, "tofu"},
 		{"custom opentofu", "opentofu", `{"workflowTool":"CUSTOM"}`, "tofu"},
 		{"terragrunt", "terragrunt", `{"useSmartSanitization":true,"useStateManagement":true,"prefixResourceNamesWithModuleName":true}`, "tofu"},
 	} {
@@ -32,7 +32,7 @@ func TestUnitRecord(t *testing.T) {
 				},
 				RunnerImage: &image, Tool: &workersapi.SpecTool{
 					Name: tc.tool, Version: "1.13.9", Download: true, CPUProfiling: true,
-					ConcisePlan: true, ConciseApply: true,
+					ConcisePlan: true, ConciseApply: true, LockfileReadonly: true,
 				},
 				Hooks:         map[string][]string{},
 				Environment:   []workersapi.Variable{{Name: "SECRET", WriteOnly: true}},
@@ -80,7 +80,7 @@ func TestUnitRecord(t *testing.T) {
 				t.Fatalf("record YAML is not a supported runtime file: %v", err)
 			}
 			if tc.name == "opentofu" && (record.Configuration.OpenTofu == nil ||
-				!record.Configuration.OpenTofu.EnableCPUProfiling || !record.Configuration.OpenTofu.Concise ||
+				!record.Configuration.OpenTofu.EnableCPUProfiling || !record.Configuration.OpenTofu.Concise || !record.Configuration.OpenTofu.LockfileReadonly ||
 				!record.Configuration.OpenTofu.ExternalStateAccessEnabled || !record.Configuration.OpenTofu.UseSmartSanitization ||
 				strings.Contains(record.Configuration.YAML, "enable_cpu_profiling")) {
 				t.Fatal("native flags were lost from JSON or added to the supported-key YAML")

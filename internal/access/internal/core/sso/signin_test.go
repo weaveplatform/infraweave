@@ -3,6 +3,7 @@ package sso_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -99,15 +100,22 @@ func TestUnitIdentity(t *testing.T) {
 		"defaults": {s: none, claims: map[string]any{
 			"sub": "s-1", "preferred_username": "alice", "name": "Alice", "email": "a@x.test",
 			"email_verified": true, "groups": []any{"dev", "ops", "dev", 3}, "sid": "sid-1",
+			"picture": "https://x.test/a.png",
 		}, want: sso.Identity{
 			Subject: "s-1", Login: "alice", Name: "Alice", Email: "a@x.test",
-			Groups: []string{"dev", "ops"}, SID: "sid-1",
+			Groups: []string{"dev", "ops"}, SID: "sid-1", AvatarURL: "https://x.test/a.png",
 		}},
 		"login from email, unverified": {s: none, claims: map[string]any{
 			"sub": "s-1", "email": "a@x.test", "email_verified": false, "groups": "dev",
 		}, want: sso.Identity{Subject: "s-1", Login: "a@x.test", Name: "a@x.test", Groups: []string{"dev"}}},
 		"login from sub, verified as a string": {s: none, claims: map[string]any{
 			"sub": "s-1", "email_verified": "true", "preferred_username": "",
+		}, want: sso.Identity{Subject: "s-1", Login: "s-1", Name: "s-1", Groups: []string{}}},
+		"a picture that is no https URL": {s: none, claims: map[string]any{
+			"sub": "s-1", "picture": "javascript:alert(1)",
+		}, want: sso.Identity{Subject: "s-1", Login: "s-1", Name: "s-1", Groups: []string{}}},
+		"a picture sent in its URL": {s: none, claims: map[string]any{
+			"sub": "s-1", "picture": "https://x.test/" + strings.Repeat("a", 2048),
 		}, want: sso.Identity{Subject: "s-1", Login: "s-1", Name: "s-1", Groups: []string{}}},
 		"groups elsewhere": {s: none, claims: map[string]any{
 			"sub": "s-1", "groups": []any{"dev"}, "_claim_names": map[string]any{"groups": "src1"},

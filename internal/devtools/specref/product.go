@@ -29,8 +29,11 @@ type Product struct {
 	Dir string
 	// Spec is the generated document's file name in Dir.
 	Spec string
-	// Baseline is the parity baseline that accepts the reference operations
-	// the served document does not serve unchanged.
+	// Introspection is the file in Dir of the GraphQL schema Spec projects; a
+	// product projected from its clients' calls has none.
+	Introspection string
+	// Baseline is the parity baseline that accepts what the served API
+	// lacks of the reference.
 	Baseline string
 	// Register and Report are the inventory's outputs, relative to the
 	// repository root; a product without an inventory report has no Report.
@@ -55,12 +58,13 @@ type Product struct {
 //
 // ref: report 02
 var Deploy = Product{
-	Name:     "deploy",
-	Dir:      "api/reference/spacelift",
-	Spec:     refgen.FileSpec,
-	Baseline: "api/parity-baseline.deploy.json",
-	Register: "docs/data/graphql-inventory.json",
-	Report:   "docs/research/reference/29-data-model-inventory.md",
+	Name:          "deploy",
+	Dir:           "api/reference/spacelift",
+	Spec:          refgen.FileSpec,
+	Introspection: refgen.FileIntrospection,
+	Baseline:      "api/parity-baseline.deploy.json",
+	Register:      "docs/data/graphql-inventory.json",
+	Report:        "docs/research/reference/29-data-model-inventory.md",
 	// The capabilities register's resource and data-source records are
 	// Deploy's provider, terraform-provider-spacelift.
 	TerraformCalls: refgen.FileTerraformOps,
@@ -125,10 +129,10 @@ func (p Product) Inventory(dir string, out InventoryOutputs, check bool) error {
 
 // Parity decides the outcome of each of the product's reference operations
 // over the served operations whose first tag is the product's, so another
-// product's operations are not reported infraweave-only, with the registers
-// reg (nil for none). The zero Product compares every served operation.
-func (p Product) Parity(reference, served []byte, reg *ParityRegisters) (*ParityReport, error) {
-	return compareParity(reference, served, p.owns, reg)
+// product's operations are not reported infraweave-only. The zero Product
+// compares every served operation.
+func (p Product) Parity(in ParityInput) (*ParityReport, error) {
+	return compareParity(in, p.owns)
 }
 
 // ProductNamed is the product called name.

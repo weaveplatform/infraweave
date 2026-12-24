@@ -38,6 +38,8 @@ func (s *settingsSteps) register(sc *godog.ScenarioContext) {
 		`^"GET ([^"]+)" through ([AB]) with token "(\w+)" answers a time within the last minute$`,
 		s.recent,
 	)
+	sc.Step(`^the answer's (\w+) is a time within the last minute$`, s.memberRecent)
+	sc.Step(`^the answer's (\w+) are named "([^"]*)"$`, s.named)
 	sc.Step(
 		`^token "(\w+)" sends "([A-Z]+) ([^"]+)" with '([^']*)' and the idempotency key "([^"]+)" through ([AB])$`,
 		s.keyed,
@@ -95,10 +97,47 @@ func (s *settingsSteps) recent(ctx context.Context, path, replica, tok string) e
 	if err != nil {
 		return err
 	}
-	var at int64
-	if err := json.Unmarshal(r.Body, &at); err != nil || r.Status != 200 ||
-		time.Since(time.Unix(at, 0)) > time.Minute || time.Until(time.Unix(at, 0)) > time.Minute {
+	if !withinMinute(r.Body) || r.Status != 200 {
 		return fmt.Errorf("%w: GET %s answered %d %s", harness.ErrStep, path, r.Status, r.Body)
+	}
+	return nil
+}
+
+// memberRecent is recent for one member of the last answer.
+func (s *settingsSteps) memberRecent(member string) error {
+	var body map[string]json.RawMessage
+	r := s.w.Last()
+	if json.Unmarshal(r.Body, &body) != nil || !withinMinute(body[member]) {
+		return fmt.Errorf("%w: %s is no time within the last minute: %s", harness.ErrStep, member, r.Body)
+	}
+	return nil
+}
+
+// withinMinute reports whether raw is a time in Unix seconds within a
+// minute of now.
+func withinMinute(raw []byte) bool {
+	var at int64
+	return json.Unmarshal(raw, &at) == nil &&
+		time.Since(time.Unix(at, 0)) <= time.Minute && time.Until(time.Unix(at, 0)) <= time.Minute
+}
+
+// named checks the names of the objects the last answer's member lists,
+// comma-separated, in order.
+func (s *settingsSteps) named(member, want string) error {
+	var body map[string]json.RawMessage
+	var items []struct {
+		Name string `json:"name"`
+	}
+	r := s.w.Last()
+	if json.Unmarshal(r.Body, &body) != nil || json.Unmarshal(body[member], &items) != nil {
+		return fmt.Errorf("%w: no list %s in %d %s", harness.ErrStep, member, r.Status, r.Body)
+	}
+	names := make([]string, 0, len(items))
+	for _, it := range items {
+		names = append(names, it.Name)
+	}
+	if got := strings.Join(names, ","); got != want {
+		return fmt.Errorf("%w: %s are named %q, want %q", harness.ErrStep, member, got, want)
 	}
 	return nil
 }

@@ -1,367 +1,537 @@
 {
-  "missing": {
-    "AI Integrations": [
-      "aiIntegration",
-      "aiIntegrationCreate",
-      "aiIntegrationDelete",
-      "aiIntegrationUpdate",
-      "aiIntegrations"
-    ],
-    "Account": [
-      "outgoingIPv6CIDRs"
-    ],
-    "Account Settings": [
-      "accountRequestInfraAssistantEnabling",
-      "accountSetInfraAssistantBuildModeEnabled",
-      "accountSetInfraAssistantEnabled",
-      "accountSetSpaceliftIntelligenceEnabled",
-      "aiIntegrationToggle",
-      "auditTrailRetentionDays",
-      "availableAIModels",
-      "availableAIProviders",
-      "hasAnsibleStacks",
-      "infraAssistantBuildModeEnabled",
-      "infraAssistantEnabled",
-      "spaceliftIntelligenceEnabled",
-      "spaceliftIntelligenceTermsAccepted",
-      "spaceliftIntelligenceTermsLatestVersion"
-    ],
-    "Ansible": [
-      "ansibleHost",
-      "ansibleHostSearchAnsibleTaskExecutions",
-      "ansibleHostSearchAnsibleTaskExecutionsSuggestions",
-      "ansibleHosts",
-      "ansibleTasks",
-      "searchAnsibleHosts",
-      "searchAnsibleTasks"
-    ],
-    "Audit Trail": [
-      "auditTrailDeleteWebhook",
-      "auditTrailSetWebhook",
-      "auditTrailWebhook",
-      "auditTrailWebhookDeleteHeaders",
-      "auditTrailWebhookSetHeaders",
-      "searchAuditTrailEntries"
-    ],
-    "Billing": [
-      "usage"
-    ],
-    "Blob Storage": [
-      "blobStorageIntegration",
-      "blobStorageIntegrationCreate",
-      "blobStorageIntegrationDelete",
-      "blobStorageIntegrationUpdate"
-    ],
-    "Blueprints": [
-      "blueprint",
-      "blueprintAttachToIntegration",
-      "blueprintClone",
-      "blueprintCreate",
-      "blueprintCreateStack",
-      "blueprintDelete",
-      "blueprintDetachIntegration",
-      "blueprintParseTemplate",
-      "blueprintSchema",
-      "blueprintUpdate",
-      "blueprintWithGroupCreate",
-      "blueprintWithGroupDelete",
-      "blueprintWithGroupUpdate",
-      "searchBlueprints",
-      "templateSchema"
-    ],
-    "Cloud Integrations": [
-      "awsIntegrationExternalIdForScan",
-      "awsIntegrationIntentProjectAttach",
-      "awsIntegrationIntentProjectDetach"
-    ],
-    "Debug": [
-      "debugInfo"
-    ],
-    "External Integrations": [
-      "externalIntegration",
-      "externalIntegrationCreate",
-      "externalIntegrationDelete",
-      "externalIntegrations"
-    ],
-    "Flows": [
-      "flowsInstances",
-      "flowsIntegration",
-      "flowsProjectRoleBinding",
-      "flowsProjectRoleBindingBatchCreate",
-      "flowsProjectRoleBindingDelete",
-      "flowsProjects"
-    ],
-    "Forms": [
-      "completeGenericForm",
-      "genericFormsList",
-      "isGenericFormCompleted"
-    ],
-    "Infrastructure": [
-      "installationId"
-    ],
-    "Intent": [
-      "intentChatConversation",
-      "intentChatConversationCreate",
-      "intentChatConversationDelete",
-      "intentChatConversationTranscript",
-      "intentChatConversationUpdate",
-      "intentChatConversations",
-      "intentModuleResources",
-      "intentPolicyInputSchema",
-      "intentProject",
-      "intentProjectActivate",
-      "intentProjectActive",
-      "intentProjectAttachWorkerPool",
-      "intentProjectAttachablePolicies",
-      "intentProjectConfigAdd",
-      "intentProjectConfigDelete",
-      "intentProjectConfigUpdate",
-      "intentProjectCreate",
-      "intentProjectDelete",
-      "intentProjectDetachWorkerPool",
-      "intentProjectDisable",
-      "intentProjectEnable",
-      "intentProjectHcl",
-      "intentProjectSearchIntentResources",
-      "intentProjectSearchIntentResourcesOperations",
-      "intentProjectSearchIntentResourcesOperationsSuggestions",
-      "intentProjectSearchIntentResourcesSuggestions",
-      "intentProjectUnlock",
-      "intentProjectUpdate",
-      "intentProjects",
-      "intentResourceDependencyAdd",
-      "intentResourceDependencyRemove",
-      "intentResourceOperationReview",
-      "intentResourceStateEject",
-      "searchIntentProjects",
-      "searchIntentProjectsSuggestions",
-      "searchIntentResources",
-      "searchIntentResourcesOperations",
-      "searchIntentResourcesOperationsSuggestions",
-      "searchIntentResourcesSuggestions",
-      "stackCreateFromIntent"
-    ],
-    "Managed Users": [
-      "managedUserGroupIntegration",
-      "managedUserGroupIntegrationCreate",
-      "managedUserGroupIntegrationDelete",
-      "managedUserGroupIntegrationUpdate",
-      "managedUserGroupIntegrations"
-    ],
-    "Notifications": [
-      "dismissAllNotifications",
-      "dismissNotificationGroup",
-      "dismissNotifications",
-      "notificationCount",
-      "searchNotifications"
-    ],
-    "OAuth": [
-      "slackOauthRedirect"
-    ],
-    "OpenTofu Migration": [
-      "openTofuFeatures",
-      "openTofuMigrateSearch",
-      "openTofuMigrationCounts",
-      "openTofuMigrationQueueSearch"
-    ],
-    "Origin Integration": [
-      "originIntegration",
-      "originIntegrationDelete",
-      "originIntegrationInstallURL",
-      "originIntegrationUpdate"
-    ],
-    "Plugins": [
-      "plugin",
-      "pluginDelete",
-      "pluginInstall",
-      "pluginTemplate",
-      "pluginTemplateCreate",
-      "pluginTemplateDelete",
-      "pluginTemplates",
-      "pluginUpdate",
-      "plugins"
-    ],
-    "Policies": [
-      "policyIntentProjectAttach",
-      "policyIntentProjectDetach"
-    ],
-    "Repos": [
-      "repo",
-      "repoCommit",
-      "repoCommitCreate",
-      "repoCommits",
-      "repoCreate",
-      "repoDelete",
-      "repoFileHistory",
-      "repoUpdate",
-      "repos",
-      "searchRepoCommits",
-      "searchRepoFiles",
-      "searchRepos"
-    ],
-    "Resources": [
-      "searchManagedEntities",
-      "searchManagedEntitiesGroupByProviders",
-      "searchManagedEntitiesGroupByStacks",
-      "searchManagedEntitiesGroupByTypes"
-    ],
-    "Runs": [
-      "runMinutesUsage",
-      "runPluginLogsDownloadURL",
-      "runResourceCreate",
-      "runSearchEntityChanges",
-      "runSearchEntityChangesSuggestions",
-      "runTraceSpans",
-      "runWorkerMetrics"
-    ],
-    "Saved Filters": [
-      "savedFilter",
-      "savedFilterCreate",
-      "savedFilterDelete",
-      "savedFilterUpdate",
-      "savedFilters"
-    ],
-    "Scans": [
-      "scan",
-      "scanCoverage",
-      "scanCoverageGenerate",
-      "scanCreate",
-      "scanDelete",
-      "scanLatestRun",
-      "scanProviderSchemas",
-      "scanResourceStats",
-      "scanResourcesIgnore",
-      "scanResourcesUnignore",
-      "scanRun",
-      "scanRunCancel",
-      "scanRunSearchFailures",
-      "scanRunSearchFailuresSuggestions",
-      "scanRunSearchResources",
-      "scanRunSearchResourcesSuggestions",
-      "scanRunStop",
-      "scanRunTrigger",
-      "scanSearchIgnoredResources",
-      "scanSearchIgnoredResourcesSuggestions",
-      "scanSearchRuns",
-      "scanSearchRunsSuggestions",
-      "scanUpdate",
-      "searchScans",
-      "searchScansSuggestions"
-    ],
-    "Search Suggestions": [
-      "openTofuMigrateSuggestions",
-      "openTofuMigrationQueueSearchSuggestions",
-      "searchAnsibleHostsSuggestions",
-      "searchAnsibleTasksSuggestions",
-      "searchAuditTrailEntriesSuggestions",
-      "searchBlueprintsSuggestions",
-      "searchManagedEntitiesSuggestions",
-      "searchNamedWebhooksIntegrationsSuggestions",
-      "searchNotificationsSuggestions",
-      "searchRepoCommitsSuggestions",
-      "searchRepoFilesSuggestions",
-      "searchReposSuggestions"
-    ],
-    "Slack": [
-      "isGovSlackAvailable",
-      "slackAppConfig",
-      "slackAppConfigDelete",
-      "slackAppConfigSet",
-      "slackAppManifest",
-      "slackIntegration"
-    ],
-    "Templates": [
-      "searchTemplateDeployments",
-      "searchTemplates",
-      "searchTemplatesSuggestions",
-      "template",
-      "templateCompatibleVersions",
-      "templateCreate",
-      "templateDelete",
-      "templateDeployment",
-      "templateDeploymentCreate",
-      "templateDeploymentDelete",
-      "templateDeploymentRollback",
-      "templateDeploymentSearchChangeHistory",
-      "templateDeploymentUpdate",
-      "templateSearchTemplateVersions",
-      "templateSearchTemplateVersionsSuggestions",
-      "templateTemplateVersion",
-      "templateTemplateVersionByNumber",
-      "templateUpdate",
-      "templateVersionCreate",
-      "templateVersionDelete",
-      "templateVersionDeprecate",
-      "templateVersionParseTemplate",
-      "templateVersionUpdate"
-    ],
-    "UI State": [
-      "uiConfigGet",
-      "uiConfigStore"
-    ],
-    "User Guide": [
-      "activeUserGuideProgress",
-      "completedUserGuides",
-      "onboardingProgress",
-      "userGuide",
-      "userGuideAbandon",
-      "userGuideCertificationCreate",
-      "userGuideCertificationList",
-      "userGuideCertificationUpdate",
-      "userGuideChapter",
-      "userGuideChapterGuides",
-      "userGuideChapters",
-      "userGuideComplete",
-      "userGuideGroup",
-      "userGuideGroupChapters",
-      "userGuideGroups",
-      "userGuideMoveToNextStep",
-      "userGuideMoveToPreviousStep",
-      "userGuideRestart",
-      "userGuideStart",
-      "userGuides"
-    ],
-    "VCS Agent Pools": [
-      "vcsAgentPool",
-      "vcsAgentPoolCreate",
-      "vcsAgentPoolDelete",
-      "vcsAgentPoolReset",
-      "vcsAgentPoolUpdate",
-      "vcsAgentPools"
-    ],
-    "VCS Integrations": [
-      "githubIntegration",
-      "githubIntegrationUpdate"
-    ],
-    "Version Catalog": [
-      "kubectlVersions",
-      "terragruntEffectiveVersion",
-      "terragruntVersions"
-    ],
-    "Webhooks": [
-      "namedWebhooksIntegration",
-      "namedWebhooksIntegrationCreate",
-      "namedWebhooksIntegrationDelete",
-      "namedWebhooksIntegrationDeleteHeaders",
-      "namedWebhooksIntegrationDeliveries",
-      "namedWebhooksIntegrationDeliveryDetails",
-      "namedWebhooksIntegrationSetHeaders",
-      "namedWebhooksIntegrationUpdate",
-      "searchNamedWebhooksIntegrations"
-    ],
-    "untagged": [
-      "billableLimit",
-      "billableUsage",
-      "flowsIntegrationUnlink",
-      "openTofuMigrate",
-      "openTofuMigrationQueueClean",
-      "stackMigrateVendorAll",
-      "stackVendorMigrationQueueClean",
-      "stackVendorMigrationQueueCreate"
-    ]
-  },
-  "reasons": {
-    "githubIntegration": "DV-041: No built-in GitHub integration; each account registers its own GitHub App integration.",
-    "githubIntegrationUpdate": "DV-041: No built-in GitHub integration; each account registers its own GitHub App integration."
+  "accepted": [
+    {
+      "reason": "P18",
+      "operations": [
+        "dismissAllNotifications",
+        "dismissNotificationGroup",
+        "dismissNotifications",
+        "isGovSlackAvailable",
+        "managedUserGroupIntegration",
+        "managedUserGroupIntegrationCreate",
+        "managedUserGroupIntegrationDelete",
+        "managedUserGroupIntegrationUpdate",
+        "managedUserGroupIntegrations",
+        "namedWebhooksIntegration",
+        "namedWebhooksIntegrationCreate",
+        "namedWebhooksIntegrationDelete",
+        "namedWebhooksIntegrationDeleteHeaders",
+        "namedWebhooksIntegrationDeliveries",
+        "namedWebhooksIntegrationDeliveryDetails",
+        "namedWebhooksIntegrationSetHeaders",
+        "namedWebhooksIntegrationUpdate",
+        "notificationCount",
+        "searchNamedWebhooksIntegrations",
+        "searchNamedWebhooksIntegrationsSuggestions",
+        "searchNotifications",
+        "searchNotificationsSuggestions",
+        "slackAppConfig",
+        "slackAppConfigDelete",
+        "slackAppConfigSet",
+        "slackAppManifest",
+        "slackIntegration",
+        "slackOauthRedirect",
+        "webhooksIntegrationCreate",
+        "webhooksIntegrationDelete",
+        "webhooksIntegrationPatch",
+        "webhooksIntegrationUpdate"
+      ],
+      "responseFields": [
+        "StackIntegrations.webhook",
+        "WebhooksIntegration.deliveries",
+        "WebhooksIntegration.deliveryDetails"
+      ],
+      "unsetFields": [
+        "AwsIntegration.notificationCount",
+        "IntegrationsCount.slack",
+        "IntegrationsCount.webhooks",
+        "Policy.notificationCount",
+        "Stack.notificationCount",
+        "StackIntegrationSlack.activated",
+        "StackIntegrationSlack.channelNames",
+        "StackIntegrations.webhooks",
+        "WorkerPool.notificationCount"
+      ]
+    },
+    {
+      "reason": "P18b",
+      "note": "WorkerUsage's daily points and concurrency percentiles read the same worker pool samples as the usage figures.",
+      "operations": [
+        "auditTrailDeleteWebhook",
+        "auditTrailDestinationCreate",
+        "auditTrailDestinationDelete",
+        "auditTrailDestinationPause",
+        "auditTrailDestinationResume",
+        "auditTrailDestinationTest",
+        "auditTrailDestinationUpdate",
+        "auditTrailDestinations",
+        "auditTrailRetentionDays",
+        "auditTrailSetWebhook",
+        "auditTrailWebhook",
+        "auditTrailWebhookDeleteHeaders",
+        "auditTrailWebhookSetHeaders",
+        "billableLimit",
+        "billableUsage",
+        "runMinutesUsage",
+        "runTraceSpans",
+        "runWorkerMetrics",
+        "searchAuditTrailEntries",
+        "searchAuditTrailEntriesSuggestions",
+        "usage"
+      ],
+      "responseFields": [
+        "WorkerUsage.concurrencyPercentiles",
+        "WorkerUsage.daily"
+      ],
+      "enumValues": [
+        "ObservabilityProcessingStatus.ARCHIVE_AVAILABLE",
+        "RunWorkerFindingType.SlowState"
+      ],
+      "unsetFields": [
+        "Run.observabilityStatus",
+        "Run.otelTraceForJaegerDownloadURL",
+        "Run.workerFindings"
+      ]
+    },
+    {
+      "reason": "P18c",
+      "operations": [
+        "flowsInstances",
+        "flowsIntegration",
+        "flowsIntegrationUnlink",
+        "flowsProjectRoleBinding",
+        "flowsProjectRoleBindingBatchCreate",
+        "flowsProjectRoleBindingDelete",
+        "flowsProjects"
+      ]
+    },
+    {
+      "reason": "P19b",
+      "operations": [
+        "blobStorageFolders",
+        "blobStorageIntegration",
+        "blobStorageIntegrationCreate",
+        "blobStorageIntegrationDelete",
+        "blobStorageIntegrationUpdate",
+        "originIntegration",
+        "originIntegrationDelete",
+        "originIntegrationInstallURL",
+        "originIntegrationUpdate",
+        "repo",
+        "repoCommit",
+        "repoCommitCreate",
+        "repoCommits",
+        "repoCreate",
+        "repoDelete",
+        "repoFileHistory",
+        "repoUpdate",
+        "repos",
+        "searchRepoCommits",
+        "searchRepoCommitsSuggestions",
+        "searchRepoFiles",
+        "searchRepoFilesSuggestions",
+        "searchRepos",
+        "searchReposSuggestions",
+        "vcsAgentPool",
+        "vcsAgentPoolCreate",
+        "vcsAgentPoolDelete",
+        "vcsAgentPoolReset",
+        "vcsAgentPoolUpdate",
+        "vcsAgentPools"
+      ],
+      "unsetFields": [
+        "IntegrationsCount.blobStorage",
+        "IntegrationsCount.origin",
+        "IntegrationsCount.vcsAgentPools"
+      ]
+    },
+    {
+      "reason": "P20",
+      "operations": [
+        "kubectlVersions",
+        "terragruntEffectiveVersion",
+        "terragruntVersions"
+      ]
+    },
+    {
+      "reason": "P20b",
+      "note": "The six Delta counts are Ansible's.",
+      "operations": [
+        "ansibleHost",
+        "ansibleHostSearchAnsibleTaskExecutions",
+        "ansibleHostSearchAnsibleTaskExecutionsSuggestions",
+        "ansibleHosts",
+        "ansibleTasks",
+        "hasAnsibleStacks",
+        "openTofuFeatures",
+        "openTofuMigrate",
+        "openTofuMigrateSearch",
+        "openTofuMigrateSuggestions",
+        "openTofuMigrationCounts",
+        "openTofuMigrationQueueClean",
+        "openTofuMigrationQueueSearch",
+        "openTofuMigrationQueueSearchSuggestions",
+        "plugin",
+        "pluginDelete",
+        "pluginInstall",
+        "pluginTemplate",
+        "pluginTemplateCreate",
+        "pluginTemplateDelete",
+        "pluginTemplates",
+        "pluginUpdate",
+        "plugins",
+        "runPluginLogsDownloadURL",
+        "searchAnsibleHosts",
+        "searchAnsibleHostsSuggestions",
+        "searchAnsibleTasks",
+        "searchAnsibleTasksSuggestions",
+        "stackMigrateVendor",
+        "stackMigrateVendorAll",
+        "stackVendorMigrationCounts",
+        "stackVendorMigrationEligibleStackSearch",
+        "stackVendorMigrationEligibleStackSearchSuggestions",
+        "stackVendorMigrationQueueClean",
+        "stackVendorMigrationQueueCreate",
+        "stackVendorMigrationQueueSearch",
+        "stackVendorMigrationQueueSearchSuggestions"
+      ],
+      "unsetFields": [
+        "Context.plugin",
+        "Delta.failedCount",
+        "Delta.ignoreCount",
+        "Delta.okCount",
+        "Delta.rescueCount",
+        "Delta.skipCount",
+        "Delta.unreachableCount",
+        "Policy.plugin",
+        "Run.pluginLogs",
+        "Stack.wasMigratedFromTerraform"
+      ]
+    },
+    {
+      "reason": "P21",
+      "operations": [
+        "attachableExternalIntegrationInSpace",
+        "blueprint",
+        "blueprintAttachToIntegration",
+        "blueprintClone",
+        "blueprintCreate",
+        "blueprintCreateStack",
+        "blueprintDelete",
+        "blueprintDetachIntegration",
+        "blueprintParseTemplate",
+        "blueprintSchema",
+        "blueprintUpdate",
+        "blueprintWithGroupCreate",
+        "blueprintWithGroupDelete",
+        "blueprintWithGroupUpdate",
+        "externalIntegration",
+        "externalIntegrationCreate",
+        "externalIntegrationDelete",
+        "externalIntegrations",
+        "searchBlueprints",
+        "searchBlueprintsSuggestions",
+        "searchTemplateDeployments",
+        "searchTemplates",
+        "searchTemplatesSuggestions",
+        "template",
+        "templateCompatibleVersions",
+        "templateCreate",
+        "templateDelete",
+        "templateDeployment",
+        "templateDeploymentCreate",
+        "templateDeploymentDelete",
+        "templateDeploymentRollback",
+        "templateDeploymentSearchChangeHistory",
+        "templateDeploymentUpdate",
+        "templateSchema",
+        "templateSearchTemplateVersions",
+        "templateSearchTemplateVersionsSuggestions",
+        "templateTemplateVersion",
+        "templateTemplateVersionByNumber",
+        "templateUpdate",
+        "templateVersionCreate",
+        "templateVersionDelete",
+        "templateVersionDeprecate",
+        "templateVersionParseTemplate",
+        "templateVersionUpdate"
+      ],
+      "unsetFields": [
+        "IntegrationsCount.backstage",
+        "IntegrationsCount.serviceNow",
+        "Stack.blueprint",
+        "Stack.isLockedByTemplateDeployment",
+        "Stack.templateDeployment",
+        "StackDependencyDetail.isLockedByTemplateDeployment"
+      ]
+    },
+    {
+      "reason": "P22",
+      "note": "The attributes of each change, and the includeContext argument of EntityChangeV3.attributeChanges, need the plan's attribute values.",
+      "operations": [
+        "activeUserGuideProgress",
+        "completeGenericForm",
+        "completedUserGuides",
+        "genericFormsList",
+        "isGenericFormCompleted",
+        "metrics",
+        "metricsRange",
+        "onboardingProgress",
+        "runResourceCreate",
+        "runSearchEntityChanges",
+        "runSearchEntityChangesSuggestions",
+        "savedFilter",
+        "savedFilterCreate",
+        "savedFilterDelete",
+        "savedFilterUpdate",
+        "savedFilters",
+        "searchManagedEntities",
+        "searchManagedEntitiesGroupByProviders",
+        "searchManagedEntitiesGroupByStacks",
+        "searchManagedEntitiesGroupByTypes",
+        "searchManagedEntitiesSuggestions",
+        "stackEntity",
+        "stackRunResourceState",
+        "stackSearchManagedEntities",
+        "stackSearchManagedEntitiesGroupByProviders",
+        "stackSearchManagedEntitiesGroupByStacks",
+        "stackSearchManagedEntitiesGroupByTypes",
+        "stackSearchManagedEntitiesSuggestions",
+        "uiConfigGet",
+        "uiConfigStore",
+        "userGuide",
+        "userGuideAbandon",
+        "userGuideCertificationCreate",
+        "userGuideCertificationList",
+        "userGuideCertificationUpdate",
+        "userGuideChapter",
+        "userGuideChapterGuides",
+        "userGuideChapters",
+        "userGuideComplete",
+        "userGuideGroup",
+        "userGuideGroupChapters",
+        "userGuideGroups",
+        "userGuideMoveToNextStep",
+        "userGuideMoveToPreviousStep",
+        "userGuideRestart",
+        "userGuideStart",
+        "userGuides"
+      ],
+      "responseFields": [
+        "EntityAttributeChangeForPhase.context",
+        "Stack.resourceCount"
+      ],
+      "unsetFields": [
+        "EntityChangeV3.attributeChanges",
+        "Stack.entities",
+        "Stack.entityCount"
+      ]
+    },
+    {
+      "reason": "P22b",
+      "operations": [
+        "awsIntegrationExternalIdForScan",
+        "scan",
+        "scanCoverage",
+        "scanCoverageGenerate",
+        "scanCreate",
+        "scanDelete",
+        "scanLatestRun",
+        "scanProviderSchemas",
+        "scanResourceStats",
+        "scanResourcesIgnore",
+        "scanResourcesUnignore",
+        "scanRun",
+        "scanRunCancel",
+        "scanRunSearchFailures",
+        "scanRunSearchFailuresSuggestions",
+        "scanRunSearchResources",
+        "scanRunSearchResourcesSuggestions",
+        "scanRunStop",
+        "scanRunTrigger",
+        "scanSearchIgnoredResources",
+        "scanSearchIgnoredResourcesSuggestions",
+        "scanSearchRuns",
+        "scanSearchRunsSuggestions",
+        "scanUpdate",
+        "searchScans",
+        "searchScansSuggestions"
+      ],
+      "unsetFields": [
+        "AwsIntegration.attachedScans",
+        "AwsIntegration.hasAttachedScans",
+        "WorkerPool.scans",
+        "WorkerPool.scansCount"
+      ]
+    },
+    {
+      "reason": "P25",
+      "operations": [
+        "accountRequestInfraAssistantEnabling",
+        "accountSetInfraAssistantBuildModeEnabled",
+        "accountSetInfraAssistantEnabled",
+        "accountSetSpaceliftIntelligenceEnabled",
+        "aiIntegration",
+        "aiIntegrationCreate",
+        "aiIntegrationDelete",
+        "aiIntegrationToggle",
+        "aiIntegrationUpdate",
+        "aiIntegrations",
+        "availableAIModels",
+        "availableAIProviders",
+        "infraAssistantBuildModeEnabled",
+        "infraAssistantEnabled",
+        "spaceliftIntelligenceEnabled",
+        "spaceliftIntelligenceTermsAccepted",
+        "spaceliftIntelligenceTermsLatestVersion"
+      ],
+      "enumValues": [
+        "FeaturePreviewUnavailableReason.SPACELIFT_INTELLIGENCE"
+      ],
+      "unsetFields": [
+        "IntegrationsCount.ai"
+      ]
+    },
+    {
+      "reason": "P25b",
+      "operations": [
+        "awsIntegrationIntentProjectAttach",
+        "awsIntegrationIntentProjectDetach",
+        "intentChatConversation",
+        "intentChatConversationCreate",
+        "intentChatConversationDelete",
+        "intentChatConversationTranscript",
+        "intentChatConversationUpdate",
+        "intentChatConversations",
+        "intentModuleResources",
+        "intentPolicyInputSchema",
+        "intentProject",
+        "intentProjectActivate",
+        "intentProjectActive",
+        "intentProjectAttachWorkerPool",
+        "intentProjectAttachablePolicies",
+        "intentProjectConfigAdd",
+        "intentProjectConfigDelete",
+        "intentProjectConfigUpdate",
+        "intentProjectCreate",
+        "intentProjectDelete",
+        "intentProjectDetachWorkerPool",
+        "intentProjectDisable",
+        "intentProjectEnable",
+        "intentProjectHcl",
+        "intentProjectSearchIntentResources",
+        "intentProjectSearchIntentResourcesOperations",
+        "intentProjectSearchIntentResourcesOperationsSuggestions",
+        "intentProjectSearchIntentResourcesSuggestions",
+        "intentProjectUnlock",
+        "intentProjectUpdate",
+        "intentProjects",
+        "intentResourceDependencyAdd",
+        "intentResourceDependencyRemove",
+        "intentResourceOperationReview",
+        "intentResourceStateEject",
+        "policyIntentProjectAttach",
+        "policyIntentProjectDetach",
+        "searchIntentProjects",
+        "searchIntentProjectsSuggestions",
+        "searchIntentResources",
+        "searchIntentResourcesOperations",
+        "searchIntentResourcesOperationsSuggestions",
+        "searchIntentResourcesSuggestions",
+        "stackCreateFromIntent",
+        "workerPoolSearchIntentProjects",
+        "workerPoolSearchIntentProjectsSuggestions"
+      ],
+      "responseFields": [
+        "PublicWorkerPool.searchIntentProjects",
+        "PublicWorkerPool.searchIntentProjectsSuggestions"
+      ],
+      "unsetFields": [
+        "Policy.attachedIntentProjects",
+        "Policy.hasAttachedIntentProjects",
+        "PublicWorkerPool.intentProjects",
+        "PublicWorkerPool.intentProjectsCount",
+        "WorkerPool.intentProjects",
+        "WorkerPool.intentProjectsCount"
+      ]
+    },
+    {
+      "reason": "P27",
+      "operations": [
+        "debugInfo",
+        "installationId"
+      ]
+    },
+    {
+      "reason": "DV-041",
+      "note": "No built-in GitHub integration; each account registers its own GitHub App integration.",
+      "operations": [
+        "githubIntegration",
+        "githubIntegrationUpdate"
+      ],
+      "enumValues": [
+        "VCSIntegrationDetails.GithubIntegration"
+      ]
+    },
+    {
+      "reason": "DV-079",
+      "note": "A tier is data an operator defines, so the enum gains no value for each plan Spacelift adds.",
+      "enumValues": [
+        "BillingTier.V6_BUSINESS",
+        "BillingTier.V6_ENTERPRISE",
+        "BillingTier.V6_FREE",
+        "BillingTier.V6_SELF_HOSTED",
+        "BillingTier.V6_STARTER",
+        "BillingTier.V6_STRATEGIC"
+      ]
+    },
+    {
+      "reason": "DV-080",
+      "note": "Members and API keys share one count.",
+      "responseFields": [
+        "Seats.apiKey",
+        "Seats.user"
+      ]
+    },
+    {
+      "reason": "deprecated",
+      "note": "The reference names a replacement for each, which is served.",
+      "responseFields": [
+        "ApiKeyRoleBinding.spaceID",
+        "PublicWorkerPool.activeRuns",
+        "PublicWorkerPool.queuedRunsCount",
+        "PullRequest.run",
+        "StackConfigVendorTerragrunt.skipReplanWhenRunAll",
+        "StackDependency.dependsOnStackId",
+        "StackDependency.stackId",
+        "UserGroupRoleBinding.spaceID",
+        "UserGroupRoleBinding.userGroupID",
+        "UserRoleBinding.spaceID",
+        "WorkerPool.activeRuns",
+        "WorkerPool.queuedRunsCount"
+      ]
+    }
+  ],
+  "constant": {
+    "BillingAddonPage.items": "An installation sells no add-ons: billing is the installation's own, so the list is always empty (DV-080).",
+    "BillingAddonPage.nextCursor": "The list is always empty (DV-080).",
+    "BillingPlanPage.items": "An installation sells no plans: billing is the installation's own, so the list is always empty (DV-080).",
+    "BillingPlanPage.nextCursor": "The list is always empty (DV-080).",
+    "BitbucketCloudIntegration.useGitCheckout": "Always true for Bitbucket Cloud, as Spacelift's schema says.",
+    "EnvVar.value": "A run lists the names of its variables and never their values (C311).",
+    "FeatureFlagEvaluationResultPage.items": "infraweave has no feature flags of its own, so the set is empty (plan P3b, task 7).",
+    "FeatureFlagEvaluationResultPage.nextCursor": "The set is always empty (plan P3b, task 7).",
+    "MessageQueueStats.clientType": "PostgreSQL is the one queue backend (decision 0011).",
+    "Module.lastPulledAt": "Observed on Spacelift: a download moves its version's lastPulledAt, and the module's stays null (C348).",
+    "PolicyEvaluationSample.libraries": "infraweave has no policy libraries: none can be stored or attached, and simulation refuses them. Observed on Spacelift, 2026-12-24: a sample of a policy without libraries lists none.",
+    "ScheduledDelete.cronSchedule": "A scheduled delete fires once, so it takes a timestamp alone (plan P16).",
+    "ScheduledDelete.timezone": "A timezone applies to cron expressions, which a scheduled delete does not take (plan P16).",
+    "SearchSuggestionsPossibleValuesBoolean.directCounts": "Always null for a non-hierarchical field, as Spacelift's schema says; kept for consistency with the hierarchical type.",
+    "SearchSuggestionsPossibleValuesEnum.directCounts": "Always null for a non-hierarchical field, as Spacelift's schema says; kept for consistency with the hierarchical type.",
+    "SearchSuggestionsPossibleValuesString.directCounts": "Always null for a non-hierarchical field, as Spacelift's schema says; kept for consistency with the hierarchical type.",
+    "Stack.administrative": "Accepted and ignored since Spacelift disabled it; it reads back false (DEP-07).",
+    "WorkerUsage.burst": "Null without a contract percentile, which the private-workers entitlement never has (WorkerUsage in the served schema).",
+    "WorkerUsage.concurrencyAtContractedPercentile": "Null without a contract percentile, which the private-workers entitlement never has (WorkerUsage in the served schema).",
+    "WorkerUsage.contractedPercentile": "Null without a contract percentile, which the private-workers entitlement never has (WorkerUsage in the served schema)."
   }
 }
