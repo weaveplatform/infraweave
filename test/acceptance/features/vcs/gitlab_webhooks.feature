@@ -67,3 +67,36 @@ Feature: Verified GitLab webhook intake
     And GitLab integration "integration" retains exactly 1 delivery
     And GitLab webhook processing starts no run or evaluation job and makes no provider request
     And no GitLab webhook token reaches retained rows or server logs
+
+  @op:stackCreate @op:stack @case:success
+  Scenario: A stack lists its repository's tags, and a tag pushed or deleted since
+    Given the GitLab project "acme/platform/infra" has the tag "a" on "seed"
+    And the GitLab project "acme/platform/infra" has the tag "b" on "seed"
+    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","namespace":"acme/platform","repository":"infra","branch":"main","provider":"GITLAB","space":"acme"},"manageState":false}' through A
+    Then it answers 201
+    And token "h" eventually reads the repository tags "b, a" of the stack "infra" through B
+    When GitLab tags commit "seed" of the project "acme/platform/infra" as "0-later" in delivery "pushed" for integration "integration" through B
+    Then it answers 202
+    And token "h" eventually reads the repository tags "0-later, b, a" of the stack "infra" through A
+    When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Second","namespace":"acme/platform","repository":"infra","branch":"main","provider":"GITLAB","space":"acme","vcsIntegrationId":"{integration}"},"manageState":false}' through A
+    Then it answers 201
+    And the answer's repositoryTags is '["0-later","b","a"]'
+    When GitLab deletes the tag "b" of the project "acme/platform/infra" on "seed" in delivery "deleted" for integration "integration" through A
+    Then it answers 202
+    And token "h" eventually reads the repository tags "0-later, a" of the stack "infra" through B
+    And token "h" eventually reads the repository tags "0-later, a" of the stack "second" through A
+
+  @op:moduleCreate @op:module @case:success
+  Scenario: A module lists its repository's tags, and a tag pushed or deleted since
+    Given a GitLab project "acme/platform/terraform-aws-net" that "dev" maintains, its head of "main" kept as "net"
+    And the GitLab project "acme/platform/terraform-aws-net" has the tag "v1.9.0" on "net"
+    And the GitLab project "acme/platform/terraform-aws-net" has the tag "v1.10.0" on "net"
+    When token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-net","updateInput":{"branch":"main","space":"acme"}}' through A
+    Then it answers 201
+    And token "h" eventually reads the repository tags "v1.10.0, v1.9.0" of the module "terraform-aws-net" through B
+    When GitLab tags commit "net" of the project "acme/platform/terraform-aws-net" as "v1.8.1" in delivery "pushed" for integration "integration" through B
+    Then it answers 202
+    And token "h" eventually reads the repository tags "v1.8.1, v1.10.0, v1.9.0" of the module "terraform-aws-net" through A
+    When GitLab deletes the tag "v1.10.0" of the project "acme/platform/terraform-aws-net" on "net" in delivery "deleted" for integration "integration" through A
+    Then it answers 202
+    And token "h" eventually reads the repository tags "v1.8.1, v1.9.0" of the module "terraform-aws-net" through B

@@ -12,7 +12,9 @@
 // server's Git fetch of a repository the integration's Credential.
 // Fetcher fetches a commit's tree with Git on the server as a Tree,
 // Archiver packs a run's source archive of a commit, and WholeHistory
-// marks a provider whose Git server serves only a fetch of every branch. The sourcetest package is the contract
+// marks a provider whose Git server serves only a fetch of every branch.
+// Tagger lists a repository's newest tags, each a Tag with its commit, and
+// CompareVersions orders tag names by the versions in them. The sourcetest package is the contract
 // every Source passes.
 //
 // # Input and output

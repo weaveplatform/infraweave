@@ -306,7 +306,7 @@ func (f *Fake) Handler() http.Handler {
 	r.Use(f.faults)
 	f.oauthRoutes(r)
 	r.Route("/api/v3", f.apiRoutes)
-	r.With(f.asInstallation).Post("/api/graphql", f.minimizeComment)
+	r.With(f.asInstallation).Post("/api/graphql", f.graphql)
 	f.gitRoutes(r)
 	return r
 }
@@ -319,7 +319,7 @@ func (f *Fake) PublicHandler() http.Handler {
 	r.Use(f.faults)
 	f.oauthRoutes(r)
 	f.apiRoutes(r)
-	r.With(f.asInstallation).Post("/graphql", f.minimizeComment)
+	r.With(f.asInstallation).Post("/graphql", f.graphql)
 	f.gitRoutes(r)
 	return r
 }

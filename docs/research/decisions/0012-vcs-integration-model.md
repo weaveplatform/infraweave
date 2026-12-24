@@ -348,6 +348,25 @@ user: infraweave never creates or deletes provider hooks.
   the push lists, oldest first, which `Run.commits` answers. A run per
   commit keeps its own alone, and so does every run no push started. A
   module's run keeps its version's commit alone.
+- **Repository tags.** `Stack.repositoryTags` and `Module.repositoryTags`
+  read a stored list, never the provider: `vcs_repository_tags` holds the
+  newest 100 tags of each repository of an integration, and a page of stacks
+  or modules reads its lists in one query. The first stack or module on a
+  repository enqueues its listing in the background queue, so creation never
+  waits for the provider or fails with it; a failed listing is logged with
+  the provider's reason and retried by the queue. A tag event changes the
+  list in the transaction that commits its delivery's plan: a created or
+  moved tag goes first and a deleted one is removed. A listing that a tag
+  event overtook is discarded and repeated. An hourly sweep starts the list
+  of any repository in use that has none, lists each again after 24 hours,
+  which mends events a provider never sent, such as GitHub's for a push of
+  more than three tags, and drops the lists nothing uses. It enqueues at most
+  500 listings per integration an hour, behind the queue's other work.
+  GitHub, GitLab and both Bitbucket products list by date; tags on one commit
+  order by version, highest first. Azure DevOps dates no ref, so its first
+  listing orders by version alone. Raw Git has no events and no listing, so
+  its stacks answer an empty list, as does another account's view of a shared
+  module.
 - **Ignored triggers (D9, D17).** Record tracked pushes with no affected
   root files, tag pushes on every stack of the repository
   (`TAGS_IGNORED_BY_DEFAULT`), and stacks beyond the cap

@@ -225,6 +225,11 @@ func (d *Domain) BindSchedules(s stacksapi.StackSchedules) { d.api.BindSchedules
 // constructs that domain.
 func (d *Domain) BindModuleVersions(m stacksapi.ModuleVersionsUsed) { d.api.BindModuleVersions(m) }
 
+// BindRepositoryTags binds the vcs domain's reader of the tags of stacks'
+// repositories, a back edge internal/app binds after it constructs that
+// domain; until then a stack lists none.
+func (d *Domain) BindRepositoryTags(r stacksapi.RepositoryTagReader) { d.api.BindRepositoryTags(r) }
+
 // BindPullRequests binds the VCS request history reader after construction.
 func (d *Domain) BindPullRequests(r stacksapi.PullRequestReader) { d.api.BindPullRequests(r) }
 

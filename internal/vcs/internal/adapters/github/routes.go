@@ -16,6 +16,8 @@ var ErrRoute = errors.New("github: route not in the allowlist")
 
 // RoutePurpose keeps source reads, deployment writes and App setup separate.
 // ReadOnly includes installation-token creation, needed to authenticate reads.
+// TagRead adds GraphQL, whose path cannot tell a query from a mutation, for
+// the one client that sends the tag query.
 type RoutePurpose string
 
 const (
@@ -23,6 +25,7 @@ const (
 	DeploymentWrite RoutePurpose = "deployment"
 	CheckWrite      RoutePurpose = "check"
 	CommentWrite    RoutePurpose = "comment"
+	TagRead         RoutePurpose = "tag"
 	AppSetup        RoutePurpose = "app_setup"
 	allRoutes       RoutePurpose = "all"
 )
@@ -107,7 +110,7 @@ func AllowedFor(purpose RoutePurpose, method, escaped string) bool {
 // as method to escaped, or "" when it refuses.
 func routeFor(purpose RoutePurpose, method, escaped string) string {
 	switch purpose {
-	case ReadOnly, DeploymentWrite, CheckWrite, CommentWrite, AppSetup, allRoutes:
+	case ReadOnly, DeploymentWrite, CheckWrite, CommentWrite, TagRead, AppSetup, allRoutes:
 	default:
 		return ""
 	}
@@ -137,7 +140,7 @@ type routeTransport struct {
 }
 
 func (t routeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if (t.purpose == CommentWrite || t.purpose == allRoutes) && req.Method == http.MethodPost && req.URL.Scheme == t.base.Scheme && strings.EqualFold(req.URL.Host, t.base.Host) &&
+	if (t.purpose == CommentWrite || t.purpose == TagRead || t.purpose == allRoutes) && req.Method == http.MethodPost && req.URL.Scheme == t.base.Scheme && strings.EqualFold(req.URL.Host, t.base.Host) &&
 		req.URL.EscapedPath() == commentGraphQLPath(t.base.EscapedPath()) &&
 		req.URL.RawQuery == "" && req.URL.Fragment == "" && req.URL.User == nil {
 		return t.next.RoundTrip(calllog.Name(req, http.MethodPost+" /graphql")) //nolint:wrapcheck // the SDK supplies request context

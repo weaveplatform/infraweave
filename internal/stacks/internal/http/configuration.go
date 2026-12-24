@@ -32,6 +32,10 @@ func (unbound) WebHosts(context.Context, kernel.AccountID, []stacksapi.Settings)
 	return map[kernel.ULID]string{}, nil
 }
 
+func (unbound) RepositoryTags(context.Context, kernel.AccountID, []stacksapi.Settings) (map[kernel.ULID][]string, error) {
+	return map[kernel.ULID][]string{}, nil
+}
+
 func (unbound) RolledBack(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]bool, error) {
 	return map[kernel.ULID]bool{}, nil
 }
@@ -111,6 +115,7 @@ type edges struct {
 	credentials stacksapi.StackCredentials
 	policies    stacksapi.StackPolicies
 	requests    stacksapi.PullRequestReader
+	tags        stacksapi.RepositoryTagReader
 	config      stacksapi.StackConfiguration
 	status      stacksapi.StackStatus
 	rollbacks   stacksapi.StateRollbacks
@@ -138,6 +143,10 @@ func policyView(p stacksapi.AttachedPolicy) api.StackPolicyAttachment {
 		EvaluationRecords:  records,
 	}
 }
+
+// BindRepositoryTags binds the read of the tags of stacks' repositories
+// after VCS construction.
+func (s Server) BindRepositoryTags(r stacksapi.RepositoryTagReader) { s.edges.tags = r }
 
 // BindPullRequests binds the request history read after VCS construction.
 func (s Server) BindPullRequests(r stacksapi.PullRequestReader) { s.edges.requests = r }

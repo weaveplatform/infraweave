@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/intake"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/push"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/tags"
 )
 
 // DeliverySettings controls the retention of verified delivery rows; inbox body
@@ -86,7 +87,9 @@ func (d *Domain) Routes(r chi.Router) {
 	r.Method(http.MethodPost, WebhookPattern, handler)
 }
 
-// Cron is the hourly delivery retention task, distinct from inbox object expiry.
+// Cron is the hourly delivery retention task, distinct from inbox object
+// expiry, the settlement of dead deliveries, and the listing of the tags of
+// repositories in use.
 func (d *Domain) Cron() []cron.Task {
 	if d == nil {
 		return nil
@@ -94,6 +97,7 @@ func (d *Domain) Cron() []cron.Task {
 	return []cron.Task{
 		{Kind: intake.Prune, Every: time.Hour, Handler: d.pruned},
 		{Kind: intake.Reconcile, Every: time.Minute, Handler: d.intake.Reconciled},
+		{Kind: tags.Sweep, Every: time.Hour, Handler: d.tags.Swept},
 	}
 }
 

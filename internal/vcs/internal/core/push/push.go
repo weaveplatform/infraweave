@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/ignored"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/intake"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/tags"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
@@ -127,6 +128,12 @@ type PolicyReporter interface {
 	ReportModulePush(context.Context, port.ModulePushFeedback) error
 }
 
+// Tags keeps the stored tags of repositories true to the tags pushed and
+// deleted, in the transaction that completes their delivery.
+type Tags interface {
+	Pushed(ctx context.Context, k tags.Key, tag string, deleted bool) error
+}
+
 // Lifecycle commits provider identity changes before selecting fan-out targets.
 type Lifecycle interface {
 	FanoutRepository(context.Context, kernel.AccountID, kernel.ULID, time.Time, vcsapi.Repository) (vcsapi.Repository, bool, error)
@@ -137,6 +144,7 @@ type Lifecycle interface {
 // Deps is the forward domain graph and transactional stores used by VCS jobs.
 type Deps struct {
 	Lifecycle           Lifecycle
+	Tags                Tags
 	DB                  tx.Beginner
 	Store               Store
 	Stacks              stacksapi.Stacks

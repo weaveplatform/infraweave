@@ -48,7 +48,7 @@ func New(svc *core.Service, graph *dependency.Service, authz accessapi.Authorize
 	return Server{
 		stacks: svc, graph: graph, authz: authz, spaces: spaces, catalog: catalog,
 		edges: &edges{
-			config: unbound{}, status: unbound{}, rollbacks: unbound{}, requests: unbound{}, policies: unbound{},
+			config: unbound{}, status: unbound{}, rollbacks: unbound{}, requests: unbound{}, tags: unbound{}, policies: unbound{},
 			attachments: unbound{}, credentials: unbound{}, schedules: unbound{}, versions: unbound{},
 		},
 	}
@@ -582,6 +582,10 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, err //nolint:wrapcheck // as above
 	}
+	tags, err := s.edges.tags.RepositoryTags(ctx, p.AccountID, settings)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // as above
+	}
 	releases := s.resolver()
 	var linked []stacksapi.Dependency
 	for _, g := range graph {
@@ -615,6 +619,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		v.Outputs = outputViews(status.outputs[st.ID])
 		v.IsStateRollback = rolledBack[st.ID]
 		v.PullRequests = requestViews(requests[st.ID])
+		v.RepositoryTags = orEmpty(tags[st.ID])
 		if host, ok := hosts[st.ID]; ok {
 			v.ApiHost = &host
 		}

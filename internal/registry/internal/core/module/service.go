@@ -82,6 +82,9 @@ type Service struct {
 	// requests reads a module's open pull requests; nil, for none, until
 	// BindPullRequests.
 	requests registryapi.PullRequestReader
+	// tags reads the tags of modules' repositories; nil, for none, until
+	// BindRepositoryTags.
+	tags     registryapi.RepositoryTagReader
 	versions Versions
 	runs     runsapi.ModuleRuns
 	// accountShares writes a module's account shares; nil until

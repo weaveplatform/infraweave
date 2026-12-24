@@ -28,6 +28,11 @@ type Identities interface {
 	SeedReferenceAt(context.Context, kernel.AccountID, kernel.ULID, stacksapi.Use, stacksapi.VCSRepository, vcsapi.Repository, time.Time) error
 }
 
+// Tags hears of every repository a stack or module reads, to list its tags.
+type Tags interface {
+	Use(ctx context.Context, acct kernel.AccountID, repo port.Repository) error
+}
+
 // Service implements vcsapi.Sources over the provider of each stack's
 // repository.
 type Service struct {
@@ -36,6 +41,7 @@ type Service struct {
 	stacks       stacksapi.Stacks
 	providers    map[string]port.Source
 	integrations Integrations
+	tags         Tags
 	fetcher      port.Fetcher
 	archiver     port.Archiver
 	objects      Objects
@@ -49,7 +55,8 @@ var _ vcsapi.Sources = (*Service)(nil)
 // native identity and pointer initialization, the stacks domain's api,
 // each provider's Source keyed by its served VCSProvider value, the
 // domain's Integrations, the Fetcher a module's tree is fetched through
-// on the server, the Archiver a run's source is packed through and the
+// on the server, the Tags that hear of each repository, nil for none, the
+// Archiver a run's source is packed through and the
 // Objects of the sources store it is kept in, and the clock.
 type Deps struct {
 	DB           tx.Beginner
@@ -57,6 +64,7 @@ type Deps struct {
 	Stacks       stacksapi.Stacks
 	Providers    map[string]port.Source
 	Integrations Integrations
+	Tags         Tags
 	Fetcher      port.Fetcher
 	Archiver     port.Archiver
 	Objects      Objects
@@ -67,7 +75,7 @@ type Deps struct {
 func New(d Deps) *Service {
 	return &Service{
 		db: d.DB, identities: d.Identities, stacks: d.Stacks, providers: d.Providers, integrations: d.Integrations,
-		fetcher: d.Fetcher, archiver: d.Archiver, objects: d.Objects, now: d.Now,
+		tags: d.Tags, fetcher: d.Fetcher, archiver: d.Archiver, objects: d.Objects, now: d.Now,
 		retryEvery: retryEvery,
 	}
 }
@@ -171,6 +179,32 @@ func stackCommit(c vcsapi.Commit) stacksapi.Commit {
 // through, are queue.Permanent failures, which no retry mends, and the
 // stack keeps what it tracked.
 func (s *Service) Track(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) error {
+	tracked := s.track(ctx, acct, stack)
+	// Tracking can move the stack to its repository's canonical path, so the
+	// repository is read again; a branch it lacks leaves its tags readable.
+	if err := s.useStackTags(ctx, acct, stack); err != nil {
+		return err
+	}
+	return tracked
+}
+
+// useStackTags has the tags of stack's repository listed; a stack deleted
+// meanwhile, or whose source cannot be read, has none to list.
+func (s *Service) useStackTags(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) error {
+	if s.tags == nil {
+		return nil
+	}
+	_, repo, err := s.source(ctx, acct, stack)
+	if _, ok := errors.AsType[*kernel.Invalid](err); ok || errors.Is(err, stacksapi.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.tags.Use(ctx, acct, repo) //nolint:wrapcheck // the tag service names the write
+}
+
+func (s *Service) track(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) error {
 	src, repo, err := s.source(ctx, acct, stack)
 	if _, ok := errors.AsType[*kernel.Invalid](err); ok || errors.Is(err, stacksapi.ErrNotFound) {
 		return nil

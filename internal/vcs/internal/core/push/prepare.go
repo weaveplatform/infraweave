@@ -14,6 +14,7 @@ import (
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/intake"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/tags"
 )
 
 var _ intake.Dispatcher = (*Service)(nil)
@@ -176,6 +177,9 @@ func (p *plan) Commit(ctx context.Context) error {
 			return err //nolint:wrapcheck // the called boundary names the failed operation
 		}
 	}
+	if err := p.commitTags(ctx); err != nil {
+		return err
+	}
 	events := make([]Prepared, 0, len(p.events))
 	for _, prepared := range p.events {
 		if p.s.d.Lifecycle != nil {
@@ -240,6 +244,36 @@ func (p *plan) Commit(ctx context.Context) error {
 			queue.OrderingKey("module:"+module.String()),
 		); err != nil {
 			return err //nolint:wrapcheck // the queue names the bounded child write
+		}
+	}
+	return nil
+}
+
+// commitTags applies every tag the delivery pushed or deleted, at the path
+// its repository has now, whether or not a stack or module acts on it.
+func (p *plan) commitTags(ctx context.Context) error {
+	if p.s.d.Tags == nil {
+		return nil
+	}
+	for _, event := range p.normalized {
+		if event.Type != "tag" || event.Tag == "" {
+			continue
+		}
+		repo := event.Repository
+		if p.s.d.Lifecycle != nil {
+			current, allowed, err := p.s.d.Lifecycle.FanoutRepository(ctx, p.delivery.Account, p.delivery.Integration, p.delivery.ReceivedAt, repo)
+			if err != nil {
+				return err //nolint:wrapcheck // lifecycle names the read
+			}
+			if !allowed {
+				continue
+			}
+			repo = current
+		}
+		if err := p.s.d.Tags.Pushed(ctx, tags.Key{
+			Account: p.delivery.Account, Integration: p.delivery.Integration, Namespace: repo.Namespace, Name: repo.Name,
+		}, event.Tag, port.ZeroCommit(event.Head)); err != nil {
+			return err //nolint:wrapcheck // the tag service names the write
 		}
 	}
 	return nil

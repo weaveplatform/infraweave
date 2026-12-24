@@ -262,7 +262,7 @@ func (s *Service) get(ctx context.Context, acct kernel.AccountID, id, provider s
 	if err != nil {
 		return Integration{}, err //nolint:wrapcheck // the store names the read
 	}
-	if provider != "" && in.Provider != canonicalProvider(provider) {
+	if provider != "" && in.Provider != CanonicalProvider(provider) {
 		return Integration{}, fmt.Errorf("%w: %s %s", ErrNotFound, provider, id)
 	}
 	return in, nil
@@ -636,7 +636,7 @@ func (s *Service) locked(ctx context.Context, acct kernel.AccountID, id, provide
 	if err != nil {
 		return Integration{}, err //nolint:wrapcheck // the store names the read
 	}
-	if in.Provider != canonicalProvider(provider) {
+	if in.Provider != CanonicalProvider(provider) {
 		return Integration{}, fmt.Errorf("%w: %s %s", ErrNotFound, provider, id)
 	}
 	return in, nil
@@ -645,7 +645,7 @@ func (s *Service) locked(ctx context.Context, acct kernel.AccountID, id, provide
 // Bindable implements stacksapi.StackIntegrations.
 func (s *Service) Bindable(ctx context.Context, acct kernel.AccountID, space kernel.ULID, provider string, id kernel.ULID) error {
 	in, err := s.store.Get(ctx, acct, id, false)
-	if errors.Is(err, ErrNotFound) || err == nil && in.Provider != canonicalProvider(provider) {
+	if errors.Is(err, ErrNotFound) || err == nil && in.Provider != CanonicalProvider(provider) {
 		return fmt.Errorf("%w: %s %s", stacksapi.ErrNoIntegration, provider, id)
 	}
 	if err != nil {
@@ -669,7 +669,7 @@ func (s *Service) Bindable(ctx context.Context, acct kernel.AccountID, space ker
 // a missing default for that alias is a validation refusal naming provider.
 func (s *Service) Use(ctx context.Context, acct kernel.AccountID, provider string, id *kernel.ULID) (port.Integration, bool, error) {
 	alias := provider == GitHub
-	provider = canonicalProvider(provider)
+	provider = CanonicalProvider(provider)
 	if !slices.Contains(s.providers, provider) {
 		return port.Integration{}, false, nil
 	}

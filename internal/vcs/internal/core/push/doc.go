@@ -30,6 +30,9 @@
 // files it changes, and a request asks for its head's test only where no
 // run of the module tested it. The registry creates the runs.
 //
+// A commit of a plan hands the pushes and deletions of tags to the tags
+// service in its own transaction, whether or not a stack tracks them.
+//
 // Limits reads nullable account settings without a replica cache. Set validates
 // the operator bound and commits the setting with its caller-attributed audit
 // while holding account ownership. Conditional slot reservation belongs to the

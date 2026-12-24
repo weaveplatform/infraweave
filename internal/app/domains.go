@@ -415,6 +415,8 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	runs.BindModuleOwners(registryDomain.ModuleOwners())
 	runs.BindVersionRuns(registryDomain.VersionRuns())
 	runs.BindTestRetries(registryDomain.TestRetries())
+	stacks.BindRepositoryTags(vcs.RepositoryTags())
+	registryDomain.BindRepositoryTags(vcs.ModuleRepositoryTags())
 	stacks.BindPullRequests(vcs.PullRequests())
 	registryDomain.BindPullRequests(vcs.ModulePullRequests())
 	schedules := schedulesassembly.New(schedulesassembly.Deps{

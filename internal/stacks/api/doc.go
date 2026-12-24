@@ -35,7 +35,9 @@
 // through, a back edge the vcs domain implements, with ErrRefNotFound for
 // a ref the repository lacks, and StackIntegrations what a stack's write
 // checks the VCS integration it names with, another, with
-// ErrNoIntegration for one it may not bind. Changed is the event the
+// ErrNoIntegration for one it may not bind. RepositoryTagReader is what
+// the stack view reads a page of stacks' repository tags through, another
+// back edge the vcs domain implements. Changed is the event the
 // domain appends to the outbox whenever a stack is created, changed,
 // locked, unlocked or deleted, marking a change that
 // gives or changes its source, with ChangedSchema its document's schema.

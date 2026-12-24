@@ -65,10 +65,20 @@ func settingsOf(u api.ModuleUpdateInput) module.Settings {
 	return out
 }
 
-// view is m as the API answers it to p, with what attaches to it and
-// whether p starred it. The lists another capability fills answer empty
-// until it does.
+// view is m as the API answers it to p.
 func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (api.Module, error) {
+	tags, err := s.svc.RepositoryTags(ctx, p.AccountID, []port.Module{m})
+	if err != nil {
+		return api.Module{}, err //nolint:wrapcheck // the vcs domain names the read
+	}
+	return s.tagged(ctx, p, m, tags[m.ID])
+}
+
+// tagged is m as the API answers it to p, with what attaches to it, whether
+// p starred it and tags, its repository's, which a page reads for all its
+// modules at once. The lists another capability fills answer empty until it
+// does.
+func (s Server) tagged(ctx context.Context, p kernel.Principal, m port.Module, tags []string) (api.Module, error) {
 	slugs, err := s.spaces.Slugs(ctx, p.AccountID)
 	if err != nil {
 		return api.Module{}, err //nolint:wrapcheck // the access domain names the read
@@ -106,7 +116,7 @@ func (s Server) view(ctx context.Context, p kernel.Principal, m port.Module) (ap
 		AttachedAzureIntegrations: []api.StackAzureIntegrationAttachment{},
 		ModuleShares:              []api.ModuleShare{},
 		PullRequests:              []api.PullRequest{},
-		RepositoryTags:            []string{},
+		RepositoryTags:            orEmpty(tags),
 	}
 	if m.SparsePaths != nil {
 		paths := slices.Clone(m.SparsePaths)
