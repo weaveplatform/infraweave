@@ -9,16 +9,17 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/policyinput"
 )
 
 // planPolicyLog is what a planning log says of result: how many plan
 // policies were evaluated, then each message, information before warnings
-// before denials. It is empty when none is attached.
+// before denials, and that a denial fails the run.
 //
-// ref: Spacelift as observed, 2026-12-24: a plan policy's info and warn end the planning log
+// ref: Spacelift as observed, 2026-12-24: the lines and their order, for a run no plan policy judges, one that warns and one that denies
 func planPolicyLog(result policyapi.Evaluation) string {
 	if !result.HasPolicies || result.Plan == nil {
-		return ""
+		return "No plan policies to evaluate\n"
 	}
 	noun := "policies"
 	if len(result.Receipts) == 1 {
@@ -27,12 +28,19 @@ func planPolicyLog(result policyapi.Evaluation) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Evaluated %d plan %s\n", len(result.Receipts), noun)
 	for _, set := range []struct {
-		name     string
+		prefix   string
 		messages []string
-	}{{"info", result.Plan.Info}, {"warning", result.Plan.Warn}, {"denial", result.Plan.Deny}} {
+	}{
+		{"Plan policy info: ", result.Plan.Info},
+		{"Plan policy warning: ", result.Plan.Warn},
+		{"Denied by policy: ", result.Plan.Deny},
+	} {
 		for _, message := range set.messages {
-			fmt.Fprintf(&b, "Plan policy %s: %s\n", set.name, message)
+			b.WriteString(set.prefix + message + "\n")
 		}
+	}
+	if result.Outcome == policyapi.Deny {
+		b.WriteString("Failing the run as per plan policy\n")
 	}
 	return b.String()
 }
@@ -42,10 +50,10 @@ func planPolicyLog(result policyapi.Evaluation) string {
 // its row outlives a report that rolls back, and the worker's next attempt
 // could not write the same key again.
 func (s *Service) logPlanPolicies(ctx context.Context, run lifecycle.Run, result policyapi.Evaluation) error {
-	text := planPolicyLog(result)
-	if text == "" {
+	if _, judged := policyinput.Target(run); !judged || s.d.Policies == nil {
 		return nil
 	}
+	text := planPolicyLog(result)
 	seq, err := s.d.Store.NextChunk(ctx, run, run.Version)
 	if err != nil {
 		return err //nolint:wrapcheck // the store names the read

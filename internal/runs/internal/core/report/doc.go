@@ -17,10 +17,10 @@
 // plan's delta, and no other report does; it takes the plan decision with no plan policy attached,
 // from the delta and the stack's autodeploy and lock, which the service
 // reads through Stacks: Decision moves the run to FINISHED, APPLYING,
-// DESTROYING or UNCONFIRMED, and the delta is kept on the run. Attached plan
-// policies are evaluated first, and what they said ends the planning log: a
-// line counting them, then each info, warn and deny message, in one more
-// chunk, written before the run moves. A tracked run's
+// DESTROYING or UNCONFIRMED, and the delta is kept on the run. Plan
+// policies are evaluated first, and what they said ends the planning log, in
+// one more chunk written before the run moves: that none is attached, or how
+// many were evaluated, then each info, warn and deny message. A tracked run's
 // succeeded report of APPLYING first replaces its stack's outputs with
 // those in the outputs.json its apply recorded at that state version,
 // each with its description from the plan.json the run recorded last

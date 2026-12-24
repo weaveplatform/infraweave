@@ -27,7 +27,7 @@ func TestUnitPlanningLogEndsWithWhatThePlanPoliciesSaid(t *testing.T) {
 		out  policyapi.Evaluation
 		want string
 	}{
-		{"no policy attached", policyapi.Evaluation{Type: policyapi.Plan, Outcome: policyapi.NoPolicies}, ""},
+		{"no policy attached", policyapi.Evaluation{Type: policyapi.Plan, Outcome: policyapi.NoPolicies}, "No plan policies to evaluate\n"},
 		{"one silent policy", policyapi.Evaluation{
 			Type: policyapi.Plan, HasPolicies: true, Outcome: policyapi.Allow,
 			Plan: &policyapi.PlanDecision{}, Receipts: make([]policyapi.Receipt, 1),
@@ -35,7 +35,7 @@ func TestUnitPlanningLogEndsWithWhatThePlanPoliciesSaid(t *testing.T) {
 		{"every kind of message", policyapi.Evaluation{
 			Type: policyapi.Plan, HasPolicies: true, Outcome: policyapi.Deny, Receipts: make([]policyapi.Receipt, 2),
 			Plan: &policyapi.PlanDecision{Deny: []string{"no"}, Warn: []string{"careful"}, Info: []string{"hello", "again"}},
-		}, "Evaluated 2 plan policies\nPlan policy info: hello\nPlan policy info: again\nPlan policy warning: careful\nPlan policy denial: no\n"},
+		}, "Evaluated 2 plan policies\nPlan policy info: hello\nPlan policy info: again\nPlan policy warning: careful\nDenied by policy: no\nFailing the run as per plan policy\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := policyWorld(tc.out)
@@ -44,11 +44,8 @@ func TestUnitPlanningLogEndsWithWhatThePlanPoliciesSaid(t *testing.T) {
 				t.Fatal(err)
 			}
 			chunk, written := w.s.chunks[cut]
-			if written != (tc.want != "") {
-				t.Fatalf("chunks %+v, want lines %q", w.s.chunks, tc.want)
-			}
 			if !written {
-				return
+				t.Fatalf("chunks %+v, want lines %q", w.s.chunks, tc.want)
 			}
 			if got := w.o.contents["run-logs/"+chunk.Key]; got != tc.want || chunk.Bytes != int64(len(tc.want)) {
 				t.Errorf("log %q (%d bytes), want %q", got, chunk.Bytes, tc.want)

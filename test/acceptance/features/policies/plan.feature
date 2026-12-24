@@ -38,6 +38,7 @@ Feature: Plan policies select the next state of real Terraform family workers
     And the answer's last state transition's note is "denied by plan policy"
     And the answer's flags is '["plan-denied"]'
     And the answer's plan policy outcomes are '[{"deny":["terraform_data requires review"],"warn":[]}]'
+    And token "h" reads the run "run"'s PLANNING log through A, which holds "Evaluated 1 plan policy\nDenied by policy: terraform_data requires review\nFailing the run as per plan policy" and not "No plan policies to evaluate"
     And token "h" eventually reads the worker "l" of the pool "pool" as "IDLE" through A
 
   @terraform @case:success
