@@ -17,6 +17,8 @@
 // verified, the mapped subject and attributes and the answer, and FailNext
 // makes it answer with a server error, quota exhaustion, a permission or
 // not-found refusal, a body that is not JSON or no answer at all.
+// DelayReads makes the first reads of each account created afterwards
+// answer 404, as IAM does until it has replicated one.
 //
 // Options name an installation: the project its IAM creates service
 // accounts in, the installation's own service account and a fixed token,

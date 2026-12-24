@@ -63,6 +63,8 @@ func (g *gcpIntegrationSteps) register(sc *godog.ScenarioContext) {
 		`whose digests are kept as "([^"]+)"$`, g.issued)
 	sc.Step(`^Google Cloud issued the service account "(\w+)" no token after the (\d+) it issued$`, g.noMore)
 	sc.Step(`^Google Cloud refuses the next call with PERMISSION_DENIED$`, g.refuse)
+	sc.Step(`^Google Cloud answers the first (\d+) reads of each service account it creates as if it were unknown$`, g.delay)
+	sc.Step(`^Google Cloud answered the last read of the service account "(\w+)" after refusing (\d+)$`, g.readAfter)
 	sc.Step(`^Google Cloud's Security Token Service exchanged a verified token of the subject "([^"]+)" for the installation's `+
 		`service account "([^"]+)"$`, g.exchanged)
 	harness.ProcessOnly(sc, `^no token Google Cloud issued is in an answer, a server's log, the database or any of at least `+
@@ -346,6 +348,35 @@ func (g *gcpIntegrationSteps) refuse() error {
 		return err
 	}
 	g.fake.FailNext(gcpfake.FaultDenied, 1)
+	return nil
+}
+
+// delay has IAM answer the first n reads of each account it creates from
+// now on 404 NOT_FOUND, as it does until it has replicated one.
+func (g *gcpIntegrationSteps) delay(n int) error {
+	if err := g.need(); err != nil {
+		return err
+	}
+	g.fake.DelayReads(n)
+	return nil
+}
+
+// readAfter checks that the installation read the account kept as name
+// until Google Cloud answered it, refused of the reads having failed.
+func (g *gcpIntegrationSteps) readAfter(name string, refused int) error {
+	if err := g.need(); err != nil {
+		return err
+	}
+	var got []int
+	for _, c := range g.fake.Calls() {
+		if c.Action == "get" && c.ServiceAccount == g.w.IDs[name] {
+			got = append(got, c.Status)
+		}
+	}
+	want := append(slices.Repeat([]int{http.StatusNotFound}, refused), http.StatusOK)
+	if !slices.Equal(got, want) {
+		return fmt.Errorf("%w: Google Cloud answered the reads of %s with %v, want %v", harness.ErrStep, name, got, want)
+	}
 	return nil
 }
 

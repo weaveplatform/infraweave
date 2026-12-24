@@ -939,6 +939,26 @@ the account counts as deleted. Switching an integration between the modes
 is refused as invalid input that says to delete it first, because the
 switch would orphan the created account.
 
+A create answers once Google Cloud lets the installation read the new
+account. Google Cloud IAM is eventually consistent, and Google documents
+[waiting 60 seconds or more](https://docs.cloud.google.com/iam/docs/service-accounts-create)
+before a new account is used, so the server reads the account every 2
+seconds while IAM answers `404`. The create and the wait take at most 45
+seconds, which leaves room for the answer within the server's 60 second
+write timeout. The integration is stored before the wait, so an account
+never lacks one, whether the wait times out, the client disconnects or the
+server stops. A timeout answers `upstream-error` with Google's last status,
+code and message; sending the create again keeps the account and waits
+again, and deleting the integration deletes the account. An account a
+create with a lost response left is read before its integration is stored,
+which needs its unique ID; until the read succeeds the account keeps the
+name the stack gives it, and the next create finds it.
+
+An account infraweave can read is not yet one every Google Cloud service
+accepts. Each service learns of it in its own time, so a customer's first
+grant to it, or a run's first call with its token, may still be refused for
+a while and is worth repeating.
+
 At each phase's handover, a server-minted integration has the server
 request a token for its account with the integration's scopes and a
 lifetime of 3600 seconds, and hand it to the run as

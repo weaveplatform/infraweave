@@ -159,7 +159,7 @@ func TestUnitSettingsRefuseAnEndpointThatIsNotHTTPS(t *testing.T) {
 	}
 }
 
-func TestUnitServiceAccountsCreateReadsBackAnExistingAccount(t *testing.T) {
+func TestUnitServiceAccountsCreateNamesAnExistingAccount(t *testing.T) {
 	f, c, host := gcpHost(t, false)
 	ctx := t.Context()
 	if err := c.Ready(ctx); err != nil {
@@ -173,8 +173,11 @@ func TestUnitServiceAccountsCreateReadsBackAnExistingAccount(t *testing.T) {
 		t.Fatalf("first = %+v", first)
 	}
 	again, err := c.Create(ctx, stackID, "infra", "infraweave-acme-01JC0000000000000000000000")
-	if err != nil || again != first {
+	if want := (core.ServiceAccount{Email: stackEmail}); err != nil || again != want {
 		t.Fatalf("a create of an existing account = %+v, %v", again, err)
+	}
+	if again, err = c.Get(ctx, stackEmail); err != nil || again != first {
+		t.Fatalf("Get = %+v, %v", again, err)
 	}
 	actions := make([]string, 0, len(f.Calls()))
 	for _, call := range f.Calls() {

@@ -329,8 +329,9 @@ func (c *Client) accounts() string {
 }
 
 // Create creates the service account accountID in the installation's
-// project. An account that exists already, as one a create whose answer
-// was lost made, is read back.
+// project. One that exists already, as one a create whose answer was lost
+// made, is answered by its email alone, since IAM may not let it be read
+// yet: Get reads the rest.
 func (c *Client) Create(ctx context.Context, accountID, displayName, description string) (core.ServiceAccount, error) {
 	var a account
 	err := c.call(ctx, "create service account "+accountID, http.MethodPost, c.accounts(), map[string]any{
@@ -338,10 +339,18 @@ func (c *Client) Create(ctx context.Context, accountID, displayName, description
 		"serviceAccount": map[string]string{"displayName": displayName, "description": description},
 	}, &a)
 	if refused, ok := errors.AsType[*core.GCPRefused](err); ok && refused.Status == http.StatusConflict {
-		email := accountID + "@" + c.settings.Project + ".iam.gserviceaccount.com"
-		err = c.call(ctx, "read service account "+email, http.MethodGet, c.accounts()+"/"+url.PathEscape(email), nil, &a)
+		return core.ServiceAccount{Email: accountID + "@" + c.settings.Project + ".iam.gserviceaccount.com"}, nil
 	}
 	if err != nil {
+		return core.ServiceAccount{}, err
+	}
+	return core.ServiceAccount{Email: a.Email, UniqueID: a.UniqueID}, nil
+}
+
+// Get reads the service account email.
+func (c *Client) Get(ctx context.Context, email string) (core.ServiceAccount, error) {
+	var a account
+	if err := c.call(ctx, "read service account "+email, http.MethodGet, c.accounts()+"/"+url.PathEscape(email), nil, &a); err != nil {
 		return core.ServiceAccount{}, err
 	}
 	return core.ServiceAccount{Email: a.Email, UniqueID: a.UniqueID}, nil
