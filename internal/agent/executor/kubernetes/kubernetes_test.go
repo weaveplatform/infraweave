@@ -396,7 +396,11 @@ func TestUnitRunPodReceivesItsStreamAndHandoffAndEnds(t *testing.T) {
 	if string(handoff) != `{"secret":"opened"}` {
 		t.Fatalf("handoff %q", handoff)
 	}
-	if p := k.pod(t.Context(), name); p.Annotations[AnnotationHandoff] != handedOff || p.Annotations[AnnotationKarpenterKeep] != "true" || p.Annotations[AnnotationAutoscalerEvict] != "false" {
+	if p := k.pod(
+		t.Context(),
+		name,
+	); p.Annotations[AnnotationHandoff] != handedOff || p.Annotations[AnnotationKarpenterKeep] != "true" ||
+		p.Annotations[AnnotationAutoscalerEvict] != "false" {
 		t.Fatalf("annotations %v", p.Annotations)
 	}
 	k.mu.Lock()

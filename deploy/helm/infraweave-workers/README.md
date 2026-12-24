@@ -207,7 +207,10 @@ the kubelet replaces it once a fifth of its lifetime is left, so the
 expiration is at least five times the run timeout: 28800 seconds leave 96
 minutes, where the webhook's default hour leaves 12. No managed identity
 is needed; one declared as `AZURE_MANAGED_IDENTITY` fails on AKS with
-Entra ID's `AADSTS700231`. The same token serves Google Cloud
+Entra ID's `AADSTS700231`. The controller waits up to 30 seconds for a
+trust Entra ID may not have replicated yet, so a run whose application
+lacks the credential or the tenant's consent fails that much later, with
+Entra ID's code and message. The same token serves Google Cloud
 integrations. AWS integrations use the managed identity `cloud.aws` names
 above, whatever the pool declares.
 

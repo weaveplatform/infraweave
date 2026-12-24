@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
+	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
@@ -62,13 +64,15 @@ func (f *AzureFailed) Unwrap() error { return f.Err }
 type Exchanger struct {
 	identities workeridentity.Sources
 	opts       azcore.ClientOptions
+	// wait waits d, or answers an error once ctx ends.
+	wait func(ctx context.Context, d time.Duration) error
 }
 
 // NewExchanger returns an Exchanger over identities that calls Entra ID
 // through client, the azcore default when nil, at AZURE_AUTHORITY_HOST,
 // as azidentity reads it, else the public cloud's authority.
 func NewExchanger(identities workeridentity.Sources, client *http.Client) *Exchanger {
-	e := &Exchanger{identities: identities}
+	e := &Exchanger{identities: identities, wait: pause}
 	if client != nil {
 		e.opts.Transport = client
 	}
@@ -81,9 +85,9 @@ func NewExchanger(identities workeridentity.Sources, client *http.Client) *Excha
 // when a federated identity credential of the application trusts the
 // identity. The token Entra issues is dropped: the run receives the
 // worker's identity token itself, by the name OIDCToken, to present as
-// the azurerm provider does. A failure is an *AzureFailed: the identity
-// answered no token, or Entra refused it with an AADSTS code, or gave no
-// answer.
+// the azurerm provider does. A refusal that replication may explain is retried after
+// azureRetryWaits. A failure is an *AzureFailed: the identity answered no
+// token, or Entra refused it with an AADSTS code, or gave no answer.
 //
 // ref: decision 0006 § "Azure integration credentials"
 func (e *Exchanger) Exchange(ctx context.Context, x wire.RunSpecAzureExchange) (map[string]string, error) {
@@ -106,10 +110,72 @@ func (e *Exchanger) Exchange(ctx context.Context, x wire.RunSpecAzureExchange) (
 			Reason: "the tenant or application ID cannot be used with Entra ID.",
 		}
 	}
-	if _, err := cred.GetToken(ctx, policy.TokenRequestOptions{Scopes: []string{armScope}}); err != nil {
-		return nil, refused(x, err)
+	if refusal := e.signIn(ctx, x, cred); refusal != nil {
+		return nil, refusal
 	}
 	return map[string]string{OIDCToken: tok}, nil
+}
+
+// azureRetryWaits are the waits before each retry of a sign-in Entra ID
+// refuses as it refuses one whose federated credential or service
+// principal it has yet to replicate: 30 seconds in all, which is how much
+// later a refusal that is no replication delay fails its run. Microsoft
+// puts the delay at a few seconds, or minutes where a cache holds the old
+// data, and asks for retries. The waits double, since Entra answers
+// AADSTS50196 to a client that repeats a request in a loop.
+//
+// ref: https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-considerations § "Time for federated credential changes to propagate"
+// ref: https://learn.microsoft.com/en-us/azure/aks/workload-identity-deploy-cluster § "Create the federated identity credential"
+var azureRetryWaits = []time.Duration{2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second}
+
+// unreplicated are the codes Entra ID answers while the replica it asks
+// does not hold an object the sign-in needs: no matching federated
+// credential, in general, for the issuer and for the subject; no
+// federated credential at all, as before an application's first; and no
+// service principal in the tenant, as just after its consent. Each also
+// means that the object was never created. AADSTS700212 is not one: a
+// credential for the issuer and the subject is there, with another
+// audience.
+//
+// ref: https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-considerations § "Time for federated credential changes to propagate"
+// ref: https://learn.microsoft.com/en-us/entra/architecture/architecture § "Data consistency"
+// ref: https://login.microsoftonline.com/error
+var unreplicated = []string{"AADSTS70021", "AADSTS700211", "AADSTS700213", "AADSTS70025", "AADSTS7000229"}
+
+// replicating reports whether f may be Entra ID not having replicated what
+// the sign-in needs yet.
+func replicating(f *AzureFailed) bool { return slices.Contains(unreplicated, f.Code) }
+
+// signIn has cred obtain x's application a token, retrying a refusal
+// replication may explain after each of azureRetryWaits. It answers the
+// last refusal, and the one before when ctx ends the retry.
+func (e *Exchanger) signIn(ctx context.Context, x wire.RunSpecAzureExchange, cred azcore.TokenCredential) error {
+	var last *AzureFailed
+	for n := 0; ; n++ {
+		_, err := cred.GetToken(ctx, policy.TokenRequestOptions{Scopes: []string{armScope}})
+		if err == nil {
+			return nil
+		}
+		if last != nil && ctx.Err() != nil {
+			return last
+		}
+		last = refused(x, err)
+		if !replicating(last) || n == len(azureRetryWaits) || e.wait(ctx, azureRetryWaits[n]) != nil {
+			return last
+		}
+	}
+}
+
+// pause waits d, or until ctx ends.
+func pause(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return context.Cause(ctx) //nolint:wrapcheck // the caller answers the refusal it waited out
+	case <-t.C:
+		return nil
+	}
 }
 
 // noToken is the reason of an exchange whose identity of provider p
