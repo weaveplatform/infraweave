@@ -29,7 +29,7 @@ Domains: the domains under `internal/` and the data each one owns.
 
 ## Registry
 
-- [version-flow](registry/version-flow.drawio.svg): a module version from versionCreate or versionTrigger through PENDING, the archive job and its delete guard, and the test runs to ACTIVE or FAILED; yank and delete.
+- [version-flow](registry/version-flow.drawio.svg): a module version from versionCreate, versionTrigger or a push through PENDING, the archive job and its delete guard, and the test runs to ACTIVE or FAILED; yank and delete.
 - [test-run-flow](registry/test-run-flow.drawio.svg): a test case's TESTING run: its states, no confirmation, the destroy after every apply, skipped dependants, negative cases, and the rule that sets the version's outcome.
 - [protocol-flow](registry/protocol-flow.drawio.svg): service discovery, then for modules and for providers the versions list and the download through signed URLs, with the credentials the registry accepts, and last_pulled_at.
 
@@ -44,7 +44,7 @@ Domains: the domains under `internal/` and the data each one owns.
 
 ## VCS
 
-- [events-flow](vcs/events-flow.drawio.svg): a provider's webhook into infraweave, the stored delivery, what each event starts for a stack, and the feedback posted back. No Git event starts anything for a module.
+- [events-flow](vcs/events-flow.drawio.svg): a provider's webhook into infraweave, the stored delivery, what each event starts for a stack, what a push starts for a module, and the feedback posted back.
 - [run-source-flow](vcs/run-source-flow.drawio.svg): the server fetching a run's commit on its first handover, the archive and its size limit, the signed URL the worker downloads without a Git credential, stack and module archive contents, deletion when the run ends, and the planned VCS agent pool.
 - [providers](vcs/providers.drawio.svg): GitHub App, GitLab, Bitbucket Cloud, Bitbucket Data Center, Azure DevOps and raw Git: API authentication, the Git fetch credential, webhook setup and verification, and what each reports.
 - [commit-feedback-flow](vcs/commit-feedback-flow.drawio.svg): check and status names, the run state each maps to, the native states per provider, deployments, pull request comments, and what posts nothing.
