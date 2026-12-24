@@ -478,3 +478,36 @@ func assignable() int {
 	}
 	return n
 }
+
+// TestUnitSplitActions checks that a role holding a broad action may
+// perform, and lists, the narrower actions it covers, and that a role
+// holding a narrow one gains neither its sibling nor the broad action.
+func TestUnitSplitActions(t *testing.T) {
+	x := newAccount()
+	hold := func(actions ...accessapi.Action) authz.Who {
+		id, m := kernel.NewULID(), kernel.NewMemberID()
+		slug := id.String()
+		x.roles[slug] = id
+		x.data.Roles = append(x.data.Roles, authz.Role{ID: id, Slug: slug, Actions: actions})
+		x.bind(binding.ActorUser, m.ULID, slug, "legacy")
+		return x.user(m)
+	}
+	broad := hold(accessapi.ActionStackAddConfig, accessapi.ActionSpaceAdmin)
+	narrow := hold(accessapi.ActionStackAddPlaintextConfig)
+	snap := authz.Build(x.data)
+	space := x.spaces["legacy"]
+	want := []accessapi.Action{
+		accessapi.ActionSpaceAdmin, accessapi.ActionStackAddConfig,
+		accessapi.ActionStackAddPlaintextConfig, accessapi.ActionStackAddSecretConfig,
+		accessapi.ActionStackDependenciesManage, accessapi.ActionStackDependenciesReferencesManage,
+	}
+	if got := snap.Actions(broad, space); !slices.Equal(got, want) {
+		t.Errorf("the broad role performs %v, want %v", got, want)
+	}
+	if got := snap.Reachable(broad, accessapi.ActionStackAddSecretConfig); !slices.Equal(got, []kernel.ULID{space}) {
+		t.Errorf("the broad role adds secrets in %v", got)
+	}
+	if got := snap.Actions(narrow, space); !slices.Equal(got, []accessapi.Action{accessapi.ActionStackAddPlaintextConfig}) {
+		t.Errorf("the narrow role performs %v", got)
+	}
+}

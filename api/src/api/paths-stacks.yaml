@@ -6987,7 +6987,7 @@ paths:
       description: Create a new stack dependency.
       operationId: stackDependencyCreate
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: body:stackId:stack
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -7044,7 +7044,7 @@ paths:
       description: Delete a stack dependency.
       operationId: stackDependencyDelete
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - in: path
@@ -7098,7 +7098,7 @@ paths:
         through stackDependencyUpdate, so it validates and persists as the PUT does.
       operationId: stackDependencyPatch
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - description: ID of the stack dependency to update.
@@ -7160,7 +7160,7 @@ paths:
       description: Update an existing stack dependency.
       operationId: stackDependencyUpdate
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - description: ID of the stack dependency to update.
@@ -7225,7 +7225,7 @@ paths:
       description: Adds reference output/input
       operationId: stackDependenciesAddReference
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - description: Immutable ID of stack dependency
@@ -7294,7 +7294,7 @@ paths:
       description: Adds multiple references output/input in a single request.
       operationId: stackDependenciesAddReferences
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - in: path
@@ -7362,7 +7362,7 @@ paths:
       description: Creates multiple stack dependencies in a single request.
       operationId: stackDependenciesCreateInBatch
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: any
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -7422,7 +7422,7 @@ paths:
       description: Deletes multiple references from stack dependency.
       operationId: stackDependenciesDeleteReferences
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: any
       parameters:
         - in: query
@@ -7471,7 +7471,7 @@ paths:
       description: Updates multiple references output/input in a single request.
       operationId: stackDependenciesUpdateReferences
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: any
       requestBody:
         content:
@@ -7525,7 +7525,7 @@ paths:
       description: Deletes reference output/input from stack dependency
       operationId: stackDependenciesDeleteReference
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:referenceId:stack_dependency_reference
       parameters:
         - in: path
@@ -7572,7 +7572,7 @@ paths:
       description: Updates reference output/input
       operationId: stackDependenciesUpdateReference
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:referenceId:stack_dependency_reference
       parameters:
         - in: path
@@ -8328,9 +8328,12 @@ paths:
         value is never answered; its checksum is. A new element may not
         take a name a directly or automatically attached context sets;
         this answers 422 at /id. Replacing an existing element stays allowed.
+        STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write
+        the elements of their kind alone, and replacing an element of the
+        other kind takes both.
       operationId: stackConfigAdd
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_ADD_CONFIG
+      x-infraweave-action: [STACK_ADD_CONFIG, STACK_ADD_PLAINTEXT_CONFIG, STACK_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - description: ID of the stack on which the environment variable is defined
@@ -8412,10 +8415,13 @@ paths:
       x-rest-style: create
   /stacks/{stackId}/configs/{configId}:
     delete:
-      description: Delete a config element of a stack.
+      description: >-
+        Delete a config element of a stack. STACK_DELETE_PLAINTEXT_CONFIG
+        and STACK_DELETE_SECRET_CONFIG each delete the elements of their
+        kind alone.
       operationId: stackConfigDelete
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_DELETE_CONFIG
+      x-infraweave-action: [STACK_DELETE_CONFIG, STACK_DELETE_PLAINTEXT_CONFIG, STACK_DELETE_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - in: path
@@ -8471,9 +8477,12 @@ paths:
         when it replaces one. A new element may not take a name a directly
         or automatically attached context sets; this answers 422 at
         /configId. Replacing an existing element stays allowed.
+        STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write
+        the elements of their kind alone, and replacing an element of the
+        other kind takes both.
       operationId: stackConfigSet
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_ADD_CONFIG
+      x-infraweave-action: [STACK_ADD_CONFIG, STACK_ADD_PLAINTEXT_CONFIG, STACK_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - in: path

@@ -159,8 +159,8 @@ type Input struct {
 }
 
 // Create creates the dependencies ins for p, all or none, in order. Each
-// needs SPACE_ADMIN on its dependant's space and SPACE_READ on its
-// upstream's; a stack p cannot read is a *NoStack, as one the account
+// needs STACK_DEPENDENCIES_MANAGE on its dependant's space and SPACE_READ
+// on its upstream's; a stack p cannot read is a *NoStack, as one the account
 // lacks is. The account's graph is locked while the edges are checked,
 // so two creates that together close a cycle cannot both succeed; an
 // edge that closes one is a *kernel.Invalid naming its path, at the
@@ -298,7 +298,7 @@ func (s *Service) Of(ctx context.Context, p kernel.Principal, slug string, id, d
 
 // Get reads p's account's dependency id as p may change it.
 func (s *Service) Get(ctx context.Context, p kernel.Principal, id string) (Dependency, error) {
-	return newReads(s, p).editable(ctx, id, false)
+	return newReads(s, p).editable(ctx, id, false, accessapi.ActionStackDependenciesManage)
 }
 
 // Update sets the triggerAlways of p's account's dependency id, when
@@ -310,7 +310,7 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, id string, exp
 	var d Dependency
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		var err error
-		if d, err = newReads(s, p).editable(ctx, id, true); err != nil {
+		if d, err = newReads(s, p).editable(ctx, id, true, accessapi.ActionStackDependenciesManage); err != nil {
 			return err
 		}
 		if err := expect.Check(d.Version); err != nil {
@@ -332,7 +332,7 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, id string, exp
 	var d Dependency
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		var err error
-		if d, err = newReads(s, p).editable(ctx, id, true); err != nil {
+		if d, err = newReads(s, p).editable(ctx, id, true, accessapi.ActionStackDependenciesManage); err != nil {
 			return err
 		}
 		if err := expect.Check(d.Version); err != nil {
@@ -497,8 +497,9 @@ func (r *reads) upstream(ctx context.Context, slug string) (stacksapi.Stack, err
 }
 
 // dependant reads the stack slug as upstream does, whose space the caller
-// must also administer: a dependency decides what the dependant's runs
-// receive and when they run, so a space writer may not make one.
+// must also hold STACK_DEPENDENCIES_MANAGE in: a dependency decides what
+// the dependant's runs receive and when they run, so a space writer may
+// not make one.
 //
 // ref: decision 0007 § "Enforcement point"
 func (r *reads) dependant(ctx context.Context, slug string) (stacksapi.Stack, error) {
@@ -506,12 +507,14 @@ func (r *reads) dependant(ctx context.Context, slug string) (stacksapi.Stack, er
 	if err != nil {
 		return stacksapi.Stack{}, err
 	}
-	return st, r.admin(ctx, st.Space)
+	return st, r.may(ctx, accessapi.ActionStackDependenciesManage, st.Space)
 }
 
-// admin refuses the caller SPACE_ADMIN in space as a *core.Denied.
-func (r *reads) admin(ctx context.Context, space kernel.ULID) error {
-	ok, err := r.s.authz.Authorize(ctx, r.p, accessapi.ActionSpaceAdmin, space)
+// may refuses the caller action, one of the dependency actions, in space as
+// a *core.Denied naming SPACE_ADMIN, which covers each and which the
+// routes' refusals name.
+func (r *reads) may(ctx context.Context, action accessapi.Action, space kernel.ULID) error {
+	ok, err := r.s.authz.Authorize(ctx, r.p, action, space)
 	switch {
 	case err != nil:
 		return err //nolint:wrapcheck // the snapshot's read names itself
@@ -522,9 +525,9 @@ func (r *reads) admin(ctx context.Context, space kernel.ULID) error {
 }
 
 // editable reads the dependency id, locked when lock is set, which the
-// caller must read both stacks of and hold SPACE_ADMIN on the
-// dependant's space of; ErrNoDependency when it may not read them.
-func (r *reads) editable(ctx context.Context, id string, lock bool) (Dependency, error) {
+// caller must read both stacks of and hold action on the dependant's
+// space of; ErrNoDependency when it may not read them.
+func (r *reads) editable(ctx context.Context, id string, lock bool, action accessapi.Action) (Dependency, error) {
 	ref, err := kernel.ParseULID(id)
 	if err != nil {
 		return Dependency{}, ErrNoDependency
@@ -536,7 +539,7 @@ func (r *reads) editable(ctx context.Context, id string, lock bool) (Dependency,
 	if ok, err := r.both(ctx, d.Dependency); err != nil || !ok {
 		return Dependency{}, hiddenDependency(err)
 	}
-	return d, r.admin(ctx, d.Stack.Space)
+	return d, r.may(ctx, action, d.Stack.Space)
 }
 
 // hiddenDependency is err, or ErrNoDependency for a dependency the

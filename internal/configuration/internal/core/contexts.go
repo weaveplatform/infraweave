@@ -265,9 +265,11 @@ func (s *Service) AttachedStack(ctx context.Context, acct kernel.AccountID, slug
 }
 
 // Create creates a context of p's account from in, with its elements and
-// stack attachments, and the automatic attachments its labels name. The route has decided CONTEXT_CREATE on in's space;
-// each attachment needs STACK_CONTEXT_ATTACH in its stack's space. Its
-// refusals point into contextCreateV2's body.
+// stack attachments, and the automatic attachments its labels name. The
+// route has decided CONTEXT_CREATE or CONTEXT_CREATE_PLAINTEXT on in's
+// space; a write-only element takes the first. Each attachment needs
+// STACK_CONTEXT_ATTACH in its stack's space. Its refusals point into
+// contextCreateV2's body.
 func (s *Service) Create(ctx context.Context, p kernel.Principal, in Input) (Context, error) {
 	if err := check("", in); err != nil {
 		return Context{}, err
@@ -294,8 +296,9 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in Input) (Con
 		if err := s.store.Create(ctx, c); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
+		may := s.permit(p, createContext, space)
 		for _, e := range in.Config {
-			if _, err := s.put(ctx, c.Account, Owner{Context: c.ID}, e); err != nil {
+			if _, err := s.put(ctx, c.Account, Owner{Context: c.ID}, e, may); err != nil {
 				return err
 			}
 		}
@@ -381,7 +384,7 @@ func (s *Service) update(ctx context.Context, p kernel.Principal, slug string, e
 				return err //nolint:wrapcheck // the store names the write
 			}
 			for _, e := range in.Config {
-				if _, err := s.put(ctx, c.Account, Owner{Context: c.ID}, e); err != nil {
+				if _, err := s.put(ctx, c.Account, Owner{Context: c.ID}, e, nil); err != nil {
 					return err
 				}
 			}
@@ -436,9 +439,11 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 }
 
 // SetElement creates or replaces the element in.Name of p's account's
-// context slug and reports whether it created it. The route has decided
-// CONTEXT_UPDATE on the context's space. Refusals point under at, the
-// element's place in the request body, and its name at at+name.
+// context slug and reports whether it created it. The element's kind,
+// plaintext or secret, takes its own action on the context's space, which
+// CONTEXT_UPDATE covers, and replacing one of the other kind both kinds'.
+// Refusals point under at, the element's place in the request body, and
+// its name at at+name.
 func (s *Service) SetElement(ctx context.Context, p kernel.Principal, slug string, in ElementInput, at, name string) (Element, bool, error) {
 	if errs := checkElement(at, name, in); len(errs) > 0 {
 		return Element{}, false, &kernel.Invalid{
@@ -451,7 +456,7 @@ func (s *Service) SetElement(ctx context.Context, p kernel.Principal, slug strin
 	_, err := s.write(ctx, p.AccountID, slug, kernel.Expect{}, configapi.ChangeConfigured, nil,
 		func(ctx context.Context, c *Context) error {
 			var err error
-			e, created, err = s.set(ctx, c.Account, Owner{Context: c.ID}, in, at)
+			e, created, err = s.set(ctx, c.Account, Owner{Context: c.ID}, in, at, s.permit(p, addToContext, c.Space))
 			return err
 		})
 	return e, created, err
@@ -459,8 +464,8 @@ func (s *Service) SetElement(ctx context.Context, p kernel.Principal, slug strin
 
 // set writes in into owner's elements and answers the element as stored,
 // and whether it created it; a refusal's pointers lie under at.
-func (s *Service) set(ctx context.Context, acct kernel.AccountID, owner Owner, in ElementInput, at string) (Element, bool, error) {
-	old, err := s.put(ctx, acct, owner, in)
+func (s *Service) set(ctx context.Context, acct kernel.AccountID, owner Owner, in ElementInput, at string, may permit) (Element, bool, error) {
+	old, err := s.put(ctx, acct, owner, in, may)
 	if inv, ok := errors.AsType[*kernel.Invalid](err); ok {
 		for i := range inv.Errors {
 			inv.Errors[i].Pointer = at + inv.Errors[i].Pointer
@@ -477,8 +482,9 @@ func (s *Service) set(ctx context.Context, acct kernel.AccountID, owner Owner, i
 // replaced, zero when it created one. A nil value keeps the replaced
 // element's value, which neither a new element nor one that changes type
 // may do, and a write-only element stays write-only unless its value is
-// sent.
-func (s *Service) put(ctx context.Context, acct kernel.AccountID, owner Owner, in ElementInput) (Element, error) {
+// sent. may refuses the write by the element's kind, which the
+// templates of its value may make secret; nil permits every kind.
+func (s *Service) put(ctx context.Context, acct kernel.AccountID, owner Owner, in ElementInput, may permit) (Element, error) {
 	old, err := s.element(ctx, acct, owner, in.Name)
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -520,6 +526,11 @@ func (s *Service) put(ctx context.Context, acct kernel.AccountID, owner Owner, i
 		return Element{}, err
 	}
 	e.WriteOnly = e.WriteOnly || secret
+	if may != nil {
+		if err := may.replace(ctx, old, e); err != nil {
+			return Element{}, err
+		}
+	}
 	if e.ID.IsZero() {
 		e.ID = kernel.NewULID()
 	}
@@ -530,7 +541,8 @@ func (s *Service) put(ctx context.Context, acct kernel.AccountID, owner Owner, i
 }
 
 // DeleteElement deletes the element name of p's account's context slug
-// and answers it as it was. The route has decided CONTEXT_UPDATE.
+// and answers it as it was. The element's kind, plaintext or secret, takes
+// its own action on the context's space, which CONTEXT_UPDATE covers.
 func (s *Service) DeleteElement(ctx context.Context, p kernel.Principal, slug, name string) (Element, error) {
 	var e Element
 	_, err := s.write(ctx, p.AccountID, slug, kernel.Expect{}, configapi.ChangeConfigured, nil,
@@ -539,6 +551,9 @@ func (s *Service) DeleteElement(ctx context.Context, p kernel.Principal, slug, n
 			owner := Owner{Context: c.ID}
 			if e, err = s.store.Element(ctx, c.Account, owner, name); err != nil {
 				return err //nolint:wrapcheck // the store names the read
+			}
+			if err := s.permit(p, deleteFromContext, c.Space)(ctx, e.WriteOnly); err != nil {
+				return err
 			}
 			//nolint:wrapcheck // as above
 			return s.store.DeleteElements(ctx, c.Account, owner, []string{name})

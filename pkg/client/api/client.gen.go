@@ -19232,7 +19232,7 @@ type ClientInterface interface {
 
 	// ContextCreateV2WithBody Create Context
 	//
-	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -19241,7 +19241,7 @@ type ClientInterface interface {
 
 	// ContextCreateV2 Create Context
 	//
-	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -19346,7 +19346,7 @@ type ClientInterface interface {
 
 	// ContextConfigAddWithBody Add Config
 	//
-	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -19355,7 +19355,7 @@ type ClientInterface interface {
 
 	// ContextConfigAdd Add Config
 	//
-	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -19364,14 +19364,14 @@ type ClientInterface interface {
 
 	// ContextConfigDelete Delete Config
 	//
-	// Delete a config element of a context.
+	// Delete a config element of a context. CONTEXT_DELETE_PLAINTEXT_CONFIG and CONTEXT_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 	//
 	// Corresponds with DELETE /contexts/{contextId}/configs/{configId} (the `ContextConfigDelete` operationId).
 	ContextConfigDelete(ctx context.Context, contextId string, configId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ContextConfigSetWithBody Set Config
 	//
-	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -19380,7 +19380,7 @@ type ClientInterface interface {
 
 	// ContextConfigSet Set Config
 	//
-	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -22354,7 +22354,7 @@ type ClientInterface interface {
 
 	// StackConfigAddWithBody Add Stack Config
 	//
-	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -22363,7 +22363,7 @@ type ClientInterface interface {
 
 	// StackConfigAdd Add Stack Config
 	//
-	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -22372,14 +22372,14 @@ type ClientInterface interface {
 
 	// StackConfigDelete Delete Stack Config
 	//
-	// Delete a config element of a stack.
+	// Delete a config element of a stack. STACK_DELETE_PLAINTEXT_CONFIG and STACK_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 	//
 	// Corresponds with DELETE /stacks/{stackId}/configs/{configId} (the `StackConfigDelete` operationId).
 	StackConfigDelete(ctx context.Context, stackId string, configId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// StackConfigSetWithBody Set Stack Config
 	//
-	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -22388,7 +22388,7 @@ type ClientInterface interface {
 
 	// StackConfigSet Set Stack Config
 	//
-	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -27367,7 +27367,7 @@ func (c *Client) Contexts(ctx context.Context, params *ContextsParams, reqEditor
 
 // ContextCreateV2WithBody Create Context
 //
-// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 //
 // Takes any type of body and a specified content type.
 //
@@ -27386,7 +27386,7 @@ func (c *Client) ContextCreateV2WithBody(ctx context.Context, params *ContextCre
 
 // ContextCreateV2 Create Context
 //
-// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -27621,7 +27621,7 @@ func (c *Client) ContextConfigElement(ctx context.Context, contextId string, par
 
 // ContextConfigAddWithBody Add Config
 //
-// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type.
 //
@@ -27640,7 +27640,7 @@ func (c *Client) ContextConfigAddWithBody(ctx context.Context, contextId string,
 
 // ContextConfigAdd Add Config
 //
-// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -27659,7 +27659,7 @@ func (c *Client) ContextConfigAdd(ctx context.Context, contextId string, params 
 
 // ContextConfigDelete Delete Config
 //
-// Delete a config element of a context.
+// Delete a config element of a context. CONTEXT_DELETE_PLAINTEXT_CONFIG and CONTEXT_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 //
 // Corresponds with DELETE /contexts/{contextId}/configs/{configId} (the `ContextConfigDelete` operationId).
 func (c *Client) ContextConfigDelete(ctx context.Context, contextId string, configId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -27676,7 +27676,7 @@ func (c *Client) ContextConfigDelete(ctx context.Context, contextId string, conf
 
 // ContextConfigSetWithBody Set Config
 //
-// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type.
 //
@@ -27695,7 +27695,7 @@ func (c *Client) ContextConfigSetWithBody(ctx context.Context, contextId string,
 
 // ContextConfigSet Set Config
 //
-// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -34096,7 +34096,7 @@ func (c *Client) StackConfigElement(ctx context.Context, stackId string, params 
 
 // StackConfigAddWithBody Add Stack Config
 //
-// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type.
 //
@@ -34115,7 +34115,7 @@ func (c *Client) StackConfigAddWithBody(ctx context.Context, stackId string, par
 
 // StackConfigAdd Add Stack Config
 //
-// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -34134,7 +34134,7 @@ func (c *Client) StackConfigAdd(ctx context.Context, stackId string, params *Sta
 
 // StackConfigDelete Delete Stack Config
 //
-// Delete a config element of a stack.
+// Delete a config element of a stack. STACK_DELETE_PLAINTEXT_CONFIG and STACK_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 //
 // Corresponds with DELETE /stacks/{stackId}/configs/{configId} (the `StackConfigDelete` operationId).
 func (c *Client) StackConfigDelete(ctx context.Context, stackId string, configId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -34151,7 +34151,7 @@ func (c *Client) StackConfigDelete(ctx context.Context, stackId string, configId
 
 // StackConfigSetWithBody Set Stack Config
 //
-// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type.
 //
@@ -34170,7 +34170,7 @@ func (c *Client) StackConfigSetWithBody(ctx context.Context, stackId string, con
 
 // StackConfigSet Set Stack Config
 //
-// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -68792,7 +68792,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextCreateV2WithBodyWithResponse Create Context
 	//
-	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -68801,7 +68801,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextCreateV2WithResponse Create Context
 	//
-	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -68914,7 +68914,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextConfigAddWithBodyWithResponse Add Config
 	//
-	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -68923,7 +68923,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextConfigAddWithResponse Add Config
 	//
-	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -68932,7 +68932,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextConfigDeleteWithResponse Delete Config
 	//
-	// Delete a config element of a context.
+	// Delete a config element of a context. CONTEXT_DELETE_PLAINTEXT_CONFIG and CONTEXT_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -68941,7 +68941,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextConfigSetWithBodyWithResponse Set Config
 	//
-	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -68950,7 +68950,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextConfigSetWithResponse Set Config
 	//
-	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -72232,7 +72232,7 @@ type ClientWithResponsesInterface interface {
 
 	// StackConfigAddWithBodyWithResponse Add Stack Config
 	//
-	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -72241,7 +72241,7 @@ type ClientWithResponsesInterface interface {
 
 	// StackConfigAddWithResponse Add Stack Config
 	//
-	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -72250,7 +72250,7 @@ type ClientWithResponsesInterface interface {
 
 	// StackConfigDeleteWithResponse Delete Stack Config
 	//
-	// Delete a config element of a stack.
+	// Delete a config element of a stack. STACK_DELETE_PLAINTEXT_CONFIG and STACK_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -72259,7 +72259,7 @@ type ClientWithResponsesInterface interface {
 
 	// StackConfigSetWithBodyWithResponse Set Stack Config
 	//
-	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -72268,7 +72268,7 @@ type ClientWithResponsesInterface interface {
 
 	// StackConfigSetWithResponse Set Stack Config
 	//
-	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -131727,7 +131727,7 @@ func (c *ClientWithResponses) ContextsWithResponse(ctx context.Context, params *
 
 // ContextCreateV2WithBodyWithResponse Create Context
 //
-// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -131742,7 +131742,7 @@ func (c *ClientWithResponses) ContextCreateV2WithBodyWithResponse(ctx context.Co
 
 // ContextCreateV2WithResponse Create Context
 //
-// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -131933,7 +131933,7 @@ func (c *ClientWithResponses) ContextConfigElementWithResponse(ctx context.Conte
 
 // ContextConfigAddWithBodyWithResponse Add Config
 //
-// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -131948,7 +131948,7 @@ func (c *ClientWithResponses) ContextConfigAddWithBodyWithResponse(ctx context.C
 
 // ContextConfigAddWithResponse Add Config
 //
-// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -131963,7 +131963,7 @@ func (c *ClientWithResponses) ContextConfigAddWithResponse(ctx context.Context, 
 
 // ContextConfigDeleteWithResponse Delete Config
 //
-// Delete a config element of a context.
+// Delete a config element of a context. CONTEXT_DELETE_PLAINTEXT_CONFIG and CONTEXT_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -131978,7 +131978,7 @@ func (c *ClientWithResponses) ContextConfigDeleteWithResponse(ctx context.Contex
 
 // ContextConfigSetWithBodyWithResponse Set Config
 //
-// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -131993,7 +131993,7 @@ func (c *ClientWithResponses) ContextConfigSetWithBodyWithResponse(ctx context.C
 
 // ContextConfigSetWithResponse Set Config
 //
-// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -137332,7 +137332,7 @@ func (c *ClientWithResponses) StackConfigElementWithResponse(ctx context.Context
 
 // StackConfigAddWithBodyWithResponse Add Stack Config
 //
-// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -137347,7 +137347,7 @@ func (c *ClientWithResponses) StackConfigAddWithBodyWithResponse(ctx context.Con
 
 // StackConfigAddWithResponse Add Stack Config
 //
-// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -137362,7 +137362,7 @@ func (c *ClientWithResponses) StackConfigAddWithResponse(ctx context.Context, st
 
 // StackConfigDeleteWithResponse Delete Stack Config
 //
-// Delete a config element of a stack.
+// Delete a config element of a stack. STACK_DELETE_PLAINTEXT_CONFIG and STACK_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -137377,7 +137377,7 @@ func (c *ClientWithResponses) StackConfigDeleteWithResponse(ctx context.Context,
 
 // StackConfigSetWithBodyWithResponse Set Stack Config
 //
-// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -137392,7 +137392,7 @@ func (c *ClientWithResponses) StackConfigSetWithBodyWithResponse(ctx context.Con
 
 // StackConfigSetWithResponse Set Stack Config
 //
-// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

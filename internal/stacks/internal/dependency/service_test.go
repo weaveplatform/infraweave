@@ -3,6 +3,7 @@ package dependency_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -233,8 +234,8 @@ func (f *fakeStacks) ByIDs(_ context.Context, _ kernel.AccountID, ids []kernel.U
 	return out, nil
 }
 
-// fakeAuthz allows the actions of allow in their spaces; a non-nil err
-// fails every decision.
+// fakeAuthz allows the actions of allow in their spaces, and those they
+// cover; a non-nil err fails every decision.
 type fakeAuthz struct {
 	accessapi.Authorizer
 	allow map[accessapi.Action]map[kernel.ULID]bool
@@ -245,7 +246,12 @@ func (f *fakeAuthz) Authorize(_ context.Context, _ kernel.Principal, a accessapi
 	if f.err != nil {
 		return false, f.err
 	}
-	return f.allow[a][space], nil
+	for held, spaces := range f.allow {
+		if spaces[space] && slices.Contains(accessapi.WithCovered([]accessapi.Action{held}), a) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // fakeChecker answers every expression with err.
@@ -384,6 +390,61 @@ func TestUnitDependantSpaceAdmin(t *testing.T) {
 		denied("an update of "+dependant+"'s dependency", err)
 		_, err = g.svc.AddReferences(ctx, g.p, d.ID.String(), []dependency.ReferenceInput{{OutputName: "o", InputName: "I"}}, at)
 		denied("a reference of "+dependant+"'s dependency", err)
+	}
+}
+
+// TestUnitDependencyActions changes dependencies as callers holding one of
+// the two dependency actions on the dependant's space: each decides its
+// own operations and none of the other's, and neither makes a stack the
+// caller cannot read an upstream.
+func TestUnitDependencyActions(t *testing.T) {
+	t.Parallel()
+	g := newGraph(t)
+	ctx := t.Context()
+	ref := dependency.ReferenceInput{OutputName: "o", InputName: "I"}
+	ops := func() (dependencies, references map[string]error) {
+		g.store.deps, g.store.refs, g.store.reads = map[kernel.ULID]dependency.Dependency{}, map[kernel.ULID]dependency.Owned{}, 0
+		d := g.edge(t, "net", "base")
+		id := kernel.NewULID()
+		g.store.refs[id] = dependency.Owned{Reference: stacksapi.Reference{ID: id, OutputName: "o", InputName: "A"}, Dependency: d.ID}
+		dependencies, references = map[string]error{}, map[string]error{}
+		_, references["add"] = g.svc.AddReferences(ctx, g.p, d.ID.String(), []dependency.ReferenceInput{ref}, at)
+		_, references["update"] = g.svc.UpdateReferences(ctx, g.p, []dependency.ReferenceUpdate{{ID: id.String(), ReferenceInput: ref}}, at)
+		_, references["delete"] = g.svc.DeleteReferences(ctx, g.p, []string{id.String()})
+		_, dependencies["create"] = g.svc.Create(ctx, g.p, []dependency.Input{{Stack: "app", DependsOn: "net"}}, at)
+		_, dependencies["read to change"] = g.svc.Get(ctx, g.p, d.ID.String())
+		_, dependencies["update"] = g.svc.Update(ctx, g.p, d.ID.String(), kernel.Expect{}, true)
+		_, dependencies["delete"] = g.svc.Delete(ctx, g.p, d.ID.String(), kernel.Expect{})
+		return dependencies, references
+	}
+	check := func(what string, errs map[string]error, allowed bool) {
+		t.Helper()
+		for op, err := range errs {
+			if d, ok := errors.AsType[*core.Denied](err); allowed && err != nil || !allowed && (!ok || d.Action != accessapi.ActionSpaceAdmin) {
+				t.Errorf("%s: %s = %v, want allowed %t", what, op, err, allowed)
+			}
+		}
+	}
+	for _, tc := range []struct {
+		hold                     accessapi.Action
+		dependencies, references bool
+	}{
+		{accessapi.ActionStackDependenciesManage, true, false},
+		{accessapi.ActionStackDependenciesReferencesManage, false, true},
+		{accessapi.ActionSpaceAdmin, true, true},
+	} {
+		g.authz.allow = map[accessapi.Action]map[kernel.ULID]bool{
+			accessapi.ActionSpaceRead: {g.mine: true}, tc.hold: {g.mine: true},
+		}
+		dependencies, references := ops()
+		check(string(tc.hold)+" on dependencies", dependencies, tc.dependencies)
+		check(string(tc.hold)+" on references", references, tc.references)
+		if !tc.dependencies {
+			continue
+		}
+		if _, err := g.svc.Create(ctx, g.p, []dependency.Input{{Stack: "app", DependsOn: "vault"}}, at); !errorAs[*dependency.NoStack](err) {
+			t.Errorf("%s: a hidden upstream = %v", tc.hold, err)
+		}
 	}
 }
 
