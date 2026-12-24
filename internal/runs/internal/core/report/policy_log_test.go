@@ -40,7 +40,10 @@ func TestUnitPlanningLogEndsWithWhatThePlanPoliciesSaid(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			w := policyWorld(tc.out)
 			cut := int64(3)
-			if _, err := w.send(t, workersapi.Report{StateVersion: 2, State: kernel.RunStatePlanning, Event: workersapi.ReportSucceeded, Delta: &kernel.PlanDelta{Add: 1}, LogChunks: &cut}); err != nil {
+			if _, err := w.send(
+				t,
+				workersapi.Report{StateVersion: 2, State: kernel.RunStatePlanning, Event: workersapi.ReportSucceeded, Delta: &kernel.PlanDelta{Add: 1}, LogChunks: &cut},
+			); err != nil {
 				t.Fatal(err)
 			}
 			chunk, written := w.s.chunks[cut]

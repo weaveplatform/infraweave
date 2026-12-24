@@ -532,29 +532,9 @@ func (s *Service) Views(ctx context.Context, p kernel.Principal, runs ...lifecyc
 	if err != nil {
 		return nil, err
 	}
-	settings := make(map[kernel.ULID]stacksapi.Settings, len(stackIDs))
-	held := map[kernel.ULID][]accessapi.Action{}
-	for _, id := range stackIDs {
-		st, err := s.d.Stacks.Settings(ctx, acct, id)
-		if err != nil {
-			return nil, err //nolint:wrapcheck // the stacks domain names the read
-		}
-		settings[id] = st
-		if _, ok := held[st.Space]; !ok {
-			if held[st.Space], err = s.d.Authz.Actions(ctx, p, st.Space); err != nil {
-				return nil, err //nolint:wrapcheck // the snapshot's read names itself
-			}
-		}
-	}
-	for _, r := range runs {
-		if r.Module == nil {
-			continue
-		}
-		if _, ok := held[r.Module.Space]; !ok {
-			if held[r.Module.Space], err = s.d.Authz.Actions(ctx, p, r.Module.Space); err != nil {
-				return nil, err //nolint:wrapcheck // the snapshot's read names itself
-			}
-		}
+	settings, held, err := s.permissions(ctx, p, runs, stackIDs)
+	if err != nil {
+		return nil, err
 	}
 	versions, err := s.versionsOf(ctx, acct, runs)
 	if err != nil {
@@ -594,6 +574,45 @@ func (s *Service) Views(ctx context.Context, p kernel.Principal, runs ...lifecyc
 		}
 	}
 	return out, nil
+}
+
+// permissions are the settings of the stacks stackIDs, and the actions p
+// holds in the space of each and of each module run's module.
+func (s *Service) permissions(
+	ctx context.Context,
+	p kernel.Principal,
+	runs []lifecycle.Run,
+	stackIDs []kernel.ULID,
+) (map[kernel.ULID]stacksapi.Settings, map[kernel.ULID][]accessapi.Action, error) {
+	settings := make(map[kernel.ULID]stacksapi.Settings, len(stackIDs))
+	held := map[kernel.ULID][]accessapi.Action{}
+	for _, id := range stackIDs {
+		st, err := s.d.Stacks.Settings(ctx, p.AccountID, id)
+		if err != nil {
+			return nil, nil, err //nolint:wrapcheck // the stacks domain names the read
+		}
+		settings[id] = st
+		if _, ok := held[st.Space]; !ok {
+			actions, err := s.d.Authz.Actions(ctx, p, st.Space)
+			if err != nil {
+				return nil, nil, err //nolint:wrapcheck // the snapshot's read names itself
+			}
+			held[st.Space] = actions
+		}
+	}
+	for _, r := range runs {
+		if r.Module == nil {
+			continue
+		}
+		if _, ok := held[r.Module.Space]; !ok {
+			actions, err := s.d.Authz.Actions(ctx, p, r.Module.Space)
+			if err != nil {
+				return nil, nil, err //nolint:wrapcheck // the snapshot's read names itself
+			}
+			held[r.Module.Space] = actions
+		}
+	}
+	return settings, held, nil
 }
 
 // Allowed are the actions a caller holding held may take on r: one for

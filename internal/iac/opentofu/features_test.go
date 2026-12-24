@@ -44,8 +44,9 @@ func TestUnitCheckFeaturesOrder(t *testing.T) {
 		"CONCISE 1.10.0", "CONCISE_PLAN 1.7.0", "CPU_PROFILING 1.11.0", "EPHEMERAL_RESOURCES 1.11.0",
 		"JSON_INTO 1.12.0", "OTEL_TRACING 1.10.0", "STATE_ENCRYPTION 1.7.0",
 	}
-	var got []string
-	for _, f := range CheckFeatures(nil) {
+	features := CheckFeatures(nil)
+	got := make([]string, 0, len(features))
+	for _, f := range features {
 		got = append(got, string(f.Feature)+" "+f.Required.String())
 	}
 	if !slices.Equal(got, want) {

@@ -194,8 +194,10 @@ func signInRecord(x seeded, p sso.Provider, login, subject string) sso.SignInRec
 	_, h := session.NewSecret()
 	return sso.SignInRecord{
 		Provider: p,
-		Identity: sso.Identity{Subject: subject, Login: login, Name: login, Groups: []string{"dev"}, SID: "sid-" + subject,
-			AvatarURL: "https://avatars.test/" + subject},
+		Identity: sso.Identity{
+			Subject: subject, Login: login, Name: login, Groups: []string{"dev"}, SID: "sid-" + subject,
+			AvatarURL: "https://avatars.test/" + subject,
+		},
 		Session: session.Session{
 			ID: kernel.NewULID(), OrganizationID: x.org, Channel: session.ChannelWeb,
 			ActorKind: kernel.PrincipalUser, Login: login, Name: login, Email: login + "@x.test", Teams: []string{"dev"},

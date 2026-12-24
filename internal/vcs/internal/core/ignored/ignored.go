@@ -104,7 +104,10 @@ func (s *Service) Record(ctx context.Context, account kernel.AccountID, stack ke
 	}
 	commit.Message, _, _ = strings.Cut(commit.Message, "\n")
 	commit.Message = strings.TrimSuffix(commit.Message, "\r")
-	if err := s.d.Store.RecordIgnored(ctx, Record{Account: account, ID: kernel.NewULID(), Stack: stack, Commit: commit, Reason: reason, Policies: policies, CreatedAt: s.d.Now()}); err != nil {
+	if err := s.d.Store.RecordIgnored(
+		ctx,
+		Record{Account: account, ID: kernel.NewULID(), Stack: stack, Commit: commit, Reason: reason, Policies: policies, CreatedAt: s.d.Now()},
+	); err != nil {
 		return fmt.Errorf("vcs: record ignored trigger: %w", err)
 	}
 	return nil

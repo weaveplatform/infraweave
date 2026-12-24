@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 
-	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
@@ -19,10 +18,10 @@ func (e *SampleDenied) Error() string { return "policy evidence read denied" }
 
 // Detail tells the caller which grant would open the evidence.
 func (e *SampleDenied) Detail() string {
-	switch accessapi.Action(e.Action) {
-	case accessapi.ActionPolicySimulate:
+	switch e.Action {
+	case "POLICY_SIMULATE":
 		return "Reading a stack policy's raw evidence needs POLICY_SIMULATE in the policy's space and in the space it was evaluated in, or administration of the root space."
-	case accessapi.ActionSpaceAdmin:
+	case "SPACE_ADMIN":
 		return "Reading this policy's raw evidence needs administration of the root space."
 	default:
 		return "You may not perform " + e.Action + " here."
