@@ -35,7 +35,7 @@ func (s *Service) Destroy(ctx context.Context, p kernel.Principal, id kernel.ULI
 	if err != nil {
 		return err //nolint:wrapcheck // the stacks domain names the read
 	}
-	_, err = s.destroyRun(ctx, p, settings)
+	_, err = s.destroyRun(ctx, p, settings, true)
 	return err
 }
 
@@ -69,7 +69,7 @@ func (s *Service) DestroyTrigger(ctx context.Context, p kernel.Principal, slug s
 		if err := s.destroyable(ctx, settings); err != nil {
 			return err
 		}
-		run, err := s.destroyRun(ctx, p, settings)
+		run, err := s.destroyRun(ctx, p, settings, false)
 		if err != nil {
 			return err
 		}
@@ -123,8 +123,8 @@ func (s *Service) destroyable(ctx context.Context, st stacksapi.Settings) error 
 // its branch head, in the transaction ctx carries, which holds the
 // stack's row. A stack that is disabled, locked by another caller or
 // tracks no commit is refused with a *stacksapi.Undestroyable that says
-// so.
-func (s *Service) destroyRun(ctx context.Context, p kernel.Principal, st stacksapi.Settings) (lifecycle.Run, error) {
+// so. deletes marks the run as the stack's deletion's.
+func (s *Service) destroyRun(ctx context.Context, p kernel.Principal, st stacksapi.Settings, deletes bool) (lifecycle.Run, error) {
 	commit, err := s.commit(ctx, p.AccountID, st, "", "")
 	if errors.Is(err, ErrNoCommit) {
 		return lifecycle.Run{}, &stacksapi.Undestroyable{
@@ -137,7 +137,7 @@ func (s *Service) destroyRun(ctx context.Context, p kernel.Principal, st stacksa
 	commit.Branch = st.Branch
 	run, _, err := s.d.Lifecycle.Create(ctx, lifecycle.NewRun{
 		Account: p.AccountID, Stack: st.ID, Type: kernel.RunTypeDestroy, Commit: commit,
-		Actor: lifecycle.ActorOf(p),
+		Actor: lifecycle.ActorOf(p), DeletesStack: deletes,
 	})
 	if l, ok := errors.AsType[*lifecycle.Locked](err); ok {
 		return lifecycle.Run{}, &stacksapi.Undestroyable{

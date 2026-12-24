@@ -217,8 +217,11 @@ type Run struct {
 	// DestroySkipped is set on a test run whose environment skips its
 	// destroy: it passes through DESTROYING, which destroys nothing.
 	DestroySkipped bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// DeletesStack is set on the DESTROY run a stack's deletion created,
+	// whose finish deletes the stack.
+	DeletesStack bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // Owner is the ID of the stack or the module r belongs to.
@@ -627,6 +630,8 @@ type NewRun struct {
 	// ExpectFailure is whether a module's test run is expected to fail,
 	// nil for a run that is no test case.
 	ExpectFailure *bool
+	// DeletesStack marks the DESTROY run a stack's deletion creates.
+	DeletesStack bool
 }
 
 // Override is a run-local environment value from a proposal or a trigger's
@@ -710,8 +715,8 @@ func (l *Lifecycle) Create(ctx context.Context, n NewRun) (Run, bool, error) {
 	run := Run{
 		Organization: organization,
 		Account:      n.Account, ID: kernel.NewULID(), Stack: n.Stack, Module: n.Module, Title: n.Title, Type: n.Type,
-		ExpectFailure: n.ExpectFailure,
-		State:         kernel.RunStateQueued, Version: 1, StateChangedAt: now, Commit: n.Commit,
+		ExpectFailure: n.ExpectFailure, DeletesStack: n.DeletesStack,
+		State: kernel.RunStateQueued, Version: 1, StateChangedAt: now, Commit: n.Commit,
 		TriggeredBy: n.Actor.Login, Priority: priority, DriftDetection: n.DriftDetection,
 		RuntimeConfig: n.RuntimeConfig, ResolvedConfig: n.Resolved,
 		ForceApply: n.ForceApply, LocalWorkspace: n.LocalWorkspace,
