@@ -114,7 +114,7 @@ func TestAccHandlers(t *testing.T) {
 	tofu := api.StackInput{
 		Name: "Tofu", Repository: "infra", Branch: "main", Space: new("team"), Provider: new(api.VCSProviderGIT),
 		VendorConfig: &api.StackConfigVendorInput{Opentofu: &api.StackConfigVendorOpenTofuInput{
-			Concise: new(true),
+			Concise: new(true), LockfileReadonly: new(true),
 		}},
 	}
 	created, err = s.StackCreate(admin, api.StackCreateRequestObject{
@@ -124,7 +124,7 @@ func TestAccHandlers(t *testing.T) {
 		t.Fatal(err)
 	}
 	ot, err := created.(api.StackCreate201JSONResponse).Body.VendorConfig.AsStackConfigVendorOpenTofu()
-	if err != nil || !ot.Concise || ot.WorkflowTool != api.OpenTofuWorkflowToolOPENTOFU {
+	if err != nil || !ot.Concise || !ot.LockfileReadonly || ot.WorkflowTool != api.OpenTofuWorkflowToolOPENTOFU {
 		t.Errorf("an OpenTofu stack's vendorConfig %+v, %v", ot, err)
 	}
 	external := func(at string, err error) {

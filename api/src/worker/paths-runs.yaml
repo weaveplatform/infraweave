@@ -374,6 +374,12 @@ components:
             as the conciseApply workflow template parameter does. Only an
             OpenTofu stack that enables concise output, on release 1.10 or
             later, sets it.
+        lockfileReadonly:
+          type: boolean
+          description: >-
+            Whether the built-in init command passes -lockfile=readonly, as
+            the lockfileReadonly workflow template parameter does. Only an
+            OpenTofu stack that enables a read-only lock file sets it.
     RunSpecTerragrunt:
       description: >-
         The Terragrunt the launcher mounts beside the tool, present for a

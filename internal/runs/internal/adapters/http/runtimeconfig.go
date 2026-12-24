@@ -50,6 +50,7 @@ func resolvedOf(record *runtimeconfig.Record) *api.RuntimeConfig {
 			Version: t.Version, WorkflowTool: api.OpenTofuWorkflowTool(t.WorkflowTool),
 			Concise: t.Concise, EnableCPUProfiling: t.EnableCPUProfiling,
 			ExternalStateAccessEnabled: t.ExternalStateAccessEnabled, UseSmartSanitization: t.UseSmartSanitization,
+			LockfileReadonly: t.LockfileReadonly,
 		}
 	}
 	if t := c.Terragrunt; t != nil {

@@ -1861,7 +1861,8 @@ components:
         lockfileReadonly:
           description: >-
             When enabled, the built-in workflow passes -lockfile=readonly to tofu
-            init, which then fails rather than change the dependency lock file.
+            init, which then leaves the dependency lock file as it is and fails
+            when the file does not lock a provider the configuration needs.
           type: boolean
         useSmartSanitization:
           description: Whether smart sanitization is enabled.
@@ -4877,7 +4878,8 @@ components:
         lockfileReadonly:
           description: >-
             When enabled, the built-in workflow passes -lockfile=readonly to tofu
-            init, which then fails rather than change the dependency lock file.
+            init, which then leaves the dependency lock file as it is and fails
+            when the file does not lock a provider the configuration needs.
           type: boolean
         supportedFeatures:
           description: OpenTofu features supported by the configured version.
@@ -4936,7 +4938,8 @@ components:
         lockfileReadonly:
           description: >-
             When enabled, the built-in workflow passes -lockfile=readonly to tofu
-            init, which then fails rather than change the dependency lock file.
+            init, which then leaves the dependency lock file as it is and fails
+            when the file does not lock a provider the configuration needs.
           nullable: true
           type: boolean
         useSmartSanitization:

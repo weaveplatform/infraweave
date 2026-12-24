@@ -6901,7 +6901,7 @@ type OpenTofuRuntimeConfig struct {
 	// ExternalStateAccessEnabled Whether external state access is enabled.
 	ExternalStateAccessEnabled bool `json:"externalStateAccessEnabled"`
 
-	// LockfileReadonly When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then fails rather than change the dependency lock file.
+	// LockfileReadonly When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then leaves the dependency lock file as it is and fails when the file does not lock a provider the configuration needs.
 	LockfileReadonly bool `json:"lockfileReadonly"`
 
 	// UseSmartSanitization Whether smart sanitization is enabled.
@@ -10264,7 +10264,7 @@ type StackConfigVendorOpenTofu struct {
 	// Kind The concrete type, for union and interface responses.
 	Kind StackConfigVendorOpenTofuKind `json:"kind"`
 
-	// LockfileReadonly When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then fails rather than change the dependency lock file.
+	// LockfileReadonly When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then leaves the dependency lock file as it is and fails when the file does not lock a provider the configuration needs.
 	LockfileReadonly bool `json:"lockfileReadonly"`
 
 	// SupportedFeatures OpenTofu features supported by the configured version.
@@ -10301,7 +10301,7 @@ type StackConfigVendorOpenTofuInput struct {
 	// ExternalStateAccessEnabled Indicates whether you can access the Stack state file from other stacks or outside of infraweave.
 	ExternalStateAccessEnabled *bool `json:"externalStateAccessEnabled,omitempty"`
 
-	// LockfileReadonly When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then fails rather than change the dependency lock file.
+	// LockfileReadonly When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then leaves the dependency lock file as it is and fails when the file does not lock a provider the configuration needs.
 	LockfileReadonly *bool `json:"lockfileReadonly,omitempty"`
 
 	// UseSmartSanitization If Smart sanitization should be used for sanitizing plans and resources.
