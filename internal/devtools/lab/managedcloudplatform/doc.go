@@ -347,7 +347,7 @@
 // <cloud>/kubeconfig.json, which it writes from the cluster stage's output
 // when missing, and writes cleanup.json: each cloud's stages, setup and
 // readback, the platform's offboarding, the externals and the runner;
-// and evidence/leftovers.json, the stacks, contexts and integrations offboarding
+// and evidence/leftovers.json, what gherkin feature scenarios left that offboarding
 // found left by gherkin feature scenarios, which fail the cleanup. It
 // records the setup's removal and the offboarding in the journal,
 // mirrors the journal to RunState, reaches each cloud through its

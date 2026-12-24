@@ -389,17 +389,17 @@ func (w *wholeRun) profileManifest(shared string, d capabilityprofile.Definition
 
 // LeftoversFile is where, below the run's evidence directory and a
 // directory named for the capability profile, a deployed target's
-// leftover check records the spaces, stacks and contexts it found.
+// leftover check records what it found.
 const LeftoversFile = "leftovers.json"
 
 // ErrLeftovers fails a capability profile whose gherkin feature scenarios
-// left a space, a stack, a context or an integration in the run space.
-var ErrLeftovers = errors.New("gherkin feature scenarios left spaces, stacks, contexts or integrations behind")
+// left anything in the run space.
+var ErrLeftovers = errors.New("gherkin feature scenarios left resources behind")
 
 // leftovers lists, with the accountAdmin key, the spaces below the run
-// space, and the stacks, contexts and integrations in or below it, whose names carry
-// the prefix of a gherkin feature scenario's names: what a cleanup did
-// not delete, which offboarding's deletion of the run space would
+// space, and what in or below it keeps a space from being deleted, other
+// than the run's own worker pools: what a gherkin feature scenario's
+// cleanup did not delete, which offboarding's deletion of the run space would
 // otherwise refuse only at teardown, naming no capability profile. It
 // records each as its kind and name, an empty list when there are none, in <evidence>/<name>/leftovers.json and fails when it found
 // any or could not look.
@@ -424,7 +424,7 @@ func (w *wholeRun) leftovers(ctx context.Context, name string) error {
 		return fmt.Errorf("%w: the leftover check: %w", ErrRun, err)
 	}
 	if len(names) > 0 {
-		w.line(name + " left " + strconv.Itoa(len(names)) + " spaces, stacks, contexts or integrations in the run space")
+		w.line(name + " left " + strconv.Itoa(len(names)) + " resources in the run space")
 		return fmt.Errorf("%w: %s left %s in the run space; %s/%s/%s lists them",
 			ErrLeftovers, name, strings.Join(names, ", "), evidence.Directory, name, LeftoversFile)
 	}

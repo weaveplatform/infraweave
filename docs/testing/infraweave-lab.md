@@ -981,14 +981,18 @@ with its own `coverage/`, `evidence/acceptance.log`,
 deployment's diagnostics in its `evidence/` and `refusals.json`, what the
 clouds and providers refused, without identifiers. After a capability profile
 on the deployed target, the run lists the spaces below the run space, and
-the stacks, contexts and AWS and Azure integrations in or below it, with
-the `accountAdmin` key and records those whose names start `acc-` or
-`fed-`, what a gherkin feature scenario's
-cleanup left, each as its kind and name, in
+every kind that keeps a space from being deleted in or below it, with
+the `accountAdmin` key and records them, whatever their names, as what a
+gherkin feature scenario's cleanup left, each as its kind and name, in
 `evidence/<name>/leftovers.json` of the run directory, an empty list when
 there are none; any such leftover, or a list that cannot be read, fails
-that capability profile. The teardown's offboarding records the stacks,
-contexts and integrations whose names start `acc-` or `fed-`, in every account of every run
+that capability profile. The kinds are stacks, modules, Terraform
+providers, contexts, policies, Azure, AWS and version control
+integrations, and worker pools, of which only one whose name starts
+`acc-` counts, since the run's own are attached there; a test holds the
+list to the guards the product refuses a space's deletion with. The
+teardown's offboarding records the same in the run space, and those whose
+names start `acc-` or `fed-` anywhere else, in every account of every run
 organization, in `evidence/leftovers.json` of the run directory before it
 deletes them; any it names fails the run once they are deleted, as
 [`infraweave-lab down`](#infraweave-lab-down) describes. Beside them:
@@ -1208,15 +1212,18 @@ journal.
 
 Offboarding takes each run organization apart through the platform's API
 as the test user, never its database, in this order. In each account of
-each organization the onboarding record names, it lists the stacks, the
-contexts and the Azure and AWS integrations whose names start `acc-` or
-`fed-`, a relying party's own, and records everything found so far in `evidence/leftovers.json`; then it
-deletes those stacks, whose deletion takes each stack's Google Cloud
-integration and service account with it, then those contexts, which the
-platform keeps while a stack is attached and which keep their space from
-being deleted, then those integrations, each Azure
-deletion taking its Entra application with it, then the run space and
-the keys. Last, the operator deletes each organization. Each deletion is
+each organization the onboarding record names, it lists every kind
+that keeps a space from being deleted, taking what is in the run space or
+below it, whatever its name, and what is elsewhere with a name that starts
+`acc-` or `fed-`, a relying party's own; of the run space's worker pools
+it takes only those named `acc-`, since the others are the run's own. It
+records everything found so far in `evidence/leftovers.json`; then it
+deletes the stacks, whose deletion takes each stack's Google Cloud
+integration and service account with it, then the modules and Terraform
+providers, then what those used, which the platform keeps while a stack or
+a module is attached: the contexts, the policies, the integrations, each
+Azure deletion taking its Entra application with it, and the worker pools.
+Then it deletes the spaces below the run space, the run space and the keys. Last, the operator deletes each organization. Each deletion is
 read back as 404; whatever is already absent counts as done, so a
 repeated teardown passes, and offboarding never waits on an
 organization's purge. A stack that refuses its deletion, such as one with

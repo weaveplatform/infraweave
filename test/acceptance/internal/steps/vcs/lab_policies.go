@@ -80,7 +80,7 @@ func (s *liveLabSteps) policyEvidence(ctx context.Context, name string, table *g
 		if len(row.Cells) != 6 {
 			return fmt.Errorf("%w: live policy assertion needs six columns", harness.ErrStep)
 		}
-		key, policyName, kind := row.Cells[0].Value, row.Cells[1].Value, row.Cells[2].Value
+		key, policyName, kind := row.Cells[0].Value, s.w.Resolve(row.Cells[1].Value), row.Cells[2].Value
 		engine, outcome, flag := row.Cells[3].Value, row.Cells[4].Value, row.Cells[5].Value
 		found, owners := false, map[string]bool{}
 		for _, receipt := range run.PolicyReceipts {

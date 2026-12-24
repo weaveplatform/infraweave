@@ -20,6 +20,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/lab/spacekinds"
 )
 
 // deployedAPI models the public API a deployed target reaches: the token
@@ -535,5 +536,39 @@ func TestUnitALedgerKeepsTheAnswerItRecords(t *testing.T) {
 	}
 	if json.NewDecoder(resp.Body).Decode(&body) != nil || body.ID != "ctx" || !slices.Equal(paths(w.created()), []string{"/api/v1/contexts/ctx"}) {
 		t.Errorf("the answer %q, created %v", body.ID, w.created())
+	}
+}
+
+// The server refuses to delete a policy a stack is attached to, so what a
+// scenario attached goes after the stacks and modules it was attached to,
+// and every kind that keeps a space goes at all.
+func TestUnitADeployedCleanupDeletesEveryKindASpaceIsKeptByAfterWhatUsesIt(t *testing.T) {
+	api := &deployedAPI{kept: map[string][]string{}}
+	d := deployedFixture(t, api)
+	w := deployedWorld(t, d)
+	if _, err := w.StartServer(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, k := range spacekinds.All {
+		for _, c := range k.Collections {
+			if _, err := w.API.Do(t.Context(), http.MethodPost, "/api/v1/"+c, map[string]string{"name": c}); err != nil {
+				t.Fatal(err)
+			}
+			want = append(want, c+"/"+c)
+		}
+	}
+	if err := d.end(t.Context(), w); err != nil {
+		t.Fatal(err)
+	}
+	if got := slices.Sorted(slices.Values(api.deletes)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+		t.Fatalf("deleted %v; want each of %v once", got, want)
+	}
+	for _, used := range []string{"policies/policies", "contexts/contexts", "worker-pools/worker-pools", "azure-integrations/azure-integrations"} {
+		for _, user := range []string{"stacks/stacks", "modules/modules"} {
+			if slices.Index(api.deletes, used) < slices.Index(api.deletes, user) {
+				t.Errorf("deleted %s before %s: %v", used, user, api.deletes)
+			}
+		}
 	}
 }

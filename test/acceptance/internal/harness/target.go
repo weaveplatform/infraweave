@@ -26,6 +26,7 @@ import (
 	"github.com/weaveplatform/infraweave/pkg/sdk"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 	"github.com/weaveplatform/infraweave/test/lab/deployment"
+	"github.com/weaveplatform/infraweave/test/lab/spacekinds"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -341,8 +342,9 @@ func (d *Deployed) topSpace(ctx context.Context) (string, error) {
 	return d.top, d.topErr
 }
 
-// end deletes, newest first, everything the scenario created through the
-// deployed server, and reads each back as not found: with the home key's
+// end deletes everything the scenario created through the deployed server,
+// newest first with the stacks and modules before what they use, and reads
+// each back as not found: with the home key's
 // token, and, when that answers not found for a member another tenant's
 // token created, with the creator's token. A member of another
 // organization is not found by the home key, so its own readback alone
@@ -356,8 +358,19 @@ func (d *Deployed) end(ctx context.Context, w *World) error {
 	if c == nil {
 		return fmt.Errorf("%w: the scenario created %d resources and holds no token to delete them", ErrStep, len(created))
 	}
+	slices.Reverse(created)
+	slices.SortStableFunc(created, func(a, b createdResource) int {
+		switch first, second := attaches(a.path), attaches(b.path); {
+		case first == second:
+			return 0
+		case first:
+			return -1
+		default:
+			return 1
+		}
+	})
 	var err error
-	for _, r := range slices.Backward(created) {
+	for _, r := range created {
 		clients := []*sdk.Client{c}
 		if r.token != "" && r.token != w.homeToken {
 			creator, cerr := w.Client("A", r.token)
@@ -402,11 +415,24 @@ func deleteCreated(ctx context.Context, clients []*sdk.Client, path string) erro
 
 // cleaned are the collections whose members a scenario creates by a POST
 // answered 201 with the member's id, and deletes at /<collection>/<id>: the
-// spaces, stacks, worker pools, contexts and role bindings, and each version
-// control provider's integrations.
-var cleaned = regexp.MustCompile(`^/api/v1/(spaces|stacks|worker-pools|contexts|api-key-role-bindings|` +
-	`github-enterprise-integrations|gitlab-integrations|bitbucket-cloud-integrations|bitbucket-datacenter-integrations|` +
-	`azure-dev-ops-repo-integrations)$`)
+// spaces, the kinds that keep one from being deleted and the role bindings.
+var cleaned = func() *regexp.Regexp {
+	collections := []string{"spaces", "api-key-role-bindings"}
+	for _, k := range spacekinds.All {
+		collections = append(collections, k.Collections...)
+	}
+	return regexp.MustCompile(`^/api/v1/(` + strings.Join(collections, "|") + `)$`)
+}()
+
+// attaches reports whether path is of a kind others are attached to: the
+// server refuses to delete a policy, a context, a worker pool or an
+// integration a stack or a module still uses.
+func attaches(path string) bool {
+	collection, _, _ := strings.Cut(strings.TrimPrefix(path, "/api/v1/"), "/")
+	return slices.ContainsFunc(spacekinds.All, func(k spacekinds.Kind) bool {
+		return k.Attaches && slices.Contains(k.Collections, collection)
+	})
+}
 
 // ledger is the transport of a scenario's requests to the deployed server,
 // which records each member of a cleaned collection it creates, with the
@@ -442,16 +468,21 @@ func (l *ledger) RoundTrip(req *http.Request) (*http.Response, error) {
 const scenarioPrefix = "acc-"
 
 // Leftovers are what the home key reads on the deployed server that a
-// scenario created and its cleanup left: the spaces, stacks, worker pools
-// and contexts whose names carry a scenario's prefix, and the member key's
+// scenario created and its cleanup left: the spaces, and the members
+// of every kind that keeps one, whose names carry a scenario's prefix, and
+// the member key's
 // role bindings, which only a scenario gives it.
 func (d *Deployed) Leftovers(ctx context.Context) ([]string, error) {
 	c, _, err := d.client(ctx, &http.Client{Transport: d.transport, Timeout: deployedTimeout}, d.Tenants[accountAdminName])
 	if err != nil {
 		return nil, err
 	}
+	collections := []string{"spaces"}
+	for _, k := range spacekinds.All {
+		collections = append(collections, k.Lists...)
+	}
 	var out []string
-	for _, collection := range []string{"spaces", "stacks", "worker-pools", "contexts"} {
+	for _, collection := range collections {
 		resp, err := c.Do(ctx, http.MethodGet, "/api/v1/"+collection, nil)
 		if err != nil {
 			return nil, fmt.Errorf("list the %s: %w", collection, err)
