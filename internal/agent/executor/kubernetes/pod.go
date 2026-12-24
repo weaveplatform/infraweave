@@ -43,6 +43,25 @@ const (
 	handedOff         = "delivered"
 )
 
+// The annotations that ask node consolidation to leave a run's Pods where
+// they are: Karpenter reads the first, as EKS Auto Mode and AKS node
+// auto-provisioning do, and the cluster autoscaler the second, as GKE and
+// AKS do. Nothing can move a run to another Pod, so an evicted one fails
+// its run. A node that fails, is reclaimed or is drained by force ignores
+// both.
+//
+// ref: https://karpenter.sh/docs/concepts/disruption/#pod-level-controls
+// ref: https://github.com/kubernetes/autoscaler/blob/master/cluster-autoscaler/FAQ.md § "What types of pods can prevent CA from removing a node?"
+const (
+	AnnotationKarpenterKeep   = "karpenter.sh/do-not-disrupt"
+	AnnotationAutoscalerEvict = "cluster-autoscaler.kubernetes.io/safe-to-evict"
+)
+
+// keepInPlace are the annotations of a new Pod that holds a run.
+func keepInPlace() map[string]string {
+	return map[string]string{AnnotationKarpenterKeep: "true", AnnotationAutoscalerEvict: "false"}
+}
+
 // The emptyDir volumes of a run Pod. The binary and tools volumes hold one
 // executable and at most two verified tools, MaxTool each.
 const (
@@ -167,6 +186,7 @@ func pod(c Config, j executor.Job, tools []executor.Tool, active time.Duration) 
 				LabelWorker: j.Worker, LabelRun: j.Run, "app.kubernetes.io/managed-by": "infraweave-worker-controller",
 				LabelVendor: j.Execution.Vendor, LabelTool: j.Execution.Tool,
 			},
+			Annotations:     keepInPlace(),
 			OwnerReferences: []metav1.OwnerReference{owner},
 		},
 		Spec: corev1.PodSpec{
