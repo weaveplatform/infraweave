@@ -4219,7 +4219,7 @@ policies, locks, review and export to a stack.
    `intentProjectAttachablePolicies`, `searchIntentProjects`,
    `searchIntentProjectsSuggestions`, `workerPoolSearchIntentProjects`,
    `workerPoolSearchIntentProjectsSuggestions`,
-   the public pool's `searchIntentProjects` and its suggestions,
+   the public worker pool's `searchIntentProjects` and its suggestions,
    `awsIntegrationIntentProjectAttach`,
    `awsIntegrationIntentProjectDetach`, `policyIntentProjectAttach`,
    `policyIntentProjectDetach`. A project takes a name, description,
