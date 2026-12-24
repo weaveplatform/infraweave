@@ -52,7 +52,7 @@ follows its most recent tracked run, and it is `NONE` while it has no runs
 | Vendor | the concrete type of `Stack.vendorConfig` (union `StackConfigVendor`) | There is no `vendor` field on `Stack`; see [typing traps](#9-typing-traps) [G]. |
 | Source | `provider`, `vcsIntegrationId`, `namespace`, `repository`, `repositoryURL`, `branch`, `projectRoot`, `additionalProjectGlobs`, `gitSparseCheckoutPaths` | VCS behaviour is report 11. |
 | State | `managesStateFile: Boolean!`, set once by `stackCreate(manageState:)` | Report 16. |
-| Current state | `state: StackState!`, `stateIsTerminal`, `stateSetAt`, `stateSetBy` | See [section 6](#6-stack-state). |
+| Current state | `state: StackState!`, `stateIsTerminal`, `stateSetAt`, `stateSetBy` | See [section 6](#6-stack-state); values observed in C390. |
 | Run blocker | `blocked: Boolean!`, `blocker: Run` | The run holding the stack's run lock; distinct from the user lock in [section 5](#5-lock-and-unlock-enable-and-disable) [G]. |
 | User lock | `lockedAt: Int`, `lockedBy: String`, `lockNote: String` | [G] |
 | Enabled flag | `isDisabled: Boolean!` | [G] |
@@ -429,7 +429,8 @@ jobs), not tasks or proposed runs [I: from the value descriptions].
 
 `stateIsTerminal` is true when no run is ongoing; `stateSetBy` is the run that
 last set the state [G]. `destroyedByRun` names the run that destroyed the
-stack [G]. The UI's predefined tabs group `UNCONFIRMED` as
+stack, and `failedDestroyRun` a planned destroy run that failed or was
+stopped [G] (C394). The UI's predefined tabs group `UNCONFIRMED` as
 needing attention, `FAILED` as failed, `NONE`, `CONFIRMED` and `REPLAN_REQUESTED` as on hold,
 `APPLYING`, `DESTROYING`, `INITIALIZING`, `PLANNING`, `PREPARING_APPLY` and `PREPARING_REPLAN` as in progress,
 and `FINISHED` as finished; `PREPARING`, `READY`, `DISCARDED` and `STOPPED` sit in no tab
