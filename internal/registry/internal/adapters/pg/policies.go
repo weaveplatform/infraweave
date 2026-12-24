@@ -67,11 +67,11 @@ func (s *Store) PolicyAttachment(ctx context.Context, acct kernel.AccountID, id 
 	return a, true, nil
 }
 
-// PolicyAttachments lists the module attachments of acct's policy, by
-// module.
-func (s *Store) PolicyAttachments(ctx context.Context, acct kernel.AccountID, policy kernel.ULID) ([]policyapi.ModulePolicyAttachment, error) {
+// PolicyAttachments lists the module attachments of acct's policies, by
+// policy and then module.
+func (s *Store) PolicyAttachments(ctx context.Context, acct kernel.AccountID, policies ...kernel.ULID) ([]policyapi.ModulePolicyAttachment, error) {
 	return s.policyAttachments(ctx, `SELECT `+policyColumns+` FROM module_policy_attachments
-		WHERE account_id = $1 AND policy_id = $2 ORDER BY module_id`, acct, policy)
+		WHERE account_id = $1 AND policy_id = ANY($2::uuid[]) ORDER BY policy_id, module_id`, acct, policies)
 }
 
 // ModulePolicies lists the policy attachments of acct's module, by policy.

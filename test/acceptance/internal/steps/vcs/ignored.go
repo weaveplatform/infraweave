@@ -3,9 +3,11 @@ package vcs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"reflect"
 	"strings"
 
 	"github.com/cucumber/godog"
@@ -27,6 +29,7 @@ func (s *ignoredSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^GitLab tags commit "(\w+)" of the project "([^"]+)" as "([^"]+)" in delivery "(\w+)" for integration "(\w+)" through ([AB])$`, s.tagOf)
 	sc.Step(`^token "(\w+)" searches ignored triggers of stack "([^"]+)" with '([^']*)' through ([AB])$`, s.search)
 	sc.Step(`^the ignored-trigger answer has (\d+) records for commit "(\w+)" with reason "([A-Z_]+)" and tag "([^"]*)"$`, s.answer)
+	sc.Step(`^the ignored trigger was decided by the policies '([^']*)'$`, s.decidedBy)
 	sc.Step(`^the ignored-trigger answer has (\d+) records and keeps cursor "(\w+)"$`, s.page)
 	harness.ProcessOnly(sc, `^stack "([\w-]+)" has exactly (\d+) stored ignored triggers$`, s.stored)
 	harness.ProcessOnly(sc, `^the deleted stack "([\w-]+)" has no ignored triggers$`, s.deleted)
@@ -104,7 +107,7 @@ func (s *ignoredSteps) answer(want int, commit, reason, tag string) error {
 	for _, edge := range page.Edges {
 		r := edge.Node
 		c := r.Commit
-		if r.ID == "" || r.CreatedAt == 0 || r.Reason != reason || r.Policies == nil || len(r.Policies) != 0 || c.Hash != s.w.IDs[commit] || c.Tag != tag || c.URL == "" ||
+		if r.ID == "" || r.CreatedAt == 0 || r.Reason != reason || r.Policies == nil || (len(r.Policies) != 0) != strings.HasPrefix(reason, "CUSTOM_POLICY") || c.Hash != s.w.IDs[commit] || c.Tag != tag || c.URL == "" ||
 			!strings.Contains(c.URL, c.Hash) ||
 			c.Message != subject ||
 			c.AuthorName != native.Author.Name ||
@@ -112,7 +115,27 @@ func (s *ignoredSteps) answer(want int, commit, reason, tag string) error {
 			return fmt.Errorf("%w: ignored commit metadata/reason/policy projection mismatch: %s", harness.ErrStep, response.Body)
 		}
 	}
-	fmt.Printf("Ignored-trigger evidence: records=%d reason=%s commit=%s tag=%q empty-policy-attachments=true\n", want, reason, s.w.IDs[commit], tag)
+	fmt.Printf("Ignored-trigger evidence: records=%d reason=%s commit=%s tag=%q\n", want, reason, s.w.IDs[commit], tag)
+	return nil
+}
+
+// decidedBy compares the policies of the answer's one record with want.
+func (s *ignoredSteps) decidedBy(want string) error {
+	var page ignoredAnswer
+	if json.Unmarshal(s.w.Last().Body, &page) != nil || len(page.Edges) != 1 {
+		return fmt.Errorf("%w: not one ignored trigger: %s", harness.ErrStep, s.w.Last().Body)
+	}
+	raw, err := json.Marshal(page.Edges[0].Node.Policies)
+	if err != nil {
+		return fmt.Errorf("ignored trigger policies: %w", err)
+	}
+	var got, expected any
+	if err := errors.Join(json.Unmarshal(raw, &got), json.Unmarshal([]byte(s.w.Resolve(want)), &expected)); err != nil {
+		return fmt.Errorf("ignored trigger policies: %w", err)
+	}
+	if !reflect.DeepEqual(got, expected) {
+		return fmt.Errorf("%w: the ignored trigger was decided by %s, not %s", harness.ErrStep, raw, s.w.Resolve(want))
+	}
 	return nil
 }
 

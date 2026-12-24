@@ -191,8 +191,8 @@ type Store interface {
 	// PolicyAttachment reads acct's module policy attachment id; false
 	// when acct has none.
 	PolicyAttachment(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (policyapi.ModulePolicyAttachment, bool, error)
-	// PolicyAttachments lists the module attachments of acct's policy.
-	PolicyAttachments(ctx context.Context, acct kernel.AccountID, policy kernel.ULID) ([]policyapi.ModulePolicyAttachment, error)
+	// PolicyAttachments lists the module attachments of acct's policies.
+	PolicyAttachments(ctx context.Context, acct kernel.AccountID, policies ...kernel.ULID) ([]policyapi.ModulePolicyAttachment, error)
 	// ModulePolicies lists the policy attachments of acct's module.
 	ModulePolicies(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]policyapi.ModulePolicyAttachment, error)
 	// PolicyDeleted deletes every module attachment of acct's policy.

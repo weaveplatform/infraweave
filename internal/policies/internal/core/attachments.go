@@ -333,15 +333,24 @@ func (s *Service) detachModule(ctx context.Context, p kernel.Principal, row Poli
 	return s.attached(ctx, row, policyapi.ChangeDetached)
 }
 
-// Details batches policy-owned attachment projections, excluding unreadable targets.
+// Target is the stack or the module a attaches to.
+func (a Attachment) Target() kernel.ULID {
+	if a.Module.IsZero() {
+		return a.Stack
+	}
+	return a.Module
+}
+
+// Details batches policy-owned attachment projections, excluding unreadable
+// targets. Targets are the stacks and the modules the attachments name, by ID.
 type Details struct {
 	Attachments map[kernel.ULID][]Attachment
-	Stacks      map[kernel.ULID]stacksapi.Stack
+	Targets     map[kernel.ULID]stacksapi.Stack
 	Evidence    EvidenceProjection
 }
 
 func (s *Service) Details(ctx context.Context, p kernel.Principal, rows ...Policy) (Details, error) {
-	out := Details{Attachments: map[kernel.ULID][]Attachment{}, Stacks: map[kernel.ULID]stacksapi.Stack{}}
+	out := Details{Attachments: map[kernel.ULID][]Attachment{}, Targets: map[kernel.ULID]stacksapi.Stack{}}
 	ids := make([]kernel.ULID, len(rows))
 	for i, row := range rows {
 		ids[i] = row.ID
@@ -361,16 +370,23 @@ func (s *Service) Details(ctx context.Context, p kernel.Principal, rows ...Polic
 			stackIDs = append(stackIDs, a.Stack)
 		}
 	}
-	if len(stackIDs) == 0 {
-		return out, nil
+	var onModules []policyapi.ModulePolicyAttachment
+	if s.modules != nil {
+		onModules, err = s.modules.PolicyAttachments(ctx, p.AccountID, ids...)
+		if err != nil {
+			return out, fmt.Errorf("policies: read module attachments: %w", err)
+		}
 	}
-	out.Stacks, err = s.deps.Stacks.ByIDs(ctx, p.AccountID, stackIDs)
-	if err != nil {
-		return out, fmt.Errorf("policies: read attachment targets: %w", err)
+	if len(stackIDs)+len(onModules) == 0 {
+		return out, nil
 	}
 	read, err := s.deps.Authz.Reachable(ctx, p, accessapi.ActionSpaceRead)
 	if err != nil {
 		return out, fmt.Errorf("policies: readable attachment targets: %w", err)
+	}
+	out.Targets, err = s.deps.Stacks.ByIDs(ctx, p.AccountID, stackIDs)
+	if err != nil {
+		return out, fmt.Errorf("policies: read attachment targets: %w", err)
 	}
 	tree, targetLabels, err := s.selectionData(ctx, p.AccountID, stackIDs)
 	if err != nil {
@@ -382,13 +398,37 @@ func (s *Service) Details(ctx context.Context, p kernel.Principal, rows ...Polic
 	}
 	for id, as := range all {
 		for _, a := range as {
-			st, ok := out.Stacks[a.Stack]
+			st, ok := out.Targets[a.Stack]
 			if ok && slices.Contains(read, st.Space) && effective(tree, policies[id], a, st, targetLabels[st.ID]) {
 				out.Attachments[id] = append(out.Attachments[id], a)
 			}
 		}
 	}
+	if len(onModules) == 0 {
+		return out, nil
+	}
+	modules, err := s.modules.Labelled(ctx, p.AccountID, read)
+	if err != nil {
+		return out, fmt.Errorf("policies: read attached modules: %w", err)
+	}
+	byModule := make(map[kernel.ULID]policyapi.Module, len(modules))
+	for _, m := range modules {
+		byModule[m.ID] = m
+	}
+	for _, a := range onModules {
+		if m, ok := byModule[a.Module]; ok && moduleEffective(tree, policies[a.Policy], a, m) {
+			out.Targets[m.ID] = moduleStack(p.AccountID, m)
+			out.Attachments[a.Policy] = append(out.Attachments[a.Policy], moduleAttachment(a))
+		}
+	}
 	return out, nil
+}
+
+// moduleEffective reports whether a, p's attachment to m, is in effect: p's
+// type attaches to a module, m reaches p's space, and an automatic a still
+// matches m's labels.
+func moduleEffective(tree []accessapi.SpaceNode, p Policy, a policyapi.ModulePolicyAttachment, m policyapi.Module) bool {
+	return moduleAttachable(p.Type) && reachable(tree, m.Space, p.Space) && (!a.Auto || automaticMatch(p.Labels, m.Labels))
 }
 
 // StackAttachment reads an attachment only under its actual target stack.
@@ -460,7 +500,7 @@ func (s *Service) AttachedPolicies(ctx context.Context, p kernel.Principal, stac
 			if ok && hasTarget && slices.Contains(read, row.Space) && slices.Contains(read, st.Space) && effective(tree, row, a, st, targetLabels[stack]) {
 				out[stack] = append(
 					out[stack],
-					stacksapi.AttachedPolicy{ID: a.ID, Policy: row.ID, Name: row.Name, Body: row.Body, Type: string(row.Type), Labels: row.Labels, Autoattached: a.Autoattached},
+					stacksapi.AttachedPolicy{ID: a.ID, Policy: row.ID, Name: row.Name, Body: row.Body, Type: string(row.Type), Labels: row.Labels, Autoattached: a.Autoattached, TemplateSlug: row.TemplateSlug()},
 				)
 			}
 		}

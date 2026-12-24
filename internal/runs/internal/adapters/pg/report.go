@@ -73,6 +73,13 @@ func (s *Store) IndexChunk(ctx context.Context, run lifecycle.Run, c report.Chun
 	return nil
 }
 
+// NextChunk is the sequence number after the last chunk of run's log of
+// state version version, whether its worker indexed or counted it.
+func (s *Store) NextChunk(ctx context.Context, run lifecycle.Run, version int64) (int64, error) {
+	e, err := s.Extent(ctx, run.Account, run.ID, version, 0)
+	return e.Chunks, err
+}
+
 // CountChunks records n as how many chunks run's worker cut its log of
 // state version version into.
 func (s *Store) CountChunks(ctx context.Context, run lifecycle.Run, version, n int64) error {

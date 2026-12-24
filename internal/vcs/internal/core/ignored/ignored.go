@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -40,11 +41,23 @@ var Fields = []search.Field{
 
 var reasons = []string{DisabledByLabel, TagsIgnored, NoAffectedFiles, CustomPolicy, CustomPolicyNoTrigger, RunLimitReached}
 
+// Policy is a push policy that decided an ignored trigger, under the name it
+// had then.
+type Policy struct {
+	ID   kernel.ULID `json:"id"`
+	Name string      `json:"name"`
+	// Deleted is what a search finds of the policy now, and is never stored.
+	Deleted bool `json:"-"`
+}
+
+// Record is one event that started no run on a stack. Policies is empty for
+// a reason no policy decided.
 type Record struct {
 	Account   kernel.AccountID
 	ID, Stack kernel.ULID
 	Commit    stacksapi.Commit
 	Reason    string
+	Policies  []Policy
 	CreatedAt time.Time
 }
 
@@ -66,7 +79,9 @@ type (
 		Store  Store
 		Stacks stacksapi.Stacks
 		Authz  accessapi.Authorizer
-		Now    func() time.Time
+		// Policies tells which policies of a record still exist.
+		Policies policyapi.PolicyIdentities
+		Now      func() time.Time
 	}
 	Service struct{ d Deps }
 )
@@ -80,7 +95,7 @@ func New(d Deps) *Service {
 
 // Record joins the live evaluator's completion transaction. Its caller already
 // holds the account and stack; this package never gates recording by tier.
-func (s *Service) Record(ctx context.Context, account kernel.AccountID, stack kernel.ULID, commit stacksapi.Commit, reason string) error {
+func (s *Service) Record(ctx context.Context, account kernel.AccountID, stack kernel.ULID, commit stacksapi.Commit, reason string, policies []Policy) error {
 	if !tx.In(ctx) {
 		return ErrNoTransaction
 	}
@@ -89,7 +104,7 @@ func (s *Service) Record(ctx context.Context, account kernel.AccountID, stack ke
 	}
 	commit.Message, _, _ = strings.Cut(commit.Message, "\n")
 	commit.Message = strings.TrimSuffix(commit.Message, "\r")
-	if err := s.d.Store.RecordIgnored(ctx, Record{Account: account, ID: kernel.NewULID(), Stack: stack, Commit: commit, Reason: reason, CreatedAt: s.d.Now()}); err != nil {
+	if err := s.d.Store.RecordIgnored(ctx, Record{Account: account, ID: kernel.NewULID(), Stack: stack, Commit: commit, Reason: reason, Policies: policies, CreatedAt: s.d.Now()}); err != nil {
 		return fmt.Errorf("vcs: record ignored trigger: %w", err)
 	}
 	return nil
@@ -128,7 +143,36 @@ func (s *Service) Search(ctx context.Context, p kernel.Principal, slug string, i
 	if err != nil {
 		return rows, fmt.Errorf("vcs: search ignored triggers: %w", err)
 	}
-	return rows, nil
+	return rows, s.markDeleted(ctx, p.AccountID, rows.Edges)
+}
+
+// markDeleted marks the policies of rows that acct no longer has.
+func (s *Service) markDeleted(ctx context.Context, acct kernel.AccountID, rows []search.Edge[Record]) error {
+	var ids []kernel.ULID
+	for _, row := range rows {
+		for _, policy := range row.Node.Policies {
+			if !slices.Contains(ids, policy.ID) {
+				ids = append(ids, policy.ID)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if s.d.Policies == nil {
+		return kernel.ErrUnavailable
+	}
+	live, err := s.d.Policies.Identities(ctx, acct, ids)
+	if err != nil {
+		return fmt.Errorf("vcs: ignored trigger policies: %w", err)
+	}
+	for _, row := range rows {
+		for i := range row.Node.Policies {
+			_, ok := live[row.Node.Policies[i].ID]
+			row.Node.Policies[i].Deleted = !ok
+		}
+	}
+	return nil
 }
 
 func (s *Service) Pruned(ctx context.Context) error {

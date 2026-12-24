@@ -41,6 +41,7 @@ func (l *logSteps) register(sc *godog.ScenarioContext) {
 		`in state version (\d+) holding `+quoted+` through ([AB])$`, l.record)
 	harness.ProcessOnly(sc, `^the saved workspace of the run "(\w+)" expires$`, l.expire)
 	sc.Step(`^the answer's nextToken is kept as "(\w+)"$`, l.keep)
+	sc.Step(`^the answer's messages are '([^']*)' and then the server's line `+quoted+`$`, l.serverLine)
 	sc.Step(`^token "(\w+)" eventually reads a download URL of the run "(\w+)"'s ([A-Z_]+) log `+
 		`through ([AB])$`, l.eventually)
 	sc.Step(`^the answer's url downloads `+quoted+`$`, l.downloads)
@@ -212,6 +213,28 @@ func (l *logSteps) keep(name string) error {
 		return fmt.Errorf("%w: no nextToken in %d %s", harness.ErrStep, last.Status, last.Body)
 	}
 	l.w.IDs[name] = page.NextToken
+	return nil
+}
+
+// serverLine checks the answer's messages: want, then one line of the
+// server's own, whose time the scenario cannot know.
+func (l *logSteps) serverLine(want, line string) error {
+	type message struct {
+		Message   string `json:"message"`
+		Timestamp int64  `json:"timestamp"`
+	}
+	var before []message
+	if err := json.Unmarshal([]byte(want), &before); err != nil {
+		return fmt.Errorf("%w: the messages %q: %w", harness.ErrStep, want, err)
+	}
+	var page struct {
+		Messages []message `json:"messages"`
+	}
+	last := l.w.Last()
+	if json.Unmarshal(last.Body, &page) != nil || len(page.Messages) != len(before)+1 ||
+		!slices.Equal(page.Messages[:len(before)], before) || page.Messages[len(before)].Message != line {
+		return fmt.Errorf("%w: messages %s, want %s and then %q", harness.ErrStep, last.Body, want, line)
+	}
 	return nil
 }
 

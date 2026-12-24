@@ -219,6 +219,9 @@ Feature: Module attachments
     Then it answers 200
     And the answer's isModule is 'true'
     And the answer's stackId is '"terraform-aws-vpc"'
+    When token "h" sends "GET /api/v1/policies/{plan}" through B
+    Then it answers 200
+    And the answer's hasAttachedStacks is 'true'
     When token "h" sends "DELETE /api/v1/policy-attachments/{att}" through B
     Then it answers 200
     And the answer's isModule is 'true'

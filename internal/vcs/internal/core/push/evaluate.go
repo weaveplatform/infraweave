@@ -15,6 +15,7 @@ import (
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/ignored"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/intake"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
@@ -149,11 +150,12 @@ func (s *Service) evaluate(ctx context.Context, job queue.Job, input Evaluation,
 		event = selection.prepared
 		matched = true
 		var decision Decision
+		var policies []ignored.Policy
 		var err error
 		if event.Event.Type == "check_action" {
 			decision, err = s.applyAction(ctx, input, stack, event, meta.Integration, attempts[index])
 		} else {
-			decision, err = s.apply(ctx, input, stack, event, meta.Integration)
+			decision, policies, err = s.apply(ctx, input, stack, event, meta.Integration)
 		}
 		if err != nil {
 			return err
@@ -162,7 +164,7 @@ func (s *Service) evaluate(ctx context.Context, job queue.Job, input Evaluation,
 			if s.d.Ignored == nil {
 				return fmt.Errorf("%w: ignored trigger recording is unavailable", kernel.ErrUnavailable)
 			}
-			if err := s.d.Ignored.Record(ctx, input.Account, input.Stack, event.Commit, decision.Reason); err != nil {
+			if err := s.d.Ignored.Record(ctx, input.Account, input.Stack, event.Commit, decision.Reason, policies); err != nil {
 				return fmt.Errorf("vcs: record ignored evaluation: %w", err)
 			}
 		}
@@ -217,22 +219,22 @@ func uses(stack stacksapi.Settings, use stacksapi.Use) bool {
 	return use.Default && (stack.Provider == use.Provider || slices.Contains(use.Aliases, stack.Provider))
 }
 
-func (s *Service) apply(ctx context.Context, input Evaluation, stack stacksapi.Settings, event Prepared, integration kernel.ULID) (Decision, error) {
+func (s *Service) apply(ctx context.Context, input Evaluation, stack stacksapi.Settings, event Prepared, integration kernel.ULID) (Decision, []ignored.Policy, error) {
 	decision, evaluation, err := s.policyDecision(ctx, input, stack, event, integration)
 	if err != nil {
-		return decision, err
+		return decision, nil, err
 	}
 	if err := s.advanceHead(ctx, input, stack, event, evaluation); err != nil {
-		return decision, err
+		return decision, nil, err
 	}
 	if decision.Outcome != Track && decision.Outcome != Propose {
 		if err := s.policyFeedback(ctx, input, stack, event, integration, evaluation); err != nil {
-			return decision, err
+			return decision, nil, err
 		}
-		return decision, nil
+		return decision, ignoringPolicies(decision, evaluation), nil
 	}
 	if s.d.Creator == nil || s.d.Limits == nil {
-		return decision, fmt.Errorf("%w: event run creation is unavailable", kernel.ErrUnavailable)
+		return decision, nil, fmt.Errorf("%w: event run creation is unavailable", kernel.ErrUnavailable)
 	}
 	kind := kernel.RunTypeProposed
 	if decision.Outcome == Track {
@@ -257,38 +259,38 @@ func (s *Service) apply(ctx context.Context, input Evaluation, stack stacksapi.S
 		if s.d.Checks != nil {
 			cap, ok := errors.AsType[*capRefusal](err)
 			if !ok {
-				return decision, fmt.Errorf("%w: cap has no budget", kernel.ErrUnavailable)
+				return decision, nil, fmt.Errorf("%w: cap has no budget", kernel.ErrUnavailable)
 			}
 			if err := s.d.Checks.Capped(ctx, input.Account, integration, input.Stack, event.Commit.Hash, kind, cap.limit); err != nil {
-				return decision, fmt.Errorf("VCS capped check: %w", err)
+				return decision, nil, fmt.Errorf("VCS capped check: %w", err)
 			}
 		}
-		return Decision{Capped, RunLimitReached}, nil
+		return Decision{Capped, RunLimitReached}, nil, nil
 	case errors.Is(err, runsapi.ErrCreationRefused):
-		return Decision{Outcome: Refused}, nil
+		return Decision{Outcome: Refused}, nil, nil
 	case err != nil:
-		return decision, err //nolint:wrapcheck // runs names unexpected creation failures
+		return decision, nil, err //nolint:wrapcheck // runs names unexpected creation failures
 	}
 	if decision.Outcome == Track {
 		commit := event.Commit
 		commit.Branch = ""
 		if err := s.d.Stacks.SetTracked(ctx, input.Account, input.Stack, nil, &commit, "infraweave"); err != nil {
-			return decision, err //nolint:wrapcheck // stacks names the tracked projection
+			return decision, nil, err //nolint:wrapcheck // stacks names the tracked projection
 		}
 	}
 	if !created.Created {
-		return Decision{Outcome: Duplicate}, nil
+		return Decision{Outcome: Duplicate}, nil, nil
 	}
 	if evaluation.HasPolicies {
 		if err := s.applyPolicyEffects(ctx, input, event, created.ID, *evaluation.Push); err != nil {
-			return decision, err
+			return decision, nil, err
 		}
 	} else if event.PerCommit {
 		if err := s.supersede(ctx, input, event); err != nil {
-			return decision, err
+			return decision, nil, err
 		}
 	}
-	return decision, nil
+	return decision, nil, nil
 }
 
 // bundled are the hashes of every commit event's push lists, its head

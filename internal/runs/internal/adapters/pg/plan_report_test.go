@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/machine"
@@ -65,7 +67,7 @@ func TestAccPlanReportFailuresRollbackRunEvidenceAndNotifications(t *testing.T) 
 					Plan: &policyapi.PlanDecision{Deny: []string{"blocked"}}, Receipts: []policyapi.Receipt{receipt},
 				}, nil
 			})
-			service := report.New(report.Deps{DB: w.db, Store: w.store, Lifecycle: mover, Stacks: w.stacks, Policies: evaluator})
+			service := report.New(report.Deps{DB: w.db, Store: w.store, Objects: keptLogs{}, Lifecycle: mover, Stacks: w.stacks, Policies: evaluator})
 			request := workersapi.Report{State: run.State, StateVersion: run.Version, Event: workersapi.ReportSucceeded, Delta: &kernel.PlanDelta{Add: 1}}
 			call := func() error {
 				return w.in(t, func(ctx context.Context) error { _, err := service.Report(ctx, run.ID, request); return err })
@@ -104,3 +106,13 @@ func TestAccPlanReportFailuresRollbackRunEvidenceAndNotifications(t *testing.T) 
 		})
 	}
 }
+
+// keptLogs takes the lines a plan decision writes to its run's log; the
+// store under test indexes them.
+type keptLogs struct{ report.Objects }
+
+func (keptLogs) Put(context.Context, objectstore.Name, string, io.Reader, int64) (objectstore.Object, error) {
+	return objectstore.Object{}, nil
+}
+
+func (keptLogs) Commit(context.Context, objectstore.Name, string) error { return nil }

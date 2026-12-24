@@ -71,7 +71,7 @@ func (a *attachments) PolicyAttachment(context.Context, kernel.AccountID, kernel
 	return policyapi.ModulePolicyAttachment{}, false, a.ask("PolicyAttachment")
 }
 
-func (a *attachments) PolicyAttachments(context.Context, kernel.AccountID, kernel.ULID) ([]policyapi.ModulePolicyAttachment, error) {
+func (a *attachments) PolicyAttachments(context.Context, kernel.AccountID, ...kernel.ULID) ([]policyapi.ModulePolicyAttachment, error) {
 	return nil, a.ask("PolicyAttachments")
 }
 
