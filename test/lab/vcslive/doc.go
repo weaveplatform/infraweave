@@ -9,7 +9,8 @@
 //
 // The scenarios use the run's existing credentials, which the vcs
 // platform hands them in the environment, to set short-lived hooks and to
-// read native feedback. The hook variables and diagnostics Terraform
+// read native feedback. A request a provider refuses fails with its status,
+// message and error codes. The hook variables and diagnostics Terraform
 // reads and writes are readable by their owner alone. TerraformHooks
 // applies the provider's root against the stage the platform applied:
 // its data directory and variables file, which the deployment manifest's

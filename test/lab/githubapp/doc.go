@@ -28,7 +28,7 @@
 // configuration, its organization installation and that installation's
 // tokens on the GitHub API, with the App's JWT. Errors name what failed,
 // never a credential or a provider response, but a refused token's says
-// GitHub's status and message.
+// GitHub's status, message and error codes.
 //
 // # Dependencies
 //

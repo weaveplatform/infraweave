@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,9 +19,10 @@ type TokenSource func(ctx context.Context) (string, error)
 const tokenMargin = 5 * time.Minute
 
 // InstallationTokens mints tokens of the App's installation on
-// organization for repository alone, with the two permissions the lab
-// verifies the product's feedback with: Checks read, and Pull requests
-// write, which opens a pull request, comments on it and reads both.
+// organization for repository alone, with the permissions the lab
+// verifies the product's feedback with: Checks read; Pull requests write,
+// which opens a pull request, comments on it and reads both; and Contents
+// read, without which the branches a pull request joins are not readable.
 func InstallationTokens(appID string, privateKey []byte, organization, repository string) (TokenSource, error) {
 	return InstallationTokensAt(appID, privateKey, organization, repository, "")
 }
@@ -49,21 +51,25 @@ func InstallationTokensAt(appID string, privateKey []byte, organization, reposit
 		}
 		minted, _, err := apps.CreateInstallationToken(ctx, installation.GetID(), &github.InstallationTokenOptions{
 			Repositories: []string{repository},
-			Permissions:  &github.InstallationPermissions{Checks: new("read"), PullRequests: new("write")},
+			Permissions:  &github.InstallationPermissions{Checks: new("read"), Contents: new("read"), PullRequests: new("write")},
 		})
 		if err != nil {
-			return "", refused("mint an installation token with checks=read and pull_requests=write", err)
+			return "", refused("mint an installation token with checks=read, contents=read and pull_requests=write", err)
 		}
 		token = minted
 		return token.GetToken(), nil
 	}, nil
 }
 
-// refused is ErrInstallation with GitHub's status and message, which says
-// which permission the installation lacks, and no request URL.
+// refused is ErrInstallation with GitHub's status, message and error codes,
+// which say which permission the installation lacks, and no request URL.
 func refused(op string, err error) error {
 	if answer, ok := errors.AsType[*github.ErrorResponse](err); ok && answer.Response != nil {
-		return fmt.Errorf("%w: %s: %d: %s", ErrInstallation, op, answer.Response.StatusCode, answer.Message)
+		text := answer.Message
+		for _, e := range answer.Errors {
+			text += " [" + strings.Join(strings.Fields(e.Resource+" "+e.Field+" "+e.Code+" "+e.Message), " ") + "]"
+		}
+		return fmt.Errorf("%w: %s: %d: %s", ErrInstallation, op, answer.Response.StatusCode, text)
 	}
 	return fmt.Errorf("%w: %s: GitHub did not answer", ErrInstallation, op)
 }

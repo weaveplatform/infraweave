@@ -232,15 +232,15 @@ func TestUnitAGitHubCheckIsSelectedByItsRunAloneWhenNoStackIDIsKnown(t *testing.
 }
 
 // A refused request's status alone does not say whether the token lacks a
-// permission or the provider is throttling, which the provider's headers
-// do; its body and URL stay out of the failure.
+// permission, the request is wrong or the provider is throttling, which the
+// provider's headers, message and error codes do.
 func TestUnitARefusedNativeRequestNamesWhatTheProviderSaysItNeeds(t *testing.T) {
 	r := chi.NewRouter()
 	r.Get("/forbidden", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("X-Accepted-GitHub-Permissions", "checks=read; pull_requests=write")
 		w.Header().Set("X-RateLimit-Remaining", "4987")
 		w.WriteHeader(http.StatusForbidden)
-		_, _ = w.Write([]byte(`{"message":"Resource not accessible by personal access token secret-body"}`))
+		_, _ = w.Write([]byte(`{"message":"Resource not accessible by personal access token native-secret"}`))
 	})
 	r.Get("/throttled", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "60")
@@ -250,11 +250,11 @@ func TestUnitARefusedNativeRequestNamesWhatTheProviderSaysItNeeds(t *testing.T) 
 	r.Get("/plain", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
-	n := &Native{Provider: "github", Host: srv.URL, token: "t", client: srv.Client()}
+	n := &Native{Provider: "github", Host: srv.URL, token: "native-secret", client: srv.Client()}
 	for path, want := range map[string]string{
-		"/forbidden": ErrNative.Error() + ": status403 (accepted permissions: checks=read; pull_requests=write; rate limit remaining: 4987)",
-		"/throttled": ErrNative.Error() + ": status429 (retry after: 60; rate limit remaining: 0 " + strings.Repeat("x", headerLimit-2) + ")",
-		"/plain":     ErrNative.Error() + ": status502",
+		"/forbidden": ErrNative.Error() + ": status403 (accepted permissions: checks=read; pull_requests=write; rate limit remaining: 4987): Resource not accessible by personal access token [token]",
+		"/throttled": ErrNative.Error() + ": status429 (retry after: 60; rate limit remaining: 0 " + strings.Repeat("x", headerLimit-2) + "): the answer is not the API's JSON",
+		"/plain":     ErrNative.Error() + ": status502: the answer is not the API's JSON",
 	} {
 		err := n.send(t.Context(), http.MethodGet, path, nil, nil)
 		if !errors.Is(err, ErrNative) || err.Error() != want {
