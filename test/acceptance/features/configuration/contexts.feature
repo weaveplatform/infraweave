@@ -362,6 +362,7 @@ Feature: Contexts
     When token "m" sends "POST /api/v1/contexts" with '{"name":"Open","space":"{team}","configAttachments":[{"id":"LEVEL","type":"ENVIRONMENT_VARIABLE","value":"info","writeOnly":false}]}' through B
     Then it answers 201
     And the answer's allowedActions holds exactly "SPACE_READ,CONTEXT_CREATE_PLAINTEXT,CONTEXT_ADD_PLAINTEXT_CONFIG,CONTEXT_DELETE_PLAINTEXT_CONFIG"
+    And the answer's ulid is a ULID other than its id, kept as "openContext"
     When token "m" sends "PUT /api/v1/contexts/open/configs/TOKEN" with '{"type":"ENVIRONMENT_VARIABLE","value":"one","writeOnly":true}' through A
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"CONTEXT_ADD_SECRET_CONFIG"'
