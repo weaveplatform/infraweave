@@ -344,6 +344,10 @@ user: infraweave never creates or deletes provider hooks.
   setting is read once, at preparation, and frozen with the events. A push
   whose commit list is complete with one commit, and a tag or pull request
   event, are evaluated once.
+- **Bundled commits.** A run a push creates keeps the hash of every commit
+  the push lists, oldest first, which `Run.commits` answers. A run per
+  commit keeps its own alone, and so does every run no push started. A
+  module's run keeps its version's commit alone.
 - **Ignored triggers (D9, D17).** Record tracked pushes with no affected
   root files, tag pushes on every stack of the repository
   (`TAGS_IGNORED_BY_DEFAULT`), and stacks beyond the cap

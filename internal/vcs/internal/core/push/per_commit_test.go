@@ -110,6 +110,11 @@ func TestUnitPerCommitEvaluation(t *testing.T) {
 	if !slices.Equal(w.heads, []string{perCommitOne, perCommitTwo, perCommitThree}) || !slices.Equal(w.tracked, []string{perCommitOne, perCommitThree}) {
 		t.Errorf("heads %v, tracked %v", w.heads, w.tracked)
 	}
+	for _, request := range w.requests {
+		if !slices.Equal(request.Commits, []string{request.Commit.Hash}) {
+			t.Errorf("the run on %s bundles %v, want its own commit", request.Commit.Hash, request.Commits)
+		}
+	}
 	superseded := func() int {
 		n := 0
 		for _, step := range w.order {
@@ -127,5 +132,38 @@ func TestUnitPerCommitEvaluation(t *testing.T) {
 	}
 	if got := superseded(); got != 2 || w.used != 2 {
 		t.Errorf("a second evaluation superseded %d times and admitted %d", got-2, w.used-2)
+	}
+}
+
+// A push evaluated once bundles every commit it lists into its run, from
+// the recovered list when the provider's own was incomplete.
+func TestUnitPushRunBundlesItsCommits(t *testing.T) {
+	want := []string{perCommitOne, perCommitTwo, perCommitThree}
+	newestFirst := perCommitItems()
+	slices.Reverse(newestFirst.Items)
+	native, unlisted := perCommitItems(), port.OwnCommit(perCommitItems(), perCommitOne)
+	for name, tt := range map[string]struct {
+		native, recovered *vcsapi.CommitCollection
+		want              []string
+	}{
+		"native":                  {native, nil, want},
+		"recovered":               {unlisted, native, want},
+		"a list without the head": {unlisted, nil, []string{perCommitOne, perCommitThree}},
+		"a list newest first":     {newestFirst, nil, want},
+		"no list":                 {nil, nil, []string{perCommitThree}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newEvaluation(t)
+			w.cap = 500
+			event := w.push("main", perCommitThree, "main.tf")
+			event.Event.Commits, event.RecoveredCommits = tt.native, tt.recovered
+			w.events = []Prepared{event}
+			if err := w.s.Evaluated(t.Context(), w.job); err != nil {
+				t.Fatal(err)
+			}
+			if len(w.requests) != 1 || !slices.Equal(w.requests[0].Commits, tt.want) {
+				t.Fatalf("runs = %+v, want one bundling %v", w.requests, tt.want)
+			}
+		})
 	}
 }

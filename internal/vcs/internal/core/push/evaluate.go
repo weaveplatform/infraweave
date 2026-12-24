@@ -239,7 +239,7 @@ func (s *Service) apply(ctx context.Context, input Evaluation, stack stacksapi.S
 		kind = kernel.RunTypeTracked
 	}
 	request := runsapi.CreateRequest{
-		Account: input.Account, Stack: input.Stack, Type: kind, Commit: runsapi.Commit(event.Commit),
+		Account: input.Account, Stack: input.Stack, Type: kind, Commit: runsapi.Commit(event.Commit), Commits: bundled(event),
 		TriggeredBy: "vcs/commit", Mode: runsapi.OncePerCommit,
 		BeforeCreate: func(ctx context.Context) error { return s.admit(ctx, input) },
 	}
@@ -289,6 +289,31 @@ func (s *Service) apply(ctx context.Context, input Evaluation, stack stacksapi.S
 		}
 	}
 	return decision, nil
+}
+
+// bundled are the hashes of every commit event's push lists, its head
+// among them, oldest first. A list that begins with the head is newest
+// first, as Bitbucket Cloud and Azure DevOps send it.
+//
+// ref: Spacelift as observed, 2026-12-24: a push of three commits started one tracked run whose commits list all three, oldest first
+func bundled(event Prepared) []string {
+	commits := event.Event.Commits
+	if event.RecoveredCommits != nil {
+		commits = event.RecoveredCommits
+	}
+	var out []string
+	if commits != nil {
+		for _, item := range commits.Items {
+			out = append(out, item.Hash)
+		}
+	}
+	if len(out) > 0 && out[0] == event.Commit.Hash {
+		slices.Reverse(out)
+	}
+	if !slices.Contains(out, event.Commit.Hash) {
+		out = append(out, event.Commit.Hash)
+	}
+	return out
 }
 
 func policyLockCaller(stack stacksapi.Settings, p policyapi.PushDecision) string {
