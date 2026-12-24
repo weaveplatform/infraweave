@@ -68,7 +68,8 @@ type cloudGrants struct {
 	// retries and wait bound the consent's wait for Graph to replicate a
 	// new application, the role assignment's wait for a new service
 	// principal to reach Azure Resource Manager, and the bucket policy's
-	// rewrite when another writer changed it.
+	// rewrite when another writer changed it or IAM has yet to propagate
+	// the new service account it names.
 	retries int
 	wait    time.Duration
 }
@@ -208,6 +209,17 @@ func errorCodes(body []byte) (string, []string) {
 	return e.Error.Code, details
 }
 
+// errorMessage is the message of a Google error body.
+func errorMessage(body []byte) string {
+	var e struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(body, &e) // a body that is no error has no message
+	return e.Error.Message
+}
+
 // consent creates the service principal of app in the tenant, as an
 // administrator's consent does, and answers its object ID; a service
 // principal the tenant already holds is read back. The integration's
@@ -329,7 +341,11 @@ type bucketBinding struct {
 // account email on p's bucket, as the run's Google Cloud identity: it
 // reads the bucket's policy, adds the member to the role's unconditional
 // binding and writes the policy back under the etag it read, reading
-// again when another writer changed it in between.
+// again when another writer changed it in between, or when Cloud Storage
+// answers that the service account the server just created does not
+// exist: IAM propagates a new account within a minute or more.
+// ref: https://docs.cloud.google.com/iam/docs/service-accounts-create
+// ref: https://docs.cloud.google.com/iam/docs/access-change-propagation
 func (r *relyingPartySteps) deployedGCPGrant(ctx context.Context, email string, p deployment.RelyingParty) error {
 	g := r.grants.orDefault()
 	u, err := url.Parse(p.Value.Locator)
@@ -369,6 +385,10 @@ func (r *relyingPartySteps) deployedGCPGrant(ctx context.Context, email string, 
 		case status == http.StatusOK:
 			return nil
 		case status == http.StatusPreconditionFailed && attempt < g.retries:
+		case status == http.StatusBadRequest && errorMessage(body) == "Service account "+email+" does not exist." && attempt < g.retries:
+			if err := sleep(ctx, g.wait); err != nil {
+				return err
+			}
 		default:
 			return fmt.Errorf("%w: writing the policy of the bucket %s answered %d %s", harness.ErrStep, bucket, status, body)
 		}

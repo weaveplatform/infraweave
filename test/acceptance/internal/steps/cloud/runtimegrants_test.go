@@ -64,6 +64,10 @@ type modelledClouds struct {
 	applicationLag int
 	policy         bucketPolicy
 	staleWrites    int
+	// accountLag is how many policy writes answer first that the new
+	// service account does not exist, as Cloud Storage does until IAM has
+	// propagated it.
+	accountLag int
 }
 
 func newModelledClouds(t *testing.T) *modelledClouds {
@@ -118,6 +122,13 @@ func newModelledClouds(t *testing.T) *modelledClouds {
 		body := m.record(req)
 		m.mu.Lock()
 		defer m.mu.Unlock()
+		if m.accountLag > 0 {
+			m.accountLag--
+			writeAnswer(w, http.StatusBadRequest, map[string]any{"error": map[string]any{
+				"code": 400, "message": "Service account " + grantEmail + " does not exist.",
+			}})
+			return
+		}
 		var got bucketPolicy
 		if json.Unmarshal(body, &got) != nil || got.Etag != m.policy.Etag || m.staleWrites > 0 {
 			m.staleWrites--
@@ -414,5 +425,31 @@ func TestUnitTheAzureGrantWaitsForGraphToReplicateTheIntegrationsApplication(t *
 	}
 	if n := len(m.recorded()); n != 2 {
 		t.Errorf("%d calls, want the 2 consents the retries bound", n)
+	}
+}
+
+func TestUnitTheGCPGrantWaitsForIAMToPropagateTheNewServiceAccount(t *testing.T) {
+	m := newModelledClouds(t)
+	m.policy, m.accountLag = bucketPolicy{Etag: "CAE="}, 2
+	r := deployedGrantSteps(t, m, azureFederation())
+	if err := r.gcpGrant(t.Context(), "s", "server"); err != nil {
+		t.Fatalf("a grant Cloud Storage takes once the service account exists: %v", err)
+	}
+	if len(m.policy.Bindings) != 1 || !slices.Equal(m.policy.Bindings[0].Members, []string{"serviceAccount:" + grantEmail}) {
+		t.Errorf("the policy is %+v", m.policy)
+	}
+
+	m.policy, m.accountLag = bucketPolicy{Etag: "CAE="}, 100
+	r.grants.retries = 3
+	err := r.gcpGrant(t.Context(), "s", "server")
+	if !errors.Is(err, harness.ErrStep) || !strings.Contains(err.Error(), "400") || !strings.Contains(err.Error(), "does not exist") || m.accountLag != 97 {
+		t.Errorf("a service account that never propagates: %v, after %d writes; want Google's answer after 3", err, 100-m.accountLag)
+	}
+
+	// Another account that does not exist is a fault no wait repairs.
+	m.accountLag = 100
+	r.integrations["gcp:s"] = "other@integrations.iam.gserviceaccount.com"
+	if err := r.gcpGrant(t.Context(), "s", "server"); !errors.Is(err, harness.ErrStep) || m.accountLag != 99 {
+		t.Errorf("a refusal naming another service account: %v, after %d writes; want one", err, 100-m.accountLag)
 	}
 }
