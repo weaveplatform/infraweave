@@ -80,8 +80,9 @@ type Source interface {
 // Settings are an integration's provider settings, each empty when its
 // provider has none: the API and user-facing hosts, the user and e-mail
 // a token belongs to, an Azure DevOps organization's URL and the projects
-// of it the integration reaches, every one when empty, and a GitHub App's
-// ID.
+// of it the integration reaches, every one when empty, a GitHub App's ID,
+// and whether each commit of a push to a GitHub App's repository is
+// evaluated on its own rather than the push as one.
 type Settings struct {
 	APIHost            string   `json:"apiHost,omitempty"`
 	UserFacingHost     string   `json:"userFacingHost,omitempty"`
@@ -90,6 +91,9 @@ type Settings struct {
 	OrganizationURL    string   `json:"organizationUrl,omitempty"`
 	AccessibleProjects []string `json:"accessibleProjects,omitempty"`
 	AppID              string   `json:"appId,omitempty"`
+	// TriggerRunPerCommit is absent from settings stored without it, which
+	// evaluate a push once.
+	TriggerRunPerCommit bool `json:"triggerRunPerCommit,omitempty"`
 }
 
 // Integration is a VCS integration as a provider's client uses it, with

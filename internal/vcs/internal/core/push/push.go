@@ -34,6 +34,9 @@ type Prepared struct {
 	AffectedStacksCount *int64                   `json:"affectedStacksCount"`
 	Request             *port.RequestFacts       `json:"request,omitempty"`
 	RecoveredCommits    *vcsapi.CommitCollection `json:"recoveredCommits,omitempty"`
+	// PerCommit marks one commit of a push whose every commit is an event
+	// of its own.
+	PerCommit bool `json:"perCommit,omitempty"`
 }
 
 // Evaluation is a small durable reference, irrespective of diff or ref count.

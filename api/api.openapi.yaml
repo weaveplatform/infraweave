@@ -7858,7 +7858,7 @@ paths:
   /github-enterprise-integrations/from-manifest:
     post:
       description: >-
-        Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+        Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
       operationId: githubAppCreateFromManifest
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN

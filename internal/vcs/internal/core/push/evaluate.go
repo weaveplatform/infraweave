@@ -283,6 +283,10 @@ func (s *Service) apply(ctx context.Context, input Evaluation, stack stacksapi.S
 		if err := s.applyPolicyEffects(ctx, input, event, created.ID, *evaluation.Push); err != nil {
 			return decision, err
 		}
+	} else if event.PerCommit {
+		if err := s.supersede(ctx, input, event); err != nil {
+			return decision, err
+		}
 	}
 	return decision, nil
 }

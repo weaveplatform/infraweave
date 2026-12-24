@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
@@ -73,7 +74,45 @@ func (s *Service) PreparePush(ctx context.Context, acct kernel.AccountID, id ker
 		slices.Sort(files)
 		files = slices.Compact(files)
 	}
-	return port.PreparedPush{Commit: out, Files: files, RecoveredCommits: recovered}, nil
+	prepared := port.PreparedPush{Commit: out, Files: files, RecoveredCommits: recovered}
+	if in.Settings.TriggerRunPerCommit {
+		if err := perCommit(ctx, source, repository, collection, &prepared); err != nil {
+			return port.PreparedPush{}, err
+		}
+	}
+	return prepared, nil
+}
+
+// perCommit splits push into the commits before its head, each resolved
+// at its own hash, and the head with the paths no earlier commit alone
+// lists. The provider's list names every commit the push made reachable, a
+// merge's side included.
+func perCommit(ctx context.Context, source port.Source, repo port.Repository, commits *vcsapi.CommitCollection, push *port.PreparedPush) error {
+	if commits == nil {
+		return nil
+	}
+	own, earlier := map[string]bool{}, map[string]bool{}
+	for _, item := range commits.Items {
+		if strings.EqualFold(item.Hash, push.Commit.Hash) {
+			for _, file := range *item.Files {
+				own[file] = true
+			}
+			continue
+		}
+		commit, err := source.ResolveRef(ctx, repo, item.Hash)
+		if err != nil {
+			return fmt.Errorf("vcs: prepare push commit %s: %w", item.Hash, err)
+		}
+		if !strings.EqualFold(commit.Hash, item.Hash) {
+			return fmt.Errorf("%w: provider resolved another commit of the push", kernel.ErrUnavailable)
+		}
+		push.Earlier = append(push.Earlier, stackCommit(commit))
+		for _, file := range *item.Files {
+			earlier[file] = true
+		}
+	}
+	push.Files = slices.DeleteFunc(push.Files, func(file string) bool { return earlier[file] && !own[file] })
+	return nil
 }
 
 func recoveryHead(ctx context.Context, source port.Source, repo port.Repository, event vcsapi.Event) (vcsapi.Commit, port.Repository, error) {
