@@ -961,8 +961,12 @@ each cloud's required identifiers, the run's generated secrets and their
 hashes, the credentials and role in the environment the stages start with,
 the providers' token files, the run-state role and the test GitHub organization,
 GitLab group and parked hook URL. Patterns catch what no value names:
-e-mail addresses, bearer tokens, credentials in URLs, subscription paths,
-account IDs in ARNs and project numbers. The run's private files are never
+e-mail addresses, bearer tokens, credentials in URLs, subscription and
+tenant paths, account IDs in ARNs and project numbers. An identifier a tool
+cut short, as Terraform prints a long resource ID, is replaced as a whole
+one is, and before a job uploads anything
+[`infraweave-lab identifiers check`](infraweave-lab.md#infraweave-lab-identifiers-check)
+searches it for the clouds' identifiers and fails when one is left. The run's private files are never
 published, under any name or below any directory of the same name:
 `secrets.json`, `dex.json`, `onboarding/`, every `kubeconfig.json`, each
 stage's variables, saved plan, state and backend file, the run-state

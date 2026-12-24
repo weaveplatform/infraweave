@@ -337,7 +337,7 @@ func TestUnitAmbientCloudCredentialsNeverReachTheTests(t *testing.T) {
 func TestUnitTheLogsNameTheVariablesAndNeverTheirValues(t *testing.T) {
 	c := &commands{answer: func(_ command.Spec, out io.Writer) int {
 		_, _ = io.WriteString(out, "PUT s3://fixture-bucket-")
-		_, _ = io.WriteString(out, "000000000000/key as arn:aws:iam::000000000000:role/objectstore-writer in eu-west-1\nno newline")
+		_, _ = io.WriteString(out, "000000000000/key as arn:aws:iam::000000000000:role/objectstore-writer in eu-west-1\ndenied to account 000000000000\nno newline")
 		return 0
 	}}
 	var out bytes.Buffer
@@ -350,8 +350,9 @@ func TestUnitTheLogsNameTheVariablesAndNeverTheirValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, text := range map[string]string{"the log": string(raw), "the output": out.String()} {
-		if !strings.Contains(text, "PUT s3://[OBJECTSTORE_AWS_BUCKET]/key as [OBJECTSTORE_AWS_WRITER_ROLE] in [OBJECTSTORE_AWS_REGION]\nno newline") ||
-			strings.Contains(text, "000000000000") || strings.Contains(text, "eu-west-1") {
+		if !strings.Contains(text, "PUT s3://[OBJECTSTORE_AWS_BUCKET]/key as [OBJECTSTORE_AWS_WRITER_ROLE] in [OBJECTSTORE_AWS_REGION]\ndenied to account [account_id]\nno newline") ||
+			strings.Contains(text, "000000000000") ||
+			strings.Contains(text, "eu-west-1") {
 			t.Errorf("%s:\n%s", name, text)
 		}
 	}

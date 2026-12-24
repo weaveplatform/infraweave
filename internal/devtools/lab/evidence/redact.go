@@ -5,12 +5,15 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 )
 
-// Redacted are the identifier keys that name a cloud account; their values
-// never reach published evidence.
+// Redacted are the identifier keys that name a cloud account; their values,
+// and those of a key that ends in one after an underscore, such as
+// integration_project_id, never reach published evidence.
 var Redacted = []string{"account_id", "tenant_id", "subscription_id", "project_id", "project_number"}
 
 // PrivateKeyBlock matches a PEM private key of any type, across lines.
@@ -39,14 +42,28 @@ type Redactor struct {
 	patterns     []pattern
 }
 
-// Identifiers adds the Redacted values of one cloud's identifiers, each
-// replaced by its key in brackets: 123456789012 reads [account_id].
+// Identifiers adds the Redacted values of one cloud's identifiers, each,
+// whole or cut short, replaced by its key in brackets: 123456789012 reads
+// [account_id], and 1234567... reads [account_id]...
 func (r *Redactor) Identifiers(identifiers map[string]string) {
-	for _, key := range Redacted {
+	for _, key := range namesAccount(identifiers) {
 		if v := identifiers[key]; v != "" {
 			r.replacements = append(r.replacements, replacement{v, "[" + key + "]"})
+			r.Pattern(Truncated(v), "["+key+"]$3")
 		}
 	}
+}
+
+// namesAccount are the keys of identifiers that name an account: Redacted's
+// own, then those that end in one, so a value under both reads as the first.
+func namesAccount(identifiers map[string]string) []string {
+	keys := slices.Clone(Redacted)
+	for _, key := range slices.Sorted(maps.Keys(identifiers)) {
+		if slices.ContainsFunc(Redacted, func(r string) bool { return strings.HasSuffix(key, "_"+r) }) {
+			keys = append(keys, key)
+		}
+	}
+	return keys
 }
 
 // Secret adds secret in the three forms a log can carry it, as written, as

@@ -548,6 +548,8 @@ absence again.
 | [`gocache pack`](#infraweave-lab-gocache-pack) | archives the Go cache entries a job used or wrote | no | no | no |
 | [`gocache unpack`](#infraweave-lab-gocache-unpack) | writes archived entries into a Go cache | no | no | no |
 | [`gocache wait`](#infraweave-lab-gocache-wait) | waits, within a bound, for `main`'s publish run of a commit to save its go caches | no | no | the GitHub API, for the publish run |
+| [`identifiers mask`](#infraweave-lab-identifiers-mask) | registers a cloud job's account identifiers as GitHub log masks | no | no | no |
+| [`identifiers check`](#infraweave-lab-identifiers-check) | fails when a file about to be uploaded holds an account identifier, whole or truncated | no | no | no |
 | [`issue`](#infraweave-lab-issue) | opens or comments on the issue that tracks a scheduled job's failures | no | no | `gh`, for the issue |
 | [`publications choose`](#infraweave-lab-publications-choose) | chooses the published worker artifacts and server image a cloud run installs, refusing an older publication whose image's inputs changed since, or with `--plan` says whether the run publishes its commit itself | no | no | the GitHub API, for the publishing runs and the run's artifacts |
 
@@ -571,7 +573,7 @@ build's version and `--help` the help of any command.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--config` | none | YAML file of settings: fips at the top, and the sections select-tests, matrix, unit, run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline, gocache, issue, status and reap, whose keys are their commands' flag names; run, up, down, verify and preflight read run, and the repeated --capability-profile of preflight and run is run.capability-profiles. | the path of a YAML file. A key that names no setting fails the command. | none; the settings come from flags and INFRAWEAVE_LAB_* variables alone. | to keep settings across commands, such as run.root and run.terraform for up, verify and down; a flag or variable overrides the file. |
+| `--config` | none | YAML file of settings: fips at the top, and the sections select-tests, matrix, unit, run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, changed, baseline, gocache, identifiers, issue, status and reap, whose keys are their commands' flag names; run, up, down, verify and preflight read run, and the repeated --capability-profile of preflight and run is run.capability-profiles. | the path of a YAML file. A key that names no setting fails the command. | none; the settings come from flags and INFRAWEAVE_LAB_* variables alone. | to keep settings across commands, such as run.root and run.terraform for up, verify and down; a flag or variable overrides the file. |
 
 ```sh
 infraweave-lab --config lab.yaml verify
@@ -2685,6 +2687,64 @@ older cache, as with no publish run. It reads `GH_TOKEN`, a token with
 infraweave-lab gocache wait --commit "$MERGE_BASE" --systems '["ubuntu-latest","windows-latest"]'
 ```
 
+### `infraweave-lab identifiers`
+
+Keeps the account, tenant, subscription and project identifiers of a
+job's clouds out of what a public repository serves to anyone: the job's
+log and its artifacts. The run's own redaction covers what `infraweave-lab`
+prints and publishes; `mask` covers what other tools and the runner print, such
+as the host names of harden-runner's network report, and `check` searches
+the artifacts whoever wrote them. The `ci` rule `cloud-identifiers` holds
+every job that reads a secret naming a cloud account to running `mask` on
+each such secret before any other step reads one, and to uploading nothing
+`check` has not searched and passed.
+
+```sh
+infraweave-lab identifiers --help
+```
+
+#### `infraweave-lab identifiers mask`
+
+Reads `CLOUD_IDENTIFIERS`, the job's cloud configuration one value after
+another: role and key ARNs, resource paths, service accounts, tenant and
+subscription IDs and the inputs files' JSON. It prints one `::add-mask::`
+workflow command for each account, tenant, subscription and project they
+name, which the runner consumes instead of printing, and writes them to
+`--file` for `check`. A mask is an exact text, so the four beginnings a
+tool cuts a GUID to are masked too. A project ID that is part of
+`GITHUB_REPOSITORY` is masked only as `projects/<id>` and
+`<id>.iam.gserviceaccount.com`: as a word it is the repository's public
+name, and masking it would blank that name throughout the log. It fails
+when `CLOUD_IDENTIFIERS` names no account.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--file` | `identifiers.file` | File to keep the identifiers in, readable by its owner alone. | a path; mask creates its directory. | none; it is required. | always; give check the same file. |
+
+```sh
+CLOUD_IDENTIFIERS="$SECRETS" infraweave-lab identifiers mask --file "$RUNNER_TEMP/identifiers/cloud.json"
+```
+
+#### `infraweave-lab identifiers check`
+
+`identifiers check --file <file> <path>...` searches every file the paths
+name, and the files' names, for each identifier of `--file`, whole or
+truncated: a beginning before `...` or `…`, and at least a GUID's first
+group or ten digits of a number anywhere. A path is a file, a directory or
+a pattern with `*`, as an upload's is, and one that matches nothing is
+skipped, as the upload skips it. It fails naming each file, line and kind
+of identifier, never the value. A job runs it before its first upload,
+which depends on it passing, so a missed redaction costs the evidence and
+not the identifier.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--file` | `identifiers.file` | File that holds the identifiers to search for. | the path mask wrote. | none; it is required. | always. |
+
+```sh
+infraweave-lab identifiers check --file "$RUNNER_TEMP/identifiers/cloud.json" "$RUNNER_TEMP/run/evidence"
+```
+
 ### `infraweave-lab issue`
 
 Files a failed scheduled run: it comments on the open issue whose title
@@ -2956,6 +3016,7 @@ and default.
 | `gocache.output` | `--output`, `-o` | `INFRAWEAVE_LAB_GOCACHE_OUTPUT` | `gocache pack` |
 | `gocache.commit` | `--commit` | `INFRAWEAVE_LAB_GOCACHE_COMMIT` | `gocache wait` |
 | `gocache.systems` | `--systems` | `INFRAWEAVE_LAB_GOCACHE_SYSTEMS` | `gocache wait` |
+| `identifiers.file` | `--file` | `INFRAWEAVE_LAB_IDENTIFIERS_FILE` | `identifiers check`, `identifiers mask` |
 | `issue.title` | `--title` | `INFRAWEAVE_LAB_ISSUE_TITLE` | `issue` |
 | `issue.result` | `--result` | `INFRAWEAVE_LAB_ISSUE_RESULT` | `issue` |
 | `issue.directory` | `--directory` | `INFRAWEAVE_LAB_ISSUE_DIRECTORY` | `issue` |

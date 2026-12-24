@@ -1,9 +1,10 @@
 // Package evidence keeps what a capability profile run publishes free of what it must
 // not: account identifiers, private keys and the secrets the run was
-// handed. A Redactor replaces each identifier with its key in brackets and
+// handed. A Redactor replaces each identifier, whole or truncated, with its key in brackets and
 // each secret, in its raw, JSON-escaped and base64 forms, with a marker;
 // Scrub also removes every PEM private key block, and ScrubError scrubs an
-// error's message. Publish writes redacted evidence; Progress prints
+// error's message. IdentifiersIn reads the account identifiers a
+// configuration value names, and Truncated matches one whole or cut short. Publish writes redacted evidence; Progress prints
 // scrubbed, timestamped lifecycle lines and GitHub Actions log groups.
 //
 // Private files are their owner's alone: WritePrivate creates files with

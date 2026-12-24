@@ -458,6 +458,22 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
+      # The job's log is public, and later steps' tools and the runner's own
+      # network report print host names and paths that hold an account: no
+      # step reads a secret before the runner knows what to mask.
+      - name: Mask the clouds' identifiers
+        id: mask
+        env:
+          CLOUD_IDENTIFIERS: |
+            ${{ secrets.OBJECTSTORE_AWS_WRITER_ROLE }}
+            ${{ secrets.OBJECTSTORE_AWS_DELETER_ROLE }}
+            ${{ secrets.OBJECTSTORE_AZURE_TENANT_ID }}
+            ${{ secrets.OBJECTSTORE_AZURE_SUBSCRIPTION_ID }}
+            ${{ secrets.OBJECTSTORE_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+            ${{ secrets.OBJECTSTORE_GCP_WRITER }}
+            ${{ secrets.OBJECTSTORE_GCP_DELETER }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" identifiers mask --file "$RUNNER_TEMP/identifiers/cloud.json"'
+
       # Every secret of the environment, each under its own name, which the
       # capability profile file's inputs and identities read.
       - name: Run object-storage-drivers on the hosting environment
@@ -492,10 +508,19 @@ jobs:
           "$RUNNER_TEMP/bin/infraweave-lab" issue --title "$HOSTING_ENVIRONMENT · object-storage-drivers failed" \
             --result "$RUNNER_TEMP/run/profiles/object-storage-drivers/result.json"
 
+      # The artifacts are public too: an identifier the redaction missed,
+      # whole or truncated, fails the job here, and nothing is uploaded.
+      - name: Search the uploads for the clouds' identifiers
+        id: identifiers
+        if: always() && steps.mask.outcome == 'success'
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" identifiers check --file "$RUNNER_TEMP/identifiers/cloud.json" \
+            "$RUNNER_TEMP/run/profiles"
+
       # Each identity's log, result.json and identities.json; the sign-in
       # files lie outside profiles and stay on the runner.
       - name: Retain the run's records and evidence
-        if: always()
+        if: always() && steps.identifiers.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cloud-${{ matrix.hosting-environment }}-object-storage-drivers-evidence
@@ -568,6 +593,27 @@ jobs:
       - name: Build infraweave-lab
         run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
+      # The job's log is public, and later steps' tools and the runner's own
+      # network report print host names and paths that hold an account: no
+      # step reads a secret before the runner knows what to mask.
+      - name: Mask the clouds' identifiers
+        id: mask
+        env:
+          CLOUD_IDENTIFIERS: |
+            ${{ secrets.INFRAWEAVE_TEST_AWSKMS_KEY }}
+            ${{ secrets.INFRAWEAVE_TEST_AWSKMS_SIGNING_KEY }}
+            ${{ secrets.INFRAWEAVE_TEST_AWSKMS_FEDERATION_KEY }}
+            ${{ secrets.KEK_AWS_ROLE }}
+            ${{ secrets.KEK_AZURE_TENANT_ID }}
+            ${{ secrets.KEK_AZURE_SUBSCRIPTION_ID }}
+            ${{ secrets.INFRAWEAVE_TEST_GCPKMS_KEY }}
+            ${{ secrets.INFRAWEAVE_TEST_GCPKMS_SIGNING_KEY }}
+            ${{ secrets.INFRAWEAVE_TEST_GCPKMS_FEDERATION_PKCS1_KEY }}
+            ${{ secrets.INFRAWEAVE_TEST_GCPKMS_FEDERATION_PSS_KEY }}
+            ${{ secrets.KEK_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+            ${{ secrets.KEK_GCP_SERVICE_ACCOUNT }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" identifiers mask --file "$RUNNER_TEMP/identifiers/cloud.json"'
+
       # Every secret of the environment, each under its own name, which the
       # capability profile file's inputs and identities read.
       - name: Run key-encryption-keys on the hosting environment
@@ -605,10 +651,19 @@ jobs:
           "$RUNNER_TEMP/bin/infraweave-lab" issue --title "$HOSTING_ENVIRONMENT · key-encryption-keys failed" \
             --result "$RUNNER_TEMP/run/profiles/key-encryption-keys/result.json"
 
+      # The artifacts are public too: an identifier the redaction missed,
+      # whole or truncated, fails the job here, and nothing is uploaded.
+      - name: Search the uploads for the clouds' identifiers
+        id: identifiers
+        if: always() && steps.mask.outcome == 'success'
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" identifiers check --file "$RUNNER_TEMP/identifiers/cloud.json" \
+            "$RUNNER_TEMP/run/profiles"
+
       # Each identity's log, result.json and identities.json; the sign-in
       # files lie outside profiles and stay on the runner.
       - name: Retain the run's records and evidence
-        if: always()
+        if: always() && steps.identifiers.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cloud-${{ matrix.hosting-environment }}-key-encryption-keys-evidence
@@ -687,6 +742,30 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
+      # Built without FIPS: --fips scopes the FIPS 140-3 settings to the go
+      # test command, and the provisioning CLI authenticates provider
+      # releases with OpenPGP, whose key IDs require legacy SHA-1.
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      # The job's log is public, and later steps' tools and the runner's own
+      # network report print host names and paths that hold an account: no
+      # step reads a secret before the runner knows what to mask.
+      - name: Mask the clouds' identifiers
+        id: mask
+        env:
+          CLOUD_IDENTIFIERS: |
+            ${{ secrets.WORKERS_AWS_ROLE }}
+            ${{ secrets.WORKERS_AWS_RUN_STATE_ROLE }}
+            ${{ secrets.WORKERS_AZURE_TENANT_ID }}
+            ${{ secrets.WORKERS_AZURE_SUBSCRIPTION_ID }}
+            ${{ secrets.WORKERS_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+            ${{ secrets.WORKERS_GCP_SERVICE_ACCOUNT }}
+            ${{ secrets.WORKERS_AWS_INPUTS }}
+            ${{ secrets.WORKERS_AZURE_INPUTS }}
+            ${{ secrets.WORKERS_GCP_INPUTS }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" identifiers mask --file "$RUNNER_TEMP/identifiers/cloud.json"'
+
       - name: Read the pinned Terraform release
         id: pins
         run: |
@@ -755,12 +834,6 @@ jobs:
             core.setSecret(process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
             core.exportVariable('ACTIONS_ID_TOKEN_REQUEST_URL', process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
             core.exportVariable('ACTIONS_ID_TOKEN_REQUEST_TOKEN', process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
-
-      # Built without FIPS: --fips scopes the FIPS 140-3 settings to the go
-      # test command, and the provisioning CLI authenticates provider
-      # releases with OpenPGP, whose key IDs require legacy SHA-1.
-      - name: Build infraweave-lab
-        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
 
       # This run's own publications of its commit, the release pins and their
       # -cover twins, when both publication jobs ran.
@@ -968,10 +1041,35 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" issue --directory "$RUNNER_TEMP/run" --title-prefix "$HOSTING_ENVIRONMENT · "'
 
+      - name: Record tested revision
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
+
+      # The artifacts are public too: an identifier the redaction missed,
+      # whole or truncated, fails the job here, and nothing is uploaded.
+      - name: Search the uploads for the clouds' identifiers
+        id: identifiers
+        if: always() && steps.mask.outcome == 'success'
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" identifiers check --file "$RUNNER_TEMP/identifiers/cloud.json" \
+            "$RUNNER_TEMP/run/evidence" \
+            "$RUNNER_TEMP/run/result.json" \
+            "$RUNNER_TEMP/run/profiles.json" \
+            "$RUNNER_TEMP/run/profiles/*/result.json" \
+            "$RUNNER_TEMP/run/profiles/*/refusals.json" \
+            "$RUNNER_TEMP/run/cleanup.json" \
+            "$RUNNER_TEMP/run/review.json" \
+            "$RUNNER_TEMP/run/cover-*" \
+            "$RUNNER_TEMP/validation/revision.json"
+
       # Only the redacted records leave the runner: journals, inputs, state
       # and the deployments' variables name the clouds' accounts.
       - name: Retain the run's records and evidence
-        if: always()
+        if: always() && steps.identifiers.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cloud-${{ matrix.hosting-environment }}-evidence
@@ -986,16 +1084,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Record tested revision
-        if: always()
-        shell: bash
-        env:
-          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
-        run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
-
       - name: Upload tested revision
-        if: always()
+        if: always() && steps.identifiers.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: validation-${{ matrix.hosting-environment }}-managed-cloud-platform

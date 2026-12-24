@@ -106,6 +106,9 @@
 //     pack archives the entries a job used or wrote since that, and
 //     gocache unpack writes packed entries into a cache (the subpackage
 //     gocache);
+//   - identifiers mask registers a cloud job's account identifiers as
+//     GitHub log masks, and identifiers check fails when a file about to
+//     be uploaded holds one (the subpackage identifiers);
 //   - issue opens or comments on the issue that tracks a scheduled job's
 //     failures (the subpackage issue).
 //
@@ -114,7 +117,7 @@
 // YAML file, decoded strictly; test selection's sit under select-tests, so --base,
 // INFRAWEAVE_LAB_SELECT_TESTS_BASE and select-tests.base in the file are one setting, and
 // the flags of tunnel, app, tls, password, maps, misses, bootstrap,
-// fips-gate, changed, baseline, gocache and issue sit under their command's
+// fips-gate, changed, baseline, gocache, identifiers and issue sit under their command's
 // name, so tunnel url's --session-directory is tunnel.session-directory.
 // up, down, verify, controls kubernetes and capability-profile share run's
 // section: their --hosting-environment, --capability-profile, --directory

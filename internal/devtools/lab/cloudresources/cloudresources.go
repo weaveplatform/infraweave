@@ -233,6 +233,12 @@ func (p *Provisioner) run(ctx context.Context, l acceptancerun.Lab, o acceptance
 	for _, name := range names {
 		redactor.Secret(values(name), "["+name+"]")
 	}
+	// A cloud's refusal names the account of a role or a key apart from it.
+	for _, name := range names {
+		for _, id := range evidence.IdentifiersIn(values(name)) {
+			redactor.Identifiers(map[string]string{id.Key: id.Value})
+		}
+	}
 	for _, id := range o.Suite.Identities {
 		phase := p.phase(ctx, l, o, phaseRun{src: src, id: id, dir: dir, values: values, redactor: redactor})
 		result.Phases = append(result.Phases, phase)

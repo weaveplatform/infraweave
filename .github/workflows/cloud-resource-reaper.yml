@@ -75,6 +75,29 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
+      # No GODEBUG or GOFIPS140: Terraform and the cloud SDKs run outside
+      # FIPS-only mode.
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      # The job's log is public, and later steps' tools and the runner's own
+      # network report print host names and paths that hold an account: no
+      # step reads a secret before the runner knows what to mask.
+      - name: Mask the clouds' identifiers
+        id: mask
+        env:
+          CLOUD_IDENTIFIERS: |
+            ${{ secrets.LAB_REAPER_AWS_ROLE }}
+            ${{ secrets.LAB_REAPER_AWS_RUN_STATE_ROLE }}
+            ${{ secrets.LAB_REAPER_AZURE_TENANT_ID }}
+            ${{ secrets.LAB_REAPER_AZURE_SUBSCRIPTION_ID }}
+            ${{ secrets.LAB_REAPER_GCP_WORKLOAD_IDENTITY_PROVIDER }}
+            ${{ secrets.LAB_REAPER_GCP_SERVICE_ACCOUNT }}
+            ${{ secrets.LAB_REAPER_AWS_IDENTIFIERS }}
+            ${{ secrets.LAB_REAPER_AZURE_IDENTIFIERS }}
+            ${{ secrets.LAB_REAPER_GCP_IDENTIFIERS }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" identifiers mask --file "$RUNNER_TEMP/identifiers/cloud.json"'
+
       - name: Read the pinned Terraform release
         id: pins
         run: |
@@ -161,11 +184,6 @@ jobs:
           printf '%s' "$AZURE" > "$RUNNER_TEMP/reaper/azure.json"
           printf '%s' "$GCP" > "$RUNNER_TEMP/reaper/gcp.json"
 
-      # No GODEBUG or GOFIPS140: Terraform and the cloud SDKs run outside
-      # FIPS-only mode.
-      - name: Build infraweave-lab
-        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
-
       - name: Reap
         env:
           DRY_RUN: ${{ inputs.dry-run }}
@@ -220,8 +238,19 @@ jobs:
           fi
           "$RUNNER_TEMP/bin/infraweave-lab" issue --title "cloud resource reaper left resources" --result "$RUNNER_TEMP/reap/result.json"
 
+      # The artifacts are public too: an identifier the redaction missed,
+      # whole or truncated, fails the job here, and nothing is uploaded.
+      - name: Search the uploads for the clouds' identifiers
+        id: identifiers
+        if: always() && steps.mask.outcome == 'success'
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" identifiers check --file "$RUNNER_TEMP/identifiers/cloud.json" \
+            "$RUNNER_TEMP/reap/reap.json" \
+            "$RUNNER_TEMP/reap/result.json" \
+            "$RUNNER_TEMP/reap/*/evidence"
+
       - name: Retain the report and redacted evidence
-        if: always()
+        if: always() && steps.identifiers.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cloud-resource-reaper
@@ -234,4 +263,4 @@ jobs:
 
       - name: Remove the private cloud identifiers
         if: always()
-        run: rm -rf "$RUNNER_TEMP/reaper"
+        run: rm -rf "$RUNNER_TEMP/reaper" "$RUNNER_TEMP/identifiers"

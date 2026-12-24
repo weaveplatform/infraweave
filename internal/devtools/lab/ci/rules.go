@@ -50,6 +50,7 @@ const (
 	RuleJobNames                 = "job-names"
 	RuleNoPullRequestPathFilters = "no-pull-request-path-filters"
 	RuleDocsAlways               = "docs-always"
+	RuleCloudIdentifiers         = "cloud-identifiers"
 )
 
 // config is what the rules hold the workflows to besides the workflows
@@ -204,6 +205,7 @@ var rules = []rule{
 	{RuleJobNames, jobNames},
 	{RuleNoPullRequestPathFilters, noPullRequestPathFilters},
 	{RuleDocsAlways, docsAlways},
+	{RuleCloudIdentifiers, cloudIdentifiers},
 }
 
 // Rules are the rule names, in the order Check applies them.
