@@ -39,7 +39,7 @@ func (a *attachments) ContextAttachment(context.Context, kernel.AccountID, kerne
 	return configapi.ModuleContextAttachment{}, false, a.ask("ContextAttachment")
 }
 
-func (a *attachments) ContextAttachments(context.Context, kernel.AccountID, kernel.ULID) ([]configapi.ModuleContextAttachment, error) {
+func (a *attachments) ContextAttachments(context.Context, kernel.AccountID, ...kernel.ULID) ([]configapi.ModuleContextAttachment, error) {
 	return nil, a.ask("ContextAttachments")
 }
 

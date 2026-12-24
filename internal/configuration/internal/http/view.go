@@ -22,7 +22,7 @@ func (s Server) view(ctx context.Context, p kernel.Principal, c core.Context) (a
 
 // views are all as p sees them: the actions p holds in each one's space,
 // its space by slug, its config elements with write-only values left out,
-// and its attachments with their stacks, read for all at once.
+// and its attachments with their stacks and modules, read for all at once.
 func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Context) ([]api.Context, error) {
 	out := make([]api.Context, 0, len(all))
 	if len(all) == 0 {
@@ -58,7 +58,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Conte
 			v.Config = append(v.Config, elementView(e))
 		}
 		for _, a := range d.Attachments[c.ID] {
-			st := d.Stacks[a.Stack]
+			st := d.Stacks[a.Target()]
 			v.AttachedStacks = append(v.AttachedStacks, attachmentView(a, st, slugs[st.Space]))
 		}
 		v.HasAttachedStacks = len(v.AttachedStacks) > 0

@@ -206,7 +206,8 @@ func (s *Service) scope(ctx context.Context, p kernel.Principal, tree []accessap
 
 // Details are what a view of some contexts reads beside them: each one's
 // elements and attachments, keyed by the context's ID, and the stacks
-// those attach to, keyed by the stack's ID.
+// and modules those attach to, keyed by Attachment.Target, a module in the
+// shape of a stack.
 type Details struct {
 	Elements    map[kernel.ULID][]Element
 	Attachments map[kernel.ULID][]Attachment
@@ -236,6 +237,9 @@ func (s *Service) Details(ctx context.Context, acct kernel.AccountID, all ...Con
 	}
 	if d.Stacks, err = s.stacks.ByIDs(ctx, acct, stacks); err != nil {
 		return Details{}, err //nolint:wrapcheck // the stacks domain names the read
+	}
+	if err := s.moduleDetails(ctx, acct, ids, &d); err != nil {
+		return Details{}, err
 	}
 	return d, nil
 }

@@ -38,6 +38,10 @@ Feature: Module attachments
     Then it answers 200
     And the answer's isModule is 'true'
     And the answer's stackId is '"terraform-aws-vpc"'
+    When token "h" sends "GET /api/v1/contexts/shared" through A
+    Then it answers 200
+    And the answer's hasAttachedStacks is 'true'
+    And the answer's attached stacks are "terraform-aws-vpc:"
     When token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/contexts/shared" with '{"priority":1}' through A
     Then it answers 200
     And the answer's id is '"{att}"'
