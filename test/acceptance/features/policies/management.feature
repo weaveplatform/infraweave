@@ -98,7 +98,7 @@ Feature: Persisted policy management
     Then it answers a 404 problem "not-found"
     When token "m" sends "POST /api/v1/policies" with '{"name":"Forbidden","type":"PLAN","space":"legacy","body":"package infraweave\n"}' through B
     Then it answers a 403 problem "forbidden"
-    And the answer's action is '"SPACE_ADMIN"'
+    And the answer's action is '"POLICY_CREATE"'
     When token "m" sends "PATCH /api/v1/policies/{readable}" with '{"name":"Forbidden"}' through B
     Then it answers a 403 problem "forbidden"
     When token "m" sends "DELETE /api/v1/policies/{readable}?force=true" through A
@@ -108,6 +108,47 @@ Feature: Persisted policy management
     When token "h" sends "GET /api/v1/policies/{readable}" through B
     Then it answers 200
     And the answer's name is '"Readable"'
+
+  @op:policyCreatev2 @op:policy @op:policyUpdatev2 @op:policyUpdatev2Patch @op:policyDelete @case:success @case:denial
+  Scenario: A role with the policy actions manages stack policies in its space and no others
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin key is exchanged through A for token "h"
+    And the noRole key is exchanged through B for token "m"
+    And token "h" sends "POST /api/v1/roles" with '{"name":"Policy authors","actions":["SPACE_READ","POLICY_CREATE","POLICY_UPDATE","POLICY_DELETE"]}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/api-key-role-bindings" with '{"apiKeyID":"01KACME000000000000000000A","roleID":"policy-authors","spaceID":"legacy"}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/spaces" with '{"name":"Elsewhere","description":"","inheritEntities":true,"parentSpace":"acme"}' through A
+    And it answers 201
+    And the answer's id is the space "elsewhere"
+    When token "m" sends "POST /api/v1/policies" with '{"name":"Authored","type":"PLAN","space":"legacy","body":"package infraweave\n"}' through A
+    Then it answers 201
+    And the answer's id names "authored"
+    And the answer's ulid is '"{authored}"'
+    And the answer's allowedActions is '["POLICY_UPDATE","POLICY_DELETE"]'
+    When token "m" sends "PATCH /api/v1/policies/{authored}" with '{"name":"Edited"}' through A
+    Then it answers 200
+    And the answer's name is '"Edited"'
+    When token "m" sends "PATCH /api/v1/policies/{authored}" with '{"space":"{elsewhere}"}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"POLICY_CREATE"'
+    When token "m" sends "POST /api/v1/policies" with '{"name":"Reserved","type":"NOTIFICATION","space":"legacy","body":"package infraweave\n"}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"SPACE_ADMIN"'
+    Given token "h" sends "POST /api/v1/policies" with '{"name":"Reserved","type":"NOTIFICATION","space":"legacy","body":"package infraweave\n"}' through A
+    And it answers 201
+    And the answer's id names "reserved"
+    And the answer's allowedActions is '["POLICY_SIMULATE","POLICY_UPDATE","POLICY_DELETE"]'
+    When token "m" sends "GET /api/v1/policies/{reserved}" through A
+    Then it answers 200
+    And the answer's allowedActions is '[]'
+    When token "m" sends "PATCH /api/v1/policies/{reserved}" with '{"name":"Edited"}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"SPACE_ADMIN"'
+    When token "m" sends "DELETE /api/v1/policies/{reserved}" through A
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "DELETE /api/v1/policies/{authored}" through A
+    Then it answers 200
 
   @op:policyCreatev2 @op:policy @op:policyUpdatev2 @case:denial
   Scenario: Switching off policies refuses creation and conceals missing policies

@@ -37,7 +37,8 @@ Feature: The pinned policy template catalogue is available to authorized authors
     When token "h" sends "POST /api/v1/policy-templates/search/suggestions" with '{"predicates":[{"field":"type","constraint":{"booleanEquals":[true]}}]}' through B
     Then it answers a 422 problem "validation-failed"
     When token "h" sends "POST /api/v1/policies" with '{"name":"Unknown origin","type":"PLAN","body":"package infraweave\n","policyTemplateULID":"01JAAAAAAAAAAAAAAAAAAAAAAA"}' through A
-    Then it answers a 422 problem "validation-failed"
+    Then it answers 201
+    And the answer's template is 'null'
 
   @op:policyTemplate @op:policyCreatev2 @op:policySimulatev2 @case:success
   Scenario Outline: Imported catalogue bodies keep origin and execute in their declared dialect

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
@@ -15,6 +16,18 @@ var ErrSampleMissing = errors.New("policy sample not found")
 type SampleDenied struct{ Action string }
 
 func (e *SampleDenied) Error() string { return "policy evidence read denied" }
+
+// Detail tells the caller which grant would open the evidence.
+func (e *SampleDenied) Detail() string {
+	switch accessapi.Action(e.Action) {
+	case accessapi.ActionPolicySimulate:
+		return "Reading a stack policy's raw evidence needs POLICY_SIMULATE in the policy's space and in the space it was evaluated in, or administration of the root space."
+	case accessapi.ActionSpaceAdmin:
+		return "Reading this policy's raw evidence needs administration of the root space."
+	default:
+		return "You may not perform " + e.Action + " here."
+	}
+}
 
 // Sample carries sealed evidence only after its owner has authorized a reader.
 type Sample struct {

@@ -369,7 +369,10 @@ session, admitted and active, with `personalApiKeysEnabled` on), the same
 query the creation runs under its locks, and `User.apiKeys` and
 `ownedApiKeys` are that service's too; `User.admin` and `User.actions` are
 the evaluator's. `ApiKey.allowedActions` is the `apikey` service's reading of
-its managers' rule; `Session.allowedActions` and
+its managers' rule, and `Policy.allowedActions` the `policies` service's
+reading of the rule for policies below: `POLICY_SIMULATE`, `POLICY_UPDATE`
+and `POLICY_DELETE`, never `POLICY_CREATE`, as the policy exists;
+`Session.allowedActions` and
 `ManagedUser.allowedActions` are the evaluator's account actions on their
 kind.
 
@@ -470,6 +473,21 @@ so that member sees an empty list.
   `RUN_TRIGGER_WITH_CUSTOM_RUNTIME_CONFIG` on the stack's space, whose
   fallback is admin, beside the route's writer-level `RUN_TRIGGER`; a
   denial names that additional action ([0008](0008-run-execution-and-worker-protocol.md)).
+- **Policies.** `POLICY_CREATE`, `POLICY_UPDATE` and `POLICY_DELETE` let a
+  role manage policies in a space without administering it, and
+  `POLICY_SIMULATE` lets it read what their evaluations retain: samples and
+  captured inputs. They cover the types that attach to a stack, `GIT_PUSH`,
+  `APPROVAL`, `INITIALIZATION`, `PLAN`, `TASK` and `TRIGGER`. A `LOGIN`,
+  `ACCESS`, `NOTIFICATION` or `INTENT` policy decides beyond the space it
+  lives in and takes `SPACE_ADMIN` alone, which allows every one of these
+  operations. The route admits either action, and the `policies` service
+  applies the type's rule. An update decides on the space the policy is in,
+  and one that moves it also needs `POLICY_CREATE` in the space it moves to,
+  so no move reaches a space the caller could not have created the policy in;
+  a policy's type never changes. Evidence needs `POLICY_SIMULATE` in the
+  policy's space and in the space of the stack or module evaluated, or
+  `SPACE_ADMIN` on the top space, which alone opens the evidence of the other
+  types.
 - **Deny by default.** A route the router serves with no route-table entry
   answers `403`, and `api/authorization_test.go` fails when any operation
   lacks either extension, names an action the catalogue lacks, or names a

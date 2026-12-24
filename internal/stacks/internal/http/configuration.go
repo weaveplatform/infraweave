@@ -111,14 +111,15 @@ func policyView(p stacksapi.AttachedPolicy) api.StackPolicyAttachment {
 		records = append(records, api.PolicyEvaluationRecord{Key: record.ID.String(), Outcome: record.Outcome, Timestamp: unix(record.CreatedAt.Unix())})
 	}
 	return api.StackPolicyAttachment{
-		Id:                p.ID.String(),
-		PolicyId:          p.Policy.String(),
-		PolicyName:        p.Name,
-		PolicyBody:        p.Body,
-		PolicyLabels:      orEmpty(p.Labels),
-		PolicyType:        api.PolicyType(p.Type),
-		IsAutoattached:    p.Autoattached,
-		EvaluationRecords: records,
+		Id:                 p.ID.String(),
+		PolicyId:           p.Policy.String(),
+		PolicyName:         p.Name,
+		PolicyBody:         p.Body,
+		PolicyLabels:       orEmpty(p.Labels),
+		PolicyType:         api.PolicyType(p.Type),
+		PolicyTemplateSlug: p.TemplateSlug,
+		IsAutoattached:     p.Autoattached,
+		EvaluationRecords:  records,
 	}
 }
 

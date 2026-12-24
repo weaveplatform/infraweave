@@ -7494,7 +7494,7 @@ type PolicyEvaluationRecordConnection struct {
 	Node PolicyEvaluationRecord `json:"node"`
 }
 
-// PolicyEvaluationSample A retained policy evaluation. Raw input, source, results and print require root-space administration after account and policy ownership checks. An expired or unavailable sample returns not-found.
+// PolicyEvaluationSample A retained policy evaluation. Raw input, source, results and print require administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. An expired or unavailable sample returns not-found.
 type PolicyEvaluationSample struct {
 	// Body Body of the original policy.
 	Body string `json:"body"`
@@ -7514,7 +7514,7 @@ type PolicyEvaluationSample struct {
 	// Outcome Synthetic (single-word) representation of the policy outcome, such as allow, warn or deny.
 	Outcome string `json:"outcome"`
 
-	// Print Captured policy print output, protected by the same root-space administration check as input.
+	// Print Captured policy print output, protected as the input is.
 	Print string `json:"print"`
 
 	// PrintTruncated Whether the configured print output limit truncated the captured output.
@@ -21092,7 +21092,7 @@ type ClientInterface interface {
 
 	// PolicyEvaluationSample Policy evaluation sample
 	//
-	// Returns one account- and policy-owned retained sample after a root-space administration check. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
+	// Returns one account- and policy-owned retained sample. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
 	//
 	// Corresponds with GET /policies/{policyId}/evaluation-sample (the `PolicyEvaluationSample` operationId).
 	PolicyEvaluationSample(ctx context.Context, policyId string, params *PolicyEvaluationSampleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -21123,7 +21123,7 @@ type ClientInterface interface {
 
 	// PolicyInputCapture Get Policy Input Capture
 	//
-	// One account-owned captured input, protected by root-space administration after resolving its owner. A superseded capture returns its summary with null input; expired or missing captures return not-found.
+	// One account-owned captured input. Reading it requires administration of the root space or, for a policy type that attaches to stacks, POLICY_SIMULATE in the capture's space. A superseded capture returns its summary with null input; expired or missing captures return not-found.
 	//
 	// Corresponds with GET /policy-input-captures/{policyInputCaptureId} (the `PolicyInputCapture` operationId).
 	PolicyInputCapture(ctx context.Context, policyInputCaptureId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -21463,7 +21463,7 @@ type ClientInterface interface {
 
 	// RunPolicyReceiptSample Run policy receipt sample
 	//
-	// A retained sample belonging to a receipt of the account-owned run. Root-space administration is required after run and receipt ownership checks. Expired or unavailable samples return not-found.
+	// A retained sample belonging to a receipt of the account-owned run. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. Expired or unavailable samples return not-found.
 	//
 	// Corresponds with GET /runs/{runId}/policy-receipt-sample (the `RunPolicyReceiptSample` operationId).
 	RunPolicyReceiptSample(ctx context.Context, runId string, params *RunPolicyReceiptSampleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -31427,7 +31427,7 @@ func (c *Client) PolicyAttachedStack(ctx context.Context, policyId string, param
 
 // PolicyEvaluationSample Policy evaluation sample
 //
-// Returns one account- and policy-owned retained sample after a root-space administration check. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
+// Returns one account- and policy-owned retained sample. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
 //
 // Corresponds with GET /policies/{policyId}/evaluation-sample (the `PolicyEvaluationSample` operationId).
 func (c *Client) PolicyEvaluationSample(ctx context.Context, policyId string, params *PolicyEvaluationSampleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -31508,7 +31508,7 @@ func (c *Client) PolicyInputCaptures(ctx context.Context, params *PolicyInputCap
 
 // PolicyInputCapture Get Policy Input Capture
 //
-// One account-owned captured input, protected by root-space administration after resolving its owner. A superseded capture returns its summary with null input; expired or missing captures return not-found.
+// One account-owned captured input. Reading it requires administration of the root space or, for a policy type that attaches to stacks, POLICY_SIMULATE in the capture's space. A superseded capture returns its summary with null input; expired or missing captures return not-found.
 //
 // Corresponds with GET /policy-input-captures/{policyInputCaptureId} (the `PolicyInputCapture` operationId).
 func (c *Client) PolicyInputCapture(ctx context.Context, policyInputCaptureId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -32198,7 +32198,7 @@ func (c *Client) RunLogsDownloadURL(ctx context.Context, runId string, params *R
 
 // RunPolicyReceiptSample Run policy receipt sample
 //
-// A retained sample belonging to a receipt of the account-owned run. Root-space administration is required after run and receipt ownership checks. Expired or unavailable samples return not-found.
+// A retained sample belonging to a receipt of the account-owned run. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. Expired or unavailable samples return not-found.
 //
 // Corresponds with GET /runs/{runId}/policy-receipt-sample (the `RunPolicyReceiptSample` operationId).
 func (c *Client) RunPolicyReceiptSample(ctx context.Context, runId string, params *RunPolicyReceiptSampleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -70852,7 +70852,7 @@ type ClientWithResponsesInterface interface {
 
 	// PolicyEvaluationSampleWithResponse Policy evaluation sample
 	//
-	// Returns one account- and policy-owned retained sample after a root-space administration check. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
+	// Returns one account- and policy-owned retained sample. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -70893,7 +70893,7 @@ type ClientWithResponsesInterface interface {
 
 	// PolicyInputCaptureWithResponse Get Policy Input Capture
 	//
-	// One account-owned captured input, protected by root-space administration after resolving its owner. A superseded capture returns its summary with null input; expired or missing captures return not-found.
+	// One account-owned captured input. Reading it requires administration of the root space or, for a policy type that attaches to stacks, POLICY_SIMULATE in the capture's space. A superseded capture returns its summary with null input; expired or missing captures return not-found.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -71267,7 +71267,7 @@ type ClientWithResponsesInterface interface {
 
 	// RunPolicyReceiptSampleWithResponse Run policy receipt sample
 	//
-	// A retained sample belonging to a receipt of the account-owned run. Root-space administration is required after run and receipt ownership checks. Expired or unavailable samples return not-found.
+	// A retained sample belonging to a receipt of the account-owned run. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. Expired or unavailable samples return not-found.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -135107,7 +135107,7 @@ func (c *ClientWithResponses) PolicyAttachedStackWithResponse(ctx context.Contex
 
 // PolicyEvaluationSampleWithResponse Policy evaluation sample
 //
-// Returns one account- and policy-owned retained sample after a root-space administration check. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
+// Returns one account- and policy-owned retained sample. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -135178,7 +135178,7 @@ func (c *ClientWithResponses) PolicyInputCapturesWithResponse(ctx context.Contex
 
 // PolicyInputCaptureWithResponse Get Policy Input Capture
 //
-// One account-owned captured input, protected by root-space administration after resolving its owner. A superseded capture returns its summary with null input; expired or missing captures return not-found.
+// One account-owned captured input. Reading it requires administration of the root space or, for a policy type that attaches to stacks, POLICY_SIMULATE in the capture's space. A superseded capture returns its summary with null input; expired or missing captures return not-found.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -135762,7 +135762,7 @@ func (c *ClientWithResponses) RunLogsDownloadURLWithResponse(ctx context.Context
 
 // RunPolicyReceiptSampleWithResponse Run policy receipt sample
 //
-// A retained sample belonging to a receipt of the account-owned run. Root-space administration is required after run and receipt ownership checks. Expired or unavailable samples return not-found.
+// A retained sample belonging to a receipt of the account-owned run. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. Expired or unavailable samples return not-found.
 //
 // Returns a wrapper object for the known response body format(s).
 //

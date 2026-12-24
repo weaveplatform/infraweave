@@ -25,7 +25,7 @@ type EvaluationRecord struct {
 // EvidenceStore keeps metadata queries separate from the sealed object reader.
 type EvidenceStore interface {
 	EvaluationPreviews(context.Context, kernel.AccountID, []kernel.ULID, []kernel.ULID, *kernel.ULID, time.Time) (map[kernel.ULID][]EvaluationRecord, error)
-	OwnsEvaluation(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) (bool, error)
+	EvaluationSpace(ctx context.Context, account kernel.AccountID, policy, evaluation kernel.ULID) (space kernel.ULID, found bool, err error)
 	SearchEvaluations(context.Context, kernel.AccountID, Policy, search.Input) (search.Result[EvaluationRecord], error)
 	SuggestEvaluations(context.Context, kernel.AccountID, Policy, search.SuggestionsInput) (search.Suggestions, error)
 	Capture(context.Context, kernel.AccountID, kernel.ULID, bool) (sampling.Input, bool, error)
@@ -61,21 +61,20 @@ func (s *Service) ReadSample(ctx context.Context, p kernel.Principal, policy, ev
 		if s.deps.Evidence == nil || s.deps.Sampling == nil {
 			return kernel.ErrUnavailable
 		}
-		if _, err := s.readablePolicy(ctx, p, policy, true); err != nil {
+		row, err := s.readablePolicy(ctx, p, policy, true)
+		if err != nil {
 			return err
 		}
-		owned, err := s.deps.Evidence.OwnsEvaluation(ctx, p.AccountID, policy, evaluation)
+		space, found, err := s.deps.Evidence.EvaluationSpace(ctx, p.AccountID, policy, evaluation)
 		if err != nil {
 			return fmt.Errorf("policies: resolve evaluation owner: %w", err)
 		}
-		if !owned {
+		if !found {
 			return policyapi.ErrSampleMissing
 		}
-		if err := s.require(ctx, p, p.AccountID.ULID); err != nil {
-			var denied *Denied
-			if errors.As(err, &denied) {
-				return &policyapi.SampleDenied{Action: string(denied.Action)}
-			}
+		// The input describes the space the evaluation ran in, which the
+		// policy may have left since.
+		if err := s.openEvidence(ctx, p, row.Type, row.Space, space); err != nil {
 			return err
 		}
 		doc, err := s.deps.Sampling.Read(ctx, p.AccountID, evaluation)
