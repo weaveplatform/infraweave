@@ -476,8 +476,8 @@ user: infraweave never creates or deletes provider hooks.
   fixed newest-first search edges/pageInfo with first/after/requestedPage;
   cursors are scoped to the account and integration.
 
-New tables join their domain's initial `00001_*.sql` `CREATE`s; no `ALTER`
-is added before v0.1.0.
+New tables and columns arrive in a new file of their domain's stream; a
+released file never changes ([0005](0005-persistence-postgresql.md#migrations)).
 
 ref: [0008](0008-run-execution-and-worker-protocol.md), [0009](0009-policy-engine-opa.md), [0011](0011-persistent-work-queue.md), [0013](0013-secrets-at-rest.md), [0015](0015-events-notifications-webhooks-audit.md), C46, C76, C269, C285.
 
