@@ -2906,8 +2906,8 @@ confirmation
    `0.1.0` when the file names none, whenever no `PENDING` or `ACTIVE`
    version holds that number, and creates nothing and reports nothing when
    one does; a push that changes only files outside the module's project
-   root creates none; a tag push on a commit whose file names no number
-   creates none (C293 for the rest); `versionCreate` without a number
+   root creates none; a tag push creates none unless a push policy releases
+   one (C293, C352); `versionCreate` without a number
    takes it the same way from the file at the branch head; a number that a
    `PENDING` or `ACTIVE` version holds is refused, naming the number and
    the request's commit, and no other ordering rule applies. Test cases as `TESTING` runs created through
@@ -2942,9 +2942,9 @@ confirmation
   C129 by Spacelift's documentation, and C277, the wizard's steps, is
   settled. C131 (`versionPush`) is observed, C134 (a US account's host) is
   decision 0014's rule, and a push policy on a module (C352) is accepted as
-  unobtainable. C293 (a tag on a commit whose file names a number) and C55
-  (a trigger policy's evaluation on a release) are open observations of live
-  Spacelift: each is recorded, or accepted by the maintainer as
+  unobtainable. C293 (a tag releases no version) is observed. C55
+  (a trigger policy's evaluation on a release) is an open observation of live
+  Spacelift: it is recorded, or accepted by the maintainer as
   unobtainable, before the work it gates merges. The input C55 asks about,
   `queued_runs` included, is documented.
 - `make gate` passes at 95% in total and 90% per package.

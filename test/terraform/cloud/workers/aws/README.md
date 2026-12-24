@@ -1,4 +1,4 @@
-# EKS worker hosting acceptance
+already created, with the WorkerPools of `pools`. It declares no disruption budget over run Pods: what keeps Auto Mode from consolidating a node under a run is the annotation the controller puts on the run's Pod |# EKS worker hosting acceptance
 
 The AWS root of the [managed Kubernetes worker hosting contract](../../../../../docs/implementation/worker-hosting-contracts.md):
 two stages, `cluster/` then `deployment/`, each with its own state, calling the
@@ -13,7 +13,7 @@ they register with; this root deploys no server.
 |---|---|
 | `cluster/`, create mode | an EKS Auto Mode cluster (`general-purpose` node pool, the access API only, private and public API endpoints with `api_access.authorized_cidrs`), its cluster and node IAM roles under `stage_scope`'s path, prefix and permissions boundary, and, with `network.mode` create, a VPC over two availability zones with a public and a private subnet in each, an internet gateway, one NAT gateway with its Elastic IP, and route tables |
 | `cluster/`, existing mode | nothing: it reads the cluster `existing_id` names back and requires it to be `ACTIVE`, at `kubernetes_version`, on Auto Mode and in `network.existing.vpc_id` |
-| `deployment/` | the `infraweave-workers` chart from GHCR at the version and manifest digest `worker-artifacts.json` publishes, into a namespace the setup already created, with the WorkerPools of `pools`, and a disruption budget that keeps Auto Mode from evicting a running run's Pod to consolidate nodes |
+| `deployment/` | the `infraweave-workers` chart from GHCR at the version and manifest digest `worker-artifacts.json` publishes, into a namespace the setup already created, with the WorkerPools of `pools` |
 
 Auto Mode runs the nodes, VPC CNI, CoreDNS, kube-proxy, EBS driver and Pod
 Identity agent itself, so the root declares no node group or add-on. Given

@@ -279,9 +279,8 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
   whenever no `PENDING` or `ACTIVE` version holds that number, whether or
   not the push changed the number; when one holds it, the push creates
   nothing and reports nothing. A push that changes only files outside the
-  module's project root creates no version. With no push policy attached, a
-  tag on a commit whose file names no number creates no version; a tag on a
-  commit whose file names one is not observed (C293).
+  module's project root creates no version. A tag never releases a version
+  by itself, whether or not its commit's file names a number (C293).
 - **Retest.** `versionTrigger` on a `FAILED` version creates a new version
   record: a new ID, the same number, `PENDING`, triggered by the caller,
   with new test runs. The failed record stays `FAILED`. It answers not found
@@ -307,7 +306,7 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
   run. The plan and initialization inputs name the module in a `module`
   member and carry no `stack`; the approval input carries the module in its
   `stack` member. The evaluation of a module's trigger and push policies is
-  not observed (C55, C293).
+  not observed (C55, C352).
 - **Checks.** Where the provider has checks, a version reports one on its
   commit named for the module, and each test run one named for the module
   and its test case. A test run that belongs to no version reports only its
@@ -343,9 +342,8 @@ token answers 403. In `proxy` mode an unreachable store answers 503 with
   state, the stack consumes the versions of its last finished run again, or
   none before one finished. `moduleVersionsUsed` lists what the latest
   tracked run to initialize resolved, however it ended. A run that ends
-  before it initialized, a proposed run and a task change neither (C380,
-  C381). Spacelift was observed for a discarded and a failed run; infraweave
-  treats a stopped and a canceled one alike. `module_consumers` names each
+  before it initialized, one canceled in the queue included, a proposed run
+  and a task change neither (C380, C381). `module_consumers` names each
   stack's latest initialized and last finished run, and the runs domain
   tells `registry` of every end of a tracked run from the one place a run
   changes state (0008). `consumers` lists the caller's account's
@@ -508,7 +506,7 @@ refused as it is for a stack.
 | Layer | Rule |
 |---|---|
 | Space inheritance | Stacks in the module's space and in inheriting child spaces may consume it |
-| Space shares | `moduleShare` replaces the full set of `spaces` and `accounts` in one transaction. Admin on the module's space and Write or `SPACE_SHARE_MODULE` on each target space are required |
+| Space shares | `moduleShare` replaces the full set of `spaces` and `accounts` in one transaction. An unknown space or account answers 422. A full update (PUT) without `sharedAccounts` removes the account shares, and a partial one (PATCH) keeps them. Admin on the module's space and Write or `SPACE_SHARE_MODULE` on each target space are required |
 | Account shares | The `accounts` entries name accounts of the same organization, the one exception to account isolation ([0007](0007-authorization-spaces-and-roles.md#tenancy)). An unknown name, or an account of another organization, answers 422 `validation-failed` naming the entry, with no hint of whether that account exists. Revoking a share hides the module from the consumer at once; a run already in flight finishes with what it has downloaded |
 | Public | `modulePublish` is irreversible; the module is then readable anonymously. `terraformProviderSetVisibility` toggles a provider either way |
 

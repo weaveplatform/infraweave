@@ -867,6 +867,27 @@ its preparing state with `Azure integration <name> could not exchange the
 worker's identity: Entra ID refused it: AADSTS<code>: <description>.`,
 Entra's own description, and never the token.
 
+Entra ID is eventually consistent, so a sign-in soon after the application
+gained its credential, or the tenant its service principal, may reach a
+replica that holds neither yet. The worker retries a refusal that says so
+after waits of 2, 4, 8 and 16 seconds, 30 seconds in all and never past the
+run's preparing deadline:
+
+| Code | What Entra does not find |
+|---|---|
+| `AADSTS70021`, `AADSTS700211`, `AADSTS700213` | a federated credential that matches the token, its issuer or its subject |
+| `AADSTS70025` | any federated credential of the application |
+| `AADSTS7000229` | the application's service principal in the tenant |
+
+Microsoft names [`AADSTS70021`](https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-considerations#time-for-federated-credential-changes-to-propagate)
+for a credential that has not propagated; `AADSTS700211` and
+`AADSTS700213` give the same message for one member. The other two describe
+an object a replica that lags does not hold. Every one of them is also the
+answer to a trust that was never set up, so a lasting refusal fails the run
+up to 30 seconds later, with the last answer's code and description. Any
+other code fails it at once, `AADSTS700212` included: there a credential
+for the issuer and the subject exists, for another audience.
+
 The kubelet replaces a projected token once a fifth of its lifetime is
 left, so the worker reads the file at every exchange and keeps no token.
 The run holds the token its phase started with, and the azurerm provider
@@ -917,6 +938,26 @@ the created account and then the integration; Google answering `404` for
 the account counts as deleted. Switching an integration between the modes
 is refused as invalid input that says to delete it first, because the
 switch would orphan the created account.
+
+A create answers once Google Cloud lets the installation read the new
+account. Google Cloud IAM is eventually consistent, and Google documents
+[waiting 60 seconds or more](https://docs.cloud.google.com/iam/docs/service-accounts-create)
+before a new account is used, so the server reads the account every 2
+seconds while IAM answers `404`. The create and the wait take at most 45
+seconds, which leaves room for the answer within the server's 60 second
+write timeout. The integration is stored before the wait, so an account
+never lacks one, whether the wait times out, the client disconnects or the
+server stops. A timeout answers `upstream-error` with Google's last status,
+code and message; sending the create again keeps the account and waits
+again, and deleting the integration deletes the account. An account a
+create with a lost response left is read before its integration is stored,
+which needs its unique ID; until the read succeeds the account keeps the
+name the stack gives it, and the next create finds it.
+
+An account infraweave can read is not yet one every Google Cloud service
+accepts. Each service learns of it in its own time, so a customer's first
+grant to it, or a run's first call with its token, may still be refused for
+a while and is worth repeating.
 
 At each phase's handover, a server-minted integration has the server
 request a token for its account with the integration's scopes and a

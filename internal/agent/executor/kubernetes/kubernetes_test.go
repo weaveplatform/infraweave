@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -395,7 +396,11 @@ func TestUnitRunPodReceivesItsStreamAndHandoffAndEnds(t *testing.T) {
 	if string(handoff) != `{"secret":"opened"}` {
 		t.Fatalf("handoff %q", handoff)
 	}
-	if p := k.pod(t.Context(), name); p.Annotations[AnnotationHandoff] != handedOff {
+	if p := k.pod(
+		t.Context(),
+		name,
+	); p.Annotations[AnnotationHandoff] != handedOff || p.Annotations[AnnotationKarpenterKeep] != "true" ||
+		p.Annotations[AnnotationAutoscalerEvict] != "false" {
 		t.Fatalf("annotations %v", p.Annotations)
 	}
 	k.mu.Lock()
@@ -494,6 +499,24 @@ func TestUnitRunPodSpecHoldsNoSecretAndNoPrivilege(t *testing.T) {
 	}
 	if p.Labels[LabelWorker] != workerID || p.Labels[LabelRun] != runID {
 		t.Fatalf("labels %v", p.Labels)
+	}
+}
+
+// A run whose Pod is moved fails, so the Pod asks node consolidation to
+// leave it from its creation on, before the bootstrap has run.
+func TestUnitRunPodAsksNodeConsolidationToLeaveIt(t *testing.T) {
+	k := newKubelet(t)
+	c, err := k.executor(t, func(*Config) {}).Start(t.Context(), job(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"karpenter.sh/do-not-disrupt": "true", "cluster-autoscaler.kubernetes.io/safe-to-evict": "false"}
+	if got := k.created[0].Annotations; !maps.Equal(got, want) {
+		t.Errorf("annotations = %v, want %v", got, want)
+	}
+	k.exit(PodName(runID, 4), 0)
+	if _, err := c.Wait(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 }
 

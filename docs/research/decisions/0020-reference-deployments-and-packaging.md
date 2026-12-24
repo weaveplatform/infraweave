@@ -213,8 +213,10 @@ Rules every cloud module follows:
   the key, the cluster, and a `helm_release` of the chart.
 - **Database sizing.** It sets PostgreSQL's `max_connections` to at least
   the sum over server replicas of `database.max_conns` plus one listening
-  connection (decision 0005), plus 20% headroom. It puts no
-  transaction-mode pooler in front of the database.
+  connection (decision 0005), plus 20% headroom. For two servers
+  with the default pool of 20 connections each the database has at least
+  4 GB of memory, a cautious figure from the lab and not a measured limit.
+  It puts no transaction-mode pooler in front of the database.
 - **Images.** It pins the chart and images to the module's own release.
 - **No static credentials.** Workloads use the cloud's workload identity,
   one identity per process mode, which the module's `server-identity`

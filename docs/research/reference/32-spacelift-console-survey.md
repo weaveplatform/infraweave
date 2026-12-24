@@ -445,7 +445,7 @@ as [`test/fixtures/policy-inputs`](../../../test/fixtures/policy-inputs/README.m
 | The wizard's details step names the module behind a fixed `terraform-<provider>-` prefix, with the provider inferred from the repository name or typed, and creates the module | P17 | *settles* C277 |
 | The behaviour step offers the workflow tool (OpenTofu by default, Terraform or custom), a runner image, administrative, local preview and deletion protection, on by default; the availability step lists the origin and inherited spaces and adds others; the policy step offers push, approval, plan and trigger | P17 | *settles* C277 |
 | "Trigger" on a module creates a version from the branch head at once, with no form, numbered by `module_version` in `.spacelift/config.yml` | P17, 0014 | *consistent* |
-| A push that changes `module_version` creates that version within seconds; a push that leaves it unchanged creates none, and nothing appears among failed versions | P17, 0014 | *new*; tags are *open* (C293) |
+| A push that changes `module_version` creates that version within seconds; a push that leaves it unchanged creates none, and nothing appears among failed versions | P17, 0014 | *new*; a tag releases no version (C293) |
 | Triggering a number that exists fails with an error naming the version and commit | P17, 0014 | *consistent* with 0014's no-reuse rule |
 | A version's test case runs `QUEUED`, `INITIALIZING`, `PLANNING`, `APPLYING`, `DESTROYING` and `FINISHED`, with no confirmation and no plan policy | P17, 0008 | *new* |
 | A version's page shows its README, changelog, inputs, outputs, dependencies, resources, consumers, test cases, submodules and examples; its actions are copy ID, instructions, edit description, mark as bad and delete, and the instructions give a `source` of the form `<host>/<owner>/<name>/<provider>` | P17 | *consistent* |
@@ -717,7 +717,7 @@ and `azureIntegrationConsentClear` (P15), `isGovSlackAvailable` (P18),
 | Schedules firing, and drift detection | Only the public pool existed, and schedules need private workers | C290; what a reconciliation run does to the drift marks, C319 |
 | An approval reject in `PENDING_REVIEW` and `UNCONFIRMED` | Only `QUEUED` was rejected | C291 |
 | Prioritizing a run | No control showed on the public pool | C292 |
-| Module versions from tags | The config file's `module_version` was always set | C293 |
+| Module versions from tags | The config file's `module_version` was always set | C293 resolved: a tag releases none |
 | A lock refusing another member | The account had one member | C294 |
 | The API's default engine, the OPA version, and module-version trigger inputs | Not shown, or not driven | C49, C57, C55 |
 

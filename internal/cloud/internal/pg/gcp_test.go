@@ -42,6 +42,15 @@ func (g *gcpAccounts) Create(_ context.Context, id, _, _ string) (core.ServiceAc
 	return core.ServiceAccount{Email: email, UniqueID: g.held[email]}, nil
 }
 
+func (g *gcpAccounts) Get(_ context.Context, email string) (core.ServiceAccount, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.take(); err != nil {
+		return core.ServiceAccount{}, err
+	}
+	return core.ServiceAccount{Email: email, UniqueID: g.held[email]}, nil
+}
+
 func (g *gcpAccounts) Delete(_ context.Context, email string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()

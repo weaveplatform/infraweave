@@ -2089,9 +2089,15 @@ paths:
         Gives the stack a Google Cloud integration: the installation creates
         a service account dedicated to the stack in its own Google Cloud
         project, and hands each run and task of the stack a one-hour access
-        token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. Setting
-        it again keeps the service account and replaces the scopes. The
-        customer grants the account roles in their own projects. With
+        token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. The
+        customer grants the account roles in their own projects. Setting the
+        integration again keeps the service account and replaces the scopes.
+        The answer comes once the installation can read the new service
+        account. After 45 seconds without that, it is an upstream-error with
+        the status, code and message Google Cloud last answered; the
+        integration is kept, and sending the request again waits again. Google Cloud makes a service account known to its other
+        services in its own time, so granting the account a role may still be
+        refused for a while after a successful answer. With
         generateCredentialsInWorker, the stack's private worker obtains the
         token instead, impersonating the customer's own service account
         through the customer's workload identity provider, and the

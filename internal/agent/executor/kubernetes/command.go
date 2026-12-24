@@ -126,6 +126,7 @@ func commandPod(c Config, cmd executor.Command, remaining time.Duration) *corev1
 			Labels: map[string]string{
 				LabelCommandWorker: cmd.Worker, LabelCommandRun: cmd.Run, "app.kubernetes.io/managed-by": "infraweave-worker-controller",
 			},
+			Annotations:     keepInPlace(),
 			OwnerReferences: []metav1.OwnerReference{owner},
 		},
 		Spec: corev1.PodSpec{

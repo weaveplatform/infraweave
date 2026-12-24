@@ -16,8 +16,10 @@
 //
 // # Input and output
 //
-// It calls POST {iam}/v1/projects/{project}/serviceAccounts, reading an
-// account that answers 409 back with GET on its email; DELETE
+// It calls POST {iam}/v1/projects/{project}/serviceAccounts, answering an
+// account that exists already by its email alone; GET on an account's
+// email, which IAM may refuse with 404 until it has replicated a new
+// account; DELETE
 // {iam}/v1/projects/{project}/serviceAccounts/{email}, taking 404 as
 // deleted; and POST
 // {iamcredentials}/v1/projects/-/serviceAccounts/{email}:generateAccessToken
