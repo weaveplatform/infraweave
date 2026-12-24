@@ -917,6 +917,6 @@ one.
 - [managed-cloud-platform/cross-cloud-workers](../diagrams/test/managed-cloud-platform/cross-cloud-workers.drawio.svg):
   target state: the worker pools on all three clouds.
 - [managed-cloud-platform/cloud-credential-federation](../diagrams/test/managed-cloud-platform/cloud-credential-federation.drawio.svg):
-  target state: the three credential issuing paths.
+  the three credential issuing paths.
 - [managed-cloud-platform/cost-safety](../diagrams/test/managed-cloud-platform/cost-safety.drawio.svg):
   target state: the guards between a cloud run and a bill.
