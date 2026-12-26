@@ -25,12 +25,12 @@ const (
 	// until it is generally available, which the postgres-next job runs.
 	//
 	// ref: decision 0016
-	ImagePostgresNext = "postgres:19.0@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6"
+	ImagePostgresNext = "postgres:19.0@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8"
 	// ImagePostgresBelowFloor is PostgreSQL 17, one major below the version
 	// floor, which every process mode must refuse.
 	//
 	// ref: decision 0005
-	ImagePostgresBelowFloor = "postgres:17.12@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a"
+	ImagePostgresBelowFloor = "postgres:17.12@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57"
 	// ImageObjectStore serves @objectstore: RustFS, the S3-compatible store
 	// the suite runs the s3 driver against.
 	//
