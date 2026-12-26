@@ -1,6 +1,7 @@
 package problem
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -340,11 +341,20 @@ func TooLarge(limit int64) Problem {
 	return PayloadTooLarge.New(fmt.Sprintf("A request body may carry at most %d bytes.", limit))
 }
 
+// StatusClientClosedRequest is the status of a request its client gave up,
+// which no client reads: it keeps the request log and the error rate from
+// counting a worker that ends its own long poll as a server failure.
+const StatusClientClosedRequest = 499
+
 // ResponseError answers an error a strict handler returned: its problem for
 // an *Error, 501 naming the operation for a stub, 412 for kernel.ErrStale,
 // and Failure's 503, 502 or 500 otherwise, whose details are generic so internal errors never reach the
 // client.
-func ResponseError(w http.ResponseWriter, _ *http.Request, err error) {
+func ResponseError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, context.Canceled) && errors.Is(r.Context().Err(), context.Canceled) {
+		w.WriteHeader(StatusClientClosedRequest)
+		return
+	}
 	if pe, ok := errors.AsType[*Error](err); ok {
 		Write(w, pe.Problem)
 		return
