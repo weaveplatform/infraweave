@@ -506,3 +506,42 @@ func TestAccSignInOwner(t *testing.T) {
 	exec(t, x, `UPDATE identity_providers SET enabled_at = NULL, admin_login = NULL WHERE id = $1`, p.ID)
 	owner(root, false)
 }
+
+// TestAccSignInRollsBack checks that a sign-in failing at any of its writes
+// leaves no member, identity or session behind. A constraint each write
+// breaks makes it fail.
+func TestAccSignInRollsBack(t *testing.T) {
+	ctx := t.Context()
+	db := pool(t)
+	x := seed(t, db, "hooli")
+	s := x.s.WithSealer(keyring(t, db))
+	p := signInProvider(t, x, s)
+	for name, fault := range map[string]struct{ table, holds string }{
+		"identity":           {"member_identities", "false"},
+		"member":             {"members", "last_sign_in_kind IS NULL"},
+		"organization admin": {"member_identities", "NOT organization_admin"},
+		"session":            {"sessions", "false"},
+		"provider":           {"identity_providers", "enabled_at IS NULL"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := db.Exec(ctx, `ALTER TABLE `+fault.table+` ADD CONSTRAINT refuse CHECK (`+fault.holds+`) NOT VALID`); err != nil {
+				t.Fatal(err)
+			}
+			rec := signInRecord(x, p, "erin", "erin-sub")
+			rec.Identity.Admin = true
+			enable := byAdmin(x, sso.ActionCreate)
+			rec.Enable = &enable
+			if _, err := s.SignInIdentity(ctx, rec); err == nil {
+				t.Error("the sign-in succeeded")
+			}
+			var left int
+			if err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM members WHERE login = 'erin')
+				+ (SELECT count(*) FROM member_identities) + (SELECT count(*) FROM sessions)`).Scan(&left); err != nil || left != 0 {
+				t.Errorf("the failed sign-in left %d rows, %v", left, err)
+			}
+			if _, err := db.Exec(ctx, `ALTER TABLE `+fault.table+` DROP CONSTRAINT refuse`); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
