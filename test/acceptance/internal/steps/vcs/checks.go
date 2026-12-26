@@ -512,7 +512,7 @@ func (s *checkSteps) retried(ctx context.Context, name, run string) error {
 		err := s.w.Row(
 			ctx,
 			`SELECT count(*) FROM jobs WHERE account_id=$1 AND kind='vcs.report_check' AND payload->'binding'->>'run'=$2 AND payload->>'name'=$3 AND payload->>'aggregate'='false'
-            AND state='succeeded' AND generation>=2 AND last_error='VCS commit check report failed'`,
+            AND state='succeeded' AND generation>=2 AND last_error LIKE 'VCS commit check report failed: %'`,
 			[]any{harness.UUIDOf(harness.AccountAdmin.Account), s.w.IDs[run], name},
 			&count,
 		)
