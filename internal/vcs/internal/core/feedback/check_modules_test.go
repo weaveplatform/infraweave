@@ -271,8 +271,8 @@ func TestUnitModuleCheckSourceMoved(t *testing.T) {
 	}
 	s, w = newNoRunWorld(t)
 	w.fail = "CheckHost 1"
-	if err := inTx(t, func(ctx context.Context) error { return s.ReportModulePush(ctx, w.refusal()) }); !errors.Is(err, ErrCheckReport) || errors.Is(err, w.cause) {
-		t.Errorf("a host the provider does not build = %v, want ErrCheckReport alone", err)
+	if err := inTx(t, func(ctx context.Context) error { return s.ReportModulePush(ctx, w.refusal()) }); !errors.Is(err, ErrCheckReport) || !errors.Is(err, w.cause) {
+		t.Errorf("a host the provider does not build = %v, want its cause", err)
 	}
 }
 

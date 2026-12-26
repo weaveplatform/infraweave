@@ -14,7 +14,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
-// ErrCommentReport contains no native response body or credential.
+// ErrCommentReport is a comment that failed; the error wrapping it carries
+// the provider's status and message.
 var ErrCommentReport = errors.New("VCS comment report failed")
 
 type commentJob struct {
@@ -61,7 +62,7 @@ func (s *Service) Commented(ctx context.Context, job queue.Job) error {
 		}
 		in, found, err := s.comments.Integrations.Use(ctx, c.Account, c.Target.Provider, &c.Target.Integration)
 		if err != nil {
-			return ErrCommentReport
+			return fmt.Errorf("%w: open the integration: %w", ErrCommentReport, err)
 		}
 		if !found {
 			return s.jobs.CompleteTx(ctx, job) //nolint:wrapcheck // deleted integration has no effect
@@ -114,7 +115,7 @@ func (s *Service) commentBody(ctx context.Context, c Comment, presentation port.
 	}
 	log, err := s.comments.Logs.PlanningLog(ctx, c.Account, c.Run, c.PlanVersion, runsapi.MaxPlanningLogBytes)
 	if err != nil {
-		return "", ErrCommentReport
+		return "", fmt.Errorf("%w: read the planning log: %w", ErrCommentReport, err)
 	}
 	body, err := planCommentBody(planHeading{Public: s.comments.Public, Stack: c.StackSlug, Run: c.Run, State: c.State, Version: c.PlanVersion},
 		PlanText{Text: log.Text, CutLines: log.CutLines, PartialLine: log.PartialLine, Unavailable: log.Unavailable}, presentation)
@@ -144,5 +145,5 @@ func commentFailure(err error) error {
 	if limit, ok := errors.AsType[*port.RateLimited](err); ok {
 		return queue.Snooze(max(time.Until(limit.Reset), time.Second)) //nolint:wrapcheck // queue control classification
 	}
-	return ErrCommentReport
+	return fmt.Errorf("%w: %w", ErrCommentReport, err)
 }

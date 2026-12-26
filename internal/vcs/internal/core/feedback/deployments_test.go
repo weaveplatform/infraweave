@@ -279,9 +279,9 @@ func TestUnitDeploymentProviderBoundary(t *testing.T) {
 	if err := json.Unmarshal(targets[0].Payload, &r); err != nil {
 		t.Fatal(err)
 	}
-	f.reportError = errors.New("provider leaked token-secret")
-	if err := s.reportDeployment(t.Context(), r.Deployment, r.State); !errors.Is(err, ErrDeploymentReport) || strings.Contains(err.Error(), "token-secret") {
-		t.Fatalf("unsafe diagnostic %v", err)
+	f.reportError = errors.New("the provider's 403: access denied")
+	if err := s.reportDeployment(t.Context(), r.Deployment, r.State); !errors.Is(err, ErrDeploymentReport) || !strings.Contains(err.Error(), "403: access denied") {
+		t.Fatalf("the report hides the provider's answer: %v", err)
 	}
 	f.reportError = &port.RateLimited{Reset: time.Now().Add(time.Minute)}
 	if err := s.reportDeployment(t.Context(), r.Deployment, r.State); err == nil || errors.Is(err, ErrDeploymentReport) {
@@ -296,7 +296,7 @@ func TestUnitDeploymentProviderBoundary(t *testing.T) {
 	if err := s.reportDeployment(t.Context(), r.Deployment, r.State); err != nil || len(f.reports) != before {
 		t.Fatalf("deleted binding fallback: %v %v", err, f.reports)
 	}
-	f.useError = errors.New("credential-secret")
+	f.useError = errors.New("the keyring is unavailable")
 	if err := s.reportDeployment(t.Context(), r.Deployment, r.State); !errors.Is(err, ErrDeploymentReport) {
 		t.Fatalf("credential error=%v", err)
 	}

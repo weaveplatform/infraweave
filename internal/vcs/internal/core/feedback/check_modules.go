@@ -43,7 +43,7 @@ func (s *Service) selectModuleCheck(ctx context.Context, account kernel.AccountI
 	}
 	host, err := provider.CheckHost(in.Settings)
 	if err != nil {
-		return CheckBinding{}, ErrCheckReport
+		return CheckBinding{}, fmt.Errorf("%w: %w", ErrCheckReport, err)
 	}
 	policy := in.Checks
 	if policy.Mode == "" {

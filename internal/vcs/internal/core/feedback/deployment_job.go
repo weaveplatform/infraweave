@@ -13,7 +13,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
-// ErrDeploymentReport contains no provider response body or credential.
+// ErrDeploymentReport is a report that failed; the error wrapping it carries
+// the provider's status and message.
 var ErrDeploymentReport = errors.New("VCS deployment report failed")
 
 // Reported reports one state under the owner, claim-generation and resource
@@ -76,7 +77,7 @@ func (s *Service) reportDeployment(ctx context.Context, d Deployment, state kern
 	}
 	in, ok, err := s.deployments.Integrations.Use(ctx, d.Account, d.Provider, &d.Integration)
 	if err != nil {
-		return ErrDeploymentReport
+		return fmt.Errorf("%w: open the integration: %w", ErrDeploymentReport, err)
 	}
 	if !ok {
 		// A deleted binding cannot silently fall back to a replacement default.
@@ -96,8 +97,7 @@ func (s *Service) reportDeployment(ctx context.Context, d Deployment, state kern
 		return queue.Snooze(max(time.Until(limit.Reset), time.Second)) //nolint:wrapcheck // queue control classification
 	}
 	if err != nil {
-		// SDK errors can carry provider response bodies; queue diagnostics cannot.
-		return ErrDeploymentReport
+		return fmt.Errorf("%w: %w", ErrDeploymentReport, err)
 	}
 	return nil
 }
