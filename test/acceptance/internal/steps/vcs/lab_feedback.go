@@ -189,6 +189,13 @@ func (s *liveLabSteps) workers() error {
 	return nil
 }
 
+// requestDelay holds a deployed target's plan until the provider has
+// announced the pull request the scenario opens once the run exists. A plan
+// comments only on requests known when it ends, and Azure DevOps took up to
+// nine seconds from the push to announce one, longer than the lab's plan.
+// The process target holds the worker's reports instead.
+const requestDelay = "sleep 20"
+
 // setup creates the live integration and stack. Their names carry
 // {prefix} and they live in {space}; the integration is the account's
 // default only in its top space, where a default lives, so a deployed
@@ -317,8 +324,12 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 		s.native.CreatedHooks = s.hooks.Created
 	}
 	labels := []string{"ghenv:-", "glenv:-"}
+	beforePlan := []string{}
 	if comments == "enabled" {
 		labels = append(labels, "feature:add_plan_pr_comment")
+		if s.w.Deployed() {
+			beforePlan = append(beforePlan, requestDelay)
+		}
 	}
 	response, err = s.w.Do(
 		ctx,
@@ -338,6 +349,7 @@ func (s *liveLabSteps) setup(ctx context.Context, provider, comments string) err
 				"workerPool":       s.w.IDs["pool"],
 				"autodeploy":       true,
 				"labels":           labels,
+				"beforePlan":       beforePlan,
 				"vendorConfig":     map[string]any{"terraform": map[string]any{"version": deps.Terraform.Version}},
 			},
 			"manageState": true,
