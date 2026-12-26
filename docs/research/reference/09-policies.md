@@ -408,6 +408,7 @@ the three common rules in section 5 (`flag`, `reset_flag`, `sample`).
   [D] <https://docs.spacelift.io/concepts/stack/stack-settings>.
 - On a proposed run, a warning with approval policies attached sends the run to
   `PENDING_REVIEW` [D] <https://docs.spacelift.io/concepts/run/proposed>.
+- `PlanPoliciesOutcome.info` lists messages that never change the run's outcome [G].
 - The receipt of a policy that warns and does not deny has the outcome `warn`, observed
   2026-12-19 on a module whose test run went on to apply; what a policy that
   both denies and warns answers was not observed.
@@ -730,6 +731,8 @@ Report 06 owns spacectl.
 - `PolicyTemplate` has `id`, `name`, `slug`, `body`, `type`, `description`,
   `labels`; `policyTemplate(id)` and `searchPolicyTemplates` read them, and
   `PolicyCreateInput.policyTemplateULID` records the template a policy came from [G].
+- `Policy.template` names that template, and an attachment's `policyTemplateSlug`
+  its slug [G].
 - The example library is packaged as a Go module whose `Templates()` embeds every
   `examples/**/<name>.yml` with its sibling `.rego`, and validates name, type and body
   [S] [`templates.go`](https://github.com/spacelift-io/spacelift-policies-example-library/blob/6ff5edb08bc8/templates.go).
