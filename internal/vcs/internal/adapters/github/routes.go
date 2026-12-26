@@ -140,7 +140,9 @@ type routeTransport struct {
 }
 
 func (t routeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if (t.purpose == CommentWrite || t.purpose == TagRead || t.purpose == allRoutes) && req.Method == http.MethodPost && req.URL.Scheme == t.base.Scheme && strings.EqualFold(req.URL.Host, t.base.Host) &&
+	graphQL := t.purpose == CommentWrite || t.purpose == TagRead || t.purpose == allRoutes
+	if graphQL && req.Method == http.MethodPost &&
+		req.URL.Scheme == t.base.Scheme && strings.EqualFold(req.URL.Host, t.base.Host) &&
 		req.URL.EscapedPath() == commentGraphQLPath(t.base.EscapedPath()) &&
 		req.URL.RawQuery == "" &&
 		req.URL.Fragment == "" &&

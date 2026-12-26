@@ -458,3 +458,21 @@ func TestUnitVerifyingKeys(t *testing.T) {
 		t.Errorf("VerifyingKeys = %v, want the store's error", err)
 	}
 }
+
+// TestUnitIssueNotAfter checks that a token whose lifetime was counted in the
+// second before it is issued still ends by the end it must not pass, and that
+// an end further off leaves its lifetime alone.
+func TestUnitIssueNotAfter(t *testing.T) {
+	s, _, c := setup(t)
+	end := start.Add(10 * time.Hour)
+	r := request()
+	r.NotAfter = end
+	c.t = start.Add(time.Second)
+	if _, claims, err := s.Issue(t.Context(), r); err != nil || !claims.Expiry.Equal(end) {
+		t.Errorf("issued a second later, the token ends at %s, %v; want %s", claims.Expiry, err, end)
+	}
+	r.TTL = time.Hour
+	if _, claims, err := s.Issue(t.Context(), r); err != nil || !claims.Expiry.Equal(c.t.Add(time.Hour)) {
+		t.Errorf("a shorter token ends at %s, %v; want an hour after its issue", claims.Expiry, err)
+	}
+}

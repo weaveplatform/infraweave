@@ -57,7 +57,7 @@
         "lowestTier": "Free",
         "phase": "P3",
         "also": "P8, P14, P15",
-        "state": "partial",
+        "state": "implemented",
         "notes": "`id`, `name`, `type` and `defaultPrivateWorkerPoolRunnerImage` are served (P3), the image as the account's default that `accountUpdateDefaultWorkerPoolRunnerImages` sets (P8), else infraweave's Terraform runner image; `defaultPublicWorkerPoolRunnerImage` and `outgoingIPAddresses`, with `outgoingIPv6CIDRs`, are served (P14), the addresses from the operator's configuration; `spaceliftAwsAccountId` is served as the installation's AWS account (P15)"
       }
     },
