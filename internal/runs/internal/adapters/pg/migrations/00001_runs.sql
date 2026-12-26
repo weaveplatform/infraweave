@@ -99,6 +99,10 @@ CREATE TABLE runs (
     state_version    bigint      NOT NULL DEFAULT 1,
     state_changed_at timestamptz NOT NULL DEFAULT now(),
     commit           jsonb       NOT NULL,
+    -- The hashes of every commit a push bundled into the run, its own
+    -- included, oldest first. NULL on a run no push of several commits
+    -- started, which bundles its own commit alone.
+    commits          text[],
     triggered_by     text        NOT NULL,
     priority         text        NOT NULL DEFAULT 'normal',
     drift_detection  boolean     NOT NULL DEFAULT false,
@@ -133,6 +137,11 @@ CREATE TABLE runs (
     input_digests    jsonb,
     failed_in        text,
     destroy_skipped  boolean     NOT NULL DEFAULT false,
+    -- Whether a stack's deletion with its resources created the DESTROY
+    -- run, whose finish deletes the stack. It is false on a run the deletion
+    -- found unended and took as its own, which the stack's deleting mark
+    -- tells.
+    deletes_stack    boolean     NOT NULL DEFAULT false,
     expect_failure   boolean,
     created_at      timestamptz NOT NULL DEFAULT now(),
     updated_at       timestamptz NOT NULL DEFAULT now(),
@@ -140,6 +149,8 @@ CREATE TABLE runs (
     CHECK (priority IN ('low', 'normal', 'high')),
     CHECK (priority_tier BETWEEN 1 AND 7),
     CHECK (force_apply_mode IN ('SINGLE', 'CASCADE')),
+    CHECK (commits IS NULL OR commits @> ARRAY[commit->>'hash']),
+    CHECK (NOT deletes_stack OR type = 'DESTROY'),
     CHECK ((type = 'TASK') = (command IS NOT NULL)),
     CHECK (replan_targets IS NULL
         OR type = 'TRACKED' AND cardinality(replan_targets) BETWEEN 1 AND 100),
@@ -159,6 +170,10 @@ CREATE INDEX runs_stack ON runs (account_id, stack_id, type, id DESC);
 CREATE INDEX runs_commit ON runs (account_id, stack_id, (commit->>'hash'), type);
 CREATE INDEX runs_stack_created ON runs (account_id, stack_id, created_at, id);
 CREATE INDEX runs_state ON runs (account_id, state);
+-- A tracked run's neighbours are the tracked runs of its stack and branch
+-- created before and after it.
+CREATE INDEX runs_branch ON runs (account_id, stack_id, coalesce(commit->>'branch', ''), id)
+    WHERE type = 'TRACKED';
 -- A module's runs are read and deleted by the module.
 CREATE INDEX runs_module ON runs (account_id, module_id, id DESC) WHERE module_id IS NOT NULL;
 CREATE INDEX runs_module_created ON runs (account_id, module_id, created_at, id)
@@ -373,6 +388,10 @@ CREATE TABLE stack_run_state (
     account_id     uuid NOT NULL,
     stack_id       uuid NOT NULL,
     tracked_run_id uuid NOT NULL,
+    -- When a tracked run of the stack last entered APPLYING, NULL while none
+    -- has. It is kept here because finding it in the transitions reads every
+    -- run of the stack, and a page of stacks shows it for each.
+    last_apply_at  timestamptz,
     PRIMARY KEY (account_id, stack_id),
     FOREIGN KEY (account_id, tracked_run_id) REFERENCES runs (account_id, id) ON DELETE CASCADE
 );

@@ -3031,8 +3031,8 @@ field no code fills. A gap it accepts names a later phase, a deviation, a
 supersession or Spacelift's own deprecation in
 [`api/parity-baseline.deploy.json`](../../api/parity-baseline.deploy.json)
 ([0016](../research/decisions/0016-testing-and-acceptance.md)).
-Marking a phase Done therefore needs its gaps closed. A schema change is a
-new migration, because v0.1.0's migration files are released
+Marking a phase Done therefore needs its gaps closed. A schema change edits the
+table's `CREATE TABLE`, as no installation has data to keep
 ([0005](../research/decisions/0005-persistence-postgresql.md)).
 
 | Ticket | Phases | What it covers |

@@ -41,6 +41,10 @@ CREATE TABLE member_identities (
     identity_provider_id uuid        NOT NULL,
     subject              text        NOT NULL,
     login                text        NOT NULL DEFAULT '',
+    -- Whether the identity's latest sign-in administered the organization:
+    -- with its provider's admin login, or as the admin the provider
+    -- asserted. The user list reads it without the session, which ends.
+    organization_admin   boolean     NOT NULL DEFAULT false,
     created_at           timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (identity_provider_id, subject),
     FOREIGN KEY (organization_id, member_id)

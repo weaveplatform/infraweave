@@ -70,6 +70,9 @@ CREATE TABLE members (
     -- through; NULL before the first such sign-in. It is a kind, not a
     -- provider, so it outlives the provider's deletion.
     last_sign_in_kind text CHECK (last_sign_in_kind IN ('OIDC', 'SAML', 'GITHUB_OAUTH')),
+    -- The https URL of the member's picture, as the identity provider of
+    -- their latest sign-in named it; empty when it named none.
+    avatar_url      text        NOT NULL DEFAULT '',
     UNIQUE (organization_id, id)
 );
 COMMENT ON TABLE members IS
@@ -99,6 +102,23 @@ CREATE TABLE account_users (
 );
 CREATE INDEX account_users_account ON account_users (organization_id, account_id);
 CREATE INDEX account_users_member ON account_users (organization_id, member_id);
+
+-- The first time each member entered each account. It outlives the
+-- member's admission and sessions, so a member removed and admitted again
+-- keeps their first login, and the account's first user stays known.
+CREATE TABLE account_logins (
+    account_id      uuid        NOT NULL,
+    organization_id uuid        NOT NULL,
+    member_id       uuid        NOT NULL,
+    first_login_at  timestamptz NOT NULL,
+    PRIMARY KEY (account_id, member_id),
+    FOREIGN KEY (organization_id, account_id)
+        REFERENCES accounts (organization_id, id) ON DELETE RESTRICT,
+    FOREIGN KEY (organization_id, member_id)
+        REFERENCES members (organization_id, id) ON DELETE RESTRICT
+);
+CREATE INDEX account_logins_account ON account_logins (organization_id, account_id);
+CREATE INDEX account_logins_member ON account_logins (organization_id, member_id);
 
 -- Each organization's break-glass credential, which only the operator
 -- sets: a login and a PBKDF2-HMAC-SHA256 hash, never a password.
