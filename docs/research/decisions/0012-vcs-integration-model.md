@@ -660,8 +660,9 @@ ref: [0015, fan-out](0015-events-notifications-webhooks-audit.md#one-event-model
   and fenced job completion commit together. A provider effect whose response
   or local acknowledgement is lost is recovered by native lookup on a later
   queue attempt, never by retrying the transaction callback. Rate-limit
-  responses with a reset snooze the job without spending an attempt; provider
-  response bodies and credentials never enter retained queue diagnostics.
+  responses with a reset snooze the job without spending an attempt;
+  a failed attempt's log line and the dead job keep the provider's status and
+  message, and never a credential.
 
 ref: [0015](0015-events-notifications-webhooks-audit.md), [0016](0016-testing-and-acceptance.md), RN-46, DV-047, C73, C74, C75, C79.
 

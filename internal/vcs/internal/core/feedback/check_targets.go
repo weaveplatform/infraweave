@@ -139,7 +139,7 @@ func (s *Service) selectCheck(ctx context.Context, account kernel.AccountID, r r
 	}
 	host, err := provider.CheckHost(in.Settings)
 	if err != nil {
-		return CheckBinding{}, ErrCheckReport
+		return CheckBinding{}, fmt.Errorf("%w: %w", ErrCheckReport, err)
 	}
 	policy := in.Checks
 	if policy.Mode == "" {

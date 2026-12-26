@@ -186,8 +186,8 @@ func TestUnitCommitCheckTargetEligibility(t *testing.T) {
 				want = ErrCheckReport
 			}
 			_, err := s.Targets(t.Context(), event)
-			if !errors.Is(err, want) || strings.Contains(err.Error(), "private-host-marker") {
-				t.Fatal("dependency was hidden or provider input leaked", err)
+			if !errors.Is(err, want) {
+				t.Fatal("dependency was hidden", err)
 			}
 		})
 	}

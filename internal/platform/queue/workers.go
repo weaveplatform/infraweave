@@ -448,7 +448,7 @@ func (w *Workers) fail(ctx context.Context, log *slog.Logger, r registered, j Jo
 		w.record(log, "dead", err)
 		return
 	}
-	log.Debug("job failed; retrying", "error", cause)
+	log.Info("job failed; retrying", "error", cause)
 	w.record(log, "retried", err)
 }
 

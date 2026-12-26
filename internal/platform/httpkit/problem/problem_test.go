@@ -1,6 +1,7 @@
 package problem
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -374,5 +375,22 @@ func TestUnitResponseErrorInvalidRange(t *testing.T) {
 	}
 	if rec.Code != http.StatusUnprocessableEntity || !reflect.DeepEqual(p.Errors, want) {
 		t.Errorf("%d %+v, want %+v", rec.Code, p.Errors, want)
+	}
+}
+
+// TestUnitResponseErrorCanceled checks that a request its client gave up is
+// no server failure, and that a cancellation inside the server is one.
+func TestUnitResponseErrorCanceled(t *testing.T) {
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	for name, c := range map[string]struct {
+		ctx  context.Context
+		want int
+	}{"the client left": {gone, StatusClientClosedRequest}, "the client waits": {t.Context(), http.StatusInternalServerError}} {
+		rec := httptest.NewRecorder()
+		ResponseError(rec, httptest.NewRequestWithContext(c.ctx, http.MethodPost, "/", nil), fmt.Errorf("poll: %w", context.Canceled))
+		if rec.Code != c.want {
+			t.Errorf("%s: status %d, want %d", name, rec.Code, c.want)
+		}
 	}
 }

@@ -408,13 +408,13 @@ func TestAccCommitCheckSafeFailureAndSnooze(t *testing.T) {
 	if next.Attempt != j.Attempt {
 		t.Fatal("snooze consumed an attempt", j.Attempt, next.Attempt)
 	}
-	w.checks.cause = errors.New("private-provider-body-and-credential")
+	w.checks.cause = errors.New("the provider's 422: no such commit")
 	next.MaxAttempts = next.Attempt
-	if err := w.service.Checked(t.Context(), next); !errors.Is(err, feedback.ErrCheckReport) || strings.Contains(err.Error(), "private-provider") {
-		t.Fatal("unsafe queue failure", err)
+	if err := w.service.Checked(t.Context(), next); !errors.Is(err, feedback.ErrCheckReport) || !strings.Contains(err.Error(), "422: no such commit") {
+		t.Fatal("the failure hides the provider's answer", err)
 	}
-	if strings.Contains(w.logs.String(), "private-provider") || !strings.Contains(w.logs.String(), w.b.Run.String()) || !strings.Contains(w.logs.String(), "infraweave/infra") {
-		t.Fatal("exhaustion diagnostics unsafe or unhelpful", w.logs.String())
+	if !strings.Contains(w.logs.String(), "422: no such commit") || !strings.Contains(w.logs.String(), w.b.Run.String()) || !strings.Contains(w.logs.String(), "infraweave/infra") {
+		t.Fatal("exhaustion diagnostics unhelpful", w.logs.String())
 	}
 }
 

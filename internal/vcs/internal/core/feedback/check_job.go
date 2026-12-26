@@ -65,7 +65,7 @@ func (s *Service) Checked(ctx context.Context, job queue.Job) error {
 		return queue.Snooze(max(limited.Reset.Sub(s.checks.Now()), time.Second)) //nolint:wrapcheck // queue control classification
 	}
 	if err != nil && job.MaxAttempts > 0 && job.Attempt >= job.MaxAttempts && !errors.Is(err, queue.ErrLeaseLost) && !errors.Is(err, context.Canceled) {
-		s.checks.Log.ErrorContext(ctx, "VCS commit check exhausted attempts", "run", request.Binding.Run.String(), "check", request.Name)
+		s.checks.Log.ErrorContext(ctx, "VCS commit check exhausted attempts", "run", request.Binding.Run.String(), "check", request.Name, "error", err)
 	}
 	return err //nolint:wrapcheck // transaction boundaries name their failure
 }
@@ -141,7 +141,7 @@ func (s *Service) postCheck(ctx context.Context, b CheckBinding, report port.Che
 	}
 	in, found, err := s.checks.Integrations.Use(ctx, b.Account, b.Provider, &b.Integration)
 	if err != nil {
-		return "", ErrCheckReport
+		return "", fmt.Errorf("%w: open the integration: %w", ErrCheckReport, err)
 	}
 	if !found {
 		return "", nil
@@ -161,7 +161,7 @@ func (s *Service) postCheck(ctx context.Context, b CheckBinding, report port.Che
 		return "", limited
 	}
 	if err != nil {
-		return "", ErrCheckReport
+		return "", fmt.Errorf("%w: %w", ErrCheckReport, err)
 	}
 	return id, nil
 }
