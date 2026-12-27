@@ -520,6 +520,29 @@ func TestUnitRunPodAsksNodeConsolidationToLeaveIt(t *testing.T) {
 	}
 }
 
+// TestUnitRunPodCarriesThePoolsAnnotations checks that a pool adds its own
+// annotations and that its value wins over the executor's.
+func TestUnitRunPodCarriesThePoolsAnnotations(t *testing.T) {
+	k := newKubelet(t)
+	e := k.executor(t, func(c *Config) {
+		c.Annotations = map[string]string{"cluster-autoscaler.kubernetes.io/safe-to-evict": "true", "example.com/team": "platform"}
+	})
+	c, err := e.Start(t.Context(), job(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"karpenter.sh/do-not-disrupt": "true", "cluster-autoscaler.kubernetes.io/safe-to-evict": "true", "example.com/team": "platform",
+	}
+	if got := k.created[0].Annotations; !maps.Equal(got, want) {
+		t.Errorf("annotations = %v, want %v", got, want)
+	}
+	k.exit(PodName(runID, 4), 0)
+	if _, err := c.Wait(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestUnitRunPodWithoutToolsOrWorkspaceKeepsTheImagesOwn(t *testing.T) {
 	k := newKubelet(t)
 	e := k.executor(t, func(c *Config) { c.Execution, c.StorageSize = 0, resource.Quantity{} })

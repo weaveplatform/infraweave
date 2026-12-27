@@ -19,6 +19,9 @@ Feature: Native worker resource schemas
       | spec.pod.resources.requests.cpu         | "3"                                                                                                | 422    |
       | spec.pod.storageSize                   | "0"                                                                                                | 422    |
       | spec.pod.resources.requests            | {}                                                                                                 | 422    |
+      | spec.pod.annotations                   | {"workers.infraweave.io/handoff":"true"}                                                          | 422    |
+      | spec.pod.annotations                   | {"not a key":"true"}                                                                               | 422    |
+      | spec.pod.annotations                   | {"example.com/count":3}                                                                            | 422    |
       | spec.pod.privileged                     | true                                                                                               | 400    |
       | spec.credentialsRef.namespace          | "another-namespace"                                                                                | 400    |
       | spec.privateKey                        | "embedded-private-key"                                                                             | 400    |

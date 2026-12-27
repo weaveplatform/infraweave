@@ -47,7 +47,7 @@ type Observation struct {
 
 // Config is how the executor creates a worker's run Pods: in Namespace,
 // owned by Owner, the worker's resource; with the bootstrap image, the
-// pool's resources, workspace storage, placement and pull secrets; with
+// pool's resources, workspace storage, placement, annotations and pull secrets; with
 // tools of Arch, whose nodes a Pod that streams tools selects. Staging
 // is a directory private to the worker where a workspace is packed
 // before it is streamed. The job's preparing deadline bounds scheduling,
@@ -64,6 +64,7 @@ type Config struct {
 	Resources        corev1.ResourceRequirements
 	StorageSize      resource.Quantity
 	NodeSelector     map[string]string
+	Annotations      map[string]string
 	Tolerations      []corev1.Toleration
 	ImagePullSecrets []corev1.LocalObjectReference
 	Staging          string

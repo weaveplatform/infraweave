@@ -44,6 +44,7 @@ func TestUnitCommandPodRunsAnIsolatedHelper(t *testing.T) {
 	e := k.executor(t, func(c *Config) {
 		c.NodeSelector = map[string]string{"pool": "build"}
 		c.ImagePullSecrets = []corev1.LocalObjectReference{{Name: "pull"}}
+		c.Annotations = map[string]string{"example.com/team": "platform"}
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -65,7 +66,8 @@ func TestUnitCommandPodRunsAnIsolatedHelper(t *testing.T) {
 		p.OwnerReferences[0].UID != "worker-uid" {
 		t.Errorf("metadata %+v", p.ObjectMeta)
 	}
-	if p.Annotations["karpenter.sh/do-not-disrupt"] != "true" || p.Annotations["cluster-autoscaler.kubernetes.io/safe-to-evict"] != "false" {
+	if p.Annotations["karpenter.sh/do-not-disrupt"] != "true" || p.Annotations["cluster-autoscaler.kubernetes.io/safe-to-evict"] != "false" ||
+		p.Annotations["example.com/team"] != "platform" {
 		t.Errorf("annotations = %v", p.Annotations)
 	}
 	s := p.Spec

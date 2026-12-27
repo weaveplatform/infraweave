@@ -232,6 +232,18 @@ spec:
                       type: string
                       minLength: 0
                       maxLength: 63
+                  annotations:
+                    description: Annotations of every run Pod. A value here replaces the one the controller sets for the same key.
+                    type: object
+                    maxProperties: 64
+                    additionalProperties:
+                      type: string
+                      maxLength: 4096
+                    x-kubernetes-validations:
+                    - rule: self.all(key, size(key) <= 317 && key.matches('^([a-z0-9]([-a-z0-9.]*[a-z0-9])?/)?[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$'))
+                      message: Use Kubernetes annotation keys.
+                    - rule: self.all(key, !key.startsWith('workers.infraweave.io/'))
+                      message: The controller sets the workers.infraweave.io annotations.
                   tolerations:
                     type: array
                     items:
