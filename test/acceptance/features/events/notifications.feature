@@ -78,6 +78,17 @@ Feature: Events reach the notification policies of their space
       And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED"}' through A
       Then the account's inbox eventually holds an entry
 
+    @op:policyCreatev2 @op:searchNotifications @op:policyEvaluationSample @case:success
+    Scenario: A template in a commit's message arrives as the author wrote it
+      Given a commit to "main" of "infra" changing "${{ logs(planning) }}"
+      And the head of "main" of "infra" is kept as "bait"
+      And token "h" sends "POST /api/v1/policies" with '{"name":"Quoter","type":"NOTIFICATION","space":"legacy","body":"package infraweave\ninbox contains {\"title\": sprintf(\"%s: ${{ event.run_updated.stack.name }}\", [input.run_updated.run.commit.message])} if input.run_updated.state == \"READY\"\n"}' through A
+      And it answers 201
+      When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{bait}","runType":"TRACKED"}' through A
+      Then it answers 200
+      And token "h" eventually finds 1 open notification of "stack/infra", kept as "entry", through B
+      And the notification "entry" has the title "write ${{ logs(planning) }}: Infra" and occurred 1 time
+
     @op:policyCreatev2 @case:denial
     Scenario: Without the option no notification policy is created or evaluated
       Given token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED"}' through A

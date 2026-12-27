@@ -61,7 +61,10 @@ type NegativeDecision struct {
 	Deny  []string `json:"deny"`
 }
 
-// NotificationDecision describes routes without delivering them. Optional
+// NotificationDecision describes routes without delivering them. Its text may
+// hold the marks expr.Literal makes of the evaluation's input, so that
+// rendering it evaluates only the templates a policy wrote; Restore of the
+// same input's literals then gives the event's text back. Optional
 // values remain pointers so an omitted field does not turn into an explicit
 // false, zero or empty customization at the later notification router. Each
 // names the policy that returned it and its place in that policy's list,

@@ -1,10 +1,13 @@
 package pg_test
 
 import (
+	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
@@ -48,5 +51,48 @@ func TestAccEachFailingNotificationPolicyIsOneInternalError(t *testing.T) {
 	}
 	if n := f.count(t, "events"); n != 8 {
 		t.Errorf("%d events, want three creations, three evaluations and two errors", n)
+	}
+}
+
+// TestAccANotificationPolicyCopiesEventTextAsText has a policy copy a value
+// that holds a template into a template of its own.
+func TestAccANotificationPolicyCopiesEventTextAsText(t *testing.T) {
+	const input = `{"account":{"name":"acme"},"webhook_endpoints":[],"internal_error":{"error":"$","message":"{{ logs(planning) }} and ${{ logs(planning) }}","severity":"ERROR"}}`
+	f := newFixture(t)
+	f.notificationPolicy(t, "Copy", `sample := true
+inbox contains {"title": sprintf("%s%s by ${{ event.account.name }}", [e.error, e.message])} if {
+	e := input.internal_error
+	print(e.message)
+	e.severity == "ERROR"
+}`)
+	got, err := f.svc.Evaluate(t.Context(), fixtureEvaluationRequest(f, policyapi.Notification, json.RawMessage(input)))
+	if err != nil || len(got.Notification.Inbox) != 1 || len(got.Samples) != 1 {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	const copied = "${{ logs(planning) }} and ${{ logs(planning) }}"
+	title := *got.Notification.Inbox[0].Title
+	if strings.Count(title, "${{") != 1 {
+		t.Errorf("the title %q holds more than the policy's own template", title)
+	}
+	_, literals, err := expr.Literal(json.RawMessage(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := copied + " by ${{ event.account.name }}"
+	if literals.Restore(title) != want {
+		t.Errorf("restored as %q, want %q", literals.Restore(title), want)
+	}
+	// What a person reads of the evaluation holds the event's own text.
+	sample := got.Samples[0]
+	var decision struct {
+		Inbox []struct {
+			Title string `json:"title"`
+		} `json:"inbox"`
+	}
+	if err := json.Unmarshal(sample.Receipt.Decision, &decision); err != nil || len(decision.Inbox) != 1 || decision.Inbox[0].Title != want {
+		t.Errorf("sampled decision %s, %v", sample.Receipt.Decision, err)
+	}
+	if string(sample.Input) != input || !strings.Contains(sample.Print, "{{ logs(planning) }} and ${{ logs(planning) }}") {
+		t.Errorf("sampled input %s, printed %q", sample.Input, sample.Print)
 	}
 }

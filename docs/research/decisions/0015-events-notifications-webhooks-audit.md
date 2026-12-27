@@ -284,11 +284,26 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   `sanitize` leaves them out; a cut log starts with a line `[truncated]`. A phase the
   run had not entered by the event has an empty log, and so has an event
   without a run. The cap is infraweave's (C172). What a value holds is never
-  a template itself. A template that cannot be rendered fails its own
-  delivery at once and names the string it is in; the other deliveries of
-  the event are sent. A body over
+  a template itself, whether a template reads it or the policy copies it
+  into its text: the next item says how. A template that cannot be rendered
+  fails its own delivery at once and names the string it is in; the other
+  deliveries of the event are sent. A body over
   `events.webhooks.max_body` (default 5 MiB) fails the delivery without
   sending.
+- **Event text in a policy's text.** A notification policy sees the event's
+  strings with a private-use character in place of each `$` and `{` that
+  could take part in a template's opening, however the strings are joined,
+  trimmed or split by line: a `$` that ends a string or a line, and a `{`
+  that starts or ends a string or is next to another. The characters are the
+  first two of U+100000 to U+10FFFD that occur nowhere in the event, so an
+  event cannot hold one, and rendering turns them back once the policy's own
+  templates are evaluated. Every other string is seen unchanged, `${HOME}`
+  and a string that is a JSON object among them. A policy that compares with
+  such text, as `contains(message, "${{")` does, does not match; one that
+  hashes or encodes it does so with the characters it saw; and one that puts
+  a value inside its own `${{ … }}` makes it part of that expression, so an
+  expression reads a value as `event.…`. The policy's sample, its decision
+  and print output, and the default payloads hold the event's own text.
 - **Delivery records.** Every attempt is a `WebhookDelivery`: `status` (`0`
   on a transport failure), `timestamp`, and details with request and
   response headers and bodies, plus `responseError`. Secret header values

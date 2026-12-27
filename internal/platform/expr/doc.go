@@ -19,6 +19,11 @@
 // expression is evaluated, such as the logs(phase) of notification text; a
 // surface whose fields hold only text sets Text.
 //
+// Literal marks the text of a document that a program, such as a notification
+// policy, writes templates from, so that only the program's own expressions
+// are evaluated, and Literals.Restore gives the rendered text its characters
+// back.
+//
 // The library is the same on every surface: CEL's standard library and
 // optional values, cel-go's strings, lists, regex, maths, bindings and
 // two-variable comprehension extensions as the module ships them, and

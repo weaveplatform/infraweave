@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/routing"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
@@ -39,6 +40,7 @@ type world struct {
 	kept     []port.Occurrence
 	done     int
 	skipped  map[string]int64
+	input    string
 }
 
 func (w *world) at(step string) error {
@@ -86,6 +88,9 @@ func (w *world) Evaluate(ctx context.Context, req policyapi.EvaluationRequest) (
 
 func (w *world) BuildNotificationInput(_ context.Context, f policyapi.NotificationFacts) (json.RawMessage, error) {
 	w.facts = append(w.facts, f)
+	if w.input != "" {
+		return json.RawMessage(w.input), nil
+	}
 	return json.RawMessage(`{"account":{"name":"` + f.AccountName + `"}}`), w.at("build")
 }
 
@@ -288,5 +293,34 @@ func TestUnitRoutingFailuresAreAnswered(t *testing.T) {
 	w.fail = "duplicate"
 	if err := w.service().Consume(t.Context(), eventOf(t, internalerror.Kind, kernel.ULID{}, failureOf(internalerror.Policy)), queue.Job{}); err != nil || len(w.enqueued) != 0 {
 		t.Errorf("a recorded delivery is enqueued again: %v, %v", err, w.enqueued)
+	}
+}
+
+// TestUnitADestinationIsNamedAsTheEventNamesIt has a policy name a channel
+// with the event's text, which it sees with marks.
+func TestUnitADestinationIsNamedAsTheEventNamesIt(t *testing.T) {
+	const input = `{"account":{"name":"${{ x }}"}}`
+	policy := kernel.NewULID()
+	marked, _, err := expr.Literal(json.RawMessage(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document struct {
+		Account struct {
+			Name string `json:"name"`
+		} `json:"account"`
+	}
+	if err := json.Unmarshal(marked, &document); err != nil {
+		t.Fatal(err)
+	}
+	seen := document.Account.Name
+	w := newWorld()
+	w.input = input
+	w.decision = &policyapi.NotificationDecision{Slack: []policyapi.SlackMessage{{RuleOf: policyapi.RuleOf{Policy: policy}, ChannelID: seen}}}
+	if err := w.service().Consume(t.Context(), eventOf(t, runsapi.UpdatedKind, kernel.NewULID(), runsapi.Updated{}), queue.Job{}); err != nil {
+		t.Fatal(err)
+	}
+	if want := policy.String() + "/${{ x }}"; seen == "${{ x }}" || len(w.inserted) != 1 || w.inserted[0].Target != want {
+		t.Errorf("deliveries %+v, want one to %s", w.inserted, want)
 	}
 }

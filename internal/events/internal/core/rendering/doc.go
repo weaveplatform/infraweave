@@ -4,7 +4,9 @@
 // Every string is a text template over event, the notification policy's
 // input document, and logs(phase), the end of the log the event's run
 // wrote in one of its phases. Only text a policy or a sink wrote is a
-// template: a value it reads from the event is inserted as it is.
+// template: a value it reads from the event is inserted as it is, and text a
+// policy copied from the event holds the marks of expr.Literal, which are
+// turned back once the rule is rendered.
 //
 // ref: decision 0024 § "Surfaces and their variables"
 // ref: decision 0015 § "HTTP delivery"

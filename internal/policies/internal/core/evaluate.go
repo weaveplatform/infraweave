@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
@@ -63,6 +65,8 @@ func (s *Service) Evaluate(ctx context.Context, req policyapi.EvaluationRequest)
 		} else {
 			input = nil
 		}
+		seen, literals, unseen := policyView(req.Type, input)
+		inputFailure = cmp.Or(inputFailure, unseen)
 		receipts := make([]policyapi.Receipt, len(rows))
 		requests := make([]rego.Request, len(rows))
 		for i, row := range rows {
@@ -75,7 +79,7 @@ func (s *Service) Evaluate(ctx context.Context, req policyapi.EvaluationRequest)
 				Engine:        string(row.Engine),
 				CreatedAt:     s.deps.Now(),
 			}
-			requests[i] = rego.Request{Policy: rego.Policy{Type: row.Type, Engine: row.Engine, Body: row.Body}, Input: input}
+			requests[i] = rego.Request{Policy: rego.Policy{Type: row.Type, Engine: row.Engine, Body: row.Body}, Input: seen}
 		}
 		results, documents := s.evaluatePrograms(ctx, req.Type, requests, inputFailure)
 		for i, result := range results {
@@ -88,6 +92,12 @@ func (s *Service) Evaluate(ctx context.Context, req policyapi.EvaluationRequest)
 			}
 		}
 		out = combineDecisions(req.Type, receipts)
+		if req.Type == policyapi.Notification {
+			restoreEvidence(literals, out.Receipts, results)
+			for i := range documents {
+				documents[i] = input
+			}
+		}
 		if s.deps.Sampling != nil {
 			records := make([]sampling.Evaluation, len(out.Receipts))
 			for i, receipt := range out.Receipts {
@@ -132,6 +142,29 @@ func (s *Service) Evaluate(ctx context.Context, req policyapi.EvaluationRequest)
 		return policyapi.Evaluation{}, fmt.Errorf("policies: evaluate: %w", err)
 	}
 	return out, nil
+}
+
+// policyView is input as a policy of type t sees it. What a notification
+// policy writes is rendered as templates, so it sees the event's own text as
+// text that opens none.
+func policyView(t policyapi.Type, input json.RawMessage) (json.RawMessage, expr.Literals, *policyapi.Failure) {
+	if t != policyapi.Notification || input == nil {
+		return input, expr.Literals{}, nil
+	}
+	seen, literals, err := expr.Literal(input)
+	if err != nil {
+		return nil, literals, &policyapi.Failure{Code: "INPUT", Message: "Policy input holds text that can't be kept apart from a template."}
+	}
+	return seen, literals, nil
+}
+
+// restoreEvidence gives what people read of a notification evaluation the
+// event's own text.
+func restoreEvidence(literals expr.Literals, receipts []policyapi.Receipt, results []rego.Outcome) {
+	for i := range receipts {
+		receipts[i].Decision = json.RawMessage(literals.Restore(string(receipts[i].Decision)))
+		results[i].Result.Print = literals.Restore(results[i].Result.Print)
+	}
 }
 
 func copyReceipt(r policyapi.Receipt) policyapi.Receipt {

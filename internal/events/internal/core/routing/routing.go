@@ -12,6 +12,7 @@ import (
 	eventsapi "github.com/weaveplatform/infraweave/internal/events/api"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
@@ -176,7 +177,15 @@ func (s *Service) evaluate(ctx context.Context, event outbox.Event, facts facts,
 	if out.Notification == nil {
 		return nil, nil
 	}
-	return rules(*out.Notification)
+	document, err := input.build(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("build the event's policy input: %w", err)
+	}
+	_, literals, err := expr.Literal(document)
+	if err != nil {
+		return nil, nil //nolint:nilerr // every policy has failed on this input
+	}
+	return rules(*out.Notification, literals)
 }
 
 // Space is where the policies that read event are looked for: its own
@@ -195,8 +204,9 @@ func Space(event outbox.Event) kernel.ULID {
 }
 
 // rules is one delivery for each route. A target names the policy, because
-// two policies may ask for the same destination, and the destination.
-func rules(n policyapi.NotificationDecision) ([]port.Delivery, error) {
+// two policies may ask for the same destination, and the destination. The
+// rules keep the marks of the event's text for the rendering.
+func rules(n policyapi.NotificationDecision, literals expr.Literals) ([]port.Delivery, error) {
 	var out []port.Delivery
 	add := func(sink string, of policyapi.RuleOf, destination string, rule any) error {
 		raw, err := json.Marshal(rule)
@@ -205,7 +215,7 @@ func rules(n policyapi.NotificationDecision) ([]port.Delivery, error) {
 		}
 		target := of.Policy.String()
 		if destination != "" {
-			target += "/" + destination
+			target += "/" + literals.Restore(destination)
 		}
 		out = append(out, port.Delivery{
 			Key: port.Key{Sink: sink, Target: target, RuleIndex: of.Index}, Policy: of.Policy, Rule: raw,

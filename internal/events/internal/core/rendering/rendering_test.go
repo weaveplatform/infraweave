@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
 	"strings"
 	"testing"
@@ -182,5 +183,59 @@ func TestUnitLogsOfEventsWithoutAPhase(t *testing.T) {
 		if _, err := text(t, &logs{}, message(t, kind, []int{1})).Render(t.Context(), template); err == nil || forGood(err) {
 			t.Errorf("an undecodable %s renders: %v", kind, err)
 		}
+	}
+}
+
+// TestUnitCopiedEventTextIsNoTemplate renders rules a policy wrote from the
+// event as Literal shows it.
+func TestUnitCopiedEventTextIsNoTemplate(t *testing.T) {
+	m, _ := updated(t)
+	m.Input = json.RawMessage(`{"account":{"name":"acme"},"run_updated":{"note":"${{ logs(planning) }}","username":"$","state":"{{ logs(planning) }}"}}`)
+	seen, literals, err := expr.Literal(m.Input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var event struct {
+		Run struct {
+			Note     string `json:"note"`
+			Username string `json:"username"`
+			State    string `json:"state"`
+		} `json:"run_updated"` //nolint:tagliatelle // the policy input's name
+	}
+	if err := json.Unmarshal(seen, &event); err != nil {
+		t.Fatal(err)
+	}
+	e := event.Run
+	rule, err := json.Marshal(map[string]any{
+		"copied": e.Note, "joined": e.Username + e.State, "prefixed": "$" + e.State, e.Note: "name",
+		"mixed": e.Note + " by ${{ event.account.name }}: ${{ event.run_updated.note }}, ${{ logs(planning) }}",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := &logs{tails: map[kernel.RunState]runsapi.LogTail{kernel.RunStatePlanning: {Text: "a log" + e.Username}}}
+	out, err := text(t, l, m).Rule(t.Context(), rule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]string
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	const literal = "${{ logs(planning) }}"
+	want := map[string]string{
+		"copied": literal, "joined": literal, "prefixed": literal, literal: "name",
+		"mixed": literal + " by acme: " + literal + ", a log\ufffd",
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("rendered\n%q\nwant\n%q", got, want)
+	}
+	if e.Username == "$" || literals.Restore(string(out)) != string(out) {
+		t.Errorf("the text sent holds a mark: %q", out)
+	}
+	m.Input = json.RawMessage(`{"a":1} `)
+	r := text(t, l, m)
+	if got, err := r.Rule(t.Context(), json.RawMessage(`{"a":"b"}`)); err != nil || string(got) != `{"a":"b"}` {
+		t.Errorf("plain text renders %s, %v", got, err)
 	}
 }

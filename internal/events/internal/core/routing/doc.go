@@ -13,8 +13,8 @@
 // # Dependencies
 //
 // It imports the domain's port contracts, the policies, runs, registry and
-// access APIs, platform/internalerror, outbox, queue and tx. Assembly binds
-// the evaluator, the readers and the store.
+// access APIs, platform/expr, internalerror, outbox, queue and tx. Assembly
+// binds the evaluator, the readers and the store.
 //
 // ref: decision 0015
 package routing

@@ -80,6 +80,8 @@ type Text struct {
 	in     expr.Input
 	m      port.Message
 	loaded map[string]string
+	// literals are the marks of the event's own text in the rule.
+	literals expr.Literals
 }
 
 // For is m's text. The event's time and identity fix now and random.*, so
@@ -126,6 +128,7 @@ func (t *Text) load(ctx context.Context, _, phase string) (string, error) {
 		if text = tail.Text; tail.Cut {
 			text = Truncated + "\n" + text
 		}
+		text = t.literals.Clean(text)
 	}
 	t.loaded[phase] = text
 	return text, nil
@@ -186,10 +189,15 @@ func (t *Text) render(ctx context.Context, where, template string) (string, erro
 }
 
 // Rule is raw, a rule a notification policy returned, with each of its
-// strings rendered, at any depth. The names of its members are left alone.
+// strings rendered, at any depth. The names of its members are no templates.
+// What the policy copied from the event is text as the event has it.
 func (t *Text) Rule(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 	if raw == nil {
 		return nil, nil
+	}
+	var err error
+	if _, t.literals, err = expr.Literal(t.m.Input); err != nil {
+		return nil, queue.Permanent(fmt.Errorf("tell the event's text from the rule's: %w", err)) //nolint:wrapcheck // queue control classification
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
@@ -197,15 +205,15 @@ func (t *Text) Rule(ctx context.Context, raw json.RawMessage) (json.RawMessage, 
 	if err := decoder.Decode(&rule); err != nil {
 		return nil, fmt.Errorf("decode the rule to render: %w", err)
 	}
-	rule, err := t.walk(ctx, "", rule)
-	if err != nil {
+	if rule, err = t.walk(ctx, "", rule); err != nil {
 		return nil, err
 	}
 	out, err := json.Marshal(rule)
 	if err != nil {
 		return nil, fmt.Errorf("encode the rendered rule: %w", err)
 	}
-	return out, nil
+	// The marks stand for characters JSON does not escape.
+	return json.RawMessage(t.literals.Restore(string(out))), nil
 }
 
 func (t *Text) walk(ctx context.Context, at string, value any) (any, error) {
