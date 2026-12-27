@@ -49,6 +49,7 @@ func TestUnitDomainBindings(t *testing.T) {
 		"account event_deliveries account_id", "account routed_events account_id", "account worker_usage_assessments account_id",
 		"account notifications account_id", "account webhooks account_id", "account webhook_secret_headers account_id",
 		"account webhook_deliveries account_id", "account webhook_failure_counts account_id", "space webhooks account_id,space_id",
+		"stack webhooks account_id,stack_id", "module webhooks account_id,module_id",
 	}; !slices.Equal(held, want) {
 		t.Fatalf("held %q, want %q", held, want)
 	}

@@ -22,11 +22,13 @@ import (
 
 // Webhook is an endpoint requests are sent to. Slug and Name identify a
 // named webhook to people, and Headers are the names of its secret headers,
-// sorted.
+// sorted. A stack's or module's webhook has an Owner and none of these, nor
+// a space.
 type Webhook struct {
 	ID                   kernel.ULID
 	Account              kernel.AccountID
 	Space                kernel.ULID
+	Owner                Owner
 	Slug, Name           string
 	Endpoint             string
 	Enabled, Retry       bool
@@ -93,6 +95,11 @@ type Store interface {
 	WriteWebhook(ctx context.Context, w Webhook, secret *crypt.Value) error
 	DeleteWebhook(ctx context.Context, account kernel.AccountID, id kernel.ULID) error
 	NamedWebhook(ctx context.Context, account kernel.AccountID, slug string, lock Lock) (Webhook, error)
+	// OwnedWebhook reads the webhook id of the stack or module owner.
+	OwnedWebhook(ctx context.Context, account kernel.AccountID, owner, id kernel.ULID, lock Lock) (Webhook, error)
+	// OwnedWebhooks reads those of every one of owners, by age.
+	OwnedWebhooks(ctx context.Context, account kernel.AccountID, owners []kernel.ULID) ([]Webhook, error)
+	DeleteOwnedWebhooks(ctx context.Context, account kernel.AccountID, owner kernel.ULID) error
 	SetWebhookHeaders(ctx context.Context, w Webhook, headers []Header) error
 	// DeleteWebhookHeaders answers the names it removed.
 	DeleteWebhookHeaders(ctx context.Context, w Webhook, names []string) ([]string, error)
@@ -145,16 +152,27 @@ func check(in Input) error {
 	case slug(in.Name) == "":
 		errs = append(errs, field("/name", kernel.ReasonFormat, "name must hold a letter from a to z or a digit"))
 	}
-	if e := CheckEndpoint(in.Endpoint); e != nil {
+	return refuse(append(errs, checkSending(in.Endpoint, in.Secret)...))
+}
+
+// checkSending refuses an endpoint and a secret no request can be sent
+// with.
+func checkSending(endpoint string, secret *string) []kernel.FieldError {
+	var errs []kernel.FieldError
+	if e := CheckEndpoint(endpoint); e != nil {
 		errs = append(errs, *e)
 	}
-	if in.Secret != nil && *in.Secret != "" && ShortSecret([]byte(*in.Secret)) {
+	if secret != nil && *secret != "" && ShortSecret([]byte(*secret)) {
 		errs = append(errs, field("/secret", kernel.ReasonFormat, fmt.Sprintf("secret must hold at least %d bytes in FIPS 140-3 mode", MinFIPSSecret)))
 	}
-	if len(errs) > 0 {
-		return &kernel.Invalid{Detail: refused, Errors: errs}
+	return errs
+}
+
+func refuse(errs []kernel.FieldError) error {
+	if len(errs) == 0 {
+		return nil
 	}
-	return nil
+	return &kernel.Invalid{Detail: refused, Errors: errs}
 }
 
 // CheckEndpoint refuses an endpoint no request can be sent to.
@@ -194,10 +212,7 @@ func checkHeaders(headers []Header) error {
 			errs = append(errs, field(at+"/value", kernel.ReasonFormat, "the value holds a character an HTTP header can't carry"))
 		}
 	}
-	if len(errs) > 0 {
-		return &kernel.Invalid{Detail: refused, Errors: errs}
-	}
-	return nil
+	return refuse(errs)
 }
 
 // slug is the ID of a webhook named name. A letter with a diacritic counts

@@ -1,6 +1,6 @@
 // Package http is the events domain's HTTP adapter: Server, the domain's
 // partial of the API's strict server, which serves the notification inbox
-// of the caller's account and its named webhooks.
+// of the caller's account and the webhooks of its spaces, stacks and modules.
 //
 // # Input and output
 //
@@ -11,7 +11,8 @@
 //
 // The webhook operations create, change, delete, read and search named
 // webhooks, set and remove their secret headers, and read what was sent to
-// one and answered. The controls have decided on the webhook's space. No answer holds a secret or a secret
+// one and answered; the owned ones do the same for the webhooks of a stack or
+// module. The controls have decided on the webhook's space. No answer holds a secret or a secret
 // header's value.
 //
 // # Dependencies

@@ -14,7 +14,9 @@
 // domain's partial of the API, and NotificationCounts what other domains'
 // entities read their open notifications through. WebhookSpaceOf and
 // SpaceGuard are what the access domain decides named webhooks and space
-// deletes with, and Count the number of named webhooks. Jobs, Cron and Subscribe
+// deletes with, and Count the number of named webhooks. WebhookReader and
+// WebhookOwner are what the stacks and registry domains show a stack's or
+// module's webhooks with and delete them with. Jobs, Cron and Subscribe
 // hand the process what it runs. Stream, Held and SealedColumns describe the owned
 // tables, and RegisterEvents the kinds the domain raises.
 //

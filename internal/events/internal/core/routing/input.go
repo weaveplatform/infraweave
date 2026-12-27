@@ -29,6 +29,10 @@ type facts struct {
 	inboxOnly bool
 }
 
+// changed reports whether a run entered another state, which a timer that ran
+// out does not mean.
+func (f facts) changed() bool { return f.updated != nil && f.updated.Timer == "" }
+
 func (*Service) facts(event outbox.Event) (facts, error) {
 	out := facts{document: event.Document}
 	switch event.Kind {

@@ -29,17 +29,25 @@ import (
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
-// Endpoint is a webhook with what a request to it needs. Slug is empty for
-// one that is not named.
+// Endpoint is a webhook with what a request to it needs. A stack's or
+// module's has an Owner in the place of a Slug.
 type Endpoint struct {
 	ID             kernel.ULID
 	Account        kernel.AccountID
 	Space          kernel.ULID
 	Slug           string
+	Owner          *Owner
 	URL            string
 	Enabled, Retry bool
 	Secret         *crypt.Value
 	Headers        []webhooks.Header
+}
+
+// Owner is the stack or module whose runs call a webhook, as the event names
+// it.
+type Owner struct {
+	internalerror.Component
+	Slug string
 }
 
 // Header is one header of a request or an answer.
@@ -75,6 +83,9 @@ type Store interface {
 	// NamedEndpoint is account's named webhook slug, webhooks.ErrNotFound
 	// without one.
 	NamedEndpoint(ctx context.Context, account kernel.AccountID, slug string) (Endpoint, error)
+	// OwnedEndpoint is the webhook id of a stack or module of account,
+	// webhooks.ErrNotFound without one.
+	OwnedEndpoint(ctx context.Context, account kernel.AccountID, id kernel.ULID) (Endpoint, error)
 	// Attempts is how many attempts of delivery were recorded.
 	Attempts(ctx context.Context, account kernel.AccountID, delivery kernel.ULID) (int, error)
 	RecordAttempt(ctx context.Context, a Attempt) error
@@ -158,11 +169,13 @@ func (s *Service) Deliver(ctx context.Context, m port.Message) (func(context.Con
 	if !allowed {
 		return nil, &port.Skip{Reason: "The account does not have webhooks."}
 	}
-	rule, err := ruleOf(m)
-	if err != nil {
-		return nil, err
+	var rule policyapi.WebhookMessage
+	var ep Endpoint
+	if m.Policy.IsZero() {
+		ep, err = s.owned(ctx, account, m)
+	} else if rule, err = ruleOf(m); err == nil {
+		ep, err = s.endpoint(ctx, account, m, rule)
 	}
-	ep, err := s.endpoint(ctx, account, m, rule)
 	if err != nil {
 		return nil, err
 	}
@@ -257,6 +270,29 @@ func (s *Service) endpoint(ctx context.Context, account kernel.AccountID, m port
 	return ep, nil
 }
 
+// owned is the webhook of the event's stack or module that m targets by its
+// ID.
+func (s *Service) owned(ctx context.Context, account kernel.AccountID, m port.Message) (Endpoint, error) {
+	id, err := kernel.ParseULID(m.Target)
+	if err != nil {
+		return Endpoint{}, unsent("%q is not the ID of a webhook", m.Target)
+	}
+	var doc runsapi.Updated
+	if err := json.Unmarshal(m.Event.Document, &doc); err != nil {
+		return Endpoint{}, unsent("decode the run's change of state: %s", err)
+	}
+	ep, err := s.d.Store.OwnedEndpoint(ctx, account, id)
+	if errors.Is(err, webhooks.ErrNotFound) {
+		return Endpoint{}, &port.Skip{Reason: "The webhook was deleted."}
+	}
+	kind := internalerror.Stack
+	if doc.IsModule {
+		kind = internalerror.Module
+	}
+	ep.Space, ep.Owner = routing.Space(m.Event), &Owner{Component: internalerror.Component{Kind: kind, ID: doc.Stack.ULID}, Slug: doc.Stack.ID}
+	return ep, err //nolint:wrapcheck // the store names the read
+}
+
 // waits are the waits before each further attempt.
 //
 // ref: decision 0015 § "HTTP delivery"
@@ -284,11 +320,14 @@ func (s *Service) failed(ctx context.Context, ep Endpoint, failure error) error 
 	if err != nil || !off {
 		return err //nolint:wrapcheck // the store names the write
 	}
-	//nolint:wrapcheck // names the failure
-	return internalerror.Append(ctx, s.d.Events, internalerror.Report{Account: ep.Account, Space: ep.Space, Document: internalerror.Document{
+	doc := internalerror.Document{
 		Error: fmt.Sprintf("The webhook %q was switched off.", ep.Slug), Code: "webhook.switched_off", Cause: internalerror.Delivery,
 		Message: fmt.Sprintf("Its last %d deliveries failed. The last failure: %s.", limit, failure),
-	}})
+	}
+	if o := ep.Owner; o != nil {
+		doc.Component, doc.Error = o.Component, fmt.Sprintf("A webhook of the %s %q was switched off.", o.Kind, o.Slug)
+	}
+	return internalerror.Append(ctx, s.d.Events, internalerror.Report{Account: ep.Account, Space: ep.Space, Document: doc}) //nolint:wrapcheck // names the failure
 }
 
 // keep stores the bodies of an attempt, without any of ep's secrets. A body

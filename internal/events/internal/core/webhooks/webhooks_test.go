@@ -40,14 +40,22 @@ func (s *store) err(call string) error {
 	return nil
 }
 
+// key is what w is kept under: its slug, or its ID when an owner has it.
+func key(w webhooks.Webhook) string {
+	if w.Slug == "" {
+		return w.ID.String()
+	}
+	return w.Slug
+}
+
 func (s *store) CreateWebhook(ctx context.Context, w webhooks.Webhook, secret *crypt.Value) error {
 	return s.WriteWebhook(ctx, w, secret)
 }
 
 func (s *store) WriteWebhook(_ context.Context, w webhooks.Webhook, secret *crypt.Value) error {
-	s.hooks[w.Slug] = w
+	s.hooks[key(w)] = w
 	if secret != nil {
-		s.secrets[w.Slug] = string(secret.Reveal())
+		s.secrets[key(w)] = string(secret.Reveal())
 	}
 	return s.err("write")
 }
@@ -188,20 +196,23 @@ func (a *authz) Reachable(context.Context, kernel.Principal, accessapi.Action) (
 
 type fixture struct {
 	*webhooks.Service
-	store  *store
-	spaces *tree
-	authz  *authz
+	stacks  *stacks
+	modules *modules
+	store   *store
+	spaces  *tree
+	authz   *authz
 }
 
 func newFixture() *fixture {
 	f := &fixture{
 		store:  &store{hooks: map[string]webhooks.Webhook{}, secrets: map[string]string{}},
+		stacks: &stacks{}, modules: &modules{},
 		spaces: &tree{top: kernel.NewULID(), team: kernel.NewULID(), apart: kernel.NewULID(), gone: kernel.NewULID()},
 	}
 	admin := []accessapi.Action{accessapi.ActionSpaceRead, accessapi.ActionSpaceAdmin}
 	f.authz = &authz{may: map[kernel.ULID][]accessapi.Action{f.spaces.top: admin, f.spaces.team: admin, f.spaces.gone: admin}}
 	f.Service = webhooks.New(webhooks.Deps{
-		Store: f.store, Spaces: f.spaces, Authz: f.authz, Now: func() time.Time { return then },
+		Store: f.store, Spaces: f.spaces, Authz: f.authz, Stacks: f.stacks, Modules: f.modules, Now: func() time.Time { return then },
 		Atomic: func(ctx context.Context, run func(context.Context) error) error { return run(ctx) },
 	})
 	return f

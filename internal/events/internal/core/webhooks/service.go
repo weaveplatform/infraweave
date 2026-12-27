@@ -12,16 +12,19 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
-	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
+	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
 // Deps are the service's.
 type Deps struct {
-	Store  Store
-	Spaces accessapi.Spaces
-	Authz  accessapi.Authorizer
-	Atomic func(context.Context, func(context.Context) error) error
-	Now    func() time.Time
+	Store   Store
+	Spaces  accessapi.Spaces
+	Authz   accessapi.Authorizer
+	Stacks  stacksapi.Stacks
+	Modules registryapi.Modules
+	Atomic  func(context.Context, func(context.Context) error) error
+	Now     func() time.Time
 }
 
 // Service manages webhooks.
@@ -106,7 +109,7 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in Input) (Web
 			return err
 		}
 		apply(&w, space, in)
-		if err := s.d.Store.CreateWebhook(ctx, w, secret(in)); err != nil {
+		if err := s.d.Store.CreateWebhook(ctx, w, secret(in.Secret)); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
 		return s.audit(ctx, p, "create", "CREATE", w, in)
@@ -121,7 +124,7 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, e
 	if err := check(in); err != nil {
 		return Webhook{}, err
 	}
-	return s.change(ctx, p, slug, expect, func(ctx context.Context, w *Webhook) error {
+	return s.changeNamed(ctx, p, slug, expect, func(ctx context.Context, w *Webhook) error {
 		space, err := s.space(ctx, p, in.Space)
 		if err != nil {
 			return err
@@ -136,20 +139,27 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, e
 			}
 		}
 		apply(w, space, in)
-		if err := s.d.Store.WriteWebhook(ctx, *w, secret(in)); err != nil {
+		if err := s.d.Store.WriteWebhook(ctx, *w, secret(in.Secret)); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
 		return s.audit(ctx, p, "update", "UPDATE", *w, in)
 	})
 }
 
-// change runs write on the locked webhook with its next version.
-func (s *Service) change(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect, write func(context.Context, *Webhook) error) (Webhook, error) {
+func (s *Service) changeNamed(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect, write func(context.Context, *Webhook) error) (Webhook, error) {
+	return s.change(ctx, expect, func(ctx context.Context) (Webhook, error) {
+		return s.d.Store.NamedWebhook(ctx, p.AccountID, slug, Update) //nolint:wrapcheck // the store names the read
+	}, write)
+}
+
+// change runs write on the webhook read answers locked, with its next
+// version.
+func (s *Service) change(ctx context.Context, expect kernel.Expect, read func(context.Context) (Webhook, error), write func(context.Context, *Webhook) error) (Webhook, error) {
 	var w Webhook
 	err := s.d.Atomic(ctx, func(ctx context.Context) error {
 		var err error
-		if w, err = s.d.Store.NamedWebhook(ctx, p.AccountID, slug, Update); err != nil {
-			return err //nolint:wrapcheck // the store names the read
+		if w, err = read(ctx); err != nil {
+			return err
 		}
 		if err := expect.Check(w.Version); err != nil {
 			return err //nolint:wrapcheck // kernel.ErrStale is the answer
@@ -163,7 +173,7 @@ func (s *Service) change(ctx context.Context, p kernel.Principal, slug string, e
 
 // Delete deletes p's account's webhook slug and answers it as it was.
 func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect) (Webhook, error) {
-	return s.change(ctx, p, slug, expect, func(ctx context.Context, w *Webhook) error {
+	return s.changeNamed(ctx, p, slug, expect, func(ctx context.Context, w *Webhook) error {
 		if err := s.d.Store.DeleteWebhook(ctx, w.Account, w.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
@@ -185,7 +195,7 @@ func (s *Service) SetHeaders(ctx context.Context, p kernel.Principal, slug strin
 	if len(headers) == 0 {
 		return s.Get(ctx, p.AccountID, slug)
 	}
-	return s.change(ctx, p, slug, kernel.Expect{}, func(ctx context.Context, w *Webhook) error {
+	return s.changeNamed(ctx, p, slug, kernel.Expect{}, func(ctx context.Context, w *Webhook) error {
 		if err := s.d.Store.SetWebhookHeaders(ctx, *w, headers); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
@@ -202,7 +212,7 @@ func (s *Service) SetHeaders(ctx context.Context, p kernel.Principal, slug strin
 // DeleteHeaders removes the headers names from p's account's webhook slug.
 // When it has none of them nothing changes.
 func (s *Service) DeleteHeaders(ctx context.Context, p kernel.Principal, slug string, names []string) (Webhook, error) {
-	w, err := s.change(ctx, p, slug, kernel.Expect{}, func(ctx context.Context, w *Webhook) error {
+	w, err := s.changeNamed(ctx, p, slug, kernel.Expect{}, func(ctx context.Context, w *Webhook) error {
 		removed, err := s.d.Store.DeleteWebhookHeaders(ctx, *w, names)
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the write
@@ -225,14 +235,6 @@ var errUnchanged = errors.New("nothing changes")
 func apply(w *Webhook, space kernel.ULID, in Input) {
 	w.Space, w.Name, w.Endpoint = space, strings.TrimSpace(in.Name), in.Endpoint
 	w.Enabled, w.Retry, w.Labels = in.Enabled, in.Retry, Labels(in.Labels)
-}
-
-func secret(in Input) *crypt.Value {
-	if in.Secret == nil || *in.Secret == "" {
-		return nil
-	}
-	v := crypt.NewValue([]byte(*in.Secret))
-	return &v
 }
 
 // space is the space slug, held in the caller's transaction.
@@ -262,13 +264,15 @@ const ResourceType = "NAMED_WEBHOOKS_INTEGRATION"
 
 // audit records p's change of w. No secret is part of w or body.
 func (s *Service) audit(ctx context.Context, p kernel.Principal, verb, event string, w Webhook, body any) error {
-	// The metadata and every body are plain fields, so they always encode.
-	meta, _ := json.Marshal(map[string]string{"id": w.Slug, "name": w.Name})
-	e := kernel.AuditEntry{
-		AccountID: p.AccountID.ULID, Actor: actorOf(p), Action: "named_webhook." + verb, EventType: event,
-		AffectedResource: kernel.AuditResource{Type: ResourceType, ID: w.Slug, Metadata: meta},
-	}
+	return s.append(ctx, p, "named_webhook."+verb, event, body, kernel.AuditResource{
+		Type: ResourceType, ID: w.Slug, Metadata: metadata(map[string]string{"id": w.Slug, "name": w.Name}),
+	})
+}
+
+func (s *Service) append(ctx context.Context, p kernel.Principal, action, event string, body any, affected kernel.AuditResource) error {
+	e := kernel.AuditEntry{AccountID: p.AccountID.ULID, Actor: actorOf(p), Action: action, EventType: event, AffectedResource: affected}
 	if body != nil {
+		// Every body is plain fields, so it always encodes.
 		e.Body, _ = json.Marshal(body)
 	}
 	return s.d.Store.Audit(ctx, e) //nolint:wrapcheck // the store names the write

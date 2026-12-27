@@ -276,6 +276,22 @@ func (s *Store) ByRepository(ctx context.Context, acct kernel.AccountID, integra
 	return out, nil
 }
 
+// Hold locks acct's module id against a delete until the context's
+// transaction ends.
+//
+// ref: decision 0004
+func (s *Store) Hold(ctx context.Context, acct kernel.AccountID, id kernel.ULID) error {
+	var got kernel.ULID
+	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT id FROM modules WHERE account_id = $1 AND id = $2 FOR KEY SHARE`, acct, id).Scan(&got)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return fmt.Errorf("%w: module %s", port.ErrNotFound, id)
+	case err != nil:
+		return fmt.Errorf("registry: hold module %s: %w", id, sql.Unavailable(err))
+	}
+	return nil
+}
+
 // ByID reads acct's module id.
 func (s *Store) ByID(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (port.Module, error) {
 	m, err := scan(tx.Q(ctx, s.db).QueryRow(ctx,

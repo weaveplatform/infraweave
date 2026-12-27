@@ -18,6 +18,7 @@ import (
 
 // Webhooks is what the webhook operations call; *webhooks.Service is one.
 type Webhooks interface {
+	OwnedWebhooks
 	Get(ctx context.Context, account kernel.AccountID, slug string) (webhooks.Webhook, error)
 	Create(ctx context.Context, p kernel.Principal, in webhooks.Input) (webhooks.Webhook, error)
 	Update(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect, in webhooks.Input) (webhooks.Webhook, error)
@@ -253,6 +254,9 @@ func webhookError(err error) error {
 	}
 	if t, ok := errors.AsType[*webhooks.Taken](err); ok {
 		return problem.AlreadyExists.Error(t.Detail)
+	}
+	if errors.Is(err, accessapi.ErrNoSubject) {
+		return problem.NotFound.Error("No such stack or module in this account.")
 	}
 	if errors.Is(err, webhooks.ErrNotFound) {
 		return problem.NotFound.Error("No such webhook in this account.")

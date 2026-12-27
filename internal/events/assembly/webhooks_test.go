@@ -26,6 +26,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
 // spaces is an account whose only space is its top space.
@@ -185,5 +186,44 @@ func TestUnitSettingsWebhooks(t *testing.T) {
 		if err := s.Validate(); !errors.Is(err, ErrConfig) || !strings.Contains(err.Error(), want) {
 			t.Errorf("%+v: %v, want %s", s, err, want)
 		}
+	}
+}
+
+func TestAccAStacksAndAModulesWebhooksAreShownAndGoWithThem(t *testing.T) {
+	w := newWorld(t)
+	s := w.server(nil)
+	stack, module := webhooks.Owner{ID: kernel.NewULID()}, webhooks.Owner{ID: kernel.NewULID(), Module: true}
+	store := pg.New(w.db, w.keys)
+	in := func(run func(context.Context) error) {
+		t.Helper()
+		if err := tx.Do(t.Context(), w.db, tx.Options{}, run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, owner := range []webhooks.Owner{stack, module} {
+		in(func(ctx context.Context) error {
+			return store.CreateWebhook(ctx, webhooks.Webhook{
+				ID: kernel.NewULID(), Account: w.account, Owner: owner, Endpoint: "https://hooks.example.com", CreatedAt: w.now, UpdatedAt: w.now, Version: 1,
+			}, nil)
+		})
+	}
+	shown := func() int {
+		t.Helper()
+		all, err := s.domain.WebhookReader().Webhooks(t.Context(), w.account, []kernel.ULID{stack.ID, module.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(all)
+	}
+	if n := shown(); n != 2 {
+		t.Errorf("%d owners show webhooks, want 2", n)
+	}
+	owner := s.domain.WebhookOwner()
+	in(func(ctx context.Context) error {
+		return owner.Deleting(ctx, stacksapi.Stack{ID: stack.ID, Account: w.account})
+	})
+	in(func(ctx context.Context) error { return owner.DeletingModule(ctx, w.account, module.ID) })
+	if n := shown(); n != 0 {
+		t.Errorf("%d owners show webhooks after their delete", n)
 	}
 }

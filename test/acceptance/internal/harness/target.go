@@ -477,23 +477,44 @@ func (d *Deployed) Leftovers(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	collections := []string{"spaces"}
+	type list struct {
+		collection, method, path string
+		body                     any
+	}
+	lists := []list{{collection: "spaces", method: http.MethodGet, path: "spaces"}}
 	for _, k := range spacekinds.All {
-		collections = append(collections, k.Lists...)
+		for _, c := range k.Lists {
+			if k.Searched {
+				lists = append(lists, list{collection: c, method: http.MethodPost, path: c + "/search", body: struct{}{}})
+				continue
+			}
+			lists = append(lists, list{collection: c, method: http.MethodGet, path: c})
+		}
 	}
 	var out []string
-	for _, collection := range collections {
-		resp, err := c.Do(ctx, http.MethodGet, "/api/v1/"+collection, nil)
+	for _, l := range lists {
+		collection := l.collection
+		resp, err := c.Do(ctx, l.method, "/api/v1/"+l.path, l.body)
 		if err != nil {
 			return nil, fmt.Errorf("list the %s: %w", collection, err)
 		}
+		type member struct {
+			Name string `json:"name"`
+		}
 		var page struct {
-			Items []struct {
-				Name string `json:"name"`
-			} `json:"items"`
+			Items []member `json:"items"`
+			// A search answers only IDs, which are made from the names.
+			Edges []struct {
+				Node struct {
+					ID string `json:"id"`
+				} `json:"node"`
+			} `json:"edges"`
 		}
 		if err := json.Unmarshal(resp.Body, &page); err != nil {
 			return nil, fmt.Errorf("list the %s: %w", collection, err)
+		}
+		for _, e := range page.Edges {
+			page.Items = append(page.Items, member{Name: e.Node.ID})
 		}
 		for _, item := range page.Items {
 			if strings.HasPrefix(item.Name, scenarioPrefix) {

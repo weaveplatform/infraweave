@@ -488,6 +488,9 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	}
 	access.GuardSpaces(eventSinks.SpaceGuard())
 	access.ResolveSubjects(eventsassembly.WebhookEntity, eventSinks.WebhookSpaceOf())
+	stacks.GuardStacks(eventSinks.WebhookOwner())
+	stacks.BindWebhooks(eventSinks.WebhookReader())
+	registryDomain.BindWebhooks(eventSinks.WebhookReader(), eventSinks.WebhookOwner())
 	counts := eventSinks.NotificationCounts()
 	stacks.BindNotificationCounts(counts)
 	policies.BindNotificationCounts(counts)

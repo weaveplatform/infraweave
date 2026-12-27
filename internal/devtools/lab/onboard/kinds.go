@@ -14,11 +14,13 @@ import (
 // leftoverKind is a kind a gherkin feature scenario creates that keeps its
 // space from being deleted: its name in steps and records, the REST
 // collection that lists it, and its list, delete and read routes. A list
-// is sent as the session's user unless as names a bearer.
+// is sent as the session's user unless as names a bearer. whole reads a
+// member whose list answers only its ID, and is nil for the other kinds.
 type leftoverKind struct {
 	name, collection string
 	list             func(ctx context.Context, b *browser, cursor *string, as ...api.RequestEditorFn) (*http.Response, error)
 	del, read        func(ctx context.Context, b *browser, item named) (*http.Response, error)
+	whole            func(ctx context.Context, b *browser, id string, as ...api.RequestEditorFn) (*http.Response, error)
 }
 
 // workerPools is the collection of the one kind that also belongs in the
@@ -128,6 +130,21 @@ var leftoverKinds = []leftoverKind{
 		del: deleteVCSIntegration,
 		read: func(ctx context.Context, b *browser, item named) (*http.Response, error) {
 			return b.api.VcsIntegration(ctx, item.ID, &api.VcsIntegrationParams{Provider: item.Provider})
+		},
+	},
+	{
+		name: "webhook", collection: "named-webhooks-integrations",
+		list: func(ctx context.Context, b *browser, cursor *string, as ...api.RequestEditorFn) (*http.Response, error) {
+			return b.api.SearchNamedWebhooksIntegrations(ctx, api.SearchInput{After: cursor}, as...)
+		},
+		del: func(ctx context.Context, b *browser, item named) (*http.Response, error) {
+			return b.api.NamedWebhooksIntegrationDelete(ctx, item.ID, nil)
+		},
+		read: func(ctx context.Context, b *browser, item named) (*http.Response, error) {
+			return b.api.NamedWebhooksIntegration(ctx, item.ID)
+		},
+		whole: func(ctx context.Context, b *browser, id string, as ...api.RequestEditorFn) (*http.Response, error) {
+			return b.api.NamedWebhooksIntegration(ctx, id, as...)
 		},
 	},
 	{

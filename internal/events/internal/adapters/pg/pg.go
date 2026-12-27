@@ -40,6 +40,8 @@ func Held() []integrity.Held {
 		{Entity: "account", Table: "webhook_deliveries", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "webhook_failure_counts", Columns: []string{"account_id"}},
 		{Entity: "space", Table: "webhooks", Columns: []string{"account_id", "space_id"}},
+		{Entity: "stack", Table: "webhooks", Columns: []string{"account_id", "stack_id"}},
+		{Entity: "module", Table: "webhooks", Columns: []string{"account_id", "module_id"}},
 	}
 }
 

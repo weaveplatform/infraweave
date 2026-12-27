@@ -19,24 +19,38 @@ import (
 
 // NamedEndpoint reads account's named webhook slug with its secrets.
 func (s *Store) NamedEndpoint(ctx context.Context, account kernel.AccountID, slug string) (calling.Endpoint, error) {
-	out := calling.Endpoint{Account: account, Slug: slug}
+	return s.endpoint(ctx, slug, `account_id = $1 AND slug = $2 AND kind = 'named'`, account, slug)
+}
+
+// OwnedEndpoint reads the webhook id of one of account's stacks or modules
+// with its secrets.
+func (s *Store) OwnedEndpoint(ctx context.Context, account kernel.AccountID, id kernel.ULID) (calling.Endpoint, error) {
+	return s.endpoint(ctx, id.String(), `account_id = $1 AND id = $2 AND kind = 'stack'`, account, id)
+}
+
+func (s *Store) endpoint(ctx context.Context, name, where string, args ...any) (calling.Endpoint, error) {
+	var out calling.Endpoint
+	var space *kernel.ULID
 	var sealed []byte
-	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT id, space_id, endpoint, enabled, retry_on_failure, secret_sealed FROM webhooks
-WHERE account_id = $1 AND slug = $2 AND kind = 'named'`, account, slug).Scan(&out.ID, &out.Space, &out.URL, &out.Enabled, &out.Retry, &sealed)
+	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT account_id, id, space_id, coalesce(slug, ''), endpoint, enabled, retry_on_failure, secret_sealed FROM webhooks
+WHERE `+where, args...).Scan(&out.Account, &out.ID, &space, &out.Slug, &out.URL, &out.Enabled, &out.Retry, &sealed)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return calling.Endpoint{}, fmt.Errorf("%w: %q", webhooks.ErrNotFound, slug)
+		return calling.Endpoint{}, fmt.Errorf("%w: %q", webhooks.ErrNotFound, name)
 	}
 	if err != nil {
 		return calling.Endpoint{}, fmt.Errorf("read a webhook's endpoint: %w", sql.Unavailable(err))
 	}
+	if space != nil {
+		out.Space = *space
+	}
 	if sealed != nil {
-		secret, err := s.seal.OpenColumn(ctx, webhookSecret, []string{account.UUID(), out.ID.UUID()}, sealed)
+		secret, err := s.seal.OpenColumn(ctx, webhookSecret, []string{out.Account.UUID(), out.ID.UUID()}, sealed)
 		if err != nil {
 			return calling.Endpoint{}, fmt.Errorf("open a webhook's secret: %w", err)
 		}
 		out.Secret = &secret
 	}
-	out.Headers, err = s.secretHeaders(ctx, account, out.ID)
+	out.Headers, err = s.secretHeaders(ctx, out.Account, out.ID)
 	return out, err
 }
 

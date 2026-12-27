@@ -246,3 +246,158 @@ Feature: Named webhooks
       And a webhook delivery eventually failed with 'there is no webhook "hook" in the policy'
       And the receiver "hook" got 0 requests
       And token "h" eventually reads 0 deliveries of the webhook "hook", newest first with the statuses "", through B
+
+  @objectstore @vcs
+  Rule: A stack or module calls its own webhooks
+
+    Background:
+      Given the release indexes serve the recorded fixtures
+      And two infraweave servers, A and B, on one database
+      And the accountAdmin key is exchanged through A for token "h"
+      And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
+      And a certificate signing request for a P-256 key is kept as "csr"
+      And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"{top}","certificateSigningRequest":"{csr}"}' through A
+      And the answer's id names "pool"
+      And a Git repository "infra" with the files:
+        | main.tf | terraform {} |
+      And the head of "main" of "infra" is kept as "seed"
+      And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"{top}","workerPool":"{pool}"},"manageState":false}' through A
+      And it answers 201
+      And token "h" eventually reads the stack "infra" tracking the commit kept as "seed" through A
+      And a webhook receiver "hook"
+      And a webhook receiver "quiet"
+
+    @op:webhooksIntegrationCreate @op:webhooksIntegration @op:webhooksIntegrationUpdate @op:webhooksIntegrationPatch @op:webhooksIntegrationDelete @op:webhooksIntegrationDeliveries @op:webhooksIntegrationDeliveryDetails @op:stack @case:success
+    Scenario: Every change of a run's state reaches the stack's webhook once, without a policy
+      When token "h" sends "POST /api/v1/stacks/infra/webhooks-integrations" with '{"endpoint":"{hook}/run","enabled":true,"secret":"first-signing-secret"}' through A
+      Then it answers 201
+      And the answer's id names "own"
+      And the answer's endpoint is '"{hook}/run"'
+      And the answer's enabled is 'true'
+      And the answer's retryOnFailure is 'false'
+      And the answer's secret is '""'
+      And the answer's deleted is 'false'
+      Given token "h" sends "POST /api/v1/stacks/infra/webhooks-integrations" with '{"endpoint":"{quiet}","enabled":true}' through B
+      And it answers 201
+      And the answer's id names "off"
+      When token "h" sends "PATCH /api/v1/stacks/infra/webhooks-integrations/{off}" with '{"enabled":false}' through A
+      Then it answers 200
+      And the answer's enabled is 'false'
+      And the answer's endpoint is '"{quiet}"'
+      When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED"}' through A
+      Then it answers 200
+      And the answer's id names "run"
+      And token "h" eventually reads the run "run" in the state "READY" through B
+      When token "h" sends "POST /api/v1/stacks/infra/runs/{run}/cancel" with '{}' through B
+      Then it answers 200
+      And the receiver "hook" is eventually told once each that the run "run" is "CANCELED,QUEUED,READY"
+      And request 1 of the receiver "hook" is a "POST" to "/run" signed with "first-signing-secret"
+      And the body of request 1 of the receiver "hook" has stack.id '"infra"'
+      And every event of the account has been routed
+      And the receiver "quiet" got 0 requests
+      When token "h" sends "GET /api/v1/stacks/infra" through B
+      Then the answer's integrations.webhooks.0.id is '"{own}"'
+      And the answer's integrations.webhooks.0.secret is '""'
+      And the answer's integrations.webhooks.1.enabled is 'false'
+      And token "h" eventually reads 3 deliveries of the webhook "own" of "infra", newest first with the statuses "200,200,200", through A
+      When token "h" sends "GET /api/v1/stacks/infra/webhooks-integrations/{own}/delivery-details?key={delivery}" through B
+      Then it answers 200
+      And the delivery answered has the request header "X-Infraweave-Event" "run_updated"
+      When token "h" sends "PUT /api/v1/stacks/infra/webhooks-integrations/{own}" with '{"endpoint":"{hook}/other","enabled":true,"retryOnFailure":true}' through A
+      Then it answers 200
+      And the answer's retryOnFailure is 'true'
+      When token "h" sends "DELETE /api/v1/stacks/infra/webhooks-integrations/{own}" through B
+      Then it answers 200
+      And the answer's deleted is 'true'
+      When token "h" sends "GET /api/v1/stacks/infra/webhooks-integrations/{own}" through A
+      Then it answers a 404 problem "not-found"
+      And no answer of the scenario, log line of A or B, audit entry or event holds "first-signing-secret"
+
+    @op:webhooksIntegrationCreate @op:webhooksIntegrationUpdate @op:webhooksIntegrationPatch @op:webhooksIntegrationDelete @op:webhooksIntegration @op:webhooksIntegrationDeliveries @op:webhooksIntegrationDeliveryDetails @case:failure
+    Scenario: A stack has an endpoint once and refuses a text that is no URL
+      Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Edge","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"{top}","workerPool":"{pool}"},"manageState":false}' through A
+      And it answers 201
+      And token "h" sends "POST /api/v1/stacks/infra/webhooks-integrations" with '{"endpoint":"https://hooks.example.com/a","enabled":true}' through A
+      And it answers 201
+      And token "h" sends "POST /api/v1/stacks/infra/webhooks-integrations" with '{"endpoint":"https://hooks.example.com/b","enabled":true}' through B
+      And it answers 201
+      And the answer's id names "second"
+      When token "h" sends "POST /api/v1/stacks/infra/webhooks-integrations" with '{"endpoint":"https://hooks.example.com/a","enabled":true}' through B
+      Then it answers a 409 problem "already-exists"
+      And the problem's detail names "webhook integration with this endpoint already exists for this stack/module"
+      When token "h" sends "PATCH /api/v1/stacks/infra/webhooks-integrations/{second}" with '{"endpoint":"https://hooks.example.com/a"}' through A
+      Then it answers a 409 problem "already-exists"
+      When token "h" sends "POST /api/v1/stacks/edge/webhooks-integrations" with '{"endpoint":"https://hooks.example.com/a","enabled":true}' through A
+      Then it answers 201
+      When token "h" sends "POST /api/v1/stacks/infra/webhooks-integrations" with '{"endpoint":"not a url","enabled":true}' through A
+      Then it answers a 422 problem "validation-failed"
+      And the problem refuses the field "/endpoint" saying 'endpoint must be a valid URL (parse "not a url": invalid URI for request)'
+      When token "h" sends "PUT /api/v1/stacks/infra/webhooks-integrations/{second}" with '{"endpoint":"","enabled":true}' through A
+      Then it answers a 422 problem "validation-failed"
+      When token "h" sends "GET /api/v1/stacks/edge/webhooks-integrations/{second}" through A
+      Then it answers a 404 problem "not-found"
+      When token "h" sends "DELETE /api/v1/stacks/edge/webhooks-integrations/{second}" through B
+      Then it answers a 404 problem "not-found"
+      When token "h" sends "GET /api/v1/stacks/edge/webhooks-integrations/{second}/deliveries" through A
+      Then it answers a 404 problem "not-found"
+      When token "h" sends "GET /api/v1/stacks/infra/webhooks-integrations/{second}/delivery-details?key=01KACME0000000000000000009" through A
+      Then it answers a 404 problem "not-found"
+
+    @op:stackDelete @op:webhooksIntegrationCreate @case:success
+    Scenario: Deleting a stack deletes its webhooks and what waits for them is not sent
+      Given the receiver "hook" always answers 503 with the Retry-After "3"
+      And token "h" sends "POST /api/v1/stacks/infra/webhooks-integrations" with '{"endpoint":"{hook}","enabled":true,"retryOnFailure":true}' through A
+      And it answers 201
+      And the answer's id names "own"
+      And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED"}' through A
+      And it answers 200
+      And the answer's id names "run"
+      And token "h" eventually reads the run "run" in the state "READY" through B
+      And token "h" sends "POST /api/v1/stacks/infra/runs/{run}/cancel" with '{}' through B
+      And it answers 200
+      When token "h" sends "DELETE /api/v1/stacks/infra" through A
+      Then it answers 200
+      And the 3 deliveries to webhooks are eventually skipped because "The webhook was deleted."
+      And no webhook with the ID "own" is kept
+
+    @tofu @op:webhooksIntegrationCreate @op:webhooksIntegrationDeliveries @op:module @case:success
+    Scenario: A test run of a module's version calls the module's webhook
+      Given token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+      And a Git repository "terraform-aws-vpc" with the files:
+        | main.tf                | resource "terraform_data" "this" {}\n                                           |
+        | .infraweave/config.yml | test_defaults:\n  terraform_workflow_tool: OPEN_TOFU\ntests:\n  - name: plain\n |
+      And token "h" sends "POST /api/v1/modules" with '{"provider":"GIT","repository":"terraform-aws-vpc","repositoryURL":"{terraform-aws-vpc.url}","updateInput":{"branch":"main","space":"{top}","workerPool":"{pool}"}}' through A
+      And it answers 201
+      And token "h" sends "POST /api/v1/stacks/terraform-aws-vpc/webhooks-integrations" with '{"endpoint":"{hook}","enabled":true}' through A
+      And it answers 201
+      And the answer's id names "own"
+      When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/versions" with '{"version":"0.1.0"}' through B
+      Then it answers 201
+      And the answer's id is kept as the version "tested"
+      And token "h" eventually reads the version "tested" of "terraform-aws-vpc" naming 1 run through A
+      And the answer's run 1 is kept as "run"
+      And the receiver "hook" is eventually told once each that the run "run" is "QUEUED,READY"
+      And the body of request 1 of the receiver "hook" has stack.id '"terraform-aws-vpc"'
+      When token "h" sends "GET /api/v1/modules/terraform-aws-vpc" through A
+      Then the answer's integrations.webhooks.0.id is '"{own}"'
+      And token "h" eventually reads 2 deliveries of the webhook "own" of "terraform-aws-vpc", newest first with the statuses "200,200", through B
+
+    @op:webhooksIntegrationCreate @op:webhooksIntegration @op:webhooksIntegrationUpdate @op:webhooksIntegrationPatch @op:webhooksIntegrationDelete @op:webhooksIntegrationDeliveries @op:webhooksIntegrationDeliveryDetails @case:denial
+    Scenario: Only an admin changes a stack's webhooks and reads what was sent to them
+      Given token "h" sends "POST /api/v1/stacks/infra/webhooks-integrations" with '{"endpoint":"https://hooks.example.com","enabled":true}' through A
+      And it answers 201
+      And the answer's id names "own"
+      And the noRole key is exchanged through A for token "m"
+      Then "GET /api/v1/stacks/infra/webhooks-integrations/{own}" through B with token "m" answers a 404 problem "not-found"
+      And "GET /api/v1/stacks/infra/webhooks-integrations/{own}/deliveries" through A with token "m" answers a 404 problem "not-found"
+      Given token "h" sends "POST /api/v1/api-key-role-bindings" with '{"apiKeyID":"01KACME000000000000000000A","roleID":"space-reader","spaceID":"{top}"}' through A
+      And it answers 201
+      Then "GET /api/v1/stacks/infra/webhooks-integrations/{own}" through B with token "m" eventually answers 200
+      And "POST /api/v1/stacks/infra/webhooks-integrations" through A with token "m" and '{"endpoint":"https://hooks.example.com/b","enabled":true}' answers a 403 problem "forbidden"
+      And "PUT /api/v1/stacks/infra/webhooks-integrations/{own}" through B with token "m" and '{"endpoint":"https://hooks.example.com/b","enabled":true}' answers a 403 problem "forbidden"
+      And "PATCH /api/v1/stacks/infra/webhooks-integrations/{own}" through A with token "m" and '{"enabled":false}' answers a 403 problem "forbidden"
+      And "DELETE /api/v1/stacks/infra/webhooks-integrations/{own}" through B with token "m" answers a 403 problem "forbidden"
+      And "GET /api/v1/stacks/infra/webhooks-integrations/{own}/deliveries" through A with token "m" answers a 403 problem "forbidden"
+      And "GET /api/v1/stacks/infra/webhooks-integrations/{own}/delivery-details?key=01KACME0000000000000000009" through B with token "m" answers a 403 problem "forbidden"
+      When both servers restart with the features "webhooks" switched off
+      Then "GET /api/v1/stacks/infra/webhooks-integrations/{own}" through A with token "h" answers a 403 problem "feature-disabled"

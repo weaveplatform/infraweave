@@ -14,22 +14,12 @@
         "slackAppConfigSet",
         "slackAppManifest",
         "slackIntegration",
-        "slackOauthRedirect",
-        "webhooksIntegrationCreate",
-        "webhooksIntegrationDelete",
-        "webhooksIntegrationPatch",
-        "webhooksIntegrationUpdate"
-      ],
-      "responseFields": [
-        "StackIntegrations.webhook",
-        "WebhooksIntegration.deliveries",
-        "WebhooksIntegration.deliveryDetails"
+        "slackOauthRedirect"
       ],
       "unsetFields": [
         "IntegrationsCount.slack",
         "StackIntegrationSlack.activated",
-        "StackIntegrationSlack.channelNames",
-        "StackIntegrations.webhooks"
+        "StackIntegrationSlack.channelNames"
       ]
     },
     {
@@ -491,7 +481,8 @@
         "WorkerPool.queuedRunsCount"
       ],
       "unsetFields": [
-        "NamedWebhooksIntegration.secret"
+        "NamedWebhooksIntegration.secret",
+        "WebhooksIntegration.secret"
       ]
     }
   ],

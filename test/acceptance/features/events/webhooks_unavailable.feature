@@ -23,3 +23,17 @@ Feature: Webhooks while PostgreSQL is down
     And "POST /api/v1/named-webhooks-integrations/search/suggestions" through A with token "admin" and '{}' answers a 503 problem "service-unavailable"
     And "GET /api/v1/named-webhooks-integrations/pager/deliveries" through A with token "admin" answers a 503 problem "service-unavailable"
     And "GET /api/v1/named-webhooks-integrations/pager/delivery-details?key=01KACME0000000000000000009" through A with token "admin" answers a 503 problem "service-unavailable"
+
+  @op:webhooksIntegrationCreate @op:webhooksIntegration @op:webhooksIntegrationUpdate @op:webhooksIntegrationPatch @op:webhooksIntegrationDelete @op:webhooksIntegrationDeliveries @op:webhooksIntegrationDeliveryDetails @case:failure
+  Scenario: The webhooks of a stack answer 503 while PostgreSQL is down
+    Given a running infraweave server on a PostgreSQL of its own
+    When the accountAdmin key is exchanged through A for token "admin"
+    Then the viewer through A with token "admin" answers 200
+    When its PostgreSQL stops
+    Then "POST /api/v1/stacks/infra/webhooks-integrations" through A with token "admin" and '{"endpoint":"https://hooks.example.com","enabled":true}' answers a 503 problem "service-unavailable"
+    And "GET /api/v1/stacks/infra/webhooks-integrations/01KACME0000000000000000009" through A with token "admin" answers a 503 problem "service-unavailable"
+    And "PUT /api/v1/stacks/infra/webhooks-integrations/01KACME0000000000000000009" through A with token "admin" and '{"endpoint":"https://hooks.example.com","enabled":true}' answers a 503 problem "service-unavailable"
+    And "PATCH /api/v1/stacks/infra/webhooks-integrations/01KACME0000000000000000009" through A with token "admin" and '{"enabled":false}' answers a 503 problem "service-unavailable"
+    And "DELETE /api/v1/stacks/infra/webhooks-integrations/01KACME0000000000000000009" through A with token "admin" answers a 503 problem "service-unavailable"
+    And "GET /api/v1/stacks/infra/webhooks-integrations/01KACME0000000000000000009/deliveries" through A with token "admin" answers a 503 problem "service-unavailable"
+    And "GET /api/v1/stacks/infra/webhooks-integrations/01KACME0000000000000000009/delivery-details?key=01KACME0000000000000000009" through A with token "admin" answers a 503 problem "service-unavailable"

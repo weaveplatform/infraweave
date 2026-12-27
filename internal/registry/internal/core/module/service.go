@@ -87,6 +87,8 @@ type Service struct {
 	tags     registryapi.RepositoryTagReader
 	versions Versions
 	runs     runsapi.ModuleRuns
+	webhooks stacksapi.WebhookReader
+	deletes  registryapi.ModuleDeletes
 	// accountShares writes a module's account shares; nil until
 	// BindAccountShares, and writes none until then.
 	accountShares AccountShares

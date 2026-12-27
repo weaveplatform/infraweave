@@ -1922,12 +1922,24 @@ func (UnimplementedStrict) WebhooksIntegrationDelete(context.Context, WebhooksIn
 	return nil, &problem.NotImplementedError{OperationID: "webhooksIntegrationDelete", Route: "DELETE /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}"}
 }
 
+func (UnimplementedStrict) WebhooksIntegration(context.Context, WebhooksIntegrationRequestObject) (WebhooksIntegrationResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "webhooksIntegration", Route: "GET /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}"}
+}
+
 func (UnimplementedStrict) WebhooksIntegrationPatch(context.Context, WebhooksIntegrationPatchRequestObject) (WebhooksIntegrationPatchResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "webhooksIntegrationPatch", Route: "PATCH /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}"}
 }
 
 func (UnimplementedStrict) WebhooksIntegrationUpdate(context.Context, WebhooksIntegrationUpdateRequestObject) (WebhooksIntegrationUpdateResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "webhooksIntegrationUpdate", Route: "PUT /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}"}
+}
+
+func (UnimplementedStrict) WebhooksIntegrationDeliveries(context.Context, WebhooksIntegrationDeliveriesRequestObject) (WebhooksIntegrationDeliveriesResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "webhooksIntegrationDeliveries", Route: "GET /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}/deliveries"}
+}
+
+func (UnimplementedStrict) WebhooksIntegrationDeliveryDetails(context.Context, WebhooksIntegrationDeliveryDetailsRequestObject) (WebhooksIntegrationDeliveryDetailsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "webhooksIntegrationDeliveryDetails", Route: "GET /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}/delivery-details"}
 }
 
 func (UnimplementedStrict) StateUploadUrl(context.Context, StateUploadUrlRequestObject) (StateUploadUrlResponseObject, error) {

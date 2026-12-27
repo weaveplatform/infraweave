@@ -27,16 +27,24 @@ var (
 	webhookExchange = crypt.Column{Table: "webhook_deliveries", Name: "exchange_sealed", Key: []string{"account_id", "id"}}
 )
 
-const webhookColumns = `w.account_id, w.id, w.space_id, w.slug, w.name, w.endpoint, w.enabled, w.retry_on_failure, w.labels,
+const webhookColumns = `w.account_id, w.id, w.space_id, coalesce(w.stack_id, w.module_id), w.module_id IS NOT NULL,
+	coalesce(w.slug, ''), coalesce(w.name, ''), w.endpoint, w.enabled, w.retry_on_failure, w.labels,
 	ARRAY(SELECT h.name FROM webhook_secret_headers h WHERE h.account_id = w.account_id AND h.webhook_id = w.id ORDER BY h.name COLLATE "C"),
 	w.created_at, w.updated_at, w.version`
 
 func scanWebhook(row pgx.Row, extra ...any) (webhooks.Webhook, error) {
 	var w webhooks.Webhook
+	var space, owner *kernel.ULID
 	err := row.Scan(append([]any{
-		&w.Account, &w.ID, &w.Space, &w.Slug, &w.Name, &w.Endpoint, &w.Enabled, &w.Retry, &w.Labels, &w.Headers,
+		&w.Account, &w.ID, &space, &owner, &w.Owner.Module, &w.Slug, &w.Name, &w.Endpoint, &w.Enabled, &w.Retry, &w.Labels, &w.Headers,
 		&w.CreatedAt, &w.UpdatedAt, &w.Version,
 	}, extra...)...)
+	if space != nil {
+		w.Space = *space
+	}
+	if owner != nil {
+		w.Owner.ID = *owner
+	}
 	return w, err //nolint:wrapcheck // each caller names its query
 }
 
@@ -61,6 +69,8 @@ func webhookError(err error) error {
 			return &webhooks.Taken{Detail: webhooks.NameTaken}
 		case "webhooks_slug":
 			return &webhooks.Taken{Detail: webhooks.IDTaken}
+		case "webhooks_stack_endpoint", "webhooks_module_endpoint":
+			return &webhooks.Taken{Detail: webhooks.EndpointTaken}
 		}
 	}
 	return fmt.Errorf("write a webhook: %w", sql.Unavailable(err))
@@ -77,6 +87,9 @@ func (s *Store) CreateWebhook(ctx context.Context, w webhooks.Webhook, secret *c
 	if err != nil {
 		return err
 	}
+	if !w.Owner.ID.IsZero() {
+		return s.createOwned(ctx, w, sealed)
+	}
 	var taken bool
 	if err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT EXISTS (SELECT FROM webhooks WHERE account_id = $1 AND name = $2 AND kind = 'named')`,
 		w.Account, w.Name).Scan(&taken); err != nil {
@@ -89,6 +102,21 @@ func (s *Store) CreateWebhook(ctx context.Context, w webhooks.Webhook, secret *c
 INSERT INTO webhooks (account_id, id, kind, space_id, slug, name, endpoint, secret_sealed, enabled, retry_on_failure, labels, created_at, updated_at, version)
 VALUES ($1, $2, 'named', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 		w.Account, w.ID, w.Space, w.Slug, w.Name, w.Endpoint, sealed, w.Enabled, w.Retry, w.Labels, w.CreatedAt, w.UpdatedAt, w.Version); err != nil {
+		return webhookError(err)
+	}
+	return nil
+}
+
+// createOwned inserts a stack's or module's webhook.
+func (s *Store) createOwned(ctx context.Context, w webhooks.Webhook, sealed []byte) error {
+	stack, module := &w.Owner.ID, (*kernel.ULID)(nil)
+	if w.Owner.Module {
+		stack, module = nil, &w.Owner.ID
+	}
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `
+INSERT INTO webhooks (account_id, id, kind, stack_id, module_id, endpoint, secret_sealed, enabled, retry_on_failure, created_at, updated_at, version)
+VALUES ($1, $2, 'stack', $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		w.Account, w.ID, stack, module, w.Endpoint, sealed, w.Enabled, w.Retry, w.CreatedAt, w.UpdatedAt, w.Version); err != nil {
 		return webhookError(err)
 	}
 	return nil
@@ -110,10 +138,15 @@ WHERE w.account_id = $1 AND w.id = $2 AND NOT w.enabled AND c.account_id = w.acc
 			return fmt.Errorf("clear a webhook's failures: %w", sql.Unavailable(err))
 		}
 	}
+	var space *kernel.ULID
+	var name *string
+	if w.Owner.ID.IsZero() {
+		space, name = &w.Space, &w.Name
+	}
 	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE webhooks SET space_id = $3, name = $4, endpoint = $5, enabled = $6,
 	retry_on_failure = $7, labels = $8, updated_at = $9, version = $10, secret_sealed = coalesce($11, secret_sealed)
 WHERE account_id = $1 AND id = $2`,
-		w.Account, w.ID, w.Space, w.Name, w.Endpoint, w.Enabled, w.Retry, w.Labels, w.UpdatedAt, w.Version, sealed); err != nil {
+		w.Account, w.ID, space, name, w.Endpoint, w.Enabled, w.Retry, w.Labels, w.UpdatedAt, w.Version, sealed); err != nil {
 		return webhookError(err)
 	}
 	return nil
@@ -132,21 +165,57 @@ func (s *Store) DeleteWebhook(ctx context.Context, account kernel.AccountID, id 
 
 // NamedWebhook reads account's named webhook slug.
 func (s *Store) NamedWebhook(ctx context.Context, account kernel.AccountID, slug string, lock webhooks.Lock) (webhooks.Webhook, error) {
-	query := `SELECT ` + webhookColumns + ` FROM webhooks w WHERE w.account_id = $1 AND w.slug = $2 AND w.kind = 'named'`
+	return s.webhook(ctx, slug, lock, `w.account_id = $1 AND w.slug = $2 AND w.kind = 'named'`, account, slug)
+}
+
+// OwnedWebhook reads the webhook id of account's stack or module owner.
+func (s *Store) OwnedWebhook(ctx context.Context, account kernel.AccountID, owner, id kernel.ULID, lock webhooks.Lock) (webhooks.Webhook, error) {
+	return s.webhook(ctx, id.String(), lock, `w.account_id = $1 AND w.id = $2 AND coalesce(w.stack_id, w.module_id) = $3`, account, id, owner)
+}
+
+func (s *Store) webhook(ctx context.Context, name string, lock webhooks.Lock, where string, args ...any) (webhooks.Webhook, error) {
+	query := `SELECT ` + webhookColumns + ` FROM webhooks w WHERE ` + where
 	if lock == webhooks.Update {
 		if !tx.In(ctx) {
 			return webhooks.Webhook{}, queue.ErrNoTransaction
 		}
 		query += ` FOR UPDATE OF w`
 	}
-	w, err := scanWebhook(tx.Q(ctx, s.db).QueryRow(ctx, query, account, slug))
+	w, err := scanWebhook(tx.Q(ctx, s.db).QueryRow(ctx, query, args...))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return webhooks.Webhook{}, fmt.Errorf("%w: %q", webhooks.ErrNotFound, slug)
+		return webhooks.Webhook{}, fmt.Errorf("%w: %q", webhooks.ErrNotFound, name)
 	}
 	if err != nil {
 		return webhooks.Webhook{}, fmt.Errorf("read a webhook: %w", sql.Unavailable(err))
 	}
 	return w, nil
+}
+
+// OwnedWebhooks reads the webhooks of account's stacks and modules owners,
+// oldest first.
+func (s *Store) OwnedWebhooks(ctx context.Context, account kernel.AccountID, owners []kernel.ULID) ([]webhooks.Webhook, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+webhookColumns+` FROM webhooks w
+WHERE w.account_id = $1 AND (w.stack_id = ANY($2) OR w.module_id = ANY($2)) ORDER BY w.id`, account, owners)
+	if err != nil {
+		return nil, fmt.Errorf("read the webhooks of stacks and modules: %w", sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (webhooks.Webhook, error) { return scanWebhook(row) })
+	if err != nil {
+		return nil, fmt.Errorf("read the webhooks of stacks and modules: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}
+
+// DeleteOwnedWebhooks deletes every webhook of account's stack or module
+// owner.
+func (s *Store) DeleteOwnedWebhooks(ctx context.Context, account kernel.AccountID, owner kernel.ULID) error {
+	if !tx.In(ctx) {
+		return queue.ErrNoTransaction
+	}
+	if _, err := tx.Q(ctx, s.db).Exec(ctx, `DELETE FROM webhooks WHERE account_id = $1 AND (stack_id = $2 OR module_id = $2)`, account, owner); err != nil {
+		return fmt.Errorf("delete the webhooks of a stack or module: %w", sql.Unavailable(err))
+	}
+	return nil
 }
 
 // SetWebhookHeaders seals headers onto w and records its new version.

@@ -31,6 +31,14 @@ func (m modules) BySlug(ctx context.Context, acct kernel.AccountID, slug string)
 	return moduleOf(m.store.BySlug(ctx, acct, slug, port.NoLock))
 }
 
+func (m modules) Hold(ctx context.Context, acct kernel.AccountID, id kernel.ULID) error {
+	err := m.store.Hold(ctx, acct, id)
+	if errors.Is(err, port.ErrNotFound) {
+		return registryapi.ErrNotFound
+	}
+	return err //nolint:wrapcheck // the store names the lock
+}
+
 // moduleOf is a store read as the port answers it.
 func moduleOf(m port.Module, err error) (registryapi.Module, error) {
 	if errors.Is(err, port.ErrNotFound) {

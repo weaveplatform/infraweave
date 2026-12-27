@@ -734,3 +734,80 @@ func TestUnitAWebhookSwitchedOffMeanwhileIsReportedOnce(t *testing.T) {
 }
 
 var _ policyapi.PolicyIdentities = (*world)(nil)
+
+func (w *world) OwnedEndpoint(_ context.Context, account kernel.AccountID, id kernel.ULID) (calling.Endpoint, error) {
+	if w.missing || account != w.account || id != w.endpoint.ID {
+		return calling.Endpoint{}, webhooks.ErrNotFound
+	}
+	ep := w.endpoint
+	ep.Space, ep.Slug = kernel.ULID{}, ""
+	return ep, w.at("endpoint")
+}
+
+// changed is a delivery of a run's change of state to its stack's webhook.
+func (w *world) changed(doc runsapi.Updated) port.Message {
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return port.Message{
+		Delivery: port.Delivery{Key: port.Key{Account: w.account.ULID, EventID: kernel.NewULID(), Sink: "webhook", Target: w.endpoint.ID.String()}, State: port.Enqueued},
+		Occurrence: port.Occurrence{
+			Event: outbox.Event{Account: w.account.ULID, Space: w.tree[2].ID.String(), Kind: runsapi.UpdatedKind, OccurredAt: now, Document: raw},
+			Input: json.RawMessage(`{"run_updated":{"stack":{"labels":["ops"]}}}`),
+		},
+	}
+}
+
+func TestUnitAStacksWebhookIsCalledWithoutAPolicy(t *testing.T) {
+	w := newWorld(t)
+	w.endpoint.Secret = secret("a-signing-secret")
+	doc := runsapi.Updated{State: kernel.RunStateReady, Stack: runsapi.UpdatedStack{ID: "infra", ULID: kernel.NewULID()}, Run: runsapi.UpdatedRun{ID: kernel.NewULID()}}
+	if err := w.deliver(w.changed(doc)); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.requests[0]; !strings.Contains(got.body, `"state":"READY"`) || !strings.Contains(got.body, `"labels":["ops"]`) ||
+		got.header.Get("X-Signature-256") != calling.Signature([]byte("a-signing-secret"), []byte(got.body)) {
+		t.Errorf("it got %+v", got)
+	}
+	w.statuses(500)
+	for range calling.Limit {
+		_ = w.deliver(w.changed(doc))
+	}
+	doc.IsModule, doc.Stack.ID = true, "vpc"
+	w.endpoint.Enabled = true
+	for range calling.Limit {
+		_ = w.deliver(w.changed(doc))
+	}
+	if len(w.reported) != 2 {
+		t.Fatalf("reported %+v", w.reported)
+	}
+	for i, want := range []string{`A webhook of the stack "infra" was switched off.`, `A webhook of the module "vpc" was switched off.`} {
+		got := w.reported[i]
+		if got.Error != want || got.Component.ID != doc.Stack.ULID || !got.Cause.InboxOnly() || w.spaces[i] != w.tree[2].ID.String() {
+			t.Errorf("reported %+v in %v, want %q", got, w.spaces, want)
+		}
+	}
+}
+
+func TestUnitAStacksWebhookThatIsNotCalled(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(*world, *port.Message)
+		skip   string
+	}{
+		"deleted":        {func(w *world, _ *port.Message) { w.missing = true }, "The webhook was deleted."},
+		"switched off":   {func(w *world, _ *port.Message) { w.endpoint.Enabled = false }, "The webhook is switched off."},
+		"no ID":          {func(_ *world, m *port.Message) { m.Target = "pager" }, ""},
+		"no document":    {func(_ *world, m *port.Message) { m.Event.Document = json.RawMessage(`[]`) }, ""},
+		"no store today": {func(w *world, _ *port.Message) { w.fail = "endpoint" }, ""},
+	} {
+		w := newWorld(t)
+		m := w.changed(runsapi.Updated{})
+		tc.change(w, &m)
+		err := w.deliver(m)
+		skip, skipped := errors.AsType[*port.Skip](err)
+		if err == nil || skipped != (tc.skip != "") || (skipped && skip.Reason != tc.skip) || len(w.requests) != 0 || w.failures != 0 {
+			t.Errorf("%s: %v, %d requests, %d failures", name, err, len(w.requests), w.failures)
+		}
+	}
+}

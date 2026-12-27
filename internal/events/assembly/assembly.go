@@ -242,7 +242,7 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		},
 		Retention: d.Inbox.Retention, Now: d.Now,
 	})
-	hooks := webhooks.New(webhooks.Deps{Store: store, Spaces: d.Spaces, Authz: d.Authz, Atomic: atomic, Now: d.Now})
+	hooks := webhooks.New(webhooks.Deps{Store: store, Spaces: d.Spaces, Authz: d.Authz, Stacks: d.Stacks, Modules: d.Modules, Atomic: atomic, Now: d.Now})
 	calls := calling.New(calling.Deps{
 		Store: store, Bodies: d.Objects, Transport: guard.Transport(net.DefaultResolver), Policies: d.Identities, Spaces: d.Spaces, Accounts: d.Accounts,
 		Stacks: d.Stacks, Modules: d.Modules, Runs: d.RunFacts, Events: d.Events, Allowed: d.WebhooksAllowed, Atomic: atomic,
@@ -259,7 +259,7 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		}),
 		router: routing.New(routing.Deps{
 			Store: store, Evaluator: d.Policies, Inputs: d.PolicyInputs, Runs: d.Runs, Accounts: d.Accounts, Webhooks: hooks.ReachableFrom,
-			Allowed: d.NotificationsAllowed, Sinks: names, Metrics: observed, Public: d.Public, Now: d.Now,
+			Allowed: d.NotificationsAllowed, Hooked: d.WebhooksAllowed, Owned: hooks.Called, Sinks: names, Metrics: observed, Public: d.Public, Now: d.Now,
 			Atomic: atomic, Complete: q.CompleteTx,
 			Enqueue: func(ctx context.Context, key port.Key) error {
 				_, err := q.EnqueueTx(ctx, sending.Kind, key, queue.Account(key.Account), queue.UniqueKey(sending.UniqueKey(key)))
@@ -330,6 +330,19 @@ func (d *Domain) WebhookSpaceOf() accessapi.SpaceOf { return d.webhooks.SpaceOf 
 
 // SpaceGuard refuses deleting a space a webhook lives in.
 func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.webhooks.SpaceGuard() }
+
+// WebhookReader reads the webhooks of stacks and modules for their views,
+// back edges internal/app binds after it constructs this domain.
+func (d *Domain) WebhookReader() stacksapi.WebhookReader { return d.webhooks.Reader() }
+
+// WebhookOwner deletes the webhooks of a stack or module with it.
+type WebhookOwner interface {
+	stacksapi.StackGuard
+	registryapi.ModuleDeletes
+}
+
+// WebhookOwner is the domain's part in deletes of stacks and modules.
+func (d *Domain) WebhookOwner() WebhookOwner { return d.webhooks.OwnerGuard() }
 
 // Count sets the count of account's named webhooks on into.
 func (d *Domain) Count(ctx context.Context, account kernel.AccountID, into *api.IntegrationsCount) error {

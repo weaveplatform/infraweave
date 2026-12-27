@@ -42,14 +42,15 @@ type Server struct {
 // BindConfiguration binds a reader, no blocker until SetStackStatus binds
 // one, no rollback until BindStateRollbacks binds one, no AWS
 // integration attachment until BindAwsAttachments binds a reader, no
-// schedule until BindSchedules binds one, and uses no module version until
-// BindModuleVersions binds one.
+// schedule until BindSchedules binds one, uses no module version until
+// BindModuleVersions binds one, and has no webhook until BindWebhooks binds
+// a reader.
 func New(svc *core.Service, graph *dependency.Service, authz accessapi.Authorizer, spaces accessapi.Spaces, catalog vendorsapi.Catalog) Server {
 	return Server{
 		stacks: svc, graph: graph, authz: authz, spaces: spaces, catalog: catalog,
 		edges: &edges{
 			config: unbound{}, status: unbound{}, rollbacks: unbound{}, requests: unbound{}, tags: unbound{}, policies: unbound{},
-			attachments: unbound{}, credentials: unbound{}, schedules: unbound{}, versions: unbound{},
+			attachments: unbound{}, credentials: unbound{}, schedules: unbound{}, versions: unbound{}, webhooks: unbound{},
 		},
 	}
 }
@@ -554,6 +555,10 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, fmt.Errorf("count open notifications: %w", err)
 	}
+	hooks, err := s.edges.webhooks.Webhooks(ctx, p.AccountID, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read webhooks: %w", err)
+	}
 	source, err := s.source(ctx, p.AccountID, all)
 	if err != nil {
 		return nil, err
@@ -605,7 +610,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		detection, detects := detections[st.ID]
 		gcpIntegration, integrated := cloud.gcp[st.ID]
 		v.Integrations = integrationsView(v.AttachedAwsIntegrations, v.AttachedAzureIntegrations, cloud.legacy[st.ID],
-			optional(detection, detects), optional(gcpIntegration, integrated))
+			optional(detection, detects), optional(gcpIntegration, integrated), hooks[st.ID])
 		recordView(&v, status.records[st.ID])
 		v.IsDrifted, v.DriftDetectedBy = driftView(status.drifted, st.ID)
 		v.NeedsApproval = status.waiting[st.ID]

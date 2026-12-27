@@ -66,6 +66,28 @@ func registerDeliveries(sc *godog.ScenarioContext, w *harness.World) {
 	harness.ProcessOnly(sc, `^request (\d+) of the receiver "(\w+)" is a "([A-Z]+)" to "([^"]+)" signed with "([^"]+)"$`, s.signed)
 	harness.ProcessOnly(sc, `^request (\d+) of the receiver "(\w+)" has the header "([^"]+)" '([^']*)'$`, s.header)
 	harness.ProcessOnly(sc, `^the body of request (\d+) of the receiver "(\w+)" has ([\w.]+) '([^']*)'$`, s.body)
+	harness.ProcessOnly(sc, `^the receiver "(\w+)" always answers (\d+) with the Retry-After "(\d+)"$`, func(name string, status int, after string) {
+		s.receivers[name].answers(answer{status: status, after: after})
+	})
+	harness.ProcessOnly(sc, `^the receiver "(\w+)" is eventually told once each that the run "(\w+)" is "([A-Z,]+)"$`, s.told)
+	harness.ProcessOnly(sc, `^the (\d+) deliveries to webhooks are eventually skipped because "([^"]+)"$`, func(ctx context.Context, want int, reason string) error {
+		return deps.Eventually(ctx, "the skipped deliveries", func(ctx context.Context) (bool, error) {
+			var all, skipped int
+			err := w.Row(ctx, `SELECT count(*), count(*) FILTER (WHERE state = 'skipped' AND reason = $2) FROM event_deliveries WHERE account_id = $1 AND sink = 'webhook'`,
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), reason}, &all, &skipped)
+			return all == want && skipped == want, err
+		})
+	})
+	harness.ProcessOnly(sc, `^no webhook with the ID "(\w+)" is kept$`, func(ctx context.Context, name string) error {
+		var n int
+		if err := w.Row(ctx, `SELECT count(*) FROM webhooks WHERE id = $1`, []any{harness.UUIDOf(w.IDs[name])}, &n); err != nil {
+			return err
+		}
+		if n != 0 {
+			return fmt.Errorf("%w: it is kept", harness.ErrStep)
+		}
+		return nil
+	})
 	harness.ProcessOnly(sc, `^every request of the receiver "(\w+)" has the same "([^"]+)"$`, s.same)
 	harness.ProcessOnly(sc, `^the server sending to a webhook is killed$`, s.kill)
 	harness.ProcessOnly(sc, `^the attempts recorded are "([^"]*)"$`, func(ctx context.Context, want string) error {
@@ -91,7 +113,18 @@ func registerDeliveries(sc *godog.ScenarioContext, w *harness.World) {
 			return n == want, err
 		})
 	})
-	sc.Step(`^token "(\w+)" eventually reads (\d+) deliver(?:y|ies) of the webhook "([\w-]+)", newest first with the statuses "([^"]*)", through ([AB])$`, s.list)
+	sc.Step(
+		`^token "(\w+)" eventually reads (\d+) deliver(?:y|ies) of the webhook "([\w-]+)", newest first with the statuses "([^"]*)", through ([AB])$`,
+		func(ctx context.Context, token string, want int, slug, statuses, replica string) error {
+			return s.list(ctx, token, want, "named-webhooks-integrations/"+slug, statuses, replica)
+		},
+	)
+	sc.Step(
+		`^token "(\w+)" eventually reads (\d+) deliveries of the webhook "(\w+)" of "([\w-]+)", newest first with the statuses "([^"]*)", through ([AB])$`,
+		func(ctx context.Context, token string, want int, name, owner, statuses, replica string) error {
+			return s.list(ctx, token, want, "stacks/"+owner+"/webhooks-integrations/"+w.IDs[name], statuses, replica)
+		},
+	)
 	sc.Step(`^token "(\w+)" eventually reads that the webhook "([\w-]+)" is switched off through ([AB])$`, func(ctx context.Context, token, slug, replica string) error {
 		return deps.Eventually(ctx, "the webhook to be off", func(ctx context.Context) (bool, error) {
 			hook := api.NamedWebhooksIntegration{Enabled: true}
@@ -160,6 +193,34 @@ func (s *deliveries) body(n int, name, path, want string) error {
 	return err
 }
 
+// told waits until the receiver got one request for each of states of run,
+// in any order: each is a delivery of its own.
+func (s *deliveries) told(ctx context.Context, name, run, states string) error {
+	var got []string
+	if err := deps.Eventually(ctx, "the run's states at the receiver", func(context.Context) (bool, error) {
+		got = got[:0]
+		for _, r := range s.receivers[name].requests() {
+			var body struct {
+				State string `json:"state"`
+				Run   struct {
+					ID string `json:"id"`
+				} `json:"run"`
+			}
+			if err := json.Unmarshal(r.body, &body); err != nil {
+				return false, fmt.Errorf("%w: decode %q: %w", deps.ErrPermanent, r.body, err)
+			}
+			if body.Run.ID == s.w.IDs[run] {
+				got = append(got, body.State)
+			}
+		}
+		slices.Sort(got)
+		return strings.Join(got, ",") == states, nil
+	}); err != nil {
+		return fmt.Errorf("%w; it was told %v", err, got)
+	}
+	return nil
+}
+
 func (s *deliveries) same(name, header string) error {
 	seen := map[string]bool{}
 	for _, r := range s.receivers[name].requests() {
@@ -189,10 +250,10 @@ func (s *deliveries) kill(ctx context.Context) error {
 	return s.w.Servers[i].Signal(os.Kill)
 }
 
-func (s *deliveries) list(ctx context.Context, token string, want int, slug, statuses, replica string) error {
+func (s *deliveries) list(ctx context.Context, token string, want int, webhook, statuses, replica string) error {
 	var last api.WebhookDeliveries
 	if err := deps.Eventually(ctx, "the webhook's deliveries", func(ctx context.Context) (bool, error) {
-		answer, err := s.w.Do(ctx, replica, token, http.MethodGet, "/api/v1/named-webhooks-integrations/"+slug+"/deliveries", nil)
+		answer, err := s.w.Do(ctx, replica, token, http.MethodGet, "/api/v1/"+webhook+"/deliveries", nil)
 		if err != nil {
 			return false, fmt.Errorf("%w: %w", deps.ErrPermanent, err)
 		}

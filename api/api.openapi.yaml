@@ -25977,13 +25977,14 @@ paths:
       x-rest-style: action
   /stacks/{stackId}/webhooks-integrations:
     post:
-      description: Create a new WebhooksIntegration for stack
+      description: >-
+        Adds a webhook to a stack or a module, called at every change of state of its runs. An endpoint is used once per stack or module. No answer holds the secret.
       operationId: webhooksIntegrationCreate
-      x-infraweave-feature: stacks
+      x-infraweave-feature: webhooks
       x-infraweave-action: STACK_WEBHOOK_CREATE
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-subject: path:stackId:attachment_target
       parameters:
-        - description: ID of the stack which triggers the webhooks
+        - description: ID of the stack or module whose runs call the webhook.
           in: path
           name: stackId
           required: true
@@ -26045,11 +26046,12 @@ paths:
       x-rest-style: create
   /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}:
     delete:
-      description: Delete WebhooksIntegration for stack
+      description: >-
+        Deletes a stack's or module's webhook. A delivery that waits is not sent.
       operationId: webhooksIntegrationDelete
-      x-infraweave-feature: stacks
+      x-infraweave-feature: webhooks
       x-infraweave-action: STACK_WEBHOOK_DELETE
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - in: path
           name: stackId
@@ -26105,9 +26107,9 @@ paths:
       description: >-
         Change the members of WebhooksIntegrationInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through webhooksIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: webhooksIntegrationPatch
-      x-infraweave-feature: stacks
+      x-infraweave-feature: webhooks
       x-infraweave-action: STACK_WEBHOOK_UPDATE
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - in: path
           name: stackId
@@ -26169,11 +26171,12 @@ paths:
         - rate-limit
       x-upstream: none
     put:
-      description: Update WebhooksIntegration for stack
+      description: >-
+        Replaces the settings of a stack's or module's webhook. A secret that is left out or empty keeps the one stored. Switching the webhook on again counts its failed deliveries anew.
       operationId: webhooksIntegrationUpdate
-      x-infraweave-feature: stacks
+      x-infraweave-feature: webhooks
       x-infraweave-action: STACK_WEBHOOK_UPDATE
-      x-infraweave-subject: path:stackId:stack
+      x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - in: path
           name: stackId
@@ -26239,6 +26242,166 @@ paths:
         - merge-patch
         - rate-limit
       x-rest-style: update
+    get:
+      description: >-
+        One webhook of a stack or a module. No answer holds its secret.
+      operationId: webhooksIntegration
+      x-infraweave-feature: webhooks
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:stackId:attachment_target
+      parameters:
+        - description: ID of the stack or module.
+          in: path
+          name: stackId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: webhooksIntegrationId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhooksIntegration'
+          description: The webhooksIntegration result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Stack Webhook
+      tags:
+        - Stacks
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-upstream: none
+  /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}/deliveries:
+    get:
+      description: >-
+        What was sent to a stack's or module's webhook, newest first. Each attempt is one entry.
+      operationId: webhooksIntegrationDeliveries
+      x-infraweave-feature: webhooks
+      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-subject: path:stackId:attachment_target
+      parameters:
+        - description: ID of the stack or module.
+          in: path
+          name: stackId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: webhooksIntegrationId
+          required: true
+          schema:
+            type: string
+        - description: >-
+            The nextToken of the page before.
+          in: query
+          name: token
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveries'
+          description: The webhooksIntegrationDeliveries result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Stack Webhook Deliveries
+      tags:
+        - Stacks
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-upstream: none
+  /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}/delivery-details:
+    get:
+      description: >-
+        One request to a stack's or module's webhook and its answer, with the webhook's secret shown as [redacted].
+      operationId: webhooksIntegrationDeliveryDetails
+      x-infraweave-feature: webhooks
+      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-subject: path:stackId:attachment_target
+      parameters:
+        - description: ID of the stack or module.
+          in: path
+          name: stackId
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: webhooksIntegrationId
+          required: true
+          schema:
+            type: string
+        - description: The ID of a delivery.
+          in: query
+          name: key
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveryDetails'
+          description: The webhooksIntegrationDeliveryDetails result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Stack Webhook Delivery Details
+      tags:
+        - Stacks
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-upstream: none
   /state/upload-url:
     post:
       description: Generate pre-signed state upload URL.
@@ -44810,7 +44973,7 @@ components:
         - webhooks
       type: object
       x-graphql-omitted:
-        webhook: takes arguments; not reachable from an item route
+        webhook: served by GET /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}
       x-graphql-type: StackIntegrations
     StackLockRequest:
       additionalProperties: false
@@ -47209,8 +47372,8 @@ components:
         - secret
       type: object
       x-graphql-omitted:
-        deliveries: takes arguments; not reachable from an item route
-        deliveryDetails: takes arguments; not reachable from an item route
+        deliveries: served by GET /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}/deliveries
+        deliveryDetails: served by GET /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}/delivery-details
       x-graphql-type: WebhooksIntegration
     WebhooksIntegrationInput:
       additionalProperties: false

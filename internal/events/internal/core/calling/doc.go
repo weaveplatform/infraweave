@@ -4,7 +4,8 @@
 // # Input and output
 //
 // Service is the sink of webhook deliveries. Deliver builds the request of
-// a policy's rule, signs it, sends it and answers what the delivery came
+// a policy's rule, or the event's default one for a webhook of a stack or
+// module, signs it, sends it and answers what the delivery came
 // to: delivered, tried again after a wait of its own, failed, or skipped
 // because the webhook is switched off. A webhook whose deliveries keep
 // failing is switched off and reported as an internal error that only the

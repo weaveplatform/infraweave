@@ -43,6 +43,10 @@ type world struct {
 	skipped  map[string]int64
 	input    string
 	reached  []kernel.ULID
+	sinks    []string
+	hooked   bool
+	owned    []kernel.ULID
+	ownedBy  []kernel.ULID
 }
 
 func (w *world) at(step string) error {
@@ -108,11 +112,16 @@ func (w *world) Slug(context.Context, kernel.AccountID) (string, error) { return
 func (w *world) service() *routing.Service {
 	return routing.New(routing.Deps{
 		Store: w, Evaluator: w, Inputs: w, Runs: w, Accounts: w, Metrics: w, Public: "https://weave.example/",
-		Sinks:   []string{routing.Inbox, routing.Slack},
+		Sinks:   w.sinks,
 		Allowed: func(context.Context, kernel.AccountID) (bool, error) { return w.allowed, w.at("allowed") },
 		Webhooks: func(_ context.Context, _ kernel.AccountID, space kernel.ULID) ([]webhooks.Labelled, error) {
 			w.reached = append(w.reached, space)
 			return []webhooks.Labelled{{Slug: "pager", Labels: []string{"ops"}}}, w.at("webhooks")
+		},
+		Hooked: func(context.Context, kernel.AccountID) (bool, error) { return w.hooked, w.at("hooked") },
+		Owned: func(_ context.Context, _ kernel.AccountID, owner kernel.ULID) ([]kernel.ULID, error) {
+			w.ownedBy = append(w.ownedBy, owner)
+			return w.owned, w.at("owned")
 		},
 		Enqueue:  func(_ context.Context, k port.Key) error { w.enqueued = append(w.enqueued, k); return w.at("enqueue") },
 		Atomic:   func(ctx context.Context, f func(context.Context) error) error { return f(ctx) },
@@ -121,7 +130,7 @@ func (w *world) service() *routing.Service {
 }
 
 func newWorld() *world {
-	return &world{allowed: true, skipped: map[string]int64{}, missing: map[kernel.ULID]bool{}}
+	return &world{sinks: []string{routing.Inbox, routing.Slack}, allowed: true, skipped: map[string]int64{}, missing: map[kernel.ULID]bool{}}
 }
 
 func eventOf(t *testing.T, kind string, space kernel.ULID, doc any) outbox.Event {
@@ -232,6 +241,41 @@ func TestUnitWithoutTheOptionNoPolicyIsEvaluated(t *testing.T) {
 	}
 }
 
+func TestUnitAChangeOfStateGoesToEachWebhookOfItsStack(t *testing.T) {
+	doc := runsapi.Updated{State: kernel.RunStateQueued, Stack: runsapi.UpdatedStack{ULID: kernel.NewULID()}}
+	timer := doc
+	timer.Timer = runsapi.TimerUnconfirmed
+	one, two := kernel.NewULID(), kernel.NewULID()
+	for _, tc := range []struct {
+		name   string
+		doc    runsapi.Updated
+		hooked bool
+		want   []string
+	}{
+		{"a change of state", doc, true, []string{one.String(), two.String()}},
+		{"a timer that ran out", timer, true, nil},
+		{"an account without webhooks", doc, false, nil},
+	} {
+		w := newWorld()
+		w.sinks, w.allowed, w.hooked, w.owned = []string{routing.Webhook}, false, tc.hooked, []kernel.ULID{one, two}
+		if err := w.service().Consume(t.Context(), eventOf(t, runsapi.UpdatedKind, kernel.NewULID(), tc.doc), queue.Job{}); err != nil {
+			t.Fatal(err)
+		}
+		got := make([]string, 0, len(w.enqueued))
+		for _, k := range w.enqueued {
+			got = append(got, k.Target)
+		}
+		if !slices.Equal(got, tc.want) || len(w.spaces) != 0 {
+			t.Errorf("%s goes to %v, want %v; policies evaluated in %v", tc.name, got, tc.want, w.spaces)
+		}
+		for i, d := range w.inserted {
+			if d.Sink != routing.Webhook || !d.Policy.IsZero() || d.Rule != nil || w.ownedBy[0] != doc.Stack.ULID {
+				t.Errorf("%s: delivery %d is %+v of %v", tc.name, i, d, w.ownedBy)
+			}
+		}
+	}
+}
+
 func TestUnitARunsFactsAreThoseOfTheEvent(t *testing.T) {
 	w := newWorld()
 	w.decision = &policyapi.NotificationDecision{}
@@ -284,9 +328,9 @@ func TestUnitARoutedEventIsNotEvaluatedAgain(t *testing.T) {
 }
 
 func TestUnitRoutingFailuresAreAnswered(t *testing.T) {
-	for _, step := range []string{"allowed", "route", "evaluate", "build", "slug", "webhooks", "run", "keep", "insert", "enqueue", "complete"} {
+	for _, step := range []string{"allowed", "route", "evaluate", "build", "slug", "webhooks", "hooked", "owned", "run", "keep", "insert", "enqueue", "complete"} {
 		w := newWorld()
-		w.fail, w.decision = step, &policyapi.NotificationDecision{Inbox: []policyapi.InboxMessage{{}}}
+		w.hooked, w.owned, w.fail, w.decision = true, []kernel.ULID{kernel.NewULID()}, step, &policyapi.NotificationDecision{Inbox: []policyapi.InboxMessage{{}}}
 		if err := w.service().Consume(t.Context(), eventOf(t, runsapi.UpdatedKind, kernel.NewULID(), runsapi.Updated{}), queue.Job{}); !errors.Is(err, errStop) {
 			t.Errorf("%s: %v", step, err)
 		}

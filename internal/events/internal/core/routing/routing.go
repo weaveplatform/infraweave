@@ -44,8 +44,9 @@ func Kinds() []string {
 }
 
 // Deps are the router's. Allowed reports whether an account has
-// notification policies. Webhooks answers the named webhooks a policy in a
-// space may send to. Enqueue enqueues a delivery's job in the
+// notification policies and Hooked whether it has webhooks. Webhooks answers
+// the named webhooks a policy in a space may send to, and Owned the enabled
+// webhooks of a stack or module. Enqueue enqueues a delivery's job in the
 // transaction on its context.
 type Deps struct {
 	Store     port.Occurrences
@@ -55,6 +56,8 @@ type Deps struct {
 	Accounts  accessapi.Accounts
 	Webhooks  func(ctx context.Context, account kernel.AccountID, space kernel.ULID) ([]webhooks.Labelled, error)
 	Allowed   func(context.Context, kernel.AccountID) (bool, error)
+	Hooked    func(context.Context, kernel.AccountID) (bool, error)
+	Owned     func(ctx context.Context, account kernel.AccountID, owner kernel.ULID) ([]kernel.ULID, error)
 	Sinks     []string
 	Enqueue   func(context.Context, port.Key) error
 	Atomic    func(context.Context, func(context.Context) error) error
@@ -88,13 +91,19 @@ func (s *Service) Consume(ctx context.Context, event outbox.Event, job queue.Job
 			return fmt.Errorf("read the notification policies' entitlement: %w", err)
 		}
 	}
+	hooked := false
+	if facts.changed() {
+		if hooked, err = s.d.Hooked(ctx, kernel.AccountID{ULID: event.Account}); err != nil {
+			return fmt.Errorf("read the webhooks' entitlement: %w", err)
+		}
+	}
 	return s.d.Atomic(ctx, func(ctx context.Context) error {
 		first, err := s.d.Store.Route(ctx, event, s.d.Now())
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
 		if first {
-			if err := s.route(ctx, event, facts, allowed); err != nil {
+			if err := s.route(ctx, event, facts, allowed, hooked); err != nil {
 				return err
 			}
 		}
@@ -105,7 +114,7 @@ func (s *Service) Consume(ctx context.Context, event outbox.Event, job queue.Job
 	})
 }
 
-func (s *Service) route(ctx context.Context, event outbox.Event, facts facts, allowed bool) error {
+func (s *Service) route(ctx context.Context, event outbox.Event, facts facts, allowed, hooked bool) error {
 	input := &lazyInput{service: s, event: event, facts: facts}
 	var deliveries []port.Delivery
 	if event.Kind == internalerror.Kind {
@@ -117,6 +126,13 @@ func (s *Service) route(ctx context.Context, event outbox.Event, facts facts, al
 			return err
 		}
 		deliveries = change(deliveries, rules)
+	}
+	if hooked {
+		own, err := s.owned(ctx, event, facts)
+		if err != nil {
+			return err
+		}
+		deliveries = append(deliveries, own...)
 	}
 	if len(deliveries) == 0 {
 		return nil
@@ -151,6 +167,20 @@ func (s *Service) route(ctx context.Context, event outbox.Event, facts facts, al
 		}
 	}
 	return nil
+}
+
+// owned is one delivery to each enabled webhook of the stack or module whose
+// run changed.
+func (s *Service) owned(ctx context.Context, event outbox.Event, facts facts) ([]port.Delivery, error) {
+	ids, err := s.d.Owned(ctx, kernel.AccountID{ULID: event.Account}, facts.updated.Stack.ULID)
+	if err != nil {
+		return nil, fmt.Errorf("list the webhooks of the run's stack: %w", err)
+	}
+	out := make([]port.Delivery, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, port.Delivery{Key: port.Key{Sink: Webhook, Target: id.String()}})
+	}
+	return out, nil
 }
 
 // change is own, an internal error's own entry when there is one, and rules.

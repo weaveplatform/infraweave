@@ -13,7 +13,7 @@
 // Dismiss and DismissAll close entries, Audit records who did, and
 // PruneInbox removes entries last seen before a time. The webhook methods
 // keep endpoints with their secrets and header values sealed, and refuse a
-// name or an ID in use. NamedEndpoint opens those secrets for a request,
+// name, an ID or an owner's endpoint in use. NamedEndpoint and OwnedEndpoint open those secrets for a request,
 // RecordAttempt and its reads keep what was sent and answered, sealed, and
 // CountFailure and SwitchOff keep a webhook's failures in a row. Prune removes expired rows and Purge one account's. Event,
 // policy and account references are plain columns; retained event
