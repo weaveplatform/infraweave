@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
@@ -39,15 +40,24 @@ func TestUnitPhaseLogIsCutToItsEnd(t *testing.T) {
 		max    int
 		want   runsapi.LogTail
 	}{
-		"empty":                      {nil, budget, runsapi.LogTail{}},
-		"as long as allowed":         {[]string{strings.Repeat("a", budget)}, budget, runsapi.LogTail{Text: strings.Repeat("a", budget)}},
-		"one byte over":              {[]string{"b" + strings.Repeat("a", budget)}, budget, runsapi.LogTail{Text: strings.Repeat("a", budget), Cut: true}},
-		"exact, with an older chunk": {[]string{"older\n", strings.Repeat("a", budget)}, budget, runsapi.LogTail{Text: strings.Repeat("a", budget), Cut: true}},
-		"cut inside a character":     {[]string{"😀tail"}, 6, runsapi.LogTail{Text: "tail", Cut: true}},
-		"cut before a character":     {[]string{"x😀tail"}, 8, runsapi.LogTail{Text: "😀tail", Cut: true}},
-		"across chunks":              {[]string{"one ", "two ", "three"}, 7, runsapi.LogTail{Text: "o three", Cut: true}},
-		"more than a page of chunks": {small, budget, runsapi.LogTail{Text: strings.Join(small, "")}},
-		"masked":                     {[]string{"token=***\n"}, budget, runsapi.LogTail{Text: "token=***\n"}},
+		"empty":                            {nil, budget, runsapi.LogTail{}},
+		"as long as allowed":               {[]string{strings.Repeat("a", budget)}, budget, runsapi.LogTail{Text: strings.Repeat("a", budget)}},
+		"one byte over":                    {[]string{"b" + strings.Repeat("a", budget)}, budget, runsapi.LogTail{Text: strings.Repeat("a", budget), Cut: true}},
+		"exact, with an older chunk":       {[]string{"older\n", strings.Repeat("a", budget)}, budget, runsapi.LogTail{Text: strings.Repeat("a", budget), Cut: true}},
+		"cut inside a character":           {[]string{"😀tail"}, 6, runsapi.LogTail{Text: "tail", Cut: true}},
+		"cut before a character":           {[]string{"x😀tail"}, 8, runsapi.LogTail{Text: "😀tail", Cut: true}},
+		"across chunks":                    {[]string{"one ", "two ", "three"}, 7, runsapi.LogTail{Text: "o three", Cut: true}},
+		"more than a page of chunks":       {small, budget, runsapi.LogTail{Text: strings.Join(small, "")}},
+		"escapes":                          {[]string{"\x1b[31mred\x1b[0m \x1b]0;title\x07text\n"}, budget, runsapi.LogTail{Text: "red text\n"}},
+		"an escape across chunks":          {[]string{"a\x1b", "[31", "mb"}, budget, runsapi.LogTail{Text: "ab"}},
+		"an open command ends at its line": {[]string{"a\x1b]0;open\n", "b\n"}, budget, runsapi.LogTail{Text: "a\nb\n"}},
+		"cut to its text, not its escapes": {[]string{"xy", strings.Repeat("\x1b[31m", 100), "z"}, 3, runsapi.LogTail{Text: "xyz"}},
+		"cut behind an escape":             {[]string{"older ", "\x1b[31m", "tail"}, 4, runsapi.LogTail{Text: "tail", Cut: true}},
+		"cut inside a command":             {[]string{"older\n\x1b]0;a long title", " goes on\x07tail"}, 4, runsapi.LogTail{Text: "tail", Cut: true}},
+		"one line longer than is read":     {[]string{strings.Repeat("b", budget), strings.Repeat("a", budget), "end"}, 8, runsapi.LogTail{Text: "aaaaaend", Cut: true}},
+		"one line of many chunks":          {[]string{"\x1b[1mone", "two", "three\x1b[0m\n"}, budget, runsapi.LogTail{Text: "onetwothree\n"}},
+		"only escapes":                     {[]string{"\x1b[31m", "\x1b[0m"}, 1, runsapi.LogTail{}},
+		"masked":                           {[]string{"token=***\n"}, budget, runsapi.LogTail{Text: "token=***\n"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, o := planningFixture(tt.bodies...)
@@ -114,5 +124,28 @@ func TestUnitPhaseLogFailures(t *testing.T) {
 	}}
 	if err := read(broken, budget); !errors.Is(err, errDown) || closed != 1 {
 		t.Errorf("a broken read fails with %v, closed %d times", err, closed)
+	}
+}
+
+func TestUnitPhaseLogDoesNotDependOnItsChunks(t *testing.T) {
+	const log = "one\x1b[1;31m red\x1b[0m\n\x1b]0;a title\x07two é\x1b]2;open\nthree \x1b(B😀\n\nend\x1b"
+	const plain = "one red\ntwo é\nthree 😀\n\nend"
+	for size := 1; size <= len(log); size++ {
+		var bodies []string
+		for rest := log; rest != ""; {
+			n := min(size, len(rest))
+			bodies, rest = append(bodies, rest[:n]), rest[n:]
+		}
+		for limit := 1; limit <= len(plain)+1; limit++ {
+			want := plain[max(0, len(plain)-limit):]
+			for !utf8.RuneStart(want[0]) {
+				want = want[1:]
+			}
+			s, o := planningFixture(bodies...)
+			got, err := logs.NewPhaseReader(s, o).PhaseLog(t.Context(), s.run.Account, s.run.ID, kernel.RunStatePlanning, 6, limit)
+			if err != nil || got != (runsapi.LogTail{Text: want, Cut: limit < len(plain)}) {
+				t.Fatalf("chunks of %d cut to %d: %q cut %t, %v, want %q", size, limit, got.Text, got.Cut, err, want)
+			}
+		}
 	}
 }

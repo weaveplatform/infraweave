@@ -108,7 +108,7 @@ Feature: Environment templates rendered into a run's specification
     And token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"started","state":"INITIALIZING","stateVersion":3}' through B
     And token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"succeeded","state":"INITIALIZING","stateVersion":4}' through B
     And the answer's state is '"PLANNING"'
-    When token "rt" writes log chunk 0 of the run "run" in state version 5 at 1800000010 holding "Plan: 1 to add\nBearer ***\n" through A
+    When token "rt" writes log chunk 0 of the run "run" in state version 5 at 1800000010 holding "Plan: \x1b[32m1 to add\x1b[0m\nBearer ***\n" through A
     And token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"succeeded","state":"PLANNING","stateVersion":5,"delta":{"add":1,"change":0,"delete":0,"import":0,"outputs":false}}' through B
     Then the answer's state is '"UNCONFIRMED"'
     And token "h" eventually finds 1 open notification of "stack/infra", kept as "entry", through A

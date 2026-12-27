@@ -47,9 +47,8 @@ func (r *PhaseReader) PhaseLog(ctx context.Context, account kernel.AccountID, ru
 	if err != nil {
 		return runsapi.LogTail{}, fmt.Errorf("runs: find the %s log: %w", phase, err)
 	}
-	var parts []string
-	size := 0
-	for end > 0 && size <= maxBytes {
+	tail := plainTail{limit: maxBytes}
+	for end > 0 && !tail.full() {
 		from := max(0, end-pageChunks)
 		page, err := r.store.Chunks(ctx, account, run, version, from, pageChunks)
 		if err != nil {
@@ -59,24 +58,78 @@ func (r *PhaseReader) PhaseLog(ctx context.Context, account kernel.AccountID, ru
 		for _, chunk := range page {
 			indexed[chunk.Seq] = chunk
 		}
-		for ; end > from && size <= maxBytes; end-- {
+		for ; end > from && !tail.full(); end-- {
 			text, err := r.chunk(ctx, indexed, end-1)
 			if err != nil {
 				return runsapi.LogTail{}, fmt.Errorf("runs: read the %s log: %w", phase, err)
 			}
-			parts, size = append(parts, text), size+len(text)
+			tail.before(text)
 		}
 	}
-	slices.Reverse(parts)
-	text := strings.Join(parts, "")
-	if size <= maxBytes {
-		return runsapi.LogTail{Text: text}, nil
+	return tail.result(), nil
+}
+
+// longestEscape is how much of a line is read beyond the limit to find where
+// an escape sequence that the limit falls in began.
+const longestEscape = 4 << 10
+
+// plainTail collects a log from its end without its escape sequences. A
+// sequence ends with its line at the latest but not with its chunk, so a
+// line is stripped only when its beginning has been read.
+type plainTail struct {
+	limit int
+	// done are the stripped pieces, the last of the log first, and size
+	// their length.
+	done []string
+	size int
+	// open are the pieces of the line whose beginning is not read yet, the
+	// last first, and held their length.
+	open []string
+	held int
+}
+
+func (t *plainTail) full() bool { return t.size > t.limit }
+
+// before adds text, which precedes everything added so far.
+func (t *plainTail) before(text string) {
+	first := strings.IndexByte(text, '\n') + 1
+	t.open, t.held = append(t.open, text[first:]), t.held+len(text)-first
+	// A line too long to keep is stripped in pieces.
+	if first > 0 || t.held > t.limit+longestEscape {
+		t.strip()
 	}
-	text = text[size-maxBytes:]
+	if first > 0 {
+		t.open, t.held = append(t.open, text[:first]), first
+	}
+}
+
+func (t *plainTail) strip() {
+	slices.Reverse(t.open)
+	lines := strings.SplitAfter(strings.Join(t.open, ""), "\n")
+	for i, line := range lines {
+		body, ended := strings.CutSuffix(line, "\n")
+		if lines[i] = Sanitize(body); ended {
+			lines[i] += "\n"
+		}
+	}
+	text := strings.Join(lines, "")
+	t.done, t.size = append(t.done, text), t.size+len(text)
+	t.open, t.held = nil, 0
+}
+
+// result is the end of what was added, never beginning inside a character.
+func (t *plainTail) result() runsapi.LogTail {
+	t.strip()
+	slices.Reverse(t.done)
+	text := strings.Join(t.done, "")
+	if t.size <= t.limit {
+		return runsapi.LogTail{Text: text}
+	}
+	text = text[t.size-t.limit:]
 	for text != "" && !utf8.RuneStart(text[0]) {
 		text = text[1:]
 	}
-	return runsapi.LogTail{Text: text, Cut: true}, nil
+	return runsapi.LogTail{Text: text, Cut: true}
 }
 
 // chunk is the text of the chunk seq, Missing for one that cannot be read

@@ -280,7 +280,8 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   [0024](0024-expression-language.md), rendered in the delivery job against
   the event document. Its `logs(phase)` function, for `initializing`,
   `preparing`, `planning` and `applying`, returns the last 65,536 bytes of
-  that phase's log; a cut log starts with a line `[truncated]`. A phase the
+  that phase's log without its terminal escape sequences, as the log page's
+  `sanitize` leaves them out; a cut log starts with a line `[truncated]`. A phase the
   run had not entered by the event has an empty log, and so has an event
   without a run. The cap is infraweave's (C172). What a value holds is never
   a template itself. A template that cannot be rendered fails its own
