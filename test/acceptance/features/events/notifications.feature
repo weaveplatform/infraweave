@@ -43,6 +43,9 @@ Feature: Events reach the notification policies of their space
       When token "h" sends "GET /api/v1/policies/{broken}" through B
       Then the answer's id is '"{broken}"'
       And the answer's notificationCount is '1'
+      When token "h" sends "GET /api/v1/runs/{run}" through A
+      Then the answer's id is '"{run}"'
+      And the answer's policyReceipts is '[]'
 
     @op:searchNotifications @op:searchNotificationsSuggestions @op:notificationCount @op:dismissNotifications @op:dismissNotificationGroup @op:dismissAllNotifications @case:denial
     Scenario: Only the account's own admins read and dismiss what a policy put in the inbox
