@@ -68,6 +68,16 @@ func TestUnitAHookBitbucketCannotResolveYetIsAppliedAgain(t *testing.T) {
 	}
 }
 
+// TestUnitAHookAzureAnswersWithHTMLIsAppliedAgain checks the removal of the
+// hooks, which has neither a destination nor a secret.
+func TestUnitAHookAzureAnswersWithHTMLIsAppliedAgain(t *testing.T) {
+	h := &hookApplies{outputs: []string{"Error: Error deleting service hook subscription: invalid character '<' looking for beginning of value\n"}}
+	hooks := h.hooks(t)
+	if err := hooks.Set(t.Context(), "", ""); err != nil || h.applies != 2 {
+		t.Errorf("Set = %v after %d applies; want success on the second", err, h.applies)
+	}
+}
+
 func TestUnitAHookBitbucketKeepsRefusingFailsAtTheBound(t *testing.T) {
 	outputs := make([]string, 1000)
 	for i := range outputs {
@@ -76,8 +86,8 @@ func TestUnitAHookBitbucketKeepsRefusingFailsAtTheBound(t *testing.T) {
 	h := &hookApplies{outputs: outputs}
 	hooks := h.hooks(t)
 	err := hooks.Set(t.Context(), "https://unit.trycloudflare.com/webhooks/vcs/bitbucket_cloud/1", "secret")
-	if !errors.Is(err, ErrHook) || !strings.Contains(err.Error(), "could not resolve the hook URL for 10m0s") {
-		t.Fatalf("Set = %v; want ErrHook naming the bound", err)
+	if !errors.Is(err, ErrHook) || !strings.Contains(err.Error(), "still failing after 10m0s: Error: API Error: 400") {
+		t.Fatalf("Set = %v; want ErrHook naming the bound and the provider's answer", err)
 	}
 	if h.waited < ResolutionBound-resolutionRetry || h.waited > ResolutionBound {
 		t.Errorf("waited %s; want the bound, %s", h.waited, ResolutionBound)
@@ -90,16 +100,16 @@ func TestUnitAHookBitbucketKeepsRefusingFailsAtTheBound(t *testing.T) {
 // Only Bitbucket's unresolvable destination is applied again: any other
 // failure, a 400 for another reason included, fails at once.
 func TestUnitAnyOtherHookFailureIsNotAppliedAgain(t *testing.T) {
-	for _, output := range []string{
-		"Error: API Error: 400 2.0/repositories/lab/infraweave-lab-1/hooks Bad request {\"url\": [\"Enter a valid URL.\"]}\n",
-		"Error: API Error: 401 Unauthorized\n",
-		"Error: Failed to load plugin schemas\n",
-		"",
+	for output, want := range map[string]string{
+		"Error: API Error: 400 2.0/repositories/lab/infraweave-lab-1/hooks Bad request {\"url\": [\"Enter a valid URL.\"]}\n": "Enter a valid URL.",
+		"Creating...\nError: API Error: 401 Unauthorized\n":                                                                   ": Error: API Error: 401 Unauthorized",
+		"Error: hook https://unit.trycloudflare.com/webhooks refused token s3cr3t\n":                                          "hook https://<hook host>/webhooks refused token <hook secret>",
+		"": "Terraform printed no error",
 	} {
 		h := &hookApplies{outputs: []string{output}}
 		hooks := h.hooks(t)
-		err := hooks.Set(t.Context(), "https://unit.trycloudflare.com/webhooks/vcs/bitbucket_cloud/1", "secret")
-		if !errors.Is(err, ErrHook) || h.applies != 1 || h.waited != 0 {
+		err := hooks.Set(t.Context(), "https://unit.trycloudflare.com/webhooks/vcs/bitbucket_cloud/1", "s3cr3t")
+		if !errors.Is(err, ErrHook) || !strings.Contains(err.Error(), want) || h.applies != 1 || h.waited != 0 {
 			t.Errorf("output %q: Set = %v after %d applies, waiting %s; want one failed apply", output, err, h.applies, h.waited)
 		}
 	}
@@ -107,7 +117,7 @@ func TestUnitAnyOtherHookFailureIsNotAppliedAgain(t *testing.T) {
 
 // Terraform may wrap a long error line; the refusal is still recognized.
 func TestUnitAWrappedRefusalIsStillUnresolved(t *testing.T) {
-	if !unresolved("Error: API Error: 400 Bad request {\"url\": [\"Not an allowed webhook\n  destination: URL resolution failed\"]}") {
+	if !passing("Error: API Error: 400 Bad request {\"url\": [\"Not an allowed webhook\n  destination: URL resolution failed\"]}") {
 		t.Error("a wrapped refusal was not recognized")
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,8 +17,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/private"
 )
 
-// ResolutionBound is how long Set applies the hooks again while Bitbucket
-// Cloud refuses their URL as one it cannot resolve. It is infraweave-lab's
+// ResolutionBound is how long Set applies the hooks again after a failure a
+// later apply can pass. Its length is for Bitbucket Cloud, which refuses a
+// hook URL it cannot resolve. It is infraweave-lab's
 // tunnel.ReachBound: the lab has proved the tunnel's hostname resolves
 // through public resolvers before any scenario runs, so a refusal after
 // that is the provider's own resolver still catching up, which the same
@@ -27,19 +29,23 @@ const ResolutionBound = 10 * time.Minute
 // resolutionRetry is the wait between applies of a refused hook.
 const resolutionRetry = 15 * time.Second
 
-// UnresolvedDestination is Bitbucket Cloud's refusal of a hook URL whose
-// hostname its resolver cannot resolve yet: the one hook failure a later
-// apply can pass.
-const UnresolvedDestination = "Not an allowed webhook destination: URL resolution failed"
+// The failures a later apply can pass: Bitbucket Cloud's refusal of a hook
+// URL whose hostname its resolver cannot resolve yet, and a page of HTML in
+// place of an API's JSON, which Azure DevOps answers when a request fails in
+// front of its API.
+const (
+	UnresolvedDestination = "Not an allowed webhook destination: URL resolution failed"
+	HTMLAnswer            = "invalid character '<' looking for beginning of value"
+)
 
 // TerraformHooks applies only the provider root's optional hook
 // configuration after the served API creates an integration. It applies
 // the stage the vcs platform applied: Root with the stage's data
 // directory, Data, which holds its initialized providers and its state's
 // location, and the stage's variables file, Variables, which names the
-// run's owner and repository suffix. Its private variable file and
-// captured tool output never reach a public step error or a command-line
-// argument value.
+// run's owner and repository suffix. Its private variable file never
+// reaches a command-line argument value, and a step error carries
+// Terraform's error without the hook's host and secret.
 type TerraformHooks struct {
 	Root, Data, Variables, Directory string
 	// Run runs one terraform apply; nil is the command's own Run.
@@ -78,8 +84,8 @@ func created(output string) []CreatedHook {
 // Set supplies the current integration destination; an empty destination
 // removes all hooks. The provider's credentials remain in the environment
 // the platform started the scenarios with. An apply that fails with
-// UnresolvedDestination is applied again for up to ResolutionBound; any
-// other failure fails at once. What each apply created is added to Created.
+// UnresolvedDestination or HTMLAnswer is applied again for up to
+// ResolutionBound; any other failure fails at once, with Terraform's error. What each apply created is added to Created.
 func (t *TerraformHooks) Set(ctx context.Context, destination, secret string) error {
 	if err := os.MkdirAll(t.Directory, 0o700); err != nil {
 		return fmt.Errorf("%w: create private Terraform directory", ErrHook)
@@ -125,23 +131,45 @@ func (t *TerraformHooks) Set(ctx context.Context, destination, secret string) er
 		if err == nil {
 			return nil
 		}
-		if !unresolved(output.String()) {
-			return fmt.Errorf("%w: apply repository hooks; private diagnostics retained", ErrHook)
+		cause := failure(output.String(), destination, secret)
+		if !passing(output.String()) {
+			return fmt.Errorf("%w: apply repository hooks: %s", ErrHook, cause)
 		}
 		if !t.now().Before(deadline) {
-			return fmt.Errorf("%w: apply repository hooks: the provider could not resolve the hook URL for %s; private diagnostics retained",
-				ErrHook, ResolutionBound)
+			return fmt.Errorf("%w: apply repository hooks: still failing after %s: %s", ErrHook, ResolutionBound, cause)
 		}
 		if err := t.wait(ctx, resolutionRetry); err != nil {
-			return fmt.Errorf("%w: apply repository hooks again: %w; private diagnostics retained", ErrHook, err)
+			return fmt.Errorf("%w: apply repository hooks again after %s: %w", ErrHook, cause, err)
 		}
 	}
 }
 
-// unresolved reports whether an apply's output carries
-// UnresolvedDestination, however Terraform wrapped its lines.
-func unresolved(output string) bool {
-	return strings.Contains(strings.Join(strings.Fields(output), " "), UnresolvedDestination)
+// passing reports whether an apply's output carries a failure a later apply
+// can pass, however Terraform wrapped its lines.
+func passing(output string) bool {
+	text := strings.Join(strings.Fields(output), " ")
+	return strings.Contains(text, UnresolvedDestination) || strings.Contains(text, HTMLAnswer)
+}
+
+// maxFailure bounds the Terraform output a step error carries.
+const maxFailure = 2000
+
+// failure is what an apply's output says from its first error on, without the
+// hook's secret and host, which reaches the lab while its scenarios run.
+func failure(output, destination, secret string) string {
+	i := strings.Index(output, "Error: ")
+	if i < 0 {
+		return "Terraform printed no error; its output is in terraform-hooks.log"
+	}
+	private := []string{}
+	if secret != "" {
+		private = append(private, secret, "<hook secret>")
+	}
+	if u, err := url.Parse(destination); err == nil && u.Host != "" {
+		private = append(private, u.Host, "<hook host>")
+	}
+	text := strings.NewReplacer(private...).Replace(strings.Join(strings.Fields(output[i:]), " "))
+	return strings.ToValidUTF8(text[:min(len(text), maxFailure)], "")
 }
 
 func (t TerraformHooks) run(cmd *exec.Cmd) error {

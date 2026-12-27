@@ -15,7 +15,7 @@
 // applies the provider's root against the stage the platform applied:
 // its data directory and variables file, which the deployment manifest's
 // vcs section names; an apply Bitbucket Cloud refuses with
-// UnresolvedDestination, as it does a hook URL its resolver cannot resolve
+// UnresolvedDestination or HTMLAnswer, as it does a hook URL its resolver cannot resolve
 // yet, is applied again for up to ResolutionBound, and any other failure
 // fails at once, and the resources each apply created are kept with their
 // IDs. The ingress records each delivery it receives, and
