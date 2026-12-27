@@ -949,8 +949,8 @@ type TerragruntProject struct {
 
 // ThirdPartyMetadata is a typed policy contract object.
 type ThirdPartyMetadata struct {
-	Custom    Field[map[string]Object] `json:"custom,omitzero"    contract:""`
-	Infracost Field[Object]            `json:"infracost,omitzero" contract:""`
+	Custom    Field[map[string]CustomInput] `json:"custom,omitzero"    contract:""`
+	Infracost Field[Object]                 `json:"infracost,omitzero" contract:""`
 }
 
 // PlanDecision is a typed policy contract object.

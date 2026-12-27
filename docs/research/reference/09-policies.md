@@ -628,6 +628,17 @@ the edges [D] contract:
   scanner in `before_init` or `terraform show -json` in `after_plan` [D] plan.
   Infracost results appear under `third_party_metadata.infracost` [D] contract.
 
+  Observed on 2026-12-27:
+
+  | Case | Behaviour |
+  |---|---|
+  | When | After the `after_plan` hooks, so they may write files too, and whether or not a plan policy is attached |
+  | Log | `Loading custom plan policy inputs...`, then `2 custom plan policy inputs found: infracost, scan`, sorted; `1 custom plan policy input found: scan`; `0 custom plan policy inputs found` |
+  | Read | Every key at `custom.<key>`, `infracost` included; the empty key of `.custom.spacelift.json`; `{}`; `null`; a link to a file outside the workspace |
+  | Not read | Files in other directories, a directory with the suffix, another spelling of it. Without files `third_party_metadata` is `{}` |
+  | A file that is no single JSON object | The run fails in planning: `Failed to load custom plan policy inputs: failed to unmarshal as a JSON object custom policy input file list.custom.spacelift.json: json: cannot unmarshal array into Go value of type map[string]interface {}` |
+  | More than 25 MiB in total | The run fails in planning: `total size of custom policy inputs is 60000010 bytes, which is more than the limit of 26214400 bytes` |
+
 ## 5. Flags, flag reset and sampling
 
 ### 5.1 Flags

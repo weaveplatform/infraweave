@@ -24,6 +24,7 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	registerCheck(sc, w)
 	registerApproval(sc, w)
 	registerPlan(sc, w)
+	registerCustomInputSample(sc, w)
 	registerTrigger(sc, w)
 	registerWorkflowFlags(sc, w)
 	registerTask(sc, w)

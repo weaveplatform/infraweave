@@ -579,12 +579,13 @@ func Decision(t kernel.RunType, d kernel.PlanDelta, st stacksapi.Settings) kerne
 }
 
 // The documents a run records that the server reads: the plan's JSON
-// while planning, the outputs' JSON while applying, and a PARSE run's
+// and any custom plan policy inputs while planning, the outputs' JSON while applying, and a PARSE run's
 // module metadata while performing.
 const (
 	PlanDocument           = "plan.json"
 	OutputsDocument        = "outputs.json"
 	ModuleMetadataDocument = "module-metadata.json"
+	CustomInputsDocument   = "custom-inputs.json"
 )
 
 // initialized reports whether r is a succeeded report of INITIALIZING.

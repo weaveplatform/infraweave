@@ -423,7 +423,11 @@ func (r *run) phase(ctx context.Context, state wire.WorkerState, version int64) 
 	}
 	switch {
 	case state == wire.WorkerStatePLANNING:
-		if d := r.save(ctx, version, p); d != "" {
+		custom, err := r.customInputs()
+		if err != nil {
+			return fail(fmt.Sprintf("The custom plan policy inputs could not be loaded: %v.", err))
+		}
+		if d := r.save(ctx, version, p, custom); d != "" {
 			return fail(d)
 		}
 	case outputs:

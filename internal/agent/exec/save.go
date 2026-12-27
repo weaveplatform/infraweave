@@ -5,6 +5,7 @@ import (
 	"crypto/ecdh"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash"
@@ -30,13 +31,16 @@ type Uploads interface {
 }
 
 // The names planning's and applying's results are saved under, which the
-// server reads the plan's JSON, its changes and the stack's outputs by.
+// server reads the plan's JSON, its changes, its custom policy inputs and
+// the stack's outputs by.
 //
 // ref: decision 0008 § "Logs and artifacts"
 const (
 	PlanArtifact    = "plan.json"
 	ChangesArtifact = "changes.json"
 	OutputsArtifact = "outputs.json"
+	// CustomInputsArtifact holds planning's custom plan policy inputs by key.
+	CustomInputsArtifact = "custom-inputs.json"
 	// ModuleMetadataArtifact is the document a PARSE run records of its
 	// module's source.
 	ModuleMetadataArtifact = "module-metadata.json"
@@ -56,7 +60,7 @@ type upload struct {
 }
 
 // save keeps planning's results at version before its succeeded report:
-// the plan's JSON and its changes, sealed with the run's artifact key so
+// the plan's JSON, its changes and any custom plan policy inputs, sealed with the run's artifact key so
 // the server opens them, and, for a tracked run whose plan changes
 // something, which may wait for the plan's confirmation and apply in
 // another container, the workspace sealed to the pool's key, which the
@@ -66,22 +70,26 @@ type upload struct {
 //
 // ref: decision 0008 § "Logs and artifacts"
 // ref: decision 0008 § "The run specification and its secrets"
-func (r *run) save(ctx context.Context, version int64, p plan.Plan) string {
+func (r *run) save(ctx context.Context, version int64, p plan.Plan, custom map[string]json.RawMessage) string {
 	key, note := r.objectKeys(kernel.RunStatePlanning, version)
 	if note != "" {
 		return note
 	}
-	artifacts := []struct {
+	type artifact struct {
 		name  string
 		write func(io.Writer) error
-	}{
+	}
+	artifacts := []artifact{
 		{PlanArtifact, r.writePlan},
 		{ChangesArtifact, func(w io.Writer) error { return plan.Write(w, p.Changes) }},
 	}
 	if r.terragrunt() {
 		artifacts = artifacts[:1]
 	}
-	ups := make([]upload, 0, 3)
+	if len(custom) > 0 {
+		artifacts = append(artifacts, artifact{CustomInputsArtifact, func(w io.Writer) error { return json.NewEncoder(w).Encode(custom) }})
+	}
+	ups := make([]upload, 0, 4)
 	for _, a := range artifacts {
 		u, err := r.sealArtifact(key(a.name), a.name, a.write)
 		if err != nil {

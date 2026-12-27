@@ -107,8 +107,11 @@ func TestUnitRunInputBuilderPreservesTypedFactsAndPlanProjection(t *testing.T) {
 	if !stack.Labels.IsNull() || !stack.TrackedCommit.IsNull() || stack.Contexts.Present() {
 		t.Fatalf("stack absence/null changed: %s", raw)
 	}
-	if !input.Terraform.Present() || input.Opentofu.Present() || input.Terragrunt.Present() || input.ThirdPartyMetadata.Present() {
+	if !input.Terraform.Present() || input.Opentofu.Present() || input.Terragrunt.Present() {
 		t.Fatalf("vendor projection changed: %s", raw)
+	}
+	if !strings.Contains(string(raw), `"third_party_metadata":{}`) {
+		t.Fatalf("a run without custom inputs has other third-party metadata: %s", raw)
 	}
 }
 
@@ -212,5 +215,31 @@ func TestUnitRunInputBelongsToAStackOrAModule(t *testing.T) {
 				t.Errorf("BuildRunInput = %v, want policyapi.ErrInput", err)
 			}
 		})
+	}
+}
+
+// TestUnitRunInputCustomDocuments checks that a run's custom inputs reach the
+// plan input under third_party_metadata.custom, numbers as written, and that a
+// document which is no object of objects is refused.
+func TestUnitRunInputCustomDocuments(t *testing.T) {
+	facts := inputFacts()
+	facts.Plan = &policyapi.SanitizedPlan{
+		Vendor:   "terraform",
+		Document: json.RawMessage(`{"format_version":"1.2","terraform_version":"1.17.2","resource_changes":[]}`),
+		Custom:   json.RawMessage(`{"scan":{"id":12345678901234567890,"score":1.0},"empty":{},"nothing":null}`),
+	}
+	raw, err := (&Service{}).BuildRunInput(t.Context(), facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `"third_party_metadata":{"custom":{"empty":{},"nothing":null,"scan":{"id":12345678901234567890,"score":1.0}}}`
+	if !strings.Contains(string(raw), want) {
+		t.Fatalf("the input lacks %s: %s", want, raw)
+	}
+	for _, custom := range []string{`{"scan":[1]}`, `[]`, `{`} {
+		facts.Plan.Custom = json.RawMessage(custom)
+		if _, err := (&Service{}).BuildRunInput(t.Context(), facts); !errors.Is(err, policyapi.ErrInput) {
+			t.Errorf("custom inputs %s: %v", custom, err)
+		}
 	}
 }

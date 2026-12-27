@@ -1023,7 +1023,8 @@ func TestUnitExecLog(t *testing.T) {
 	}
 	init := "infraweave: working on commit abc123, read from its repository with no credential\n" +
 		"secret ***** short ab plain *****\n*****\n*****\nsplit *****\ntokens ***** *****\n"
-	plan := "::add-mask *****\nfish *****\n*****\n"
+	plan := "::add-mask *****\nfish *****\n*****\nLoading custom plan policy inputs...\n" +
+		"0 custom plan policy inputs found\n"
 	saved := "infraweave: saved the workspace for the plan's confirmation, " +
 		strconv.Itoa(len(w.w.recorded[exec.WorkspaceName])) + " bytes sealed to the pool's key\n"
 	equal(t, "taken", merged(w.w.taken), []string{
