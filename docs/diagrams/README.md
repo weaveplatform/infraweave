@@ -13,7 +13,7 @@ Each diagram is one draw.io source (`.drawio`) with an SVG export (`.drawio.svg`
 
 Integration: every system infraweave talks to, the protocol and which side starts the connection.
 
-- [integration-context](system/integration-context.drawio.svg): infraweave as one system with clients, identity providers, version control, worker pools, cloud accounts, upstreams and the cloud platform it runs on. The server fetches each run's source from version control; planned integrations are dashed.
+- [integration-context](system/integration-context.drawio.svg): infraweave as one system with clients, identity providers, version control, Slack and Microsoft Teams, worker pools, cloud accounts, upstreams and the cloud platform it runs on. The server fetches each run's source from version control; planned integrations are dashed.
 - [integration-containers](system/integration-containers.drawio.svg): the serve and scheduler roles, the listener's surfaces, the scheduler's jobs, PostgreSQL, the platform stores and the worker side, which downloads each run's source archive with a signed GET and holds no Git credential.
 
 Domains: the domains under `internal/` and the data each one owns.

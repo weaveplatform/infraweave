@@ -227,7 +227,7 @@ Who calls the engine, when, and what the result does to the run of decision
 | `INITIALIZATION` (deprecated, server-side) | `internal/runs` | `READY`, before worker assignment/preparation | `deny` takes T46 to `FAILED`; the C52 assignment note counts denying policies, with policy messages retained in receipts |
 | `TASK` (deprecated) | the task create handler | Before the task run is created | `deny` creates no run and answers `403`, problem `forbidden` (decision [0022](0022-api-errors-and-update-semantics.md)), with the messages in `detail` |
 | `TRIGGER` | the `policy.trigger` job | A tracked run or task reaches a terminal state, `FAILED` and `DISCARDED` included; a module version is released | Creates tracked runs on the named stacks, each on its stack's tracked commit, with `triggered_by` `policy/<stack>/<run>` and no `trigger`; the finishing run's flags do not pass to them |
-| `NOTIFICATION` | event routing (decision 0015) | Every event decision 0015 defines, so every state change of a run in the policy's space or below | Routes to the inbox, Slack, webhooks, pull request comments; never attached to a stack |
+| `NOTIFICATION` | event routing (decision 0015) | Every event decision 0015 defines, so every state change of a run in the policy's space or below | Routes to the inbox, Slack, Teams, webhooks, pull request comments; never attached to a stack |
 | `INTENT` | Intent operations | Each resource operation | Allow, deny or pending review |
 | `ACCESS` | never | n/a | Not served: absent from the served `PolicyType` (decision 0021) |
 
@@ -404,6 +404,15 @@ evaluation rather than leaving a rule undefined.
   module's tracked branch as `tracked_commit`, while `run.commit` is the version's commit
   ([15 section 8](../reference/15-module-and-provider-registry.md#8-policies-on-modules),
   C384). The members come from the module as the run recorded it at its creation.
+- **Chat in the login input.** A request from Slack replaces `session` with `slack`
+  (`channel`, `command`, `team`, `user`), as Spacelift's contract does; a request from
+  Microsoft Teams replaces it with `teams`, of the same shape, whose `user.id` is the
+  person's Entra object ID. The two and `session` never appear together. A chat request
+  is denied by default, and a policy that fails denies it
+  ([0007](0007-authorization-spaces-and-roles.md#schemes-and-login)).
+- **The `teams` notification rule** routes to a Microsoft Teams channel: `channel_id`
+  (required), `message`, `mention_users` and `thread_key`, with the meaning `slack`
+  gives them. It has no `mention_groups`, because a bot cannot mention a Teams group.
 - infraweave publishes the JSON Schema it generates from those structs at
   `GET /.well-known/policy-contract.json`, in the shape of Spacelift's contract.
 - **Recorded inputs.** `test/fixtures/policy-inputs` holds eighteen documents Spacelift
@@ -781,6 +790,8 @@ consumer does not block evaluation. Runs owns durable receipts and flags.
   - A Kubernetes Secret's values and a CloudFormation parameter's value are hashed
     whatever the stack's mode or label; Spacelift has no sanitization setting for either
     vendor, and what its policy input holds for them is open (C296, C297).
+  - The notification rule `teams` and the login input's `teams` exist; Spacelift reaches
+    Teams through a webhook and accepts no command from it (DV-152, DV-153).
   - Under `GODEBUG=fips140=only`, the MD5 and SHA-1 built-ins are unavailable.
   - Input fields under Spacelift's `spacelift` key sit under `infraweave`, because no
     infraweave name says Spacelift (0001); the importer rewrites imported bodies.

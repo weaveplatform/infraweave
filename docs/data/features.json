@@ -506,6 +506,13 @@
       "phase": "P10"
     },
     {
+      "id": "teams",
+      "kind": "capability",
+      "gates": "Microsoft Teams: the bot's configuration, connections, messages and commands",
+      "lowestTier": "Free",
+      "phase": "P18"
+    },
+    {
       "id": "templates",
       "kind": "capability",
       "gates": "The Templates tag",

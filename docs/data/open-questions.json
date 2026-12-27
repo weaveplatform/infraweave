@@ -2385,7 +2385,7 @@
       "id": "C170",
       "kind": "capture",
       "area": "Events, notifications and audit (report 19)",
-      "question": "Which `NotificationType` does a worker usage inbox entry carry, given that the docs name `WORKER_USAGE` and the enum has no such value? Settled by infraweave's implementation (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`), as infraweave's rule with Spacelift parity unverified: Worker-usage inbox entries carry type ACCOUNT, because NotificationType has no WORKER_USAGE value",
+      "question": "Which `NotificationType` does a worker usage inbox entry carry, given that the docs name `WORKER_USAGE` and the enum has no such value? Accepted as unobtainable by maintainer decision 2026-12-27: Spacelift's Free plan saves webhooks and notification policies but never runs them. infraweave keeps its own rule (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`): Worker-usage inbox entries carry type ACCOUNT, because NotificationType has no WORKER_USAGE value",
       "howToCapture": "Trigger the notification on a contract account and read `searchNotifications`",
       "blocks": "the inbox type set",
       "reports": [
@@ -2397,7 +2397,7 @@
       "id": "C171",
       "kind": "capture",
       "area": "Events, notifications and audit (report 19)",
-      "question": "Whose notification policies run for module version events and for worker usage events: the module's space and the root space, as inferred? Settled by infraweave's implementation (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`), as infraweave's rule with Spacelift parity unverified: For module version events, policies come from the module's space. For worker usage events they come from the account's top space, infraweave's equivalent of root. 0015 records this choice as an inference",
+      "question": "Whose notification policies run for module version events and for worker usage events: the module's space and the root space, as inferred? Accepted as unobtainable by maintainer decision 2026-12-27: Spacelift's Free plan saves webhooks and notification policies but never runs them. infraweave keeps its own rule (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`): For module version events, policies come from the module's space. For worker usage events they come from the account's top space, infraweave's equivalent of root. 0015 records this choice as an inference",
       "howToCapture": "Policies in different spaces, with each event",
       "blocks": "policy selection in the event router",
       "reports": [
@@ -2409,7 +2409,7 @@
       "id": "C172",
       "kind": "capture",
       "area": "Events, notifications and audit (report 19)",
-      "question": "Is there a size limit on `spacelift::logs::*` substitution in webhook payloads and PR comments? Settled by infraweave's implementation (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`), as infraweave's rule with Spacelift parity unverified: `logs(phase)` returns the last 65,536 bytes of the phase log, prefixed with `[truncated]` when cut. A body over `events.webhooks.max_body` (default 5 MiB) fails the delivery",
+      "question": "Is there a size limit on `spacelift::logs::*` substitution in webhook payloads and PR comments? Accepted as unobtainable by maintainer decision 2026-12-27: Spacelift's Free plan saves webhooks and notification policies but never runs them. infraweave keeps its own rule (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`): `logs(phase)` returns the last 65,536 bytes of the phase log, prefixed with `[truncated]` when cut. A body over `events.webhooks.max_body` (default 5 MiB) fails the delivery",
       "howToCapture": "Substitute large logs",
       "blocks": "payload limits and truncation",
       "reports": [
@@ -2421,7 +2421,7 @@
       "id": "C173",
       "kind": "capture",
       "area": "Events, notifications and audit (report 19)",
-      "question": "Which VCS providers support the notification policy `pull_request` route? Settled by infraweave's implementation (`docs/research/decisions/0012-vcs-integration-model.md`, `docs/research/decisions/0015-events-notifications-webhooks-audit.md`), as infraweave's rule with Spacelift parity unverified: Pull-request comments go through the VCS provider abstraction's Comments.Upsert, which every provider except raw Git supports",
+      "question": "Which VCS providers support the notification policy `pull_request` route? Accepted as unobtainable by maintainer decision 2026-12-27: Spacelift's Free plan saves webhooks and notification policies but never runs them. infraweave keeps its own rule (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`): Pull-request comments go through the VCS provider abstraction's Comments.Upsert, which every provider except raw Git supports",
       "howToCapture": "Test per provider",
       "blocks": "parity with [11](../research/reference/11-vcs-integrations.md)",
       "reports": [
@@ -2433,7 +2433,7 @@
       "id": "C174",
       "kind": "capture",
       "area": "Events, notifications and audit (report 19)",
-      "question": "What does the contract-only `truncate_body` field on the `pull_request` rule do? Settled by infraweave's implementation (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`), as infraweave's rule with Spacelift parity unverified: A body over the provider's limit is cut with a marker when `truncate_body` is true. Otherwise the delivery fails",
+      "question": "What does the contract-only `truncate_body` field on the `pull_request` rule do? Accepted as unobtainable by maintainer decision 2026-12-27: Spacelift's Free plan saves webhooks and notification policies but never runs them. infraweave keeps its own rule (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`): A body over the provider's limit is cut with a marker when `truncate_body` is true. Otherwise the delivery fails",
       "howToCapture": "Send a long body with and without it",
       "blocks": "the PR comment contract",
       "reports": [
@@ -2445,7 +2445,7 @@
       "id": "C175",
       "kind": "capture",
       "area": "Events, notifications and audit (report 19)",
-      "question": "What does the legacy per-stack Slack subscription (`/spacelift subscribe`, `StackIntegrationSlack.channelNames`) send? Settled by infraweave's implementation (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`), as infraweave's rule with Spacelift parity unverified: The per-stack Slack subscription is in scope, and a subscribed channel receives the default run message, threaded. Spacelift's exact content is still unknown",
+      "question": "What does the legacy per-stack Slack subscription (`/spacelift subscribe`, `StackIntegrationSlack.channelNames`) send? Observed on 2026-12-27: one message per run, posted when the run starts and edited at each state. It holds the title `Tracked change triggered by <who>`, the commit's message linking to the run, the current state, the delta (`3 to add, 0 to change, 0 to destroy`), the stack's name linking to it, Confirm and Discard only while the run waits, and Show or Hide planned changes (`Resources +3`, then `+ <address>` per resource). The bar is yellow while waiting, blue while applying and red when failed or discarded. infraweave sends the same",
       "howToCapture": "Subscribe a channel on SaaS",
       "blocks": "PD-02",
       "reports": [
@@ -2457,7 +2457,7 @@
       "id": "C176",
       "kind": "capture",
       "area": "Events, notifications and audit (report 19)",
-      "question": "Does `namedWebhooksIntegrationUpdate` honour a new `secret`, given that the docs say secrets cannot change? Settled by infraweave's implementation (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`), as infraweave's rule with Spacelift parity unverified: An update with a new `secret` rotates it in place, and an update without one keeps the stored value. This follows the schema and the provider, not the docs",
+      "question": "Does `namedWebhooksIntegrationUpdate` honour a new `secret`, given that the docs say secrets cannot change? Accepted as unobtainable by maintainer decision 2026-12-27: Spacelift's Free plan saves webhooks and notification policies but never runs them. infraweave keeps its own rule (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`): An update with a new `secret` rotates it in place, and an update without one keeps the stored value. This follows the schema and the provider, not the docs",
       "howToCapture": "Update with a new secret and check the signature",
       "blocks": "secret rotation",
       "reports": [
@@ -2469,7 +2469,7 @@
       "id": "C177",
       "kind": "capture",
       "area": "Events, notifications and audit (report 19)",
-      "question": "When a secret header and a policy rule's `headers` set the same name, which wins? Settled by infraweave's implementation (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`), as infraweave's rule with Spacelift parity unverified: Signature and X-Infraweave-* headers win. Then come secret headers, then the rule's `headers`, then Content-Type and User-Agent. TestUnitHeaderPrecedence checks the order",
+      "question": "When a secret header and a policy rule's `headers` set the same name, which wins? Accepted as unobtainable by maintainer decision 2026-12-27: Spacelift's Free plan saves webhooks and notification policies but never runs them. infraweave keeps its own rule (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`): Signature and X-Infraweave-* headers win. Then come secret headers, then the rule's `headers`, then Content-Type and User-Agent. TestUnitHeaderPrecedence checks the order",
       "howToCapture": "Send both to a capture endpoint",
       "blocks": "delivery header precedence",
       "reports": [
@@ -2481,7 +2481,7 @@
       "id": "C178",
       "kind": "capture",
       "area": "Events, notifications and audit (report 19)",
-      "question": "What is the outbound webhook contract: retry back-off, request timeout, retryable conditions (network errors, 429), the failure count for auto-disable, `Content-Type`, `User-Agent`, the `X-Signature` prefix, and how long SaaS keeps delivery records? Settled by infraweave's implementation (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`), as infraweave's rule with Spacelift parity unverified: The delivery contract is infraweave's: 10s timeout; retries on 5xx, 429, timeouts and network errors; with retryOnFailure up to 3 retries at 10s, 60s and 300s with jitter; auto-disable after 10 consecutive failures. Headers are Content-Type application/json, User-Agent infraweave-webhooks/<version>, and X-Signature-256 sha256= plus X-Signature sha1=. Delivery records are kept 7 days by default",
+      "question": "What is the outbound webhook contract: retry back-off, request timeout, retryable conditions (network errors, 429), the failure count for auto-disable, `Content-Type`, `User-Agent`, the `X-Signature` prefix, and how long SaaS keeps delivery records? Accepted as unobtainable by maintainer decision 2026-12-27: Spacelift's Free plan saves webhooks and notification policies but never runs them. infraweave keeps its own rule (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`): The delivery contract is infraweave's: 10s timeout; retries on 5xx, 429, timeouts and network errors; with retryOnFailure up to 3 retries at 10s, 60s and 300s with jitter; auto-disable after 10 consecutive failures. Headers are Content-Type application/json, User-Agent infraweave-webhooks/<version>, and X-Signature-256 sha256= plus X-Signature sha1=. Delivery records are kept 7 days by default",
       "howToCapture": "Deliveries against a failing capture endpoint; read old deliveries; ask Spacelift",
       "blocks": "the delivery contract",
       "reports": [
@@ -2493,7 +2493,7 @@
       "id": "C179",
       "kind": "capture",
       "area": "Events, notifications and audit (report 19)",
-      "question": "What default payload do module version and worker usage events send through a webhook rule with no `payload`? Settled by infraweave's implementation (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`), as infraweave's rule with Spacelift parity unverified: module_version sends account, timestamp, module (id, name, terraformProvider, space) and version (id, number, state, yanked). worker_usage sends the worker_usage input object as is",
+      "question": "What default payload do module version and worker usage events send through a webhook rule with no `payload`? Accepted as unobtainable by maintainer decision 2026-12-27: Spacelift's Free plan saves webhooks and notification policies but never runs them. infraweave keeps its own rule (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`): module_version sends account, timestamp, module (id, name, terraformProvider, space) and version (id, number, state, yanked). worker_usage sends the worker_usage input object as is",
       "howToCapture": "A webhook rule without `payload` for each event",
       "blocks": "the default payload contract",
       "reports": [
@@ -5292,6 +5292,78 @@
       "reports": [
         "docs/research/reference/14-spaces-rbac-and-identity.md"
       ]
+    },
+    {
+      "id": "C396",
+      "kind": "capture",
+      "area": "Events, notifications and audit (report 19)",
+      "question": "Which commands does the Slack app take, and what does each answer, and to whom? Observed on 2026-12-27: `help`, `subscribe`, `unsubscribe` and `trigger`, the last three with a stack's slug. `Subscribed to <stack>` and `Unsubscribed from <stack>` go to the channel; help and every refusal go only to the person; a successful `trigger` answers nothing. Unknown stack: `Sorry, we could not find the stack or Slack integration`. In a private channel the app has not joined: `Could not find channel ID \"<id>\". Have you forgotten to add the Spacelift app to a private channel?`. infraweave answers the same, with its own name",
+      "howToCapture": "Run each command in a public and a private channel, with a known and an unknown stack",
+      "blocks": "the chat commands",
+      "reports": [
+        "docs/research/reference/19-events-notifications-audit.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C397",
+      "kind": "capture",
+      "area": "Events, notifications and audit (report 19)",
+      "question": "What may a Slack channel do before and after an admin grants it access? Observed on 2026-12-27: nothing before. Each command answers `You are not allowed to read this Stack, please adjust Slack permissions in your login policy or user management`, or `write to` in place of `read`. A read grant allows subscribing and viewing planned changes; a write grant also allows trigger, confirm and discard. A second grant for one channel is refused with `integration for this slack channel ID already exists`",
+      "howToCapture": "Run the commands and press the buttons with no grant, a read grant and a write grant on the channel; create a second grant for it",
+      "blocks": "what a chat channel may do",
+      "reports": [
+        "docs/research/reference/19-events-notifications-audit.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C398",
+      "kind": "capture",
+      "area": "Events, notifications and audit (report 19)",
+      "question": "Which inbox entries merge, and what does dismissing one that does not exist answer? Observed on 2026-12-27: two errors in one group stayed two entries when only their text differed, and a repeat of the same text raised the count of the entry that had it. `dismissNotifications` with an unknown ID and `dismissNotificationGroup` with an unknown key each answer an empty list. An entry about a stack has the target `stack/<slug>`",
+      "howToCapture": "Cause the same integration error twice and with two texts; read `searchNotifications`; dismiss unknown IDs",
+      "blocks": "inbox merging and dismissal",
+      "reports": [
+        "docs/research/reference/19-events-notifications-audit.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C399",
+      "kind": "capture",
+      "area": "Events, notifications and audit (report 19)",
+      "question": "What does Spacelift check when a named webhook and its secret headers are saved? Observed on 2026-12-27: a name in use answers `webhook integration with this name already exists for this account`; an endpoint with no scheme `endpoint must be a valid URL`, with the parser's reason; an empty endpoint `endpoint must not be empty`; `http://` and `ftp://` are accepted; an empty name answers `internal error`. The ID is made from the name (`Prod Ünï Name!` gives `prod-uni-name`) and stays after a rename. A header name with a space answers `invalid key \"<name>\": whitespace is not allowed`, `X-Both` and `x-both` are two headers, and deleting an absent header succeeds",
+      "howToCapture": "Create, rename and update named webhooks and headers with each input",
+      "blocks": "named webhook validation",
+      "reports": [
+        "docs/research/reference/19-events-notifications-audit.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C400",
+      "kind": "capture",
+      "area": "Events, notifications and audit (report 19)",
+      "question": "What does Spacelift answer when a stack's second webhook has the same endpoint? Observed on 2026-12-27: `webhook integration with this endpoint already exists for this stack/module`",
+      "howToCapture": "Create two webhooks with one endpoint on a stack",
+      "blocks": "stack webhook validation",
+      "reports": [
+        "docs/research/reference/19-events-notifications-audit.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C401",
+      "kind": "capture",
+      "area": "Events, notifications and audit (report 19)",
+      "question": "What do `slackIntegration` and a run's history answer about Slack? Observed on 2026-12-27: `slackIntegration` answers `teamID`, `teamName` and `slackEnvironment` once a workspace is connected, and a run confirmed, discarded or triggered from Slack names the Slack user in its history",
+      "howToCapture": "Connect a workspace, act on a run from Slack, and read both",
+      "blocks": "who a change made from Slack is attributed to",
+      "reports": [
+        "docs/research/reference/19-events-notifications-audit.md"
+      ],
+      "status": "resolved"
     }
   ]
 }

@@ -70,6 +70,7 @@ var catalogue = []Feature{
 	{Name: "stacks", Kind: "capability", LowestTier: "Free"},
 	{Name: "targeted-replan", Kind: "capability", LowestTier: "Business", TierFeatures: []string{"TARGETED_REPLAN"}},
 	{Name: "tasks", Kind: "capability", LowestTier: "Starter"},
+	{Name: "teams", Kind: "capability", LowestTier: "Free"},
 	{Name: "templates", Kind: "capability", LowestTier: "Business", TierFeatures: []string{"BLUEPRINTS"}},
 	{Name: "terraform-provider-registry", Kind: "capability", LowestTier: "Business", TierFeatures: []string{"TERRAFORM_PROVIDER_VERSIONS"}},
 	{Name: "terraform-providers", Kind: "capability", LowestTier: "Free"},

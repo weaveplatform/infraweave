@@ -30,6 +30,7 @@ entry of the policy contract, fetched 2026-10-28.
 | **[S]** | Source code at a cited commit |
 | **[RN]** | The Spacelift changelog (SaaS or self-hosted) |
 | **[I]** | Inferred; the text says from what |
+| **[O]** | Observed on a Free plan account with a test Slack workspace, 2026-12-27 |
 | *(unverified)* | No primary source confirms it; listed in the notes for 30-open-questions |
 
 ## 1. The outbound surfaces
@@ -106,6 +107,11 @@ The changelog and the worker usage page call the usage event a `WORKER_USAGE` no
 | `dismissNotificationGroup` | mutation | `groupingKey: ID!` | `[Notification!]!` |
 | `dismissAllNotifications` | mutation | none | `Int` |
 
+**Merging** **[O]** (C398). Two errors in one group stayed two entries when only their text differed; a
+repeat of the same text raised `occurrencesCount` of the entry that had it. So entries merge by target,
+grouping key, title and text, and `groupingKey` ties the entries of one problem together. An entry about a
+stack has the target `stack/<slug>`. Dismissing an ID or a group that does not exist answers an empty list.
+
 ## 3. The notification policy
 
 The notification policy is a space-level policy of type `NOTIFICATION` that filters, routes and
@@ -119,7 +125,7 @@ policy is evaluated; this section covers what it receives and what its rules pro
 |---|---|
 | Run updated | policies in the run's space, including those inherited from other spaces |
 | Internal error | policies in the root space, unless the error concerns a component whose space can be determined; then that space and the spaces it inherits from. Components are checked in the order stack, worker pool, AWS integration, policy |
-| Module version updated | *(unverified)* (C171): presumably the module's space [I] (the input carries `module_version.module.space`) |
+| Module version updated | *(unverified)* (C171, unobtainable on the Free plan): presumably the module's space [I] (the input carries `module_version.module.space`) |
 | Worker usage | *(unverified)* (C171): presumably the root space [I] (the event is account-wide) |
 
 The policy also always verifies that its space can access whatever the evaluated action concerns
@@ -259,6 +265,9 @@ workspace **[D]** [slack][d-slack]. The Slack management screen lives on the Int
 | `slackAppConfigSet(input: SlackAppConfigInput!)` | mutation | Self-hosted only; an error on SaaS |
 | `slackAppConfigDelete` | mutation | Self-hosted only; an error on SaaS |
 
+`slackIntegration` answers `teamID`, `teamName` and `slackEnvironment` of the connected workspace **[O]**
+(C401).
+
 No mutation disconnects the workspace [G] (no `slack*Delete` other than the app config), which matches
 the docs' instruction to remove the app from Slack [I].
 
@@ -308,6 +317,26 @@ or applied changes, which needs read access **[D]** [slack][d-slack]. Two mechan
 `managedUserGroupIntegrationDelete`. Report 14 covers `SpaceAccessRule` and the roles behind it. Slack
 run confirmation honours custom roles **[RN]** [changelog 2026-06-18][rn].
 
+**Before any grant** **[O]** (C397), every command and button is refused, to the person only: `You are not
+allowed to read this Stack, please adjust Slack permissions in your login policy or user management`, with
+`write to` for `read` where the action writes. Read covers subscribing and viewing changes; write covers
+triggering, confirming and discarding. A channel has at most one grant: a second is refused with
+`integration for this slack channel ID already exists`. The run's history names the Slack user who acted
+(C401).
+
+### Commands **[O]** (C396)
+
+| Command | Answer | Seen by |
+|---|---|---|
+| `/spacelift help` | The commands and a link to the documentation | the person |
+| `/spacelift subscribe <stack>` | `Subscribed to <stack>` | the channel |
+| `/spacelift unsubscribe <stack>` | `Unsubscribed from <stack>` | the channel |
+| `/spacelift trigger <stack>` | nothing | |
+| any, with an unknown stack | `Sorry, we could not find the stack or Slack integration` | the person |
+| any, in a private channel the app is not in | `Could not find channel ID "<id>". Have you forgotten to add the Spacelift app to a private channel?` | the person |
+
+`<stack>` is the stack's slug. `trigger` is not in the manifest's usage hint.
+
 ### Personal Slack links **[D]** [external accounts][d-ext]
 
 A user links a personal Slack account on the External accounts page, which lets policies mention or
@@ -322,9 +351,23 @@ account when the workspace is disconnected or replaced. The federation key in po
 
 `StackIntegrations.slack` returns `StackIntegrationSlack` with `activated: Boolean!` and
 `channelNames: [String!]!`, the channels subscribed to a stack or module's events **[G]**. The
-`/spacelift subscribe|unsubscribe|help` slash command is the subscription path [I] (from the manifest's
-usage hint). The docs do not describe this path and send users to notification policies **[D]**
-[slack][d-slack]; what a subscription sends is *(unverified)* (C175). Whether infraweave serves this
+`/spacelift subscribe` and `unsubscribe` commands are the subscription path **[O]**. The docs do not
+describe it and send users to notification policies **[D]** [slack][d-slack].
+
+A subscribed channel gets one message per run, edited at each state **[O]** (C175):
+
+| Part | Content |
+|---|---|
+| Title | `Tracked change triggered by <who>` |
+| Link | the commit's message, linking to the run |
+| Current state | the run's state, for example `UNCONFIRMED` |
+| Delta | `3 to add, 0 to change, 0 to destroy` |
+| Stack | its name, linking to it |
+| Buttons | Confirm and Discard only while the run waits; Show or Hide planned changes |
+| Planned changes | `Resources +3`, and one line per resource, `+ <address>` |
+| Colour | yellow while waiting, blue while applying, red when failed or discarded |
+
+Whether infraweave serves this
 legacy path, and per-stack webhooks beside named webhooks (section 7), is product decision PD-02,
 answered by decision 0021: both are in scope and served.
 
@@ -474,12 +517,31 @@ single webhook or audit trail delivery").
 The default run payload is camelCase and uses Unix seconds, while the policy input is snake_case with
 nanoseconds; the two are distinct documents [I] (from comparing the two pages).
 
+### What a save checks **[O]** (C399)
+
+| Input | Answer |
+|---|---|
+| A name in use | `webhook integration with this name already exists for this account` |
+| An endpoint with no scheme | `endpoint must be a valid URL`, with the parser's reason |
+| An empty endpoint | `endpoint must not be empty` |
+| `http://` or `ftp://` | accepted |
+| An empty name | `internal error` |
+| A header name with a space | `invalid key "<name>": whitespace is not allowed` |
+| `X-Both` and `x-both` | two headers |
+| Deleting a header that is not there | accepted |
+
+The ID is made from the name (`Prod Ünï Name!` gives `prod-uni-name`), and renaming keeps it.
+
+On the Free plan a webhook and a notification policy can be saved, and neither ever runs, so how a
+delivery behaves is not observable there: C170 to C174 and C176 to C179 are unobtainable.
+
 ## 7. Stack and module webhooks
 
 Per-stack webhooks predate named webhooks and remain for backward compatibility; the docs recommend
 notification policies instead **[D]** [webhooks][d-webhooks]. They fire on every run state change of
 the stack they are attached to, are enabled by default, and each endpoint must be unique per stack
-**[D]** [webhooks][d-webhooks]. The Terraform resource attaches to exactly one of `stack_id` or
+**[D]** [webhooks][d-webhooks]: a second is refused with `webhook integration with this endpoint already
+exists for this stack/module` **[O]** (C400). The Terraform resource attaches to exactly one of `stack_id` or
 `module_id` **[S]** [resource_webhook.go][s-tf-webhook].
 
 | `WebhooksIntegration` field | Type | Meaning **[G]** |
@@ -1014,7 +1076,8 @@ The provider has no resource for Slack, notifications or managed user group inte
 - **Chat integrations.** Slack needs an OAuth app per installation (manifest, slash command,
   interactivity and events endpoints, GovSlack), threading and message editing, access control for
   Slack-originated actions through login policy or channel grants, and personal identity links.
-  Teams and Datadog are pure policy-plus-webhook packages and need nothing beyond named webhooks.
+  Datadog is a pure policy-plus-webhook package and needs nothing beyond named webhooks. Spacelift's Teams
+  support is one too, and so is one-way; decision 0015 gives Teams what Slack has.
 - **Metrics.** A Prometheus surface equivalent to the exporter's 22 series, either native or via an API
   the exporter can read, plus the `usage`, `workerUsage`, `runMinutesUsage` and `metrics` read models,
   with their rollup retention and UTC-day windows.
@@ -1022,13 +1085,12 @@ The provider has no resource for Slack, notifications or managed user group inte
   self-hosted licensing, a table-based JSON export. A self-hosted, open-source product has no vendor to
   report to, so the plan must decide what of this applies.
 - **Open conflicts.** Secret rotation on named webhooks, the `WORKER_USAGE` type name, and the default
-  payloads for module versions and worker usage need a live capture before they are fixed in a
-  contract. The notification input follows the policy contract where it and the docs page differ
+  payloads for module versions and worker usage cannot be captured on the Free plan; decision 0015 fixes
+  infraweave's own. The notification input follows the policy contract where it and the docs page differ
   (`policy_receipts` placement, the wider run type and change action enums).
 
 ## Inferred and undocumented
 
-- Repeated notifications collapse by `groupingKey` [I] (field descriptions only).
 - Module version notifications use the module's space and worker usage notifications use the root
   space for policy selection *(unverified)* (C171).
 - Default webhook payloads for module version and worker usage events *(unverified)* (C179).
@@ -1041,7 +1103,6 @@ The provider has no resource for Slack, notifications or managed user group inte
 - Precedence between secret headers and policy `headers` on the same name *(unverified)* (C177).
 - Size limits on `spacelift::logs::*` substitution *(unverified)* (C172).
 - Which VCS providers accept the `pull_request` route *(unverified)* (C173).
-- What the legacy per-stack Slack subscription sends *(unverified)* (C175).
 - The full set of audit `action` strings and the `actor` prefixes for API keys and SSO identity
   sources *(unverified)* (C180); the console shows `github::<login>` for a GitHub user.
 - The audit webhook's retry schedule and the role of `retryOnFailure` against the docs' unconditional

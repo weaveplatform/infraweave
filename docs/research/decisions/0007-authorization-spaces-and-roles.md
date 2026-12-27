@@ -468,6 +468,21 @@ so that member sees an empty list.
 - API keys under `LOGIN_POLICIES` need a policy that admits them, except keys
   with `space-admin` on the account's top space. Personal keys behave as
   ordinary keys there.
+- **Requests from Slack and Microsoft Teams** are refused until something
+  grants them. Under `MANAGED_USERS`, two things do: a
+  `ManagedUserGroupIntegration`, which binds roles in spaces to one channel
+  (`integrationType` `SLACK` with `slackChannelID`, or `MICROSOFT_TEAMS` with
+  `teamsChannelID`, exactly the one its type needs), and the bindings of the
+  `ACTIVE` managed user who holds the person's chat ID (`slackMemberID`,
+  `teamsUserID`), in any channel. A channel has at most one grant. Under
+  `LOGIN_POLICIES` the account's login policies decide each request, on the
+  input's `slack` or `teams`, and one that fails or answers nothing refuses.
+  Reading a stack allows subscribing and showing planned changes; writing it
+  allows triggering, confirming and discarding.
+- A chat request opens no session. Its grants are read for that request from
+  the account's snapshot, so a removed grant ends the access at the next
+  request on every replica, and they hold in the account whose app received
+  it: the same channel ID in another account gives nothing.
 
 ### Enforcement point
 
@@ -613,6 +628,7 @@ Departures from Spacelift, for the plan's deviations register:
 | The reference's SSO operations need the organization admin role, and an account admin alone cannot read them | The identity providers belong to the organization and serve every account in it |
 | An account created with its organization starts unclaimed until an organization admin names its first account admin | No member exists before an identity provider asserts one, and the operator never reaches account data |
 | Disabled actions cannot be assigned to roles | The schema marks them "do not use"; operations they would govern use their fallback |
+| Microsoft Teams channels and users hold grants as Slack's do: `MICROSOFT_TEAMS`, `teamsChannelID` and `teamsUserID` | Teams is Slack's equal here ([0015](0015-events-notifications-webhooks-audit.md#slack-teams-and-pull-requests)); Spacelift takes no action from Teams |
 | An `ACTIVE` managed user with no binding logs in with empty grants | The 2026-04-14 changelog is the newer of two conflicting statements (report 14 section 4.2) |
 
 ## Constraints

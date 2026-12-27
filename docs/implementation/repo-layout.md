@@ -250,7 +250,7 @@ infraweave/
 │   ├── registry/                  hexagon: modules, versions, test cases, providers, GPG keys (P17, P17b)
 │   │   └── api/ assembly/ internal/{core/{module,version,testcase,provider,gpg,sharing,port},adapters/{http,protocol,pg}}/
 │   ├── events/                    hexagon: Commit checks sink (P12b); inbox, named and stack webhooks, streams, audit trail, Slack, Teams (P18, P18b)
-│   │   └── api/ assembly/ internal/{core/{inbox,webhook,delivery,stream,audit,metrics,port},adapters/{http,slack,metrics,pg}}/
+│   │   └── api/ assembly/ internal/{core/{inbox,webhook,delivery,stream,audit,metrics,port},adapters/{http,slack,teams,metrics,pg}}/
 │   ├── templates/                 flat: blueprints, templates, versions, deployments (P21)
 │   │   └── api/ assembly/ internal/{core,render,http,pg}/
 │   ├── resources/                 flat: managed entities, scans, generic search (P22, P22b)
@@ -620,7 +620,7 @@ it adds no import.
 | `registry` | features, access, workers, stacks, configuration, policies, runs, cloud | `registryapi.ModuleSources`, which `vcs` implements, to resolve a ref, read a file and fetch a commit's tree of a module's repository; `registryapi.ModuleIntegrations`, which `vcs` also implements, to check the VCS integration a module's write names |
 | `vcs` | features, access, stacks, configuration, workers, runs, registry, policies | |
 | `schedules` | features, access, stacks, runs | |
-| `events` | runs and vcs (P12b); features, access, workers and stacks (P18); policies (edge allowed when P13 introduces it, used in P18) | |
+| `events` | runs and vcs (P12b); features, access, workers, stacks, policies and registry (P18) | |
 | `templates` | features, access, stacks, runs | |
 | `resources` | features, access, stacks, runs, state, workers | |
 | `intelligence` | features, access, workers, stacks, policies, runs, cloud | `platform/httpkit/dispatch` for the `query` and `mutate` tools |

@@ -48,6 +48,7 @@ A feature is in its lowest seeded tier and every tier above it.
 | `slack` | capability | The Slack and OAuth tags | ✓ | ✓ | ✓ | ✓ | P18 |
 | `spaces` | capability | The Spaces tag | ✓ | ✓ | ✓ | ✓ | P4 |
 | `stacks` | capability | The Stacks tag, less the operations a finer feature gates | ✓ | ✓ | ✓ | ✓ | P5 |
+| `teams` | capability | Microsoft Teams: the bot's configuration, connections, messages and commands | ✓ | ✓ | ✓ | ✓ | P18 |
 | `terraform-providers` | capability | The Terraform Providers tag less creating a provider version, and the provider registry protocol | ✓ | ✓ | ✓ | ✓ | P17b |
 | `tofu-workspaces` | capability | The Tofu Workspaces tag | ✓ | ✓ | ✓ | ✓ | P11 |
 | `usage` | capability | The Billing tag | ✓ | ✓ | ✓ | ✓ | P3b |

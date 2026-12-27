@@ -162,7 +162,7 @@ only; the owning decision records each behaviour infraweave chose.
 | Legacy GCP service-account integration: mutations `stackIntegrationGcpCreate` and `stackIntegrationGcpDelete`, field `StackIntegrations.gcp` | S2, kept live by this record | Served and marked deprecated: a stack's dedicated service account and `GOOGLE_OAUTH_ACCESS_TOKEN`, as Spacelift's hosted product serves it; the OIDC federation token remains the recommended path. Its worker-generated mode is decision 0006's ([Google Cloud integration credentials](0006-authentication-and-tokens.md#google-cloud-integration-credentials)) |
 | Legacy GCP service-account integration: provider resources `spacelift_gcp_service_account`, `spacelift_stack_gcp_service_account` | S3 | Not in infraweave's provider |
 | Per-stack and per-module webhooks | in scope | Served, on the same delivery path as named webhooks ([0015](0015-events-notifications-webhooks-audit.md)) |
-| Per-stack Slack subscription | in scope | Served; what it sends is unverified (report 19) |
+| Per-stack Slack subscription | in scope | Served: one message per run, edited at each state (report 19 section 4) |
 | `/intent/mcp` | S3 | Not served; `/mcp` is ([0019](0019-ai-provider-boundary.md)) |
 | The standalone `spacelift-intent` stdio server | S3 | Not mirrored: the repository is archived and points to the hosted tools. Local stdio clients use `infraweavectl mcp`, which forwards to `/mcp` (0019 answers PD-10) |
 | `ApiKeyInput.admin` | S2, through the changelog | Not accepted. Admin keys come from a `space-admin` binding on the account's top space (decision 0007) |

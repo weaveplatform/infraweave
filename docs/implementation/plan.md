@@ -3068,12 +3068,14 @@ ref: [0015](../research/decisions/0015-events-notifications-webhooks-audit.md).
    sinks and event kinds, and notification-policy selection by space.
    Add `internal_error` and `worker_usage`, the last computed from P8's
    `worker_pool_samples` through `workers/api`, and the notification input
-   for P17's `module_version` event.
+   for P17's `module_version` event. An `internal_error` that a delivery
+   or a notification policy caused reaches the inbox only. Records DV-059,
+   DV-156 and DV-157.
    Tests: `TestUnitPolicySelection`, `TestUnitGroupingKey`,
    `TestUnitNotificationInputConformsToContract`.
 2. Extend P12b's graph rule, shared rules, domain wiring and migration
-   order with edges to `features`, `access`, `workers`, `stacks` and
-   `policies`; retain its edges to `runs` and `vcs`. P12b places `events`
+   order with edges to `features`, `access`, `workers`, `stacks`,
+   `policies` and `registry`; retain its edges to `runs` and `vcs`. P12b places `events`
    after `vcs`; P16 keeps `schedules` after `vcs`, between `vcs` and
    `events`. Stack webhooks hold their stacks through `stacksapi`, and
    `worker_usage` reads samples through `workersapi`.
@@ -3096,19 +3098,26 @@ ref: [0015](../research/decisions/0015-events-notifications-webhooks-audit.md).
    `TestUnitHeaderPrecedence`, `TestUnitRetrySchedule`,
    `TestUnitAutoDisable`. The SHA-1 header is left out with
    `events.webhooks.fips: true` and under `fips140=only`. Records DV-056
-   to DV-058.
+   to DV-058, DV-155, DV-160 and DV-161.
 4. Inbox: `searchNotifications`, `searchNotificationsSuggestions`,
    `notificationCount`, `dismissNotifications`,
    `dismissNotificationGroup`, `dismissAllNotifications`.
-5. Slack and Teams: `slackAppConfig`, `slackAppConfigSet`,
+5. Slack and Teams, each with an app per account and an optional
+   installation default: `slackAppConfig`, `slackAppConfigSet`,
    `slackAppConfigDelete`, `slackAppManifest`, `slackIntegration`,
    `slackOauthRedirect`, `isGovSlackAvailable` (whether the
-   installation holds GovSlack app credentials, report 19), message editing per run with
-   `last_state_version`; Slack chi fake. Slack channel access rules on
-   managed user groups: `managedUserGroupIntegrations`,
+   installation holds GovSlack app credentials, report 19);
+   `teamsAppConfig`, `teamsAppConfigSet`, `teamsAppConfigDelete`,
+   `teamsAppPackage`, `teamsIntegration`, `teamsConnectCodeCreate`. One run
+   message model that both render, edited per run with
+   `last_state_version`; one chat action service for the commands and
+   buttons of both; the `teams` notification rule and login input; a chi
+   fake of each service. Channel access rules for both on managed user
+   groups: `managedUserGroupIntegrations`,
    `managedUserGroupIntegration`, `managedUserGroupIntegrationCreate`,
    `managedUserGroupIntegrationUpdate`,
-   `managedUserGroupIntegrationDelete`. Pull request comments from
+   `managedUserGroupIntegrationDelete`; a managed user's `teamsUserID`.
+   Records DV-151 to DV-154, DV-158, DV-159 and DV-162. Pull request comments from
    notification policy `pull_request` rules through P12b's `Comments`.
 6. Notification text: every string a notification policy returns, and
    every default message, is a text template over `event` and
@@ -3120,7 +3129,8 @@ ref: [0015](../research/decisions/0015-events-notifications-webhooks-audit.md).
    per-identity limit and `end` on shutdown, woken by `infraweave_events`
    and `infraweave_logs`; polling stays. Records DV-095.
 8. Features: `events/webhooks.feature`, `events/notifications.feature`,
-   `events/slack.feature`, `events/streams.feature`, and the notification
+   `events/slack.feature`, `events/teams.feature`,
+   `events/chat_access.feature`, `events/streams.feature`, and the notification
    scenario of `expressions/deploy.feature`.
 
 **Exit criteria**
@@ -3128,7 +3138,9 @@ ref: [0015](../research/decisions/0015-events-notifications-webhooks-audit.md).
   Managed Users meet decision 0016's evidence rule.
 - A delivery survives a node stopped mid-delivery and arrives at least once
   with a stable `X-Infraweave-Delivery`.
-- Captures C170 to C179 replay once recorded.
+- One scenario passes on Slack and on Teams: connect, grant a channel,
+  subscribe, follow a run in one message, confirm, and be refused once the
+  grant is gone.
 - `make gate` passes at 95% in total and 90% per package.
 
 ## P18b: Audit trail and observability
