@@ -217,6 +217,7 @@ func TestUnitRunFails(t *testing.T) {
 		want string
 	}{
 		"a failing index":   {vendorsfixtures.Source{Format: vendorsfixtures.OpenTofu, URL: answer(http.StatusBadGateway, "")}, "", "502"},
+		"a refusal":         {vendorsfixtures.Source{Format: vendorsfixtures.GitHub, URL: answer(http.StatusForbidden, "rate\nlimit")}, "", `403 Forbidden: "rate limit"`},
 		"a body not JSON":   {vendorsfixtures.Source{Format: vendorsfixtures.HashiCorp, URL: answer(http.StatusOK, "<")}, "", "invalid character"},
 		"no versions":       {vendorsfixtures.Source{Format: vendorsfixtures.OpenTofu, URL: answer(http.StatusOK, `{}`)}, "", "no versions"},
 		"a page untimed":    {vendorsfixtures.Source{Format: vendorsfixtures.HashiCorp, URL: answer(http.StatusOK, "["+strings.Join(full, ",")+"]")}, "", "timestamp_created"},

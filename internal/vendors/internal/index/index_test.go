@@ -14,6 +14,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/vendors/internal/index"
 	"github.com/weaveplatform/infraweave/internal/vendors/internal/index/indextest"
+	"github.com/weaveplatform/infraweave/test/githubapi"
 )
 
 // serve serves h for the test's length.
@@ -233,6 +234,7 @@ func TestUnitErrors(t *testing.T) {
 		want string
 	}{
 		"a failing server":   {index.OpenTofu{URL: answer(http.StatusBadGateway, "")}, "502"},
+		"a refusal":          {index.GitHub{URL: answer(http.StatusForbidden, "{\"message\":\n \"API rate limit exceeded\"}")}, `403 Forbidden: "{\"message\": \"API rate limit exceeded\"}"`},
 		"a body not JSON":    {index.HashiCorp{URL: answer(http.StatusOK, "<html>")}, "invalid character"},
 		"no server":          {index.OpenTofu{URL: gone.URL}, "dial tcp"},
 		"no stable release":  {index.OpenTofu{URL: answer(http.StatusOK, `{"versions":[]}`)}, "no stable release"},
@@ -265,7 +267,7 @@ func TestAccVendorsUpstream(t *testing.T) {
 	if os.Getenv("INFRAWEAVE_TEST_VENDORS_UPSTREAM") == "" {
 		t.Skip("INFRAWEAVE_TEST_VENDORS_UPSTREAM is not set")
 	}
-	client := &http.Client{Timeout: time.Minute}
+	client := githubapi.Client(time.Minute)
 	t.Run("terraform", func(t *testing.T) {
 		indextest.Run(t, index.HashiCorp{URL: index.DefaultTerraformURL, Client: client},
 			indextest.TerraformFacts)

@@ -320,6 +320,8 @@ The Infracost plugin shows the typical shape: an `after_plan` hook runs
 `infracost breakdown` into `infracost.custom.spacelift.json`, and a `PLAN`
 policy reads `input.third_party_metadata.infracost` [S]
 [infracost/plugin.yaml](https://github.com/spacelift-io/plugins/blob/930c4509a789/plugins/infracost/plugin.yaml).
+A file of that name lands at `input.third_party_metadata.custom.infracost`
+(report 09).
 Report 20 covers the built-in Infracost integration.
 
 ## 3. External integrations and ServiceNow

@@ -11,9 +11,9 @@ name: go | Release index contract upstream
 # inputs-vendors-upstream artifact and runs infraweave-lab changed, which
 # compares them with the last pass's; a night with nothing changed skips
 # the contract, which the changed job's summary says. A dispatched run
-# always runs. It needs no credential. The job is informational: the
-# quality gate does not need it, and a failure opens an issue, or comments
-# on the open one.
+# always runs. Its token only raises GitHub's rate limit. The job is
+# informational: the quality gate does not need it, and a failure opens an
+# issue, or comments on the open one.
 # ref: decision 0016
 on:
   schedule:
@@ -88,6 +88,8 @@ jobs:
       - name: Fetch the release indexes
         id: fetch
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           go run ./tools/vendorsfixtures "$RUNNER_TEMP/indexes"
@@ -158,6 +160,7 @@ jobs:
       # report quotes.
       - name: indextest against the real indexes
         env:
+          GH_TOKEN: ${{ github.token }}
           INFRAWEAVE_TEST_VENDORS_UPSTREAM: '1'
         run: |
           set -o pipefail

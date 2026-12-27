@@ -2640,12 +2640,13 @@
       "id": "C191",
       "kind": "capture",
       "area": "Vendors (report 20)",
-      "question": "Where does the Infracost plugin's `infracost.custom.spacelift.json` land in plan policy input: `third_party_metadata.infracost` or `third_party_metadata.custom.infracost`?",
-      "howToCapture": "Install the plugin and sample a plan policy",
+      "question": "Where does the Infracost plugin's `infracost.custom.spacelift.json` land in plan policy input: `third_party_metadata.infracost` or `third_party_metadata.custom.infracost`? Observed on 2026-12-27 with a file of that name written by a hook: `third_party_metadata.custom.infracost`, as for every other key",
+      "howToCapture": "Write the file in a hook and sample a plan policy",
       "blocks": "the custom input contract",
       "reports": [
         "docs/research/reference/20-vendors.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C192",

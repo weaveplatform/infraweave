@@ -109,6 +109,23 @@ A node stays, and is billed, until its last run ends, so a pool's nodes
 scale down later than its load does. Runs last at most the run timeout,
 which bounds the delay.
 
+A pool changes these values, or adds annotations of its own, in
+`spec.pod.annotations`:
+
+```yaml
+spec:
+  pod:
+    annotations:
+      cluster-autoscaler.kubernetes.io/safe-to-evict: "true"
+      example.com/team: platform
+```
+
+The pool's value wins over the controller's, for run Pods created after the
+change. With a protection off, an autoscaler may remove the node in the middle
+of a run: the run then fails, and a run stopped while applying can leave
+resources changed but not recorded in its state. Keys under
+`workers.infraweave.io/` are the controller's own and are refused.
+
 On GKE Autopilot the second annotation makes a run's Pod an extended
 duration Pod. GKE protects one from scale-down and automatic upgrades for
 at least seven days, raises the minimum resources it requests, prefers a

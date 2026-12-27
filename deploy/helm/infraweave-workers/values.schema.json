@@ -454,6 +454,15 @@
         "pod": {
           "additionalProperties": false,
           "properties": {
+            "annotations": {
+              "additionalProperties": {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              "description": "Annotations of every run Pod. A value here replaces the one the controller sets for the same key.",
+              "maxProperties": 64,
+              "type": "object"
+            },
             "helperResources": {
               "additionalProperties": false,
               "properties": {

@@ -811,9 +811,12 @@ and OIDC token settings ([0006](0006-authentication-and-tokens.md)).
 - **After planning** the runner uploads two sealed artifacts: `plan.json`,
   the tool's `show -json` of the plan, and `changes.json`, the changes
   `internal/iac` parses from it, which the server reads for the run's
-  changes. It then reports `succeeded` with the plan's `delta`: the counts
-  of resources to add, change, delete and import, whether any output
-  changes, and optionally the counts it moves and forgets and the
+  changes. A project root with `*.custom.spacelift.json` files adds a third,
+  `custom-inputs.json`, their objects by key
+  ([0009](0009-policy-engine-opa.md#vendor-plan-documents)); a file that is no
+  JSON object, or more than 25 MiB of them, fails planning. The runner then
+  reports `succeeded` with the plan's `delta`: the counts of resources to
+  add, change, delete and import, whether any output changes, and optionally the counts it moves and forgets and the
   state's resource count before the plan (`move`, `forget` and
   `resources`, zero when absent), so the run's delta answers every
   Terraform count of report 08's `Delta`. A `succeeded` report of `PLANNING`

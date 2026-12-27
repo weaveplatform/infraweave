@@ -47,10 +47,8 @@ func (*Service) BuildRunInput(ctx context.Context, facts policyapi.RunInputFacts
 			PreviousRun: convertFact(b, facts.PreviousRun, func(previous policyapi.RunFacts) inputs.PlanRun { return toPlanRun(b.run(previous)) }),
 		}
 		plan := inputs.PlanInput{Infraweave: inputs.Value(context)}
-		if facts.Plan != nil {
-			if err := inputs.ApplyPlan(&plan, facts.Plan.Vendor, bytes.NewReader(facts.Plan.Document)); err != nil {
-				return nil, policyapi.ErrInput
-			}
+		if err := applyPlan(&plan, facts.Plan); err != nil {
+			return nil, err
 		}
 		document = plan
 	case policyapi.Initialization:
@@ -83,6 +81,18 @@ func (*Service) BuildRunInput(ctx context.Context, facts policyapi.RunInputFacts
 		return nil, policyapi.ErrInput
 	}
 	return raw, nil
+}
+
+// applyPlan adds the worker's plan and its custom inputs, when there is one.
+func applyPlan(input *inputs.PlanInput, plan *policyapi.SanitizedPlan) error {
+	if plan == nil {
+		return nil
+	}
+	if inputs.ApplyPlan(input, plan.Vendor, bytes.NewReader(plan.Document)) != nil ||
+		inputs.ApplyCustom(input, plan.Custom) != nil {
+		return policyapi.ErrInput
+	}
+	return nil
 }
 
 func initializationDocument(facts policyapi.RunInputFacts, run inputs.ApprovalRun) (inputs.InitializationInput, error) {

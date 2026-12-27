@@ -102,7 +102,7 @@ func TestUnitSaveRetries(t *testing.T) {
 			"artifacts": {&client.Error{Status: 429}},
 		}}
 		began := time.Now()
-		if note := saving(t, s).save(t.Context(), 5, plan.Plan{}); note != "" ||
+		if note := saving(t, s).save(t.Context(), 5, plan.Plan{}, nil); note != "" ||
 			time.Since(began) != 7*time.Second {
 			t.Errorf("after 3 refusals: %q after %s", note, time.Since(began))
 		}
@@ -114,7 +114,7 @@ func TestUnitSaveRetries(t *testing.T) {
 
 		s = &stalling{always: &client.Error{Op: "upload-urls", Status: 502}}
 		began = time.Now()
-		if note := saving(t, s).save(t.Context(), 5, plan.Plan{}); !strings.HasPrefix(note,
+		if note := saving(t, s).save(t.Context(), 5, plan.Plan{}, nil); !strings.HasPrefix(note,
 			"The plan's results could not be uploaded: ") ||
 			time.Since(began) > reportRetry || time.Since(began) < reportRetry-reportWaitMax {
 			t.Errorf("always refused: %q after %s", note, time.Since(began))
@@ -126,7 +126,7 @@ func TestUnitSaveRetries(t *testing.T) {
 			cancel()
 		}()
 		s = &stalling{always: errLost}
-		if note := saving(t, s).save(ctx, 5, plan.Plan{}); !strings.Contains(note,
+		if note := saving(t, s).save(ctx, 5, plan.Plan{}, nil); !strings.Contains(note,
 			"upload the artifacts: context canceled") {
 			t.Errorf("cancelled: %q", note)
 		}
@@ -143,7 +143,7 @@ func TestUnitSaveSignedRefusal(t *testing.T) {
 		skewed := client.Signed(&client.Error{Op: "upload plan.json", Status: 403})
 		s := &stalling{errs: map[string][]error{"put": {skewed}}}
 		began := time.Now()
-		if note := saving(t, s).save(t.Context(), 5, plan.Plan{}); note != "" ||
+		if note := saving(t, s).save(t.Context(), 5, plan.Plan{}, nil); note != "" ||
 			time.Since(began) != time.Second {
 			t.Errorf("a refused signature: %q after %s", note, time.Since(began))
 		}
@@ -156,7 +156,7 @@ func TestUnitSaveSignedRefusal(t *testing.T) {
 			"urls": {&client.Error{Op: "declare uploads", Status: 403}},
 		}}
 		began = time.Now()
-		if note := saving(t, s).save(t.Context(), 5, plan.Plan{}); note !=
+		if note := saving(t, s).save(t.Context(), 5, plan.Plan{}, nil); note !=
 			"The plan's results could not be uploaded: declare uploads: 403 Forbidden." ||
 			time.Since(began) != 0 {
 			t.Errorf("the worker API's 403: %q after %s", note, time.Since(began))
@@ -164,7 +164,7 @@ func TestUnitSaveSignedRefusal(t *testing.T) {
 
 		s = &stalling{always: client.Signed(&client.Error{Op: "upload workspace", Status: 400})}
 		began = time.Now()
-		if note := saving(t, s).save(t.Context(), 5, plan.Plan{}); note !=
+		if note := saving(t, s).save(t.Context(), 5, plan.Plan{}, nil); note !=
 			"The plan's results could not be uploaded: upload workspace: 400 Bad Request." ||
 			time.Since(began) > reportRetry || time.Since(began) < reportRetry-reportWaitMax {
 			t.Errorf("a signature always refused: %q after %s", note, time.Since(began))
@@ -200,7 +200,7 @@ func TestUnitSaveNotes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := saving(t, &stalling{})
 			c.edit(r)
-			if note := r.save(t.Context(), 5, plan.Plan{}); !strings.HasPrefix(note, c.want) {
+			if note := r.save(t.Context(), 5, plan.Plan{}, nil); !strings.HasPrefix(note, c.want) {
 				t.Errorf("note %q, want %q", note, c.want)
 			}
 		})
@@ -222,7 +222,7 @@ func TestUnitSaveSanitization(t *testing.T) {
 			if err := os.WriteFile(r.options.PlanJSON, []byte(raw), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			note := r.save(t.Context(), 5, plan.Plan{})
+			note := r.save(t.Context(), 5, plan.Plan{}, nil)
 			if mode == "UNKNOWN" {
 				if !strings.Contains(note, sanitize.ErrMode.Error()) || len(up.calls) != 0 {
 					t.Fatalf("unknown mode did not fail before upload: %q, %v", note, up.calls)
@@ -288,7 +288,7 @@ func TestUnitSaveSanitization(t *testing.T) {
 		if err := os.WriteFile(r.options.PlanJSON, []byte(raw), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if note := r.save(t.Context(), 5, plan.Plan{}); !strings.Contains(note, "sanitize plan JSON") || len(up.calls) != 0 {
+		if note := r.save(t.Context(), 5, plan.Plan{}, nil); !strings.Contains(note, "sanitize plan JSON") || len(up.calls) != 0 {
 			t.Fatalf("malformed document uploaded: %q", note)
 		}
 	}

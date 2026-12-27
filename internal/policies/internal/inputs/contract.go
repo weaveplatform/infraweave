@@ -104,6 +104,12 @@ func schemaOf(t reflect.Type, defs map[string]*Schema) (*Schema, error) {
 		return ref, nil
 	case reflect.TypeFor[PathStep]():
 		return &Schema{AnyOf: []*Schema{{Types: []string{"string"}}, {Types: []string{"integer"}}}}, nil
+	case reflect.TypeFor[CustomInput]():
+		object, err := schemaOf(reflect.TypeFor[Object](), defs)
+		if err != nil {
+			return nil, err
+		}
+		return &Schema{AnyOf: []*Schema{object, {Types: []string{"null"}}}}, nil
 	case reflect.TypeFor[Admin]():
 		return &Schema{AnyOf: []*Schema{{Types: []string{"boolean"}}, {Types: []string{"string"}, Enum: []string{""}}}}, nil
 	case reflect.TypeFor[RoleSet]():

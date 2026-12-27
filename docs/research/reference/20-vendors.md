@@ -758,9 +758,9 @@ The Infracost plugin (report 25) is an alternative packaging: a context with
 . --out-file infracost.custom.spacelift.json --format json`, plus a `PLAN`
 policy that reads `third_party_metadata.infracost` [S] [plugin-infracost]. A
 `<key>.custom.spacelift.json` file is merged at
-`third_party_metadata.custom.<key>` [D] plan-policy, so the plugin's file would
-land at `custom.infracost`, not at the path its policy reads [I] from comparing
-the two; the actual path is *(unverified)* (C191).
+`third_party_metadata.custom.<key>` [D] plan-policy, so the plugin's file
+lands at `custom.infracost`, not at the path its policy reads: observed on
+2026-12-27 with a file of that name (C191).
 
 ## 13. Resource sanitization
 

@@ -2320,8 +2320,9 @@ in as `test/fixtures/policy-inputs`
    OPA's result there plus the type's defaults, and with the recorded
    `*.decision.json` where one exists
    ([33 section 8.1](../research/reference/33-vendor-tool-documents.md#81-results)).
-   The plan input carries `third_party_metadata.custom.<plugin>`, which
-   P20b's plugins write, and each vendor's block in the shape decision
+   The plan input carries `third_party_metadata.custom.<key>` from the
+   project root's `<key>.custom.spacelift.json` files, which hooks and P20b's
+   plugins write, and each vendor's block in the shape decision
    0009 records. The `sanitized()` built-in hashes with
    `internal/iac/sanitize`, decision 0009's hash (DV-031), the package
    task 7's runner step uses, so the worker and the built-in never differ.
@@ -3629,7 +3630,7 @@ templates, of which Checkov, Terrascan, Trivy, Trufflehog and Wiz scan
 5. Plugin output in runs: each plugin's Markdown report uploaded with the
    run and served by `runPluginLogsDownloadURL`, and its structured result
    placed in the plan policy input under
-   `third_party_metadata.custom.<plugin>` (C191 for Infracost), which P13's
+   `third_party_metadata.custom.<plugin>`, `custom.infracost` for Infracost, which P13's
    plan policies read. Who may manage plugins follows C253; until it is
    settled, plugins and templates need space admin, as the console's role
    catalogue offers no plugin action (report 32 section 7).

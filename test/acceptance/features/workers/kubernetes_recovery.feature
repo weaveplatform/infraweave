@@ -56,6 +56,21 @@ Feature: Kubernetes run recovery
     And the Worker of the WorkerPool "build" eventually reports Connected True "Polling"
     And the Pod "foreign" remains
 
+  @op:runTrigger @case:success
+  Scenario: A run's Pod asks autoscalers to leave it unless its pool says otherwise, and carries the pool's own annotations
+    Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Noted","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"{team}","workerPool":"{build}","autodeploy":true,"vendorConfig":{"opentofu":{}},"beforePlan":["sleep 20"]},"manageState":true}' through B
+    When token "h" sends "POST /api/v1/stacks/noted/runs" with '{"commitSha":"{seed}"}' through A
+    And the answer's id names "kept"
+    And the run "kept" eventually has a handed-off Pod
+    Then the run "kept"'s Pod has the annotations '{"karpenter.sh/do-not-disrupt":"true","cluster-autoscaler.kubernetes.io/safe-to-evict":"false"}'
+    And token "h" eventually reads the run "kept" in the state "FINISHED" through B
+    When the WorkerPool "build" sets the Pod annotations '{"cluster-autoscaler.kubernetes.io/safe-to-evict":"true","example.com/team":"platform"}'
+    And token "h" sends "POST /api/v1/stacks/noted/runs" with '{"commitSha":"{seed}"}' through B
+    And the answer's id names "own"
+    And the run "own" eventually has a handed-off Pod
+    Then the run "own"'s Pod has the annotations '{"karpenter.sh/do-not-disrupt":"true","cluster-autoscaler.kubernetes.io/safe-to-evict":"true","example.com/team":"platform"}'
+    And token "h" eventually reads the run "own" in the state "FINISHED" through A
+
   @op:runTrigger @case:failure
   Scenario: A run whose Pod is deleted fails as missing, and one whose Pod is evicted fails as evicted, each on its own pool
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Long","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"{team}","workerPool":"{build}","vendorConfig":{"opentofu":{}},"beforePlan":["sleep 600"]},"manageState":true}' through B

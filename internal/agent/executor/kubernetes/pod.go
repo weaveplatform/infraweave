@@ -57,9 +57,12 @@ const (
 	AnnotationAutoscalerEvict = "cluster-autoscaler.kubernetes.io/safe-to-evict"
 )
 
-// keepInPlace are the annotations of a new Pod that holds a run.
-func keepInPlace() map[string]string {
-	return map[string]string{AnnotationKarpenterKeep: "true", AnnotationAutoscalerEvict: "false"}
+// annotations are those of a new Pod that holds a run: the two that keep it
+// in place, and the pool's own, which win.
+func annotations(c Config) map[string]string {
+	a := map[string]string{AnnotationKarpenterKeep: "true", AnnotationAutoscalerEvict: "false"}
+	maps.Copy(a, c.Annotations)
+	return a
 }
 
 // The emptyDir volumes of a run Pod. The binary and tools volumes hold one
@@ -186,7 +189,7 @@ func pod(c Config, j executor.Job, tools []executor.Tool, active time.Duration) 
 				LabelWorker: j.Worker, LabelRun: j.Run, "app.kubernetes.io/managed-by": "infraweave-worker-controller",
 				LabelVendor: j.Execution.Vendor, LabelTool: j.Execution.Tool,
 			},
-			Annotations:     keepInPlace(),
+			Annotations:     annotations(c),
 			OwnerReferences: []metav1.OwnerReference{owner},
 		},
 		Spec: corev1.PodSpec{

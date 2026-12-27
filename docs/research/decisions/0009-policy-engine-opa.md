@@ -440,6 +440,12 @@ gives it.
 | Kubernetes | `kubernetes`, `{"resources": [...]}` as `plan.json` holds them | each Secret's `data` and `stringData` values, and its `kubectl.kubernetes.io/last-applied-configuration` annotation, are hashed in `before` and `after`, whatever the mode; other values stay as kubectl wrote them |
 | Ansible | `ansible`, `{playbook, processed, ok, changed, dark, failures, skipped, rescued, ignored}` from the recap | nothing to hash: the records hold names, statuses and counts |
 
+- **Custom inputs.** `third_party_metadata.custom` holds the objects of the
+  project root's `<key>.custom.spacelift.json` files by key, as the runner read
+  them after the `after_plan` hooks; without files `third_party_metadata` is
+  `{}`. They are the run's own documents: no mode hashes them, and a retained
+  sample shows them
+  ([09 section 4.4](../reference/09-policies.md#44-plan-policy-vendor-blocks-and-helpers)).
 - **The modes.** The run specification carries the stack's mode, which the
   handover decides: `NONE` when the stack has the label
   `feature:disable_resource_sanitization`, `SMART` when it sets

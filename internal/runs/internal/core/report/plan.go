@@ -97,7 +97,37 @@ func (s *Service) planInput(ctx context.Context, run lifecycle.Run) (json.RawMes
 			return nil, policyapi.ErrInput
 		}
 	}
-	document, err := s.d.Objects.Open(ctx, objectstore.RunArtifacts, key(run, PlanDocument))
+	raw, err := s.policyDocument(ctx, run, PlanDocument)
+	if err != nil {
+		return nil, err
+	}
+	// The runner records the custom inputs only when the run wrote any.
+	var custom json.RawMessage
+	found, err := s.d.Store.Recorded(ctx, run, run.Version, workersapi.UploadArtifact, CustomInputsDocument)
+	if err != nil {
+		return nil, fmt.Errorf("runs: locate custom policy inputs: %w", err)
+	}
+	if found {
+		if custom, err = s.policyDocument(ctx, run, CustomInputsDocument); err != nil {
+			return nil, err
+		}
+	}
+	changeFacts, err := s.d.PolicyMetadata.Changes(ctx, run, vendor)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the owner names the structural artifact read
+	}
+	facts.Run = policyinput.Facts(snapshot, snapshot.Environment, changeFacts)
+	facts.Plan = &policyapi.SanitizedPlan{Vendor: vendor, Document: raw, Custom: custom}
+	if snapshot.Previous != nil {
+		previous := snapshot.Previous
+		facts.PreviousRun = knownPlan(policyinput.Facts(*previous, previous.Environment, policyapi.Fact[[]policyapi.ChangeFacts]{}))
+	}
+	return s.d.Inputs.BuildRunInput(ctx, facts) //nolint:wrapcheck // typed builder owns document validation
+}
+
+// policyDocument reads the artifact name run recorded at its version.
+func (s *Service) policyDocument(ctx context.Context, run lifecycle.Run, name string) (json.RawMessage, error) {
+	document, err := s.d.Objects.Open(ctx, objectstore.RunArtifacts, key(run, name))
 	if err != nil {
 		return nil, policyapi.ErrInput
 	}
@@ -106,17 +136,7 @@ func (s *Service) planInput(ctx context.Context, run lifecycle.Run) (json.RawMes
 	if err != nil || len(raw) > plan.MaxSize {
 		return nil, policyapi.ErrInput
 	}
-	changeFacts, err := s.d.PolicyMetadata.Changes(ctx, run, vendor)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the owner names the structural artifact read
-	}
-	facts.Run = policyinput.Facts(snapshot, snapshot.Environment, changeFacts)
-	facts.Plan = &policyapi.SanitizedPlan{Vendor: vendor, Document: raw}
-	if snapshot.Previous != nil {
-		previous := snapshot.Previous
-		facts.PreviousRun = knownPlan(policyinput.Facts(*previous, previous.Environment, policyapi.Fact[[]policyapi.ChangeFacts]{}))
-	}
-	return s.d.Inputs.BuildRunInput(ctx, facts) //nolint:wrapcheck // typed builder owns document validation
+	return raw, nil
 }
 
 // planTarget preserves the policy-free state table except for an actual deny

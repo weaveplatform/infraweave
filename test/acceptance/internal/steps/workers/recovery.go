@@ -3,6 +3,7 @@ package workers
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/weaveplatform/infraweave/internal/agent/controller"
 	"github.com/weaveplatform/infraweave/internal/agent/executor/kubernetes"
@@ -38,6 +40,8 @@ func (c *controllerSteps) registerRecovery(sc *godog.ScenarioContext) {
 	sc.Step(`^the leading worker controller is killed$`, c.kill)
 	sc.Step(`^the run "(\w+)" eventually has a (pending|handed-off) Pod$`, c.hasPod)
 	sc.Step(`^the run "(\w+)"'s Pod is (deleted|evicted)$`, c.disrupt)
+	sc.Step(`^the WorkerPool "(\w+)" sets the Pod annotations '([^']+)'$`, c.annotate)
+	sc.Step(`^the run "(\w+)"'s Pod has the annotations '([^']+)'$`, c.annotated)
 	sc.Step(`^the run "(\w+)" ran in (\d+) Pods?$`, c.ranIn)
 	sc.Step(`^the run "(\w+)" gets no Pod for (\d+) seconds$`, c.noPodFor)
 	sc.Step(`^a Pod of the WorkerPool "(\w+)"'s worker that no Worker owns is created as "(\w+)"$`, c.foreign)
@@ -125,6 +129,46 @@ func (c *controllerSteps) hasPod(ctx context.Context, run, kind string) error {
 		}
 		return false, nil
 	})
+}
+
+// annotate sets the annotations of name's run Pods and waits until its
+// controller has taken the change to the pool's slots.
+func (c *controllerSteps) annotate(ctx context.Context, name, annotations string) error {
+	wp, err := c.find(ctx, name)
+	if err != nil {
+		return err
+	}
+	patch := []byte(`{"spec":{"pod":{"annotations":` + annotations + `}}}`)
+	u, err := c.api.Resource(controller.PoolResource).Namespace(wp.Namespace).Patch(ctx, name, types.MergePatchType, patch, metav1.PatchOptions{})
+	if err != nil {
+		return fmt.Errorf("annotate the Pods of WorkerPool %s: %w", name, err)
+	}
+	//nolint:wrapcheck // names what it waited for
+	return deps.Eventually(ctx, "WorkerPool "+name+" to observe its annotations", func(ctx context.Context) (bool, error) {
+		wp, err := c.find(ctx, name)
+		return err == nil && wp.Status.ObservedGeneration >= u.GetGeneration(), err
+	})
+}
+
+// annotated checks that the run's one Pod has each of the annotations.
+func (c *controllerSteps) annotated(ctx context.Context, run, annotations string) error {
+	var want map[string]string
+	if err := json.Unmarshal([]byte(annotations), &want); err != nil {
+		return fmt.Errorf("%w: annotations: %w", harness.ErrStep, err)
+	}
+	pods, err := c.runPods(ctx, run)
+	if err != nil {
+		return err
+	}
+	if len(pods) != 1 {
+		return fmt.Errorf("%w: the run %s has %d Pods", harness.ErrStep, run, len(pods))
+	}
+	for key, value := range want {
+		if got := pods[0].Annotations[key]; got != value {
+			return fmt.Errorf("%w: the Pod of run %s has %s = %q, want %q", harness.ErrStep, run, key, got, value)
+		}
+	}
+	return nil
 }
 
 // disrupt deletes the run's Pod at once, which kills its processes, or

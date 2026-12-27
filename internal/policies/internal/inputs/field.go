@@ -87,6 +87,12 @@ func decode(b []byte, out any) error {
 // in place of their named fields.
 type Object map[string]json.RawMessage
 
+// CustomInput is a run's custom plan policy input: an object, or the null a
+// file may hold instead, which a policy reads as null.
+//
+// ref: Spacelift as observed, 2026-12-27
+type CustomInput Object
+
 // Admin preserves the observed boolean human value and empty-string machine
 // value without accepting arbitrary JSON as a session's admin marker.
 type Admin struct{ value json.RawMessage }

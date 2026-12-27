@@ -59,6 +59,36 @@ Feature: Plan policies select the next state of real Terraform family workers
     And the answer's plan policy outcomes are '[{"deny":[],"warn":[],"info":["1 planned change"]}]'
     And token "h" reads the run "run"'s PLANNING log through A, which holds "Evaluated 1 plan policy\nPlan policy info: 1 planned change" and not "Plan policy warning"
 
+  @terraform @case:success @case:failure
+  Scenario: A plan policy judges the custom inputs a run's hooks wrote
+    Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","autodeploy":true,"beforeInit":["echo \u0027{\"critical\":2}\u0027 > scan.custom.spacelift.json"],"afterPlan":["echo \u0027{\"total\":12.5}\u0027 > cost.custom.spacelift.json"],"vendorConfig":{"terraform":{}}},"manageState":true}' through B
+    And it answers 201
+    And token "h" eventually reads the stack "infra" tracking the commit kept as "seed" through A
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Refuse critical findings","type":"PLAN","space":"legacy","body":"package infraweave\nimport rego.v1\nsample := true\ncustom := input.third_party_metadata.custom\ndeny contains sprintf(\"%d critical findings\", [custom.scan.critical]) if { custom.scan.critical > 0 }\nwarn contains \"over budget\" if { custom.cost.total > 10 }\n"}' through A
+    And it answers 201
+    And the answer's id names "policy"
+    And token "h" sends "PUT /api/v1/stacks/infra/policies/{policy}" through B
+    And it answers 200
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED"}' through A
+    Then it answers 200
+    And the answer's id names "run"
+    And token "h" eventually reads the run "run" in the state "FAILED" through B
+    And the answer's plan policy outcomes are '[{"deny":["2 critical findings"],"warn":["over budget"]}]'
+    And token "h" reads the run "run"'s PLANNING log through A, which holds "2 custom plan policy inputs found: cost, scan" and not "No plan policies to evaluate"
+    And token "h" eventually reads the custom inputs '{"scan":{"critical":2},"cost":{"total":12.5}}' in the PLAN sample of policy "policy" through B
+
+  @terraform @case:failure
+  Scenario: A custom input that is no JSON object fails planning
+    Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","autodeploy":true,"afterPlan":["echo [1] > list.custom.spacelift.json"],"vendorConfig":{"terraform":{}}},"manageState":true}' through B
+    And it answers 201
+    And token "h" eventually reads the stack "infra" tracking the commit kept as "seed" through A
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED"}' through A
+    Then it answers 200
+    And the answer's id names "run"
+    And token "h" eventually reads the run "run" in the state "FAILED" through B
+    And the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, PLANNING, FAILED"
+    And token "h" reads the run "run"'s PLANNING log through A, which holds "Failed to load custom plan policy inputs: failed to unmarshal as a JSON object custom policy input file list.custom.spacelift.json" and not "No plan policies to evaluate"
+
   @terraform @op:runReview @case:success
   Scenario: A proposed plan warning waits for a state-scoped review that reads the plan flag
     Given token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"terraform":{}}},"manageState":true}' through B

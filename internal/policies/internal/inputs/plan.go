@@ -70,6 +70,21 @@ func ApplyPlan(in *PlanInput, vendor string, r io.Reader) error {
 	return nil
 }
 
+// ApplyCustom sets the third-party metadata: custom, an object of the run's
+// custom inputs by key, or an empty object without any.
+func ApplyCustom(in *PlanInput, custom []byte) error {
+	var metadata ThirdPartyMetadata
+	if custom != nil {
+		var documents map[string]CustomInput
+		if err := decode(custom, &documents); err != nil {
+			return fmt.Errorf("%w: %w", ErrPlanDocument, err)
+		}
+		metadata.Custom = Value(documents)
+	}
+	in.ThirdPartyMetadata = Value(metadata)
+	return nil
+}
+
 func projectPlan(raw []byte) (TerraformPlan, error) {
 	// Read only the ADR's three published sections, retaining absent vs null.
 	// The complete tool document intentionally remains in plan.json.

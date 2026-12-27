@@ -67,6 +67,7 @@ type PodSettings struct {
 	HelperResources  *Resources                    `json:"helperResources,omitempty"`
 	StorageSize      resource.Quantity             `json:"storageSize"`
 	NodeSelector     map[string]string             `json:"nodeSelector,omitempty"`
+	Annotations      map[string]string             `json:"annotations,omitempty"`
 	Tolerations      []corev1.Toleration           `json:"tolerations,omitempty"`
 	ImagePullSecrets []corev1.LocalObjectReference `json:"imagePullSecrets,omitempty"`
 }

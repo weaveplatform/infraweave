@@ -210,9 +210,11 @@ type ChangeFacts struct {
 
 // SanitizedPlan is the decrypted worker artifact, including selected units for
 // Terragrunt. Unsupported vendors fail explicitly instead of losing fields.
+// Custom is the object of the run's custom inputs by key, nil without any.
 type SanitizedPlan struct {
 	Vendor   string
 	Document json.RawMessage
+	Custom   json.RawMessage
 }
 
 // ModuleFacts is an owner-supplied module snapshot, the members every policy
