@@ -38,7 +38,9 @@
 // lists a repository's tags from its provider, and an hourly sweep starts
 // the lists of repositories in use, refreshes old ones and drops unused ones.
 // A job of the domain that ends in failure is reported as an internal error
-// of the stack or the module it worked on, or else of the account.
+// of the stack or the module it worked on, or else of the account. A refused
+// notification comment is an error of the policy that asked for it, which
+// goes to the inbox only and so starts no other comment.
 //
 // # Input and output
 //

@@ -283,7 +283,7 @@ func New(d Deps) (*Domain, error) {
 	})
 	checks.WithComments(feedback.CommentDeps{
 		DB: d.DB, Store: pg.New(d.DB, d.Keys), Histories: d.Histories, Logs: d.PlanningLogs,
-		Stacks: d.Stacks, Integrations: integrations, Public: d.Public,
+		Stacks: d.Stacks, Modules: d.Modules, Integrations: integrations, Public: d.Public,
 		Providers: map[string]port.Comments{
 			integration.GitHub: gh, integration.GitHubEnterprise: gh, integration.GitLab: gl,
 			integration.BitbucketCloud: bbc, integration.BitbucketDC: bbdc, integration.AzureDevOps: ado,

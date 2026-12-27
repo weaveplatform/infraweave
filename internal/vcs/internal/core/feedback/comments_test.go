@@ -19,6 +19,7 @@ type commentFacts struct {
 	CommentStore
 	requests  []CommentPullRequest
 	readErr   error
+	filters   []PullRequestFilter
 	afterRead func()
 	settings  port.Settings
 }

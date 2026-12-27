@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/metrics"
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/calling"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/commenting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/delivery"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/inbox"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
@@ -163,6 +164,7 @@ type Deps struct {
 	Keys     pg.Sealer
 	Events   *outbox.Outbox
 	Feedback vcsapi.Feedback
+	Comments vcsapi.Comments
 	Settings Settings
 	Usage    UsageSettings
 	Inbox    InboxSettings
@@ -248,7 +250,8 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		Stacks: d.Stacks, Modules: d.Modules, Runs: d.RunFacts, Events: d.Events, Allowed: d.WebhooksAllowed, Atomic: atomic,
 		SHA1: !d.Webhooks.FIPS && !fips140.Enforced(), Timeout: d.Webhooks.Timeout, MaxBody: d.Webhooks.MaxBody, Version: buildinfo.Version(), Now: d.Now, Log: d.Log,
 	})
-	sinks := running(entries, calls)
+	comments := commenting.New(commenting.Deps{Comments: d.Comments, Atomic: atomic})
+	sinks := running(entries, calls, comments)
 	names := make([]string, 0, len(sinks))
 	for _, sink := range sinks {
 		names = append(names, sink.Name())
@@ -259,8 +262,10 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		}),
 		router: routing.New(routing.Deps{
 			Store: store, Evaluator: d.Policies, Inputs: d.PolicyInputs, Runs: d.Runs, Accounts: d.Accounts, Webhooks: hooks.ReachableFrom,
-			Allowed: d.NotificationsAllowed, Hooked: d.WebhooksAllowed, Owned: hooks.Called, Sinks: names, Metrics: observed, Public: d.Public, Now: d.Now,
-			Atomic: atomic, Complete: q.CompleteTx,
+			Allowed: d.NotificationsAllowed, Hooked: d.WebhooksAllowed, Owned: hooks.Called, Modules: d.Modules, Sinks: names, Metrics: observed, Public: d.Public, Now: d.Now,
+			Atomic: atomic, Complete: q.CompleteTx, PullRequests: func(ctx context.Context, account kernel.AccountID, match vcsapi.PullRequestMatch) ([]kernel.ULID, error) {
+				return d.Comments.Find(ctx, account, match) //nolint:wrapcheck // the VCS domain names the read
+			},
 			Enqueue: func(ctx context.Context, key port.Key) error {
 				_, err := q.EnqueueTx(ctx, sending.Kind, key, queue.Account(key.Account), queue.UniqueKey(sending.UniqueKey(key)))
 				return err //nolint:wrapcheck // the queue names the kind

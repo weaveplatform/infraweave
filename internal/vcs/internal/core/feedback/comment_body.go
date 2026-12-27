@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
@@ -118,4 +120,45 @@ func commentFence(text string) string {
 
 func markdownText(text string) string {
 	return strings.NewReplacer("\\", "\\\\", "[", "\\[", "]", "\\]", "`", "\\`", "\n", " ", "\r", " ").Replace(text)
+}
+
+// commentCut ends a notification comment that did not fit.
+const commentCut = "\n\n_The rest of this comment is left out: it is longer than the repository host accepts._"
+
+// fitComment is body with its final marker. A body that is too long for the
+// provider is refused, or cut where it still fits with a notice when cut is
+// set.
+func fitComment(body, key string, cut bool, presentation port.CommentPresentation) (string, error) {
+	marker, err := port.CommentMarker(key)
+	if err != nil || !utf8.ValidString(body) {
+		return "", vcsapi.ErrCommentInput
+	}
+	fits := func(body string) bool {
+		return port.ValidateCommentRequest(port.CommentRequest{PullRequest: "1", DedupKey: key, Body: body}, presentation) == nil
+	}
+	whole := body
+	if !port.HasCommentMarker(body, key) {
+		whole = strings.TrimRight(body, "\n") + "\n\n" + marker
+	}
+	if fits(whole) {
+		return whole, nil
+	}
+	if !cut {
+		return "", vcsapi.ErrCommentTooLong
+	}
+	starts := make([]int, 0, len(body))
+	for i := range body {
+		starts = append(starts, i)
+	}
+	short := func(end int) string { return strings.TrimRight(body[:end], "\n") + commentCut + "\n\n" + marker }
+	i, _ := slices.BinarySearchFunc(starts, true, func(end int, _ bool) int {
+		if fits(short(end)) {
+			return -1
+		}
+		return 1
+	})
+	if i == 0 {
+		return "", errCommentBudget
+	}
+	return short(starts[i-1]), nil
 }

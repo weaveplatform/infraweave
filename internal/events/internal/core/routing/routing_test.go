@@ -21,6 +21,7 @@ import (
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
+	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 )
 
 var errStop = errors.New("stop")
@@ -47,6 +48,9 @@ type world struct {
 	hooked   bool
 	owned    []kernel.ULID
 	ownedBy  []kernel.ULID
+	found    []kernel.ULID
+	matched  []vcsapi.PullRequestMatch
+	module   kernel.ULID
 }
 
 func (w *world) at(step string) error {
@@ -109,6 +113,18 @@ func (w *world) RunAt(_ context.Context, account kernel.AccountID, run kernel.UL
 
 func (w *world) Slug(context.Context, kernel.AccountID) (string, error) { return "acme", w.at("slug") }
 
+type modules struct {
+	registryapi.Modules
+	w *world
+}
+
+func (m modules) BySlug(_ context.Context, _ kernel.AccountID, slug string) (registryapi.Module, error) {
+	if m.w.module.IsZero() {
+		return registryapi.Module{}, registryapi.ErrNotFound
+	}
+	return registryapi.Module{ID: m.w.module, Slug: slug}, m.w.at("module")
+}
+
 func (w *world) service() *routing.Service {
 	return routing.New(routing.Deps{
 		Store: w, Evaluator: w, Inputs: w, Runs: w, Accounts: w, Metrics: w, Public: "https://weave.example/",
@@ -122,6 +138,11 @@ func (w *world) service() *routing.Service {
 		Owned: func(_ context.Context, _ kernel.AccountID, owner kernel.ULID) ([]kernel.ULID, error) {
 			w.ownedBy = append(w.ownedBy, owner)
 			return w.owned, w.at("owned")
+		},
+		Modules: modules{w: w},
+		PullRequests: func(_ context.Context, _ kernel.AccountID, m vcsapi.PullRequestMatch) ([]kernel.ULID, error) {
+			w.matched = append(w.matched, m)
+			return w.found, w.at("pull requests")
 		},
 		Enqueue:  func(_ context.Context, k port.Key) error { w.enqueued = append(w.enqueued, k); return w.at("enqueue") },
 		Atomic:   func(ctx context.Context, f func(context.Context) error) error { return f(ctx) },
@@ -276,6 +297,70 @@ func TestUnitAChangeOfStateGoesToEachWebhookOfItsStack(t *testing.T) {
 	}
 }
 
+func TestUnitAPullRequestRuleReachesOnlyTheEventsOwnRepository(t *testing.T) {
+	number, commit, branch := int64(7), "abc", "main"
+	stack, module := kernel.NewULID(), kernel.NewULID()
+	one, two := kernel.NewULID(), kernel.NewULID()
+	run := runsapi.Updated{Stack: runsapi.UpdatedStack{ULID: stack}}
+	test := runsapi.Updated{IsModule: true, Stack: runsapi.UpdatedStack{ULID: module}}
+	broken, brokenModule := failureOf(internalerror.Integration), failureOf(internalerror.Integration)
+	broken.Component, brokenModule.Component = internalerror.Component{Kind: internalerror.Stack, ID: stack}, internalerror.Component{Kind: internalerror.Module, ID: module}
+	account := failureOf(internalerror.Integration)
+	account.Component = internalerror.Component{Kind: internalerror.Account, ID: kernel.NewULID()}
+	version := registryapi.VersionUpdated{Module: registryapi.VersionModule{ID: "vpc"}}
+	for _, tc := range []struct {
+		name, kind string
+		doc        any
+		module     kernel.ULID
+		found      []kernel.ULID
+		owner      kernel.ULID
+		ofModule   bool
+	}{
+		{"a stack's run", runsapi.UpdatedKind, run, module, []kernel.ULID{one, two}, stack, false},
+		{"a module's run", runsapi.UpdatedKind, test, module, []kernel.ULID{one}, module, true},
+		{"a stack's failure", internalerror.Kind, broken, module, []kernel.ULID{one}, stack, false},
+		{"a module's failure", internalerror.Kind, brokenModule, module, []kernel.ULID{one}, module, true},
+		{"a module's version", registryapi.VersionUpdatedKind, version, module, []kernel.ULID{one}, module, true},
+		{"a version of a module that is gone", registryapi.VersionUpdatedKind, version, kernel.ULID{}, nil, kernel.ULID{}, false},
+		{"an account's failure", internalerror.Kind, account, module, nil, kernel.ULID{}, false},
+		{"no pull request", runsapi.UpdatedKind, run, module, nil, stack, false},
+	} {
+		w := newWorld()
+		w.sinks, w.found, w.module = append(w.sinks, routing.PullRequest), tc.found, tc.module
+		policy := kernel.NewULID()
+		w.decision = &policyapi.NotificationDecision{PullRequest: []policyapi.PullRequestMessage{
+			{RuleOf: policyapi.RuleOf{Policy: policy}, ID: &number, Commit: &commit, Branch: &branch},
+		}}
+		if err := w.service().Consume(t.Context(), eventOf(t, tc.kind, kernel.NewULID(), tc.doc), queue.Job{}); err != nil {
+			t.Fatal(tc.name, err)
+		}
+		if tc.owner.IsZero() != (len(w.matched) == 0) {
+			t.Errorf("%s looks for %+v", tc.name, w.matched)
+		}
+		for _, m := range w.matched {
+			if m.Owner != tc.owner || m.Module != tc.ofModule || *m.ID != number || m.Commit != commit || m.Branch != branch {
+				t.Errorf("%s looks for %+v", tc.name, m)
+			}
+		}
+		want := []string{policy.String() + " " + routing.NoPullRequest}
+		if len(tc.found) != 0 {
+			want = make([]string, 0, len(tc.found))
+			for _, id := range tc.found {
+				want = append(want, policy.String()+"/"+id.String()+" ")
+			}
+		}
+		var got []string
+		for _, d := range w.inserted {
+			if d.Sink == routing.PullRequest {
+				got = append(got, d.Target+" "+d.Reason)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s is delivered to %q, want %q", tc.name, got, want)
+		}
+	}
+}
+
 func TestUnitARunsFactsAreThoseOfTheEvent(t *testing.T) {
 	w := newWorld()
 	w.decision = &policyapi.NotificationDecision{}
@@ -328,12 +413,25 @@ func TestUnitARoutedEventIsNotEvaluatedAgain(t *testing.T) {
 }
 
 func TestUnitRoutingFailuresAreAnswered(t *testing.T) {
-	for _, step := range []string{"allowed", "route", "evaluate", "build", "slug", "webhooks", "hooked", "owned", "run", "keep", "insert", "enqueue", "complete"} {
+	for _, step := range []string{"allowed", "route", "evaluate", "build", "slug", "webhooks", "hooked", "owned", "pull requests", "run", "keep", "insert", "enqueue", "complete"} {
 		w := newWorld()
-		w.hooked, w.owned, w.fail, w.decision = true, []kernel.ULID{kernel.NewULID()}, step, &policyapi.NotificationDecision{Inbox: []policyapi.InboxMessage{{}}}
-		if err := w.service().Consume(t.Context(), eventOf(t, runsapi.UpdatedKind, kernel.NewULID(), runsapi.Updated{}), queue.Job{}); !errors.Is(err, errStop) {
+		w.hooked, w.owned, w.fail, w.decision = true, []kernel.ULID{kernel.NewULID()}, step, &policyapi.NotificationDecision{
+			Inbox: []policyapi.InboxMessage{{}}, PullRequest: []policyapi.PullRequestMessage{{}},
+		}
+		if err := w.service().
+			Consume(t.Context(), eventOf(t, runsapi.UpdatedKind, kernel.NewULID(), runsapi.Updated{Stack: runsapi.UpdatedStack{ULID: kernel.NewULID()}}), queue.Job{}); !errors.Is(
+			err,
+			errStop,
+		) {
 			t.Errorf("%s: %v", step, err)
 		}
+	}
+	versions := newWorld()
+	versions.module, versions.fail = kernel.NewULID(), "module"
+	versions.decision = &policyapi.NotificationDecision{PullRequest: []policyapi.PullRequestMessage{{}}}
+	version := registryapi.VersionUpdated{Module: registryapi.VersionModule{ID: "vpc"}}
+	if err := versions.service().Consume(t.Context(), eventOf(t, registryapi.VersionUpdatedKind, kernel.NewULID(), version), queue.Job{}); !errors.Is(err, errStop) {
+		t.Errorf("a version's module: %v", err)
 	}
 	// The input of an error's own entry is built outside an evaluation.
 	w := newWorld()
@@ -345,6 +443,7 @@ func TestUnitRoutingFailuresAreAnswered(t *testing.T) {
 		{Kind: "stack.changed", Document: json.RawMessage(`{}`)},
 		{Kind: runsapi.UpdatedKind, Document: json.RawMessage(`[]`)},
 		{Kind: internalerror.Kind, Document: json.RawMessage(`[]`)},
+		{Kind: registryapi.VersionUpdatedKind, Document: json.RawMessage(`[]`)},
 	} {
 		if err := newWorld().service().Consume(t.Context(), event, queue.Job{Attempt: 1, MaxAttempts: 5}); err == nil || !(queue.Job{}).Ends(err) {
 			t.Errorf("an unreadable %s event is retried: %v", event.Kind, err)

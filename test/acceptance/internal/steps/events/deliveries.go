@@ -70,14 +70,18 @@ func registerDeliveries(sc *godog.ScenarioContext, w *harness.World) {
 		s.receivers[name].answers(answer{status: status, after: after})
 	})
 	harness.ProcessOnly(sc, `^the receiver "(\w+)" is eventually told once each that the run "(\w+)" is "([A-Z,]+)"$`, s.told)
-	harness.ProcessOnly(sc, `^the (\d+) deliveries to webhooks are eventually skipped because "([^"]+)"$`, func(ctx context.Context, want int, reason string) error {
-		return deps.Eventually(ctx, "the skipped deliveries", func(ctx context.Context) (bool, error) {
-			var all, skipped int
-			err := w.Row(ctx, `SELECT count(*), count(*) FILTER (WHERE state = 'skipped' AND reason = $2) FROM event_deliveries WHERE account_id = $1 AND sink = 'webhook'`,
-				[]any{harness.UUIDOf(harness.AccountAdmin.Account), reason}, &all, &skipped)
-			return all == want && skipped == want, err
-		})
-	})
+	harness.ProcessOnly(
+		sc,
+		`^the (\d+) deliveries to (webhook|pull_request)s are eventually skipped because "([^"]+)"$`,
+		func(ctx context.Context, want int, sink, reason string) error {
+			return deps.Eventually(ctx, "the skipped deliveries", func(ctx context.Context) (bool, error) {
+				var skipped int
+				err := w.Row(ctx, `SELECT count(*) FROM event_deliveries WHERE account_id = $1 AND sink = $2 AND state = 'skipped' AND reason = $3`,
+					[]any{harness.UUIDOf(harness.AccountAdmin.Account), sink, reason}, &skipped)
+				return skipped == want, err
+			})
+		},
+	)
 	harness.ProcessOnly(sc, `^no webhook with the ID "(\w+)" is kept$`, func(ctx context.Context, name string) error {
 		var n int
 		if err := w.Row(ctx, `SELECT count(*) FROM webhooks WHERE id = $1`, []any{harness.UUIDOf(w.IDs[name])}, &n); err != nil {

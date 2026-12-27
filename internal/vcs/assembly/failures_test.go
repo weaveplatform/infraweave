@@ -103,7 +103,7 @@ func TestAccAJobThatEndsInFailureIsReported(t *testing.T) {
 			feedback.DeploymentRequest{Deployment: feedback.Deployment{Stack: port.DeploymentStack{ID: stack}, Run: port.DeploymentRun{ID: run}}},
 			stackOf, space.String(), &run,
 		},
-		{"a comment", commentFailed(comment), map[string]any{"account": w.acct, "id": run}, stackOf, space.String(), &run},
+		{"a plan's comment", commentFailed(comment), map[string]any{"account": w.acct, "id": run}, stackOf, space.String(), &run},
 		{"a push to a module", evaluationFailed, push.Evaluation{Module: module}, moduleOf, space.String(), nil},
 		{"a push to a stack that is gone", evaluationFailed, push.Evaluation{Stack: run}, internalerror.Component{Kind: internalerror.Stack, ID: run}, "", nil},
 		{"a delivery", nil, struct{}{}, accountOf, "", nil},
@@ -145,6 +145,28 @@ func TestAccAJobThatEndsInFailureIsReported(t *testing.T) {
 				t.Errorf("reported %+v in %q\nwant %+v in %q", got, events.events[0].Space, want, tt.space)
 			}
 		})
+	}
+}
+
+func TestAccARefusedNotificationCommentIsItsPolicysErrorInTheInboxOnly(t *testing.T) {
+	w := newWorld(t)
+	events := &raised{}
+	policy, space := kernel.NewULID(), kernel.NewULID()
+	f := failures{db: w.db, events: events}
+	refused := queue.Permanent(errors.New("HTTP 403 forbidden: no write access"))
+	comment := func(context.Context, kernel.AccountID, kernel.ULID) (feedback.Comment, error) {
+		return feedback.Comment{Policy: policy, Space: space, Body: "b"}, nil
+	}
+	handler := f.reporting("vcs.comment", "It failed.", commentFailed(comment), func(context.Context, queue.Job) error { return refused })
+	if err := handler(t.Context(), queue.Job{Account: w.acct.ULID, Payload: []byte(`{}`)}); !errors.Is(err, refused) {
+		t.Fatal(err)
+	}
+	want := internalerror.Document{
+		Error: "A notification to pull_request could not be sent.", Message: refused.Error(), Severity: internalerror.Error, Code: "delivery.pull_request",
+		Component: internalerror.Component{Kind: internalerror.PolicyComponent, ID: policy}, Cause: internalerror.Delivery,
+	}
+	if got := events.documents(t); len(got) != 1 || got[0] != want || !got[0].Cause.InboxOnly() || events.events[0].Space != space.String() {
+		t.Errorf("reported %+v, want %+v", got, want)
 	}
 }
 

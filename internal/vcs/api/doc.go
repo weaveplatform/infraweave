@@ -4,8 +4,10 @@
 // ErrRefNotFound when the repository lacks the ref. Feedback exposes only
 // event kinds, target selection and transaction-bound job enqueueing to
 // the events domain; its payloads carry identifiers rather than secrets.
-// Comments exposes queued, account-bound Upsert requests for notification
-// delivery. VCS jobs perform provider updates; plan comments use run-based keys.
+// Comments finds the open pull requests of a stack's or module's own
+// repository, and exposes queued, account-bound Upsert requests for
+// notification delivery. VCS jobs perform provider updates; plan comments use
+// run-based keys.
 //
 // # Input and output
 //

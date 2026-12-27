@@ -444,6 +444,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Keys:         keys,
 		Events:       events,
 		Feedback:     vcs.Feedback(),
+		Comments:     vcs.Comments(),
 		Log:          log,
 		Settings:     c.Events.Deliveries,
 		Usage:        c.Events.WorkerUsage,

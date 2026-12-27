@@ -81,8 +81,9 @@ func (a *deployedAPI) router() http.Handler {
 	r.Post("/api/v1/{collection}/search", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		edges := []map[string]any{}
-		for _, id := range a.kept[chi.URLParam(r, "collection")] {
+		ids := a.kept[chi.URLParam(r, "collection")]
+		edges := make([]map[string]any, 0, len(ids))
+		for _, id := range ids {
 			edges = append(edges, map[string]any{"node": map[string]string{"id": id}})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"edges": edges})
@@ -293,7 +294,15 @@ func TestUnitADeployedTargetDeletesWhatAScenarioCreatedNewestFirst(t *testing.T)
 	if err := d.end(t.Context(), w); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"stacks/" + prefix + "infra", "named-webhooks-integrations/" + prefix + "hook", "gitlab-integrations/" + prefix + "lab", "spaces/" + prefix + "team"}; !slices.Equal(api.deletes, want) {
+	if want := []string{
+		"stacks/" + prefix + "infra",
+		"named-webhooks-integrations/" + prefix + "hook",
+		"gitlab-integrations/" + prefix + "lab",
+		"spaces/" + prefix + "team",
+	}; !slices.Equal(
+		api.deletes,
+		want,
+	) {
 		t.Errorf("deleted %v; want %v", api.deletes, want)
 	}
 	if left, err := d.Leftovers(t.Context()); err != nil || len(left) != 0 {

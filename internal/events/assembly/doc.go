@@ -5,7 +5,7 @@
 //
 // # Input and output
 //
-// New takes the primary database, the keyring, the outbox, VCS Feedback,
+// New takes the primary database, the keyring, the outbox, VCS Feedback and Comments,
 // the notification policies' evaluator and input builder, the readers of
 // runs, their logs, accounts, stacks, modules, policies and worker samples, the
 // authorizer, the spaces, the expression registry, the object store that
