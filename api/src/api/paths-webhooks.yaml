@@ -188,6 +188,94 @@ components:
         - pageInfo
       type: object
       x-graphql-type: SearchNamedWebhooksIntegrationOutput
+    WebhookDeliveries:
+      description: WebhookDeliveries represents a paginated list of webhook deliveries.
+      properties:
+        nextToken:
+          description: |-
+            Token to use to fetch the next batch of webhook deliveries. If the token is
+            empty, the end of the list has been reached.
+          nullable: true
+          type: string
+        nodes:
+          description: Next batch of webhook deliveries.
+          items:
+            $ref: '#/components/schemas/WebhookDelivery'
+          type: array
+      required:
+        - nodes
+      type: object
+      x-graphql-type: WebhookDeliveries
+    WebhookDelivery:
+      description: WebhookDelivery represents a single webhook or audit trail delivery.
+      properties:
+        id:
+          description: Unique ID of the delivery.
+          type: string
+        status:
+          description: HTTP status of the delivery, 0 if the delivery failed.
+          format: int32
+          type: integer
+        timestamp:
+          description: Unix timestamp of the delivery.
+          format: int32
+          type: integer
+      required:
+        - id
+        - status
+        - timestamp
+      type: object
+      x-graphql-type: WebhookDelivery
+    WebhookDeliveryDetails:
+      description: WebhookDeliveryDetails represents extended details for a single webhook delivery.
+      properties:
+        requestBody:
+          description: Body of the request.
+          type: string
+        requestHeaders:
+          description: A list of headers from the request.
+          items:
+            $ref: '#/components/schemas/WebhookDeliveryHeader'
+          type: array
+        responseBody:
+          description: Body of the response.
+          type: string
+        responseError:
+          description: |-
+            Response error, if any. Response error means that the payload was not
+            delivered.
+          nullable: true
+          type: string
+        responseHeaders:
+          description: A list of headers from the response.
+          items:
+            $ref: '#/components/schemas/WebhookDeliveryHeader'
+          type: array
+      required:
+        - requestBody
+        - requestHeaders
+        - responseBody
+        - responseHeaders
+      type: object
+      x-graphql-type: WebhookDeliveryDetails
+    WebhookDeliveryHeader:
+      description: |-
+        WebhookDeliveryHeader represents a single header (request or response) in a
+        webhook delivery.
+      properties:
+        name:
+          description: Name of the header.
+          type: string
+        values:
+          description: Values of the header.
+          items:
+            type: string
+          type: array
+      required:
+        - name
+        - values
+      type: object
+      x-graphql-type: WebhookDeliveryHeader
 paths:
   /named-webhooks-integrations:
     post:
@@ -715,3 +803,115 @@ paths:
       x-infraweave-feature: webhooks
       x-infraweave-subject: list
       x-rest-style: search
+  /named-webhooks-integrations/{namedWebhooksIntegrationId}/deliveries:
+    get:
+      description: |-
+        The requests sent to the webhook, newest first, for as long as the
+        installation keeps them. token is the nextToken of the page before.
+      operationId: namedWebhooksIntegrationDeliveries
+      x-infraweave-feature: webhooks
+      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: namedWebhooksIntegrationId
+          required: true
+          schema:
+            type: string
+        - description: The nextToken of the page before; the first page without it.
+          in: query
+          name: token
+          schema:
+            type: string
+          x-graphql-arg: token
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveries'
+          description: The deliveries result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List a named webhook's deliveries
+      tags:
+        - Webhooks
+      x-graphql:
+        field: deliveries
+        operation: query
+        type: NamedWebhooksIntegration
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field
+  /named-webhooks-integrations/{namedWebhooksIntegrationId}/delivery-details:
+    get:
+      description: |-
+        One request sent to the webhook, with its answer. Each body is the first
+        64 KiB. The webhook's secret and the values of its secret headers read
+        `[redacted]`, also where the answer repeats them.
+      operationId: namedWebhooksIntegrationDeliveryDetails
+      x-infraweave-feature: webhooks
+      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: namedWebhooksIntegrationId
+          required: true
+          schema:
+            type: string
+        - description: The ID of the delivery.
+          in: query
+          name: key
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: key
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveryDetails'
+          description: The deliveryDetails result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Read a named webhook's delivery
+      tags:
+        - Webhooks
+      x-graphql:
+        field: deliveryDetails
+        operation: query
+        type: NamedWebhooksIntegration
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field

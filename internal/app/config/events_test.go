@@ -37,3 +37,20 @@ func TestUnitEventDeliverySettingsRefusals(t *testing.T) {
 		})
 	}
 }
+
+func TestUnitWebhookDeliverySettings(t *testing.T) {
+	t.Setenv("INFRAWEAVE_EVENTS_WEBHOOKS_TIMEOUT", "5s")
+	c, err := loadArgs(t, "--config", writeFile(t, "events:\n  webhooks:\n    fips: true\n    blocked_cidrs: [10.0.0.0/8]\n"))
+	if got := c.Events.Webhooks; err != nil || !got.FIPS || got.Timeout != 5*time.Second || got.MaxBody != 5<<20 || len(got.BlockedCIDRs) != 1 ||
+		got.BlockedCIDRs[0] != "10.0.0.0/8" {
+		t.Errorf("load = %+v, %v", c.Events.Webhooks, err)
+	}
+	if _, err := loadArgs(
+		t,
+		"--config",
+		writeFile(t, "events:\n  webhooks:\n    blocked_cidrs: [everything]\n"),
+	); err == nil ||
+		!strings.Contains(err.Error(), "events.webhooks.blocked_cidrs") {
+		t.Errorf("a range that is none: %v", err)
+	}
+}

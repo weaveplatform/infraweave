@@ -26,14 +26,16 @@ var ErrLocalPreview = errors.New("registry: the module does not enable local pre
 // space it lives in, its labels, sorted, the worker pool it names, if
 // any, and whether it is disabled, so it creates no run.
 type Module struct {
-	ID         kernel.ULID
-	Slug       string
-	Name       string
-	Provider   string
-	Space      kernel.ULID
-	Labels     []string
-	WorkerPool *kernel.ULID
-	Disabled   bool
+	ID   kernel.ULID
+	Slug string
+	Name string
+	// Description is empty without one.
+	Description string
+	Provider    string
+	Space       kernel.ULID
+	Labels      []string
+	WorkerPool  *kernel.ULID
+	Disabled    bool
 }
 
 // Modules reads an account's modules. Each method joins the transaction

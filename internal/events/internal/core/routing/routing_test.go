@@ -12,6 +12,7 @@ import (
 	eventsapi "github.com/weaveplatform/infraweave/internal/events/api"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/routing"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
@@ -41,6 +42,7 @@ type world struct {
 	done     int
 	skipped  map[string]int64
 	input    string
+	reached  []kernel.ULID
 }
 
 func (w *world) at(step string) error {
@@ -106,8 +108,12 @@ func (w *world) Slug(context.Context, kernel.AccountID) (string, error) { return
 func (w *world) service() *routing.Service {
 	return routing.New(routing.Deps{
 		Store: w, Evaluator: w, Inputs: w, Runs: w, Accounts: w, Metrics: w, Public: "https://weave.example/",
-		Sinks:    []string{routing.Inbox, routing.Slack},
-		Allowed:  func(context.Context, kernel.AccountID) (bool, error) { return w.allowed, w.at("allowed") },
+		Sinks:   []string{routing.Inbox, routing.Slack},
+		Allowed: func(context.Context, kernel.AccountID) (bool, error) { return w.allowed, w.at("allowed") },
+		Webhooks: func(_ context.Context, _ kernel.AccountID, space kernel.ULID) ([]webhooks.Labelled, error) {
+			w.reached = append(w.reached, space)
+			return []webhooks.Labelled{{Slug: "pager", Labels: []string{"ops"}}}, w.at("webhooks")
+		},
 		Enqueue:  func(_ context.Context, k port.Key) error { w.enqueued = append(w.enqueued, k); return w.at("enqueue") },
 		Atomic:   func(ctx context.Context, f func(context.Context) error) error { return f(ctx) },
 		Complete: func(context.Context, queue.Job) error { w.done++; return w.at("complete") },
@@ -236,11 +242,16 @@ func TestUnitARunsFactsAreThoseOfTheEvent(t *testing.T) {
 		Stack:          runsapi.UpdatedStack{ID: "infra"},
 		PolicyReceipts: []runsapi.PolicyReceiptSummary{{Type: "PLAN", Name: "guard", Outcome: "WARN"}}, PlanPolicyDecision: &runsapi.PlanPolicyDecision{Warn: []string{"careful"}},
 	}
-	if err := w.service().Consume(t.Context(), eventOf(t, runsapi.UpdatedKind, kernel.NewULID(), doc), queue.Job{}); err != nil {
+	space := kernel.NewULID()
+	if err := w.service().Consume(t.Context(), eventOf(t, runsapi.UpdatedKind, space, doc), queue.Job{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(w.facts) != 1 || len(w.inserted) != 0 {
 		t.Fatalf("facts %+v, deliveries %+v", w.facts, w.inserted)
+	}
+	if hooks := w.facts[0].Webhooks; len(hooks) != 1 || hooks[0].ID != "pager" || !slices.Equal(hooks[0].Labels, []string{"ops"}) ||
+		!slices.Equal(w.reached, []kernel.ULID{space}) {
+		t.Errorf("the policy sees the webhooks %+v of %v", hooks, w.reached)
 	}
 	got := w.facts[0].Run
 	if got.Subject.Run.State != doc.State || !slices.Equal(*got.Subject.Run.Flags.Value, doc.Run.Flags) || got.Subject.Run.UpdatedAt.Unix() != 5 ||
@@ -273,7 +284,7 @@ func TestUnitARoutedEventIsNotEvaluatedAgain(t *testing.T) {
 }
 
 func TestUnitRoutingFailuresAreAnswered(t *testing.T) {
-	for _, step := range []string{"allowed", "route", "evaluate", "build", "slug", "run", "keep", "insert", "enqueue", "complete"} {
+	for _, step := range []string{"allowed", "route", "evaluate", "build", "slug", "webhooks", "run", "keep", "insert", "enqueue", "complete"} {
 		w := newWorld()
 		w.fail, w.decision = step, &policyapi.NotificationDecision{Inbox: []policyapi.InboxMessage{{}}}
 		if err := w.service().Consume(t.Context(), eventOf(t, runsapi.UpdatedKind, kernel.NewULID(), runsapi.Updated{}), queue.Job{}); !errors.Is(err, errStop) {

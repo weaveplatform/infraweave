@@ -116,6 +116,9 @@ func scan(row pgx.Row, extra ...any) (core.Stack, error) {
 	if err != nil {
 		return core.Stack{}, err //nolint:wrapcheck // callers name the read
 	}
+	if st.Description != nil {
+		st.Stack.Description = *st.Description
+	}
 	for _, c := range []struct {
 		doc []byte
 		to  **stacksapi.Commit
@@ -157,12 +160,12 @@ func (s *Store) Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID) 
 }
 
 // refColumns are a stacksapi.Stack's columns as scanRef reads them.
-const refColumns = `id, slug, name, space_id`
+const refColumns = `id, slug, name, space_id, coalesce(description, '')`
 
 // scanRef reads refColumns of acct's stack.
 func scanRef(acct kernel.AccountID, row pgx.Row) (stacksapi.Stack, error) {
 	st := stacksapi.Stack{Account: acct}
-	err := row.Scan(&st.ID, &st.Slug, &st.Name, &st.Space)
+	err := row.Scan(&st.ID, &st.Slug, &st.Name, &st.Space, &st.Description)
 	return st, err //nolint:wrapcheck // callers name the read
 }
 
@@ -315,7 +318,7 @@ func (s *Store) SetDeleting(ctx context.Context, acct kernel.AccountID, id kerne
 
 // Find lists acct's stacks in spaces that carry any of labels, by slug.
 func (s *Store) Find(ctx context.Context, acct kernel.AccountID, spaces []kernel.ULID, labels []string) ([]stacksapi.Stack, error) {
-	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT s.id, s.slug, s.name, s.space_id FROM stacks s
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT `+refColumns+` FROM stacks s
 		WHERE s.account_id = $1 AND s.space_id = ANY($2) AND EXISTS (
 			SELECT 1 FROM stack_labels l
 			WHERE l.account_id = s.account_id AND l.stack_id = s.id AND l.label = ANY($3))

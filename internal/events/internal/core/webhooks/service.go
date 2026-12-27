@@ -83,6 +83,15 @@ func (s *Service) Count(ctx context.Context, account kernel.AccountID) (int32, e
 	return int32(min(n, math.MaxInt32)), err //nolint:gosec,wrapcheck // bounded here; the store names the read
 }
 
+// ReachableFrom are the named webhooks a policy in space may send to.
+func (s *Service) ReachableFrom(ctx context.Context, account kernel.AccountID, space kernel.ULID) ([]Labelled, error) {
+	tree, err := s.d.Spaces.Tree(ctx, account)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the access domain names the read
+	}
+	return s.d.Store.WebhooksIn(ctx, account, Reach(tree, space)) //nolint:wrapcheck // the store names the read
+}
+
 // Create creates a named webhook for p, whose route has decided that p
 // administers the space in names.
 func (s *Service) Create(ctx context.Context, p kernel.Principal, in Input) (Webhook, error) {
@@ -249,12 +258,12 @@ func (s *Service) space(ctx context.Context, p kernel.Principal, slug string) (k
 }
 
 // ResourceType is the audit trail's type of a named webhook.
-const ResourceType = "NAMED_WEBHOOK"
+const ResourceType = "NAMED_WEBHOOKS_INTEGRATION"
 
 // audit records p's change of w. No secret is part of w or body.
 func (s *Service) audit(ctx context.Context, p kernel.Principal, verb, event string, w Webhook, body any) error {
 	// The metadata and every body are plain fields, so they always encode.
-	meta, _ := json.Marshal(map[string]string{"name": w.Name, "endpoint": w.Endpoint})
+	meta, _ := json.Marshal(map[string]string{"id": w.Slug, "name": w.Name})
 	e := kernel.AuditEntry{
 		AccountID: p.AccountID.ULID, Actor: actorOf(p), Action: "named_webhook." + verb, EventType: event,
 		AffectedResource: kernel.AuditResource{Type: ResourceType, ID: w.Slug, Metadata: meta},

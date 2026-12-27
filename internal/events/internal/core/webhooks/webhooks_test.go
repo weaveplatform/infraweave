@@ -2,6 +2,7 @@ package webhooks_test
 
 import (
 	"context"
+	"crypto/fips140"
 	"errors"
 	"fmt"
 	"slices"
@@ -107,6 +108,16 @@ func (s *store) WebhookInSpace(_ context.Context, _ kernel.AccountID, space kern
 		}
 	}
 	return false, s.err("space")
+}
+
+func (s *store) WebhooksIn(_ context.Context, _ kernel.AccountID, spaces []kernel.ULID) ([]webhooks.Labelled, error) {
+	var out []webhooks.Labelled
+	for _, w := range s.hooks {
+		if slices.Contains(spaces, w.Space) {
+			out = append(out, webhooks.Labelled{Slug: w.Slug, Labels: w.Labels})
+		}
+	}
+	return out, s.err("reach")
 }
 
 func (s *store) Audit(_ context.Context, e kernel.AuditEntry) error {
@@ -348,7 +359,15 @@ func TestUnitNoAuditEntryHoldsASecret(t *testing.T) {
 	}
 	actions := make([]string, 0, len(f.store.audits))
 	for _, e := range f.store.audits {
-		if text := string(e.Body) + string(e.AffectedResource.Metadata) + fmt.Sprintf("%+v", e); strings.Contains(text, "signing-secret") || strings.Contains(text, "header-secret") {
+		if text := string(
+			e.Body,
+		) + string(
+			e.AffectedResource.Metadata,
+		) + fmt.Sprintf(
+			"%+v",
+			e,
+		); strings.Contains(text, "signing-secret") ||
+			strings.Contains(text, "header-secret") {
 			t.Errorf("the audit trail holds a secret: %s", text)
 		}
 		actions = append(actions, e.Actor.Username+" "+e.Action)
@@ -497,5 +516,30 @@ func TestUnitManagementReportsWhatFails(t *testing.T) {
 	}
 	if webhooks.New(webhooks.Deps{}) == nil {
 		t.Error("no service on the process clock")
+	}
+}
+
+func TestUnitAPolicyReachesTheWebhooksOfItsSpaceAndThoseItInheritsFrom(t *testing.T) {
+	f := newFixture()
+	f.pager(t)
+	for space, want := range map[kernel.ULID]int{f.spaces.top: 1, f.spaces.team: 1, f.spaces.apart: 0} {
+		if got, err := f.ReachableFrom(t.Context(), caller.AccountID, space); err != nil || len(got) != want {
+			t.Errorf("reached %+v, %v, want %d", got, err, want)
+		}
+	}
+	f.spaces.fail = "tree"
+	if _, err := f.ReachableFrom(t.Context(), caller.AccountID, f.spaces.top); !errors.Is(err, errDown) {
+		t.Errorf("without the spaces: %v", err)
+	}
+}
+
+func TestUnitAShortSecretIsRefusedUnderFIPS(t *testing.T) {
+	in := input()
+	short := "short"
+	in.Secret = &short
+	_, err := newFixture().Create(t.Context(), caller, in)
+	invalid, refused := errors.AsType[*kernel.Invalid](err)
+	if refused != fips140.Enforced() || (refused && invalid.Errors[0].Pointer != "/secret") {
+		t.Errorf("created with %v", err)
 	}
 }

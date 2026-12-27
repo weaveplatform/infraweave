@@ -25,6 +25,8 @@ type Stack struct {
 	Slug    string
 	Name    string
 	Space   kernel.ULID
+	// Description is empty without one.
+	Description string
 }
 
 // AttachedPolicy is the readable policy projection of an effective attachment.

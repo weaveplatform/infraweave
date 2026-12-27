@@ -2,6 +2,7 @@ package webhooks
 
 import (
 	"context"
+	"crypto/fips140"
 	"errors"
 	"fmt"
 	"net/url"
@@ -54,6 +55,12 @@ type Header struct {
 	Value crypt.Value
 }
 
+// Labelled is what a notification policy reads of a named webhook.
+type Labelled struct {
+	Slug   string
+	Labels []string
+}
+
 // Fields are the fields a search of named webhooks filters and orders by.
 var Fields = []search.Field{
 	{Name: "name", Type: search.String, Orderable: true},
@@ -93,6 +100,8 @@ type Store interface {
 	SuggestWebhooks(ctx context.Context, account kernel.AccountID, in search.SuggestionsInput, scope Scope) (search.Suggestions, error)
 	CountNamedWebhooks(ctx context.Context, account kernel.AccountID) (int64, error)
 	WebhookInSpace(ctx context.Context, account kernel.AccountID, space kernel.ULID) (bool, error)
+	// WebhooksIn are the named webhooks in spaces, by ID.
+	WebhooksIn(ctx context.Context, account kernel.AccountID, spaces []kernel.ULID) ([]Labelled, error)
 	Audit(ctx context.Context, e kernel.AuditEntry) error
 }
 
@@ -138,6 +147,9 @@ func check(in Input) error {
 	}
 	if e := CheckEndpoint(in.Endpoint); e != nil {
 		errs = append(errs, *e)
+	}
+	if in.Secret != nil && *in.Secret != "" && ShortSecret([]byte(*in.Secret)) {
+		errs = append(errs, field("/secret", kernel.ReasonFormat, fmt.Sprintf("secret must hold at least %d bytes in FIPS 140-3 mode", MinFIPSSecret)))
 	}
 	if len(errs) > 0 {
 		return &kernel.Invalid{Detail: refused, Errors: errs}
@@ -222,3 +234,10 @@ func Reach(tree []accessapi.SpaceNode, space kernel.ULID) []kernel.ULID {
 	}
 	return out
 }
+
+// MinFIPSSecret is the shortest key HMAC takes in FIPS 140-only mode, in
+// bytes. The library panics on a shorter one.
+const MinFIPSSecret = 14
+
+// ShortSecret reports whether this process can't sign with secret.
+func ShortSecret(secret []byte) bool { return fips140.Enforced() && len(secret) < MinFIPSSecret }

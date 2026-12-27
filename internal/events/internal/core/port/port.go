@@ -2,6 +2,7 @@ package port
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"time"
 
@@ -19,6 +20,16 @@ type Key struct {
 	Sink      string      `json:"sink"`
 	Target    string      `json:"target"`
 	RuleIndex int         `json:"rule"`
+}
+
+// DeliveryID identifies the delivery k names to whoever receives it. It is
+// made from k alone, so a delivery that is sent again has the same one.
+func (k Key) DeliveryID() kernel.ULID {
+	raw, _ := json.Marshal(k) //nolint:errchkjson // two ULIDs, two strings and a number always encode
+	sum := sha256.Sum256(raw)
+	id := k.EventID
+	copy(id[6:], sum[:])
+	return id
 }
 
 // ErrorTarget is the target of an internal error's own entry in the inbox.
@@ -67,13 +78,13 @@ type Message struct {
 }
 
 // Sink sends one kind of delivery. Deliver sends m. When it answers no
-// error, the delivery is recorded as delivered and the function it answers,
-// unless nil, runs in the transaction that records it, for what the sink
-// must remember exactly once. A *Skip records why nothing was sent, a
-// queue.Permanent error fails the delivery at once, and any other error is
-// retried until the job's last attempt. Its text becomes the delivery's
-// reason, so it names the provider's code and message and never a
-// credential.
+// error, the delivery is recorded as delivered. A *Skip records why nothing
+// was sent, a queue.Permanent error fails the delivery at once, and any
+// other error is retried until the job's last attempt. Its text becomes the
+// delivery's reason, so it names the provider's code and message and never
+// a credential. The function it answers, unless nil, runs in the transaction
+// that records the delivery as delivered or failed, for what the sink must
+// remember exactly once.
 type Sink interface {
 	Name() string
 	Deliver(ctx context.Context, m Message) (func(context.Context) error, error)

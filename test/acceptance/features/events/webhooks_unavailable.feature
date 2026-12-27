@@ -6,7 +6,7 @@ Feature: Webhooks while PostgreSQL is down
   scenario stops.
   ref: decision 0006
 
-  @op:namedWebhooksIntegrationCreate @op:namedWebhooksIntegration @op:namedWebhooksIntegrationUpdate @op:namedWebhooksIntegrationPatch @op:namedWebhooksIntegrationDelete @op:namedWebhooksIntegrationSetHeaders @op:namedWebhooksIntegrationDeleteHeaders @op:searchNamedWebhooksIntegrations @op:searchNamedWebhooksIntegrationsSuggestions @case:failure
+  @op:namedWebhooksIntegrationCreate @op:namedWebhooksIntegration @op:namedWebhooksIntegrationUpdate @op:namedWebhooksIntegrationPatch @op:namedWebhooksIntegrationDelete @op:namedWebhooksIntegrationSetHeaders @op:namedWebhooksIntegrationDeleteHeaders @op:namedWebhooksIntegrationDeliveries @op:namedWebhooksIntegrationDeliveryDetails @op:searchNamedWebhooksIntegrations @op:searchNamedWebhooksIntegrationsSuggestions @case:failure
   Scenario: Webhook operations answer 503 while PostgreSQL is down
     Given a running infraweave server on a PostgreSQL of its own
     When the accountAdmin key is exchanged through A for token "admin"
@@ -21,3 +21,5 @@ Feature: Webhooks while PostgreSQL is down
     And "POST /api/v1/named-webhooks-integrations/pager/delete-headers" through A with token "admin" and '{"headerKeys":[]}' answers a 503 problem "service-unavailable"
     And "POST /api/v1/named-webhooks-integrations/search" through A with token "admin" and '{}' answers a 503 problem "service-unavailable"
     And "POST /api/v1/named-webhooks-integrations/search/suggestions" through A with token "admin" and '{}' answers a 503 problem "service-unavailable"
+    And "GET /api/v1/named-webhooks-integrations/pager/deliveries" through A with token "admin" answers a 503 problem "service-unavailable"
+    And "GET /api/v1/named-webhooks-integrations/pager/delivery-details?key=01KACME0000000000000000009" through A with token "admin" answers a 503 problem "service-unavailable"

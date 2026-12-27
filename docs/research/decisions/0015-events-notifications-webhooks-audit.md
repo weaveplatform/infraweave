@@ -586,19 +586,19 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 | `notifications` | `(account, id)` | The inbox |
 | `webhooks` | `(account, id)` | The endpoints: kind `named`, `stack` or `audit`, with its sealed signing secret |
 | `webhook_secret_headers` | `(account, webhook, name)` | A webhook's sealed header values |
+| `webhook_deliveries` | `(account, id)` | One row per request to a webhook: status, and sealed headers and error. Its bodies are in the `deliveries` store |
+| `webhook_failure_counts` | `(account, webhook)` | Consecutive failures for auto-disable |
 | `audit_trail_entries` | `(account, id)` | The account's trail |
 | `organization_audit_trail_entries` | `(organization, id)` | The organization's trail: entries with an organization and no account |
 | `vcs_pr_comments` | `(integration, repository, pull request, deduplication key)` | Comment ID to edit; decision [0012](0012-vcs-integration-model.md) owns it |
 
 The sinks' tables are planned with the sinks, in P18 and P18b of the
 [implementation plan](../../implementation/plan.md): report 28's
-`webhook_deliveries`, `slack_integrations` and
-`stack_slack_subscriptions`
+`slack_integrations` and `stack_slack_subscriptions`
 ([28 section 12.9](../reference/28-data-model.md#129-events)), plus:
 
 | Table | Key | Purpose |
 |---|---|---|
-| `webhook_failure_counts` | `webhook` | Consecutive failures for auto-disable |
 | `slack_app_config` | `account` | The account's own Slack app: its ID in the inbound address, client ID, and sealed client and signing secrets |
 | `slack_messages` | `(channel, run or thread key)` | `ts` and `last_state_version` |
 | `teams_app_config` | `account` | The account's own bot: its ID in the inbound address, tenant, app ID, sealed client secret and cloud |

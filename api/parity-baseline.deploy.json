@@ -9,8 +9,6 @@
         "managedUserGroupIntegrationDelete",
         "managedUserGroupIntegrationUpdate",
         "managedUserGroupIntegrations",
-        "namedWebhooksIntegrationDeliveries",
-        "namedWebhooksIntegrationDeliveryDetails",
         "slackAppConfig",
         "slackAppConfigDelete",
         "slackAppConfigSet",

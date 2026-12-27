@@ -11,6 +11,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	eventsapi "github.com/weaveplatform/infraweave/internal/events/api"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
@@ -43,7 +44,8 @@ func Kinds() []string {
 }
 
 // Deps are the router's. Allowed reports whether an account has
-// notification policies. Enqueue enqueues a delivery's job in the
+// notification policies. Webhooks answers the named webhooks a policy in a
+// space may send to. Enqueue enqueues a delivery's job in the
 // transaction on its context.
 type Deps struct {
 	Store     port.Occurrences
@@ -51,6 +53,7 @@ type Deps struct {
 	Inputs    policyapi.NotificationInputBuilder
 	Runs      policyapi.EventRuns
 	Accounts  accessapi.Accounts
+	Webhooks  func(ctx context.Context, account kernel.AccountID, space kernel.ULID) ([]webhooks.Labelled, error)
 	Allowed   func(context.Context, kernel.AccountID) (bool, error)
 	Sinks     []string
 	Enqueue   func(context.Context, port.Key) error

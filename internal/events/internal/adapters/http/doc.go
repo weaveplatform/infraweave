@@ -10,15 +10,15 @@
 // the account.
 //
 // The webhook operations create, change, delete, read and search named
-// webhooks and set and remove their secret headers. The controls have
-// decided on the webhook's space. No answer holds a secret or a secret
+// webhooks, set and remove their secret headers, and read what was sent to
+// one and answered. The controls have decided on the webhook's space. No answer holds a secret or a secret
 // header's value.
 //
 // # Dependencies
 //
-// It imports the inbox and webhooks cores, the access API, internal/kernel,
+// It imports the inbox, webhooks and calling cores, the access API, internal/kernel,
 // platform/crypt, the generated API and platform/httpkit's apisearch,
-// problem and strict. The events domain's assembly constructs it.
+// page, problem and strict. The events domain's assembly constructs it.
 //
 // ref: decision 0015 § "Inbox"
 package http

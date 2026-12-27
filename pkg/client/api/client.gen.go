@@ -12452,6 +12452,57 @@ type VersionsConnection struct {
 	Node Version `json:"node"`
 }
 
+// WebhookDeliveries WebhookDeliveries represents a paginated list of webhook deliveries.
+type WebhookDeliveries struct {
+	// NextToken Token to use to fetch the next batch of webhook deliveries. If the token is
+	// empty, the end of the list has been reached.
+	NextToken *string `json:"nextToken,omitempty"`
+
+	// Nodes Next batch of webhook deliveries.
+	Nodes []WebhookDelivery `json:"nodes"`
+}
+
+// WebhookDelivery WebhookDelivery represents a single webhook or audit trail delivery.
+type WebhookDelivery struct {
+	// Id Unique ID of the delivery.
+	Id string `json:"id"`
+
+	// Status HTTP status of the delivery, 0 if the delivery failed.
+	Status int32 `json:"status"`
+
+	// Timestamp Unix timestamp of the delivery.
+	Timestamp int32 `json:"timestamp"`
+}
+
+// WebhookDeliveryDetails WebhookDeliveryDetails represents extended details for a single webhook delivery.
+type WebhookDeliveryDetails struct {
+	// RequestBody Body of the request.
+	RequestBody string `json:"requestBody"`
+
+	// RequestHeaders A list of headers from the request.
+	RequestHeaders []WebhookDeliveryHeader `json:"requestHeaders"`
+
+	// ResponseBody Body of the response.
+	ResponseBody string `json:"responseBody"`
+
+	// ResponseError Response error, if any. Response error means that the payload was not
+	// delivered.
+	ResponseError *string `json:"responseError,omitempty"`
+
+	// ResponseHeaders A list of headers from the response.
+	ResponseHeaders []WebhookDeliveryHeader `json:"responseHeaders"`
+}
+
+// WebhookDeliveryHeader WebhookDeliveryHeader represents a single header (request or response) in a
+// webhook delivery.
+type WebhookDeliveryHeader struct {
+	// Name Name of the header.
+	Name string `json:"name"`
+
+	// Values Values of the header.
+	Values []string `json:"values"`
+}
+
 // WebhooksIntegration Webhooks integration info to send webhooks for stack
 type WebhooksIntegration struct {
 	// Deleted Deleted boolean
@@ -14067,6 +14118,18 @@ type NamedWebhooksIntegrationUpdateParams struct {
 type NamedWebhooksIntegrationDeleteHeadersParams struct {
 	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// NamedWebhooksIntegrationDeliveriesParams defines parameters for NamedWebhooksIntegrationDeliveries.
+type NamedWebhooksIntegrationDeliveriesParams struct {
+	// Token The nextToken of the page before; the first page without it.
+	Token *string `form:"token,omitempty" json:"token,omitempty"`
+}
+
+// NamedWebhooksIntegrationDeliveryDetailsParams defines parameters for NamedWebhooksIntegrationDeliveryDetails.
+type NamedWebhooksIntegrationDeliveryDetailsParams struct {
+	// Key The ID of the delivery.
+	Key string `form:"key" json:"key"`
 }
 
 // NamedWebhooksIntegrationSetHeadersParams defines parameters for NamedWebhooksIntegrationSetHeaders.
@@ -20864,6 +20927,23 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /named-webhooks-integrations/{namedWebhooksIntegrationId}/delete-headers (the `NamedWebhooksIntegrationDeleteHeaders` operationId).
 	NamedWebhooksIntegrationDeleteHeaders(ctx context.Context, namedWebhooksIntegrationId string, params *NamedWebhooksIntegrationDeleteHeadersParams, body NamedWebhooksIntegrationDeleteHeadersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// NamedWebhooksIntegrationDeliveries List a named webhook's deliveries
+	//
+	// The requests sent to the webhook, newest first, for as long as the
+	// installation keeps them. token is the nextToken of the page before.
+	//
+	// Corresponds with GET /named-webhooks-integrations/{namedWebhooksIntegrationId}/deliveries (the `NamedWebhooksIntegrationDeliveries` operationId).
+	NamedWebhooksIntegrationDeliveries(ctx context.Context, namedWebhooksIntegrationId string, params *NamedWebhooksIntegrationDeliveriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// NamedWebhooksIntegrationDeliveryDetails Read a named webhook's delivery
+	//
+	// One request sent to the webhook, with its answer. Each body is the first
+	// 64 KiB. The webhook's secret and the values of its secret headers read
+	// `[redacted]`, also where the answer repeats them.
+	//
+	// Corresponds with GET /named-webhooks-integrations/{namedWebhooksIntegrationId}/delivery-details (the `NamedWebhooksIntegrationDeliveryDetails` operationId).
+	NamedWebhooksIntegrationDeliveryDetails(ctx context.Context, namedWebhooksIntegrationId string, params *NamedWebhooksIntegrationDeliveryDetailsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// NamedWebhooksIntegrationSetHeadersWithBody Set Webhook Headers
 	//
@@ -30835,6 +30915,43 @@ func (c *Client) NamedWebhooksIntegrationDeleteHeadersWithBody(ctx context.Conte
 // Corresponds with POST /named-webhooks-integrations/{namedWebhooksIntegrationId}/delete-headers (the `NamedWebhooksIntegrationDeleteHeaders` operationId).
 func (c *Client) NamedWebhooksIntegrationDeleteHeaders(ctx context.Context, namedWebhooksIntegrationId string, params *NamedWebhooksIntegrationDeleteHeadersParams, body NamedWebhooksIntegrationDeleteHeadersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewNamedWebhooksIntegrationDeleteHeadersRequest(c.Server, namedWebhooksIntegrationId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// NamedWebhooksIntegrationDeliveries List a named webhook's deliveries
+//
+// The requests sent to the webhook, newest first, for as long as the
+// installation keeps them. token is the nextToken of the page before.
+//
+// Corresponds with GET /named-webhooks-integrations/{namedWebhooksIntegrationId}/deliveries (the `NamedWebhooksIntegrationDeliveries` operationId).
+func (c *Client) NamedWebhooksIntegrationDeliveries(ctx context.Context, namedWebhooksIntegrationId string, params *NamedWebhooksIntegrationDeliveriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewNamedWebhooksIntegrationDeliveriesRequest(c.Server, namedWebhooksIntegrationId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// NamedWebhooksIntegrationDeliveryDetails Read a named webhook's delivery
+//
+// One request sent to the webhook, with its answer. Each body is the first
+// 64 KiB. The webhook's secret and the values of its secret headers read
+// `[redacted]`, also where the answer repeats them.
+//
+// Corresponds with GET /named-webhooks-integrations/{namedWebhooksIntegrationId}/delivery-details (the `NamedWebhooksIntegrationDeliveryDetails` operationId).
+func (c *Client) NamedWebhooksIntegrationDeliveryDetails(ctx context.Context, namedWebhooksIntegrationId string, params *NamedWebhooksIntegrationDeliveryDetailsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewNamedWebhooksIntegrationDeliveryDetailsRequest(c.Server, namedWebhooksIntegrationId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -51792,6 +51909,124 @@ func NewNamedWebhooksIntegrationDeleteHeadersRequestWithBody(server string, name
 	return req, nil
 }
 
+// NewNamedWebhooksIntegrationDeliveriesRequest constructs an http.Request for the NamedWebhooksIntegrationDeliveries method
+func NewNamedWebhooksIntegrationDeliveriesRequest(server string, namedWebhooksIntegrationId string, params *NamedWebhooksIntegrationDeliveriesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "namedWebhooksIntegrationId", namedWebhooksIntegrationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/named-webhooks-integrations/" + pathParam0 + "/deliveries"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Token != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "token", *params.Token, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewNamedWebhooksIntegrationDeliveryDetailsRequest constructs an http.Request for the NamedWebhooksIntegrationDeliveryDetails method
+func NewNamedWebhooksIntegrationDeliveryDetailsRequest(server string, namedWebhooksIntegrationId string, params *NamedWebhooksIntegrationDeliveryDetailsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "namedWebhooksIntegrationId", namedWebhooksIntegrationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/named-webhooks-integrations/" + pathParam0 + "/delivery-details"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "key", params.Key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewNamedWebhooksIntegrationSetHeadersRequest calls the generic NamedWebhooksIntegrationSetHeaders builder with application/json body
 func NewNamedWebhooksIntegrationSetHeadersRequest(server string, namedWebhooksIntegrationId string, params *NamedWebhooksIntegrationSetHeadersParams, body NamedWebhooksIntegrationSetHeadersJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -71972,6 +72207,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /named-webhooks-integrations/{namedWebhooksIntegrationId}/delete-headers (the `NamedWebhooksIntegrationDeleteHeaders` operationId).
 	NamedWebhooksIntegrationDeleteHeadersWithResponse(ctx context.Context, namedWebhooksIntegrationId string, params *NamedWebhooksIntegrationDeleteHeadersParams, body NamedWebhooksIntegrationDeleteHeadersJSONRequestBody, reqEditors ...RequestEditorFn) (*NamedWebhooksIntegrationDeleteHeadersResponse, error)
+
+	// NamedWebhooksIntegrationDeliveriesWithResponse List a named webhook's deliveries
+	//
+	// The requests sent to the webhook, newest first, for as long as the
+	// installation keeps them. token is the nextToken of the page before.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /named-webhooks-integrations/{namedWebhooksIntegrationId}/deliveries (the `NamedWebhooksIntegrationDeliveries` operationId).
+	NamedWebhooksIntegrationDeliveriesWithResponse(ctx context.Context, namedWebhooksIntegrationId string, params *NamedWebhooksIntegrationDeliveriesParams, reqEditors ...RequestEditorFn) (*NamedWebhooksIntegrationDeliveriesResponse, error)
+
+	// NamedWebhooksIntegrationDeliveryDetailsWithResponse Read a named webhook's delivery
+	//
+	// One request sent to the webhook, with its answer. Each body is the first
+	// 64 KiB. The webhook's secret and the values of its secret headers read
+	// `[redacted]`, also where the answer repeats them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /named-webhooks-integrations/{namedWebhooksIntegrationId}/delivery-details (the `NamedWebhooksIntegrationDeliveryDetails` operationId).
+	NamedWebhooksIntegrationDeliveryDetailsWithResponse(ctx context.Context, namedWebhooksIntegrationId string, params *NamedWebhooksIntegrationDeliveryDetailsParams, reqEditors ...RequestEditorFn) (*NamedWebhooksIntegrationDeliveryDetailsResponse, error)
 
 	// NamedWebhooksIntegrationSetHeadersWithBodyWithResponse Set Webhook Headers
 	//
@@ -100080,6 +100336,196 @@ func (r NamedWebhooksIntegrationDeleteHeadersResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r NamedWebhooksIntegrationDeleteHeadersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// NamedWebhooksIntegrationDeliveriesResponse200Headers the declared response headers of an HTTP 200 response for NamedWebhooksIntegrationDeliveries
+type NamedWebhooksIntegrationDeliveriesResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// NamedWebhooksIntegrationDeliveriesResponse429Headers the declared response headers of an HTTP 429 response for NamedWebhooksIntegrationDeliveries
+type NamedWebhooksIntegrationDeliveriesResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// NamedWebhooksIntegrationDeliveriesResponse503Headers the declared response headers of an HTTP 503 response for NamedWebhooksIntegrationDeliveries
+type NamedWebhooksIntegrationDeliveriesResponse503Headers struct {
+	RetryAfter *int
+}
+
+type NamedWebhooksIntegrationDeliveriesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookDeliveries
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *NamedWebhooksIntegrationDeliveriesResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *NamedWebhooksIntegrationDeliveriesResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *NamedWebhooksIntegrationDeliveriesResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r NamedWebhooksIntegrationDeliveriesResponse) GetJSON200() *WebhookDeliveries {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r NamedWebhooksIntegrationDeliveriesResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r NamedWebhooksIntegrationDeliveriesResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r NamedWebhooksIntegrationDeliveriesResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r NamedWebhooksIntegrationDeliveriesResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r NamedWebhooksIntegrationDeliveriesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r NamedWebhooksIntegrationDeliveriesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r NamedWebhooksIntegrationDeliveriesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r NamedWebhooksIntegrationDeliveriesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// NamedWebhooksIntegrationDeliveryDetailsResponse200Headers the declared response headers of an HTTP 200 response for NamedWebhooksIntegrationDeliveryDetails
+type NamedWebhooksIntegrationDeliveryDetailsResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// NamedWebhooksIntegrationDeliveryDetailsResponse429Headers the declared response headers of an HTTP 429 response for NamedWebhooksIntegrationDeliveryDetails
+type NamedWebhooksIntegrationDeliveryDetailsResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// NamedWebhooksIntegrationDeliveryDetailsResponse503Headers the declared response headers of an HTTP 503 response for NamedWebhooksIntegrationDeliveryDetails
+type NamedWebhooksIntegrationDeliveryDetailsResponse503Headers struct {
+	RetryAfter *int
+}
+
+type NamedWebhooksIntegrationDeliveryDetailsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookDeliveryDetails
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *NamedWebhooksIntegrationDeliveryDetailsResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *NamedWebhooksIntegrationDeliveryDetailsResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *NamedWebhooksIntegrationDeliveryDetailsResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r NamedWebhooksIntegrationDeliveryDetailsResponse) GetJSON200() *WebhookDeliveryDetails {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r NamedWebhooksIntegrationDeliveryDetailsResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r NamedWebhooksIntegrationDeliveryDetailsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r NamedWebhooksIntegrationDeliveryDetailsResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r NamedWebhooksIntegrationDeliveryDetailsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r NamedWebhooksIntegrationDeliveryDetailsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r NamedWebhooksIntegrationDeliveryDetailsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r NamedWebhooksIntegrationDeliveryDetailsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r NamedWebhooksIntegrationDeliveryDetailsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -137593,6 +138039,39 @@ func (c *ClientWithResponses) NamedWebhooksIntegrationDeleteHeadersWithResponse(
 		return nil, err
 	}
 	return ParseNamedWebhooksIntegrationDeleteHeadersResponse(rsp)
+}
+
+// NamedWebhooksIntegrationDeliveriesWithResponse List a named webhook's deliveries
+//
+// The requests sent to the webhook, newest first, for as long as the
+// installation keeps them. token is the nextToken of the page before.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /named-webhooks-integrations/{namedWebhooksIntegrationId}/deliveries (the `NamedWebhooksIntegrationDeliveries` operationId).
+func (c *ClientWithResponses) NamedWebhooksIntegrationDeliveriesWithResponse(ctx context.Context, namedWebhooksIntegrationId string, params *NamedWebhooksIntegrationDeliveriesParams, reqEditors ...RequestEditorFn) (*NamedWebhooksIntegrationDeliveriesResponse, error) {
+	rsp, err := c.NamedWebhooksIntegrationDeliveries(ctx, namedWebhooksIntegrationId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseNamedWebhooksIntegrationDeliveriesResponse(rsp)
+}
+
+// NamedWebhooksIntegrationDeliveryDetailsWithResponse Read a named webhook's delivery
+//
+// One request sent to the webhook, with its answer. Each body is the first
+// 64 KiB. The webhook's secret and the values of its secret headers read
+// `[redacted]`, also where the answer repeats them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /named-webhooks-integrations/{namedWebhooksIntegrationId}/delivery-details (the `NamedWebhooksIntegrationDeliveryDetails` operationId).
+func (c *ClientWithResponses) NamedWebhooksIntegrationDeliveryDetailsWithResponse(ctx context.Context, namedWebhooksIntegrationId string, params *NamedWebhooksIntegrationDeliveryDetailsParams, reqEditors ...RequestEditorFn) (*NamedWebhooksIntegrationDeliveryDetailsResponse, error) {
+	rsp, err := c.NamedWebhooksIntegrationDeliveryDetails(ctx, namedWebhooksIntegrationId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseNamedWebhooksIntegrationDeliveryDetailsResponse(rsp)
 }
 
 // NamedWebhooksIntegrationSetHeadersWithBodyWithResponse Set Webhook Headers
@@ -175199,6 +175678,250 @@ func ParseNamedWebhooksIntegrationDeleteHeadersResponse(rsp *http.Response) (*Na
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers NamedWebhooksIntegrationDeleteHeadersResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseNamedWebhooksIntegrationDeliveriesResponse parses an HTTP response from a NamedWebhooksIntegrationDeliveriesWithResponse call
+func ParseNamedWebhooksIntegrationDeliveriesResponse(rsp *http.Response) (*NamedWebhooksIntegrationDeliveriesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &NamedWebhooksIntegrationDeliveriesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookDeliveries
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers NamedWebhooksIntegrationDeliveriesResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers NamedWebhooksIntegrationDeliveriesResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers NamedWebhooksIntegrationDeliveriesResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseNamedWebhooksIntegrationDeliveryDetailsResponse parses an HTTP response from a NamedWebhooksIntegrationDeliveryDetailsWithResponse call
+func ParseNamedWebhooksIntegrationDeliveryDetailsResponse(rsp *http.Response) (*NamedWebhooksIntegrationDeliveryDetailsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &NamedWebhooksIntegrationDeliveryDetailsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookDeliveryDetails
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers NamedWebhooksIntegrationDeliveryDetailsResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers NamedWebhooksIntegrationDeliveryDetailsResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers NamedWebhooksIntegrationDeliveryDetailsResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

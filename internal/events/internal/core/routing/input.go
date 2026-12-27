@@ -78,7 +78,14 @@ func (s *Service) input(ctx context.Context, event outbox.Event, f facts) (polic
 	if err != nil {
 		return policyapi.NotificationFacts{}, fmt.Errorf("name the account: %w", err)
 	}
+	hooks, err := s.d.Webhooks(ctx, account, Space(event))
+	if err != nil {
+		return policyapi.NotificationFacts{}, fmt.Errorf("list the webhooks the event reaches: %w", err)
+	}
 	out := policyapi.NotificationFacts{AccountName: name}
+	for _, h := range hooks {
+		out.Webhooks = append(out.Webhooks, policyapi.WebhookFacts{ID: h.Slug, Labels: h.Labels})
+	}
 	switch event.Kind {
 	case runsapi.UpdatedKind:
 		out.Run, err = s.runUpdated(ctx, account, event.Sequence, *f.updated)

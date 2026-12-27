@@ -22,7 +22,7 @@ type feedback struct{ vcsapi.Feedback }
 func (feedback) Kinds() []string { return []string{"run_updated"} }
 
 func TestUnitDomainBindings(t *testing.T) {
-	d, err := New(Deps{Feedback: feedback{}, Settings: Defaults(), Usage: DefaultUsage(), Inbox: DefaultInbox()})
+	d, err := New(Deps{Feedback: feedback{}, Settings: Defaults(), Usage: DefaultUsage(), Inbox: DefaultInbox(), Webhooks: DefaultWebhooks()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,11 +47,12 @@ func TestUnitDomainBindings(t *testing.T) {
 	}
 	if want := []string{
 		"account event_deliveries account_id", "account routed_events account_id", "account worker_usage_assessments account_id",
-		"account notifications account_id", "account webhooks account_id", "account webhook_secret_headers account_id", "space webhooks account_id,space_id",
+		"account notifications account_id", "account webhooks account_id", "account webhook_secret_headers account_id",
+		"account webhook_deliveries account_id", "account webhook_failure_counts account_id", "space webhooks account_id,space_id",
 	}; !slices.Equal(held, want) {
 		t.Fatalf("held %q, want %q", held, want)
 	}
-	if len(SealedColumns()) != 3 || len(d.Jobs()) != 1 {
+	if len(SealedColumns()) != 4 || len(d.Jobs()) != 1 {
 		t.Fatalf("sealed %+v, jobs %+v", SealedColumns(), d.Jobs())
 	}
 }
@@ -68,7 +69,12 @@ func TestUnitDomainConstructionRefusals(t *testing.T) {
 	if _, err := New(Deps{}); !errors.Is(err, ErrConfig) {
 		t.Fatalf("missing retention = %v", err)
 	}
-	if _, err := New(Deps{Feedback: feedback{}, Settings: Defaults(), Usage: DefaultUsage(), Inbox: DefaultInbox(), Meter: brokenMeter{}}); !errors.Is(err, errMeter) {
+	if _, err := New(
+		Deps{Feedback: feedback{}, Settings: Defaults(), Usage: DefaultUsage(), Inbox: DefaultInbox(), Webhooks: DefaultWebhooks(), Meter: brokenMeter{}},
+	); !errors.Is(
+		err,
+		errMeter,
+	) {
 		t.Fatalf("metric refusal = %v", err)
 	}
 }

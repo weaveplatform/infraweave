@@ -83,8 +83,12 @@ list of the settings themselves.
 | `vcs.webhook_secret_overlap` | | `INFRAWEAVE_VCS_WEBHOOK_SECRET_OVERLAP` | `24h`, positive; regenerating a webhook secret keeps the preceding secret valid for this window; another regenerate replaces that preceding secret |
 | `vcs.event_runs_ceiling` | | `INFRAWEAVE_VCS_EVENT_RUNS_CEILING` | `500`, at least 1; bounds the runs created by one delivery, including when its account has no configured cap; account limits can be null or 1 through this ceiling |
 | `policy.timeouts.push_event` | | `INFRAWEAVE_POLICY_TIMEOUTS_PUSH_EVENT` | `10m`, positive; verified deliveries keep a received-time deadline across queue attempts |
-| `events.deliveries.retention` | | `INFRAWEAVE_EVENTS_DELIVERIES_RETENTION` | `168h`, above `events.retention`; how long the record of each event's deliveries is kept |
+| `events.deliveries.retention` | | `INFRAWEAVE_EVENTS_DELIVERIES_RETENTION` | `168h`, above `events.retention`; how long the record of each event's deliveries, with the requests sent to webhooks and their answers, is kept |
 | `events.notifications.retention` | | `INFRAWEAVE_EVENTS_NOTIFICATIONS_RETENTION` | `336h`, more than `0`: how long an entry of the notification inbox stays after its last occurrence |
+| `events.webhooks.blocked_cidrs` | | `INFRAWEAVE_EVENTS_WEBHOOKS_BLOCKED_CIDRS` | none: address ranges no webhook is sent to. Loopback, link-local and unspecified addresses and `fd00:ec2::254` are always blocked. The address connected to is what counts, so webhooks ignore `HTTP_PROXY` |
+| `events.webhooks.fips` | | `INFRAWEAVE_EVENTS_WEBHOOKS_FIPS` | `false`; `true` leaves the SHA-1 signature `X-Signature` out of webhook requests, as `GODEBUG=fips140=only` does |
+| `events.webhooks.max_body` | | `INFRAWEAVE_EVENTS_WEBHOOKS_MAX_BODY` | `5242880` (5 MiB), above 0: a webhook request with a larger body fails without being sent |
+| `events.webhooks.timeout` | | `INFRAWEAVE_EVENTS_WEBHOOKS_TIMEOUT` | `10s`, above 0 and at most `20s`: how long a webhook may take to answer |
 | `events.worker_usage.limit` | | `INFRAWEAVE_EVENTS_WORKER_USAGE_LIMIT` | `0`, no limit: how many private workers one account may keep busy; reaching 60% of it raises a `worker_usage` event, and nothing stops at the limit |
 | `events.worker_usage.percentile` | | `INFRAWEAVE_EVENTS_WORKER_USAGE_PERCENTILE` | `95`, from 1 to 100: the percentile of the month's sampled minutes that is compared with the limit |
 | `worker.public_pool.enabled` | | `INFRAWEAVE_WORKER_PUBLIC_POOL_ENABLED` | `false`: whether the installation runs the public worker pool |

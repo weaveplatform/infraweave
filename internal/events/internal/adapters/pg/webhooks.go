@@ -22,8 +22,9 @@ import (
 //
 // ref: decision 0013
 var (
-	webhookSecret = crypt.Column{Table: "webhooks", Name: "secret_sealed", Key: []string{"account_id", "id"}}
-	webhookHeader = crypt.Column{Table: "webhook_secret_headers", Name: "value_sealed", Key: []string{"account_id", "webhook_id", "name"}}
+	webhookSecret   = crypt.Column{Table: "webhooks", Name: "secret_sealed", Key: []string{"account_id", "id"}}
+	webhookHeader   = crypt.Column{Table: "webhook_secret_headers", Name: "value_sealed", Key: []string{"account_id", "webhook_id", "name"}}
+	webhookExchange = crypt.Column{Table: "webhook_deliveries", Name: "exchange_sealed", Key: []string{"account_id", "id"}}
 )
 
 const webhookColumns = `w.account_id, w.id, w.space_id, w.slug, w.name, w.endpoint, w.enabled, w.retry_on_failure, w.labels,
@@ -93,7 +94,8 @@ VALUES ($1, $2, 'named', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 	return nil
 }
 
-// WriteWebhook replaces what a change may set.
+// WriteWebhook replaces what a change may set. A webhook that is switched on
+// again starts without failures.
 func (s *Store) WriteWebhook(ctx context.Context, w webhooks.Webhook, secret *crypt.Value) error {
 	if !tx.In(ctx) {
 		return queue.ErrNoTransaction
@@ -101,6 +103,12 @@ func (s *Store) WriteWebhook(ctx context.Context, w webhooks.Webhook, secret *cr
 	sealed, err := s.sealSecret(ctx, w.Account, w.ID, secret)
 	if err != nil {
 		return err
+	}
+	if w.Enabled {
+		if _, err := tx.Q(ctx, s.db).Exec(ctx, `DELETE FROM webhook_failure_counts c USING webhooks w
+WHERE w.account_id = $1 AND w.id = $2 AND NOT w.enabled AND c.account_id = w.account_id AND c.webhook_id = w.id`, w.Account, w.ID); err != nil {
+			return fmt.Errorf("clear a webhook's failures: %w", sql.Unavailable(err))
+		}
 	}
 	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE webhooks SET space_id = $3, name = $4, endpoint = $5, enabled = $6,
 	retry_on_failure = $7, labels = $8, updated_at = $9, version = $10, secret_sealed = coalesce($11, secret_sealed)

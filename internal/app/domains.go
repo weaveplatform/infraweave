@@ -86,6 +86,7 @@ type Objects interface {
 	vcsassembly.Objects
 	policiesassembly.Objects
 	registryassembly.Objects
+	eventsassembly.Objects
 }
 
 // newDomains constructs every domain on db, sealing under keys and signing
@@ -439,11 +440,30 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	stacks.BindSchedules(schedules.Schedules())
 	runs.BindDriftHooks(schedules.DriftHook())
 	eventSinks, err := eventsassembly.New(eventsassembly.Deps{
-		DB: db.Primary(), Keys: keys, Events: events, Feedback: vcs.Feedback(), Log: log,
-		Settings: c.Events.Deliveries, Usage: c.Events.WorkerUsage, Inbox: c.Events.Notifications, Public: c.Server.PublicURL,
-		Policies: policies.Evaluator(), PolicyInputs: policies.NotificationInputBuilder(),
-		Runs: runs.EventRuns(), Logs: runs.PhaseLogs(), Expressions: registry, Accounts: access.Accounts(), Authz: access.Authorizer(), Spaces: access.Spaces(),
-		Stacks: stacks.Stacks(), Modules: registryDomain.Modules(), Samples: workers.AccountSamples(),
+		DB:           db.Primary(),
+		Keys:         keys,
+		Events:       events,
+		Feedback:     vcs.Feedback(),
+		Log:          log,
+		Settings:     c.Events.Deliveries,
+		Usage:        c.Events.WorkerUsage,
+		Inbox:        c.Events.Notifications,
+		Webhooks:     c.Events.Webhooks,
+		Public:       c.Server.PublicURL,
+		Objects:      objects,
+		Policies:     policies.Evaluator(),
+		Identities:   policies.Identities(),
+		PolicyInputs: policies.NotificationInputBuilder(),
+		Runs:         runs.EventRuns(),
+		RunFacts:     runs.CheckFacts(),
+		Logs:         runs.PhaseLogs(),
+		Expressions:  registry,
+		Accounts:     access.Accounts(),
+		Authz:        access.Authorizer(),
+		Spaces:       access.Spaces(),
+		Stacks:       stacks.Stacks(),
+		Modules:      registryDomain.Modules(),
+		Samples:      workers.AccountSamples(),
 		NotificationsAllowed: func(ctx context.Context, account kernel.AccountID) (bool, error) {
 			org, err := access.AccountOrganization(ctx, account)
 			if err != nil {
@@ -454,6 +474,13 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 				return false, err //nolint:wrapcheck // names the feature
 			}
 			return features.Allowed(ctx, org, account, "notification-policies")
+		},
+		WebhooksAllowed: func(ctx context.Context, account kernel.AccountID) (bool, error) {
+			org, err := access.AccountOrganization(ctx, account)
+			if err != nil {
+				return false, fmt.Errorf("webhook account organization: %w", err)
+			}
+			return features.Allowed(ctx, org, account, "webhooks") //nolint:wrapcheck // names the feature
 		},
 	})
 	if err != nil {

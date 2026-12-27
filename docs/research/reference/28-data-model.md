@@ -612,7 +612,8 @@ deployment or blueprint as a nullable column on `stacks` (section 12.3).
 |---|---|---|---|---|---|
 | `webhooks` | `(account, id)` | kind (named, stack, audit), space, stack or module, ID, name, endpoint, sealed secret, enabled, retry on failure, labels, version | space, stack or module by kind | unique `(account, name)` and `(account, ID)` for named; unique `(account, stack or module, endpoint)`; one `audit` per account | Report 19 sections 6 to 8 |
 | `webhook_secret_headers` | `(account, webhook, name)` | sealed value | `webhook`, deleted with it | none beyond the key | Report 19 section 6 |
-| `webhook_deliveries` | `(webhook, id)` | status, timestamp, request and response object keys | `webhook` | `(webhook, timestamp)` for paging and retention | Report 19 section 6, "Delivery records" |
+| `webhook_deliveries` | `(account, id)` | webhook, delivery ID shared by a delivery's attempts, status, sealed headers and error, which bodies are kept, time | none, so that retention finds the bodies of a deleted webhook's | `(account, webhook, time)` for paging; `(account, delivery ID)`; `(time)` for retention | Report 19 section 6, "Delivery records" |
+| `webhook_failure_counts` | `(account, webhook)` | consecutive failures | `webhook`, deleted with it | none beyond the key | Decision 0015, "HTTP delivery" |
 | `audit_trail_entries` | `(account, ulid)` | actor, action, event type, affected resource, related resource, body, remote IP, created at | none | `(account, created_at)`; search fields | Report 19 section 8 |
 | `notifications` | `(account, id)` | type, target, severity, title, body, grouping key, occurrences, last occurrence, dismissed | none | unique `(account, target, grouping_key, title, body)` while open; `(account, dismissed, timestamp)` | Report 19 section 2 |
 | `slack_integrations` | `account` | team ID and name, environment, tokens | none | none beyond the key | Report 19 section 4 |

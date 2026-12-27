@@ -970,6 +970,14 @@ func (UnimplementedStrict) NamedWebhooksIntegrationDeleteHeaders(context.Context
 	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationDeleteHeaders", Route: "POST /named-webhooks-integrations/{namedWebhooksIntegrationId}/delete-headers"}
 }
 
+func (UnimplementedStrict) NamedWebhooksIntegrationDeliveries(context.Context, NamedWebhooksIntegrationDeliveriesRequestObject) (NamedWebhooksIntegrationDeliveriesResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationDeliveries", Route: "GET /named-webhooks-integrations/{namedWebhooksIntegrationId}/deliveries"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegrationDeliveryDetails(context.Context, NamedWebhooksIntegrationDeliveryDetailsRequestObject) (NamedWebhooksIntegrationDeliveryDetailsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationDeliveryDetails", Route: "GET /named-webhooks-integrations/{namedWebhooksIntegrationId}/delivery-details"}
+}
+
 func (UnimplementedStrict) NamedWebhooksIntegrationSetHeaders(context.Context, NamedWebhooksIntegrationSetHeadersRequestObject) (NamedWebhooksIntegrationSetHeadersResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationSetHeaders", Route: "POST /named-webhooks-integrations/{namedWebhooksIntegrationId}/set-headers"}
 }

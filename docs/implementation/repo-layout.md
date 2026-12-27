@@ -149,6 +149,7 @@ infraweave/
 │   │   ├── seal/                  sealed column, object stream and pool envelope formats; holds no keys (P2b)
 │   │   ├── expr/                  decision 0024's CEL engine and text templates; server and runner (P6)
 │   │   ├── mask/                  decision 0013's masker: literal values (P6), well-known patterns (P9); server and runner
+│   │   ├── egress/                the transport that never connects to a blocked address (P18)
 │   │   ├── rego/                  embedded OPA v1: prepared queries, capabilities, timeouts (P13)
 │   │   ├── httpkit/
 │   │   │   ├── problem/           RFC 9457 problems, decision 0003 slugs                   ← internal/server/problem
@@ -250,7 +251,7 @@ infraweave/
 │   ├── registry/                  hexagon: modules, versions, test cases, providers, GPG keys (P17, P17b)
 │   │   └── api/ assembly/ internal/{core/{module,version,testcase,provider,gpg,sharing,port},adapters/{http,protocol,pg}}/
 │   ├── events/                    hexagon: Commit checks sink (P12b); inbox, named and stack webhooks, streams, audit trail, Slack, Teams (P18, P18b)
-│   │   └── api/ assembly/ internal/{core/{delivery,inbox,port,rendering,routing,sending,usage,webhooks},adapters/{http,slack,teams,metrics,pg}}/
+│   │   └── api/ assembly/ internal/{core/{calling,delivery,inbox,port,rendering,routing,sending,usage,webhooks},adapters/{http,slack,teams,metrics,pg}}/
 │   ├── templates/                 flat: blueprints, templates, versions, deployments (P21)
 │   │   └── api/ assembly/ internal/{core,render,http,pg}/
 │   ├── resources/                 flat: managed entities, scans, generic search (P22, P22b)

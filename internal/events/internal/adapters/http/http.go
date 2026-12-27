@@ -27,12 +27,14 @@ type Inbox interface {
 type Server struct {
 	inbox    Inbox
 	webhooks Webhooks
+	attempts Attempts
 	spaces   Spaces
 }
 
-// New returns the partial over in and hooks, naming spaces through spaces.
-func New(in Inbox, hooks Webhooks, spaces Spaces) Server {
-	return Server{inbox: in, webhooks: hooks, spaces: spaces}
+// New returns the partial over in, hooks and the attempts to call them,
+// naming spaces through spaces.
+func New(in Inbox, hooks Webhooks, attempts Attempts, spaces Spaces) Server {
+	return Server{inbox: in, webhooks: hooks, attempts: attempts, spaces: spaces}
 }
 
 // NotificationCount counts the open entries of the caller's account.

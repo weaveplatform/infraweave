@@ -25,6 +25,7 @@ type CheckRun struct {
 	State          kernel.RunState
 	Sequence       int64
 	CommitSHA      string
+	AuthorLogin    *string
 	Branch         string
 	Tag            string
 	Local          bool

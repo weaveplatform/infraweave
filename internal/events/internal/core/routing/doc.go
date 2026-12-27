@@ -12,7 +12,7 @@
 //
 // # Dependencies
 //
-// It imports the domain's port contracts, the policies, runs, registry and
+// It imports the domain's port contracts, the webhooks core, the policies, runs, registry and
 // access APIs, platform/expr, internalerror, outbox, queue and tx. Assembly
 // binds the evaluator, the readers and the store.
 //

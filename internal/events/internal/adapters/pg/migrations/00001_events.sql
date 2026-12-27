@@ -121,3 +121,40 @@ CREATE TABLE webhook_secret_headers (
     PRIMARY KEY (account_id, webhook_id, name),
     FOREIGN KEY (account_id, webhook_id) REFERENCES webhooks (account_id, id) ON DELETE CASCADE
 );
+
+-- One row per request sent. It outlives its webhook, so that retention finds
+-- and deletes the bodies it names.
+CREATE TABLE webhook_deliveries (
+    account_id uuid NOT NULL,
+    id uuid NOT NULL,
+    webhook_id uuid NOT NULL,
+    delivery_id uuid NOT NULL,
+    status integer NOT NULL CHECK (status >= 0),
+    exchange_sealed bytea NOT NULL,
+    request_kept boolean NOT NULL,
+    response_kept boolean NOT NULL,
+    created_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, id)
+);
+
+CREATE INDEX webhook_deliveries_latest ON webhook_deliveries (account_id, webhook_id, created_at DESC, id DESC);
+CREATE INDEX webhook_deliveries_delivery ON webhook_deliveries (account_id, delivery_id);
+CREATE INDEX webhook_deliveries_created_at ON webhook_deliveries (created_at);
+
+COMMENT ON COLUMN webhook_deliveries.delivery_id IS
+    'The ID the receiver was given, which every attempt of one delivery shares.';
+COMMENT ON COLUMN webhook_deliveries.status IS
+    'The answer''s HTTP status, 0 without an answer.';
+COMMENT ON COLUMN webhook_deliveries.exchange_sealed IS
+    'The headers sent and answered, with the webhook''s secrets left out, and why there is no answer.';
+
+CREATE TABLE webhook_failure_counts (
+    account_id uuid NOT NULL,
+    webhook_id uuid NOT NULL,
+    failures integer NOT NULL CHECK (failures > 0),
+    PRIMARY KEY (account_id, webhook_id),
+    FOREIGN KEY (account_id, webhook_id) REFERENCES webhooks (account_id, id) ON DELETE CASCADE
+);
+
+COMMENT ON COLUMN webhook_failure_counts.failures IS
+    'Deliveries that failed since the last one that did not; no row when there are none.';

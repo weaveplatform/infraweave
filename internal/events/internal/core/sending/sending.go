@@ -99,7 +99,12 @@ func (s *Service) Deliver(ctx context.Context, job queue.Job) error {
 	if ctx.Err() != nil || !job.Ends(err) {
 		return err //nolint:wrapcheck // the queue retries the sink's own error
 	}
-	record := func(context.Context) error { return nil }
+	record := func(ctx context.Context) error {
+		if remember == nil {
+			return nil
+		}
+		return remember(ctx)
+	}
 	if m.Sink == s.d.Inbox && m.Target == port.ErrorTarget && m.Rule != nil {
 		original, originalErr := s.original(ctx, sink, m)
 		switch {
