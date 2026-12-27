@@ -36,9 +36,10 @@
 // logs filter-log-events on the log group the inventory names.
 // ServerPrincipal and WorkerPrincipal are provider.ServerPrincipalOf and
 // provider.WorkerPrincipalOf. AuditRecords looks up the CloudTrail events
-// AssumeRoleWithWebIdentity and AssumeRole in the region since a time and
-// keeps those whose role session name starts with a run asked for, which
-// the product starts every session name with.
+// AssumeRoleWithWebIdentity and AssumeRole since a time in the region and
+// in us-east-1, where launchers outside AWS sign in. It keeps the granted
+// ones whose role session name starts with a run asked for or whose token
+// subject names a stack asked for.
 //
 // A job that can mint GitHub tokens lets the CLI, Terraform's provider and
 // its S3 backend assume AWS_ROLE_ARN themselves: Environment swaps static

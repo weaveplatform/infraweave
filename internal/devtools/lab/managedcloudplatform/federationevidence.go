@@ -93,8 +93,9 @@ func (c CombinationRecord) String() string {
 type AuditOutcome struct {
 	CombinationRecord
 	// Matches are the strings a record names when it is this
-	// combination's: the granted runs' IDs and, on gcp, the stack of the
-	// relying party that admitted them.
+	// combination's: the granted runs' IDs and, where a record names the
+	// stack and not the run, the stack of the relying party that admitted
+	// them.
 	Matches []string               `json:"matches"`
 	Records []provider.AuditRecord `json:"records"`
 	Error   string                 `json:"error,omitempty"`
@@ -233,10 +234,10 @@ func (w *wholeRun) audit(ctx context.Context, j journal.Deployment, records []Co
 				continue
 			}
 			a.Matches = append(a.Matches, ad.Run)
-			// A gcp token's subject names the stack and not the run, so a
-			// Data Access entry of the token path is the run's by the
-			// relying party's stack.
-			if r.RunDeploysIntoCloud == provider.CloudGCP {
+			// A run's own token names the stack in its subject and not the
+			// run, and so does every gcp caller, so their records are the
+			// run's by the relying party's stack.
+			if r.RunDeploysIntoCloud == provider.CloudGCP || r.CredentialIssuingPath == capabilityprofile.CredentialIssuingPathOIDCToken {
 				a.Matches = append(a.Matches, rp.Stack)
 			}
 		}
@@ -245,9 +246,9 @@ func (w *wholeRun) audit(ctx context.Context, j journal.Deployment, records []Co
 		out = append(out, a)
 	}
 	deadline := w.p.now().Add(w.p.auditBound())
-	unreadable := map[string]bool{}
+	unreadable, told := map[string]bool{}, map[string]bool{}
 	for {
-		awaited := w.readAudit(ctx, j, out, since, unreadable)
+		awaited := w.readAudit(ctx, j, out, since, unreadable, told)
 		left := deadline.Sub(w.p.now())
 		if awaited == 0 || left <= 0 {
 			return out
@@ -264,8 +265,9 @@ func (w *wholeRun) audit(ctx context.Context, j journal.Deployment, records []Co
 // for its pending outcomes, recording each record against the outcomes
 // it matches, and answers how many outcomes are still pending in a cloud
 // that can be read again. A cloud whose read fails with a
-// permanentAuditError joins unreadable.
-func (w *wholeRun) readAudit(ctx context.Context, j journal.Deployment, out []AuditOutcome, since time.Time, unreadable map[string]bool) int {
+// permanentAuditError joins unreadable; of one a later read may answer,
+// the first error is printed and the cloud joins told.
+func (w *wholeRun) readAudit(ctx context.Context, j journal.Deployment, out []AuditOutcome, since time.Time, unreadable, told map[string]bool) int {
 	awaited := 0
 	for _, cloud := range auditClouds {
 		if unreadable[cloud] {
@@ -292,6 +294,9 @@ func (w *wholeRun) readAudit(ctx context.Context, j journal.Deployment, out []Au
 		if permanentAuditError(err) {
 			unreadable[cloud] = true
 			w.line("audit records: the " + cloud + " audit log cannot be read, so its combinations stay pending; " + AuditFile + " holds the error")
+		} else if err != nil && !told[cloud] {
+			told[cloud] = true
+			w.line("audit records: the " + cloud + " audit log was not read: " + err.Error())
 		}
 		for i := range out {
 			a := &out[i]

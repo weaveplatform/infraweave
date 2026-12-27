@@ -58,3 +58,16 @@ func TestUnitGCPAuditRecordsNeedTheFederationProject(t *testing.T) {
 		t.Errorf("AuditRecords without a federation project = %v after %v", err, c.calls)
 	}
 }
+
+// A refused call names the same caller as a granted one and proves
+// nothing.
+func TestUnitGCPARefusedCallIsNoAuditRecord(t *testing.T) {
+	c := &cloudRun{answer: func([]string, int) (string, string, int) {
+		return `[{"timestamp":"2026-12-17T09:05:00Z","protoPayload":{"methodName":"storage.objects.get","status":{"code":7,"message":"denied"},` +
+			`"authenticationInfo":{"principalEmail":"` + providertest.AuditRun + `@p.iam.gserviceaccount.com"}}}]`, "", 0
+	}}
+	fed := provider.Identifiers{gcp.FederationProjectIDKey: federationProject}
+	if got, err := coverageAdapter(c).AuditRecords(t.Context(), fed, providertest.AuditSince, []string{providertest.AuditRun}); err != nil || len(got) != 0 {
+		t.Errorf("AuditRecords = %+v, %v; want none", got, err)
+	}
+}

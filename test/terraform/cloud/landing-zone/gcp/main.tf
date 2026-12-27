@@ -52,6 +52,7 @@ resource "google_project_service" "federation" {
     "cloudresourcemanager.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
+    "logging.googleapis.com",
     "storage.googleapis.com",
     "sts.googleapis.com",
   ])
