@@ -19,7 +19,7 @@ Integration: every system infraweave talks to, the protocol and which side start
 Domains: the domains under `internal/` and the data each one owns.
 
 - [domain-map](system/domain-map.drawio.svg): each domain's responsibility and tables, including registry and schedules, the domains it reads, the ports app binds between domains, and the domain events they exchange through the outbox.
-- [data-model](system/data-model.drawio.svg): the tenancy chain and each domain's tables, with their key fields and references, including each cloud's integrations and the registry's modules, providers, versions and test runs.
+- [data-model](system/data-model.drawio.svg): the tenancy chain and each domain's tables, with their key fields and references, including each cloud's integrations, the registry's modules, providers, versions and test runs, and the event deliveries and notifications of the events domain.
 
 - [api-surfaces](system/api-surfaces.drawio.svg): the four surfaces one listener serves, each with its own credentials and contract.
 
