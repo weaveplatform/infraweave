@@ -29,11 +29,11 @@ var auditServices = []string{"sts.googleapis.com", "iamcredentials.googleapis.co
 
 // AuditRecords reads the federation project's Data Access audit log
 // entries of auditServices since since through gcloud logging read, and
-// keeps each whose caller names one of runs: the principal subject of a
-// token exchange, which carries the token's subject, or the principal
-// email of an impersonation or object read, which carries the service
-// account or the integration's account. A refused call is none. A run is any identifier those
-// fields carry, such as a stack's or a run's ID.
+// keeps each granted call of one of runs: an identifier the caller's
+// principal subject or email carries, such as the stack a token's subject
+// names, or the locator of the object it read, since the service account a
+// server or a launcher acts as names neither its run nor its stack. A call
+// by an account of the hosting project is none: those are the job's own.
 func (p *Provider) AuditRecords(ctx context.Context, ids provider.Identifiers, since time.Time, runs []string) ([]provider.AuditRecord, error) {
 	project := ids[FederationProjectIDKey]
 	if project == "" {
@@ -48,8 +48,9 @@ func (p *Provider) AuditRecords(ctx context.Context, ids provider.Identifiers, s
 	var entries []struct {
 		Timestamp    time.Time `json:"timestamp"`
 		ProtoPayload struct {
-			MethodName string `json:"methodName"`
-			Status     struct {
+			MethodName   string `json:"methodName"`
+			ResourceName string `json:"resourceName"`
+			Status       struct {
 				Code int `json:"code"`
 			} `json:"status"`
 			AuthenticationInfo struct {
@@ -61,6 +62,7 @@ func (p *Provider) AuditRecords(ctx context.Context, ids provider.Identifiers, s
 	if err := p.gcloud(ctx, &entries, "logging", "read", filter, "--project", project, "--order", "asc"); err != nil {
 		return nil, err
 	}
+	own := "@" + ids[ProjectIDKey] + ".iam.gserviceaccount.com"
 	var out []provider.AuditRecord
 	for _, e := range entries {
 		// A refused call names the same caller as a granted one.
@@ -68,18 +70,34 @@ func (p *Provider) AuditRecords(ctx context.Context, ids provider.Identifiers, s
 			continue
 		}
 		caller := e.ProtoPayload.AuthenticationInfo
+		if strings.HasSuffix(caller.PrincipalEmail, own) {
+			continue
+		}
+		object := objectPath(e.ProtoPayload.ResourceName)
 		principal := caller.PrincipalSubject
 		if principal == "" {
 			principal = caller.PrincipalEmail
 		}
 		for _, run := range runs {
-			if run != "" && (strings.Contains(caller.PrincipalSubject, run) || strings.Contains(caller.PrincipalEmail, run)) {
+			if run != "" && (strings.Contains(caller.PrincipalSubject, run) || strings.Contains(caller.PrincipalEmail, run) ||
+				object != "" && strings.Contains(run, object)) {
 				out = append(out, provider.AuditRecord{Run: run, Event: e.ProtoPayload.MethodName, Principal: principal, Time: e.Timestamp})
 				break
 			}
 		}
 	}
 	return out, nil
+}
+
+// objectPath is the part of a locator, the JSON API's URL of an object,
+// that names the object an audit entry's resource name does; empty when the
+// resource is no object.
+func objectPath(resource string) string {
+	bucket, object, ok := strings.Cut(strings.TrimPrefix(resource, "projects/_/buckets/"), "/objects/")
+	if !ok {
+		return ""
+	}
+	return "/b/" + bucket + "/o/" + object + "?"
 }
 
 // RelyingPartyVariables are the gcp relying-party root's project and its

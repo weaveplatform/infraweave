@@ -417,8 +417,9 @@ go test:
   outside AWS sign in, matched by the granted runs' IDs or, on
   `infraweave-issued-oidc-token`, by the stack the token's subject names; on `gcp` they are the Data Access audit logs of the Security Token
   Service, IAM Credentials and Cloud Storage in the federation project,
-  matched by those IDs and by the stack of the relying party that admitted
-  them, since a gcp principal names the stack and not the run. A refused call is
+  matched by the stack a run's own token names and by the object a granted
+  call read, since the service account a server or a launcher acts as names
+  neither. A refused call is
   never a record, and the job log says why a log was not read. A
   combination without a record is `audit pending`, which the run's summary
   shows and which fails nothing. `azure` keeps no audit log a run reads, so

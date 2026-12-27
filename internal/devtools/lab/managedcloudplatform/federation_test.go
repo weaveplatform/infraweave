@@ -655,3 +655,28 @@ func TestUnitTheAuditWaitPrintsWhyALogWasNotReadOnce(t *testing.T) {
 		t.Errorf("the log gives the refusal %d times, want once:\n%s", got, log.String())
 	}
 }
+
+// A cloud whose records name what was read, and not the run or the stack,
+// is matched by the relying party's value.
+func TestUnitAnAuditRecordIsMatchedByTheValueItsRelyingPartyHolds(t *testing.T) {
+	e := newEvidenceRun(t)
+	since := time.Now()
+	e.write(t, e.provenInto(t))
+	for _, rp := range e.w.manifest.RelyingParties {
+		if rp.Cloud == provider.CloudGCP && rp.Expect == deployment.ExpectGranted {
+			e.fakes[provider.CloudGCP].Audit(provider.AuditRecord{Run: rp.Value.Locator, Event: "storage.objects.get", Time: since.Add(time.Second)})
+		}
+	}
+	notes, err := e.w.federationEvidence(t.Context(), journal.Deployment{}, e.d, e.directory, since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range notes {
+		if strings.HasSuffix(n, "into "+provider.CloudGCP) {
+			t.Errorf("%s, though its value's read is recorded", n)
+		}
+	}
+	if len(notes) != 9 {
+		t.Errorf("%d combinations are pending, want the 9 into aws: %q", len(notes), notes)
+	}
+}

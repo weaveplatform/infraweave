@@ -93,9 +93,8 @@ func (c CombinationRecord) String() string {
 type AuditOutcome struct {
 	CombinationRecord
 	// Matches are the strings a record names when it is this
-	// combination's: the granted runs' IDs and, where a record names the
-	// stack and not the run, the stack of the relying party that admitted
-	// them.
+	// combination's: the granted runs' IDs, the locator of the value they
+	// read and, where a run's own token names its stack, that stack.
 	Matches []string               `json:"matches"`
 	Records []provider.AuditRecord `json:"records"`
 	Error   string                 `json:"error,omitempty"`
@@ -233,11 +232,10 @@ func (w *wholeRun) audit(ctx context.Context, j journal.Deployment, records []Co
 			if !r.matches(ad) || ad.Expect != deployment.ExpectGranted || !ok {
 				continue
 			}
-			a.Matches = append(a.Matches, ad.Run)
+			a.Matches = append(a.Matches, ad.Run, rp.Value.Locator)
 			// A run's own token names the stack in its subject and not the
-			// run, and so does every gcp caller, so their records are the
-			// run's by the relying party's stack.
-			if r.RunDeploysIntoCloud == provider.CloudGCP || r.CredentialIssuingPath == capabilityprofile.CredentialIssuingPathOIDCToken {
+			// run, so its records are the run's by the relying party's stack.
+			if r.CredentialIssuingPath == capabilityprofile.CredentialIssuingPathOIDCToken {
 				a.Matches = append(a.Matches, rp.Stack)
 			}
 		}
