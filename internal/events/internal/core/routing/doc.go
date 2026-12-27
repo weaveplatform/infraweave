@@ -7,8 +7,8 @@
 // worker_usage event and its claimed events.consume job. In one transaction
 // it evaluates the policies, records their rules, enqueues a delivery job
 // for each and completes the job. An internal error always has a delivery to
-// the inbox, and one that a delivery or a notification policy caused has
-// nothing else.
+// the inbox, which the first inbox rule changes, and one that a delivery or
+// a notification policy caused has nothing else.
 //
 // # Dependencies
 //

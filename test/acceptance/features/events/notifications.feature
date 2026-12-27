@@ -184,3 +184,23 @@ Feature: Events reach the notification policies of their space
       Then token "h" eventually finds 1 open notification of "stack/infra", kept as "last", through A
       And "POST /api/v1/notifications/dismiss-all" through B with token "h" answers '1'
       And "GET /api/v1/notification-count" through A with token "h" answers '0'
+
+    @op:policyCreatev2 @op:searchNotifications @op:notificationCount
+    Scenario Outline: A policy changes an internal error's own entry <case>
+      Given token "h" sends "POST /api/v1/policies" with '{"name":"Wording","type":"NOTIFICATION","space":"acme","body":"package infraweave\ninbox contains {\"title\": \"<title>\"} if input.internal_error\n"}' through A
+      And it answers 201
+      When token "h" sends "POST /api/v1/stacks/infra/runs/{first}/cancel" with '{}' through A
+      Then it answers 200
+      And token "h" eventually finds 1 open notification of "stack/infra", kept as "entry", through B
+      And the notification "entry" has the title "<shown>" and occurred 1 time
+      And "GET /api/v1/notification-count" through A with token "h" answers '1'
+
+      @case:success
+      Examples:
+        | case | title | shown |
+        | with its rule | ${{ event.account.name }}: GitLab refused a check | acme: GitLab refused a check |
+
+      @case:failure
+      Examples:
+        | case | title | shown |
+        | unless its template fails | ${{ event.nothing }} | A commit check could not be reported to the VCS provider. |

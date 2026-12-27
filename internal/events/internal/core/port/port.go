@@ -21,6 +21,11 @@ type Key struct {
 	RuleIndex int         `json:"rule"`
 }
 
+// ErrorTarget is the target of an internal error's own entry in the inbox.
+// The entry is made whether or not a policy asks for it; the delivery's rule,
+// when it has one, changes the entry's words.
+const ErrorTarget = "internal_error"
+
 // State is how far a delivery got.
 type State string
 

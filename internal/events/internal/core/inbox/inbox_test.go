@@ -300,6 +300,16 @@ func TestUnitGroupingKey(t *testing.T) {
 		t.Error("another component is the same group")
 	}
 
+	changed := message(t, internalerror.Kind, document, `{"title":"The check failed"}`)
+	changed.Target = port.ErrorTarget
+	if key(changed) != base {
+		t.Error("an error whose own entry a policy changed is another group")
+	}
+	changed.Target = policy.String()
+	if key(changed) == base {
+		t.Error("an entry a policy adds is in the error's group")
+	}
+
 	rule := message(t, runsapi.UpdatedKind, updated(false), `{"title":"Failed","body":"one"}`)
 	asked := key(rule)
 	rule.Rule = json.RawMessage(`{"title":"Failed","body":"two"}`)

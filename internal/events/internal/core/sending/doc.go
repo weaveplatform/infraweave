@@ -7,8 +7,9 @@
 // delivery's key. It settles the delivery as delivered, failed or skipped,
 // the last two with a reason, and completes the job in one transaction.
 // A failure becomes an internal_error event with the cause delivery, which
-// no notification policy reads. The time each sink took and each outcome
-// are metrics.
+// no notification policy reads. An internal error's own entry whose rule
+// fails is recorded in the error's own words, and its delivery still counts
+// as failed. The time each sink took and each outcome are metrics.
 //
 // # Dependencies
 //

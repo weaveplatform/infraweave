@@ -54,7 +54,8 @@ func (s *Service) entry(ctx context.Context, m port.Message) (Entry, error) {
 		return Entry{}, permanent(fmt.Sprintf("severity %q", e.Severity), errSeverity)
 	}
 	e.Title, e.Body = storable(e.Title), storable(e.Body)
-	if m.Policy.IsZero() {
+	// An error stays in its group whether or not a policy words its entry.
+	if m.Policy.IsZero() || m.Target == port.ErrorTarget {
 		e.GroupingKey = key(m.Event.Kind, e.Target, code)
 	} else {
 		e.GroupingKey = key(m.Policy.String(), m.Event.Subject.Kind, m.Event.Subject.ID, e.Title)

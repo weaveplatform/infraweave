@@ -173,10 +173,14 @@ func TestUnitPolicySelection(t *testing.T) {
 }
 
 func TestUnitEachRuleIsOneDelivery(t *testing.T) {
-	a, b := kernel.NewULID(), kernel.NewULID()
+	a, b, first := kernel.NewULID(), kernel.NewULID(), "first"
 	w := newWorld()
 	w.decision = &policyapi.NotificationDecision{
-		Inbox:       []policyapi.InboxMessage{{RuleOf: policyapi.RuleOf{Policy: a}}, {RuleOf: policyapi.RuleOf{Policy: a, Index: 1}}, {RuleOf: policyapi.RuleOf{Policy: b}}},
+		Inbox: []policyapi.InboxMessage{
+			{RuleOf: policyapi.RuleOf{Policy: a}, Title: &first},
+			{RuleOf: policyapi.RuleOf{Policy: a, Index: 1}},
+			{RuleOf: policyapi.RuleOf{Policy: b}},
+		},
 		Slack:       []policyapi.SlackMessage{{RuleOf: policyapi.RuleOf{Policy: a}, ChannelID: "C1"}},
 		Webhook:     []policyapi.WebhookMessage{{RuleOf: policyapi.RuleOf{Policy: a}, EndpointID: "pager"}},
 		PullRequest: []policyapi.PullRequestMessage{{RuleOf: policyapi.RuleOf{Policy: b}}},
@@ -193,15 +197,17 @@ func TestUnitEachRuleIsOneDelivery(t *testing.T) {
 		}
 	}
 	if want := []string{
-		"inbox internal_error 0 enqueued",
-		"inbox " + a.String() + " 0 enqueued", "inbox " + a.String() + " 1 enqueued", "inbox " + b.String() + " 0 enqueued",
+		"inbox internal_error 0 enqueued", "inbox " + a.String() + " 1 enqueued", "inbox " + b.String() + " 0 enqueued",
 		"slack " + a.String() + "/C1 0 enqueued",
 		"webhook " + a.String() + "/pager 0 skipped",
 		"pull_request " + b.String() + " 0 skipped",
 	}; !slices.Equal(got, want) {
 		t.Errorf("deliveries\n%v\nwant\n%v", got, want)
 	}
-	if len(w.enqueued) != 5 || w.skipped["webhook skipped"] != 1 || w.skipped["pull_request skipped"] != 1 || len(w.skipped) != 2 {
+	if own := w.inserted[0]; own.Policy != a || string(own.Rule) != `{"title":"first"}` {
+		t.Errorf("the error's own entry is changed by %+v, want the first inbox rule", own)
+	}
+	if len(w.enqueued) != 4 || w.skipped["webhook skipped"] != 1 || w.skipped["pull_request skipped"] != 1 || len(w.skipped) != 2 {
 		t.Errorf("enqueued %v, counted %v", w.enqueued, w.skipped)
 	}
 	if len(w.facts) != 1 || w.facts[0].InternalError == nil || w.facts[0].AccountName != "acme" || len(w.kept) != 1 {
@@ -215,7 +221,7 @@ func TestUnitWithoutTheOptionNoPolicyIsEvaluated(t *testing.T) {
 	if err := w.service().Consume(t.Context(), eventOf(t, internalerror.Kind, kernel.ULID{}, failureOf(internalerror.Integration)), queue.Job{}); err != nil {
 		t.Fatal(err)
 	}
-	if len(w.spaces) != 0 || len(w.inserted) != 1 || w.inserted[0].Target != routing.ErrorTarget {
+	if len(w.spaces) != 0 || len(w.inserted) != 1 || w.inserted[0].Target != port.ErrorTarget {
 		t.Errorf("evaluated in %v, delivered %+v; want only the inbox", w.spaces, w.inserted)
 	}
 }

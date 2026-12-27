@@ -61,6 +61,7 @@ type world struct {
 	sent      []port.Message
 	busy      int64
 	headers   map[string]string
+	rules     []policyapi.InboxMessage
 	now       time.Time
 }
 
@@ -90,7 +91,7 @@ func (w *world) Evaluate(ctx context.Context, req policyapi.EvaluationRequest) (
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.evaluated = append(w.evaluated, req.Target.ID.String())
-	return policyapi.Evaluation{HasPolicies: true, Notification: &policyapi.NotificationDecision{Webhook: []policyapi.WebhookMessage{
+	return policyapi.Evaluation{HasPolicies: true, Notification: &policyapi.NotificationDecision{Inbox: w.rules, Webhook: []policyapi.WebhookMessage{
 		{RuleOf: policyapi.RuleOf{Policy: w.policy}, EndpointID: "pager", Headers: w.headers},
 		{RuleOf: policyapi.RuleOf{Policy: w.policy, Index: 1}, EndpointID: "pager"},
 	}}}, nil
@@ -434,5 +435,44 @@ func TestAccTheInboxCountsAProblemTwoServersReport(t *testing.T) {
 	w.now = w.now.Add(DefaultInbox().Retention + time.Hour)
 	if err := a.domain.Cron()[2].Handler(t.Context(), queue.Job{}); err != nil || w.count(t.Context(), "SELECT count(*) FROM notifications") != 0 {
 		t.Errorf("the entry outlives its retention: %v", err)
+	}
+}
+
+// TestAccAPolicyChangesAnInternalErrorsOwnEntry has the rules of two
+// policies read one internal error.
+func TestAccAPolicyChangesAnInternalErrorsOwnEntry(t *testing.T) {
+	text := func(s string) *string { return &s }
+	original := []string{"account/acme ERROR It failed.: HTTP 500"}
+	for _, tt := range []struct {
+		name string
+		rule policyapi.InboxMessage
+		want []string
+	}{
+		{"every word", policyapi.InboxMessage{Title: text("${{ event.account.name }} broke"), Body: text("Call us"), Severity: text("INFO")}, []string{"account/acme INFO acme broke: Call us"}},
+		{"one word", policyapi.InboxMessage{Severity: text("WARNING")}, []string{"account/acme WARNING It failed.: HTTP 500"}},
+		{"a bad template", policyapi.InboxMessage{Title: text("${{ event.nothing }}"), Body: text("Call us")}, original},
+		{"a severity there is none of", policyapi.InboxMessage{Title: text("Changed"), Severity: text("LOUD")}, original},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newWorld(t)
+			w.inbox = true
+			tt.rule.RuleOf = policyapi.RuleOf{Policy: w.policy}
+			second := policyapi.InboxMessage{RuleOf: policyapi.RuleOf{Policy: kernel.NewULID()}, Title: text("Another")}
+			w.rules = []policyapi.InboxMessage{tt.rule, second}
+			s := w.server(nil)
+			failure := w.failure()
+			failure.Message = "HTTP 500"
+			w.raise(s, failure)
+			w.run(s, "server-a")
+			w.idle()
+			rows, err := w.db.Query(t.Context(), `SELECT target || ' ' || severity || ' ' || title || ': ' || body FROM notifications ORDER BY title = 'Another', title`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if want := append(slices.Clone(tt.want), "account/acme ERROR Another: HTTP 500"); err != nil || !slices.Equal(got, want) {
+				t.Errorf("entries %q, %v, want %q", got, err, want)
+			}
+		})
 	}
 }

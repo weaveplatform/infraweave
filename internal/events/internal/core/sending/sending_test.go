@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -33,10 +34,14 @@ type world struct {
 	took      int
 	remember  int
 	unread    error
+	refused   error
 	sent      []string
 }
 
 func (w *world) render(_ context.Context, m port.Message) (port.Message, error) {
+	if m.Target == port.ErrorTarget && m.Rule == nil {
+		return m, nil
+	}
 	m.Rule = json.RawMessage(`"rendered"`)
 	return m, w.unread
 }
@@ -81,6 +86,9 @@ type sink struct {
 func (s sink) Name() string { return s.name }
 func (s sink) Deliver(_ context.Context, m port.Message) (func(context.Context) error, error) {
 	s.w.sent = append(s.w.sent, string(m.Rule))
+	if m.Rule != nil && s.w.refused != nil {
+		return nil, s.w.refused
+	}
 	return func(context.Context) error { s.w.remember++; return s.w.at("remember") }, s.w.sink
 }
 
@@ -246,5 +254,54 @@ func TestUnitATemplateIsRenderedBeforeItIsSent(t *testing.T) {
 	w.unread = errStop
 	if err := w.deliver(t, 1); !errors.Is(err, errStop) || w.state != "" {
 		t.Errorf("an unreadable log: %v, settled %q, want a retry", err, w.state)
+	}
+}
+
+// TestUnitAnInternalErrorKeepsItsOwnWords has the rule that changes an
+// internal error's entry fail before and at the inbox.
+func TestUnitAnInternalErrorKeepsItsOwnWords(t *testing.T) {
+	template := queue.Permanent(errors.New("the template of title can't be rendered"))
+	for _, tt := range []struct {
+		name            string
+		attempt         int
+		unread, refused error
+		sent            []string
+		retried         bool
+	}{
+		{name: "a bad template", attempt: 1, unread: template, sent: []string{""}},
+		{name: "a rule the inbox refuses", attempt: 1, refused: queue.Permanent(errStop), sent: []string{`"rendered"`, ""}},
+		{name: "a last attempt", attempt: 5, unread: errStop, sent: []string{""}},
+		{name: "an attempt that is retried", attempt: 1, unread: errStop, retried: true},
+	} {
+		w := newWorld("inbox")
+		w.message.Target, w.message.Rule = port.ErrorTarget, json.RawMessage(`{"title":"${{ x }}"}`)
+		w.unread, w.refused = tt.unread, tt.refused
+		err := w.deliver(t, tt.attempt)
+		if tt.retried {
+			if !errors.Is(err, errStop) || w.state != "" || len(w.sent) != 0 {
+				t.Errorf("%s: %v, settled %q, sent %q", tt.name, err, w.state, w.sent)
+			}
+			continue
+		}
+		reason := errors.Join(tt.unread, tt.refused).Error()
+		if err != nil || !slices.Equal(w.sent, tt.sent) || w.state != port.Failed || w.reason != reason || w.remember != 1 || len(w.reported) != 0 {
+			t.Errorf("%s: %v, sent %q, settled %q for %q, remembered %d, reported %+v", tt.name, err, w.sent, w.state, w.reason, w.remember, w.reported)
+		}
+	}
+
+	// The inbox is away for the entry's own words too.
+	for attempt, state := range map[int]port.State{1: "", 5: port.Failed} {
+		w := newWorld("inbox")
+		w.message.Target, w.message.Rule = port.ErrorTarget, json.RawMessage(`{}`)
+		w.unread, w.sink = template, errStop
+		if err := w.deliver(t, attempt); errors.Is(err, errStop) != (attempt == 1) || w.state != state || w.remember != 0 {
+			t.Errorf("attempt %d: %v, settled %q", attempt, err, w.state)
+		}
+	}
+	// An entry a policy adds has no words of its own to keep.
+	w := newWorld("inbox")
+	w.message.Rule, w.unread = json.RawMessage(`{}`), template
+	if err := w.deliver(t, 1); err != nil || len(w.sent) != 0 || w.state != port.Failed {
+		t.Errorf("a rule's own entry: %v, sent %q, settled %q", err, w.sent, w.state)
 	}
 }

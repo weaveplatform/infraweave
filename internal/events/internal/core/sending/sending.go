@@ -99,7 +99,29 @@ func (s *Service) Deliver(ctx context.Context, job queue.Job) error {
 	if ctx.Err() != nil || !job.Ends(err) {
 		return err //nolint:wrapcheck // the queue retries the sink's own error
 	}
-	return s.settle(ctx, job, m, port.Failed, err.Error(), func(ctx context.Context) error { return s.report(ctx, m, err) })
+	record := func(context.Context) error { return nil }
+	if m.Sink == s.d.Inbox && m.Target == port.ErrorTarget && m.Rule != nil {
+		original, originalErr := s.original(ctx, sink, m)
+		switch {
+		case originalErr == nil:
+			record = original
+		case ctx.Err() != nil || !job.Ends(originalErr):
+			return originalErr
+		default:
+			err = errors.Join(err, originalErr)
+		}
+	}
+	return s.settle(ctx, job, m, port.Failed, err.Error(), func(ctx context.Context) error {
+		return errors.Join(record(ctx), s.report(ctx, m, err))
+	})
+}
+
+// original sends an internal error's own entry in the error's own words,
+// because the policy's rule that changes them has failed. Without it the
+// error would be shown nowhere.
+func (s *Service) original(ctx context.Context, sink port.Sink, m port.Message) (func(context.Context) error, error) {
+	m.Policy, m.Rule = kernel.ULID{}, nil
+	return s.send(ctx, sink, m)
 }
 
 // Timeout bounds one attempt of a sink. It is shorter than the job's own,

@@ -34,10 +34,6 @@ const (
 	PullRequest = "pull_request"
 )
 
-// ErrorTarget is the target of an internal error's own entry in the inbox,
-// which no policy asks for.
-const ErrorTarget = "internal_error"
-
 // NoSink is the reason of a delivery whose sink is not running.
 const NoSink = "This installation does not send notifications to this destination."
 
@@ -110,14 +106,14 @@ func (s *Service) route(ctx context.Context, event outbox.Event, facts facts, al
 	input := &lazyInput{service: s, event: event, facts: facts}
 	var deliveries []port.Delivery
 	if event.Kind == internalerror.Kind {
-		deliveries = append(deliveries, port.Delivery{Key: port.Key{Sink: Inbox, Target: ErrorTarget}})
+		deliveries = append(deliveries, port.Delivery{Key: port.Key{Sink: Inbox, Target: port.ErrorTarget}})
 	}
 	if allowed {
 		rules, err := s.evaluate(ctx, event, facts, input)
 		if err != nil {
 			return err
 		}
-		deliveries = append(deliveries, rules...)
+		deliveries = change(deliveries, rules)
 	}
 	if len(deliveries) == 0 {
 		return nil
@@ -152,6 +148,20 @@ func (s *Service) route(ctx context.Context, event outbox.Event, facts facts, al
 		}
 	}
 	return nil
+}
+
+// change is own, an internal error's own entry when there is one, and rules.
+// The first inbox rule changes the entry's words and adds no entry. Each
+// other rule is a delivery of its own.
+//
+// ref: decision 0015 § "Inbox"
+func change(own, rules []port.Delivery) []port.Delivery {
+	first := slices.IndexFunc(rules, func(d port.Delivery) bool { return d.Sink == Inbox })
+	if len(own) == 1 && first >= 0 {
+		own[0].Policy, own[0].Rule = rules[first].Policy, rules[first].Rule
+		rules = slices.Delete(rules, first, first+1)
+	}
+	return append(own, rules...)
 }
 
 // evaluate answers the rules of the policies in the event's space and the

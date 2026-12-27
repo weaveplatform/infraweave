@@ -122,7 +122,7 @@ shipper. Decision 0004 owns their placement.
 
 | Sink | Targets for one event |
 |---|---|
-| Inbox | `internal_error` always; any `inbox` rule result |
+| Inbox | `internal_error` always, as one entry that the first `inbox` rule changes; any other `inbox` rule result |
 | Notification policy | Each `NOTIFICATION` policy selected by the event's space, evaluated with decision 0009's engine, for the four kinds it reads; each `inbox`, `slack`, `teams`, `webhook` and `pull_request` result becomes a target |
 | Per-stack webhooks | `run_updated` on a stack or module: every enabled `WebhooksIntegration` on it |
 | Per-stack chat subscriptions | `run_updated`: every Slack and Teams channel subscribed to the stack or module |
@@ -339,8 +339,9 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   Opening or incrementing a row emits `notification_created` in the same
   transaction.
 - **Grouping key.** For an internal error, a SHA-256 of kind, target and
-  error code. For a policy `inbox` rule, a SHA-256 of policy, event subject
-  and the rendered title.
+  error code, also when a rule changes the entry. For an entry that a policy
+  `inbox` rule adds, a SHA-256 of policy, event subject and the rendered
+  title.
 - **Target** names the component as Spacelift's does: `stack/<slug>`, and
   likewise `module/<slug>`, `account/<slug>`, `policy/<id>`,
   `worker_pool/<id>`, `aws_integration/<id>` and `azure_integration/<id>`. An
@@ -350,6 +351,14 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   event's own: an internal error's `error`, `message` and `severity`; a run's
   state and the link to it; a module version's number and state; a worker
   usage warning's message. What an event gives no severity is `INFO`.
+- **An internal error's own entry.** An `inbox` rule for an internal error
+  changes that error's entry instead of adding a second one
+  ([19 section 2](../reference/19-events-notifications-audit.md#2-the-notification-inbox)).
+  With several rules, the first changes it and each other one adds an entry:
+  policies count in the order of their IDs, and a policy's rules in the order
+  of its result. A policy that fails changes nothing. When a template, the
+  severity or the delivery of the rule fails, the entry is recorded with the
+  error's own words and the delivery is `failed` with the reason.
 - **Dismissal** is of entries by ID, of a group by its key, or of all, and
   answers the entries it dismissed, or for all their number. It is a change
   on the audit trail, with the resource type `NOTIFICATION`. An ID or key
