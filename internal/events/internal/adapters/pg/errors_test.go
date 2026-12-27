@@ -18,7 +18,7 @@ import (
 func TestAccDeliveryStoreFailures(t *testing.T) {
 	f := open(t)
 	err := tx.Do(t.Context(), f.pool, tx.Options{}, func(ctx context.Context) error {
-		_, err := f.store.Insert(ctx, port.Delivery{Account: f.event.Account, EventID: f.event.ID, Sink: "commit_checks", Target: "", CreatedAt: time.Now()})
+		_, err := f.store.Insert(ctx, port.Delivery{Key: port.Key{Account: f.event.Account, EventID: f.event.ID, Sink: "commit_checks"}, CreatedAt: time.Now()})
 		return err
 	})
 	pgerr, ok := errors.AsType[*pgconn.PgError](err)

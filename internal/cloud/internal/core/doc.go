@@ -117,7 +117,7 @@
 //
 // # Dependencies
 //
-// It imports the access, cloud, stacks and workers api packages, internal/kernel
-// and platform/tx. The cloud domain's assembly constructs it over the pg
+// It imports the access, cloud, stacks and workers api packages, internal/kernel,
+// platform/internalerror and platform/tx. The cloud domain's assembly constructs it over the pg
 // stores, the STS client, the Graph client and the Google Cloud client.
 package core

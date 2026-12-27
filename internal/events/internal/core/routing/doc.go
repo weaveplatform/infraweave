@@ -1,0 +1,20 @@
+// Package routing hands each event to the notification policies of its
+// space and records one delivery for every rule they return.
+//
+// # Input and output
+//
+// Consume takes a run_updated, module_version, internal_error or
+// worker_usage event and its claimed events.consume job. In one transaction
+// it evaluates the policies, records their rules, enqueues a delivery job
+// for each and completes the job. An internal error always has a delivery to
+// the inbox, and one that a delivery or a notification policy caused has
+// nothing else.
+//
+// # Dependencies
+//
+// It imports the domain's port contracts, the policies, runs, registry and
+// access APIs, platform/internalerror, outbox, queue and tx. Assembly binds
+// the evaluator, the readers and the store.
+//
+// ref: decision 0015
+package routing

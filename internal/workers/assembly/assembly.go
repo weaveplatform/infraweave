@@ -361,6 +361,9 @@ func (d *Domain) Cron() []cron.Task {
 // internal/app hands the domains that assess and report usage.
 func (d *Domain) Samples() workersapi.Samples { return d.samples }
 
+// AccountSamples is what the worker usage assessment reads.
+func (d *Domain) AccountSamples() workersapi.AccountSamples { return d.samples }
+
 // Pools is what other domains call of the domain's pools, which
 // internal/app hands the stacks domain.
 func (d *Domain) Pools() workersapi.Pools { return d.svc }

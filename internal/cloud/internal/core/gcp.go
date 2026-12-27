@@ -15,6 +15,7 @@ import (
 
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -524,7 +525,11 @@ func (s *Service) gcpPhase(ctx context.Context, acct kernel.AccountID, st stacks
 	}
 	tok, err := s.mint(ctx, i)
 	if refused, ok := errors.AsType[*GCPRefused](err); ok {
-		return nil, nil, &kernel.Invalid{Detail: prefix + ": " + refused.Detail() + "."}
+		return nil, nil, &refusal{
+			err:  &kernel.Invalid{Detail: prefix + ": " + refused.Detail() + "."},
+			code: "cloud.gcp_token", text: "The Google Cloud token of a run could not be created.",
+			component: internalerror.Component{Kind: internalerror.Stack, ID: st.ID}, space: st.Space,
+		}
 	} else if err != nil {
 		return nil, nil, err
 	}

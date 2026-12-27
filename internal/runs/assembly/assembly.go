@@ -199,6 +199,7 @@ type Domain struct {
 	timers             *timers.Service
 
 	planningLogs *logs.PlanningReader
+	eventRuns    policyinput.Events
 }
 
 // New constructs the domain on d.
@@ -285,6 +286,13 @@ func New(d Deps) *Domain {
 				SpaceFacts: d.PolicySpaces, Contexts: d.PolicyContexts,
 			},
 		}),
+		eventRuns: policyinput.Events{
+			Store: store, Snapshots: d.PolicyStacks,
+			Metadata: policyinput.Metadata{
+				Store: store, Objects: d.Objects, Pools: d.PolicyPools, Roles: d.PolicyRoles,
+				SpaceFacts: d.PolicySpaces, Contexts: d.PolicyContexts,
+			},
+		},
 		store:      store,
 		references: resolver,
 		runs:       core.New(store),

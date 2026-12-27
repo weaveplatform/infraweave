@@ -12,6 +12,7 @@ import (
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 )
 
 // phase answers the credentials of run's phase on the stack st for scope.
@@ -153,12 +154,33 @@ func TestAccForPhaseRefused(t *testing.T) {
 		!strings.Contains(inv.Detail, core.TrustDetail) || !strings.Contains(inv.Detail, "not authorized") {
 		t.Fatalf("err = %v", err)
 	}
+	docs, in := f.raised.take()
+	want := internalerror.Document{
+		Error: "The AWS role of a run could not be assumed.", Message: inv.Detail, Severity: internalerror.Error, Code: "cloud.aws_role",
+		Component: internalerror.Component{Kind: internalerror.AWSIntegration, ID: i.ID}, Cause: internalerror.Integration,
+	}
+	if len(docs) != 1 || docs[0].Run == nil || *docs[0].Run != run || in[0] != i.Space.String() {
+		t.Fatalf("reported %+v in %v, want the refusal of run %s in %s", docs, in, run, i.Space)
+	}
+	if docs[0].Run = nil; docs[0] != want {
+		t.Errorf("reported %+v\nwant %+v", docs[0], want)
+	}
+	// The run keeps STS's answer when its report is lost.
+	f.raised.err = errBroken
+	if _, err := f.phase(t, f.web.ID, run, cloudapi.ScopeRead); err == nil || err.Error() != inv.Error() {
+		t.Errorf("without its report the phase fails with %v", err)
+	}
+	f.raised.err = nil
+	f.raised.take()
 	if _, err := f.phase(t, f.web.ID, run, "admin"); err == nil {
 		t.Fatal("a scope that is neither side succeeded")
 	}
 	f.roles.err = errBroken
 	if _, err := f.phase(t, f.web.ID, run, cloudapi.ScopeRead); !errors.Is(err, errBroken) {
 		t.Fatalf("err = %v", err)
+	}
+	if docs, _ := f.raised.take(); len(docs) != 0 {
+		t.Errorf("a failure the next handover may not have is reported: %+v", docs)
 	}
 	f.roles.err = nil
 	f.accountsBroken(t)

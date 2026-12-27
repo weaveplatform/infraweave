@@ -14,6 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/pg"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -209,11 +210,19 @@ func TestAccAzureRotation(t *testing.T) {
 	if got := f.azureGet(t, i.ID); got.RotationFailing == nil || !got.RotationFailing.Equal(failed) {
 		t.Fatalf("failing since %v", got.RotationFailing)
 	}
+	docs, in := f.raised.take()
+	if len(docs) != 1 || docs[0].Code != "cloud.azure_credentials" || docs[0].Message != errBroken.Error() || docs[0].Run != nil ||
+		docs[0].Component != (internalerror.Component{Kind: internalerror.AzureIntegration, ID: i.ID}) || in[0] != i.Space.String() {
+		t.Errorf("reported %+v in %v", docs, in)
+	}
 	f.now = failed.Add(core.RotationAlarm)
 	alarms, err = f.maintain(t)
 	if !errors.Is(err, errBroken) || len(alarms) != 1 || alarms[0].Integration.ID != i.ID ||
 		!alarms[0].Since.Equal(failed) || !errors.Is(alarms[0].Err, errBroken) {
 		t.Fatalf("an alarm: %+v, %v", alarms, err)
+	}
+	if docs, _ := f.raised.take(); len(docs) != 0 {
+		t.Errorf("a failure that goes on is reported again: %+v", docs)
 	}
 	f.apps.mu.Lock()
 	f.apps.passwordErr = nil

@@ -27,6 +27,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/cron"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
@@ -117,6 +118,8 @@ type Deps struct {
 	Meter        metric.Meter
 	Now          func() time.Time
 	Log          *slog.Logger
+	// Events takes the reports of the clouds' refusals.
+	Events internalerror.Outbox
 }
 
 // Domain is the cloud domain, constructed once per process.
@@ -162,7 +165,7 @@ func New(d Deps) (*Domain, error) {
 		Applications: apps, Trusts: d.Trusts, Pools: d.Pools, DB: d.DB,
 		Spaces: d.Spaces, Accounts: d.Accounts, Stacks: d.Stacks, Authz: d.Authz,
 		Roles:   roles{aws.New(d.Settings.AWS, d.STS...)},
-		Enabled: enabled(d.Features, d.Organization), Now: d.Now, Log: d.Log,
+		Enabled: enabled(d.Features, d.Organization), Now: d.Now, Log: d.Log, Events: d.Events,
 	})
 	meter := d.Meter
 	if meter == nil {

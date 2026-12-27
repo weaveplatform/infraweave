@@ -159,3 +159,43 @@ func waitForLock(t *testing.T, db *pgxpool.Pool) {
 	}
 	t.Fatal("no session waited on a lock")
 }
+
+// TestAccBusyPercentileIsOfTheAccountsPoolsTogether samples two pools of
+// one account over twenty minutes. Neither pool alone ever has the
+// concurrency the account had.
+func TestAccBusyPercentileIsOfTheAccountsPoolsTogether(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	acct, other := kernel.NewAccountID(), kernel.NewAccountID()
+	a, b, foreign := kernel.NewULID(), kernel.NewULID(), kernel.NewULID()
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	add := func(acct kernel.AccountID, pool kernel.ULID, at time.Time, busy int) {
+		t.Helper()
+		if _, err := f.db.Exec(ctx, `INSERT INTO worker_pool_samples (account_id, worker_pool_id, sampled_at,
+			busy_workers, registered_workers, queued_runs) VALUES ($1, $2, $3, $4, $4, 0)`, acct, pool, at, busy); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 20 {
+		at := start.Add(time.Duration(i) * time.Minute)
+		add(acct, a, at, i)
+		add(acct, b, at, 1)
+	}
+	add(acct, a, start.Add(-time.Minute), 500)
+	add(acct, a, start.Add(time.Hour), 500)
+	add(other, foreign, start, 900)
+
+	end := start.Add(time.Hour)
+	for percentile, want := range map[int]int64{50: 10, 95: 19, 100: 20} {
+		if got, err := f.store.BusyPercentile(ctx, acct, percentile, start, end); err != nil || got != want {
+			t.Errorf("percentile %d = %d, %v; want %d", percentile, got, err, want)
+		}
+	}
+	if got, err := f.store.BusyPercentile(ctx, kernel.NewAccountID(), 95, start, end); err != nil || got != 0 {
+		t.Errorf("an account that was never sampled = %d, %v", got, err)
+	}
+	got, err := f.store.SampledAccounts(ctx, start, end)
+	if err != nil || len(got) != 2 || !slices.Contains(got, acct) || !slices.Contains(got, other) {
+		t.Errorf("sampled accounts %v, %v; want %s and %s", got, err, acct, other)
+	}
+}

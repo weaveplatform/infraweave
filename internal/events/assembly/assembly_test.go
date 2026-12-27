@@ -2,6 +2,7 @@ package assembly
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,7 +18,7 @@ type feedback struct{ vcsapi.Feedback }
 func (feedback) Kinds() []string { return []string{"run_updated"} }
 
 func TestUnitDomainBindings(t *testing.T) {
-	d, err := New(Deps{Feedback: feedback{}, Settings: Defaults()})
+	d, err := New(Deps{Feedback: feedback{}, Settings: Defaults(), Usage: DefaultUsage()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,15 +30,24 @@ func TestUnitDomainBindings(t *testing.T) {
 		t.Fatalf("duplicate subscription = %v", err)
 	}
 	tasks := d.Cron()
-	if len(tasks) != 1 || tasks[0].Kind != Prune || tasks[0].Every != time.Hour {
+	if len(tasks) != 2 || tasks[0].Kind != Prune || tasks[0].Every != time.Hour || tasks[1].Kind != AssessUsage || tasks[1].Every != 24*time.Hour {
 		t.Fatalf("periodic tasks %+v", tasks)
 	}
 	if s := Stream(); s.Name != "events" {
 		t.Fatalf("stream %s", s.Name)
 	}
-	held := Held()
-	if len(held) != 1 || held[0].Entity != "account" || held[0].Table != "event_deliveries" {
-		t.Fatalf("held %+v", held)
+	tables := make([]string, 0, len(Held()))
+	for _, held := range Held() {
+		tables = append(tables, held.Table)
+		if held.Entity != "account" || len(held.Columns) != 1 || held.Columns[0] != "account_id" {
+			t.Fatalf("held %+v", held)
+		}
+	}
+	if want := []string{"event_deliveries", "routed_events", "worker_usage_assessments"}; !slices.Equal(tables, want) {
+		t.Fatalf("held tables %q, want %q", tables, want)
+	}
+	if len(SealedColumns()) != 1 || len(d.Jobs()) != 1 {
+		t.Fatalf("sealed %+v, jobs %+v", SealedColumns(), d.Jobs())
 	}
 }
 
@@ -53,7 +63,7 @@ func TestUnitDomainConstructionRefusals(t *testing.T) {
 	if _, err := New(Deps{}); !errors.Is(err, ErrConfig) {
 		t.Fatalf("missing retention = %v", err)
 	}
-	if _, err := New(Deps{Feedback: feedback{}, Settings: Defaults(), Meter: brokenMeter{}}); !errors.Is(err, errMeter) {
+	if _, err := New(Deps{Feedback: feedback{}, Settings: Defaults(), Usage: DefaultUsage(), Meter: brokenMeter{}}); !errors.Is(err, errMeter) {
 		t.Fatalf("metric refusal = %v", err)
 	}
 }
@@ -65,6 +75,17 @@ func TestUnitSettingsRetention(t *testing.T) {
 	for _, retention := range []time.Duration{0, -time.Hour} {
 		if err := (Settings{Retention: retention}).Validate(); !errors.Is(err, ErrConfig) {
 			t.Fatalf("retention %s: %v", retention, err)
+		}
+	}
+}
+
+func TestUnitSettingsWorkerUsage(t *testing.T) {
+	if got := DefaultUsage(); got.Limit != 0 || got.Validate() != nil {
+		t.Errorf("defaults %+v, %v", got, got.Validate())
+	}
+	for _, s := range []UsageSettings{{Limit: -1, Percentile: 95}, {Percentile: 0}, {Percentile: 101}} {
+		if err := s.Validate(); !errors.Is(err, ErrConfig) {
+			t.Errorf("%+v: %v", s, err)
 		}
 	}
 }

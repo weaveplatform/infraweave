@@ -22,7 +22,7 @@ import (
 // tracks the stack of one that gives or changes it.
 func TestUnitStackChanged(t *testing.T) {
 	var got []kernel.ULID
-	h := stackChanged(func(_ context.Context, _ kernel.AccountID, stack kernel.ULID) error {
+	h := stackChanged(failures{}, func(_ context.Context, _ kernel.AccountID, stack kernel.ULID) error {
 		got = append(got, stack)
 		return nil
 	})

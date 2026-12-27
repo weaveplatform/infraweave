@@ -115,7 +115,8 @@ func (d *Domain) pruned(ctx context.Context, j queue.Job) error {
 // intake, so a tier change cannot lose an otherwise valid delivery.
 func (d *Domain) deliveryJob() queue.Registration {
 	return queue.Registration{
-		Kind: intake.Process, Handler: d.intake.Processed,
+		Kind: intake.Process, Handler: d.failures.reporting(
+			"vcs.webhook", "A webhook of the VCS provider could not be processed.", nil, d.intake.Processed),
 		Options: queue.HandlerOptions{Feature: "vcs-integrations"},
 	}
 }

@@ -133,7 +133,6 @@ func RegisterEvents(kinds *outbox.Kinds) error {
 	}{
 		{policyapi.ChangedKind, policyapi.ChangedVersion, policyapi.ChangedSchema},
 		{policyapi.EvaluatedKind, policyapi.EvaluationEventVersion, policyapi.EvaluatedSchema},
-		{policyapi.InternalErrorKind, policyapi.EvaluationEventVersion, policyapi.InternalErrorSchema},
 	} {
 		if err := kinds.Register(kind.name, kind.version, kind.schema); err != nil {
 			return fmt.Errorf("policies: register %s: %w", kind.name, err)
@@ -153,6 +152,10 @@ func (d *Domain) RunInputBuilder() policyapi.RunInputBuilder { return d.svc }
 
 // TaskInputBuilder supplies the typed pre-creation command/session projection.
 func (d *Domain) TaskInputBuilder() policyapi.TaskInputBuilder { return d.svc }
+
+// NotificationInputBuilder supplies the typed projection of an event for
+// notification policies.
+func (d *Domain) NotificationInputBuilder() policyapi.NotificationInputBuilder { return d.svc }
 
 // PushInputBuilder supplies the typed projection for stored provider events.
 func (d *Domain) PushInputBuilder() policyapi.PushInputBuilder { return d.svc }

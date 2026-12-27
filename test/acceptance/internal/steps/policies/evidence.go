@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -130,22 +129,7 @@ func registerEvidenceReaders(sc *godog.ScenarioContext, w *harness.World) {
 		},
 	)
 	harness.ProcessOnly(sc, `^the evidence replicas restart with policies disabled$`, func(ctx context.Context) error {
-		var err error
-		for _, server := range w.Servers[:2] {
-			err = errors.Join(err, server.Stop(ctx))
-		}
-		if err != nil {
-			return err
-		}
-		w.Settings["features"] = map[string]any{"disabled": []string{"policies"}}
-		for range 2 {
-			if _, err := w.StartServer(ctx, nil); err != nil {
-				return err
-			}
-		}
-		w.Servers[0], w.Servers[2] = w.Servers[2], w.Servers[0]
-		w.Servers[1], w.Servers[3] = w.Servers[3], w.Servers[1]
-		return nil
+		return w.RestartWithout(ctx, "policies")
 	})
 	harness.ProcessOnly(sc, `^all retained public policy evidence expires$`, func(ctx context.Context) error {
 		_, pool, err := w.Keyring(ctx)

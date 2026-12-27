@@ -70,7 +70,7 @@ shipper. Decision 0004 owns their placement.
 |---|---|---|---|
 | `run_updated` | A run changes state (decision 0008's state machine), drift detection runs included | run | yes |
 | `drift_detected` | A drift detection run finishes with changes ([18 section 3](../reference/18-scheduling-drift-dependencies.md#3-drift-detection)) | stack | no |
-| `policy_evaluated` | A policy evaluation records its receipt (decision [0009](0009-policy-engine-opa.md)) | the evaluated run, stack or module | no |
+| `policy_evaluated` | A policy evaluation records its receipt (decision [0009](0009-policy-engine-opa.md)) | the evaluation, whose document names the run, stack or module | no |
 | `notification_created` | An inbox entry opens, or a repeat increments it (below) | notification | no |
 | `module_version` | A module version leaves `PENDING` for `ACTIVE` or `FAILED` ([0014](0014-module-and-provider-registry.md)) | version | yes |
 | `internal_error` | infraweave fails while talking to another system (VCS, cloud, Slack, Teams, a webhook), or a policy evaluation fails | the component | yes, except one a delivery or a notification policy caused |
@@ -160,8 +160,9 @@ shipper. Decision 0004 owns their placement.
   lists the named webhooks of the event's space and of the spaces it
   inherits from, and a rule may name only one its own policy's space
   reaches.
-- **A failing policy routes nothing.** Its failure is recorded on the
-  policy and raised as an `internal_error` for the inbox.
+- **A failing policy routes nothing.** Its evaluation is sampled, so the
+  error can be read on the policy, and raised as an `internal_error` for
+  the inbox.
 
 ### Event streams
 

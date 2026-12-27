@@ -1,0 +1,292 @@
+package routing_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	eventsapi "github.com/weaveplatform/infraweave/internal/events/api"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/routing"
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbox"
+	"github.com/weaveplatform/infraweave/internal/platform/queue"
+	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
+)
+
+var errStop = errors.New("stop")
+
+// world is a router over fakes. fail names the step that answers errStop.
+type world struct {
+	port.Occurrences
+	fail     string
+	routed   bool
+	allowed  bool
+	spaces   []kernel.ULID
+	missing  map[kernel.ULID]bool
+	decision *policyapi.NotificationDecision
+	noRun    bool
+	facts    []policyapi.NotificationFacts
+	inserted []port.Delivery
+	enqueued []port.Key
+	kept     []port.Occurrence
+	done     int
+	skipped  map[string]int64
+}
+
+func (w *world) at(step string) error {
+	if w.fail == step {
+		return errStop
+	}
+	return nil
+}
+
+func (w *world) Route(context.Context, outbox.Event, time.Time) (bool, error) {
+	return !w.routed, w.at("route")
+}
+
+func (w *world) Keep(_ context.Context, o port.Occurrence, _ []port.Delivery) error {
+	w.kept = append(w.kept, o)
+	return w.at("keep")
+}
+
+func (w *world) Insert(_ context.Context, d port.Delivery) (bool, error) {
+	w.inserted = append(w.inserted, d)
+	return w.fail != "duplicate", w.at("insert")
+}
+
+func (w *world) Add(_ context.Context, sink, outcome string, n int64) {
+	w.skipped[sink+" "+outcome] += n
+}
+func (*world) Took(context.Context, string, time.Duration) {}
+
+func (w *world) Evaluate(ctx context.Context, req policyapi.EvaluationRequest) (policyapi.Evaluation, error) {
+	w.spaces = append(w.spaces, req.Target.ID)
+	if req.Type != policyapi.Notification || req.Target.Kind != policyapi.SpaceTarget {
+		return policyapi.Evaluation{}, policyapi.ErrTarget
+	}
+	if w.missing[req.Target.ID] {
+		return policyapi.Evaluation{}, accessapi.ErrNoSpace
+	}
+	if w.decision == nil {
+		return policyapi.Evaluation{}, w.at("evaluate")
+	}
+	if _, err := req.BuildInput(ctx); err != nil {
+		return policyapi.Evaluation{}, err
+	}
+	return policyapi.Evaluation{HasPolicies: true, Notification: w.decision}, w.at("evaluate")
+}
+
+func (w *world) BuildNotificationInput(_ context.Context, f policyapi.NotificationFacts) (json.RawMessage, error) {
+	w.facts = append(w.facts, f)
+	return json.RawMessage(`{"account":{"name":"` + f.AccountName + `"}}`), w.at("build")
+}
+
+func (w *world) RunAt(_ context.Context, account kernel.AccountID, run kernel.ULID, _ int64) (policyapi.RunUpdatedFacts, error) {
+	if w.noRun {
+		return policyapi.RunUpdatedFacts{}, policyapi.ErrNoEventRun
+	}
+	return policyapi.RunUpdatedFacts{Subject: policyapi.RunInputFacts{Account: account, Run: policyapi.RunFacts{ID: run, State: kernel.RunStateFinished}}}, w.at("run")
+}
+
+func (w *world) Slug(context.Context, kernel.AccountID) (string, error) { return "acme", w.at("slug") }
+
+func (w *world) service() *routing.Service {
+	return routing.New(routing.Deps{
+		Store: w, Evaluator: w, Inputs: w, Runs: w, Accounts: w, Metrics: w, Public: "https://weave.example/",
+		Sinks:    []string{routing.Inbox, routing.Slack},
+		Allowed:  func(context.Context, kernel.AccountID) (bool, error) { return w.allowed, w.at("allowed") },
+		Enqueue:  func(_ context.Context, k port.Key) error { w.enqueued = append(w.enqueued, k); return w.at("enqueue") },
+		Atomic:   func(ctx context.Context, f func(context.Context) error) error { return f(ctx) },
+		Complete: func(context.Context, queue.Job) error { w.done++; return w.at("complete") },
+	})
+}
+
+func newWorld() *world {
+	return &world{allowed: true, skipped: map[string]int64{}, missing: map[kernel.ULID]bool{}}
+}
+
+func eventOf(t *testing.T, kind string, space kernel.ULID, doc any) outbox.Event {
+	t.Helper()
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := outbox.Event{Account: kernel.NewULID(), ID: kernel.NewULID(), Kind: kind, Document: raw, Sequence: 4}
+	if !space.IsZero() {
+		ev.Space = space.String()
+	}
+	return ev
+}
+
+func failureOf(cause internalerror.Cause) internalerror.Document {
+	return internalerror.Document{Error: "It failed.", Message: "HTTP 500", Severity: internalerror.Error, Code: "x", Cause: cause}
+}
+
+func TestUnitPolicySelection(t *testing.T) {
+	space, top := kernel.NewULID(), kernel.ULID{}
+	run := runsapi.Updated{Run: runsapi.UpdatedRun{ID: kernel.NewULID()}}
+	for _, tt := range []struct {
+		name  string
+		event outbox.Event
+		gone  bool
+		want  []kernel.ULID
+	}{
+		{"a run's space", eventOf(t, runsapi.UpdatedKind, space, run), false, []kernel.ULID{space}},
+		{"a module's space", eventOf(t, registryapi.VersionUpdatedKind, space, struct{}{}), false, []kernel.ULID{space}},
+		{"the failing component's space", eventOf(t, internalerror.Kind, space, failureOf(internalerror.Integration)), false, []kernel.ULID{space}},
+		{"the top space for a failure without one", eventOf(t, internalerror.Kind, kernel.ULID{}, failureOf(internalerror.Policy)), false, []kernel.ULID{top}},
+		{"the top space for a failure whose space is gone", eventOf(t, internalerror.Kind, space, failureOf(internalerror.Policy)), true, []kernel.ULID{space, top}},
+		{"none when a run's space is gone", eventOf(t, runsapi.UpdatedKind, space, run), true, []kernel.ULID{space}},
+		{"the top space for worker usage", eventOf(t, eventsapi.WorkerUsageKind, space, struct{}{}), false, []kernel.ULID{top}},
+		{"no policy for a failed delivery", eventOf(t, internalerror.Kind, space, failureOf(internalerror.Delivery)), false, nil},
+		{"no policy for a failed notification policy", eventOf(t, internalerror.Kind, space, failureOf(internalerror.NotificationPolicy)), false, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newWorld()
+			w.missing[space] = tt.gone
+			if err := w.service().Consume(t.Context(), tt.event, queue.Job{}); err != nil {
+				t.Fatal(err)
+			}
+			for i, id := range tt.want {
+				if id.IsZero() {
+					tt.want[i] = tt.event.Account
+				}
+			}
+			if !slices.Equal(w.spaces, tt.want) || w.done != 1 {
+				t.Errorf("policies looked for in %v, want %v; completed %d times", w.spaces, tt.want, w.done)
+			}
+		})
+	}
+}
+
+func TestUnitEachRuleIsOneDelivery(t *testing.T) {
+	a, b := kernel.NewULID(), kernel.NewULID()
+	w := newWorld()
+	w.decision = &policyapi.NotificationDecision{
+		Inbox:       []policyapi.InboxMessage{{RuleOf: policyapi.RuleOf{Policy: a}}, {RuleOf: policyapi.RuleOf{Policy: a, Index: 1}}, {RuleOf: policyapi.RuleOf{Policy: b}}},
+		Slack:       []policyapi.SlackMessage{{RuleOf: policyapi.RuleOf{Policy: a}, ChannelID: "C1"}},
+		Webhook:     []policyapi.WebhookMessage{{RuleOf: policyapi.RuleOf{Policy: a}, EndpointID: "pager"}},
+		PullRequest: []policyapi.PullRequestMessage{{RuleOf: policyapi.RuleOf{Policy: b}}},
+	}
+	event := eventOf(t, internalerror.Kind, kernel.ULID{}, failureOf(internalerror.Integration))
+	if err := w.service().Consume(t.Context(), event, queue.Job{}); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(w.inserted))
+	for _, d := range w.inserted {
+		got = append(got, d.Sink+" "+d.Target+" "+string(rune('0'+d.RuleIndex))+" "+string(d.State))
+		if d.Account != event.Account || d.EventID != event.ID || (d.State == port.Skipped) != (d.Reason != "") {
+			t.Errorf("delivery %+v", d)
+		}
+	}
+	if want := []string{
+		"inbox internal_error 0 enqueued",
+		"inbox " + a.String() + " 0 enqueued", "inbox " + a.String() + " 1 enqueued", "inbox " + b.String() + " 0 enqueued",
+		"slack " + a.String() + "/C1 0 enqueued",
+		"webhook " + a.String() + "/pager 0 skipped",
+		"pull_request " + b.String() + " 0 skipped",
+	}; !slices.Equal(got, want) {
+		t.Errorf("deliveries\n%v\nwant\n%v", got, want)
+	}
+	if len(w.enqueued) != 5 || w.skipped["webhook skipped"] != 1 || w.skipped["pull_request skipped"] != 1 || len(w.skipped) != 2 {
+		t.Errorf("enqueued %v, counted %v", w.enqueued, w.skipped)
+	}
+	if len(w.facts) != 1 || w.facts[0].InternalError == nil || w.facts[0].AccountName != "acme" || len(w.kept) != 1 {
+		t.Errorf("built %+v and kept %+v, want each once", w.facts, w.kept)
+	}
+}
+
+func TestUnitWithoutTheOptionNoPolicyIsEvaluated(t *testing.T) {
+	w := newWorld()
+	w.allowed = false
+	if err := w.service().Consume(t.Context(), eventOf(t, internalerror.Kind, kernel.ULID{}, failureOf(internalerror.Integration)), queue.Job{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.spaces) != 0 || len(w.inserted) != 1 || w.inserted[0].Target != routing.ErrorTarget {
+		t.Errorf("evaluated in %v, delivered %+v; want only the inbox", w.spaces, w.inserted)
+	}
+}
+
+func TestUnitARunsFactsAreThoseOfTheEvent(t *testing.T) {
+	w := newWorld()
+	w.decision = &policyapi.NotificationDecision{}
+	note, user := "looks good", "alice"
+	doc := runsapi.Updated{
+		State: kernel.RunStateConfirmed, Note: &note, Username: &user,
+		Run:            runsapi.UpdatedRun{ID: kernel.NewULID(), Flags: []string{"seen"}, UpdatedAt: 5_000_000_000},
+		Stack:          runsapi.UpdatedStack{ID: "infra"},
+		PolicyReceipts: []runsapi.PolicyReceiptSummary{{Type: "PLAN", Name: "guard", Outcome: "WARN"}}, PlanPolicyDecision: &runsapi.PlanPolicyDecision{Warn: []string{"careful"}},
+	}
+	if err := w.service().Consume(t.Context(), eventOf(t, runsapi.UpdatedKind, kernel.NewULID(), doc), queue.Job{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.facts) != 1 || len(w.inserted) != 0 {
+		t.Fatalf("facts %+v, deliveries %+v", w.facts, w.inserted)
+	}
+	got := w.facts[0].Run
+	if got.Subject.Run.State != doc.State || !slices.Equal(*got.Subject.Run.Flags.Value, doc.Run.Flags) || got.Subject.Run.UpdatedAt.Unix() != 5 ||
+		got.Note != note || got.Username != user || len(got.Receipts) != 1 || got.Plan.Warn[0] != "careful" ||
+		got.URL != "https://weave.example/stack/infra/run/"+doc.Run.ID.String() {
+		t.Errorf("facts %+v", got)
+	}
+	doc.IsModule = true
+	if got := routing.RunURL("https://weave.example", doc); got != "https://weave.example/module/infra/run/"+doc.Run.ID.String() {
+		t.Errorf("a module's run is at %s", got)
+	}
+}
+
+func TestUnitARunThatIsGoneRoutesNothing(t *testing.T) {
+	w := newWorld()
+	w.noRun, w.decision = true, &policyapi.NotificationDecision{Inbox: []policyapi.InboxMessage{{}}}
+	if err := w.service().
+		Consume(t.Context(), eventOf(t, runsapi.UpdatedKind, kernel.NewULID(), runsapi.Updated{}), queue.Job{}); err != nil || len(w.inserted) != 0 ||
+		w.done != 1 {
+		t.Errorf("%v, delivered %+v, completed %d", err, w.inserted, w.done)
+	}
+}
+
+func TestUnitARoutedEventIsNotEvaluatedAgain(t *testing.T) {
+	w := newWorld()
+	w.routed = true
+	if err := w.service().Consume(t.Context(), eventOf(t, runsapi.UpdatedKind, kernel.NewULID(), runsapi.Updated{}), queue.Job{}); err != nil || len(w.spaces) != 0 || w.done != 1 {
+		t.Errorf("%v, evaluated in %v, completed %d", err, w.spaces, w.done)
+	}
+}
+
+func TestUnitRoutingFailuresAreAnswered(t *testing.T) {
+	for _, step := range []string{"allowed", "route", "evaluate", "build", "slug", "run", "keep", "insert", "enqueue", "complete"} {
+		w := newWorld()
+		w.fail, w.decision = step, &policyapi.NotificationDecision{Inbox: []policyapi.InboxMessage{{}}}
+		if err := w.service().Consume(t.Context(), eventOf(t, runsapi.UpdatedKind, kernel.NewULID(), runsapi.Updated{}), queue.Job{}); !errors.Is(err, errStop) {
+			t.Errorf("%s: %v", step, err)
+		}
+	}
+	// The input of an error's own entry is built outside an evaluation.
+	w := newWorld()
+	w.fail, w.allowed = "build", false
+	if err := w.service().Consume(t.Context(), eventOf(t, internalerror.Kind, kernel.ULID{}, failureOf(internalerror.Policy)), queue.Job{}); !errors.Is(err, errStop) {
+		t.Errorf("the inbox's input: %v", err)
+	}
+	for _, event := range []outbox.Event{
+		{Kind: "stack.changed", Document: json.RawMessage(`{}`)},
+		{Kind: runsapi.UpdatedKind, Document: json.RawMessage(`[]`)},
+		{Kind: internalerror.Kind, Document: json.RawMessage(`[]`)},
+	} {
+		if err := newWorld().service().Consume(t.Context(), event, queue.Job{Attempt: 1, MaxAttempts: 5}); err == nil || !(queue.Job{}).Ends(err) {
+			t.Errorf("an unreadable %s event is retried: %v", event.Kind, err)
+		}
+	}
+	w = newWorld()
+	w.fail = "duplicate"
+	if err := w.service().Consume(t.Context(), eventOf(t, internalerror.Kind, kernel.ULID{}, failureOf(internalerror.Policy)), queue.Job{}); err != nil || len(w.enqueued) != 0 {
+		t.Errorf("a recorded delivery is enqueued again: %v, %v", err, w.enqueued)
+	}
+}

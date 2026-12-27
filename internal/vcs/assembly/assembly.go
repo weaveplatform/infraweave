@@ -20,6 +20,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
@@ -114,19 +115,21 @@ var ErrConfig = errors.New("invalid vcs configuration")
 // reads, the policy for non-default creation, its settings, and the
 // server's public origin, which webhook and manifest URLs start with.
 type Deps struct {
-	DB                  DB
-	Keys                pg.Sealer
-	Spaces              accessapi.Spaces
-	Authz               accessapi.Authorizer
-	Stacks              stacksapi.Stacks
-	Modules             registryapi.Modules
-	Histories           runsapi.RunHistories
-	PlanningLogs        runsapi.PlanningLogs
-	CommitRuns          runsapi.CommitRuns
-	CheckFacts          runsapi.CheckFacts
-	Settings            Settings
-	Public              string
-	Log                 *slog.Logger
+	DB           DB
+	Keys         pg.Sealer
+	Spaces       accessapi.Spaces
+	Authz        accessapi.Authorizer
+	Stacks       stacksapi.Stacks
+	Modules      registryapi.Modules
+	Histories    runsapi.RunHistories
+	PlanningLogs runsapi.PlanningLogs
+	CommitRuns   runsapi.CommitRuns
+	CheckFacts   runsapi.CheckFacts
+	Settings     Settings
+	Public       string
+	Log          *slog.Logger
+	// Events takes the reports of the jobs that end in failure.
+	Events              internalerror.Outbox
 	Objects             Objects
 	Now                 func() time.Time
 	PushEventTimeout    time.Duration
@@ -155,6 +158,7 @@ type Domain struct {
 	sources      *source.Service
 	integrations *integration.Service
 	feedback     *feedback.Service
+	failures     failures
 	api          http.Server
 	intake       *intake.Service
 	limits       *push.Limits
@@ -349,6 +353,7 @@ func New(d Deps) (*Domain, error) {
 		limits:       limits,
 		ignored:      ignoredTriggers,
 		feedback:     checks,
+		failures:     failures{db: d.DB, events: d.Events, stacks: d.Stacks, modules: d.Modules},
 		counts:       pg.New(d.DB, d.Keys),
 		modules:      d.Modules,
 		api: http.New(integrations, d.Spaces, nil, limits).WithDeliveries(inbox).WithIgnored(ignoredTriggers).
@@ -496,12 +501,17 @@ const Track = "vcs.track"
 func (d *Domain) Jobs() []queue.Registration {
 	return []queue.Registration{
 		d.deliveryJob(),
-		{Kind: feedback.ReportDeployment, Handler: d.feedback.Reported},
-		{Kind: feedback.ReportCheck, Handler: d.feedback.Checked},
-		{Kind: feedback.ReportComment, Handler: d.feedback.Commented},
-		{Kind: tags.List, Handler: d.tags.Listed},
+		{Kind: feedback.ReportDeployment, Handler: d.failures.reporting(
+			"vcs.deployment", "A deployment status could not be reported to the VCS provider.", deploymentFailed, d.feedback.Reported)},
+		{Kind: feedback.ReportCheck, Handler: d.failures.reporting(
+			"vcs.commit_check", "A commit check could not be reported to the VCS provider.", checkFailed, d.feedback.Checked)},
+		{Kind: feedback.ReportComment, Handler: d.failures.reporting(
+			"vcs.comment", "A pull request comment could not be posted to the VCS provider.", commentFailed(d.counts.HoldComment), d.feedback.Commented)},
+		{Kind: tags.List, Handler: d.failures.reporting(
+			"vcs.tags", "The tags of a repository could not be listed.", nil, d.tags.Listed)},
 		{
-			Kind: push.Evaluate, Handler: d.push.Evaluated,
+			Kind: push.Evaluate, Handler: d.failures.reporting(
+				"vcs.event", "An event of the VCS provider could not be applied.", evaluationFailed, d.push.Evaluated),
 			Options: queue.HandlerOptions{Feature: "vcs-integrations"},
 		},
 	}
@@ -510,14 +520,14 @@ func (d *Domain) Jobs() []queue.Registration {
 // Subscribe subscribes the domain's consumers on events.
 func (d *Domain) Subscribe(events *outbox.Outbox) error {
 	//nolint:wrapcheck // names the consumer
-	return events.Subscribe(stacksapi.ChangedKind, Track, stackChanged(d.sources.Track))
+	return events.Subscribe(stacksapi.ChangedKind, Track, stackChanged(d.failures, d.sources.Track))
 }
 
 // stackChanged is the outbox handler that decodes a stacksapi.Changed and
 // runs track on its stack when the change touched its source; a document
 // that does not decode never will, so its job dies at once.
-func stackChanged(track func(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) error) outbox.Handler {
-	return func(ctx context.Context, ev outbox.Event, _ queue.Job) error {
+func stackChanged(f failures, track func(ctx context.Context, acct kernel.AccountID, stack kernel.ULID) error) outbox.Handler {
+	return func(ctx context.Context, ev outbox.Event, job queue.Job) error {
 		var ch stacksapi.Changed
 		if err := json.Unmarshal(ev.Document, &ch); err != nil {
 			return queue.Permanent( //nolint:wrapcheck // marks it
@@ -527,7 +537,11 @@ func stackChanged(track func(ctx context.Context, acct kernel.AccountID, stack k
 		if !ch.Source {
 			return nil
 		}
-		return track(ctx, kernel.AccountID{ULID: ev.Account}, ch.Stack)
+		// The job is the event's, whose account is the stack's.
+		job.Account = ev.Account
+		return f.ended(ctx, job, track(ctx, kernel.AccountID{ULID: ev.Account}, ch.Stack),
+			"vcs.track", "The tracked branch of a stack could not be read.",
+			func(context.Context) (failed, error) { return failed{stack: ch.Stack}, nil })
 	}
 }
 

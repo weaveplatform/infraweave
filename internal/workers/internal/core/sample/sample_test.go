@@ -92,6 +92,20 @@ func (s *store) Between(_ context.Context, acct kernel.AccountID, pool kernel.UL
 	return out, nil
 }
 
+func (s *store) SampledAccounts(_ context.Context, _, _ time.Time) ([]kernel.AccountID, error) {
+	if s.fail == "SampledAccounts" {
+		return nil, errInjected
+	}
+	return []kernel.AccountID{s.pools[0].acct}, nil
+}
+
+func (s *store) BusyPercentile(_ context.Context, _ kernel.AccountID, percentile int, _, _ time.Time) (int64, error) {
+	if s.fail == "BusyPercentile" {
+		return 0, errInjected
+	}
+	return int64(percentile), nil
+}
+
 // scheduler answers queued, or err.
 type scheduler struct {
 	workersapi.Scheduler
@@ -239,6 +253,26 @@ func TestUnitWorkerPoolSampleFailures(t *testing.T) {
 	if _, err := svc.SamplesBetween(t.Context(), acct, p, time.Time{}, time.Now()); !errors.Is(
 		err, errInjected) {
 		t.Errorf("Between failing = %v", err)
+	}
+}
+
+func TestUnitAnAccountsSamplesComeFromTheStore(t *testing.T) {
+	acct := kernel.NewAccountID()
+	st := &store{pools: []pool{{acct: acct}}}
+	svc := sample.New(sample.Deps{Store: st})
+	if got, err := svc.SampledAccounts(t.Context(), time.Time{}, time.Now()); err != nil || !slices.Equal(got, []kernel.AccountID{acct}) {
+		t.Errorf("sampled accounts %v, %v", got, err)
+	}
+	if got, err := svc.BusyPercentile(t.Context(), acct, 95, time.Time{}, time.Now()); err != nil || got != 95 {
+		t.Errorf("percentile %d, %v", got, err)
+	}
+	st.fail = "SampledAccounts"
+	if _, err := svc.SampledAccounts(t.Context(), time.Time{}, time.Now()); !errors.Is(err, errInjected) {
+		t.Errorf("SampledAccounts failing = %v", err)
+	}
+	st.fail = "BusyPercentile"
+	if _, err := svc.BusyPercentile(t.Context(), acct, 95, time.Time{}, time.Now()); !errors.Is(err, errInjected) {
+		t.Errorf("BusyPercentile failing = %v", err)
 	}
 }
 

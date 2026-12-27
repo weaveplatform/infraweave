@@ -43,14 +43,7 @@ func (s *Service) input(ctx context.Context, run lifecycle.Run, owners []stacksa
 	}
 	transitions := make([]policyapi.TransitionFacts, 0, len(history))
 	for _, step := range history {
-		transition := policyapi.TransitionFacts{State: step.State}
-		if step.Note != nil {
-			transition.Note = known(*step.Note)
-		}
-		if step.Username != nil {
-			transition.Username = known(*step.Username)
-		}
-		transitions = append(transitions, transition)
+		transitions = append(transitions, policyinput.Transition(step))
 	}
 	context.History = known(transitions)
 	changes, err := s.d.Metadata.Changes(ctx, run, vendors[run.Stack])

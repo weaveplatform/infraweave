@@ -14,6 +14,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -679,8 +680,8 @@ type AzureKey struct {
 	ID      kernel.ULID
 }
 
-// recordFailure stores the start of i's failures when err is its first,
-// or clears it once maintenance succeeds, and answers the failure err
+// recordFailure stores the start of i's failures and reports err when err
+// is its first, or clears it once maintenance succeeds, and answers the failure err
 // continues, its zero value without one.
 func (s *Service) recordFailure(ctx context.Context, i AzureIntegration, now time.Time, err error) (Failing, error) {
 	switch {
@@ -695,7 +696,16 @@ func (s *Service) recordFailure(ctx context.Context, i AzureIntegration, now tim
 	}
 	f := Failing{Integration: i, Since: since, Err: err}
 	if i.RotationFailing == nil {
-		return f, s.azure.SetRotationFailing(ctx, i.Account, i.ID, &since) //nolint:wrapcheck // as above
+		//nolint:wrapcheck // as above
+		return f, tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+			if err := s.azure.SetRotationFailing(ctx, i.Account, i.ID, &since); err != nil {
+				return err
+			}
+			return s.report(ctx, internalerror.Report{Account: i.Account, Space: i.Space, At: now, Document: internalerror.Document{
+				Error: "The credentials of an Azure integration could not be renewed.", Message: err.Error(), Code: "cloud.azure_credentials",
+				Component: internalerror.Component{Kind: internalerror.AzureIntegration, ID: i.ID},
+			}})
+		})
 	}
 	return f, nil
 }

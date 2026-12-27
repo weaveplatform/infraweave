@@ -1,12 +1,14 @@
-// Package api declares the events domain’s public boundary. The Commit checks
-// foundation serves no HTTP operation and exposes no cross-domain service
-// yet.
+// Package api declares the events the events domain itself raises, and
+// their documents.
 //
 // # Input and output
 //
-// None.
+// WorkerUsageKind is raised when an account's use of its workers reaches
+// the threshold of the installation's limit. WorkerUsage is its document
+// and WorkerUsageSchema the document's JSON Schema.
 //
 // # Dependencies
 //
-// Nothing imports this package until the events domain has a public operation.
+// Nothing. The events domain raises and routes the kind, and its assembly
+// registers the schema on the outbox.
 package api

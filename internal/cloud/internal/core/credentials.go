@@ -10,6 +10,7 @@ import (
 
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -89,7 +90,7 @@ func (s *Service) phaseTarget(ctx context.Context, r cloudapi.PhaseRequest) (pha
 	return phaseTarget{st: st, tree: tree, aws: aws, azure: azure[st.ID]}, nil
 }
 
-// ForPhase answers the cloud credentials of the phase r names, for a
+// phase answers the cloud credentials of the phase r names, for a
 // stack's run or a module's alike, the module standing in the stack's
 // place: those of the integration whose attachment, stored or computed,
 // serves the side r.Scope, assumed with the external ID of that side, or
@@ -110,7 +111,7 @@ func (s *Service) phaseTarget(ctx context.Context, r cloudapi.PhaseRequest) (pha
 //
 // ref: decision 0006 "AWS external ID and session name"
 // ref: report 12 § "2.1 Behaviour"
-func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (cloudapi.Phase, error) {
+func (s *Service) phase(ctx context.Context, r cloudapi.PhaseRequest) (cloudapi.Phase, error) {
 	side := Side(r.Scope)
 	if side != Read && side != Write {
 		return cloudapi.Phase{}, fmt.Errorf("%w: %q", errScope, r.Scope)
@@ -156,7 +157,10 @@ func (s *Service) ForPhase(ctx context.Context, r cloudapi.PhaseRequest) (clouda
 	}
 	session, err := s.roles.Assume(ctx, a)
 	if err != nil {
-		return cloudapi.Phase{}, assumeFailed(i, err)
+		return cloudapi.Phase{}, &refusal{
+			err: assumeFailed(i, err), code: "cloud.aws_role", text: "The AWS role of a run could not be assumed.",
+			component: internalerror.Component{Kind: internalerror.AWSIntegration, ID: i.ID}, space: i.Space,
+		}
 	}
 	return cloudapi.Phase{AzureExchange: exchange, GCPExchange: gcpX, Environment: append(azure,
 		cloudapi.Variable{Name: cloudapi.AWSAccessKeyID, Value: session.AccessKeyID, Secret: true},

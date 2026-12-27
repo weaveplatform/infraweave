@@ -106,7 +106,7 @@ func open(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	feedback := &feedback{jobs: q, keys: []string{"check-a", "check-b"}}
-	store := pg.New(pool)
+	store := pg.New(pool, nil)
 	service := delivery.New(delivery.Deps{
 		Store: store, Feedback: feedback, Metrics: metric, Complete: q.CompleteTx,
 		Atomic: func(ctx context.Context, run func(context.Context) error) error {
@@ -463,7 +463,7 @@ func TestAccDeliveryConsumerIsolation(t *testing.T) {
 }
 
 func TestUnitDeliveryInsertNeedsTransaction(t *testing.T) {
-	if _, err := pg.New(nil).Insert(t.Context(), port.Delivery{}); !errors.Is(err, queue.ErrNoTransaction) {
+	if _, err := pg.New(nil, nil).Insert(t.Context(), port.Delivery{}); !errors.Is(err, queue.ErrNoTransaction) {
 		t.Fatalf("insert = %v", err)
 	}
 }

@@ -363,7 +363,8 @@ evaluation rather than leaving a rule undefined.
   POL-11; public review and policy-aware worker-report integration remain a
   mandatory POL-16 gate after POL-12 and POL-13 implement those paths.
 - **Sampling.** When `sample` is true (login by default), the engine stores a record of
-  input, body, engine type, result, outcome, error and print output.
+  input, body, engine type, result, outcome, error and print output. A `LOGIN` or
+  `NOTIFICATION` policy that fails is always sampled, since no run shows its error.
   - Hourly sample budgets per account: 200 for `NOTIFICATION`, 200 for `GIT_PUSH`, 500 for all
     other types together, counted in `policy_sample_budgets (account_id, hour, bucket)` with
     an atomic upsert. Over budget, the evaluation is recorded but not sampled.
@@ -746,9 +747,10 @@ program's own input; invalid facts fail closed, while operational builder/store
 failures roll back. An empty set returns NO_POLICIES and writes no evidence.
 `GIT_PUSH`, `TRIGGER`, `PLAN`, `APPROVAL` and `INITIALIZATION` policies evaluate on a module target; Intent execution targets remain unavailable.
 
-`policy.evaluated` and `policy.internal_error` carry safe metadata through the
-existing outbox, with an immutable evaluation subject and target/run correlation
-in the payload. Their event/fan-out jobs commit or roll back with the caller.
+`policy_evaluated` and `internal_error` carry safe metadata through the
+existing outbox. The first has an immutable evaluation subject and target/run
+correlation in the payload; the second names the stack, module or policy that
+failed, as decision 0015 has every internal error do. Their event/fan-out jobs commit or roll back with the caller.
 They contain no source, input, raw decision or print text. Requested sampling
 evidence is a separate in-memory handoff excluded from JSON; P13b owns its sealed
 persistence. A requested sample is not a retained sample, and an absent sampling

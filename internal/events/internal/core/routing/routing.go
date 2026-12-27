@@ -1,0 +1,236 @@
+package routing
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	eventsapi "github.com/weaveplatform/infraweave/internal/events/api"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbox"
+	"github.com/weaveplatform/infraweave/internal/platform/queue"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
+)
+
+// Consumer is the router's stable outbox name. It is not the commit
+// checks' consumer, so that neither retries because the other failed.
+const Consumer = "events.notifications"
+
+// The sinks a notification policy's rules name.
+const (
+	Inbox       = "inbox"
+	Slack       = "slack"
+	Webhook     = "webhook"
+	PullRequest = "pull_request"
+)
+
+// ErrorTarget is the target of an internal error's own entry in the inbox,
+// which no policy asks for.
+const ErrorTarget = "internal_error"
+
+// NoSink is the reason of a delivery whose sink is not running.
+const NoSink = "This installation does not send notifications to this destination."
+
+// Kinds are the kinds a notification policy reads.
+func Kinds() []string {
+	return []string{runsapi.UpdatedKind, registryapi.VersionUpdatedKind, internalerror.Kind, eventsapi.WorkerUsageKind}
+}
+
+// Deps are the router's. Allowed reports whether an account has
+// notification policies. Enqueue enqueues a delivery's job in the
+// transaction on its context.
+type Deps struct {
+	Store     port.Occurrences
+	Evaluator policyapi.Evaluator
+	Inputs    policyapi.NotificationInputBuilder
+	Runs      policyapi.EventRuns
+	Accounts  accessapi.Accounts
+	Allowed   func(context.Context, kernel.AccountID) (bool, error)
+	Sinks     []string
+	Enqueue   func(context.Context, port.Key) error
+	Atomic    func(context.Context, func(context.Context) error) error
+	Complete  func(context.Context, queue.Job) error
+	Metrics   port.Metrics
+	Public    string
+	Now       func() time.Time
+}
+
+// Service routes events.
+type Service struct{ d Deps }
+
+// New constructs the router on d. Its clock defaults to the process clock.
+func New(d Deps) *Service {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	return &Service{d: d}
+}
+
+// Consume routes one event. A second fan-out of it finds it routed and
+// evaluates nothing, so its policies leave one receipt each.
+func (s *Service) Consume(ctx context.Context, event outbox.Event, job queue.Job) error {
+	facts, err := s.facts(event)
+	if err != nil {
+		return queue.Permanent(fmt.Errorf("%s %s: %w", event.Kind, event.ID, err)) //nolint:wrapcheck // no retry can decode it
+	}
+	allowed := false
+	if !facts.inboxOnly {
+		if allowed, err = s.d.Allowed(ctx, kernel.AccountID{ULID: event.Account}); err != nil {
+			return fmt.Errorf("read the notification policies' entitlement: %w", err)
+		}
+	}
+	return s.d.Atomic(ctx, func(ctx context.Context) error {
+		first, err := s.d.Store.Route(ctx, event, s.d.Now())
+		if err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		if first {
+			if err := s.route(ctx, event, facts, allowed); err != nil {
+				return err
+			}
+		}
+		if err := s.d.Complete(ctx, job); err != nil {
+			return fmt.Errorf("complete the event's routing: %w", err)
+		}
+		return nil
+	})
+}
+
+func (s *Service) route(ctx context.Context, event outbox.Event, facts facts, allowed bool) error {
+	input := &lazyInput{service: s, event: event, facts: facts}
+	var deliveries []port.Delivery
+	if event.Kind == internalerror.Kind {
+		deliveries = append(deliveries, port.Delivery{Key: port.Key{Sink: Inbox, Target: ErrorTarget}})
+	}
+	if allowed {
+		rules, err := s.evaluate(ctx, event, facts, input)
+		if err != nil {
+			return err
+		}
+		deliveries = append(deliveries, rules...)
+	}
+	if len(deliveries) == 0 {
+		return nil
+	}
+	document, err := input.build(ctx)
+	if errors.Is(err, policyapi.ErrNoEventRun) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("build the event's policy input: %w", err)
+	}
+	if err := s.d.Store.Keep(ctx, port.Occurrence{Event: event, Input: document}, deliveries); err != nil {
+		return err //nolint:wrapcheck // the store names the write
+	}
+	for _, d := range deliveries {
+		d.Account, d.EventID, d.CreatedAt, d.State = event.Account, event.ID, s.d.Now(), port.Enqueued
+		if !slices.Contains(s.d.Sinks, d.Sink) {
+			d.State, d.Reason = port.Skipped, NoSink
+		}
+		inserted, err := s.d.Store.Insert(ctx, d)
+		if err != nil {
+			return fmt.Errorf("record a notification: %w", err)
+		}
+		switch {
+		case !inserted:
+		case d.State == port.Skipped:
+			tx.AfterCommit(ctx, func(ctx context.Context) { s.d.Metrics.Add(ctx, d.Sink, string(port.Skipped), 1) })
+		default:
+			if err := s.d.Enqueue(ctx, d.Key); err != nil {
+				return fmt.Errorf("enqueue a notification: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
+// evaluate answers the rules of the policies in the event's space and the
+// spaces it inherits from. A space that is gone has no policies, except
+// that an internal error then concerns the account.
+func (s *Service) evaluate(ctx context.Context, event outbox.Event, facts facts, input *lazyInput) ([]port.Delivery, error) {
+	account := kernel.AccountID{ULID: event.Account}
+	request := policyapi.EvaluationRequest{
+		Account: account, Type: policyapi.Notification, Run: facts.run, BuildInput: input.build,
+		Target: policyapi.Target{Kind: policyapi.SpaceTarget, ID: Space(event)},
+	}
+	out, err := s.d.Evaluator.Evaluate(ctx, request)
+	if errors.Is(err, accessapi.ErrNoSpace) && event.Kind == internalerror.Kind && request.Target.ID != event.Account {
+		request.Target.ID = event.Account
+		out, err = s.d.Evaluator.Evaluate(ctx, request)
+	}
+	if errors.Is(err, accessapi.ErrNoSpace) || errors.Is(err, policyapi.ErrNoEventRun) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("evaluate the notification policies: %w", err)
+	}
+	if out.Notification == nil {
+		return nil, nil
+	}
+	return rules(*out.Notification)
+}
+
+// Space is where the policies that read event are looked for: its own
+// space, or the account's top space when it names none.
+//
+// ref: decision 0015 § "One event model"
+func Space(event outbox.Event) kernel.ULID {
+	if event.Kind == eventsapi.WorkerUsageKind {
+		return event.Account
+	}
+	space, err := kernel.ParseULID(event.Space)
+	if err != nil || space.IsZero() {
+		return event.Account
+	}
+	return space
+}
+
+// rules is one delivery for each route. A target names the policy, because
+// two policies may ask for the same destination, and the destination.
+func rules(n policyapi.NotificationDecision) ([]port.Delivery, error) {
+	var out []port.Delivery
+	add := func(sink string, of policyapi.RuleOf, destination string, rule any) error {
+		raw, err := json.Marshal(rule)
+		if err != nil {
+			return fmt.Errorf("encode a %s rule: %w", sink, err)
+		}
+		target := of.Policy.String()
+		if destination != "" {
+			target += "/" + destination
+		}
+		out = append(out, port.Delivery{
+			Key: port.Key{Sink: sink, Target: target, RuleIndex: of.Index}, Policy: of.Policy, Rule: raw,
+		})
+		return nil
+	}
+	for _, r := range n.Inbox {
+		if err := add(Inbox, r.RuleOf, "", r); err != nil {
+			return nil, err
+		}
+	}
+	for _, r := range n.Slack {
+		if err := add(Slack, r.RuleOf, r.ChannelID, r); err != nil {
+			return nil, err
+		}
+	}
+	for _, r := range n.Webhook {
+		if err := add(Webhook, r.RuleOf, r.EndpointID, r); err != nil {
+			return nil, err
+		}
+	}
+	for _, r := range n.PullRequest {
+		if err := add(PullRequest, r.RuleOf, "", r); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
