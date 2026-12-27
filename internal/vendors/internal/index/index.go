@@ -96,7 +96,7 @@ func getJSON(ctx context.Context, client *http.Client, u string, out any) (http.
 	}
 	defer resp.Body.Close() //nolint:errcheck // a read body's close has nothing to report
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: %s answered %s", ErrIndex, u, resp.Status)
+		return nil, fmt.Errorf("%w: %s answered %s%s", ErrIndex, u, resp.Status, reason(resp))
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(out); err != nil {
 		return nil, fmt.Errorf("%w: %s: %w", ErrIndex, u, err)
@@ -298,4 +298,18 @@ func relNext(params string) bool {
 		}
 	}
 	return false
+}
+
+// maxReason bounds how much of a refusal's body its error quotes.
+const maxReason = 500
+
+// reason is what the server said of a refusal, quoted, or empty when it said
+// nothing: a rate limit and a missing permission share a status.
+func reason(resp *http.Response) string {
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxReason))
+	text := strings.Join(strings.Fields(string(body)), " ")
+	if text == "" {
+		return ""
+	}
+	return fmt.Sprintf(": %q", text)
 }

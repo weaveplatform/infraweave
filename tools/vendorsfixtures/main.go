@@ -6,11 +6,11 @@ package main
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"os"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/vendorsfixtures"
+	"github.com/weaveplatform/infraweave/test/githubapi"
 )
 
 func main() {
@@ -20,7 +20,7 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	client := &http.Client{Timeout: time.Minute}
+	client := githubapi.Client(time.Minute)
 	today := time.Now().UTC().Format(time.DateOnly)
 	if err := vendorsfixtures.Run(
 		ctx,
