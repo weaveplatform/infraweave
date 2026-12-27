@@ -121,6 +121,7 @@ type edges struct {
 	rollbacks   stacksapi.StateRollbacks
 	schedules   stacksapi.StackSchedules
 	versions    stacksapi.ModuleVersionsUsed
+	counts      kernel.NotificationCounts
 }
 
 // BindPolicies binds the policy projections without a stacks-to-policies import.
@@ -228,6 +229,11 @@ func (s Server) BindSchedules(sc stacksapi.StackSchedules) { s.edges.schedules =
 // versions a stack uses through. It runs during construction, before the
 // server serves a request.
 func (s Server) BindModuleVersions(m stacksapi.ModuleVersionsUsed) { s.edges.versions = m }
+
+// BindNotificationCounts makes n what every copy of s counts a stack's open
+// notifications through. It runs during construction, before the server
+// serves a request.
+func (s Server) BindNotificationCounts(n kernel.NotificationCounts) { s.edges.counts = n }
 
 // moduleVersions reads the module versions each of p's account's stacks
 // ids uses as the API answers them, an entry for every stack; one that does

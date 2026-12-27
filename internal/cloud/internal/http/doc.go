@@ -12,7 +12,8 @@
 // Graph failure service-unavailable. An Azure integration's view carries
 // its admin consent URL, and a Google Cloud integration's its mode and,
 // when its worker generates the token, the customer's provider. A list's
-// cursor is the last name of the page before. OperatorServer is the
+// cursor is the last name of the page before. An AWS integration counts its
+// open notifications through what BindNotificationCounts binds. OperatorServer is the
 // domain's partial of the operator API's strict server: an
 // organization's accounts, each with its stacks and its AWS, Azure and
 // Google Cloud integrations, a page of accounts at a time, and the

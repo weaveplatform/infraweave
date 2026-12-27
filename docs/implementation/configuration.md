@@ -84,6 +84,7 @@ list of the settings themselves.
 | `vcs.event_runs_ceiling` | | `INFRAWEAVE_VCS_EVENT_RUNS_CEILING` | `500`, at least 1; bounds the runs created by one delivery, including when its account has no configured cap; account limits can be null or 1 through this ceiling |
 | `policy.timeouts.push_event` | | `INFRAWEAVE_POLICY_TIMEOUTS_PUSH_EVENT` | `10m`, positive; verified deliveries keep a received-time deadline across queue attempts |
 | `events.deliveries.retention` | | `INFRAWEAVE_EVENTS_DELIVERIES_RETENTION` | `168h`, above `events.retention`; how long the record of each event's deliveries is kept |
+| `events.notifications.retention` | | `INFRAWEAVE_EVENTS_NOTIFICATIONS_RETENTION` | `336h`, more than `0`: how long an entry of the notification inbox stays after its last occurrence |
 | `events.worker_usage.limit` | | `INFRAWEAVE_EVENTS_WORKER_USAGE_LIMIT` | `0`, no limit: how many private workers one account may keep busy; reaching 60% of it raises a `worker_usage` event, and nothing stops at the limit |
 | `events.worker_usage.percentile` | | `INFRAWEAVE_EVENTS_WORKER_USAGE_PERCENTILE` | `95`, from 1 to 100: the percentile of the month's sampled minutes that is compared with the limit |
 | `worker.public_pool.enabled` | | `INFRAWEAVE_WORKER_PUBLIC_POOL_ENABLED` | `false`: whether the installation runs the public worker pool |

@@ -12,9 +12,11 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	eventsapi "github.com/weaveplatform/infraweave/internal/events/api"
+	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/metrics"
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/delivery"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/inbox"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/rendering"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/routing"
@@ -30,7 +32,9 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
+	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
@@ -82,6 +86,28 @@ func (s UsageSettings) Validate() error {
 	return nil
 }
 
+// InboxSettings are keyed below events.notifications. Retention is how long
+// an entry of the notification inbox stays after its last occurrence.
+type InboxSettings struct {
+	Retention time.Duration `mapstructure:"retention"`
+}
+
+// DefaultInbox keeps an entry for two weeks.
+//
+// ref: decision 0015 § "Inbox"
+func DefaultInbox() InboxSettings { return InboxSettings{Retention: 14 * 24 * time.Hour} }
+
+// Validate refuses a retention that would keep no entry.
+func (s InboxSettings) Validate() error {
+	if s.Retention <= 0 {
+		return fmt.Errorf("%w: events.notifications.retention must be positive", ErrConfig)
+	}
+	return nil
+}
+
+// PruneInbox is the hourly retention task of the notification inbox.
+var PruneInbox = queue.Kind{Name: "events.notifications.prune", Queue: queue.Maintenance, Policy: queue.Ignore}
+
 // AssessUsage is the daily worker usage assessment.
 var AssessUsage = queue.Kind{Name: "events.worker_usage", Queue: queue.Maintenance, Policy: queue.Ignore}
 
@@ -95,6 +121,7 @@ type Deps struct {
 	Feedback vcsapi.Feedback
 	Settings Settings
 	Usage    UsageSettings
+	Inbox    InboxSettings
 	Meter    metric.Meter
 	Now      func() time.Time
 	Log      *slog.Logger
@@ -105,6 +132,9 @@ type Deps struct {
 	Logs                 runsapi.PhaseLogs
 	Expressions          rendering.Expressions
 	Accounts             accessapi.Accounts
+	Authz                accessapi.Authorizer
+	Stacks               stacksapi.Stacks
+	Modules              registryapi.Modules
 	Samples              workersapi.AccountSamples
 	NotificationsAllowed func(context.Context, kernel.AccountID) (bool, error)
 	Public               string
@@ -116,17 +146,20 @@ type Domain struct {
 	router    *routing.Service
 	sender    *sending.Service
 	usage     *usage.Service
+	inbox     *inbox.Service
 	feedback  vcsapi.Feedback
 	retention time.Duration
 }
 
 // New constructs the domain on d.
-func New(d Deps) (*Domain, error) { return build(d, nil) }
+func New(d Deps) (*Domain, error) {
+	return build(d, func(in *inbox.Service) []port.Sink { return []port.Sink{in} })
+}
 
 // build constructs the domain with the sinks a notification policy's rules
-// may name.
-func build(d Deps, sinks []port.Sink) (*Domain, error) {
-	if err := errors.Join(d.Settings.Validate(), d.Usage.Validate()); err != nil {
+// may name, which running picks given the inbox.
+func build(d Deps, running func(*inbox.Service) []port.Sink) (*Domain, error) {
+	if err := errors.Join(d.Settings.Validate(), d.Usage.Validate(), d.Inbox.Validate()); err != nil {
 		return nil, err
 	}
 	meter := d.Meter
@@ -141,6 +174,14 @@ func build(d Deps, sinks []port.Sink) (*Domain, error) {
 	atomic := func(ctx context.Context, run func(context.Context) error) error {
 		return tx.Do(ctx, d.DB, tx.Options{}, run) //nolint:wrapcheck // each step names itself
 	}
+	entries := inbox.New(inbox.Deps{
+		Store: store, Events: d.Events, Accounts: d.Accounts, Stacks: d.Stacks, Modules: d.Modules, Atomic: atomic,
+		Admin: func(ctx context.Context, p kernel.Principal) (bool, error) {
+			return d.Authz.Authorize(ctx, p, accessapi.ActionAccountAdmin, p.AccountID.ULID) //nolint:wrapcheck // the authorizer marks an unreachable database
+		},
+		Retention: d.Inbox.Retention, Now: d.Now,
+	})
+	sinks := running(entries)
 	names := make([]string, 0, len(sinks))
 	for _, sink := range sinks {
 		names = append(names, sink.Name())
@@ -166,7 +207,7 @@ func build(d Deps, sinks []port.Sink) (*Domain, error) {
 			Samples: d.Samples, Store: store, Events: d.Events, Atomic: atomic,
 			Limit: d.Usage.Limit, Percentile: d.Usage.Percentile, Now: d.Now,
 		}),
-		feedback: d.Feedback, retention: d.Settings.Retention,
+		inbox: entries, feedback: d.Feedback, retention: d.Settings.Retention,
 	}, nil
 }
 
@@ -181,8 +222,10 @@ func SealedColumns() []crypt.Column { return pg.SealedColumns() }
 
 // RegisterEvents registers the kinds the domain raises.
 func RegisterEvents(kinds *outbox.Kinds) error {
-	//nolint:wrapcheck // names the kind
-	return kinds.Register(eventsapi.WorkerUsageKind, eventsapi.WorkerUsageVersion, eventsapi.WorkerUsageSchema)
+	return errors.Join(
+		kinds.Register(eventsapi.WorkerUsageKind, eventsapi.WorkerUsageVersion, eventsapi.WorkerUsageSchema),
+		kinds.Register(eventsapi.NotificationCreatedKind, eventsapi.NotificationCreatedVersion, eventsapi.NotificationCreatedSchema),
+	)
 }
 
 // Surfaces declares notification text to the expression registry.
@@ -192,6 +235,23 @@ func Surfaces() []expr.Surface { return []expr.Surface{rendering.Surface()} }
 func (d *Domain) Jobs() []queue.Registration {
 	return []queue.Registration{{Kind: sending.Kind, Handler: d.sender.Deliver}}
 }
+
+// EventsAPI is the domain's partial of the API's strict server, which
+// internal/app embeds under this alias.
+type EventsAPI = http.Server
+
+// API is the domain's partial of the API's strict server; a nil domain's
+// is the zero partial, for tests that construct none.
+func (d *Domain) API() EventsAPI {
+	if d == nil {
+		return EventsAPI{}
+	}
+	return http.New(d.inbox)
+}
+
+// NotificationCounts counts the open notifications of other domains'
+// entities, back edges internal/app binds after it constructs this domain.
+func (d *Domain) NotificationCounts() kernel.NotificationCounts { return d.inbox.Counts }
 
 // Subscribe binds the commit checks' consumer to VCS feedback's event
 // kinds and the router to those a notification policy reads.
@@ -215,8 +275,8 @@ func (d *Domain) Consume(ctx context.Context, event outbox.Event, job queue.Job)
 	return d.sinks.Consume(ctx, event, job) //nolint:wrapcheck // the consumer names each failure
 }
 
-// Cron is the delivery records' hourly retention task and the daily worker
-// usage assessment.
+// Cron is the hourly retention of the delivery records and of the inbox and
+// the daily worker usage assessment.
 func (d *Domain) Cron() []cron.Task {
 	return []cron.Task{{
 		Kind: Prune, Every: time.Hour,
@@ -224,10 +284,13 @@ func (d *Domain) Cron() []cron.Task {
 	}, {
 		Kind: AssessUsage, Every: 24 * time.Hour,
 		Handler: func(ctx context.Context, _ queue.Job) error { return d.usage.Assess(ctx) },
+	}, {
+		Kind: PruneInbox, Every: time.Hour,
+		Handler: func(ctx context.Context, _ queue.Job) error { return d.inbox.Prune(ctx) },
 	}}
 }
 
-// Purge deletes a removed account's retained deliveries.
+// Purge deletes a removed account's deliveries and notifications.
 func (d *Domain) Purge(ctx context.Context, account kernel.AccountID) error {
 	return d.sinks.Purge(ctx, account.ULID) //nolint:wrapcheck // the store names the purge
 }

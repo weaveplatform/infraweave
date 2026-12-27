@@ -5,10 +5,12 @@
 //
 // WorkerUsageKind is raised when an account's use of its workers reaches
 // the threshold of the installation's limit. WorkerUsage is its document
-// and WorkerUsageSchema the document's JSON Schema.
+// and WorkerUsageSchema the document's JSON Schema. NotificationCreatedKind,
+// NotificationCreated and NotificationCreatedSchema are the same for an entry
+// of the notification inbox that opened or occurred again.
 //
 // # Dependencies
 //
-// Nothing. The events domain raises and routes the kind, and its assembly
-// registers the schema on the outbox.
+// Nothing. The events domain raises both kinds and routes the first, and its
+// assembly registers their schemas on the outbox.
 package api

@@ -440,9 +440,10 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	runs.BindDriftHooks(schedules.DriftHook())
 	eventSinks, err := eventsassembly.New(eventsassembly.Deps{
 		DB: db.Primary(), Keys: keys, Events: events, Feedback: vcs.Feedback(), Log: log,
-		Settings: c.Events.Deliveries, Usage: c.Events.WorkerUsage, Public: c.Server.PublicURL,
+		Settings: c.Events.Deliveries, Usage: c.Events.WorkerUsage, Inbox: c.Events.Notifications, Public: c.Server.PublicURL,
 		Policies: policies.Evaluator(), PolicyInputs: policies.NotificationInputBuilder(),
-		Runs: runs.EventRuns(), Logs: runs.PhaseLogs(), Expressions: registry, Accounts: access.Accounts(), Samples: workers.AccountSamples(),
+		Runs: runs.EventRuns(), Logs: runs.PhaseLogs(), Expressions: registry, Accounts: access.Accounts(), Authz: access.Authorizer(),
+		Stacks: stacks.Stacks(), Modules: registryDomain.Modules(), Samples: workers.AccountSamples(),
 		NotificationsAllowed: func(ctx context.Context, account kernel.AccountID) (bool, error) {
 			org, err := access.AccountOrganization(ctx, account)
 			if err != nil {
@@ -458,6 +459,11 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	if err != nil {
 		return Domains{}, err //nolint:wrapcheck // names the event setting or instrument
 	}
+	counts := eventSinks.NotificationCounts()
+	stacks.BindNotificationCounts(counts)
+	policies.BindNotificationCounts(counts)
+	workers.BindNotificationCounts(counts)
+	cloud.BindNotificationCounts(counts)
 	d := Domains{
 		Features:      features,
 		Access:        access,

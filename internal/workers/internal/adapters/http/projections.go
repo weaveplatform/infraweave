@@ -35,8 +35,9 @@ type Options struct {
 // projections count with, the latter bound after the partial is built.
 type projections struct {
 	Options
-	queues workersapi.Queues
-	users  workersapi.Users
+	queues        workersapi.Queues
+	users         workersapi.Users
+	notifications kernel.NotificationCounts
 }
 
 // WithOptions is s reading o.
@@ -51,6 +52,10 @@ func (s Server) WithOptions(o Options) Server {
 func (s Server) Bind(q workersapi.Queues, u workersapi.Users) {
 	s.proj.queues, s.proj.users = q, u
 }
+
+// BindNotificationCounts binds the events domain's count of each pool's open
+// notifications, as Bind does.
+func (s Server) BindNotificationCounts(n kernel.NotificationCounts) { s.proj.notifications = n }
 
 // PublicWorkerPool answers the public pool as the caller's account uses
 // it: its quota, and its runs and stacks in the spaces the caller may

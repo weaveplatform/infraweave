@@ -225,6 +225,11 @@ func (d *Domain) BindSchedules(s stacksapi.StackSchedules) { d.api.BindSchedules
 // constructs that domain.
 func (d *Domain) BindModuleVersions(m stacksapi.ModuleVersionsUsed) { d.api.BindModuleVersions(m) }
 
+// BindNotificationCounts binds the events domain's count of each stack's
+// open notifications, a back edge internal/app binds after it constructs
+// that domain; until then a stack answers none.
+func (d *Domain) BindNotificationCounts(n kernel.NotificationCounts) { d.api.BindNotificationCounts(n) }
+
 // BindRepositoryTags binds the vcs domain's reader of the tags of stacks'
 // repositories, a back edge internal/app binds after it constructs that
 // domain; until then a stack lists none.

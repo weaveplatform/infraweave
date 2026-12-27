@@ -22,6 +22,9 @@ tags:
   - name: Expressions
     description: >-
       The editor endpoints for the expressions users write: check a source against a surface, complete it at a cursor and evaluate it against sample values, with every secret masked.
+  - name: Notifications
+    description: >-
+      The inbox of the account: what went wrong while infraweave talked to other systems, and what notification policies put there. Only the account's admins read it.
   - name: Runs
     description: >-
       The run lifecycle: trigger, confirm, discard, cancel, stop and retry runs against a stack.
@@ -12420,6 +12423,304 @@ paths:
       x-infraweave-divergence:
         - rate-limit
       x-rest-style: read
+  /notification-count:
+    get:
+      description: >-
+        How many entries of the account's notification inbox are open: made and not dismissed. Only the account's admins see the inbox.
+      operationId: notificationCount
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                format: int32
+                type: integer
+          description: The notificationCount result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Notification Count
+      tags:
+        - Notifications
+      x-bruno: Advanced/Notifications/Notification Count.bru
+      x-graphql:
+        field: notificationCount
+        operation: query
+        type: Query
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-infraweave-feature: notifications
+      x-infraweave-subject: account
+      x-rest-style: read
+  /notification-groups/{groupingKey}/dismiss:
+    post:
+      description: >-
+        Dismiss the open entries of one group and answer them as they are now. The entries of a group concern the same problem and differ in their text. A group without an open entry answers an empty list.
+      operationId: dismissNotificationGroup
+      parameters:
+        - in: path
+          name: groupingKey
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: groupingKey
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/Notification'
+                type: array
+          description: The dismissNotificationGroup result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Dismiss Notification Group
+      tags:
+        - Notifications
+      x-bruno: Advanced/Notifications/Dismiss Notification Group.bru
+      x-graphql:
+        field: dismissNotificationGroup
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-infraweave-feature: notifications
+      x-infraweave-subject: account
+      x-rest-style: override
+  /notifications/dismiss:
+    post:
+      description: >-
+        Dismiss entries by ID and answer them as they are now. An ID that names no open entry of the account is left out of the answer.
+      operationId: dismissNotifications
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              ids:
+                - IDS_ID_HERE
+            schema:
+              $ref: '#/components/schemas/DismissNotificationsRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/Notification'
+                type: array
+          description: The dismissNotifications result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Dismiss Notifications
+      tags:
+        - Notifications
+      x-bruno: Advanced/Notifications/Dismiss Notifications.bru
+      x-graphql:
+        field: dismissNotifications
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-infraweave-feature: notifications
+      x-infraweave-subject: account
+      x-rest-style: override
+  /notifications/dismiss-all:
+    post:
+      description: >-
+        Dismiss every open entry of the account and answer how many there were.
+      operationId: dismissAllNotifications
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                format: int32
+                type: integer
+          description: The dismissAllNotifications result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Dismiss All Notifications
+      tags:
+        - Notifications
+      x-bruno: Advanced/Notifications/Dismiss All Notifications.bru
+      x-graphql:
+        field: dismissAllNotifications
+        operation: mutation
+        type: Mutation
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-infraweave-feature: notifications
+      x-infraweave-subject: account
+      x-rest-style: override
+  /notifications/search:
+    post:
+      description: >-
+        Search the account's notification inbox, the latest occurrence first. The fields `title`, `body`, `target`, `groupingKey`, `severity`, `type`, `dismissed`, `timestamp` and `lastOccurrenceAt` filter, and the full text phrase looks in the title, the body and the target. Dismissed entries are among the results. An entry is removed some time after its last occurrence, two weeks unless the installation says otherwise.
+      operationId: searchNotifications
+      requestBody:
+        content:
+          application/json:
+            example: {}
+            schema:
+              $ref: '#/components/schemas/SearchInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchNotificationsOutput'
+          description: The searchNotifications result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Search Notifications
+      tags:
+        - Notifications
+      x-bruno: Advanced/Notifications/Search Notifications.bru
+      x-graphql:
+        field: searchNotifications
+        operation: query
+        type: Query
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - rate-limit
+      x-infraweave-feature: notifications
+      x-infraweave-subject: account
+      x-rest-style: search
+  /notifications/search/suggestions:
+    post:
+      description: >-
+        The fields a notification search filters and orders by, with the values the entries the predicates keep hold and how many hold each.
+      operationId: searchNotificationsSuggestions
+      requestBody:
+        content:
+          application/json:
+            example: {}
+            schema:
+              $ref: '#/components/schemas/SearchSuggestionsInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchSuggestionsOutput'
+          description: The searchNotificationsSuggestions result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Search Notifications Suggestions
+      tags:
+        - Search Suggestions
+      x-bruno: Advanced/Search Suggestions/Search Notifications Suggestions.bru
+      x-graphql:
+        field: searchNotificationsSuggestions
+        operation: query
+        type: Query
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - rate-limit
+      x-infraweave-feature: notifications
+      x-infraweave-subject: account
+      x-rest-style: search
   /oauth-redirect-allowed-hosts:
     get:
       description: The account's OAuth redirect host allowlist, in the order it was set.
@@ -33295,6 +33596,18 @@ components:
         - unreachableCount
       type: object
       x-graphql-type: Delta
+    DismissNotificationsRequest:
+      additionalProperties: false
+      description: The arguments of dismissNotifications not carried in the path.
+      properties:
+        ids:
+          items:
+            type: string
+          type: array
+      required:
+        - ids
+      type: object
+      x-graphql-args-of: dismissNotifications
     DriftDetectionIntegration:
       description: DriftDetectionIntegration describes a Stack's drift detection configuration.
       properties:
@@ -36553,6 +36866,88 @@ components:
         - sha256SumsUploadURL
       type: object
       x-graphql-type: NewTerraformProviderVersion
+    Notification:
+      description: >-
+        An entry of the notification inbox. A repeat of the same problem with the same text raises `occurrencesCount` of the open entry; one after the entry was dismissed opens another.
+      properties:
+        body:
+          description: Body of the notification.
+          type: string
+        dismissed:
+          description: Dismissed indicates whether a user dismissed a notification.
+          type: boolean
+        groupingKey:
+          description: The entries of one problem have the same key.
+          type: string
+        id:
+          description: Globally unique ID of the notification.
+          type: string
+        lastOccurrenceAt:
+          description: Unix timestamp representing the last occurrence of the notification.
+          format: int32
+          type: integer
+        occurrencesCount:
+          description: Number of occurrences of the notification.
+          format: int32
+          type: integer
+        severity:
+          $ref: '#/components/schemas/NotificationSeverity'
+        target:
+          description: >-
+            What the notification concerns, as its kind and its ID, such as `stack/my-stack`.
+          type: string
+        timestamp:
+          description: Unix timestamp representing Notification creation.
+          format: int32
+          type: integer
+        title:
+          description: Title of the notification.
+          type: string
+        type:
+          $ref: '#/components/schemas/NotificationType'
+      required:
+        - body
+        - dismissed
+        - groupingKey
+        - id
+        - lastOccurrenceAt
+        - occurrencesCount
+        - severity
+        - target
+        - timestamp
+        - title
+        - type
+      type: object
+      x-graphql-type: Notification
+    NotificationConnection:
+      description: NotificationConnection represents a single notification in a page of results.
+      properties:
+        cursor:
+          type: string
+        node:
+          $ref: '#/components/schemas/Notification'
+      required:
+        - cursor
+        - node
+      type: object
+      x-graphql-type: NotificationConnection
+    NotificationSeverity:
+      enum:
+        - INFO
+        - WARNING
+        - ERROR
+      type: string
+      x-graphql-type: NotificationSeverity
+    NotificationType:
+      enum:
+        - AWS_INTEGRATION
+        - POLICY
+        - STACK
+        - WORKER_POOL
+        - ACCOUNT
+        - MODULE
+      type: string
+      x-graphql-type: NotificationType
     OAuthRedirect:
       description: Where a client sends a browser to sign in through the organization's GitHub OAuth provider.
       properties:
@@ -40474,6 +40869,20 @@ components:
         - input
       type: object
       x-graphql-args-of: searchModulesSuggestions
+    SearchNotificationsOutput:
+      description: SearchNotificationsOutput is a page of Notifications.
+      properties:
+        edges:
+          items:
+            $ref: '#/components/schemas/NotificationConnection'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - edges
+        - pageInfo
+      type: object
+      x-graphql-type: SearchNotificationsOutput
     SearchPoliciesOutput:
       properties:
         edges:

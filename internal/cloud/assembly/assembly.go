@@ -380,6 +380,11 @@ func (d *Domain) StackAttachments() stacksapi.StackCloudAttachments { return d.s
 // attachments, which internal/app constructs after this domain.
 func (d *Domain) BindModules(m cloudapi.ModuleAttachments) { d.svc.BindModules(m) }
 
+// BindNotificationCounts binds the events domain's count of each AWS
+// integration's open notifications, a back edge internal/app binds after it
+// constructs that domain; until then an integration answers none.
+func (d *Domain) BindNotificationCounts(n kernel.NotificationCounts) { d.api.BindNotificationCounts(n) }
+
 // ModuleIntegrations reads the integrations that serve a module, stored
 // and computed from its labels, which the registry's module view lists.
 func (d *Domain) ModuleIntegrations() cloudapi.ModuleIntegrations { return d.svc.ModuleIntegrations() }

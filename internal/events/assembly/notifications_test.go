@@ -18,6 +18,7 @@ import (
 
 	eventsapi "github.com/weaveplatform/infraweave/internal/events/api"
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/pg"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/inbox"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/routing"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/sending"
@@ -45,6 +46,9 @@ type server struct {
 }
 
 type world struct {
+	// inbox has the servers run the inbox itself in place of a recorder.
+	inbox bool
+
 	t       *testing.T
 	db      *pgxpool.Pool
 	keys    *crypt.Keyring
@@ -137,11 +141,17 @@ func (w *world) server(webhook error) server {
 	}
 	d, err := build(Deps{
 		Expressions: registry,
-		DB:          w.db, Keys: w.keys, Events: box, Feedback: feedback{}, Settings: Defaults(), Usage: UsageSettings{Limit: 10, Percentile: 95},
+		DB:          w.db, Keys: w.keys, Events: box, Feedback: feedback{}, Settings: Defaults(), Usage: UsageSettings{Limit: 10, Percentile: 95}, Inbox: DefaultInbox(),
 		Policies: w, PolicyInputs: w, Accounts: w, Samples: w,
 		Now:                  func() time.Time { return w.now },
 		NotificationsAllowed: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
-	}, []port.Sink{sink{routing.Webhook, w, webhook}, sink{routing.Inbox, w, nil}})
+	}, func(in *inbox.Service) []port.Sink {
+		sinks := []port.Sink{sink{routing.Webhook, w, webhook}}
+		if w.inbox {
+			return append(sinks, in)
+		}
+		return append(sinks, sink{routing.Inbox, w, nil})
+	})
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -385,5 +395,44 @@ func TestAccPurgeAndPruneRemoveRoutedEvents(t *testing.T) {
 		queue.Job{Kind: sending.Kind.Name, Account: w.account.ULID, Payload: []byte(`{"account":"` + w.account.String() + `"}`)},
 	); err != nil {
 		t.Errorf("a job whose delivery is gone: %v", err)
+	}
+}
+
+// TestAccTheInboxCountsAProblemTwoServersReport has two servers deliver the
+// same failure again and again to the inbox they share.
+func TestAccTheInboxCountsAProblemTwoServersReport(t *testing.T) {
+	w := newWorld(t)
+	w.inbox = true
+	a, b := w.server(nil), w.server(nil)
+	const failures = 6
+	for range failures {
+		w.raise(a, w.failure())
+	}
+	w.run(a, "server-a")
+	w.run(b, "server-b")
+	w.idle()
+	if entries, seen := w.count(
+		t.Context(),
+		"SELECT count(*) FROM notifications",
+	), w.count(
+		t.Context(),
+		"SELECT sum(occurrences_count) FROM notifications",
+	); entries != 1 ||
+		seen != failures {
+		t.Errorf("%d entries that occurred %d times, want 1 that occurred %d", entries, seen, failures)
+	}
+	if n := w.count(t.Context(), "SELECT count(DISTINCT sequence) FROM events WHERE kind = 'notification_created'"); n != failures {
+		t.Errorf("%d events of the entry, want one for each of its %d occurrences", n, failures)
+	}
+	if n := w.count(
+		t.Context(),
+		"SELECT count(*) FROM event_deliveries d JOIN events e ON e.account_id = d.account_id AND e.id = d.event_id WHERE e.kind = 'notification_created'",
+	); n != 0 {
+		t.Errorf("%d deliveries of an entry's own events", n)
+	}
+
+	w.now = w.now.Add(DefaultInbox().Retention + time.Hour)
+	if err := a.domain.Cron()[2].Handler(t.Context(), queue.Job{}); err != nil || w.count(t.Context(), "SELECT count(*) FROM notifications") != 0 {
+		t.Errorf("the entry outlives its retention: %v", err)
 	}
 }

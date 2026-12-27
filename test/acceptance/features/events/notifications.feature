@@ -2,7 +2,10 @@
 Feature: Events reach the notification policies of their space
   A run's change of state is sent to each NOTIFICATION policy of the run's
   space and of the spaces it inherits from. No policy is attached for this.
+  What goes wrong while infraweave talks to another system reaches the
+  account's inbox without any policy, and only the account's admins see it.
   ref: decision 0015 § "One event model"
+  ref: decision 0015 § "Inbox"
 
   Background:
     Given the release indexes serve the recorded fixtures
@@ -32,6 +35,41 @@ Feature: Events reach the notification policies of their space
       Then it answers 200
       And the answer's id names "run"
       Then token "h" eventually reads that an evaluation of the policy "broken" failed with "Policy returned an invalid NOTIFICATION decision." through B
+      And token "h" eventually finds 1 open notification of "policy/{broken}", kept as "entry", through A
+      When token "h" sends "GET /api/v1/policies/{broken}" through B
+      Then the answer's id is '"{broken}"'
+      And the answer's notificationCount is '1'
+
+    @op:searchNotifications @op:searchNotificationsSuggestions @op:notificationCount @op:dismissNotifications @op:dismissNotificationGroup @op:dismissAllNotifications @case:denial
+    Scenario: Only the account's own admins read and dismiss what a policy put in the inbox
+      Given token "h" sends "POST /api/v1/policies" with '{"name":"Watcher","type":"NOTIFICATION","space":"legacy","body":"package infraweave\ninbox contains {\"title\": \"Canceled\", \"severity\": \"WARNING\"} if input.run_updated.state == \"CANCELED\"\n"}' through A
+      And it answers 201
+      And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED"}' through A
+      And the answer's id names "run"
+      And token "h" eventually reads the run "run" in the state "READY" through B
+      When token "h" sends "POST /api/v1/stacks/infra/runs/{run}/cancel" with '{}' through B
+      Then token "h" eventually finds 1 open notification of "stack/infra", kept as "entry", through A
+      And the notification "entry" has the title "Canceled" and occurred 1 time
+      Given the noRole key is exchanged through A for token "m"
+      And token "h" sends "POST /api/v1/api-key-role-bindings" with '{"apiKeyID":"01KACME000000000000000000A","roleID":"space-writer","spaceID":"acme"}' through A
+      And the otherAccount key is exchanged through A for token "sib"
+      Then token "m" is refused every operation of the inbox over the notification "entry" through B
+      And token "sib" finds and dismisses nothing in its inbox over the notification "entry" through A
+      And "GET /api/v1/notification-count" through B with token "h" answers '1'
+
+    @op:searchNotifications @op:searchNotificationsSuggestions @op:notificationCount @op:dismissNotifications @op:dismissNotificationGroup @op:dismissAllNotifications @case:denial
+    Scenario: Without the capability the inbox is not served and still fills
+      When both servers restart with the features "notifications" switched off
+      Then "GET /api/v1/notification-count" through A with token "h" answers a 403 problem "feature-disabled"
+      And "POST /api/v1/notifications/search" through B with token "h" and '{}' answers a 403 problem "feature-disabled"
+      And "POST /api/v1/notifications/search/suggestions" through A with token "h" and '{}' answers a 403 problem "feature-disabled"
+      And "POST /api/v1/notifications/dismiss" through B with token "h" and '{"ids":[]}' answers a 403 problem "feature-disabled"
+      And "POST /api/v1/notification-groups/any/dismiss" through A with token "h" answers a 403 problem "feature-disabled"
+      And "POST /api/v1/notifications/dismiss-all" through B with token "h" answers a 403 problem "feature-disabled"
+      When token "h" sends "POST /api/v1/policies" with '{"name":"Broken","type":"NOTIFICATION","space":"legacy","body":"package infraweave\nslack contains {\"message\": \"no channel\"} if true\n"}' through A
+      And it answers 201
+      And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED"}' through A
+      Then the account's inbox eventually holds an entry
 
     @op:policyCreatev2 @case:denial
     Scenario: Without the option no notification policy is created or evaluated
@@ -52,3 +90,79 @@ Feature: Events reach the notification policies of their space
       Then it answers 200
       When every event of the account has been routed
       Then the policy "watcher" was never evaluated
+
+  @gitlab
+  Rule: What goes wrong with another system reaches the inbox
+
+    Background:
+      Given two infraweave servers, A and B, on one database
+      And the accountAdmin key is exchanged through A for token "h"
+      And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
+      And a GitLab user "dev" with a token kept as "tok"
+      And a GitLab project "acme/platform/infra" that "dev" maintains, its head of "main" kept as "seed"
+      And token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Checks","spaceID":"acme","isDefault":true}}' through A
+      And it answers 201
+      And a certificate signing request for a P-256 key is kept as "csr"
+      And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"acme","certificateSigningRequest":"{csr}"}' through A
+      And the answer's id names "pool"
+      And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","namespace":"acme/platform","repository":"infra","branch":"main","provider":"GITLAB","space":"acme","workerPool":"{pool}"},"manageState":false}' through B
+      And it answers 201
+      And token "h" eventually reads the stack "infra" tracking the commit kept as "seed" through A
+      And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED"}' through A
+      And the answer's id names "first"
+      And token "h" eventually reads the run "first" in the state "READY" through B
+      And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"PROPOSED"}' through A
+      And it answers 200
+      And the answer's id names "second"
+      And token "h" eventually reads the run "second" in the state "READY" through B
+      And every commit check of the account has been reported or given up
+      And GitLab source requests fail before event run creation
+
+    @op:searchNotifications @op:searchNotificationsSuggestions @op:notificationCount @op:dismissNotifications @op:dismissNotificationGroup @op:dismissAllNotifications @op:stack @case:success
+    Scenario: A check GitLab refuses is one entry that counts its repeats until an admin dismisses it
+      When token "h" sends "POST /api/v1/stacks/infra/runs/{first}/cancel" with '{}' through A
+      Then it answers 200
+      And token "h" eventually finds 1 open notification of "stack/infra", kept as "entry", through B
+      And the notification "entry" has the title "A commit check could not be reported to the VCS provider." and occurred 1 time
+      When token "h" sends "POST /api/v1/stacks/infra/runs/{second}/cancel" with '{}' through B
+      Then it answers 200
+      And token "h" eventually reads that the notification "entry" occurred 2 times through A
+      And "GET /api/v1/notification-count" through B with token "h" answers '1'
+      When token "h" sends "GET /api/v1/stacks/infra" through A
+      Then the answer's notificationCount is '1'
+      And token "h" eventually reads that 1 notification is suggested for the target "stack/infra" through B
+      When token "h" sends "POST /api/v1/notifications/dismiss" with '{"ids":["{pool}"]}' through A
+      Then it answers 200
+      And the answer is no notification
+      When token "h" sends "POST /api/v1/notification-groups/unknown/dismiss" through B
+      Then it answers 200
+      And the answer is no notification
+      When token "h" sends "POST /api/v1/notifications/dismiss" with '{"ids":["{entry}"]}' through A
+      Then it answers 200
+      And the answer is the dismissed notification "entry"
+      And "GET /api/v1/notification-count" through B with token "h" answers '0'
+      And the accountAdmin account's audit trail holds "notification.dismiss"
+      Given GitLab source requests recover
+      And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"PROPOSED"}' through A
+      And it answers 200
+      And the answer's id names "third"
+      And token "h" eventually reads the run "third" in the state "READY" through B
+      And every commit check of the account has been reported or given up
+      And GitLab source requests fail before event run creation
+      When token "h" sends "POST /api/v1/stacks/infra/runs/{third}/cancel" with '{}' through A
+      Then token "h" eventually finds 1 open notification of "stack/infra", kept as "again", through B
+      And the notifications "entry" and "again" are of one group
+      When token "h" sends "POST /api/v1/notification-groups/{again-group}/dismiss" through A
+      Then it answers 200
+      And the answer is the dismissed notification "again"
+      Given GitLab source requests recover
+      And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"PROPOSED"}' through A
+      And it answers 200
+      And the answer's id names "fourth"
+      And token "h" eventually reads the run "fourth" in the state "READY" through B
+      And every commit check of the account has been reported or given up
+      And GitLab source requests fail before event run creation
+      When token "h" sends "POST /api/v1/stacks/infra/runs/{fourth}/cancel" with '{}' through B
+      Then token "h" eventually finds 1 open notification of "stack/infra", kept as "last", through A
+      And "POST /api/v1/notifications/dismiss-all" through B with token "h" answers '1'
+      And "GET /api/v1/notification-count" through A with token "h" answers '0'

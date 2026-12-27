@@ -222,6 +222,13 @@ func (d *Domain) ModulePolicies() policyapi.ModulePolicyView { return d.svc.Modu
 // attachments, which internal/app constructs after this domain.
 func (d *Domain) BindModules(m policyapi.ModuleAttachments) { d.svc.BindModules(m) }
 
+// BindNotificationCounts binds the events domain's count of each policy's
+// open notifications, a back edge internal/app binds after it constructs
+// that domain; until then a policy answers none.
+func (d *Domain) BindNotificationCounts(n kernel.NotificationCounts) {
+	d.server.BindNotificationCounts(n)
+}
+
 // AttachmentEntity resolves subjects by attachment ID rather than policy ID.
 const AttachmentEntity = "policy_attachment"
 

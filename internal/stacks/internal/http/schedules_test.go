@@ -138,3 +138,28 @@ func TestUnitDriftDetectionView(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestUnitStackNotificationCount(t *testing.T) {
+	t.Parallel()
+	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	account := kernel.NewAccountID()
+	noted, quiet := kernel.NewULID(), kernel.NewULID()
+	stacks := make([]core.Stack, 0, 2)
+	for _, id := range []kernel.ULID{noted, quiet} {
+		stacks = append(stacks, core.Stack{Settings: stacksapi.Settings{
+			Stack: stacksapi.Stack{ID: id, Slug: "web", Space: account.ULID}, VendorConfig: []byte(`{}`),
+		}})
+	}
+	var broken error
+	server.BindNotificationCounts(func(context.Context, kernel.Principal, []kernel.ULID) (map[kernel.ULID]int32, error) {
+		return map[kernel.ULID]int32{noted: 3}, broken
+	})
+	views, err := server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...)
+	if err != nil || views[0].NotificationCount != 3 || views[1].NotificationCount != 0 {
+		t.Errorf("views %+v, %v", views, err)
+	}
+	broken = errors.New("the inbox is away")
+	if _, err := server.views(t.Context(), kernel.Principal{AccountID: account}, stacks...); !errors.Is(err, broken) {
+		t.Errorf("err = %v", err)
+	}
+}

@@ -311,25 +311,37 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
 
 ### Inbox
 
-- **Rows.** `notifications` holds `type`, `target`, `severity`, `title`,
-  `body`, `grouping_key`, `occurrences_count`, `last_occurrence_at` and
-  `dismissed`. A repeat with the same target, grouping key, title and text
-  increments the open row; the same problem with another text is an entry of
-  its own in the same group, as Spacelift keeps them (C398). A unique
-  partial index over those four `WHERE NOT dismissed` holds that when two
-  servers record it at once. A repeat after dismissal opens a new row.
+- **Rows.** `notifications` holds `type`, `target`, the component it names,
+  `severity`, `title`, `body`, a hash of the two, `grouping_key`,
+  `occurrences_count`, `last_occurrence_at` and `dismissed`. A repeat with
+  the same target, grouping key, title and text increments the open row; the
+  same problem with another text is an entry of its own in the same group, as
+  Spacelift keeps them (C398). A unique partial index over the target, the
+  grouping key and the text's hash `WHERE NOT dismissed` holds that when two
+  servers record it at once; a text itself is too long for an index. A repeat after dismissal opens a new row.
   Opening or incrementing a row emits `notification_created` in the same
   transaction.
 - **Grouping key.** For an internal error, a SHA-256 of kind, target and
   error code. For a policy `inbox` rule, a SHA-256 of policy, event subject
   and the rendered title.
-- **Target** names the component as Spacelift's does: `stack/<slug>`.
+- **Target** names the component as Spacelift's does: `stack/<slug>`, and
+  likewise `module/<slug>`, `account/<slug>`, `policy/<id>`,
+  `worker_pool/<id>`, `aws_integration/<id>` and `azure_integration/<id>`. An
+  Azure integration's entry has the type `ACCOUNT`, since `NotificationType`
+  names no Azure integration.
+- **Text.** An `inbox` rule's `title`, `body` and `severity` each replace the
+  event's own: an internal error's `error`, `message` and `severity`; a run's
+  state and the link to it; a module version's number and state; a worker
+  usage warning's message. What an event gives no severity is `INFO`.
 - **Dismissal** is of entries by ID, of a group by its key, or of all, and
-  answers the entries it dismissed. An ID or key that names no open entry
-  is no error; it dismisses nothing.
+  answers the entries it dismissed, or for all their number. It is a change
+  on the audit trail, with the resource type `NOTIFICATION`. An ID or key
+  that names no open entry is no error; it dismisses nothing.
 - **Worker usage** entries carry type `ACCOUNT`, since `NotificationType`
   has no `WORKER_USAGE` value (C170).
-- **Visibility.** Admins only, as decision 0007 enforces. Rows expire
+- **Visibility.** Admins only, as decision 0007 enforces: the
+  `notificationCount` of a stack, policy, worker pool or AWS integration is 0
+  for anyone else. Rows expire
   `events.notifications.retention` (default 336h, Spacelift's 14 days)
   after their last occurrence.
 

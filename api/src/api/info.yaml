@@ -38,6 +38,11 @@ tags:
       The editor endpoints for the expressions users write: check a source
       against a surface, complete it at a cursor and evaluate it against
       sample values, with every secret masked.
+  - name: Notifications
+    description: >-
+      The inbox of the account: what went wrong while infraweave talked to
+      other systems, and what notification policies put there. Only the
+      account's admins read it.
   - name: Runs
     description: >-
       The run lifecycle: trigger, confirm, discard, cancel, stop and retry

@@ -1,6 +1,7 @@
 package pg_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -164,6 +165,18 @@ func TestAccPolicyViewListsAllowedActionsAndIdentity(t *testing.T) {
 				t.Errorf("identity %q, template %v", body.Ulid, body.Template)
 			}
 		})
+	}
+	guard := policies[rego.Plan].ID
+	var away error
+	f.http.BindNotificationCounts(func(context.Context, kernel.Principal, []kernel.ULID) (map[kernel.ULID]int32, error) {
+		return map[kernel.ULID]int32{guard: 2}, away
+	})
+	if got, err := f.http.Policy(ctx, api.PolicyRequestObject{PolicyId: guard.String()}); err != nil || got.(api.Policy200JSONResponse).Body.NotificationCount != 2 {
+		t.Errorf("view with open notifications = %+v, %v", got, err)
+	}
+	away = errors.New("inbox down")
+	if _, err := f.http.Policy(ctx, api.PolicyRequestObject{PolicyId: guard.String()}); !errors.Is(err, away) {
+		t.Errorf("view with no inbox = %v", err)
 	}
 	f.authz.err = errors.New("authorizer down")
 	if _, err := f.http.Policy(ctx, api.PolicyRequestObject{PolicyId: policies[rego.Plan].ID.String()}); !errors.Is(err, f.authz.err) {

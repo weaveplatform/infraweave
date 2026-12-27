@@ -34,6 +34,7 @@ func Held() []integrity.Held {
 		{Entity: "account", Table: "event_deliveries", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "routed_events", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "worker_usage_assessments", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "notifications", Columns: []string{"account_id"}},
 	}
 }
 
@@ -116,7 +117,7 @@ DELETE FROM `+table+` d USING old WHERE d.ctid = old.ctid`, before, limit)
 // and answers the larger count, as Prune does.
 func (s *Store) Purge(ctx context.Context, account kernel.ULID, limit int) (int64, error) {
 	var most int64
-	for _, table := range append([]string{"worker_usage_assessments"}, tables...) {
+	for _, table := range append([]string{"worker_usage_assessments", "notifications"}, tables...) {
 		tag, err := tx.Q(ctx, s.db).Exec(ctx, `
 WITH old AS (
     SELECT ctid FROM `+table+` WHERE account_id = $1

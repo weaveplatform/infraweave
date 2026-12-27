@@ -18,7 +18,7 @@ type feedback struct{ vcsapi.Feedback }
 func (feedback) Kinds() []string { return []string{"run_updated"} }
 
 func TestUnitDomainBindings(t *testing.T) {
-	d, err := New(Deps{Feedback: feedback{}, Settings: Defaults(), Usage: DefaultUsage()})
+	d, err := New(Deps{Feedback: feedback{}, Settings: Defaults(), Usage: DefaultUsage(), Inbox: DefaultInbox()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,8 @@ func TestUnitDomainBindings(t *testing.T) {
 		t.Fatalf("duplicate subscription = %v", err)
 	}
 	tasks := d.Cron()
-	if len(tasks) != 2 || tasks[0].Kind != Prune || tasks[0].Every != time.Hour || tasks[1].Kind != AssessUsage || tasks[1].Every != 24*time.Hour {
+	if len(tasks) != 3 || tasks[2].Kind != PruneInbox || tasks[2].Every != time.Hour || tasks[0].Kind != Prune || tasks[0].Every != time.Hour || tasks[1].Kind != AssessUsage ||
+		tasks[1].Every != 24*time.Hour {
 		t.Fatalf("periodic tasks %+v", tasks)
 	}
 	if s := Stream(); s.Name != "events" {
@@ -43,7 +44,7 @@ func TestUnitDomainBindings(t *testing.T) {
 			t.Fatalf("held %+v", held)
 		}
 	}
-	if want := []string{"event_deliveries", "routed_events", "worker_usage_assessments"}; !slices.Equal(tables, want) {
+	if want := []string{"event_deliveries", "routed_events", "worker_usage_assessments", "notifications"}; !slices.Equal(tables, want) {
 		t.Fatalf("held tables %q, want %q", tables, want)
 	}
 	if len(SealedColumns()) != 1 || len(d.Jobs()) != 1 {
@@ -63,7 +64,7 @@ func TestUnitDomainConstructionRefusals(t *testing.T) {
 	if _, err := New(Deps{}); !errors.Is(err, ErrConfig) {
 		t.Fatalf("missing retention = %v", err)
 	}
-	if _, err := New(Deps{Feedback: feedback{}, Settings: Defaults(), Usage: DefaultUsage(), Meter: brokenMeter{}}); !errors.Is(err, errMeter) {
+	if _, err := New(Deps{Feedback: feedback{}, Settings: Defaults(), Usage: DefaultUsage(), Inbox: DefaultInbox(), Meter: brokenMeter{}}); !errors.Is(err, errMeter) {
 		t.Fatalf("metric refusal = %v", err)
 	}
 }
@@ -87,5 +88,20 @@ func TestUnitSettingsWorkerUsage(t *testing.T) {
 		if err := s.Validate(); !errors.Is(err, ErrConfig) {
 			t.Errorf("%+v: %v", s, err)
 		}
+	}
+}
+
+func TestUnitSettingsInbox(t *testing.T) {
+	if got := DefaultInbox(); got.Retention != 336*time.Hour || got.Validate() != nil {
+		t.Errorf("defaults %+v, %v", got, got.Validate())
+	}
+	if err := (InboxSettings{}).Validate(); !errors.Is(err, ErrConfig) {
+		t.Errorf("no retention: %v", err)
+	}
+}
+
+func TestUnitNoDomainServesNothing(t *testing.T) {
+	if (*Domain)(nil).API() != (EventsAPI{}) {
+		t.Error("a nil domain serves an inbox")
 	}
 }

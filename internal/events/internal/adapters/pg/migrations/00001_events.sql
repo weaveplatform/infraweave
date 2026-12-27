@@ -47,3 +47,33 @@ CREATE TABLE worker_usage_assessments (
 
 COMMENT ON COLUMN worker_usage_assessments.assessed_on IS
     'The day in UTC of the last assessment, null while the first is being made.';
+
+CREATE TABLE notifications (
+    account_id uuid NOT NULL,
+    id uuid NOT NULL,
+    type text NOT NULL CHECK (type IN ('ACCOUNT', 'AWS_INTEGRATION', 'MODULE', 'POLICY', 'STACK', 'WORKER_POOL')),
+    target text NOT NULL CHECK (target <> ''),
+    component_id uuid,
+    severity text NOT NULL CHECK (severity IN ('INFO', 'WARNING', 'ERROR')),
+    title text NOT NULL,
+    body text NOT NULL,
+    text_hash bytea NOT NULL CHECK (octet_length(text_hash) = 32),
+    grouping_key text NOT NULL CHECK (grouping_key <> ''),
+    occurrences_count bigint NOT NULL DEFAULT 1 CHECK (occurrences_count > 0),
+    dismissed boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL,
+    last_occurrence_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, id)
+);
+
+-- A repeat finds its open entry here, also when two servers record it at
+-- once.
+CREATE UNIQUE INDEX notifications_open ON notifications (account_id, target, grouping_key, text_hash) WHERE NOT dismissed;
+CREATE INDEX notifications_open_component ON notifications (account_id, component_id) WHERE NOT dismissed;
+CREATE INDEX notifications_latest ON notifications (account_id, last_occurrence_at DESC, id);
+CREATE INDEX notifications_last_occurrence_at ON notifications (last_occurrence_at);
+
+COMMENT ON COLUMN notifications.component_id IS
+    'The entity the entry concerns, which target names for people, null when the event names none; a deleted entity keeps its entries.';
+COMMENT ON COLUMN notifications.text_hash IS
+    'SHA-256 of title and body, which are too long for an index together.';
