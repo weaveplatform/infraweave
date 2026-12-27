@@ -411,11 +411,15 @@ go test:
 - **`audit.json`**, written after the tests: for each proven combination
   into `aws` or `gcp`, the cloud audit records of its runs, waited for up to
   15 minutes; the run prints how many are still pending after each read, and
-  stops waiting for a cloud whose audit log cannot be read at all. On `aws` they are CloudTrail's, matched by the granted runs'
-  IDs; on `gcp` they are the Data Access audit logs of the Security Token
+  stops waiting for a cloud whose audit log cannot be read at all. On
+  `aws` they are
+  CloudTrail's of the run's region and of `us-east-1`, where launchers
+  outside AWS sign in, matched by the granted runs' IDs or, on
+  `infraweave-issued-oidc-token`, by the stack the token's subject names; on `gcp` they are the Data Access audit logs of the Security Token
   Service, IAM Credentials and Cloud Storage in the federation project,
   matched by those IDs and by the stack of the relying party that admitted
-  them, since a gcp principal names the stack and not the run. A
+  them, since a gcp principal names the stack and not the run. A refused call is
+  never a record, and the job log says why a log was not read. A
   combination without a record is `audit pending`, which the run's summary
   shows and which fails nothing. `azure` keeps no audit log a run reads, so
   its combinations rest on the value's hash alone.

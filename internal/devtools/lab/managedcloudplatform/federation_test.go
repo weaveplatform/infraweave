@@ -280,8 +280,8 @@ func TestUnitAMissingCombinationFailsTheResultByName(t *testing.T) {
 
 // A proven combination whose cloud's audit log has delivered no record of
 // its runs once the bound ends is audit pending, a note of the result and
-// never its failure; an aws record is matched by the run's ID and a gcp
-// one by the stack of the relying party that admitted it; azure keeps no
+// never its failure; a token
+// exchange is matched by the stack of the relying party that admitted it; azure keeps no
 // audit log a run reads, so audit.json holds none of its combinations.
 func TestUnitAnAuditRecordStillPendingDoesNotFailTheResult(t *testing.T) {
 	e := newEvidenceRun(t)
@@ -295,7 +295,7 @@ func TestUnitAnAuditRecordStillPendingDoesNotFailTheResult(t *testing.T) {
 		switch {
 		case c.RunDeploysIntoCloud == provider.CloudAWS && recordedAWS.Outcome == "":
 			recordedAWS, recordedAWS.Outcome = c, AuditRecorded
-			e.fakes[provider.CloudAWS].Audit(provider.AuditRecord{Run: runOf(c), Event: "AssumeRoleWithWebIdentity", Time: since.Add(time.Second)})
+			e.fakes[provider.CloudAWS].Audit(provider.AuditRecord{Run: e.stackOf(t, a[0]), Event: "AssumeRoleWithWebIdentity", Time: since.Add(time.Second)})
 		case c.RunDeploysIntoCloud == provider.CloudGCP && c.CredentialIssuingPath == capabilityprofile.CredentialIssuingPathOIDCToken &&
 			recordedGCP.Outcome == "":
 			recordedGCP, recordedGCP.Outcome = c, AuditRecorded
@@ -622,5 +622,36 @@ func TestUnitOnlyAReadThatAnswersTheSameAgainEndsTheAuditWait(t *testing.T) {
 		if got := permanentAuditError(fmt.Errorf("aws: %w", err)); got != want {
 			t.Errorf("permanentAuditError(%v) = %t, want %t", err, got, want)
 		}
+	}
+}
+
+// stackOf is the stack of the relying party that admitted a.
+func (e *evidenceRun) stackOf(t *testing.T, a Admission) string {
+	t.Helper()
+	i := slices.IndexFunc(e.w.manifest.RelyingParties, func(rp deployment.RelyingParty) bool {
+		return rp.Name == a.RelyingParty && rp.Cloud == a.RunDeploysIntoCloud
+	})
+	if i < 0 {
+		t.Fatalf("no relying party %s on %s", a.RelyingParty, a.RunDeploysIntoCloud)
+	}
+	return e.w.manifest.RelyingParties[i].Stack
+}
+
+// A read the cloud refuses may succeed later, so the wait goes on; the
+// log says why once, since audit.json never leaves the runner.
+func TestUnitTheAuditWaitPrintsWhyALogWasNotReadOnce(t *testing.T) {
+	e := newEvidenceRun(t)
+	e.w.p.AuditBound, e.w.p.AuditInterval = 30*time.Millisecond, time.Millisecond
+	var log bytes.Buffer
+	e.w.l.Progress = evidence.NewProgress(&log, nil)
+	for range 3 {
+		e.fakes[provider.CloudAWS].Unavailable("AuditRecords")
+	}
+	e.write(t, e.provenInto(t))
+	if _, err := e.w.federationEvidence(t.Context(), journal.Deployment{}, e.d, e.directory, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(log.String(), "the fake cloud refused AuditRecords"); got != 1 {
+		t.Errorf("the log gives the refusal %d times, want once:\n%s", got, log.String())
 	}
 }

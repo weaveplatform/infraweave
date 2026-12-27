@@ -32,7 +32,7 @@ var auditServices = []string{"sts.googleapis.com", "iamcredentials.googleapis.co
 // keeps each whose caller names one of runs: the principal subject of a
 // token exchange, which carries the token's subject, or the principal
 // email of an impersonation or object read, which carries the service
-// account or the integration's account. A run is any identifier those
+// account or the integration's account. A refused call is none. A run is any identifier those
 // fields carry, such as a stack's or a run's ID.
 func (p *Provider) AuditRecords(ctx context.Context, ids provider.Identifiers, since time.Time, runs []string) ([]provider.AuditRecord, error) {
 	project := ids[FederationProjectIDKey]
@@ -48,7 +48,10 @@ func (p *Provider) AuditRecords(ctx context.Context, ids provider.Identifiers, s
 	var entries []struct {
 		Timestamp    time.Time `json:"timestamp"`
 		ProtoPayload struct {
-			MethodName         string `json:"methodName"`
+			MethodName string `json:"methodName"`
+			Status     struct {
+				Code int `json:"code"`
+			} `json:"status"`
 			AuthenticationInfo struct {
 				PrincipalEmail   string `json:"principalEmail"`
 				PrincipalSubject string `json:"principalSubject"`
@@ -60,6 +63,10 @@ func (p *Provider) AuditRecords(ctx context.Context, ids provider.Identifiers, s
 	}
 	var out []provider.AuditRecord
 	for _, e := range entries {
+		// A refused call names the same caller as a granted one.
+		if e.ProtoPayload.Status.Code != 0 {
+			continue
+		}
 		caller := e.ProtoPayload.AuthenticationInfo
 		principal := caller.PrincipalSubject
 		if principal == "" {

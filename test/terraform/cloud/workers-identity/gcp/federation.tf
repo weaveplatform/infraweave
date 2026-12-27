@@ -11,13 +11,15 @@
 
 # serviceUsageConsumer lets a call that names the federation project as
 # its quota project use its APIs; cloudasset.viewer is the cleanup
-# readback's owner search there.
+# readback's owner search there; logging.privateLogViewer reads the Data
+# Access audit logs a run finds its sign-ins in.
 resource "google_project_iam_member" "federation" {
   for_each = toset([
     "roles/iam.workloadIdentityPoolAdmin",
     "roles/iam.serviceAccountAdmin",
     "roles/storage.admin",
     "roles/cloudasset.viewer",
+    "roles/logging.privateLogViewer",
     "roles/serviceusage.serviceUsageConsumer",
   ])
   project = var.federation_project_id

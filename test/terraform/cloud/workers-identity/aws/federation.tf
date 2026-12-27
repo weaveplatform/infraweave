@@ -100,6 +100,19 @@ data "aws_iam_policy_document" "federation" {
     resources = [local.federation_parameters]
   }
 
+  # A run looks up its own sign-ins, which CloudTrail authorizes against no
+  # resource. Launchers outside AWS sign in through us-east-1.
+  statement {
+    sid       = "ReadSignIns"
+    actions   = ["cloudtrail:LookupEvents"]
+    resources = ["*"]
+    condition {
+      test     = local.region.test
+      variable = local.region.variable
+      values   = distinct(concat(local.region.values, ["us-east-1"]))
+    }
+  }
+
   # SSM authorizes the listing Terraform reads a parameter's metadata with
   # against no resource.
   statement {
