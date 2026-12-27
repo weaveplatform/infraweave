@@ -498,28 +498,39 @@ func (s *liveLabSteps) stackRuns(ctx context.Context, kind, commit string) (int,
 	return page.Total, page.Edges[0].Node.Run.ID, nil
 }
 
-func (s *liveLabSteps) run(ctx context.Context, kind, name string) error {
-	head := s.w.IDs["liveHead"]
+// liveRun waits for the one run of kind on commit and answers its ID. The
+// search reads its page before it counts, so a new run may be counted and
+// not yet listed: only a listed run ends the wait.
+func (s *liveLabSteps) liveRun(ctx context.Context, kind, commit string) (string, error) {
+	var out string
 	err := deps.Eventually(ctx, "one run from the native signed push", func(ctx context.Context) (bool, error) {
-		count, id, err := s.stackRuns(ctx, kind, head)
+		count, id, err := s.stackRuns(ctx, kind, commit)
 		if err != nil {
 			return false, err
 		}
 		if count > 1 {
 			return false, fmt.Errorf("%w: native push created duplicate runs", deps.ErrPermanent)
 		}
-		if count == 1 {
-			parsed, err := kernel.ParseULID(id)
-			if err != nil {
-				return false, fmt.Errorf("%w: the live run's ID: %w", deps.ErrPermanent, err)
-			}
-			s.w.IDs[name], s.kinds[name] = parsed.String(), kind
+		if id == "" {
+			return false, nil
 		}
-		return count == 1, nil
+		parsed, err := kernel.ParseULID(id)
+		if err != nil {
+			return false, fmt.Errorf("%w: the live run's ID: %w", deps.ErrPermanent, err)
+		}
+		out = parsed.String()
+		return true, nil
 	})
+	return out, err
+}
+
+func (s *liveLabSteps) run(ctx context.Context, kind, name string) error {
+	head := s.w.IDs["liveHead"]
+	id, err := s.liveRun(ctx, kind, head)
 	if err != nil {
 		return err
 	}
+	s.w.IDs[name], s.kinds[name] = id, kind
 	if kind == "TRACKED" {
 		s.tracked = head
 	}

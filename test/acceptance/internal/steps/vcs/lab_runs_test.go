@@ -132,3 +132,40 @@ func TestUnitTheNativeCheckIsNamedForTheLiveStacksSlug(t *testing.T) {
 		t.Errorf("the check of a run the scenario never kept: %v", err)
 	}
 }
+
+// The search reads its page before it counts, so a run created in between
+// is counted and not listed. The step searches again for it, and fails at
+// once on a second run.
+func TestUnitTheLiveRunIsKeptOnceTheSearchListsIt(t *testing.T) {
+	const id = "01KRVN0000000000000000000A"
+	edge := map[string]any{"node": map[string]any{"run": map[string]any{"id": id}}}
+	for name, tc := range map[string]struct {
+		pages []map[string]any
+		fails bool
+	}{
+		"counted before it is listed": {pages: []map[string]any{{"edges": []any{}, "total": 1}, {"edges": []any{edge}, "total": 1}}},
+		"two runs":                    {pages: []map[string]any{{"edges": []any{edge, edge}, "total": 2}}, fails: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var calls atomic.Int32
+			r := chi.NewRouter()
+			r.Post("/api/v1/runs/search", func(w http.ResponseWriter, _ *http.Request) {
+				_ = json.NewEncoder(w).Encode(tc.pages[min(int(calls.Add(1)), len(tc.pages))-1])
+			})
+			srv := httptest.NewServer(r)
+			t.Cleanup(srv.Close)
+			s, _ := throttledLab(t, 0)
+			s.w.Servers = []*harness.Server{{URL: srv.URL}, {URL: srv.URL}}
+			got, err := s.liveRun(t.Context(), "TRACKED", strings.Repeat("a", 40))
+			if tc.fails {
+				if err == nil || calls.Load() != 1 {
+					t.Fatalf("two runs gave %q, %v after %d searches; want a failure at once", got, err, calls.Load())
+				}
+				return
+			}
+			if err != nil || got != id || calls.Load() != 2 {
+				t.Errorf("the live run is %q, %v after %d searches; want %s after 2", got, err, calls.Load(), id)
+			}
+		})
+	}
+}
