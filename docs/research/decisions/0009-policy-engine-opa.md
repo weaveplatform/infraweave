@@ -199,7 +199,7 @@ wrong shape is an **error**, recorded on the receipt with its message. Errors fa
 | `PLAN` | As `deny`: the run goes to `FAILED` with the error in the note |
 | `APPROVAL` | Undecided: the run keeps waiting; the next review or policy change evaluates again |
 | `TRIGGER` | Nothing is triggered; an internal-error notification |
-| `NOTIFICATION` | Nothing is routed; an internal-error notification to the inbox |
+| `NOTIFICATION` | None of its own rules is routed, and the other policies' rules are; an internal-error notification to the inbox |
 | `INTENT` | As `deny` |
 | `TASK`, `INITIALIZATION` | As `deny` |
 

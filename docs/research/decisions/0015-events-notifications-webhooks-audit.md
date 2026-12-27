@@ -160,9 +160,10 @@ shipper. Decision 0004 owns their placement.
   lists the named webhooks of the event's space and of the spaces it
   inherits from, and a rule may name only one its own policy's space
   reaches.
-- **A failing policy routes nothing.** Its evaluation is sampled, so the
-  error can be read on the policy, and raised as an `internal_error` for
-  the inbox.
+- **A failing policy silences only itself.** None of its rules is routed,
+  and the other policies' rules are. Its evaluation is sampled, so the error
+  can be read on the policy, and raised as one `internal_error` for the
+  inbox alone.
 
 ### Event streams
 

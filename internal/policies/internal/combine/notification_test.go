@@ -44,7 +44,26 @@ func TestUnitAFailedNotificationPolicyIsSampled(t *testing.T) {
 			t.Errorf("the policy that failed=%t is sampled=%t", r.Policy == broken, r.Sample)
 		}
 	}
-	if routeCount(*got.Notification) != 0 || len(got.Failures) != 1 {
-		t.Errorf("routes %+v, failures %+v", got.Notification, got.Failures)
+	if len(got.Failures) != 1 {
+		t.Errorf("failures %+v", got.Failures)
+	}
+}
+
+func TestUnitAFailedNotificationPolicySilencesOnlyItself(t *testing.T) {
+	rule := json.RawMessage(`{"inbox":[{"title":"x"}],"slack":[{"channel_id":"C1"}]}`)
+	sound := policyapi.Receipt{Policy: kernel.NewULID(), Type: policyapi.Notification, Decision: rule}
+	for name, broken := range map[string]policyapi.Receipt{
+		"stopped":           {Failure: &policyapi.Failure{Code: "TIMEOUT", Message: "slow"}, Decision: rule},
+		"one rule is wrong": {Decision: json.RawMessage(`{"inbox":[{"title":"y"}],"slack":[{"message":"no channel"}]}`)},
+	} {
+		broken.Policy, broken.Type = kernel.NewULID(), policyapi.Notification
+		got := Notification([]policyapi.Receipt{broken, sound})
+		n := got.Notification
+		if len(n.Inbox) != 1 || n.Inbox[0].Policy != sound.Policy || len(n.Slack) != 1 || n.Slack[0].Policy != sound.Policy {
+			t.Errorf("%s: routes %+v, want those of the other policy", name, n)
+		}
+		if got.Outcome != policyapi.RouteNotification || len(got.Failures) != 1 {
+			t.Errorf("%s: outcome %s, failures %+v", name, got.Outcome, got.Failures)
+		}
 	}
 }

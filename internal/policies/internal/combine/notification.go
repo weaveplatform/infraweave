@@ -9,6 +9,8 @@ import (
 )
 
 // Notification validates and combines typed routes for notification delivery.
+// A policy that failed routes nothing, and the others route as they would
+// without it: no route of one depends on another's.
 func Notification(receipts []policyapi.Receipt) policyapi.Evaluation {
 	out := evaluation(policyapi.Notification, receipts)
 	if !out.HasPolicies {
@@ -20,7 +22,6 @@ func Notification(receipts []policyapi.Receipt) policyapi.Evaluation {
 		Webhook:     []policyapi.WebhookMessage{},
 		PullRequest: []policyapi.PullRequestMessage{},
 	}
-	fatal := false
 	for i := range out.Receipts {
 		r := &out.Receipts[i]
 		var d inputs.NotificationDecision
@@ -31,7 +32,6 @@ func Notification(receipts []policyapi.Receipt) policyapi.Evaluation {
 		}
 		if r.Failure != nil {
 			failed(&out, r, policyapi.Ignore)
-			fatal = true
 			continue
 		}
 		n := out.Notification
@@ -42,14 +42,6 @@ func Notification(receipts []policyapi.Receipt) policyapi.Evaluation {
 		r.Outcome = policyapi.Ignore
 		if routeCount(routes) > 0 {
 			r.Outcome = policyapi.RouteNotification
-		}
-	}
-	if fatal {
-		*out.Notification = policyapi.NotificationDecision{
-			Inbox:       []policyapi.InboxMessage{},
-			Slack:       []policyapi.SlackMessage{},
-			Webhook:     []policyapi.WebhookMessage{},
-			PullRequest: []policyapi.PullRequestMessage{},
 		}
 	}
 	out.Outcome = policyapi.Ignore

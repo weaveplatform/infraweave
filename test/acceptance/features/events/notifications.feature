@@ -27,15 +27,19 @@ Feature: Events reach the notification policies of their space
       And token "h" eventually reads the stack "infra" tracking the commit kept as "seed" through A
 
     @op:policyCreatev2 @op:policySearchEvaluationRecords @op:policyEvaluationSample @case:failure
-    Scenario: A notification policy that fails says so in its own evaluation
+    Scenario: A notification policy that fails says so in its own evaluation and silences no other
       Given token "h" sends "POST /api/v1/policies" with '{"name":"Broken","type":"NOTIFICATION","space":"legacy","body":"package infraweave\nslack contains {\"message\": \"no channel\"} if true\n"}' through A
       And it answers 201
       And the answer's id names "broken"
+      And token "h" sends "POST /api/v1/policies" with '{"name":"Sound","type":"NOTIFICATION","space":"legacy","body":"package infraweave\ninbox contains {\"title\": \"Ready\"} if input.run_updated.state == \"READY\"\n"}' through A
+      And it answers 201
       When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED"}' through A
       Then it answers 200
       And the answer's id names "run"
       Then token "h" eventually reads that an evaluation of the policy "broken" failed with "Policy returned an invalid NOTIFICATION decision." through B
       And token "h" eventually finds 1 open notification of "policy/{broken}", kept as "entry", through A
+      And token "h" eventually finds 1 open notification of "stack/infra", kept as "ready", through A
+      And the notification "ready" has the title "Ready" and occurred 1 time
       When token "h" sends "GET /api/v1/policies/{broken}" through B
       Then the answer's id is '"{broken}"'
       And the answer's notificationCount is '1'
