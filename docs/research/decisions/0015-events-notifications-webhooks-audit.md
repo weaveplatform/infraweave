@@ -584,13 +584,14 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 | `event_deliveries` | `(account, event, sink, target, rule_index)` | Fan-out idempotency, the rule to deliver, and its state and reason |
 | `worker_usage_assessments` | `account` | The day last assessed and whether usage was over the threshold |
 | `notifications` | `(account, id)` | The inbox |
+| `webhooks` | `(account, id)` | The endpoints: kind `named`, `stack` or `audit`, with its sealed signing secret |
+| `webhook_secret_headers` | `(account, webhook, name)` | A webhook's sealed header values |
 | `audit_trail_entries` | `(account, id)` | The account's trail |
 | `organization_audit_trail_entries` | `(organization, id)` | The organization's trail: entries with an organization and no account |
 | `vcs_pr_comments` | `(integration, repository, pull request, deduplication key)` | Comment ID to edit; decision [0012](0012-vcs-integration-model.md) owns it |
 
 The sinks' tables are planned with the sinks, in P18 and P18b of the
 [implementation plan](../../implementation/plan.md): report 28's
-`webhooks` (kind `named`, `stack` or `audit`), `webhook_secret_headers`,
 `webhook_deliveries`, `slack_integrations` and
 `stack_slack_subscriptions`
 ([28 section 12.9](../reference/28-data-model.md#129-events)), plus:

@@ -1,0 +1,717 @@
+# Scaffolded by `specref scaffold --tag Webhooks` from the Spacelift reference (schema-a38926fc6403).
+# This fragment is infraweave's own: curate it freely. Scaffolding again with --force overwrites it.
+components:
+  schemas:
+    KeyValuePair:
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+        value:
+          type: string
+      required:
+        - key
+        - value
+      type: object
+      x-graphql-type: KeyValuePair
+    NamedWebhookHeaderInput:
+      additionalProperties: false
+      properties:
+        entries:
+          items:
+            $ref: '#/components/schemas/KeyValuePair'
+          type: array
+      required:
+        - entries
+      type: object
+      x-graphql-type: NamedWebhookHeaderInput
+    NamedWebhooksIntegration:
+      description: >-
+        An HTTP endpoint of a space that notification policies name to send events to. A
+        policy may name the webhooks of its own space and of the spaces it inherits from.
+      properties:
+        createdAt:
+          description: CreatedAt is unix timestamp (in seconds) at which the webhook was created
+          format: int32
+          type: integer
+        deleted:
+          description: Indicates whether the integration has been deleted.
+          type: boolean
+        enabled:
+          description: Enable or disable sending webhooks
+          type: boolean
+        endpoint:
+          description: The URL requests go to.
+          type: string
+        id:
+          description: Named Webhooks Integration ID
+          type: string
+        labels:
+          description: Labels associated with the endpoint. This can be used for matching in notification policies.
+          items:
+            type: string
+          type: array
+        name:
+          description: Name of the webhooks endpoint
+          type: string
+        plugin:
+          $ref: '#/components/schemas/PluginRef'
+        retryOnFailure:
+          type: boolean
+        secret:
+          deprecated: true
+          description: Always empty; the secret cannot be read.
+          type: string
+        secretHeaders:
+          description: |-
+            Secret headers is a list of header keys which are set for this webhook.
+            Only the keys are returned as values potentially have sensitive data.
+          items:
+            type: string
+          type: array
+        space:
+          $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the named webhooks integration (ULID)
+          type: string
+      required:
+        - createdAt
+        - deleted
+        - enabled
+        - endpoint
+        - id
+        - labels
+        - name
+        - retryOnFailure
+        - secret
+        - secretHeaders
+        - space
+        - ulid
+      type: object
+      x-graphql-type: NamedWebhooksIntegration
+    NamedWebhooksIntegrationConnection:
+      properties:
+        cursor:
+          type: string
+        node:
+          $ref: '#/components/schemas/NamedWebhooksIntegrationRef'
+      required:
+        - cursor
+        - node
+      type: object
+      x-graphql-type: NamedWebhooksIntegrationConnection
+    NamedWebhooksIntegrationDeleteHeadersRequest:
+      additionalProperties: false
+      description: The arguments of namedWebhooksIntegrationDeleteHeaders not carried in the path.
+      properties:
+        headerKeys:
+          items:
+            type: string
+          type: array
+      required:
+        - headerKeys
+      type: object
+      x-graphql-args-of: namedWebhooksIntegrationDeleteHeaders
+    NamedWebhooksIntegrationInput:
+      additionalProperties: false
+      properties:
+        enabled:
+          description: Enable or disable sending webhooks
+          type: boolean
+          x-terraform:
+            - spacelift_named_webhook.enabled
+        endpoint:
+          description: The `http` or `https` URL requests go to.
+          type: string
+          x-terraform:
+            - spacelift_named_webhook.endpoint
+        labels:
+          description: Labels for the integration
+          items:
+            type: string
+          type: array
+          x-terraform:
+            - spacelift_named_webhook.labels
+        name:
+          description: Name for the endpoint
+          type: string
+          x-terraform:
+            - spacelift_named_webhook.name
+        retryOnFailure:
+          description: >-
+            Send a failed request again, up to 3 times. Defaults to `false`.
+          nullable: true
+          type: boolean
+          x-terraform:
+            - spacelift_named_webhook.retry_on_failure
+        secret:
+          description: >-
+            Signs each request's body, with HMAC-SHA256 in `X-Signature-256` and with
+            HMAC-SHA1 in `X-Signature`. It is never answered.
+          nullable: true
+          type: string
+          x-terraform:
+            - spacelift_named_webhook.secret
+            - spacelift_named_webhook.secret_wo
+        space:
+          description: Space to use for this integration
+          type: string
+          x-terraform:
+            - spacelift_named_webhook.space_id
+      required:
+        - enabled
+        - endpoint
+        - labels
+        - name
+        - space
+      type: object
+      x-graphql-type: NamedWebhooksIntegrationInput
+    NamedWebhooksIntegrationRef:
+      description: A reference to a NamedWebhooksIntegration; fetch it with GET /named-webhooks-integrations/{namedWebhooksIntegrationId}.
+      properties:
+        id:
+          type: string
+      required:
+        - id
+      type: object
+      x-graphql-type: NamedWebhooksIntegration
+    SearchNamedWebhooksIntegrationOutput:
+      properties:
+        edges:
+          items:
+            $ref: '#/components/schemas/NamedWebhooksIntegrationConnection'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - edges
+        - pageInfo
+      type: object
+      x-graphql-type: SearchNamedWebhooksIntegrationOutput
+paths:
+  /named-webhooks-integrations:
+    post:
+      description: >-
+        Creates a webhook in a space. Its ID is made from its name and stays when it is renamed. No
+        answer holds the secret or a secret header value.
+      operationId: namedWebhooksIntegrationCreate
+      x-infraweave-feature: webhooks
+      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-subject: body:space
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              enabled: true
+              endpoint: https://example.com/webhook
+              labels: []
+              name: my-webhook
+              retryOnFailure: false
+              secret: my-secret
+              space: root
+            schema:
+              $ref: '#/components/schemas/NamedWebhooksIntegrationInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NamedWebhooksIntegration'
+          description: Created.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Create Webhook
+      tags:
+        - Webhooks
+      x-bruno: Webhooks/Create Webhook.bru
+      x-graphql:
+        field: namedWebhooksIntegrationCreate
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: create
+  /named-webhooks-integrations/{namedWebhooksIntegrationId}:
+    delete:
+      description: Deletes a webhook with its secret headers. Deliveries that still wait fail as not found.
+      operationId: namedWebhooksIntegrationDelete
+      x-infraweave-feature: webhooks
+      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
+      parameters:
+        - in: path
+          name: namedWebhooksIntegrationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NamedWebhooksIntegration'
+          description: The namedWebhooksIntegrationDelete result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete Webhook
+      tags:
+        - Webhooks
+      x-bruno: Webhooks/Delete Webhook.bru
+      x-graphql:
+        field: namedWebhooksIntegrationDelete
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - if-match
+        - rate-limit
+      x-rest-style: delete
+    get:
+      description: Answers a webhook with the names of its secret headers.
+      operationId: namedWebhooksIntegration
+      x-infraweave-feature: webhooks
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
+      parameters:
+        - in: path
+          name: namedWebhooksIntegrationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NamedWebhooksIntegration'
+          description: The namedWebhooksIntegration result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Get Webhook
+      tags:
+        - Webhooks
+      x-bruno: Webhooks/Get Webhook.bru
+      x-graphql:
+        field: namedWebhooksIntegration
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - if-match
+        - rate-limit
+      x-rest-style: item
+    patch:
+      description: Change the members of NamedWebhooksIntegrationInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through namedWebhooksIntegrationUpdate, so it validates and persists as the PUT does.
+      operationId: namedWebhooksIntegrationPatch
+      x-infraweave-feature: webhooks
+      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
+      parameters:
+        - in: path
+          name: namedWebhooksIntegrationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/MergePatch'
+        description: A JSON Merge Patch of NamedWebhooksIntegrationInput.
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NamedWebhooksIntegration'
+          description: The namedWebhooksIntegrationUpdate result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Patch Webhook
+      tags:
+        - Webhooks
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-upstream: none
+    put:
+      description: >-
+        Replaces a webhook's settings. Without a secret, or with an empty one, it keeps the
+        secret it has; a new one replaces it. Switching a webhook on again starts its count of
+        failed deliveries anew. A move to another space also needs that space's admin.
+      operationId: namedWebhooksIntegrationUpdate
+      x-infraweave-feature: webhooks
+      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
+      parameters:
+        - in: path
+          name: namedWebhooksIntegrationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/json:
+            example:
+              enabled: true
+              endpoint: https://example.com/webhook
+              labels: []
+              name: my-webhook-updated
+              retryOnFailure: true
+              secret: my-secret
+              space: root
+            schema:
+              $ref: '#/components/schemas/NamedWebhooksIntegrationInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NamedWebhooksIntegration'
+          description: The namedWebhooksIntegrationUpdate result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Update Webhook
+      tags:
+        - Webhooks
+      x-bruno: Webhooks/Update Webhook.bru
+      x-graphql:
+        field: namedWebhooksIntegrationUpdate
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-rest-style: update
+  /named-webhooks-integrations/{namedWebhooksIntegrationId}/delete-headers:
+    post:
+      description: Removes secret headers from a webhook. A name it does not have changes nothing.
+      operationId: namedWebhooksIntegrationDeleteHeaders
+      x-infraweave-feature: webhooks
+      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
+      parameters:
+        - in: path
+          name: namedWebhooksIntegrationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              headerKeys:
+                - X-Custom-Header
+            schema:
+              $ref: '#/components/schemas/NamedWebhooksIntegrationDeleteHeadersRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NamedWebhooksIntegration'
+          description: The namedWebhooksIntegrationDeleteHeaders result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete Webhook Headers
+      tags:
+        - Webhooks
+      x-bruno: Webhooks/Delete Webhook Headers.bru
+      x-graphql:
+        field: namedWebhooksIntegrationDeleteHeaders
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /named-webhooks-integrations/{namedWebhooksIntegrationId}/set-headers:
+    post:
+      description: >-
+        Adds secret headers to a webhook's requests, or replaces the values of those it has. A
+        name keeps its case, and two names that differ in case are two headers.
+      operationId: namedWebhooksIntegrationSetHeaders
+      x-infraweave-feature: webhooks
+      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
+      parameters:
+        - in: path
+          name: namedWebhooksIntegrationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              entries:
+                - key: X-Custom-Header
+                  value: my-value
+            schema:
+              $ref: '#/components/schemas/NamedWebhookHeaderInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NamedWebhooksIntegration'
+          description: The namedWebhooksIntegrationSetHeaders result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Set Webhook Headers
+      tags:
+        - Webhooks
+      x-bruno: Webhooks/Set Webhook Headers.bru
+      x-graphql:
+        field: namedWebhooksIntegrationSetHeaders
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /named-webhooks-integrations/search:
+    post:
+      description: Searches the webhooks of the spaces the caller may read.
+      operationId: searchNamedWebhooksIntegrations
+      x-infraweave-feature: webhooks
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: list
+      requestBody:
+        content:
+          application/json:
+            example:
+              first: 50
+            schema:
+              $ref: '#/components/schemas/SearchInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchNamedWebhooksIntegrationOutput'
+          description: The searchNamedWebhooksIntegrations result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List Webhooks
+      tags:
+        - Webhooks
+      x-bruno: Webhooks/List Webhooks.bru
+      x-graphql:
+        field: searchNamedWebhooksIntegrations
+        operation: query
+        type: Query
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: search
+  /named-webhooks-integrations/search/suggestions:
+    post:
+      description: >-
+        The fields a webhook search filters and orders by, with the values the
+        webhooks the predicates keep hold and how many hold each.
+      operationId: searchNamedWebhooksIntegrationsSuggestions
+      requestBody:
+        content:
+          application/json:
+            example: {}
+            schema:
+              $ref: '#/components/schemas/SearchSuggestionsInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchSuggestionsOutput'
+          description: The searchNamedWebhooksIntegrationsSuggestions result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Search Named Webhooks Integrations Suggestions
+      tags:
+        - Search Suggestions
+      x-bruno: Advanced/Search Suggestions/Search Named Webhooks Integrations Suggestions.bru
+      x-graphql:
+        field: searchNamedWebhooksIntegrationsSuggestions
+        operation: query
+        type: Query
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - rate-limit
+      x-infraweave-feature: webhooks
+      x-infraweave-subject: list
+      x-rest-style: search

@@ -35,6 +35,9 @@ func Held() []integrity.Held {
 		{Entity: "account", Table: "routed_events", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "worker_usage_assessments", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "notifications", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "webhooks", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "webhook_secret_headers", Columns: []string{"account_id"}},
+		{Entity: "space", Table: "webhooks", Columns: []string{"account_id", "space_id"}},
 	}
 }
 
@@ -46,7 +49,7 @@ func Held() []integrity.Held {
 var occurrence = crypt.Column{Table: "routed_events", Name: "occurrence_sealed", Key: []string{"account_id", "event_id"}}
 
 // SealedColumns are the events stream's sealed columns.
-func SealedColumns() []crypt.Column { return []crypt.Column{occurrence} }
+func SealedColumns() []crypt.Column { return []crypt.Column{occurrence, webhookSecret, webhookHeader} }
 
 // Sealer seals a column's values and opens them; crypt.Keyring is one.
 type Sealer interface {
@@ -117,7 +120,7 @@ DELETE FROM `+table+` d USING old WHERE d.ctid = old.ctid`, before, limit)
 // and answers the larger count, as Prune does.
 func (s *Store) Purge(ctx context.Context, account kernel.ULID, limit int) (int64, error) {
 	var most int64
-	for _, table := range append([]string{"worker_usage_assessments", "notifications"}, tables...) {
+	for _, table := range append([]string{"worker_usage_assessments", "notifications", "webhook_secret_headers", "webhooks"}, tables...) {
 		tag, err := tx.Q(ctx, s.db).Exec(ctx, `
 WITH old AS (
     SELECT ctid FROM `+table+` WHERE account_id = $1

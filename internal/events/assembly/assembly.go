@@ -22,10 +22,12 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/routing"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/sending"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/usage"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/cron"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
+	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
@@ -133,6 +135,7 @@ type Deps struct {
 	Expressions          rendering.Expressions
 	Accounts             accessapi.Accounts
 	Authz                accessapi.Authorizer
+	Spaces               accessapi.Spaces
 	Stacks               stacksapi.Stacks
 	Modules              registryapi.Modules
 	Samples              workersapi.AccountSamples
@@ -147,6 +150,8 @@ type Domain struct {
 	sender    *sending.Service
 	usage     *usage.Service
 	inbox     *inbox.Service
+	webhooks  *webhooks.Service
+	spaces    accessapi.Spaces
 	feedback  vcsapi.Feedback
 	retention time.Duration
 }
@@ -181,6 +186,7 @@ func build(d Deps, running func(*inbox.Service) []port.Sink) (*Domain, error) {
 		},
 		Retention: d.Inbox.Retention, Now: d.Now,
 	})
+	hooks := webhooks.New(webhooks.Deps{Store: store, Spaces: d.Spaces, Authz: d.Authz, Atomic: atomic, Now: d.Now})
 	sinks := running(entries)
 	names := make([]string, 0, len(sinks))
 	for _, sink := range sinks {
@@ -207,7 +213,7 @@ func build(d Deps, running func(*inbox.Service) []port.Sink) (*Domain, error) {
 			Samples: d.Samples, Store: store, Events: d.Events, Atomic: atomic,
 			Limit: d.Usage.Limit, Percentile: d.Usage.Percentile, Now: d.Now,
 		}),
-		inbox: entries, feedback: d.Feedback, retention: d.Settings.Retention,
+		inbox: entries, webhooks: hooks, spaces: d.Spaces, feedback: d.Feedback, retention: d.Settings.Retention,
 	}, nil
 }
 
@@ -246,12 +252,30 @@ func (d *Domain) API() EventsAPI {
 	if d == nil {
 		return EventsAPI{}
 	}
-	return http.New(d.inbox)
+	return http.New(d.inbox, d.webhooks, d.spaces)
 }
 
 // NotificationCounts counts the open notifications of other domains'
 // entities, back edges internal/app binds after it constructs this domain.
 func (d *Domain) NotificationCounts() kernel.NotificationCounts { return d.inbox.Counts }
+
+// WebhookEntity names a webhook, as the subject of its operations, by the ID
+// the API gives it.
+const WebhookEntity = "named_webhook"
+
+// WebhookSpaceOf finds a named webhook's space, which internal/app registers
+// with the access domain for WebhookEntity.
+func (d *Domain) WebhookSpaceOf() accessapi.SpaceOf { return d.webhooks.SpaceOf }
+
+// SpaceGuard refuses deleting a space a webhook lives in.
+func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.webhooks.SpaceGuard() }
+
+// Count sets the count of account's named webhooks on into.
+func (d *Domain) Count(ctx context.Context, account kernel.AccountID, into *api.IntegrationsCount) error {
+	n, err := d.webhooks.Count(ctx, account)
+	into.Webhooks = n
+	return err //nolint:wrapcheck // the store names the read
+}
 
 // Subscribe binds the commit checks' consumer to VCS feedback's event
 // kinds and the router to those a notification policy reads.

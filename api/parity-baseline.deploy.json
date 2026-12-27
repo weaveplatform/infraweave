@@ -9,16 +9,8 @@
         "managedUserGroupIntegrationDelete",
         "managedUserGroupIntegrationUpdate",
         "managedUserGroupIntegrations",
-        "namedWebhooksIntegration",
-        "namedWebhooksIntegrationCreate",
-        "namedWebhooksIntegrationDelete",
-        "namedWebhooksIntegrationDeleteHeaders",
         "namedWebhooksIntegrationDeliveries",
         "namedWebhooksIntegrationDeliveryDetails",
-        "namedWebhooksIntegrationSetHeaders",
-        "namedWebhooksIntegrationUpdate",
-        "searchNamedWebhooksIntegrations",
-        "searchNamedWebhooksIntegrationsSuggestions",
         "slackAppConfig",
         "slackAppConfigDelete",
         "slackAppConfigSet",
@@ -37,7 +29,6 @@
       ],
       "unsetFields": [
         "IntegrationsCount.slack",
-        "IntegrationsCount.webhooks",
         "StackIntegrationSlack.activated",
         "StackIntegrationSlack.channelNames",
         "StackIntegrations.webhooks"
@@ -193,6 +184,7 @@
         "Delta.rescueCount",
         "Delta.skipCount",
         "Delta.unreachableCount",
+        "NamedWebhooksIntegration.plugin",
         "Policy.plugin",
         "Run.pluginLogs",
         "Stack.wasMigratedFromTerraform"
@@ -499,6 +491,9 @@
         "UserRoleBinding.spaceID",
         "WorkerPool.activeRuns",
         "WorkerPool.queuedRunsCount"
+      ],
+      "unsetFields": [
+        "NamedWebhooksIntegration.secret"
       ]
     }
   ],

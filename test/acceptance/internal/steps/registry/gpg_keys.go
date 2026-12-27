@@ -37,6 +37,7 @@ func (s *gpgKeySteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer's createdAt and updatedAt are one Unix second of the last minute$`, s.created)
 	sc.Step(`^the answer has no member "(\w+)"$`, s.absent)
 	sc.Step(`^the problem refuses the field "([^"]+)" saying "([^"]+)"$`, s.saying)
+	sc.Step(`^the problem refuses the field "([^"]+)" saying '([^']+)'$`, s.saying)
 	sc.Step(`^the answer's (createdAt|updatedAt|revokedAt) is kept as "(\w+)"$`, s.keepTime)
 	sc.Step(`^the answer's (createdAt|updatedAt|revokedAt) is (later than|equal to) the one kept as "(\w+)"$`,
 		s.compareTime)

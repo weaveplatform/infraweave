@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -80,14 +81,20 @@ func (a *answerSteps) answersProblem(code, slug string) error {
 }
 
 // member checks the last answer's member name, a dotted path of object
-// members, against want as JSON, with each {name} resolved.
+// members and list positions, against want as JSON, with each {name} resolved.
 func (a *answerSteps) member(name, want string) error {
 	var g, w any
 	r := a.w.Last()
 	if json.Unmarshal(r.Body, &g) != nil || json.Unmarshal([]byte(a.w.Resolve(want)), &w) != nil {
 		return fmt.Errorf("%w: %s is not %s: %d %s", harness.ErrStep, name, want, r.Status, r.Body)
 	}
-	for _, key := range strings.Split(name, ".") {
+	for key := range strings.SplitSeq(name, ".") {
+		if list, ok := g.([]any); ok {
+			if i, err := strconv.Atoi(key); err == nil && i >= 0 && i < len(list) {
+				g = list[i]
+				continue
+			}
+		}
 		obj, _ := g.(map[string]any)
 		g = obj[key]
 	}

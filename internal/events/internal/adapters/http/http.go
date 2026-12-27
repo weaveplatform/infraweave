@@ -24,10 +24,16 @@ type Inbox interface {
 }
 
 // Server is the events domain's partial of the API's strict server.
-type Server struct{ inbox Inbox }
+type Server struct {
+	inbox    Inbox
+	webhooks Webhooks
+	spaces   Spaces
+}
 
-// New returns the partial over in.
-func New(in Inbox) Server { return Server{inbox: in} }
+// New returns the partial over in and hooks, naming spaces through spaces.
+func New(in Inbox, hooks Webhooks, spaces Spaces) Server {
+	return Server{inbox: in, webhooks: hooks, spaces: spaces}
+}
 
 // NotificationCount counts the open entries of the caller's account.
 func (s Server) NotificationCount(ctx context.Context, _ api.NotificationCountRequestObject) (api.NotificationCountResponseObject, error) {

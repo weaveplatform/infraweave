@@ -3,11 +3,15 @@ package assembly
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"go.opentelemetry.io/otel/metric"
 
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
@@ -37,17 +41,17 @@ func TestUnitDomainBindings(t *testing.T) {
 	if s := Stream(); s.Name != "events" {
 		t.Fatalf("stream %s", s.Name)
 	}
-	tables := make([]string, 0, len(Held()))
-	for _, held := range Held() {
-		tables = append(tables, held.Table)
-		if held.Entity != "account" || len(held.Columns) != 1 || held.Columns[0] != "account_id" {
-			t.Fatalf("held %+v", held)
-		}
+	held := make([]string, 0, len(Held()))
+	for _, h := range Held() {
+		held = append(held, h.Entity+" "+h.Table+" "+strings.Join(h.Columns, ","))
 	}
-	if want := []string{"event_deliveries", "routed_events", "worker_usage_assessments", "notifications"}; !slices.Equal(tables, want) {
-		t.Fatalf("held tables %q, want %q", tables, want)
+	if want := []string{
+		"account event_deliveries account_id", "account routed_events account_id", "account worker_usage_assessments account_id",
+		"account notifications account_id", "account webhooks account_id", "account webhook_secret_headers account_id", "space webhooks account_id,space_id",
+	}; !slices.Equal(held, want) {
+		t.Fatalf("held %q, want %q", held, want)
 	}
-	if len(SealedColumns()) != 1 || len(d.Jobs()) != 1 {
+	if len(SealedColumns()) != 3 || len(d.Jobs()) != 1 {
 		t.Fatalf("sealed %+v, jobs %+v", SealedColumns(), d.Jobs())
 	}
 }
@@ -103,5 +107,20 @@ func TestUnitSettingsInbox(t *testing.T) {
 func TestUnitNoDomainServesNothing(t *testing.T) {
 	if (*Domain)(nil).API() != (EventsAPI{}) {
 		t.Error("a nil domain serves an inbox")
+	}
+}
+
+func TestAccWebhooksOfTheDomain(t *testing.T) {
+	w := newWorld(t)
+	d := w.server(nil).domain
+	var counted api.IntegrationsCount
+	if err := d.Count(t.Context(), w.account, &counted); err != nil || counted.Webhooks != 0 {
+		t.Errorf("counted %+v, %v", counted, err)
+	}
+	if _, err := d.WebhookSpaceOf()(t.Context(), w.account, "absent"); !errors.Is(err, accessapi.ErrNoSubject) {
+		t.Errorf("an absent webhook's space: %v", err)
+	}
+	if used, err := d.SpaceGuard().SpaceInUse(t.Context(), w.account, kernel.NewULID()); err != nil || used {
+		t.Errorf("a space without webhooks is in use: %v, %v", used, err)
 	}
 }

@@ -8,11 +8,13 @@
 // New takes the primary database, the keyring, the outbox, VCS Feedback,
 // the notification policies' evaluator and input builder, the readers of
 // runs, their logs, accounts, stacks, modules and worker samples, the
-// authorizer, the expression registry,
+// authorizer, the spaces, the expression registry,
 // the settings, and an optional OpenTelemetry meter, clock and log. Surfaces
 // is what that registry must declare for notification text. API is the
 // domain's partial of the API, and NotificationCounts what other domains'
-// entities read their open notifications through. Jobs, Cron and Subscribe
+// entities read their open notifications through. WebhookSpaceOf and
+// SpaceGuard are what the access domain decides named webhooks and space
+// deletes with, and Count the number of named webhooks. Jobs, Cron and Subscribe
 // hand the process what it runs. Stream, Held and SealedColumns describe the owned
 // tables, and RegisterEvents the kinds the domain raises.
 //

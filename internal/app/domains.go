@@ -442,7 +442,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		DB: db.Primary(), Keys: keys, Events: events, Feedback: vcs.Feedback(), Log: log,
 		Settings: c.Events.Deliveries, Usage: c.Events.WorkerUsage, Inbox: c.Events.Notifications, Public: c.Server.PublicURL,
 		Policies: policies.Evaluator(), PolicyInputs: policies.NotificationInputBuilder(),
-		Runs: runs.EventRuns(), Logs: runs.PhaseLogs(), Expressions: registry, Accounts: access.Accounts(), Authz: access.Authorizer(),
+		Runs: runs.EventRuns(), Logs: runs.PhaseLogs(), Expressions: registry, Accounts: access.Accounts(), Authz: access.Authorizer(), Spaces: access.Spaces(),
 		Stacks: stacks.Stacks(), Modules: registryDomain.Modules(), Samples: workers.AccountSamples(),
 		NotificationsAllowed: func(ctx context.Context, account kernel.AccountID) (bool, error) {
 			org, err := access.AccountOrganization(ctx, account)
@@ -459,6 +459,8 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	if err != nil {
 		return Domains{}, err //nolint:wrapcheck // names the event setting or instrument
 	}
+	access.GuardSpaces(eventSinks.SpaceGuard())
+	access.ResolveSubjects(eventsassembly.WebhookEntity, eventSinks.WebhookSpaceOf())
 	counts := eventSinks.NotificationCounts()
 	stacks.BindNotificationCounts(counts)
 	policies.BindNotificationCounts(counts)

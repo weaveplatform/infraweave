@@ -1,6 +1,6 @@
 // Package http is the events domain's HTTP adapter: Server, the domain's
 // partial of the API's strict server, which serves the notification inbox
-// of the caller's account.
+// of the caller's account and its named webhooks.
 //
 // # Input and output
 //
@@ -9,11 +9,16 @@
 // error. The listener's controls have decided that the caller administers
 // the account.
 //
+// The webhook operations create, change, delete, read and search named
+// webhooks and set and remove their secret headers. The controls have
+// decided on the webhook's space. No answer holds a secret or a secret
+// header's value.
+//
 // # Dependencies
 //
-// It imports the inbox core, internal/kernel, the generated API and
-// platform/httpkit's apisearch and problem. The events domain's assembly
-// constructs it.
+// It imports the inbox and webhooks cores, the access API, internal/kernel,
+// platform/crypt, the generated API and platform/httpkit's apisearch,
+// problem and strict. The events domain's assembly constructs it.
 //
 // ref: decision 0015 § "Inbox"
 package http

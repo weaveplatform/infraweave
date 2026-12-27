@@ -938,6 +938,42 @@ func (UnimplementedStrict) Name(context.Context, NameRequestObject) (NameRespons
 	return nil, &problem.NotImplementedError{OperationID: "name", Route: "GET /name"}
 }
 
+func (UnimplementedStrict) NamedWebhooksIntegrationCreate(context.Context, NamedWebhooksIntegrationCreateRequestObject) (NamedWebhooksIntegrationCreateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationCreate", Route: "POST /named-webhooks-integrations"}
+}
+
+func (UnimplementedStrict) SearchNamedWebhooksIntegrations(context.Context, SearchNamedWebhooksIntegrationsRequestObject) (SearchNamedWebhooksIntegrationsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "searchNamedWebhooksIntegrations", Route: "POST /named-webhooks-integrations/search"}
+}
+
+func (UnimplementedStrict) SearchNamedWebhooksIntegrationsSuggestions(context.Context, SearchNamedWebhooksIntegrationsSuggestionsRequestObject) (SearchNamedWebhooksIntegrationsSuggestionsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "searchNamedWebhooksIntegrationsSuggestions", Route: "POST /named-webhooks-integrations/search/suggestions"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegrationDelete(context.Context, NamedWebhooksIntegrationDeleteRequestObject) (NamedWebhooksIntegrationDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationDelete", Route: "DELETE /named-webhooks-integrations/{namedWebhooksIntegrationId}"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegration(context.Context, NamedWebhooksIntegrationRequestObject) (NamedWebhooksIntegrationResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegration", Route: "GET /named-webhooks-integrations/{namedWebhooksIntegrationId}"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegrationPatch(context.Context, NamedWebhooksIntegrationPatchRequestObject) (NamedWebhooksIntegrationPatchResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationPatch", Route: "PATCH /named-webhooks-integrations/{namedWebhooksIntegrationId}"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegrationUpdate(context.Context, NamedWebhooksIntegrationUpdateRequestObject) (NamedWebhooksIntegrationUpdateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationUpdate", Route: "PUT /named-webhooks-integrations/{namedWebhooksIntegrationId}"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegrationDeleteHeaders(context.Context, NamedWebhooksIntegrationDeleteHeadersRequestObject) (NamedWebhooksIntegrationDeleteHeadersResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationDeleteHeaders", Route: "POST /named-webhooks-integrations/{namedWebhooksIntegrationId}/delete-headers"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegrationSetHeaders(context.Context, NamedWebhooksIntegrationSetHeadersRequestObject) (NamedWebhooksIntegrationSetHeadersResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationSetHeaders", Route: "POST /named-webhooks-integrations/{namedWebhooksIntegrationId}/set-headers"}
+}
+
 func (UnimplementedStrict) NotificationCount(context.Context, NotificationCountRequestObject) (NotificationCountResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "notificationCount", Route: "GET /notification-count"}
 }
