@@ -1,0 +1,186 @@
+package rendering_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/rendering"
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/expr"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbox"
+	"github.com/weaveplatform/infraweave/internal/platform/queue"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
+)
+
+var errDown = errors.New("the log store is down")
+
+// forGood reports whether err ends a job on its first attempt.
+func forGood(err error) bool { return queue.Job{Attempt: 1, MaxAttempts: 5}.Ends(err) }
+
+// logs are a run's logs by phase.
+type logs struct {
+	tails   map[kernel.RunState]runsapi.LogTail
+	run     kernel.ULID
+	through int64
+	reads   int
+	err     error
+}
+
+func (l *logs) PhaseLog(_ context.Context, _ kernel.AccountID, run kernel.ULID, phase kernel.RunState, through int64, _ int) (runsapi.LogTail, error) {
+	l.run, l.through, l.reads = run, through, l.reads+1
+	return l.tails[phase], l.err
+}
+
+const input = `{"account":{"name":"acme"},"run_updated":{"state":"FINISHED","timing":[1700000000000000001],
+	"run":{"commit":{"message":"${{ fail(\"evaluated\") }}"},"changes":[{"action":"added"},{"action":"deleted"}]}}}`
+
+func message(t *testing.T, kind string, document any) port.Message {
+	t.Helper()
+	raw, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return port.Message{
+		Delivery: port.Delivery{Key: port.Key{Account: kernel.NewULID()}},
+		Occurrence: port.Occurrence{
+			Event: outbox.Event{ID: kernel.NewULID(), Kind: kind, Document: raw, Sequence: 7, OccurredAt: time.Date(2026, 12, 27, 9, 30, 0, 0, time.UTC)},
+			Input: json.RawMessage(input),
+		},
+	}
+}
+
+func updated(t *testing.T) (port.Message, kernel.ULID) {
+	t.Helper()
+	run := kernel.NewULID()
+	return message(t, runsapi.UpdatedKind, map[string]any{"run": map[string]any{"id": run}}), run
+}
+
+func text(t *testing.T, l runsapi.PhaseLogs, m port.Message) *rendering.Text {
+	t.Helper()
+	registry, err := expr.NewRegistry(expr.Defaults(), rendering.Surface())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := rendering.New(registry, l).For(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestUnitMessageTemplates(t *testing.T) {
+	m, _ := updated(t)
+	r := text(t, &logs{}, m)
+	for template, want := range map[string]string{
+		"":                                  "",
+		"no template":                       "no template",
+		"$${{ kept }}":                      "${{ kept }}",
+		"${{ event.account.name }} is done": "acme is done",
+		// A template that is one expression is text too.
+		"${{ size(event.run_updated.run.changes) }}":                       "2",
+		"${{ event.run_updated.timing[0] }}":                               "1700000000000000001",
+		`${{ event.run_updated.run.changes.map(c, c.action).join(", ") }}`: "added, deleted",
+		// What a value holds is never a template.
+		"${{ event.run_updated.run.commit.message }}": `${{ fail("evaluated") }}`,
+		"${{ now }}":               "2026-12-27T09:30:00Z",
+		strings.Repeat("x", 1<<20): strings.Repeat("x", 1<<20),
+	} {
+		if got, err := r.Render(t.Context(), template); err != nil || got != want {
+			t.Errorf("%.60s renders %.80q, %v, want %.80q", template, got, err, want)
+		}
+	}
+	got, err := r.Rule(t.Context(), json.RawMessage(`{"endpoint_id":"pager","payload":{
+		"${{ event }}":"${{ event.account.name }}","nested":[{"deep":"${{ event.run_updated.state }}!"},17000000000000000001,1.50,true,null]},"headers":{"X":"${{ event.account.name }}"}}`))
+	const want = `{"endpoint_id":"pager","headers":{"X":"acme"},"payload":{"${{ event }}":"acme","nested":[{"deep":"FINISHED!"},17000000000000000001,1.50,true,null]}}`
+	if err != nil || string(got) != want {
+		t.Errorf("rule %s, %v, want %s", got, err, want)
+	}
+	if got, err := r.Rule(t.Context(), nil); got != nil || err != nil {
+		t.Errorf("no rule renders %s, %v", got, err)
+	}
+	first, err := r.Render(t.Context(), "${{ random.uuid() }}")
+	again, _ := text(t, &logs{}, m).Render(t.Context(), "${{ random.uuid() }}")
+	if err != nil || first != again {
+		t.Errorf("a retry renders %s, not %s: %v", again, first, err)
+	}
+}
+
+func TestUnitABadTemplateFailsForGood(t *testing.T) {
+	m, _ := updated(t)
+	r := text(t, &logs{}, m)
+	for rule, want := range map[string]string{
+		`{"message":"${{ event.run_updated.run.commit.nothing }}"}`: "the template of message can't be rendered: ",
+		`{"payload":{"a":["ok","${{ nope }}"]}}`:                    "the template of payload.a[1] can't be rendered: 1:5: undeclared reference to 'nope'",
+		`{"message":"${{ unclosed"}`:                                "never closed",
+		`{"message":"${{ logs(\"destroying\") }}"}`:                 `There is no phase "destroying": logs takes applying, initializing, planning, preparing`,
+		`{"message":"${{ fail(\"stop here\") }}"}`:                  "stop here",
+	} {
+		_, err := r.Rule(t.Context(), json.RawMessage(rule))
+		if err == nil || !forGood(err) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s fails with %v, want %q for good", rule, err, want)
+		}
+	}
+	if _, err := r.Rule(t.Context(), json.RawMessage(`{`)); err == nil {
+		t.Error("an undecodable rule renders")
+	}
+	if _, err := rendering.New(nil, nil).For(port.Message{}); err == nil {
+		t.Error("a message without an event renders")
+	}
+}
+
+func TestUnitLogsOfEachPhase(t *testing.T) {
+	m, run := updated(t)
+	l := &logs{tails: map[kernel.RunState]runsapi.LogTail{
+		kernel.RunStateInitializing: {Text: "init\n"},
+		kernel.RunStatePreparing:    {Text: "prepare\n"},
+		kernel.RunStatePlanning:     {Text: "é plan ***\n", Cut: true},
+	}}
+	r := text(t, l, m)
+	const template = `${{ logs(initializing) }}|${{ logs(preparing) }}|${{ logs(planning) }}|${{ logs("applying") }}|`
+	for range 2 {
+		got, err := r.Render(t.Context(), template)
+		if want := "init\n|prepare\n|[truncated]\né plan ***\n||"; err != nil || got != want {
+			t.Errorf("%q, %v, want %q", got, err, want)
+		}
+	}
+	if l.reads != 4 || l.run != run || l.through != 7 {
+		t.Errorf("%d reads of run %s through %d", l.reads, l.run, l.through)
+	}
+	l.err = errDown
+	if _, err := text(t, l, m).Render(t.Context(), template); !errors.Is(err, errDown) || forGood(err) {
+		t.Errorf("an unreadable log fails with %v, want a retry", err)
+	}
+}
+
+func TestUnitLogsOfEventsWithoutAPhase(t *testing.T) {
+	run := kernel.NewULID()
+	const template = "[${{ logs(planning) }}]"
+	for name, tt := range map[string]struct {
+		m       port.Message
+		want    string
+		through int64
+	}{
+		"a failure of a run":  {message(t, internalerror.Kind, internalerror.Document{Error: "e", Run: &run}), "[plan]", math.MaxInt64},
+		"a failure of no run": {message(t, internalerror.Kind, internalerror.Document{Error: "e"}), "[]", 0},
+		"no run at all":       {message(t, "worker_usage", map[string]any{}), "[]", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := &logs{tails: map[kernel.RunState]runsapi.LogTail{kernel.RunStatePlanning: {Text: "plan"}}}
+			if got, err := text(t, l, tt.m).Render(t.Context(), template); err != nil || got != tt.want || l.through != tt.through {
+				t.Errorf("%q through %d, %v", got, l.through, err)
+			}
+		})
+	}
+	for _, kind := range []string{runsapi.UpdatedKind, internalerror.Kind} {
+		if _, err := text(t, &logs{}, message(t, kind, []int{1})).Render(t.Context(), template); err == nil || forGood(err) {
+			t.Errorf("an undecodable %s renders: %v", kind, err)
+		}
+	}
+}

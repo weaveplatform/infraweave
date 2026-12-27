@@ -28,6 +28,8 @@
 // separately from HistoryAt's exact historical transition cutoff.
 // PlanningLogs reads a bounded raw masked log tail of an exact PLANNING
 // transition without execution configuration or signed object URLs.
+// PhaseLogs reads the end of the masked log a run wrote when it was last in
+// a state, as far as the transition its caller knows.
 // RuntimeConfigs checks a custom runtime configuration as a run trigger
 // does, answering it as a CheckedRuntimeConfig whose Variable values its
 // caller keeps sealed, and shows a stored one as the API does, for a
@@ -46,6 +48,6 @@
 // runs in the declared graph import it, the vcs domain implements
 // RunSources, the schedules domain DriftHook, internal/app StateOutputs
 // over the state domain, and the runs domain implements StateAccess,
-// StackRuns and RunEnds, CommitRuns, CheckFacts, PlanningLogs,
+// StackRuns and RunEnds, CommitRuns, CheckFacts, PlanningLogs, PhaseLogs,
 // RuntimeConfigs and DriftedResources.
 package api

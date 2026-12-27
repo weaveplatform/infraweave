@@ -279,8 +279,12 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   [0024](0024-expression-language.md), rendered in the delivery job against
   the event document. Its `logs(phase)` function, for `initializing`,
   `preparing`, `planning` and `applying`, returns the last 65,536 bytes of
-  that phase's log; a cut log starts with `[truncated]`. The cap is
-  infraweave's (C172). A body over
+  that phase's log; a cut log starts with a line `[truncated]`. A phase the
+  run had not entered by the event has an empty log, and so has an event
+  without a run. The cap is infraweave's (C172). What a value holds is never
+  a template itself. A template that cannot be rendered fails its own
+  delivery at once and names the string it is in; the other deliveries of
+  the event are sent. A body over
   `events.webhooks.max_body` (default 5 MiB) fails the delivery without
   sending.
 - **Delivery records.** Every attempt is a `WebhookDelivery`: `status` (`0`

@@ -199,6 +199,7 @@ type Domain struct {
 	timers             *timers.Service
 
 	planningLogs *logs.PlanningReader
+	phaseLogs    *logs.PhaseReader
 	eventRuns    policyinput.Events
 }
 
@@ -358,6 +359,7 @@ func New(d Deps) *Domain {
 		}),
 
 		planningLogs: logs.NewPlanningReader(store, d.Objects),
+		phaseLogs:    logs.NewPhaseReader(store, d.Objects),
 	}
 }
 

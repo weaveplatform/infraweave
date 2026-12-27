@@ -214,6 +214,10 @@ There is no Script block and no second user-facing language.
   order.
 - **No I/O.** No function reads the network, the file system, the clock or
   a random source. The only clock and randomness are `now` and the seed.
+  The one exception is a surface's own function, which its owner answers:
+  `logs(phase)` of notification text. For notification text `now` is the
+  event's time and the seed comes from the event's identity, so a retry
+  sends the same text.
 
 ### Evaluation and limits
 

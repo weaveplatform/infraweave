@@ -32,6 +32,13 @@ type world struct {
 	counted   map[string]int64
 	took      int
 	remember  int
+	unread    error
+	sent      []string
+}
+
+func (w *world) render(_ context.Context, m port.Message) (port.Message, error) {
+	m.Rule = json.RawMessage(`"rendered"`)
+	return m, w.unread
 }
 
 func (w *world) at(step string) error {
@@ -72,7 +79,8 @@ type sink struct {
 }
 
 func (s sink) Name() string { return s.name }
-func (s sink) Deliver(context.Context, port.Message) (func(context.Context) error, error) {
+func (s sink) Deliver(_ context.Context, m port.Message) (func(context.Context) error, error) {
+	s.w.sent = append(s.w.sent, string(m.Rule))
 	return func(context.Context) error { s.w.remember++; return s.w.at("remember") }, s.w.sink
 }
 
@@ -90,7 +98,7 @@ func newWorld(name string) *world {
 func (w *world) deliver(t *testing.T, attempt int) error {
 	t.Helper()
 	s := sending.New(sending.Deps{
-		Store: w, Sinks: []port.Sink{sink{"slack", w}, sink{"inbox", w}}, Inbox: "inbox", Events: w, Metrics: w,
+		Store: w, Render: w.render, Sinks: []port.Sink{sink{"slack", w}, sink{"inbox", w}}, Inbox: "inbox", Events: w, Metrics: w,
 		Atomic:   func(ctx context.Context, f func(context.Context) error) error { return f(ctx) },
 		Complete: func(context.Context, queue.Job) error { w.completed++; return w.at("complete") },
 	})
@@ -199,7 +207,7 @@ func TestUnitDeliveryFailuresAreAnswered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := sending.New(sending.Deps{Store: w, Sinks: []port.Sink{sink{"slack", w}}, Metrics: w})
+	s := sending.New(sending.Deps{Store: w, Render: w.render, Sinks: []port.Sink{sink{"slack", w}}, Metrics: w})
 	if err := s.Deliver(ended, queue.Job{Account: w.message.Account, Payload: payload, Attempt: 5, MaxAttempts: 5}); !errors.Is(err, context.Canceled) || w.state != "" {
 		t.Errorf("a worker that is stopping settles the delivery: %v, %q", err, w.state)
 	}
@@ -219,5 +227,24 @@ func TestUnitEachDeliveryHasItsOwnJob(t *testing.T) {
 		} else {
 			seen[key] = true
 		}
+	}
+}
+
+// TestUnitATemplateIsRenderedBeforeItIsSent checks that a sink gets the
+// rendered rule, and nothing when it could not be rendered.
+func TestUnitATemplateIsRenderedBeforeItIsSent(t *testing.T) {
+	w := newWorld("slack")
+	if err := w.deliver(t, 1); err != nil || len(w.sent) != 1 || w.sent[0] != `"rendered"` {
+		t.Errorf("sent %q, %v", w.sent, err)
+	}
+	w = newWorld("slack")
+	w.unread = queue.Permanent(errors.New("the template of message can't be rendered"))
+	if err := w.deliver(t, 1); err != nil || len(w.sent) != 0 || w.state != port.Failed || w.reason != "the template of message can't be rendered" || len(w.reported) != 1 {
+		t.Errorf("sent %q, %v, settled %q for %q, reported %+v", w.sent, err, w.state, w.reason, w.reported)
+	}
+	w = newWorld("slack")
+	w.unread = errStop
+	if err := w.deliver(t, 1); !errors.Is(err, errStop) || w.state != "" {
+		t.Errorf("an unreadable log: %v, settled %q, want a retry", err, w.state)
 	}
 }

@@ -1,0 +1,25 @@
+// Package rendering turns the text a notification policy returned, and the
+// default text of a sink, into what is sent.
+//
+// Every string is a text template over event, the notification policy's
+// input document, and logs(phase), the end of the log the event's run
+// wrote in one of its phases. Only text a policy or a sink wrote is a
+// template: a value it reads from the event is inserted as it is.
+//
+// ref: decision 0024 § "Surfaces and their variables"
+// ref: decision 0015 § "HTTP delivery"
+//
+// # Input and output
+//
+// Surface declares the variables and the function to the expression
+// registry. For takes one message and returns a Text, whose Render renders
+// one string and Rule every string of the rule the policy returned. A
+// template that cannot be rendered is a queue.Permanent error naming the
+// string it is in; an unreadable log is the runs domain's own error, which
+// a later attempt may not meet.
+//
+// # Dependencies
+//
+// It imports internal/platform/expr, internal/platform/queue, internal/kernel,
+// the runs domain's api package and the domain's port package.
+package rendering

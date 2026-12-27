@@ -255,7 +255,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		c.Expressions,
 		slices.Concat(
 			configuration.Surfaces(), runs.Surfaces(), vendors.Surfaces(), policies.Surfaces(),
-			stacks.Surfaces(),
+			stacks.Surfaces(), eventsassembly.Surfaces(),
 		)...,
 	)
 	if err != nil {
@@ -442,7 +442,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		DB: db.Primary(), Keys: keys, Events: events, Feedback: vcs.Feedback(), Log: log,
 		Settings: c.Events.Deliveries, Usage: c.Events.WorkerUsage, Public: c.Server.PublicURL,
 		Policies: policies.Evaluator(), PolicyInputs: policies.NotificationInputBuilder(),
-		Runs: runs.EventRuns(), Accounts: access.Accounts(), Samples: workers.AccountSamples(),
+		Runs: runs.EventRuns(), Logs: runs.PhaseLogs(), Expressions: registry, Accounts: access.Accounts(), Samples: workers.AccountSamples(),
 		NotificationsAllowed: func(ctx context.Context, account kernel.AccountID) (bool, error) {
 			org, err := access.AccountOrganization(ctx, account)
 			if err != nil {

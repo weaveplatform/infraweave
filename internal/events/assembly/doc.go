@@ -7,8 +7,9 @@
 //
 // New takes the primary database, the keyring, the outbox, VCS Feedback,
 // the notification policies' evaluator and input builder, the readers of
-// runs, accounts and worker samples, the settings, and an optional
-// OpenTelemetry meter, clock and log. Jobs, Cron and Subscribe hand the
+// runs, their logs, accounts and worker samples, the expression registry,
+// the settings, and an optional OpenTelemetry meter, clock and log. Surfaces
+// is what that registry must declare for notification text. Jobs, Cron and Subscribe hand the
 // process what it runs. Stream, Held and SealedColumns describe the owned
 // tables, and RegisterEvents the kinds the domain raises.
 //

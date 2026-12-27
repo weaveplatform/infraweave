@@ -15,6 +15,10 @@
 // the registry transports source metadata without interpreting Rego or linking
 // the policy runtime into clients that only use CEL.
 //
+// A surface's Loaders are functions whose answers its owner loads while an
+// expression is evaluated, such as the logs(phase) of notification text; a
+// surface whose fields hold only text sets Text.
+//
 // The library is the same on every surface: CEL's standard library and
 // optional values, cel-go's strings, lists, regex, maths, bindings and
 // two-variable comprehension extensions as the module ships them, and
@@ -44,7 +48,8 @@
 // type, a static cost estimate and each literal read of a variable's key
 // with its range; Diagnostic.FieldError gives each as the
 // API's error item. Evaluate takes a Request and an Input (now, the seed,
-// the variables' values, and a loader of secret keys) and returns the
+// the variables' values, a loader of secret keys and one for the surface's
+// own functions) and returns the
 // Result as Go values, or *CheckError for a source that does not compile
 // and *Failed for an evaluation that stops. Complete takes a Request, a
 // cursor and the context's sample values and returns the Completion items

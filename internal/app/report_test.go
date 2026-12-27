@@ -136,7 +136,7 @@ func TestAccRunReports(t *testing.T) {
 	calls.report(t, v, "INITIALIZING", "started", workerapi.Execute, "INITIALIZING", v+1)
 	v++
 
-	chunk := []byte("Initializing the backend...\n")
+	chunk := []byte("Initializing the backend with token ***\n")
 	chunkKey := calls.upload(t, v, "log-chunk", "0", chunk)
 	prefix := w.acct.String() + "/" + run.String() + "/INITIALIZING-" + strconv.FormatInt(
 		v,
@@ -158,6 +158,9 @@ func TestAccRunReports(t *testing.T) {
 	if err := w.q.QueryRow(ctx, `SELECT count(*) FROM run_log_chunks WHERE run_id = $1 AND
 		bytes = $2`, run, len(chunk)).Scan(&chunks); err != nil || chunks != 1 {
 		t.Errorf("%d chunks indexed, %v", chunks, err)
+	}
+	if got, err := w.d.Runs.PhaseLogs().PhaseLog(ctx, w.acct, run, kernel.RunStateInitializing, v, 1<<10); err != nil || got.Text != string(chunk) {
+		t.Errorf("a notification quotes the log as %+v, %v, want what the worker masked", got, err)
 	}
 	rec := calls.post(t, "log-chunks", map[string]any{
 		"stateVersion": v,

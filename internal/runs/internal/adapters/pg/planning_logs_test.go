@@ -139,3 +139,56 @@ func TestAccPlanningLogCallerTransaction(t *testing.T) {
 		t.Fatal("rolled-back planning log remains", err)
 	}
 }
+
+func TestAccPhaseLogProjection(t *testing.T) {
+	db := pool(t)
+	account, id := kernel.NewAccountID(), kernel.NewULID()
+	for _, query := range []string{
+		`INSERT INTO runs(account_id,id,stack_id,type,state,commit,triggered_by)VALUES($1,$2,gen_random_uuid(),'TRACKED','FINISHED','{"hash":"sha"}','manual')`,
+		`INSERT INTO run_state_transitions(account_id,run_id,sequence,state,terminal,log_chunks)
+   VALUES($1,$2,2,'INITIALIZING',false,1),($1,$2,3,'PLANNING',false,1),($1,$2,7,'PLANNING',false,NULL)`,
+		`INSERT INTO run_log_chunks(account_id,run_id,state_version,seq,state,object_key,bytes,first_at,last_at)
+   VALUES($1,$2,2,0,'INITIALIZING','init',5,now(),now()),($1,$2,3,0,'PLANNING','first',12,now(),now()),($1,$2,7,0,'PLANNING','later',9,now(),now())`,
+	} {
+		if _, err := db.Exec(t.Context(), query, account, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	objects := &planningObjects{bodies: map[string]string{"init": "init\n", "first": "masked=***\n", "later": "again\n"}}
+	reader := logs.NewPhaseReader(pg.New(db, nil), objects)
+	read := func(account kernel.AccountID, state kernel.RunState, through int64) string {
+		t.Helper()
+		got, err := reader.PhaseLog(t.Context(), account, id, state, through, 100)
+		if err != nil || got.Cut {
+			t.Fatalf("%s through %d: %+v, %v", state, through, got, err)
+		}
+		return got.Text
+	}
+	for _, tt := range []struct {
+		account kernel.AccountID
+		state   kernel.RunState
+		through int64
+		want    string
+	}{
+		{account, kernel.RunStateInitializing, 9, "init\n"},
+		{account, kernel.RunStatePlanning, 6, "masked=***\n"},
+		{account, kernel.RunStatePlanning, 7, "again\n"},
+		{account, kernel.RunStatePlanning, 2, ""},
+		{account, kernel.RunStateApplying, 9, ""},
+		{kernel.NewAccountID(), kernel.RunStatePlanning, 9, ""},
+	} {
+		if got := read(tt.account, tt.state, tt.through); got != tt.want {
+			t.Errorf("%s through %d is %q, want %q", tt.state, tt.through, got, tt.want)
+		}
+	}
+	if _, err := db.Exec(t.Context(), `UPDATE runs SET logs_deleted_at=now() WHERE id=$1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(account, kernel.RunStatePlanning, 9); got != "" {
+		t.Errorf("a deleted log reads %q", got)
+	}
+	db.Close()
+	if _, err := reader.PhaseLog(t.Context(), account, id, kernel.RunStatePlanning, 9, 100); err == nil {
+		t.Error("an unreachable database reads as an empty log")
+	}
+}

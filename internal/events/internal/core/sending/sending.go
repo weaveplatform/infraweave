@@ -30,9 +30,11 @@ func UniqueKey(key port.Key) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Deps are the sender's. Inbox names the sink that shows internal errors.
+// Deps are the sender's. Render renders a message's rule and binds its
+// Text. Inbox names the sink that shows internal errors.
 type Deps struct {
 	Store    port.Occurrences
+	Render   func(ctx context.Context, m port.Message) (port.Message, error)
 	Sinks    []port.Sink
 	Inbox    string
 	Events   internalerror.Outbox
@@ -86,7 +88,7 @@ func (s *Service) Deliver(ctx context.Context, job queue.Job) error {
 		return s.settle(ctx, job, m, port.Skipped, "The destination is not available.", nil)
 	}
 	start := s.d.Now()
-	remember, err := deliver(ctx, sink, m)
+	remember, err := s.send(ctx, sink, m)
 	s.d.Metrics.Took(ctx, key.Sink, s.d.Now().Sub(start))
 	if err == nil {
 		return s.settle(ctx, job, m, port.Delivered, "", remember)
@@ -104,9 +106,13 @@ func (s *Service) Deliver(ctx context.Context, job queue.Job) error {
 // so that the last attempt still has time to record its failure.
 const Timeout = 30 * time.Second
 
-func deliver(ctx context.Context, sink port.Sink, m port.Message) (func(context.Context) error, error) {
+func (s *Service) send(ctx context.Context, sink port.Sink, m port.Message) (func(context.Context) error, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
+	m, err := s.d.Render(ctx, m)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // names the string that failed
+	}
 	return sink.Deliver(ctx, m) //nolint:wrapcheck // the sink names its failure
 }
 

@@ -16,18 +16,21 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/delivery"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/rendering"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/routing"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/sending"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/usage"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/cron"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
+	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
@@ -99,6 +102,8 @@ type Deps struct {
 	Policies             policyapi.Evaluator
 	PolicyInputs         policyapi.NotificationInputBuilder
 	Runs                 policyapi.EventRuns
+	Logs                 runsapi.PhaseLogs
+	Expressions          rendering.Expressions
 	Accounts             accessapi.Accounts
 	Samples              workersapi.AccountSamples
 	NotificationsAllowed func(context.Context, kernel.AccountID) (bool, error)
@@ -154,7 +159,7 @@ func build(d Deps, sinks []port.Sink) (*Domain, error) {
 			},
 		}),
 		sender: sending.New(sending.Deps{
-			Store: store, Sinks: sinks, Inbox: routing.Inbox, Events: d.Events, Atomic: atomic, Complete: q.CompleteTx,
+			Store: store, Render: rendering.New(d.Expressions, d.Logs).Message, Sinks: sinks, Inbox: routing.Inbox, Events: d.Events, Atomic: atomic, Complete: q.CompleteTx,
 			Metrics: observed, Now: d.Now, Log: d.Log,
 		}),
 		usage: usage.New(usage.Deps{
@@ -179,6 +184,9 @@ func RegisterEvents(kinds *outbox.Kinds) error {
 	//nolint:wrapcheck // names the kind
 	return kinds.Register(eventsapi.WorkerUsageKind, eventsapi.WorkerUsageVersion, eventsapi.WorkerUsageSchema)
 }
+
+// Surfaces declares notification text to the expression registry.
+func Surfaces() []expr.Surface { return []expr.Surface{rendering.Surface()} }
 
 // Jobs are the domain's job handlers, which the scheduler registers.
 func (d *Domain) Jobs() []queue.Registration {

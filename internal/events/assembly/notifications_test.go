@@ -24,6 +24,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
+	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
@@ -55,6 +56,7 @@ type world struct {
 	evaluated []string
 	sent      []port.Message
 	busy      int64
+	headers   map[string]string
 	now       time.Time
 }
 
@@ -69,7 +71,10 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &world{t: t, db: db, keys: keys, jobs: queue.New(db), account: kernel.NewAccountID(), policy: kernel.NewULID(), now: time.Now()}
+	return &world{
+		t: t, db: db, keys: keys, jobs: queue.New(db), account: kernel.NewAccountID(), policy: kernel.NewULID(), now: time.Now(),
+		headers: map[string]string{"X-Token": "header-secret of ${{ event.account.name }}"},
+	}
 }
 
 // Evaluate is one notification policy in the account's top space that
@@ -82,7 +87,7 @@ func (w *world) Evaluate(ctx context.Context, req policyapi.EvaluationRequest) (
 	defer w.mu.Unlock()
 	w.evaluated = append(w.evaluated, req.Target.ID.String())
 	return policyapi.Evaluation{HasPolicies: true, Notification: &policyapi.NotificationDecision{Webhook: []policyapi.WebhookMessage{
-		{RuleOf: policyapi.RuleOf{Policy: w.policy}, EndpointID: "pager", Headers: map[string]string{"X-Token": "header-secret"}},
+		{RuleOf: policyapi.RuleOf{Policy: w.policy}, EndpointID: "pager", Headers: w.headers},
 		{RuleOf: policyapi.RuleOf{Policy: w.policy, Index: 1}, EndpointID: "pager"},
 	}}}, nil
 }
@@ -126,8 +131,13 @@ func (w *world) server(webhook error) server {
 		w.t.Fatal(err)
 	}
 	box := outbox.New(w.db, w.jobs, kinds)
+	registry, err := expr.NewRegistry(expr.Defaults(), Surfaces()...)
+	if err != nil {
+		w.t.Fatal(err)
+	}
 	d, err := build(Deps{
-		DB: w.db, Keys: w.keys, Events: box, Feedback: feedback{}, Settings: Defaults(), Usage: UsageSettings{Limit: 10, Percentile: 95},
+		Expressions: registry,
+		DB:          w.db, Keys: w.keys, Events: box, Feedback: feedback{}, Settings: Defaults(), Usage: UsageSettings{Limit: 10, Percentile: 95},
 		Policies: w, PolicyInputs: w, Accounts: w, Samples: w,
 		Now:                  func() time.Time { return w.now },
 		NotificationsAllowed: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
@@ -240,7 +250,7 @@ func TestAccAnEventFannedOutTwiceIsDeliveredOnce(t *testing.T) {
 	}
 	for _, m := range w.sent {
 		if m.Event.ID != event || string(m.Input) != `{"account":{"name":"acme"}}` || (m.Sink == routing.Webhook) != (m.Rule != nil) ||
-			m.Sink == routing.Webhook && m.RuleIndex == 0 && !strings.Contains(string(m.Rule), "header-secret") {
+			m.Sink == routing.Webhook && m.RuleIndex == 0 && !strings.Contains(string(m.Rule), "header-secret of acme") {
 			t.Errorf("message %+v", m)
 		}
 	}
@@ -274,6 +284,25 @@ func TestAccAFailingDestinationCausesOneInboxEntry(t *testing.T) {
 	defer w.mu.Unlock()
 	if len(w.evaluated) != 1 {
 		t.Errorf("policies evaluated %d times, want once: a failed delivery is not routed", len(w.evaluated))
+	}
+}
+
+// TestAccABadTemplateFailsItsOwnDeliveryAlone has one rule of a policy
+// read what the event lacks.
+func TestAccABadTemplateFailsItsOwnDeliveryAlone(t *testing.T) {
+	w := newWorld(t)
+	w.headers = map[string]string{"X-Run": "${{ event.run_updated.run.id }}"}
+	s := w.server(nil)
+	w.raise(s, w.failure())
+	w.run(s, "server-a")
+	w.idle()
+	target := w.policy.String() + "/pager"
+	if got, want := w.deliveries(), []string{
+		"inbox internal_error 0 delivered", "inbox internal_error 0 delivered",
+		"webhook " + target + " 0 failed the template of headers.X-Run can't be rendered: The evaluation failed: no such key: run_updated.",
+		"webhook " + target + " 1 delivered",
+	}; !slices.Equal(got, want) {
+		t.Errorf("deliveries\n%q\nwant\n%q", got, want)
 	}
 }
 

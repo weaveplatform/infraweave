@@ -32,4 +32,24 @@ func (s *Store) PlanningState(ctx context.Context, account kernel.AccountID, run
 	return out, nil
 }
 
-var _ logs.PlanningStore = (*Store)(nil)
+// Phase implements logs.PhaseStore.
+func (s *Store) Phase(ctx context.Context, account kernel.AccountID, run kernel.ULID, state kernel.RunState, through int64) (version, chunks int64, err error) {
+	err = tx.Q(ctx, s.db).QueryRow(ctx, `SELECT t.sequence,
+  COALESCE(GREATEST(t.log_chunks,(SELECT max(c.seq)+1 FROM run_log_chunks c
+   WHERE c.account_id=t.account_id AND c.run_id=t.run_id AND c.state_version=t.sequence)),0)
+  FROM runs r JOIN run_state_transitions t ON t.account_id=r.account_id AND t.run_id=r.id
+  WHERE r.account_id=$1 AND r.id=$2 AND r.logs_deleted_at IS NULL AND t.state=$3 AND t.sequence<=$4
+  ORDER BY t.sequence DESC LIMIT 1`, account, run, state, through).Scan(&version, &chunks)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return 0, 0, nil
+	case err != nil:
+		return 0, 0, fmt.Errorf("runs: read when run %s was last in %s: %w", run, state, sql.Unavailable(err))
+	}
+	return version, chunks, nil
+}
+
+var (
+	_ logs.PlanningStore = (*Store)(nil)
+	_ logs.PhaseStore    = (*Store)(nil)
+)

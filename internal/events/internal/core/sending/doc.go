@@ -1,5 +1,5 @@
-// Package sending hands each recorded notification to its sink and records
-// how that went.
+// Package sending renders each recorded notification, hands it to its sink
+// and records how that went.
 //
 // # Input and output
 //
@@ -13,8 +13,8 @@
 // # Dependencies
 //
 // It imports the domain's port contracts, internal/kernel and
-// platform/internalerror, queue and tx. Assembly binds the sinks and the
-// store.
+// platform/internalerror, queue and tx. Assembly binds the sinks, the
+// renderer and the store.
 //
 // ref: decision 0015 § "Delivery guarantees"
 package sending

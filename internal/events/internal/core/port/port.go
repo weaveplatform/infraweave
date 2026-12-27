@@ -52,10 +52,13 @@ type Occurrence struct {
 	Input json.RawMessage
 }
 
-// Message is one delivery as its sink receives it.
+// Message is one delivery as its sink receives it: Rule is rendered, and
+// Text renders the text the sink itself writes when the rule has none,
+// with the same templates.
 type Message struct {
 	Delivery
 	Occurrence
+	Text func(ctx context.Context, template string) (string, error)
 }
 
 // Sink sends one kind of delivery. Deliver sends m. When it answers no
