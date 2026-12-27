@@ -12,7 +12,7 @@ selected explicit ignore records `CUSTOM_POLICY`; other selected no-run results
 record `CUSTOM_POLICY_NO_TRIGGER`. The intentional default-disable label is
 `feature:disable_default_push_policy`. Invalid results, runtime errors and
 conflicting priority or lock decisions create no run and commit a failed native
-check request together with safe `policy.internal_error` metadata. Existing
+check request together with safe `internal_error` metadata. Existing
 notification options still govern successful ignored checks. External dependency
 and module-version directives remain in typed decisions; P16/P17 own execution.
 

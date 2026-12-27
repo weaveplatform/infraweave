@@ -13,6 +13,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
@@ -42,7 +43,7 @@ func newPolicyWorld(t *testing.T, kind policyapi.Type, body string) releaseWorld
 	db := sqltest.Open(t).Primary()
 	acct, space, policy := kernel.NewAccountID(), kernel.NewULID(), kernel.NewULID()
 	kinds := outbox.NewKinds()
-	if err := RegisterEvents(kinds); err != nil {
+	if err := errors.Join(RegisterEvents(kinds), internalerror.Register(kinds)); err != nil {
 		t.Fatal(err)
 	}
 	runtime, err := rego.New(rego.Defaults())
@@ -266,14 +267,15 @@ func TestAccAnInternalErrorOfACallerIsRecorded(t *testing.T) {
 		doc   []byte
 	)
 	if err := w.db.QueryRow(ctx, `SELECT count(*), max(space), max(document::text) FROM events
-		WHERE account_id = $1 AND kind = $2`, w.acct, policyapi.InternalErrorKind).Scan(&n, &space, &doc); err != nil {
+		WHERE account_id = $1 AND kind = $2`, w.acct, internalerror.Kind).Scan(&n, &space, &doc); err != nil {
 		t.Fatal(err)
 	}
-	var got policyapi.InternalError
+	var got internalerror.Document
 	if err := json.Unmarshal(doc, &got); err != nil {
 		t.Fatal(err)
 	}
-	if n != 1 || space != w.registry.module.Space.String() || got != want {
+	if n != 1 || space != w.registry.module.Space.String() || got.Message != want.Failure.Message || got.Cause != internalerror.Policy ||
+		got.Component != (internalerror.Component{Kind: internalerror.Module, ID: want.Target.ID}) || got.Evaluation == nil || *got.Evaluation != want.Evaluation {
 		t.Errorf("%d events, the last in space %s: %+v, want one in %s: %+v", n, space, got, w.registry.module.Space, want)
 	}
 	other := want

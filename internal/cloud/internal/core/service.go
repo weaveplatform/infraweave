@@ -15,6 +15,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
@@ -47,6 +48,8 @@ type Deps struct {
 	Enabled         func(ctx context.Context, acct kernel.AccountID) (bool, error)
 	Now             func() time.Time
 	Log             *slog.Logger
+	// Events takes the reports of the clouds' refusals.
+	Events internalerror.Outbox
 }
 
 // Service is the cloud domain's logic. Every write runs in one
@@ -62,6 +65,7 @@ type Service struct {
 	trusts   accessapi.FederationTrusts
 	pools    workersapi.PoolIdentities
 	db       tx.Beginner
+	events   internalerror.Outbox
 	spaces   accessapi.Spaces
 	accounts accessapi.Accounts
 	stacks   stacksapi.Stacks
@@ -89,9 +93,24 @@ func New(d Deps) *Service {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
 	return &Service{
-		store: d.Store, azure: d.Azure, gcpStore: d.GCP, sas: d.ServiceAccounts, apps: d.Applications, trusts: d.Trusts, pools: d.Pools, db: d.DB, spaces: d.Spaces,
-		accounts: d.Accounts, stacks: d.Stacks,
-		authz: d.Authz, roles: d.Roles, enabled: d.Enabled, now: now, wait: sleep, log: d.Log,
+		store:    d.Store,
+		azure:    d.Azure,
+		gcpStore: d.GCP,
+		sas:      d.ServiceAccounts,
+		apps:     d.Applications,
+		trusts:   d.Trusts,
+		pools:    d.Pools,
+		db:       d.DB,
+		events:   d.Events,
+		spaces:   d.Spaces,
+		accounts: d.Accounts,
+		stacks:   d.Stacks,
+		authz:    d.Authz,
+		roles:    d.Roles,
+		enabled:  d.Enabled,
+		now:      now,
+		wait:     sleep,
+		log:      d.Log,
 	}
 }
 

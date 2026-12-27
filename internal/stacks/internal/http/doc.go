@@ -38,7 +38,8 @@
 // scheduled runs, tasks and deletes and its integrations' driftDetection
 // from the stacksapi.StackSchedules BindSchedules binds, read once for a
 // whole page and empty until one is bound; integrations is answered for
-// every stack. The run that set its state and when, its last apply, its
+// every stack. Its notificationCount comes from the kernel.NotificationCounts
+// BindNotificationCounts binds, 0 until one is bound. The run that set its state and when, its last apply, its
 // failed destroy run and, while it is disabled, the run that destroyed it
 // come from the same StackStatus, and its apiHost from the
 // stacksapi.PullRequestReader. Unbound

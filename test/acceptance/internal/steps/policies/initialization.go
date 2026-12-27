@@ -20,7 +20,7 @@ func registerInitialization(sc *godog.ScenarioContext, w *harness.World) {
 			var assigned bool
 			if err := w.Row(ctx, `SELECT
 				(SELECT count(*) FROM run_policy_receipts WHERE account_id=$1 AND run_id=$2 AND policy_type='INITIALIZATION'),
-				(SELECT count(*) FROM events WHERE account_id=$1 AND kind='policy.evaluated' AND document->>'run'=$3 AND document->>'type'='INITIALIZATION'),
+				(SELECT count(*) FROM events WHERE account_id=$1 AND kind='policy_evaluated' AND document->>'run'=$3 AND document->>'type'='INITIALIZATION'),
 				(SELECT count(*) FROM run_state_transitions WHERE account_id=$1 AND run_id=$2 AND state='PREPARING'),
 				worker_id IS NOT NULL FROM runs WHERE account_id=$1 AND id=$2`,
 				[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(w.IDs[name]), w.IDs[name]}, &receipts, &events, &prepared, &assigned); err != nil {

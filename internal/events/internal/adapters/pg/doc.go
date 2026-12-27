@@ -1,16 +1,27 @@
-// Package pg stores event delivery identities in PostgreSQL and bounds
-// retention and account deletion.
+// Package pg stores event deliveries, the routed events they send, each
+// account's worker usage assessment and its notification inbox in
+// PostgreSQL.
 //
 // # Input and output
 //
-// Stream creates event_deliveries. Insert joins the active transaction and
-// reports whether the target was new. Prune removes expired rows and Purge
-// removes one account’s rows. Event and account references are plain columns;
-// retained event identities intentionally outlive the outbox.
+// Insert joins the active transaction and reports whether the target was
+// new, and Route the same for an event. Keep seals an event, its policy
+// input and its rules, and Message opens them for one delivery. Settle ends
+// a delivery once. Hold and Save keep an account's last worker usage
+// assessment. Record counts a repeat on its open notification or inserts
+// another, SearchInbox, SuggestInbox, CountOpen and CountOf read the inbox,
+// Dismiss and DismissAll close entries, Audit records who did, and
+// PruneInbox removes entries last seen before a time. Prune removes expired rows and Purge one account's. Event,
+// policy and account references are plain columns; retained event
+// identities intentionally outlive the outbox. Stream is the migration
+// stream and SealedColumns its sealed columns.
 //
 // # Dependencies
 //
-// It implements the events port Store over platform/tx and SQL. It imports
-// kernel, queue for the no-transaction refusal, and SQL integrity and
-// migration packages. It imports no other domain.
+// It implements the stores of the events port and of the inbox core over
+// platform/tx, crypt, audit and SQL, and the inbox's search over
+// platform/sql/search.
+// It imports kernel, outbox for the event type, queue for the
+// no-transaction refusal, and SQL integrity and migration packages. It
+// imports no other domain.
 package pg

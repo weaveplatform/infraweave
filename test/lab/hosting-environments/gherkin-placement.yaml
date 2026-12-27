@@ -119,3 +119,4 @@ nonPlacingTags:
     - "@policy-login"
     - "@policy-login-member"
     - "@policy-login-change"
+    - "@notification-policies"

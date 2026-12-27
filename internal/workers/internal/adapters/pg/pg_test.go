@@ -660,7 +660,9 @@ func TestAccUnavailable(t *testing.T) {
 			_, err := s.Between(ctx, acct, p.ID, time.Time{}, time.Now())
 			return err
 		}(),
-		"Search": func() error { _, err := s.Search(ctx, acct, search.Input{}, pool.Scope{}); return err }(),
+		"SampledAccounts": func() error { _, err := s.SampledAccounts(ctx, time.Time{}, time.Now()); return err }(),
+		"BusyPercentile":  func() error { _, err := s.BusyPercentile(ctx, acct, 95, time.Time{}, time.Now()); return err }(),
+		"Search":          func() error { _, err := s.Search(ctx, acct, search.Input{}, pool.Scope{}); return err }(),
 		"Suggest": func() error {
 			_, err := s.Suggest(ctx, acct, search.SuggestionsInput{}, pool.Scope{})
 			return err

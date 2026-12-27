@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
+	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/policies/internal/core"
 	"github.com/weaveplatform/infraweave/internal/policies/internal/inputs"
@@ -24,12 +25,22 @@ type Server struct {
 	version  func() (string, error)
 	svc      *core.Service
 	spaces   accessapi.Spaces
+	edges    *edges
 }
+
+// edges is what a domain constructed after this one reads for the server,
+// which every copy of it shares.
+type edges struct{ counts kernel.NotificationCounts }
+
+// BindNotificationCounts makes n what every copy of s counts a policy's open
+// notifications through. It runs during construction, before the server
+// serves a request.
+func (s Server) BindNotificationCounts(n kernel.NotificationCounts) { s.edges.counts = n }
 
 // New serves policy management and reflects the contract at most once per
 // domain without caching an authenticated HTTP response.
 func New(svc *core.Service, spaces accessapi.Spaces) Server {
-	return Server{contract: sync.OnceValues(func() ([]byte, error) { return encodeContract(inputs.Contract) }), svc: svc, spaces: spaces}
+	return Server{contract: sync.OnceValues(func() ([]byte, error) { return encodeContract(inputs.Contract) }), svc: svc, spaces: spaces, edges: &edges{}}
 }
 
 func encodeContract(build func() (inputs.ContractDocument, error)) ([]byte, error) {

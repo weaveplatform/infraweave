@@ -66,7 +66,8 @@
 // It imports the domain's aws, azure, core, gcp, hostidentity, http and
 // pg packages, the
 // access, cloud, features, stacks and workers api packages, internal/kernel,
-// platform/cron, platform/crypt, platform/gen/api, platform/queue, the
+// platform/cron, platform/crypt, platform/gen/api, platform/internalerror,
+// platform/queue, the
 // AWS SDK's STS client, OpenTelemetry's metric API and platform/sql's
 // integrity and migrate packages. Only
 // internal/app and cmd/ import it, as the constructors rule enforces.

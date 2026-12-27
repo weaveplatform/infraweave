@@ -287,6 +287,29 @@ func randomLibrary() []cel.EnvOption {
 	}
 }
 
+// loaderCall is one call of a surface's loader. As an error it is a run
+// that needs the call's answer to go on.
+type loaderCall struct{ loader, arg string }
+
+func (c *loaderCall) Error() string { return c.loader + " is not loaded" }
+
+// loaderFunction declares l, whose answer each run binds.
+func loaderFunction(l Loader) cel.EnvOption {
+	return cel.Function(l.Name, cel.FunctionDocs(l.Doc),
+		cel.Overload("infraweave_load_"+l.Name+"_string", []*cel.Type{cel.StringType}, cel.StringType, cel.LateFunctionBinding()))
+}
+
+// answered is the loader named name over the answers loaded holds.
+func answered(name string, loaded map[loaderCall]string) cel.LateBoundFunction {
+	return func(_ string, args ...ref.Val) ref.Val {
+		call := loaderCall{loader: name, arg: string(args[0].(types.String))}
+		if text, ok := loaded[call]; ok {
+			return types.String(text)
+		}
+		return types.WrapErr(&call)
+	}
+}
+
 // scanCost prices a function that reads its string or bytes argument once.
 func scanCost(id string) cost.OverloadModel {
 	return cost.Overload(id, cost.EvalCost(

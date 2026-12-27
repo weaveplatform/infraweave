@@ -37,14 +37,16 @@
 // modules' repositories, which internal/app binds in those domains; Jobs
 // lists a repository's tags from its provider, and an hourly sweep starts
 // the lists of repositories in use, refreshes old ones and drops unused ones.
+// A job of the domain that ends in failure is reported as an internal error
+// of the stack or the module it worked on, or else of the account.
 //
 // # Input and output
 //
 // New takes the database, the keyring, the access domain's spaces and
 // authorizer, the features domain's option policy, the stacks domain's api,
 // the vcs settings, the server's
-// public origin and the log a run's fallback credential is noted in, in
-// Deps; a vcs.ca_file it cannot read, or that holds no
+// public origin and the log a run's fallback credential is noted in, and the outbox failures
+// are reported to, in Deps; a vcs.ca_file it cannot read, or that holds no
 // certificate fail it with ErrConfig. Accounts register their own GitHub
 // Apps; GITHUB aliases their GITHUB_ENTERPRISE integrations.
 // vcs.bitbucket_cloud.api_host is where BITBUCKET_CLOUD integrations
@@ -53,7 +55,7 @@
 // # Dependencies
 //
 // It imports the access, features and stacks api packages, internal/kernel,
-// platform/crypt, platform/gen/api, platform/outbox, platform/queue, platform/sql's
+// platform/crypt, platform/gen/api, platform/internalerror, platform/outbox, platform/queue, platform/sql's
 // integrity and migrate packages, platform/tx and the domain's api, http,
 // azuredevops, bitbucketcloud, bitbucketdc, github, gitlab, pg, rawgit,
 // integration, feedback, port, source and tags packages. Only internal/app and cmd/ import it, as the

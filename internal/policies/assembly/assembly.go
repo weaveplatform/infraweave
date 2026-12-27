@@ -133,7 +133,6 @@ func RegisterEvents(kinds *outbox.Kinds) error {
 	}{
 		{policyapi.ChangedKind, policyapi.ChangedVersion, policyapi.ChangedSchema},
 		{policyapi.EvaluatedKind, policyapi.EvaluationEventVersion, policyapi.EvaluatedSchema},
-		{policyapi.InternalErrorKind, policyapi.EvaluationEventVersion, policyapi.InternalErrorSchema},
 	} {
 		if err := kinds.Register(kind.name, kind.version, kind.schema); err != nil {
 			return fmt.Errorf("policies: register %s: %w", kind.name, err)
@@ -153,6 +152,10 @@ func (d *Domain) RunInputBuilder() policyapi.RunInputBuilder { return d.svc }
 
 // TaskInputBuilder supplies the typed pre-creation command/session projection.
 func (d *Domain) TaskInputBuilder() policyapi.TaskInputBuilder { return d.svc }
+
+// NotificationInputBuilder supplies the typed projection of an event for
+// notification policies.
+func (d *Domain) NotificationInputBuilder() policyapi.NotificationInputBuilder { return d.svc }
 
 // PushInputBuilder supplies the typed projection for stored provider events.
 func (d *Domain) PushInputBuilder() policyapi.PushInputBuilder { return d.svc }
@@ -218,6 +221,13 @@ func (d *Domain) ModulePolicies() policyapi.ModulePolicyView { return d.svc.Modu
 // BindModules binds the registry's side of a module's policy
 // attachments, which internal/app constructs after this domain.
 func (d *Domain) BindModules(m policyapi.ModuleAttachments) { d.svc.BindModules(m) }
+
+// BindNotificationCounts binds the events domain's count of each policy's
+// open notifications, a back edge internal/app binds after it constructs
+// that domain; until then a policy answers none.
+func (d *Domain) BindNotificationCounts(n kernel.NotificationCounts) {
+	d.server.BindNotificationCounts(n)
+}
 
 // AttachmentEntity resolves subjects by attachment ID rather than policy ID.
 const AttachmentEntity = "policy_attachment"

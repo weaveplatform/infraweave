@@ -65,7 +65,9 @@ func (s *store) Purge(context.Context, kernel.ULID, int) (int64, error) {
 
 type outcomes map[string]int64
 
-func (o outcomes) Add(_ context.Context, outcome string, n int64) { o[outcome] += n }
+func (o outcomes) Add(_ context.Context, _, outcome string, n int64) { o[outcome] += n }
+
+func (outcomes) Took(context.Context, string, time.Duration) {}
 
 func TestUnitSinksConsume(t *testing.T) {
 	event := outbox.Event{Account: kernel.NewULID(), ID: kernel.NewULID()}

@@ -13,7 +13,7 @@ import (
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 )
 
-// Consumer is the sinks consumer's stable outbox name.
+// Consumer is the commit checks' stable outbox name.
 const Consumer = "events.sinks"
 
 // CommitChecks is the sink whose targets VCS feedback selects.
@@ -62,8 +62,8 @@ func (s *Service) Consume(ctx context.Context, event outbox.Event, job queue.Job
 		var delivered int64
 		for _, target := range targets {
 			inserted, err := s.deps.Store.Insert(ctx, port.Delivery{
-				Account: event.Account, EventID: event.ID, Sink: CommitChecks,
-				Target: target.Key, RuleIndex: 0, CreatedAt: s.deps.Now(),
+				Key:   port.Key{Account: event.Account, EventID: event.ID, Sink: CommitChecks, Target: target.Key},
+				State: port.Enqueued, CreatedAt: s.deps.Now(),
 			})
 			if err != nil {
 				return fmt.Errorf("record Commit checks delivery: %w", err)
@@ -84,10 +84,10 @@ func (s *Service) Consume(ctx context.Context, event outbox.Event, job queue.Job
 				return
 			}
 			if delivered > 0 {
-				s.deps.Metrics.Add(ctx, "delivered", delivered)
+				s.deps.Metrics.Add(ctx, CommitChecks, "delivered", delivered)
 			}
 			if len(targets) == 0 {
-				s.deps.Metrics.Add(ctx, "skipped", 1)
+				s.deps.Metrics.Add(ctx, CommitChecks, "skipped", 1)
 			}
 		})
 		return nil

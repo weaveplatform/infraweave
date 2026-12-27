@@ -7476,7 +7476,7 @@
         {
           "file": "docs/research/decisions/0015-events-notifications-webhooks-audit.md",
           "present": [
-            "the `sha1=` prefix of `X-Signature` are infraweave's while capture C178 is open",
+            "the `sha1=` prefix of `X-Signature` are infraweave's (C178)",
             "Spacelift documents the signature headers, up to 3 retries on a 5xx with `retryOnFailure`"
           ]
         }
@@ -7496,7 +7496,7 @@
         {
           "file": "docs/research/decisions/0015-events-notifications-webhooks-audit.md",
           "present": [
-            "The cap is infraweave's while capture C172 is open.",
+            "The cap is infraweave's (C172).",
             "a pull request `body`) is a text template of"
           ]
         }
@@ -9541,7 +9541,7 @@
         {
           "file": "docs/implementation/plan.md",
           "present": [
-            "Slack channel access rules on managed user groups: `managedUserGroupIntegrations`,",
+            "Channel access rules for both on managed user groups: `managedUserGroupIntegrations`,",
             "so they map onto that account's managed user groups"
           ]
         }
@@ -9998,7 +9998,7 @@
         {
           "file": "docs/data/capabilities.json",
           "present": [
-            "group integrations give a Slack channel access rules (report 14 section 4.3)",
+            "group integrations give a Slack or Microsoft Teams channel access rules (report 14 section 4.3)",
             "P4b (role bindings), P18 (group integrations)"
           ]
         }
@@ -12295,8 +12295,8 @@
     {
       "id": "DES-09.24",
       "severity": "wrong",
-      "finding": "0015 named 0012's `vcs_pr_comments` `pull_request_comments`, and kept the Slack app's credentials per account although the app is the installation's",
-      "change": "0012's name; `slack_app_config` holds the account's workspace installation",
+      "finding": "0015 named 0012's `vcs_pr_comments` `pull_request_comments`, and did not say whose Slack app the credentials in `slack_app_config` are",
+      "change": "0012's name; `slack_app_config` holds the account's own app, and the installation's is configuration",
       "status": "folded",
       "files": [
         "docs/research/decisions/0015-events-notifications-webhooks-audit.md"
@@ -12305,7 +12305,7 @@
         {
           "file": "docs/research/decisions/0015-events-notifications-webhooks-audit.md",
           "present": [
-            "The account's Slack workspace installation; the app's own credentials are configuration",
+            "The account's own Slack app: its ID in the inbound address, client ID, and sealed client and signing secrets",
             "Comment ID to edit; decision [0012](0012-vcs-integration-model.md) owns it"
           ],
           "absent": [
@@ -13219,7 +13219,7 @@
           "file": "docs/implementation/repo-layout.md",
           "present": [
             "| `registry` | features, access, workers, stacks, configuration, policies, runs, cloud |",
-            "| `events` | runs and vcs (P12b); features, access, workers and stacks (P18); policies (edge allowed when P13 introduces it, used in P18) | |",
+            "| `events` | runs and vcs (P12b); features, access, workers, stacks, policies and registry (P18) | |",
             "| `intelligence` | features, access, workers, stacks, policies, runs, cloud |",
             "| `flows` | features, access, stacks, runs, templates |"
           ]

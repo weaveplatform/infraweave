@@ -39,6 +39,12 @@
 // retained text. A zero-chunk planning transition remains an available empty log.
 // No private execution configuration or signed object URL enters the port.
 //
+// PhaseReader implements PhaseLogs: the last bytes of the log of the visit to
+// a state its caller knows of, read from the last chunk back, with Missing
+// for a chunk that cannot be read again. Sanitize strips each line before the
+// text is cut, so the text begins inside neither a character nor an escape
+// sequence.
+//
 // ref: decision 0008 § "Logs and artifacts"
 // ref: decision 0005 § "Keys"
 //

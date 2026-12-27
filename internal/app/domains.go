@@ -21,6 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
@@ -254,7 +255,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		c.Expressions,
 		slices.Concat(
 			configuration.Surfaces(), runs.Surfaces(), vendors.Surfaces(), policies.Surfaces(),
-			stacks.Surfaces(),
+			stacks.Surfaces(), eventsassembly.Surfaces(),
 		)...,
 	)
 	if err != nil {
@@ -297,6 +298,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Organization: access.AccountOrganization,
 		Settings:     c.Cloud,
 		Log:          log,
+		Events:       events,
 	})
 	if err != nil {
 		return Domains{}, err //nolint:wrapcheck // names the instrument
@@ -382,6 +384,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Settings:         c.VCS,
 		Public:           c.Server.PublicURL,
 		Log:              log,
+		Events:           events,
 		Objects:          objects,
 		PushEventTimeout: c.Policy.Timeouts.PushEvent,
 		Features:         features.Entitlements(),
@@ -436,11 +439,31 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	stacks.BindSchedules(schedules.Schedules())
 	runs.BindDriftHooks(schedules.DriftHook())
 	eventSinks, err := eventsassembly.New(eventsassembly.Deps{
-		DB: db.Primary(), Feedback: vcs.Feedback(), Settings: c.Events.Deliveries,
+		DB: db.Primary(), Keys: keys, Events: events, Feedback: vcs.Feedback(), Log: log,
+		Settings: c.Events.Deliveries, Usage: c.Events.WorkerUsage, Inbox: c.Events.Notifications, Public: c.Server.PublicURL,
+		Policies: policies.Evaluator(), PolicyInputs: policies.NotificationInputBuilder(),
+		Runs: runs.EventRuns(), Logs: runs.PhaseLogs(), Expressions: registry, Accounts: access.Accounts(), Authz: access.Authorizer(),
+		Stacks: stacks.Stacks(), Modules: registryDomain.Modules(), Samples: workers.AccountSamples(),
+		NotificationsAllowed: func(ctx context.Context, account kernel.AccountID) (bool, error) {
+			org, err := access.AccountOrganization(ctx, account)
+			if err != nil {
+				return false, fmt.Errorf("notification policy account organization: %w", err)
+			}
+			allowed, err := features.Allowed(ctx, org, account, "policies")
+			if err != nil || !allowed {
+				return false, err //nolint:wrapcheck // names the feature
+			}
+			return features.Allowed(ctx, org, account, "notification-policies")
+		},
 	})
 	if err != nil {
 		return Domains{}, err //nolint:wrapcheck // names the event setting or instrument
 	}
+	counts := eventSinks.NotificationCounts()
+	stacks.BindNotificationCounts(counts)
+	policies.BindNotificationCounts(counts)
+	workers.BindNotificationCounts(counts)
+	cloud.BindNotificationCounts(counts)
 	d := Domains{
 		Features:      features,
 		Access:        access,
@@ -509,12 +532,14 @@ var _ queue.Entitlements = Domains{}
 func newKinds() *outbox.Kinds {
 	kinds := outbox.NewKinds()
 	// Each kind's schema is a constant, registered once, so never an error.
+	_ = internalerror.Register(kinds)
 	_ = accessassembly.RegisterEvents(kinds)
 	_ = stacksassembly.RegisterEvents(kinds)
 	_ = configurationassembly.RegisterEvents(kinds)
 	_ = policiesassembly.RegisterEvents(kinds)
 	_ = runsassembly.RegisterEvents(kinds)
 	_ = registryassembly.RegisterEvents(kinds)
+	_ = eventsassembly.RegisterEvents(kinds)
 	return kinds
 }
 

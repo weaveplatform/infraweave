@@ -31,7 +31,7 @@ func (s *eventSteps) policyFailureEvidence(ctx context.Context, commit string) e
 		var durable bool
 		err := c.w.Row(
 			ctx,
-			`SELECT EXISTS(SELECT 1 FROM jobs WHERE account_id=$1 AND kind='vcs.report_check' AND payload#>>'{binding,integration}'=$2 AND payload#>>'{binding,commit}'=$3 AND payload#>>'{binding,push,failed}'='true') AND EXISTS(SELECT 1 FROM events e JOIN stacks s ON s.account_id=e.account_id WHERE e.account_id=$1 AND s.slug='infra' AND e.kind='policy.internal_error' AND e.document->>'type'='GIT_PUSH' AND e.document#>>'{target,id}'=$5) AND EXISTS(SELECT 1 FROM runs WHERE account_id=$1 AND id=$4 AND state='READY') AND NOT EXISTS(SELECT 1 FROM stacks WHERE account_id=$1 AND lock_holder IS NOT NULL)`,
+			`SELECT EXISTS(SELECT 1 FROM jobs WHERE account_id=$1 AND kind='vcs.report_check' AND payload#>>'{binding,integration}'=$2 AND payload#>>'{binding,commit}'=$3 AND payload#>>'{binding,push,failed}'='true') AND EXISTS(SELECT 1 FROM events e JOIN events v ON v.account_id=e.account_id AND v.kind='policy_evaluated' AND v.document->>'evaluation'=e.document->>'evaluation' WHERE e.account_id=$1 AND e.kind='internal_error' AND e.document->>'cause'='policy' AND e.document->>'code' LIKE 'policy.%' AND e.document#>>'{component,kind}'='stack' AND e.document#>>'{component,id}'=$5 AND v.document->>'type'='GIT_PUSH' AND v.document#>>'{target,kind}'='stack' AND v.document#>>'{target,id}'=$5) AND EXISTS(SELECT 1 FROM runs WHERE account_id=$1 AND id=$4 AND state='READY') AND NOT EXISTS(SELECT 1 FROM stacks WHERE account_id=$1 AND lock_holder IS NOT NULL)`,
 			[]any{harness.UUIDOf(harness.AccountAdmin.Account), c.fixture.integration, c.w.IDs[commit], harness.UUIDOf(c.w.IDs["prior"]), stack.String()},
 			&durable,
 		)

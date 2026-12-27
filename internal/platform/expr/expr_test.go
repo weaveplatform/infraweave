@@ -1099,3 +1099,60 @@ func TestUnitExprShellSurface(t *testing.T) {
 		t.Errorf("random. completes uuid: %v", err)
 	}
 }
+
+// TestUnitExprLoaders checks that a surface's own function loads what an
+// expression calls for, once, outside the evaluation's timeout.
+func TestUnitExprLoaders(t *testing.T) {
+	cfg := expr.Defaults()
+	cfg.Timeout = 200 * time.Millisecond
+	r := registry(t, cfg,
+		expr.Surface{Name: "text", Text: true, Loaders: []expr.Loader{{Name: "file", Doc: "Reads a file."}}, Variables: []expr.Variable{{Name: "v"}}},
+		expr.Surface{Name: "plain"})
+	down := errors.New("the disk is gone")
+	var loads []string
+	in := expr.Input{Seed: 1, Values: map[string]any{"v": "a"}, Load: func(_ context.Context, loader, arg string) (string, error) {
+		loads = append(loads, loader+" "+arg)
+		switch arg {
+		case "down":
+			return "", down
+		case "refused":
+			return "", &expr.Failed{Message: "There is no such file."}
+		case "slow":
+			<-time.After(2 * cfg.Timeout)
+		}
+		return "<" + arg + ">", nil
+	}}
+	text := func(src string) (expr.Result, error) {
+		loads = nil
+		return r.Evaluate(t.Context(), expr.Request{Surface: "text", Form: expr.FormTemplate, Source: src}, in)
+	}
+	for src, want := range map[string]struct {
+		text  string
+		loads []string
+	}{
+		`${{ file(v) }}`: {"<a>", []string{"file a"}},
+		`${{ file(v) }}${{ file("b") + file(v) }}`: {"<a><b><a>", []string{"file a", "file b"}},
+		`${{ v == "a" ? "no" : file("b") }}`:       {"no", nil},
+		`${{ file("slow") }}`:                      {"<slow>", []string{"file slow"}},
+		`${{ size(file("abc")) }}`:                 {"5", []string{"file abc"}},
+		`${{ [1, 2] }}`:                            {"[1,2]", nil},
+	} {
+		res, err := text(src)
+		if err != nil || res.Value != want.text || res.Type != "string" || !slices.Equal(loads, want.loads) {
+			t.Errorf("%s = %#v (%s) after %q, %v, want %q after %q", src, res.Value, res.Type, loads, err, want.text, want.loads)
+		}
+	}
+	if _, err := text(`${{ file("down") }}`); !errors.Is(err, down) {
+		t.Errorf("an unreadable file: %v", err)
+	}
+	if _, err := text(`${{ file("refused") }}`); err == nil || err.Error() != "There is no such file." {
+		t.Errorf("a refused file: %v", err)
+	}
+	in.Load = nil
+	if _, err := text(`${{ file(v) }}`); !errors.Is(err, expr.ErrRequest) {
+		t.Errorf("without a loader: %v", err)
+	}
+	if chk, err := r.Check(expr.Request{Surface: "plain", Form: expr.FormExpression, Source: `file("a")`}); err != nil || chk.OK() {
+		t.Errorf("another surface has the function: %v", err)
+	}
+}

@@ -383,6 +383,22 @@ func TestUnitViewFailures(t *testing.T) {
 	}
 }
 
+func TestUnitNotificationCount(t *testing.T) {
+	f := fresh()
+	var away error
+	f.srv.BindNotificationCounts(func(_ context.Context, _ kernel.Principal, ids []kernel.ULID) (map[kernel.ULID]int32, error) {
+		return map[kernel.ULID]int32{ids[0]: 4}, away
+	})
+	res, err := f.srv.AwsIntegrations(f.ctx, api.AwsIntegrationsRequestObject{})
+	if page, _ := res.(api.AwsIntegrations200JSONResponse); err != nil || len(page.Body.Items) != 1 || page.Body.Items[0].NotificationCount != 4 {
+		t.Errorf("page = %+v, %v", res, err)
+	}
+	away = errBroken
+	if _, err := f.srv.AwsIntegrations(f.ctx, api.AwsIntegrationsRequestObject{}); !errors.Is(err, errBroken) {
+		t.Errorf("with the inbox away = %v", err)
+	}
+}
+
 func TestUnitAnswers(t *testing.T) {
 	f := fresh()
 	for name, call := range handlers(f) {

@@ -483,8 +483,8 @@ func recordView(v *api.Stack, r stacksapi.RunRecord) {
 // own and resolved config elements, the run blocking it, its outputs,
 // the run that found it drifted, whether it needs an approval,
 // whether its state is rolled back, its dependencies whose both stacks p
-// may read, its schedules and drift detection and the module versions it
-// uses, read for all at once, and its effective versions, each vendor and
+// may read, its schedules and drift detection, the module versions it uses
+// and its open notifications, read for all at once, and its effective versions, each vendor and
 // constraint resolved once.
 func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack) ([]api.Stack, error) {
 	out := make([]api.Stack, 0, len(all))
@@ -550,6 +550,10 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, err
 	}
+	notifications, err := s.edges.counts.Of(ctx, p, ids)
+	if err != nil {
+		return nil, fmt.Errorf("count open notifications: %w", err)
+	}
 	source, err := s.source(ctx, p.AccountID, all)
 	if err != nil {
 		return nil, err
@@ -597,6 +601,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 			return nil, err
 		}
 		v.ModuleVersionsUsed = used[st.ID]
+		v.NotificationCount = notifications[st.ID]
 		detection, detects := detections[st.ID]
 		gcpIntegration, integrated := cloud.gcp[st.ID]
 		v.Integrations = integrationsView(v.AttachedAwsIntegrations, v.AttachedAzureIntegrations, cloud.legacy[st.ID],

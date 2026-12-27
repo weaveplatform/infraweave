@@ -2,11 +2,12 @@ package api
 
 import "github.com/weaveplatform/infraweave/internal/kernel"
 
-// EvaluatedKind and InternalErrorKind identify policy evaluation and internal
-// error events. Notification routing owns delivery.
+// EvaluatedKind is the event of one policy's evaluation. An evaluation
+// that fails is also an internal error, which internalerror describes.
+//
+// ref: decision 0015 § "One event model"
 const (
-	EvaluatedKind          = "policy.evaluated"
-	InternalErrorKind      = "policy.internal_error"
+	EvaluatedKind          = "policy_evaluated"
 	EvaluationEventVersion = 1
 )
 
@@ -24,15 +25,17 @@ type Evaluated struct {
 	Failure       *Failure     `json:"failure,omitempty"`
 }
 
-// InternalError records safe policy failures and nonfatal combination conflicts.
+// InternalError is a safe policy failure or a nonfatal combination conflict
+// a caller of the evaluator finds in a decision.
 type InternalError struct {
-	Evaluation kernel.ULID  `json:"evaluation"`
-	Type       Type         `json:"type"`
-	Target     Target       `json:"target"`
-	Run        *kernel.ULID `json:"run,omitempty"`
-	Failure    Failure      `json:"failure"`
+	Evaluation kernel.ULID
+	Type       Type
+	Target     Target
+	Run        *kernel.ULID
+	Failure    Failure
 }
 
+// EvaluatedSchema is the JSON Schema of EvaluatedKind's documents.
 var EvaluatedSchema = []byte(`{
  "type":"object","additionalProperties":false,
  "required":["evaluation","policy","policyVersion","type","engineType","outcome","target"],
@@ -46,14 +49,5 @@ var EvaluatedSchema = []byte(`{
  "target":{"$ref":"#/$defs/target"},"run":{"type":"string","minLength":26,"maxLength":26},"failure":{"$ref":"#/$defs/failure"}},
  "$defs":{
  "target":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{"kind":{"enum":["stack","space","module","intent_project"]},"id":{"type":"string","minLength":26,"maxLength":26}}},
- "failure":{"type":"object","additionalProperties":false,"required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}
-}`)
-
-var InternalErrorSchema = []byte(`{
- "type":"object","additionalProperties":false,"required":["evaluation","type","target","failure"],
- "properties":{
- "evaluation":{"type":"string","minLength":26,"maxLength":26},"type":{"type":"string"},
- "target":{"type":"object","additionalProperties":false,"required":["kind","id"],"properties":{"kind":{"type":"string"},"id":{"type":"string","minLength":26,"maxLength":26}}},
- "run":{"type":"string","minLength":26,"maxLength":26},
  "failure":{"type":"object","additionalProperties":false,"required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}
 }`)

@@ -109,6 +109,9 @@ components:
                     allOf:
                         - $ref: '#/components/schemas/PolicyType'
                     description: Type of the policy.
+                    x-infraweave-feature:
+                        feature: notification-policies
+                        value: NOTIFICATION
                     x-terraform:
                         - spacelift_policy.type
             required:

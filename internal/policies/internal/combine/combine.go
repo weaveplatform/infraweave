@@ -47,7 +47,9 @@ func invalid(r *policyapi.Receipt, kind policyapi.Type) {
 func failed(out *policyapi.Evaluation, r *policyapi.Receipt, fallback policyapi.Outcome) {
 	r.Outcome = fallback
 	r.Flags, r.ResetFlags = []string{}, []string{}
-	r.Sample = out.Type == policyapi.Login
+	// A login or notification policy's failure is on no run, so its sample is
+	// where it can be read.
+	r.Sample = out.Type == policyapi.Login || out.Type == policyapi.Notification
 	out.Failures = append(out.Failures, *r.Failure)
 }
 

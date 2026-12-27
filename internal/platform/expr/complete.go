@@ -49,7 +49,7 @@ var trailing = regexp.MustCompile(
 //
 // ref: decision 0024 "Editor intelligence"
 func (r *Registry) Complete(req Request, at kernel.Position, sample map[string]any) ([]Completion, error) {
-	vars, err := r.declared(req)
+	surface, err := r.declared(req)
 	if err != nil {
 		return nil, err
 	}
@@ -86,19 +86,18 @@ func (r *Registry) Complete(req Request, at kernel.Position, sample map[string]a
 			})
 		}
 	}
-	shell := r.surfaces[req.Surface].Shell
 	funcs := slices.DeleteFunc(r.Functions(), func(f Function) bool {
-		return shell && strings.HasPrefix(f.Name, "random.")
+		return surface.Shell && strings.HasPrefix(f.Name, "random.")
 	})
 	if path == "" && !called {
-		for _, v := range vars {
+		for _, v := range surface.Variables {
 			s, err := parseSchema(v.Schema)
 			if err != nil {
 				return nil, fmt.Errorf("%w: variable %s's %w", ErrRequest, v.Name, err)
 			}
 			add(v.Name, KindVariable, typeOf(s), "")
 		}
-		if !shell {
+		if !surface.Shell {
 			add(Now, KindVariable, "google.protobuf.Timestamp", "The evaluation's fixed time.")
 		}
 		for _, f := range funcs {
@@ -108,12 +107,12 @@ func (r *Registry) Complete(req Request, at kernel.Position, sample map[string]a
 		}
 		return out, nil
 	}
-	if fields, ok := fieldsOf(vars, sample, path); ok {
+	if fields, ok := fieldsOf(surface.Variables, sample, path); ok {
 		for _, name := range slices.Sorted(maps.Keys(fields)) {
 			add(name, KindField, fields[name], "")
 		}
 	}
-	declared := slices.ContainsFunc(vars, func(v Variable) bool {
+	declared := slices.ContainsFunc(surface.Variables, func(v Variable) bool {
 		return v.Name == strings.SplitN(path, ".", 2)[0]
 	})
 	namespace := !declared && path != "" && slices.ContainsFunc(funcs, func(f Function) bool {

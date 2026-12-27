@@ -12,7 +12,8 @@
 // It answers the public pool as the caller's account uses it, each pool's
 // queue counts and users, the operator's declared public egress, and the
 // account's private worker usage cycles; the queue counts and users come
-// from the runs and stacks domains through the ports Bind binds, and the
+// from the runs and stacks domains through the ports Bind binds, a pool's
+// open notifications through what BindNotificationCounts binds, and the
 // quotas from the features domain.
 //
 // # Input and output

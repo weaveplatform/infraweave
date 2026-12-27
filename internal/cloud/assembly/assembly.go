@@ -27,6 +27,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/cron"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
@@ -117,6 +118,8 @@ type Deps struct {
 	Meter        metric.Meter
 	Now          func() time.Time
 	Log          *slog.Logger
+	// Events takes the reports of the clouds' refusals.
+	Events internalerror.Outbox
 }
 
 // Domain is the cloud domain, constructed once per process.
@@ -162,7 +165,7 @@ func New(d Deps) (*Domain, error) {
 		Applications: apps, Trusts: d.Trusts, Pools: d.Pools, DB: d.DB,
 		Spaces: d.Spaces, Accounts: d.Accounts, Stacks: d.Stacks, Authz: d.Authz,
 		Roles:   roles{aws.New(d.Settings.AWS, d.STS...)},
-		Enabled: enabled(d.Features, d.Organization), Now: d.Now, Log: d.Log,
+		Enabled: enabled(d.Features, d.Organization), Now: d.Now, Log: d.Log, Events: d.Events,
 	})
 	meter := d.Meter
 	if meter == nil {
@@ -376,6 +379,11 @@ func (d *Domain) StackAttachments() stacksapi.StackCloudAttachments { return d.s
 // BindModules binds the registry's side of a module's AWS and Azure
 // attachments, which internal/app constructs after this domain.
 func (d *Domain) BindModules(m cloudapi.ModuleAttachments) { d.svc.BindModules(m) }
+
+// BindNotificationCounts binds the events domain's count of each AWS
+// integration's open notifications, a back edge internal/app binds after it
+// constructs that domain; until then an integration answers none.
+func (d *Domain) BindNotificationCounts(n kernel.NotificationCounts) { d.api.BindNotificationCounts(n) }
 
 // ModuleIntegrations reads the integrations that serve a module, stored
 // and computed from its labels, which the registry's module view lists.

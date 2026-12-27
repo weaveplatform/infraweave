@@ -14,6 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/schema"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -42,6 +43,13 @@ func (s stackBook) Settings(_ context.Context, _ kernel.AccountID, id kernel.ULI
 	return st, nil
 }
 
+func (s stackBook) Get(_ context.Context, acct kernel.AccountID, id kernel.ULID) (stacksapi.Stack, error) {
+	if _, ok := s.settings[id]; !ok {
+		return stacksapi.Stack{}, stacksapi.ErrNotFound
+	}
+	return stacksapi.Stack{ID: id, Account: acct, Space: acct.ULID}, nil
+}
+
 // world is the domain over a database and every provider's fake, with
 // one integration and one stack on each, logging into logged.
 type world struct {
@@ -56,6 +64,8 @@ type world struct {
 	keys    *crypt.Keyring
 	logged  bytes.Buffer
 	cas     [][]byte
+	// events takes the failures the domain reports.
+	events internalerror.Outbox
 	// objects keep runs' source archives, none when nil.
 	objects Objects
 }
@@ -112,15 +122,18 @@ func (w *world) integration(provider string, set port.Settings, token []byte, pa
 }
 
 // start constructs the domain once every fake is up, trusting their
-// certificates.
+// certificates if there are any.
 func (w *world) start(cloudAPI string) {
 	w.t.Helper()
-	ca := filepath.Join(w.t.TempDir(), "ca.pem")
-	if err := os.WriteFile(ca, bytes.Join(w.cas, nil), 0o600); err != nil {
-		w.t.Fatal(err)
+	ca := ""
+	if len(w.cas) > 0 {
+		ca = filepath.Join(w.t.TempDir(), "ca.pem")
+		if err := os.WriteFile(ca, bytes.Join(w.cas, nil), 0o600); err != nil {
+			w.t.Fatal(err)
+		}
 	}
 	d, err := New(Deps{
-		DB: w.db, Keys: w.keys, Stacks: w.stacks, Modules: w.modules, Objects: w.objects,
+		DB: w.db, Keys: w.keys, Stacks: w.stacks, Modules: w.modules, Objects: w.objects, Events: w.events,
 		Settings: Settings{CAFile: ca, BitbucketCloud: BitbucketCloud{APIHost: cloudAPI}},
 		Log:      slog.New(slog.NewTextHandler(&w.logged, nil)),
 	})

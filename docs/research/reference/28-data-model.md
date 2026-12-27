@@ -362,6 +362,9 @@ erDiagram
     POLICY |o--o{ NOTIFICATION : "routes (NOTIFICATION type)"
     ACCOUNT ||--o| SLACK_INTEGRATION : connects
     STACK ||--o| STACK_SLACK_SUBSCRIPTION : has
+    ACCOUNT ||--o{ TEAMS_INTEGRATION : connects
+    TEAMS_INTEGRATION ||--o{ TEAMS_CHANNEL : has
+    STACK ||--o{ STACK_TEAMS_SUBSCRIPTION : has
     NAMED_WEBHOOK }o--o| PLUGIN : "installed by"
 ```
 
@@ -375,6 +378,7 @@ erDiagram
 | Notification to target | exactly one target entity | `Notification.target: ID!`, `type: NotificationType!`; repeats collapse under `groupingKey` [G] [I] (report 19 section 2) |
 | Notification policy to outputs | one policy to zero or more inbox entries, Slack messages, webhook calls | Rules `inbox`, `slack`, `webhook`, `pull_request` [D] (report 19 section 3); no `Notification` field names a policy, so an inbox entry has zero or one routing policy [G] |
 | Account to Slack | zero or one workspace | `slackIntegration` root query; `SlackIntegration.teamID` [G] (report 19 section 4) |
+| Account to Teams | zero or more teams, each with its channels | infraweave's own; Spacelift has no Teams connection (decision [0015](../decisions/0015-events-notifications-webhooks-audit.md#slack-teams-and-pull-requests)) |
 | Stack to Slack subscription | zero or one, possibly inactive | `Stack.integrations: StackIntegrations` is nullable; when present, `StackIntegrations.slack: StackIntegrationSlack!` with `activated` and `channelNames` is always set [G] |
 | Run state changes | the source of most events | Stack webhooks fire on every run state change; the audit webhook optionally includes runs (`includeRuns`) [G] [D] (report 19 sections 7 and 8) |
 
@@ -610,9 +614,14 @@ deployment or blueprint as a nullable column on `stacks` (section 12.3).
 | `webhook_secret_headers` | `(webhook, name)` | encrypted value | `webhook` | none beyond the key | Report 19 section 6 |
 | `webhook_deliveries` | `(webhook, id)` | status, timestamp, request and response object keys | `webhook` | `(webhook, timestamp)` for paging and retention | Report 19 section 6, "Delivery records" |
 | `audit_trail_entries` | `(account, ulid)` | actor, action, event type, affected resource, related resource, body, remote IP, created at | none | `(account, created_at)`; search fields | Report 19 section 8 |
-| `notifications` | `(account, id)` | type, target, severity, title, body, grouping key, occurrences, last occurrence, dismissed | none | unique `(account, grouping_key)` while open; `(account, dismissed, timestamp)` | Report 19 section 2 |
+| `notifications` | `(account, id)` | type, target, severity, title, body, grouping key, occurrences, last occurrence, dismissed | none | unique `(account, target, grouping_key, title, body)` while open; `(account, dismissed, timestamp)` | Report 19 section 2 |
 | `slack_integrations` | `account` | team ID and name, environment, tokens | none | none beyond the key | Report 19 section 4 |
 | `stack_slack_subscriptions` | `stack` | activated, channel names | `stack` | none beyond the key | Report 19 section 4 |
+| `slack_app_config` | `account` | app config ID, client ID, client and signing secrets | none | unique app config ID | Decision 0015 |
+| `teams_app_config` | `account` | app config ID, tenant, app ID, client secret, cloud | none | unique app config ID | Decision 0015 |
+| `teams_integrations` | `(account, team)` | name, service address | none | none beyond the key | Decision 0015 |
+| `teams_channels` | `(account, team, channel)` | name | `teams_integrations` | none beyond the key | Decision 0015 |
+| `stack_teams_subscriptions` | `(owner, channel)` | activated | owner | none beyond the key | Decision 0015 |
 
 ### 12.10 Intent
 

@@ -78,3 +78,32 @@ func (s *Store) Between(ctx context.Context, acct kernel.AccountID, pool kernel.
 	}
 	return out, nil
 }
+
+// SampledAccounts reads the accounts with a sample taken from from up to,
+// not including, to.
+func (s *Store) SampledAccounts(ctx context.Context, from, to time.Time) ([]kernel.AccountID, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT DISTINCT account_id FROM worker_pool_samples
+		WHERE sampled_at >= $1 AND sampled_at < $2 ORDER BY account_id`, from, to)
+	if err != nil {
+		return nil, fmt.Errorf("workers: read the sampled accounts: %w", sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[kernel.AccountID])
+	if err != nil {
+		return nil, fmt.Errorf("workers: read the sampled accounts: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}
+
+// BusyPercentile reads the percentile of acct's busy workers over the
+// minutes from from up to, not including, to.
+func (s *Store) BusyPercentile(ctx context.Context, acct kernel.AccountID, percentile int, from, to time.Time) (int64, error) {
+	var busy int64
+	if err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT coalesce(
+			percentile_disc($2::float8 / 100) WITHIN GROUP (ORDER BY busy), 0)
+		FROM (SELECT sum(busy_workers) AS busy FROM worker_pool_samples
+			WHERE account_id = $1 AND sampled_at >= $3 AND sampled_at < $4
+			GROUP BY sampled_at) AS minutes`, acct, percentile, from, to).Scan(&busy); err != nil {
+		return 0, fmt.Errorf("workers: read account %s's busy workers: %w", acct, sql.Unavailable(err))
+	}
+	return busy, nil
+}

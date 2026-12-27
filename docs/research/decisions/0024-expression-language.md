@@ -109,7 +109,8 @@ doublestar globs stay as the standard mini-languages they are
   sent and where. Each string it returns (a Slack `message`, an inbox
   `title` or `body`, a webhook `payload` string, a pull request `body`) is a
   text template rendered against the event. `logs(phase)` returns the last
-  65,536 bytes of that phase's log, as 0015 describes.
+  65,536 bytes of that phase's log, as 0015 describes. Event text that the
+  policy copies into a string is text and opens no template.
 - **Environment interpolation.** A value containing `${{ env.OTHER }}` is
   rendered on the server when the run is handed over, against the
   variables the run resolves to. A value that reads a secret is itself a
@@ -214,6 +215,10 @@ There is no Script block and no second user-facing language.
   order.
 - **No I/O.** No function reads the network, the file system, the clock or
   a random source. The only clock and randomness are `now` and the seed.
+  The one exception is a surface's own function, which its owner answers:
+  `logs(phase)` of notification text. For notification text `now` is the
+  event's time and the seed comes from the event's identity, so a retry
+  sends the same text.
 
 ### Evaluation and limits
 

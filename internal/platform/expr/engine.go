@@ -62,6 +62,15 @@ type Context struct {
 	Sample    map[string]any
 }
 
+// Loader is a function a surface adds to the library: it takes a string
+// and returns the text Input.Load answers for it, such as the end of a
+// log. An evaluation loads only what it calls for.
+type Loader struct {
+	Name string
+	// Doc is the function's one-sentence description.
+	Doc string
+}
+
 // PolicySource is editor source and its caller-selected metadata. The surface
 // owner interprets type and engine; the registry knows no policy rules or defaults.
 type PolicySource struct {
@@ -75,6 +84,10 @@ type PolicySource struct {
 type Surface struct {
 	Name      string
 	Variables []Variable
+	Loaders   []Loader
+	// Text makes every template of the surface text, also one that is a
+	// single expression, for fields that hold nothing else.
+	Text bool
 	// Env authorizes p's read of the context ref names and describes it. It
 	// fails with an error wrapping ErrNoContext for a context p cannot
 	// read, whether or not it exists.
@@ -211,6 +224,11 @@ type Input struct {
 	// Secrets loads the keys of a secret variable that the source reads.
 	// A key it leaves out is missing from the variable.
 	Secrets func(ctx context.Context, variable string, keys []string) (map[string]string, error)
+	// Load answers a call of the surface's loader with an argument. The
+	// time it takes does not count towards expressions.timeout. A *Failed
+	// error stops the evaluation as fail does; any other is returned by
+	// Evaluate as it is.
+	Load func(ctx context.Context, loader, arg string) (string, error)
 }
 
 // Result is an evaluation's value as Go: nil, bool, int64, uint64,
@@ -301,7 +319,9 @@ func NewRegistry(cfg Config, surfaces ...Surface) (*Registry, error) {
 			merged.CheckPolicy = s.CheckPolicy
 		}
 		merged.Variables = slices.Concat(merged.Variables, s.Variables)
+		merged.Loaders = slices.Concat(merged.Loaders, s.Loaders)
 		merged.Shell = merged.Shell || s.Shell
+		merged.Text = merged.Text || s.Text
 		r.surfaces[s.Name] = merged
 	}
 	for _, s := range r.surfaces {
@@ -318,11 +338,11 @@ func NewRegistry(cfg Config, surfaces ...Surface) (*Registry, error) {
 			seen[v.Name] = true
 		}
 	}
-	none, err := fingerprint(nil, false)
+	none, err := fingerprint(Surface{})
 	if err != nil {
 		return nil, err
 	}
-	base, err := r.environment(none, nil, false)
+	base, err := r.environment(none, Surface{})
 	if err != nil {
 		return nil, err
 	}
@@ -341,8 +361,9 @@ func (r *Registry) Surfaces() []string {
 	return slices.Sorted(maps.Keys(r.surfaces))
 }
 
-// Functions lists every function and macro an expression may call, the
-// same on every surface, built from the library itself.
+// Functions lists every function and macro an expression may call on every
+// surface, built from the library itself. A surface's own Loaders are not
+// among them.
 func (r *Registry) Functions() []Function {
 	return functions(r.base)
 }
@@ -391,12 +412,12 @@ func (r *Registry) Evaluate(ctx context.Context, req Request, in Input) (Result,
 			Diagnostics: append(slices.Clone(p.check.Diagnostics), unknown...),
 		}
 	}
-	vars, masker, err := r.activation(ctx, p, env, in)
+	secrets, masker, err := loadSecrets(ctx, p, in)
 	if err != nil {
 		return Result{}, err
 	}
 	res := Result{Type: p.check.Type, Secret: masker != nil, masker: masker}
-	val, err := r.run(ctx, p, vars)
+	val, err := r.load(ctx, p, env, secrets, in)
 	if err == nil {
 		res.Value, err = native(val)
 		if err != nil {
@@ -415,20 +436,21 @@ type environment struct {
 	env     *cel.Env
 	schemas map[string]*schema
 	secrets map[string]bool
+	loaders []string
 }
 
-// declared is the variables a request compiles against: its surface's,
+// declared is the surface a request compiles against, its variables
 // narrowed by name by the request's own.
-func (r *Registry) declared(req Request) ([]Variable, error) {
+func (r *Registry) declared(req Request) (Surface, error) {
 	s, ok := r.surfaces[req.Surface]
 	if !ok {
-		return nil, fmt.Errorf("%w: %q", ErrUnknownSurface, req.Surface)
+		return Surface{}, fmt.Errorf("%w: %q", ErrUnknownSurface, req.Surface)
 	}
 	vars := slices.Clone(s.Variables)
 	for _, v := range req.Variables {
 		i := slices.IndexFunc(vars, func(d Variable) bool { return d.Name == v.Name })
 		if i < 0 {
-			return nil, fmt.Errorf(
+			return Surface{}, fmt.Errorf(
 				"%w: surface %s declares no variable %q",
 				ErrRequest,
 				s.Name,
@@ -437,15 +459,19 @@ func (r *Registry) declared(req Request) ([]Variable, error) {
 		}
 		vars[i] = v
 	}
-	return vars, nil
+	s.Variables = vars
+	return s, nil
 }
 
-// fingerprint identifies a set of declared variables by their names,
-// secrecy and schemas, and whether they are a shell surface's.
-func fingerprint(vars []Variable, shell bool) ([32]byte, error) {
+// fingerprint identifies what s declares: its variables' names, secrecy
+// and schemas, its loaders, and whether it is a shell surface.
+func fingerprint(s Surface) ([32]byte, error) {
 	h := sha256.New()
-	fmt.Fprintf(h, "shell %t\n", shell)
-	sorted := slices.SortedFunc(slices.Values(vars), func(a, b Variable) int {
+	fmt.Fprintf(h, "shell %t\n", s.Shell)
+	for _, l := range s.Loaders {
+		fmt.Fprintf(h, "loader %q\n", l.Name)
+	}
+	sorted := slices.SortedFunc(slices.Values(s.Variables), func(a, b Variable) int {
 		return strings.Compare(a.Name, b.Name)
 	})
 	for _, v := range sorted {
@@ -465,9 +491,10 @@ func fingerprint(vars []Variable, shell bool) ([32]byte, error) {
 	return [32]byte(h.Sum(nil)), nil
 }
 
-// environment builds, or finds, the cel-go environment of vars, whose
-// fingerprint is key; a shell surface's has no now and no random.*.
-func (r *Registry) environment(key [32]byte, vars []Variable, shell bool) (*environment, error) {
+// environment builds, or finds, the cel-go environment of what surface
+// declares, whose fingerprint is key; a shell surface's has no now and no
+// random.*.
+func (r *Registry) environment(key [32]byte, surface Surface) (*environment, error) {
 	return r.envs.get(key, func() (*environment, error) {
 		p, err := newProvider()
 		if err != nil {
@@ -481,11 +508,15 @@ func (r *Registry) environment(key [32]byte, vars []Variable, shell bool) (*envi
 			cel.EagerlyValidateDeclarations(true),
 		}
 		opts = append(opts, library(r.cfg.MaxResult, a)...)
-		if !shell {
+		for _, l := range surface.Loaders {
+			opts = append(opts, loaderFunction(l))
+			e.loaders = append(e.loaders, l.Name)
+		}
+		if !surface.Shell {
 			opts = append(opts, cel.Variable(Now, cel.TimestampType))
 			opts = append(opts, randomLibrary()...)
 		}
-		for _, v := range vars {
+		for _, v := range surface.Variables {
 			s, err := parseSchema(v.Schema)
 			if err != nil {
 				return nil, fmt.Errorf("%w: variable %s's %w", ErrRequest, v.Name, err)
@@ -536,16 +567,15 @@ func (r *Registry) compile(req Request) (*program, *environment, error) {
 			req.Form,
 		)
 	}
-	vars, err := r.declared(req)
+	surface, err := r.declared(req)
 	if err != nil {
 		return nil, nil, err
 	}
-	shell := r.surfaces[req.Surface].Shell
-	fp, err := fingerprint(vars, shell)
+	fp, err := fingerprint(surface)
 	if err != nil {
 		return nil, nil, err
 	}
-	env, err := r.environment(fp, vars, shell)
+	env, err := r.environment(fp, surface)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -553,16 +583,16 @@ func (r *Registry) compile(req Request) (*program, *environment, error) {
 	fmt.Fprintf(h, "%q %x %s %d:", req.Surface, fp, req.Form, len(req.Source))
 	h.Write([]byte(req.Source))
 	p, err := r.programs.get([32]byte(h.Sum(nil)), func() (*program, error) {
-		return r.build(env, req, shell), nil
+		return r.build(env, req, surface), nil
 	})
 	return p, env, err
 }
 
 // build compiles req's source in env, recording every finding as a
 // diagnostic; a shell surface's template is always text.
-func (r *Registry) build(env *environment, req Request, shell bool) *program {
+func (r *Registry) build(env *environment, req Request, surface Surface) *program {
 	p := &program{
-		secrets: map[string][]string{}, whole: req.Form == FormExpression, shell: shell,
+		secrets: map[string][]string{}, whole: req.Form == FormExpression, shell: surface.Shell,
 	}
 	if n := len(req.Source); n > r.cfg.MaxSource {
 		p.check.Diagnostics = []Diagnostic{{
@@ -587,7 +617,7 @@ func (r *Registry) build(env *environment, req Request, shell bool) *program {
 			}}
 			return p
 		}
-		p.whole = whole(segs) && !shell
+		p.whole = whole(segs) && !surface.Shell && !surface.Text
 	}
 	for _, seg := range segs {
 		if !seg.isExpr {
@@ -862,15 +892,61 @@ func sortRanges(a *ast.AST) {
 	}
 }
 
-// activation is the variables of one evaluation, with random.* bound to
-// its seed, and a masker of the secrets it loads, nil when it loads none.
-func (r *Registry) activation(ctx context.Context, p *program, env *environment, in Input) (interpreter.Activation, *mask.Masker, error) {
+// load runs p until every call of a loader has its answer. A run that
+// reaches a call without one stops there, and the next starts over with
+// the answer and the same seed, so loading is outside the timeout and the
+// cost of each run. Answers are kept by loader and argument.
+func (r *Registry) load(ctx context.Context, p *program, env *environment, secrets map[string]map[string]string, in Input) (ref.Val, error) {
+	loaded := map[loaderCall]string{}
+	for {
+		vars, err := r.activation(env, secrets, in, loaded)
+		if err != nil {
+			return nil, err
+		}
+		val, err := r.run(ctx, p, vars)
+		next, ok := errors.AsType[*loaderCall](err)
+		if !ok {
+			return val, err
+		}
+		if in.Load == nil {
+			return nil, fmt.Errorf("%w: the source calls %s, and nothing loads it", ErrRequest, next.loader)
+		}
+		if loaded[*next], err = in.Load(ctx, next.loader, next.arg); err != nil {
+			return nil, err
+		}
+	}
+}
+
+// activation is the variables of one run, with random.* bound to its seed
+// and the surface's loaders to what is loaded.
+func (r *Registry) activation(env *environment, secrets map[string]map[string]string, in Input, loaded map[loaderCall]string) (interpreter.Activation, error) {
 	vars := map[string]any{Now: types.Timestamp{Time: in.Now.UTC()}}
 	for name, s := range env.schemas {
 		if v, ok := in.Values[name]; ok && !env.secrets[name] {
 			vars[name] = coerce(v, s)
 		}
 	}
+	for name, values := range secrets {
+		vars[name] = values
+	}
+	functions := randomFunctions(in.Seed, r.cfg.MaxResult)
+	for _, name := range env.loaders {
+		functions[name] = answered(name, loaded)
+	}
+	act, err := cel.FunctionVars(vars, functions)
+	if err != nil {
+		return nil, fmt.Errorf("expression activation: %w", err)
+	}
+	return act, nil
+}
+
+// loadSecrets loads the secrets p reads, by variable, with a masker of
+// them, nil when it reads none.
+func loadSecrets(ctx context.Context, p *program, in Input) (map[string]map[string]string, *mask.Masker, error) {
+	if len(p.secrets) == 0 {
+		return nil, nil, nil
+	}
+	out := make(map[string]map[string]string, len(p.secrets))
 	var loaded [][]byte
 	for _, name := range slices.Sorted(maps.Keys(p.secrets)) {
 		if in.Secrets == nil {
@@ -884,19 +960,12 @@ func (r *Registry) activation(ctx context.Context, p *program, env *environment,
 		if err != nil {
 			return nil, nil, fmt.Errorf("load %s: %w", name, err)
 		}
-		vars[name] = got
+		out[name] = got
 		for _, v := range got {
 			loaded = append(loaded, []byte(v))
 		}
 	}
-	act, err := cel.FunctionVars(vars, randomFunctions(in.Seed, r.cfg.MaxResult))
-	if err != nil {
-		return nil, nil, fmt.Errorf("expression activation: %w", err)
-	}
-	if len(p.secrets) == 0 {
-		return act, nil, nil
-	}
-	return act, mask.New(loaded...), nil
+	return out, mask.New(loaded...), nil
 }
 
 // run evaluates p's parts in order under one timeout, a template's parts
@@ -980,6 +1049,9 @@ func (r *Registry) failure(ctx context.Context, pt part, val ref.Val, err error)
 			),
 			Limit: "expressions.timeout",
 		}
+	}
+	if call, ok := errors.AsType[*loaderCall](err); ok {
+		return call
 	}
 	f, ok := errors.AsType[*Failed](err)
 	if !ok {

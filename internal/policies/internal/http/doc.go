@@ -7,7 +7,8 @@
 // shared listener requires an account credential and the policies capability.
 // Strict handlers expose persisted policy CRUD, the shared merge patch, full
 // list views, reference search edges and scoped search suggestions. Policy
-// views retain immutable ULIDs and Unix-second timestamps. These handlers also
+// views retain immutable ULIDs and Unix-second timestamps, and count the
+// policy's open notifications through what BindNotificationCounts binds. These handlers also
 // expose explicit attachment mutation, inherited candidates, a bounded automatic
 // target preview and both attachment projections. Evaluation and saved policy
 // samples belong to their later workflow and tooling operations.

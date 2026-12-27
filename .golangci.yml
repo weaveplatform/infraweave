@@ -492,6 +492,8 @@ linters:
             - github.com/weaveplatform/infraweave/internal/stacks/api$
             - github.com/weaveplatform/infraweave/internal/runs/api$
             - github.com/weaveplatform/infraweave/internal/vcs/api$
+            - github.com/weaveplatform/infraweave/internal/policies/api$
+            - github.com/weaveplatform/infraweave/internal/registry/api$
             - github.com/weaveplatform/infraweave/internal/kernel$
             - github.com/weaveplatform/infraweave/internal/kernel/
             - github.com/weaveplatform/infraweave/internal/platform/

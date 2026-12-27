@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -340,7 +341,7 @@ func TestAccEvaluationErrorsRollbackEventsAndQueue(t *testing.T) {
 	}
 	beforeJobs := jobs()
 	injected := errors.New("injected event failure")
-	for _, kind := range []string{policyapi.EvaluatedKind, policyapi.InternalErrorKind} {
+	for _, kind := range []string{policyapi.EvaluatedKind, internalerror.Kind} {
 		svc := f.service(evaluationEvents{events: f.events, failKind: kind, err: injected})
 		got, err := svc.Evaluate(t.Context(), req)
 		if !errors.Is(err, injected) || len(got.Receipts) != 0 || f.count(t, "events") != before || jobs() != beforeJobs {

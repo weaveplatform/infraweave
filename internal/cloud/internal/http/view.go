@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
@@ -44,6 +45,18 @@ func (s Server) views(ctx context.Context, acct kernel.AccountID, all ...core.In
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the stacks domain and the registry name the read
 	}
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]kernel.ULID, len(all))
+	for n, i := range all {
+		ids[n] = i.ID
+	}
+	notifications, err := s.edges.counts.Of(ctx, p, ids)
+	if err != nil {
+		return nil, fmt.Errorf("count open notifications: %w", err)
+	}
 	out := make([]api.AwsIntegration, len(all))
 	for n, i := range all {
 		with := api.AwsIntegrationWorkerAssumeWith(i.AssumeWith)
@@ -54,8 +67,9 @@ func (s Server) views(ctx context.Context, acct kernel.AccountID, all ...core.In
 			GenerateCredentialsInWorker: i.Worker, ExternalId: i.ExternalID,
 			Labels: labelsOf(i.Labels), AutoattachEnabled: i.Autoattach,
 			TagAssumeRole: i.TagSession, Legacy: i.Legacy, WorkerAssumeWith: with,
-			AttachedScans:  []api.AwsIntegrationScanAttachment{},
-			AttachedStacks: []api.AwsIntegrationStackAttachment{},
+			NotificationCount: notifications[i.ID],
+			AttachedScans:     []api.AwsIntegrationScanAttachment{},
+			AttachedStacks:    []api.AwsIntegrationStackAttachment{},
 		}
 		for _, a := range attached[n] {
 			st, ok := stacks[a.Stack]

@@ -1489,6 +1489,114 @@
       "why": "A consumer needs `ownerSubdomain` and the shared view to find and consume a shared module, which a bare ID does not give, and Spacelift's GraphQL search answers the `Module` type",
       "impact": "A client that read only `node.id` still finds it; a client may read the rest of the module from the search itself",
       "source": "[0014 Sharing](../research/decisions/0014-module-and-provider-registry.md#sharing)"
+    },
+    {
+      "id": "DV-151",
+      "group": "Events: decision 0015",
+      "spacelift": "Reaches Microsoft Teams through a workflow's webhook: a new one-way card for each event",
+      "infraweave": "Reaches Teams through a bot in the company's own tenant, with one message per run edited at each state and working buttons",
+      "why": "A workflow's webhook cannot edit a card or call back when a button is pressed",
+      "impact": "An admin registers a bot and uploads the app; the named webhook and policy still work as well",
+      "source": "[0015 Slack, Teams and pull requests](../research/decisions/0015-events-notifications-webhooks-audit.md#slack-teams-and-pull-requests)"
+    },
+    {
+      "id": "DV-152",
+      "group": "Events: decision 0015",
+      "spacelift": "Notification policies have no Teams rule",
+      "infraweave": "A notification policy has a `teams` rule with `channel_id`, `message`, `mention_users` and `thread_key`, and no `mention_groups`",
+      "why": "A policy routes to Teams as it does to Slack; a bot cannot mention a Teams group",
+      "impact": "None for existing policies; a policy that mentions a group in Slack names its people in Teams",
+      "source": "[0015 Slack, Teams and pull requests](../research/decisions/0015-events-notifications-webhooks-audit.md#slack-teams-and-pull-requests), [0009 Input documents](../research/decisions/0009-policy-engine-opa.md#input-documents)"
+    },
+    {
+      "id": "DV-153",
+      "group": "Events: decision 0015",
+      "spacelift": "Channel grants and the login policy's chat input are Slack's alone, and `slackChannelID` is always required",
+      "infraweave": "`integrationType` also takes `MICROSOFT_TEAMS` with `teamsChannelID`, and only the channel ID that fits the type is required; a managed user has `teamsUserID`; the login policy's input has `teams`, shaped as `slack`",
+      "why": "Requests from Teams need the same access rules as requests from Slack",
+      "impact": "`slackChannelID` is optional in the schema and still required for a Slack grant",
+      "source": "[0007 Schemes and login](../research/decisions/0007-authorization-spaces-and-roles.md#schemes-and-login)"
+    },
+    {
+      "id": "DV-154",
+      "group": "Events: decision 0015",
+      "spacelift": "One hosted Slack app serves every account",
+      "infraweave": "With the installation's default app, a Slack workspace or a Teams team belongs to one account; a team is connected with a one-time code, `@infraweave connect <code>`",
+      "why": "A request to a shared app names its workspace or team, not an account",
+      "impact": "Accounts that share a workspace or a team each enter their own app",
+      "source": "[0015 Slack, Teams and pull requests](../research/decisions/0015-events-notifications-webhooks-audit.md#slack-teams-and-pull-requests)"
+    },
+    {
+      "id": "DV-155",
+      "group": "Events: decision 0015",
+      "spacelift": "Not stated which addresses a webhook may reach",
+      "infraweave": "Webhooks never reach loopback, link-local or unspecified addresses, cloud metadata included, and no setting allows them",
+      "why": "The server's own network and its cloud credentials must not be reachable through a webhook",
+      "impact": "A receiver on the server's own host is addressed by its network address",
+      "source": "[0015 HTTP delivery](../research/decisions/0015-events-notifications-webhooks-audit.md#http-delivery)"
+    },
+    {
+      "id": "DV-156",
+      "group": "Events: decision 0015",
+      "spacelift": "Every internal error passes through the notification policies",
+      "infraweave": "An `internal_error` that a delivery or a notification policy caused goes to the inbox only",
+      "why": "A policy that routes every error to an endpoint that fails would never stop",
+      "impact": "A policy cannot route the failures of its own deliveries",
+      "source": "[0015 Rationale](../research/decisions/0015-events-notifications-webhooks-audit.md#rationale)"
+    },
+    {
+      "id": "DV-157",
+      "group": "Events: decision 0015",
+      "spacelift": "Raises worker usage events also when a contract's burst budget is used up, over the billing cycle",
+      "infraweave": "Assesses usage over the calendar month in UTC; `burst_*` fields of the policy input are always 0",
+      "why": "infraweave has no contracts, so no burst budget and no billing cycle",
+      "impact": "A policy that tests the burst fields never matches on them",
+      "source": "[0015 Rationale](../research/decisions/0015-events-notifications-webhooks-audit.md#rationale)"
+    },
+    {
+      "id": "DV-158",
+      "group": "Events: decision 0015",
+      "spacelift": "Commands exist in Slack only",
+      "infraweave": "The commands `help`, `subscribe`, `unsubscribe` and `trigger` also work in Teams, as `@infraweave <command>`",
+      "why": "Teams users get what Slack users have; in Teams a person addresses a bot by mentioning it",
+      "impact": "None",
+      "source": "[0015 Slack, Teams and pull requests](../research/decisions/0015-events-notifications-webhooks-audit.md#slack-teams-and-pull-requests)"
+    },
+    {
+      "id": "DV-159",
+      "group": "Events: decision 0015",
+      "spacelift": "Its Teams webhook works in any Microsoft cloud that has workflows",
+      "infraweave": "The Teams bot works in Microsoft's commercial cloud and GCC, not in GCC High or DoD",
+      "why": "Those two do not let a customer upload an app",
+      "impact": "GCC High and DoD tenants use a named webhook and a policy",
+      "source": "[0015 Slack, Teams and pull requests](../research/decisions/0015-events-notifications-webhooks-audit.md#slack-teams-and-pull-requests)"
+    },
+    {
+      "id": "DV-160",
+      "group": "Events: decision 0015",
+      "spacelift": "Accepts an `ftp://` webhook endpoint",
+      "infraweave": "Refuses every scheme but `http` and `https`",
+      "why": "No delivery to it could succeed",
+      "impact": "The mistake shows when the webhook is saved, not when it fails",
+      "source": "[0015 HTTP delivery](../research/decisions/0015-events-notifications-webhooks-audit.md#http-delivery)"
+    },
+    {
+      "id": "DV-161",
+      "group": "Events: decision 0015",
+      "spacelift": "Answers `internal error` to a named webhook with an empty name",
+      "infraweave": "Refuses it with a validation problem that names the field",
+      "why": "The caller can tell what to correct",
+      "impact": "None",
+      "source": "[0015 HTTP delivery](../research/decisions/0015-events-notifications-webhooks-audit.md#http-delivery)"
+    },
+    {
+      "id": "DV-162",
+      "group": "Events: decision 0015",
+      "spacelift": "The Slack app is Spacelift's own on SaaS and the installation's when self-hosted",
+      "infraweave": "Each account can enter its own Slack app; the installation can set a default",
+      "why": "Accounts of one installation can be different companies with their own workspaces and admins",
+      "impact": "`slackAppConfigSet` works in every account; without an app of either kind, connecting Slack says so",
+      "source": "[0015 Rationale](../research/decisions/0015-events-notifications-webhooks-audit.md#rationale)"
     }
   ]
 }

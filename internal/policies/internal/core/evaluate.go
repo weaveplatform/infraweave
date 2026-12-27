@@ -2,13 +2,17 @@ package core
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/expr"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -61,6 +65,8 @@ func (s *Service) Evaluate(ctx context.Context, req policyapi.EvaluationRequest)
 		} else {
 			input = nil
 		}
+		seen, literals, unseen := policyView(req.Type, input)
+		inputFailure = cmp.Or(inputFailure, unseen)
 		receipts := make([]policyapi.Receipt, len(rows))
 		requests := make([]rego.Request, len(rows))
 		for i, row := range rows {
@@ -73,7 +79,7 @@ func (s *Service) Evaluate(ctx context.Context, req policyapi.EvaluationRequest)
 				Engine:        string(row.Engine),
 				CreatedAt:     s.deps.Now(),
 			}
-			requests[i] = rego.Request{Policy: rego.Policy{Type: row.Type, Engine: row.Engine, Body: row.Body}, Input: input}
+			requests[i] = rego.Request{Policy: rego.Policy{Type: row.Type, Engine: row.Engine, Body: row.Body}, Input: seen}
 		}
 		results, documents := s.evaluatePrograms(ctx, req.Type, requests, inputFailure)
 		for i, result := range results {
@@ -86,6 +92,12 @@ func (s *Service) Evaluate(ctx context.Context, req policyapi.EvaluationRequest)
 			}
 		}
 		out = combineDecisions(req.Type, receipts)
+		if req.Type == policyapi.Notification {
+			restoreEvidence(literals, out.Receipts, results)
+			for i := range documents {
+				documents[i] = input
+			}
+		}
 		if s.deps.Sampling != nil {
 			records := make([]sampling.Evaluation, len(out.Receipts))
 			for i, receipt := range out.Receipts {
@@ -124,21 +136,35 @@ func (s *Service) Evaluate(ctx context.Context, req policyapi.EvaluationRequest)
 				return err
 			}
 		}
-		for _, failure := range out.Failures {
-			doc, err := json.Marshal(policyapi.InternalError{Evaluation: out.Receipts[0].ID, Type: req.Type, Target: req.Target, Run: req.Run, Failure: failure})
-			if err != nil {
-				return fmt.Errorf("policies: encode internal error: %w", err)
-			}
-			if err := s.evaluationEvent(ctx, req, space, policyapi.InternalErrorKind, kernel.NewULID(), doc); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.failures(ctx, req, space, out)
 	})
 	if err != nil {
 		return policyapi.Evaluation{}, fmt.Errorf("policies: evaluate: %w", err)
 	}
 	return out, nil
+}
+
+// policyView is input as a policy of type t sees it. What a notification
+// policy writes is rendered as templates, so it sees the event's own text as
+// text that opens none.
+func policyView(t policyapi.Type, input json.RawMessage) (json.RawMessage, expr.Literals, *policyapi.Failure) {
+	if t != policyapi.Notification || input == nil {
+		return input, expr.Literals{}, nil
+	}
+	seen, literals, err := expr.Literal(input)
+	if err != nil {
+		return nil, literals, &policyapi.Failure{Code: "INPUT", Message: "Policy input holds text that can't be kept apart from a template."}
+	}
+	return seen, literals, nil
+}
+
+// restoreEvidence gives what people read of a notification evaluation the
+// event's own text.
+func restoreEvidence(literals expr.Literals, receipts []policyapi.Receipt, results []rego.Outcome) {
+	for i := range receipts {
+		receipts[i].Decision = json.RawMessage(literals.Restore(string(receipts[i].Decision)))
+		results[i].Result.Print = literals.Restore(results[i].Result.Print)
+	}
 }
 
 func copyReceipt(r policyapi.Receipt) policyapi.Receipt {
@@ -354,19 +380,15 @@ func (s *Service) evaluated(ctx context.Context, req policyapi.EvaluationRequest
 	if err != nil {
 		return fmt.Errorf("policies: encode evaluation event: %w", err)
 	}
-	return s.evaluationEvent(ctx, req, space, policyapi.EvaluatedKind, receipt.ID, doc)
-}
-
-func (s *Service) evaluationEvent(ctx context.Context, req policyapi.EvaluationRequest, space kernel.ULID, kind string, id kernel.ULID, doc json.RawMessage) error {
-	_, err := s.deps.Events.Append(
+	_, err = s.deps.Events.Append(
 		ctx,
 		outbox.Event{
 			Account:       req.Account.ULID,
-			ID:            id,
-			Kind:          kind,
+			ID:            receipt.ID,
+			Kind:          policyapi.EvaluatedKind,
 			SchemaVersion: policyapi.EvaluationEventVersion,
 			Space:         space.String(),
-			Subject:       outbox.Subject{Kind: "policy_evaluation", ID: id.String()},
+			Subject:       outbox.Subject{Kind: "policy_evaluation", ID: receipt.ID.String()},
 			Sequence:      1,
 			Document:      doc,
 			OccurredAt:    s.deps.Now(),
@@ -376,4 +398,53 @@ func (s *Service) evaluationEvent(ctx context.Context, req policyapi.EvaluationR
 		return fmt.Errorf("policies: append evaluation event: %w", err)
 	}
 	return nil
+}
+
+// failures reports each failure of out as an internal error: one per policy
+// that failed, and one per conflict between policies that each succeeded.
+func (s *Service) failures(ctx context.Context, req policyapi.EvaluationRequest, space kernel.ULID, out policyapi.Evaluation) error {
+	conflicts := slices.Clone(out.Failures)
+	for _, r := range out.Receipts {
+		if r.Failure == nil {
+			continue
+		}
+		if i := slices.Index(conflicts, *r.Failure); i >= 0 {
+			conflicts = slices.Delete(conflicts, i, i+1)
+		}
+		if err := s.report(ctx, req, space, &r, r.ID, *r.Failure); err != nil {
+			return err
+		}
+	}
+	for _, failure := range conflicts {
+		if err := s.report(ctx, req, space, nil, out.Receipts[0].ID, failure); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// report appends failure of req's evaluation as an internal error of the
+// stack or module it was for, or else of the policy r that failed.
+//
+// ref: report 19 § "Which space's policies run"
+func (s *Service) report(ctx context.Context, req policyapi.EvaluationRequest, space kernel.ULID, r *policyapi.Receipt, evaluation kernel.ULID, failure policyapi.Failure) error {
+	doc := internalerror.Document{
+		Error: fmt.Sprintf("The account's %s policies could not be combined.", req.Type), Message: failure.Message,
+		Code: "policy." + strings.ToLower(failure.Code), Cause: internalerror.Policy, Run: req.Run, Evaluation: &evaluation,
+	}
+	if r != nil {
+		doc.Error = fmt.Sprintf("The %s policy %q failed.", req.Type, r.PolicyName)
+		doc.Component = internalerror.Component{Kind: internalerror.PolicyComponent, ID: r.Policy}
+	}
+	switch req.Target.Kind { //nolint:exhaustive // another target names no component of its own
+	case policyapi.StackTarget:
+		doc.Component = internalerror.Component{Kind: internalerror.Stack, ID: req.Target.ID}
+	case policyapi.ModuleTarget:
+		doc.Component = internalerror.Component{Kind: internalerror.Module, ID: req.Target.ID}
+	}
+	if req.Type == policyapi.Notification {
+		doc.Cause = internalerror.NotificationPolicy
+	}
+	//nolint:wrapcheck // names the failure
+	return internalerror.Append(ctx, s.deps.Events, internalerror.Report{Account: req.Account, Space: space, At: s.deps.Now(), Document: doc})
 }

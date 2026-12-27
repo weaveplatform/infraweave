@@ -3,6 +3,7 @@ package pg_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"os"
@@ -21,8 +22,12 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbox"
+	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/schema"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
@@ -377,6 +382,7 @@ func (r *roles) externalIDs() []string {
 // do everything everywhere, the writer may read team and app, and attach
 // there, and the reader may read team.
 type fixture struct {
+	raised                *raised
 	db                    *pgxpool.Pool
 	store                 *pg.Store
 	svc                   *core.Service
@@ -439,6 +445,38 @@ func keyring(t *testing.T, db *pgxpool.Pool) *crypt.Keyring {
 	return keys
 }
 
+// raised keeps the internal errors the service reports, each committed
+// apart from the caller's transaction.
+type raised struct {
+	mu   sync.Mutex
+	docs []internalerror.Document
+	in   []string
+	err  error
+}
+
+func (r *raised) Append(ctx context.Context, ev outbox.Event) (outbox.Event, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !tx.In(ctx) {
+		return ev, queue.ErrNoTransaction
+	}
+	var doc internalerror.Document
+	if err := json.Unmarshal(ev.Document, &doc); err != nil {
+		return ev, err
+	}
+	r.docs, r.in = append(r.docs, doc), append(r.in, ev.Space)
+	return ev, r.err
+}
+
+// take answers the reports since the last take.
+func (r *raised) take() ([]internalerror.Document, []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	docs, in := r.docs, r.in
+	r.docs, r.in = nil, nil
+	return docs, in
+}
+
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	db := pool(t)
@@ -487,12 +525,12 @@ func newFixture(t *testing.T) *fixture {
 		db: db, store: store, spaces: tree, stacks: st, roles: r, apps: &apps{}, acct: acct, sp: sp,
 		web: web, data: data, admin: admin, writer: writer, reader: reader,
 		now: time.Unix(1_800_000_000, 0), keys: keyring(t, db), trusts: &trusts{},
-		pools: &pools{all: map[kernel.ULID]workersapi.PoolIdentity{}},
+		pools: &pools{all: map[kernel.ULID]workersapi.PoolIdentity{}}, raised: &raised{},
 	}
 	f.svc = core.New(core.Deps{
 		Store: store, Azure: pg.NewAzure(db, f.keys), Applications: f.apps, DB: db, Spaces: tree,
 		Accounts: accounts{}, Stacks: st, Authz: az, Roles: r, Enabled: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
-		Now: func() time.Time { return f.now }, Trusts: f.trusts, Pools: f.pools,
+		Now: func() time.Time { return f.now }, Trusts: f.trusts, Pools: f.pools, Events: f.raised,
 	})
 	return f
 }

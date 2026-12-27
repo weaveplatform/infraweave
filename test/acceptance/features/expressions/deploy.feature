@@ -18,8 +18,11 @@ Feature: Environment templates rendered into a run's specification
   expression's result over value and outputs; a sensitive output arrives
   write-only and sealed, and the stack's runtimeConfig lists each such
   input as computed from its dependency.
+  The text a notification policy writes holds templates too, over the event
+  and the logs of its run.
   ref: decision 0024
   ref: decision 0008
+  ref: decision 0015
 
   Background:
     Given the release indexes serve the recorded fixtures
@@ -91,6 +94,31 @@ Feature: Environment templates rendered into a run's specification
     And the specification's variable "TF_VAR_key" is write-only
     And the answer leaves out "k3y-s3cret"
     And the specification's sealed part opens with the key of "csr" to the secret "TF_VAR_key" as "k3y-s3cret"
+
+  @objectstore @notification-policies @op:policyCreatev2 @op:searchNotifications @case:success
+  Scenario: A policy's notification arrives rendered from the event and the planning log, as the worker masked it
+    Given token "h" sends "POST /api/v1/policies" with '{"name":"Watcher","type":"NOTIFICATION","space":"legacy","body":"package infraweave\ninbox contains {\"title\": \"${{ event.run_updated.stack.name }} is ${{ event.run_updated.state.lowerAscii() }}\", \"body\": \"${{ logs(planning) }}\"} if input.run_updated.state == \"UNCONFIRMED\"\n"}' through A
+    And it answers 201
+    And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
+    And the answer's id names "run"
+    And token "h" eventually reads the run "run" in the state "READY" through A
+    And token "l" sends "POST /worker/v1/poll" with '{"busy":false,"wait":5}' through B
+    And the answer assigns the run "run", its run token kept as "rt"
+    And token "rt" sends "GET /worker/v1/runs/{run}/spec" through A
+    And token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"started","state":"INITIALIZING","stateVersion":3}' through B
+    And token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"succeeded","state":"INITIALIZING","stateVersion":4}' through B
+    And the answer's state is '"PLANNING"'
+    When token "rt" writes log chunk 0 of the run "run" in state version 5 at 1800000010 holding "Plan: \x1b[32m1 to add\x1b[0m\nBearer ***\n" through A
+    And token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"succeeded","state":"PLANNING","stateVersion":5,"delta":{"add":1,"change":0,"delete":0,"import":0,"outputs":false}}' through B
+    Then the answer's state is '"UNCONFIRMED"'
+    And token "h" eventually finds 1 open notification of "stack/infra", kept as "entry", through A
+    And the notification "entry" has the title "Infra is unconfirmed" and occurred 1 time
+    And the notification "entry" has the body:
+      """
+      Plan: 1 to add
+      Bearer ***
+      No plan policies to evaluate
+      """
 
   @case:denial
   Scenario: A run token reads only its run's specification, and a worker's session token reads none

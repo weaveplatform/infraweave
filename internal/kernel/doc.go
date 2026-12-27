@@ -34,7 +34,9 @@
 // RunObjectKey, the key of an object a run stores, which the server and
 // the runner both build, Task, the command a TASK run performs, bounded
 // by MaxTaskCommand, and CheckTargets, which holds a targeted replan's
-// resource addresses to MaxTargets and MaxTarget.
+// resource addresses to MaxTargets and MaxTarget. It holds
+// NotificationCounts, the function through which an entity's view reads how
+// many notifications of it are open.
 //
 // ref: decisions 0003, 0005, 0006, 0007, 0008, 0015 and 0022
 //

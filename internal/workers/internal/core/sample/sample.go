@@ -36,6 +36,7 @@ type Store interface {
 	// Between reads acct's samples of pool taken from from up to, not
 	// including, to, oldest first.
 	Between(ctx context.Context, acct kernel.AccountID, pool kernel.ULID, from, to time.Time) ([]workersapi.Sample, error)
+	workersapi.AccountSamples
 }
 
 // Deps are the service's: its Store, Retention, worker.samples.retention,
@@ -120,4 +121,17 @@ func (s *Service) SamplesBetween(ctx context.Context, acct kernel.AccountID, poo
 	return s.store.Between(ctx, acct, pool, from, to) //nolint:wrapcheck // the store names the read
 }
 
-var _ workersapi.Samples = (*Service)(nil)
+// SampledAccounts implements workersapi.AccountSamples.
+func (s *Service) SampledAccounts(ctx context.Context, from, to time.Time) ([]kernel.AccountID, error) {
+	return s.store.SampledAccounts(ctx, from, to) //nolint:wrapcheck // the store names the read
+}
+
+// BusyPercentile implements workersapi.AccountSamples.
+func (s *Service) BusyPercentile(ctx context.Context, acct kernel.AccountID, percentile int, from, to time.Time) (int64, error) {
+	return s.store.BusyPercentile(ctx, acct, percentile, from, to) //nolint:wrapcheck // the store names the read
+}
+
+var (
+	_ workersapi.Samples        = (*Service)(nil)
+	_ workersapi.AccountSamples = (*Service)(nil)
+)

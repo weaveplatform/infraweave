@@ -2,20 +2,87 @@ package port
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 )
 
-// Delivery is the idempotency record of one sink target for an event.
+// Key names one sink target of an event. An event reaches a key once,
+// however often it is processed.
+//
+// ref: decision 0015 § "Delivery guarantees"
+type Key struct {
+	Account   kernel.ULID `json:"account"`
+	EventID   kernel.ULID `json:"event"`
+	Sink      string      `json:"sink"`
+	Target    string      `json:"target"`
+	RuleIndex int         `json:"rule"`
+}
+
+// ErrorTarget is the target of an internal error's own entry in the inbox.
+// The entry is made whether or not a policy asks for it; the delivery's rule,
+// when it has one, changes the entry's words.
+const ErrorTarget = "internal_error"
+
+// State is how far a delivery got.
+type State string
+
+// The delivery states. Enqueued is the only one that changes.
+const (
+	Enqueued  State = "enqueued"
+	Delivered State = "delivered"
+	Failed    State = "failed"
+	Skipped   State = "skipped"
+)
+
+// Delivery is one sink target of an event. Policy is the notification
+// policy that asked for it and Rule what the policy asked, both absent for
+// a delivery no policy caused. State is Enqueued unless Reason says why
+// nothing will be sent.
 type Delivery struct {
-	Account   kernel.ULID
-	EventID   kernel.ULID
-	Sink      string
-	Target    string
-	RuleIndex int
+	Key
+	Policy    kernel.ULID
+	Rule      json.RawMessage
+	State     State
+	Reason    string
 	CreatedAt time.Time
 }
+
+// Occurrence is a routed event with the notification policy input built
+// from it, which is what the text of its notifications is rendered from.
+type Occurrence struct {
+	Event outbox.Event
+	Input json.RawMessage
+}
+
+// Message is one delivery as its sink receives it: Rule is rendered, and
+// Text renders the text the sink itself writes when the rule has none,
+// with the same templates.
+type Message struct {
+	Delivery
+	Occurrence
+	Text func(ctx context.Context, template string) (string, error)
+}
+
+// Sink sends one kind of delivery. Deliver sends m. When it answers no
+// error, the delivery is recorded as delivered and the function it answers,
+// unless nil, runs in the transaction that records it, for what the sink
+// must remember exactly once. A *Skip records why nothing was sent, a
+// queue.Permanent error fails the delivery at once, and any other error is
+// retried until the job's last attempt. Its text becomes the delivery's
+// reason, so it names the provider's code and message and never a
+// credential.
+type Sink interface {
+	Name() string
+	Deliver(ctx context.Context, m Message) (func(context.Context) error, error)
+}
+
+// Skip is a delivery that nothing is wrong with and that has nowhere to go.
+type Skip struct{ Reason string }
+
+func (s *Skip) Error() string { return "delivery skipped: " + s.Reason }
 
 // Store records fan-out in the caller's transaction and bounds cleanup.
 type Store interface {
@@ -24,7 +91,42 @@ type Store interface {
 	Purge(ctx context.Context, account kernel.ULID, limit int) (int64, error)
 }
 
+// Occurrences keeps the events whose deliveries wait. Its writes join the
+// caller's transaction.
+type Occurrences interface {
+	Store
+	// Route records that event is being routed, and answers false when it
+	// has been.
+	Route(ctx context.Context, event outbox.Event, at time.Time) (bool, error)
+	// Keep keeps o and the rules of its deliveries until they are sent.
+	Keep(ctx context.Context, o Occurrence, deliveries []Delivery) error
+	// Message reads the delivery key names, false when it is gone.
+	Message(ctx context.Context, key Key) (Message, bool, error)
+	// Settle moves an enqueued delivery to state, and answers false when
+	// another worker has.
+	Settle(ctx context.Context, key Key, state State, reason string, at time.Time) (bool, error)
+}
+
+// Assessment is an account's last worker usage assessment: the day it was
+// made on, the concurrency it found and whether that reached the
+// threshold.
+type Assessment struct {
+	Day         time.Time
+	Concurrency int64
+	Over        bool
+}
+
+// Assessments keeps each account's last assessment.
+type Assessments interface {
+	// Hold locks account's row for the caller's transaction and reads it;
+	// the zero Assessment when it has none.
+	Hold(ctx context.Context, account kernel.AccountID) (Assessment, error)
+	Save(ctx context.Context, account kernel.AccountID, a Assessment) error
+}
+
 // Metrics records committed delivery outcomes with bounded attributes.
 type Metrics interface {
-	Add(ctx context.Context, outcome string, count int64)
+	Add(ctx context.Context, sink, outcome string, count int64)
+	// Took records how long sink took to send one delivery.
+	Took(ctx context.Context, sink string, took time.Duration)
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/app/config"
 	cloudassembly "github.com/weaveplatform/infraweave/internal/cloud/assembly"
 	configurationassembly "github.com/weaveplatform/infraweave/internal/configuration/assembly"
+	eventsassembly "github.com/weaveplatform/infraweave/internal/events/assembly"
 	expressionsassembly "github.com/weaveplatform/infraweave/internal/expressions/assembly"
 	featuresassembly "github.com/weaveplatform/infraweave/internal/features/assembly"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
@@ -77,6 +78,7 @@ type apiServer struct {
 	schedulesassembly.SchedulesAPI
 	expressionsassembly.ExpressionsAPI
 	policiesassembly.PoliciesAPI
+	eventsassembly.EventsAPI
 	unimplemented
 	queues   QueueStats
 	blobs    *blobs.Objects
@@ -174,6 +176,7 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 			SchedulesAPI:     d.Schedules.API(),
 			ExpressionsAPI:   d.Expressions.API(),
 			PoliciesAPI:      d.Policies.API(),
+			EventsAPI:        d.Events.API(),
 			queues:           p.Queues,
 			blobs:            b.Objects,
 			counters:         counters(d),

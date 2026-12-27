@@ -140,6 +140,20 @@ func (p permanent) Unwrap() error { return p.err }
 // failure no retry can mend, such as a payload that does not decode.
 func Permanent(err error) error { return permanent{err} }
 
+// Ends reports whether j is over when its handler answers err: err is
+// Permanent, or this was j's last attempt. A snoozed job goes on. A handler
+// that must record its own failure asks this first.
+func (j Job) Ends(err error) bool {
+	if err == nil {
+		return false
+	}
+	if _, ok := errors.AsType[snoozed](err); ok {
+		return false
+	}
+	_, ok := errors.AsType[permanent](err)
+	return ok || j.MaxAttempts > 0 && j.Attempt >= j.MaxAttempts
+}
+
 // Entitlements decides whether an account's entitlement includes a
 // feature.
 type Entitlements interface {

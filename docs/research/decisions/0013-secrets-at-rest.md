@@ -221,7 +221,9 @@ the owning record beside it.
 | `vcs_integrations` | `credentials_sealed` (tokens, app private keys, passwords), `webhook_secret_sealed`, `previous_webhook_secret_sealed` | provider settings | [0012](0012-vcs-integration-model.md) |
 | `webhooks` | `secret_sealed` | endpoint | decision 0015 |
 | `webhook_secret_headers` | `value_sealed` | header name | decision 0015 |
+| `slack_app_config` | `client_secret_sealed`, `signing_secret_sealed` | client ID | decision 0015 |
 | `slack_integrations` | `tokens_sealed` | team | decision 0015 |
+| `teams_app_config` | `client_secret_sealed` | tenant, app ID, cloud | decision 0015 |
 | `identity_providers` | `secret_sealed` (an OIDC client secret, a SAML SP private key or a GitHub OAuth secret) | kind, name and the rest of the settings | [0006](0006-authentication-and-tokens.md) |
 | `signing_keys` | `private_key_sealed` | public key, `kid`, state | [0006](0006-authentication-and-tokens.md) |
 | `sso_requests` | `pkce_verifier_sealed`, a started sign-in's PKCE verifier | organization, provider, purpose, the state's and the browser cookie's SHA-256, expiry | [0006](0006-authentication-and-tokens.md) |

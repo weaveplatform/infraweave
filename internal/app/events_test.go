@@ -71,7 +71,7 @@ func (w eventWorld) cancelSource(t *testing.T, bound bool, namespace, hash strin
 	}
 	if _, err := w.q.Exec(ctx, `INSERT INTO runs
 		(account_id,id,stack_id,type,state,commit,triggered_by)
-		VALUES ($1,$2,$3,'TRACKED','QUEUED',jsonb_build_object('hash',$4::text),'alice')`,
+		VALUES ($1,$2,$3,'TRACKED','QUEUED',jsonb_build_object('hash',$4::text,'timestamp',now()),'alice')`,
 		w.acct, run, stack, hash); err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func (w eventWorld) consume(t *testing.T, event outbox.Event) (func(context.Cont
 		t.Fatal("real feedback target lost its event identity or job")
 	}
 	sinks, err := eventsassembly.New(eventsassembly.Deps{
-		DB: w.q, Feedback: feedback, Settings: eventsassembly.Defaults(),
+		DB: w.q, Feedback: feedback, Settings: eventsassembly.Defaults(), Usage: eventsassembly.DefaultUsage(), Inbox: eventsassembly.DefaultInbox(),
 	})
 	if err != nil {
 		t.Fatal(err)

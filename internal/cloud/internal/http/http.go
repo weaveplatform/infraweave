@@ -27,12 +27,22 @@ type Server struct {
 	svc    *core.Service
 	spaces accessapi.Spaces
 	stacks stacksapi.Stacks
+	edges  *edges
 }
+
+// edges is what a domain constructed after this one reads for the server,
+// which every copy of it shares.
+type edges struct{ counts kernel.NotificationCounts }
+
+// BindNotificationCounts makes n what every copy of s counts an AWS
+// integration's open notifications through. It runs during construction,
+// before the server serves a request.
+func (s Server) BindNotificationCounts(n kernel.NotificationCounts) { s.edges.counts = n }
 
 // New returns the partial over the service, naming spaces through spaces
 // and stacks through stacks.
 func New(svc *core.Service, spaces accessapi.Spaces, stacks stacksapi.Stacks) Server {
-	return Server{svc: svc, spaces: spaces, stacks: stacks}
+	return Server{svc: svc, spaces: spaces, stacks: stacks, edges: &edges{}}
 }
 
 func principal(ctx context.Context) (kernel.Principal, error) {

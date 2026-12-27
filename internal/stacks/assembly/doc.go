@@ -28,7 +28,8 @@
 // binds its stacksapi.StateRollbacks, which the stack view reads
 // isStateRollback through; BindSchedules binds the schedules domain's
 // stacksapi.StackSchedules, which the stack view reads its scheduled
-// runs, tasks and deletes through; SpaceOf is the accessapi.SpaceOf internal/app
+// runs, tasks and deletes through; BindNotificationCounts binds the events
+// domain's count of each stack's open notifications; SpaceOf is the accessapi.SpaceOf internal/app
 // registers
 // for the entity "stack", so the
 // access domain decides a stack's operations in the stack's space, and

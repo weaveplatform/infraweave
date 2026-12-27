@@ -14,6 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/pg"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 )
 
 // gcpAccounts is the installation's Google Cloud identity: the accounts it
@@ -77,7 +78,7 @@ func (f *fixture) gcpService(g core.ServiceAccounts) *core.Service {
 		Store: f.store, Azure: pg.NewAzure(f.db, f.keys), GCP: f.store, ServiceAccounts: g, DB: f.db,
 		Spaces: f.spaces, Accounts: accounts{}, Stacks: f.stacks, Authz: authz{}, Roles: f.roles,
 		Enabled: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
-		Now:     func() time.Time { return f.now }, Trusts: f.trusts, Pools: f.pools,
+		Now:     func() time.Time { return f.now }, Trusts: f.trusts, Pools: f.pools, Events: f.raised,
 	})
 }
 
@@ -175,6 +176,10 @@ func TestAccGCPIntegrationLifecycle(t *testing.T) {
 	if inv, ok := errors.AsType[*kernel.Invalid](err); !ok || !strings.Contains(inv.Detail, "Google Cloud integration of stack web") ||
 		!strings.Contains(inv.Detail, "403 PERMISSION_DENIED") {
 		t.Fatalf("a refusal = %v", err)
+	}
+	if docs, in := f.raised.take(); len(docs) != 1 || docs[0].Code != "cloud.gcp_token" || !strings.Contains(docs[0].Message, "403 PERMISSION_DENIED") ||
+		docs[0].Component != (internalerror.Component{Kind: internalerror.Stack, ID: f.web.ID}) || in[0] != f.web.Space.String() {
+		t.Errorf("reported %+v in %v", docs, in)
 	}
 	f.now = f.now.Add(time.Hour)
 	again, err := svc.SetGCP(ctx, f.admin, "web", core.GCPInput{TokenScopes: []string{"https://www.googleapis.com/auth/cloud-platform"}})

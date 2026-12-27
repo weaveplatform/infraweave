@@ -115,6 +115,12 @@ queue:
 	if c.Events.Retention != 72*time.Hour {
 		t.Errorf("events.retention %s, want the default", c.Events.Retention)
 	}
+	if c.Events.Notifications.Retention != 336*time.Hour {
+		t.Errorf("events.notifications.retention %s, want two weeks", c.Events.Notifications.Retention)
+	}
+	if c.Events.WorkerUsage.Limit != 0 || c.Events.WorkerUsage.Percentile != 95 {
+		t.Errorf("events.worker_usage %+v, want no limit at the 95th percentile", c.Events.WorkerUsage)
+	}
 	if c.Queue.Lease != time.Minute || c.Queue.Workers(queue.Events) != 2 ||
 		c.Queue.Workers(queue.VCSInbox) != 6 || c.Queue.Workers(queue.Default) != 8 {
 		t.Errorf("queue settings %+v", c.Queue)
@@ -467,6 +473,10 @@ func TestUnitLoadRejects(t *testing.T) {
 		{"unknown database key", "database:\n  host: db\n", nil, "host"},
 		{"unknown queue", "queue:\n  queues:\n    iot:\n      workers: 1\n", nil, "iot"},
 		{"bad queue lease", "queue:\n  lease: 0s\n", nil, "queue.lease"},
+		{"a negative worker limit", "events:\n  worker_usage:\n    limit: -1\n", nil, "events.worker_usage.limit"},
+		{"no inbox retention", "events:\n  notifications:\n    retention: 0s\n", nil, "events.notifications.retention"},
+		{"no percentile", "events:\n  worker_usage:\n    percentile: 0\n", nil, "events.worker_usage.percentile"},
+		{"a percentile over 100", "events:\n  worker_usage:\n    percentile: 101\n", nil, "events.worker_usage.percentile"},
 		{"no event retention", "events:\n  retention: 0s\n", nil, "events.retention"},
 		{"no cost limit", "expressions:\n  cost_limit: 0\n", nil, "expressions.cost_limit"},
 		{"no timeout", "expressions:\n  timeout: 0s\n", nil, "expressions.timeout"},

@@ -125,6 +125,18 @@ func TestUnitPoolViewCounts(t *testing.T) {
 		len(got.Body.Users) != 1 || got.Body.Users[0].StackId != "infra" || got.Body.Users[0].StackName != "Infra" {
 		t.Fatalf("WorkerPool = %+v, %v", res, err)
 	}
+	var away error
+	srv.BindNotificationCounts(func(context.Context, kernel.Principal, []kernel.ULID) (map[kernel.ULID]int32, error) {
+		return map[kernel.ULID]int32{id: 4}, away
+	})
+	res, err = srv.WorkerPool(ctx, api.WorkerPoolRequestObject{WorkerPoolId: id.String()})
+	if got, ok := res.(api.WorkerPool200JSONResponse); err != nil || !ok || got.Body.NotificationCount != 4 {
+		t.Errorf("WorkerPool with notifications = %+v, %v", res, err)
+	}
+	away = errBoom
+	if _, err := srv.WorkerPool(ctx, api.WorkerPoolRequestObject{WorkerPoolId: id.String()}); !errors.Is(err, errBoom) {
+		t.Errorf("WorkerPool with the inbox away = %v", err)
+	}
 	for _, read := range []string{"PoolQueues", "PoolUsers"} {
 		p.fail = map[string]error{read: errBoom}
 		if _, err := srv.WorkerPool(ctx, api.WorkerPoolRequestObject{WorkerPoolId: id.String()}); !errors.Is(err, errBoom) {

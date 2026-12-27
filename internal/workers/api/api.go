@@ -681,3 +681,18 @@ type Samples interface {
 	// answers only what is kept.
 	SamplesBetween(ctx context.Context, acct kernel.AccountID, pool kernel.ULID, from, to time.Time) ([]Sample, error)
 }
+
+// AccountSamples reads the samples of all an account's private pools
+// together.
+//
+// ref: decision 0008 § "Pool samples"
+type AccountSamples interface {
+	// SampledAccounts answers the accounts with a pool sampled from from
+	// up to, not including, to.
+	SampledAccounts(ctx context.Context, from, to time.Time) ([]kernel.AccountID, error)
+	// BusyPercentile is the given percentile, 1 to 100, of how many workers
+	// acct's pools had busy together in each minute sampled from from up
+	// to, not including, to; 0 when none was sampled. It is a number of
+	// workers that was busy in some minute, never one between two.
+	BusyPercentile(ctx context.Context, acct kernel.AccountID, percentile int, from, to time.Time) (int64, error)
+}

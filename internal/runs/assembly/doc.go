@@ -67,6 +67,7 @@
 // historical transition cutoffs to HistoryAt and provider policy to its caller;
 // PlanningLogs supplies an account-bound bounded tail of an exact planning
 // transition's masked log, without full run views or signed URLs;
+// PhaseLogs the end of the masked log a run wrote in any of its states;
 // Stream is its migration stream, which
 // internal/app registers after cloud's.
 //

@@ -199,7 +199,7 @@ wrong shape is an **error**, recorded on the receipt with its message. Errors fa
 | `PLAN` | As `deny`: the run goes to `FAILED` with the error in the note |
 | `APPROVAL` | Undecided: the run keeps waiting; the next review or policy change evaluates again |
 | `TRIGGER` | Nothing is triggered; an internal-error notification |
-| `NOTIFICATION` | Nothing is routed; an internal-error notification to the inbox |
+| `NOTIFICATION` | None of its own rules is routed, and the other policies' rules are; an internal-error notification to the inbox |
 | `INTENT` | As `deny` |
 | `TASK`, `INITIALIZATION` | As `deny` |
 
@@ -227,7 +227,7 @@ Who calls the engine, when, and what the result does to the run of decision
 | `INITIALIZATION` (deprecated, server-side) | `internal/runs` | `READY`, before worker assignment/preparation | `deny` takes T46 to `FAILED`; the C52 assignment note counts denying policies, with policy messages retained in receipts |
 | `TASK` (deprecated) | the task create handler | Before the task run is created | `deny` creates no run and answers `403`, problem `forbidden` (decision [0022](0022-api-errors-and-update-semantics.md)), with the messages in `detail` |
 | `TRIGGER` | the `policy.trigger` job | A tracked run or task reaches a terminal state, `FAILED` and `DISCARDED` included; a module version is released | Creates tracked runs on the named stacks, each on its stack's tracked commit, with `triggered_by` `policy/<stack>/<run>` and no `trigger`; the finishing run's flags do not pass to them |
-| `NOTIFICATION` | event routing (decision 0015) | Every event decision 0015 defines, so every state change of a run in the policy's space or below | Routes to the inbox, Slack, webhooks, pull request comments; never attached to a stack |
+| `NOTIFICATION` | event routing (decision 0015) | Every event decision 0015 defines, so every state change of a run in the policy's space or below | Routes to the inbox, Slack, Teams, webhooks, pull request comments; never attached to a stack |
 | `INTENT` | Intent operations | Each resource operation | Allow, deny or pending review |
 | `ACCESS` | never | n/a | Not served: absent from the served `PolicyType` (decision 0021) |
 
@@ -326,13 +326,16 @@ evaluation rather than leaving a rule undefined.
 
 ### Receipts, flags and sampling
 
-- **Receipts.** Every evaluation about a run writes a `run_policy_receipts` row (report
+- **Receipts.** Every evaluation that decides something for a run writes a `run_policy_receipts` row (report
   [28 section 12.3](../reference/28-data-model.md#123-stacks-and-runs)): policy, type,
   outcome, flags, `sampled`, engine type and error, in the same transaction as the
   transition it caused. Each receipt says what its own policy decided: a plan policy
   that warns and does not deny has `WARN`, one that denies has `DENY` whether or not it
   also warns, and any other has `ALLOW`. `WARN` is a receipt's outcome only: the
   evaluation stays allowed, and the run reads the warnings from the decision.
+  A `NOTIFICATION` evaluation about a run writes none: it decides nothing for the
+  run, and one would follow each change of its state. It is read on its policy, with
+  that policy's other evaluations.
 - **Flags.** Flags live in `run_flags (run_id, flag, policy_id)`, one row per owner. An
   evaluation applies its `reset_flag` entries first, deleting only its own ownership rows,
   then inserts its `flag` entries ([09 section 5](../reference/09-policies.md#5-flags-flag-reset-and-sampling)).
@@ -363,7 +366,8 @@ evaluation rather than leaving a rule undefined.
   POL-11; public review and policy-aware worker-report integration remain a
   mandatory POL-16 gate after POL-12 and POL-13 implement those paths.
 - **Sampling.** When `sample` is true (login by default), the engine stores a record of
-  input, body, engine type, result, outcome, error and print output.
+  input, body, engine type, result, outcome, error and print output. A `LOGIN` or
+  `NOTIFICATION` policy that fails is always sampled, since no run shows its error.
   - Hourly sample budgets per account: 200 for `NOTIFICATION`, 200 for `GIT_PUSH`, 500 for all
     other types together, counted in `policy_sample_budgets (account_id, hour, bucket)` with
     an atomic upsert. Over budget, the evaluation is recorded but not sampled.
@@ -404,6 +408,15 @@ evaluation rather than leaving a rule undefined.
   module's tracked branch as `tracked_commit`, while `run.commit` is the version's commit
   ([15 section 8](../reference/15-module-and-provider-registry.md#8-policies-on-modules),
   C384). The members come from the module as the run recorded it at its creation.
+- **Chat in the login input.** A request from Slack replaces `session` with `slack`
+  (`channel`, `command`, `team`, `user`), as Spacelift's contract does; a request from
+  Microsoft Teams replaces it with `teams`, of the same shape, whose `user.id` is the
+  person's Entra object ID. The two and `session` never appear together. A chat request
+  is denied by default, and a policy that fails denies it
+  ([0007](0007-authorization-spaces-and-roles.md#schemes-and-login)).
+- **The `teams` notification rule** routes to a Microsoft Teams channel: `channel_id`
+  (required), `message`, `mention_users` and `thread_key`, with the meaning `slack`
+  gives them. It has no `mention_groups`, because a bot cannot mention a Teams group.
 - infraweave publishes the JSON Schema it generates from those structs at
   `GET /.well-known/policy-contract.json`, in the shape of Spacelift's contract.
 - **Recorded inputs.** `test/fixtures/policy-inputs` holds eighteen documents Spacelift
@@ -737,9 +750,10 @@ program's own input; invalid facts fail closed, while operational builder/store
 failures roll back. An empty set returns NO_POLICIES and writes no evidence.
 `GIT_PUSH`, `TRIGGER`, `PLAN`, `APPROVAL` and `INITIALIZATION` policies evaluate on a module target; Intent execution targets remain unavailable.
 
-`policy.evaluated` and `policy.internal_error` carry safe metadata through the
-existing outbox, with an immutable evaluation subject and target/run correlation
-in the payload. Their event/fan-out jobs commit or roll back with the caller.
+`policy_evaluated` and `internal_error` carry safe metadata through the
+existing outbox. The first has an immutable evaluation subject and target/run
+correlation in the payload; the second names the stack, module or policy that
+failed, as decision 0015 has every internal error do. Their event/fan-out jobs commit or roll back with the caller.
 They contain no source, input, raw decision or print text. Requested sampling
 evidence is a separate in-memory handoff excluded from JSON; P13b owns its sealed
 persistence. A requested sample is not a retained sample, and an absent sampling
@@ -781,6 +795,8 @@ consumer does not block evaluation. Runs owns durable receipts and flags.
   - A Kubernetes Secret's values and a CloudFormation parameter's value are hashed
     whatever the stack's mode or label; Spacelift has no sanitization setting for either
     vendor, and what its policy input holds for them is open (C296, C297).
+  - The notification rule `teams` and the login input's `teams` exist; Spacelift reaches
+    Teams through a webhook and accepts no command from it (DV-152, DV-153).
   - Under `GODEBUG=fips140=only`, the MD5 and SHA-1 built-ins are unavailable.
   - Input fields under Spacelift's `spacelift` key sit under `infraweave`, because no
     infraweave name says Spacelift (0001); the importer rewrites imported bodies.

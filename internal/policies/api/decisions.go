@@ -61,9 +61,14 @@ type NegativeDecision struct {
 	Deny  []string `json:"deny"`
 }
 
-// NotificationDecision describes routes without delivering them. Optional
+// NotificationDecision describes routes without delivering them. Its text may
+// hold the marks expr.Literal makes of the evaluation's input, so that
+// rendering it evaluates only the templates a policy wrote; Restore of the
+// same input's literals then gives the event's text back. Optional
 // values remain pointers so an omitted field does not turn into an explicit
-// false, zero or empty customization at the later notification router.
+// false, zero or empty customization at the later notification router. Each
+// names the policy that returned it and its place in that policy's list,
+// which tell two policies' otherwise equal rules apart.
 type NotificationDecision struct {
 	Inbox       []InboxMessage       `json:"inbox"`
 	Slack       []SlackMessage       `json:"slack"`
@@ -71,13 +76,24 @@ type NotificationDecision struct {
 	PullRequest []PullRequestMessage `json:"pull_request"`
 }
 
+// RuleOf is the policy a route comes from and the route's index in the list
+// the policy returned it in.
+type RuleOf struct {
+	Policy kernel.ULID
+	Index  int
+}
+
 type InboxMessage struct {
+	RuleOf `json:"-"`
+
 	Title    *string `json:"title,omitempty"`
 	Body     *string `json:"body,omitempty"`
 	Severity *string `json:"severity,omitempty"`
 }
 
 type SlackMessage struct {
+	RuleOf `json:"-"`
+
 	ChannelID     string   `json:"channel_id"`
 	Message       *string  `json:"message,omitempty"`
 	MentionUsers  []string `json:"mention_users,omitempty"`
@@ -86,6 +102,8 @@ type SlackMessage struct {
 }
 
 type WebhookMessage struct {
+	RuleOf `json:"-"`
+
 	EndpointID string            `json:"endpoint_id"`
 	Headers    map[string]string `json:"headers,omitempty"`
 	Payload    json.RawMessage   `json:"payload,omitempty"`
@@ -93,6 +111,8 @@ type WebhookMessage struct {
 }
 
 type PullRequestMessage struct {
+	RuleOf `json:"-"`
+
 	ID               *int64  `json:"id,omitempty"`
 	Commit           *string `json:"commit,omitempty"`
 	Branch           *string `json:"branch,omitempty"`

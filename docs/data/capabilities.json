@@ -534,7 +534,7 @@
         "phase": "P3b",
         "also": "P4b (role bindings), P18 (group integrations)",
         "state": "partial",
-        "notes": "A managed user is an organization member as one account sees it; the role bindings and access rules an invitation, a group or an update carries are stored as role bindings (P4b); group integrations give a Slack channel access rules (report 14 section 4.3); users and groups answer `spaceCount`, and groups their latest sign-in, provider kind and status"
+        "notes": "A managed user is an organization member as one account sees it; the role bindings and access rules an invitation, a group or an update carries are stored as role bindings (P4b); group integrations give a Slack or Microsoft Teams channel access rules (report 14 section 4.3); users and groups answer `spaceCount`, and groups their latest sign-in, provider kind and status"
       }
     },
     {
@@ -570,7 +570,7 @@
         "feature": "`notifications`",
         "lowestTier": "Starter",
         "phase": "P18",
-        "state": "missing"
+        "state": "implemented"
       }
     },
     {
@@ -851,7 +851,7 @@
         "phase": "P22",
         "also": "each suggestion operation lands with its search, from P4",
         "state": "partial",
-        "notes": "`searchSpacesSuggestions` is served with `searchSpaces` (P4), and the suggestions of the user, group, API key, session and stack grant views with them (P4b), counting a space's holders alone, and `searchTofuWorkspacesSuggestions` with `searchTofuWorkspaces` (P11), listing names and stacks; each other suggestion operation lands with its search; policy and inherited-space policy suggestions land with policy management (P13), counting only readable policies"
+        "notes": "`searchSpacesSuggestions` is served with `searchSpaces` (P4), and the suggestions of the user, group, API key, session and stack grant views with them (P4b), counting a space's holders alone, and `searchTofuWorkspacesSuggestions` with `searchTofuWorkspaces` (P11), listing names and stacks; each other suggestion operation lands with its search; policy and inherited-space policy suggestions land with policy management (P13), counting only readable policies; `searchNotificationsSuggestions` lands with `searchNotifications` (P18)"
       }
     },
     {
@@ -892,7 +892,7 @@
         "phase": "P18",
         "also": "P12 (`githubAppGenerateManifest`, `githubAppCreateFromManifest`)",
         "state": "partial",
-        "notes": "`githubAppGenerateManifest` and `githubAppCreateFromManifest` are served (P12); the Slack app's configuration, manifest and integration are not"
+        "notes": "`githubAppGenerateManifest` and `githubAppCreateFromManifest` are served (P12); the Slack app's configuration, manifest and integration are not. infraweave adds Microsoft Teams beside Slack, as the feature `teams` with a tag of its own (decision 0015)"
       }
     },
     {

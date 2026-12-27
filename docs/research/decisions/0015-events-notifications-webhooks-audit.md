@@ -12,10 +12,14 @@ Spacelift sends what happens inside it out through several surfaces
 - per-stack and per-module webhooks;
 - the audit trail and its account webhook.
 
-Teams and Datadog are packaged as a named webhook plus a policy, so they
-need nothing beyond those surfaces
-([19 section 5](../reference/19-events-notifications-audit.md#5-microsoft-teams),
-[section 9](../reference/19-events-notifications-audit.md#9-datadog)).
+Datadog is packaged as a named webhook plus a policy and needs nothing
+beyond those surfaces
+([19 section 9](../reference/19-events-notifications-audit.md#9-datadog)).
+Spacelift packages Microsoft Teams the same way, as a one-way card that
+cannot be updated or carry a working button
+([19 section 5](../reference/19-events-notifications-audit.md#5-microsoft-teams)).
+Companies that work in Teams need what Slack offers, so infraweave treats
+the two as equals.
 
 Spacelift Flows reacts to Deploy through blocks that subscribe to run
 events ([23 section 15](../reference/23-flows.md#15-spacelift-deploy-integration)),
@@ -34,13 +38,16 @@ The research leaves the delivery contract largely undocumented: the retry
 back-off, timeouts, retryable conditions, failure counting, header
 precedence, default payloads for module and worker-usage events, and the
 audit stream's retries (captures C170 to C184,
-[30](../reference/30-open-questions.md#captures-needed)).
+[30](../reference/30-open-questions.md#captures-needed)). Spacelift's Free
+plan saves webhooks and notification policies and never runs them, so the
+deliveries among these cannot be observed there; Slack, the inbox and
+webhook settings can, and were on 2026-12-27.
 infraweave has to fix each one, and say where it is choosing rather than
 copying.
 
 The sources share one shape. Run state changes, module version changes,
-internal errors and worker usage feed a policy-driven router with four
-sinks, beside the per-stack webhooks and the audit stream
+internal errors and worker usage feed a policy-driven router with
+sinks for the inbox, chat, HTTP and pull requests, beside the per-stack webhooks and the audit stream
 ([19, "What this means for infraweave"](../reference/19-events-notifications-audit.md#what-this-means-for-infraweave)).
 
 ## Decision
@@ -63,11 +70,11 @@ shipper. Decision 0004 owns their placement.
 |---|---|---|---|
 | `run_updated` | A run changes state (decision 0008's state machine), drift detection runs included | run | yes |
 | `drift_detected` | A drift detection run finishes with changes ([18 section 3](../reference/18-scheduling-drift-dependencies.md#3-drift-detection)) | stack | no |
-| `policy_evaluated` | A policy evaluation records its receipt (decision [0009](0009-policy-engine-opa.md)) | the evaluated run, stack or module | no |
+| `policy_evaluated` | A policy evaluation records its receipt (decision [0009](0009-policy-engine-opa.md)) | the evaluation, whose document names the run, stack or module | no |
 | `notification_created` | An inbox entry opens, or a repeat increments it (below) | notification | no |
 | `module_version` | A module version leaves `PENDING` for `ACTIVE` or `FAILED` ([0014](0014-module-and-provider-registry.md)) | version | yes |
-| `internal_error` | infraweave fails while talking to another system: VCS, cloud, Slack, a webhook | the component | yes |
-| `worker_usage` | The daily worker usage assessment crosses 60% of the configured limit or burst budget | account | yes |
+| `internal_error` | infraweave fails while talking to another system (VCS, cloud, Slack, Teams, a webhook), or a policy evaluation fails | the component | yes, except one a delivery or a notification policy caused |
+| `worker_usage` | The daily worker usage assessment crosses 60% of the configured limit (below) | account | yes |
 | `worker_updated` | A worker registers, goes offline, drains or leaves its pool (decision 0008) | worker | no |
 | `flows.event` | A Flows block emits an event ([0018](0018-flows-runtime.md)) | flow | no |
 
@@ -89,10 +96,13 @@ shipper. Decision 0004 owns their placement.
   `schema_version`, `space`, `subject_kind`, `subject_id`, `sequence` (the
   run's `stateVersion`, or a per-subject counter), `occurred_at`
   (nanoseconds) and `document` (JSONB). For the four kinds the
-  notification policy reads, the document is the event's notification
-  policy input object, snake_case with nanosecond timestamps, built once
+  notification policy reads, the document holds the event's own facts in
+  the policy input's shape, snake_case with nanosecond timestamps, written
   at emit time
   ([19 section 3](../reference/19-events-notifications-audit.md#3-the-notification-policy)).
+  Consuming the event adds what other domains own: the account's name, the
+  webhooks a policy may name, and a run's stack or module, timing and
+  links. A slow or failing read there delays a notification, never a run.
   Where the docs page and the policy contract differ, the contract wins, as
   report 19 rules: `policy_receipts` sits at `run_updated`, and the run type
   and change action enums are the contract's. The other kinds' documents
@@ -112,23 +122,48 @@ shipper. Decision 0004 owns their placement.
 
 | Sink | Targets for one event |
 |---|---|
-| Inbox | `internal_error` always; any `inbox` rule result |
-| Notification policy | Each `NOTIFICATION` policy selected by the event's space, evaluated with decision 0009's engine, for the four kinds it reads; each `slack`, `webhook` and `pull_request` result becomes a target |
+| Inbox | `internal_error` always, as one entry that the first `inbox` rule changes; any other `inbox` rule result |
+| Notification policy | Each `NOTIFICATION` policy selected by the event's space, evaluated with decision 0009's engine, for the four kinds it reads; each `inbox`, `slack`, `teams`, `webhook` and `pull_request` result becomes a target |
 | Per-stack webhooks | `run_updated` on a stack or module: every enabled `WebhooksIntegration` on it |
-| Per-stack Slack subscription | `run_updated`: every channel subscribed to the stack or module |
+| Per-stack chat subscriptions | `run_updated`: every Slack and Teams channel subscribed to the stack or module |
 | Audit webhook | Audit entries, and `run_updated` when `includeRuns` is set |
 | Commit checks | `run_updated` on a stack or module with a VCS integration: one `vcs.report_check` job per check ([0012](0012-vcs-integration-model.md)) |
 | Flows triggers | Every enabled Deploy trigger block whose kind and filter match: the fan-out inserts the root Flows event and its deliveries in its own transaction ([0018](0018-flows-runtime.md)) |
 
+- **Delivery states.** A target's row is `enqueued` until its last attempt,
+  then `delivered`, `failed` or `skipped`, the last two with a reason. A
+  rule whose sink the installation does not run is `skipped`, so what a
+  policy asked for is always on record.
 - **No loops.** A `notification_created` event never targets the inbox, and
   an event a Flows block emits reaches Deploy sinks only through Deploy
-  operations the block calls.
+  operations the block calls. An `internal_error` that a delivery or a
+  notification policy caused carries that cause and goes to the inbox
+  only: a policy that routes every internal error to an endpoint that
+  always fails yields one inbox entry per failure, not a chain.
+- **Worker usage.** The `events.worker_usage` periodic task assesses each
+  account once a day, over the calendar month to date in UTC: the
+  configured percentile (`events.worker_usage.percentile`, default 95) of
+  the workers all the account's private pools had busy together in each
+  sampled minute, against
+  `events.worker_usage.limit`. The event is raised when usage is at least
+  60% of the limit and was below it at the previous day's assessment, so a
+  month above it raises one event and a new month starts again.
+  `cycle_start` and `cycle_end` are the month's bounds. infraweave has no
+  burst budget, so the policy input's burst fields are always 0.
 - **Policy selection** follows report 19 section 3. A run uses its space
   and the spaces it inherits from. An internal error uses the component's
   space, or the account's top space, checking stack, worker pool, AWS
   integration and policy in that order. A module version uses the module's
   space, and worker usage uses the account's top space, where Spacelift
-  uses its root space. The last two are inferences (capture C171).
+  uses its root space. The last two are inferences: which spaces' policies
+  Spacelift runs for them cannot be observed (C171). `webhook_endpoints`
+  lists the named webhooks of the event's space and of the spaces it
+  inherits from, and a rule may name only one its own policy's space
+  reaches.
+- **A failing policy silences only itself.** None of its rules is routed,
+  and the other policies' rules are. Its evaluation is sampled, so the error
+  can be read on the policy, and raised as one `internal_error` for the
+  inbox alone.
 
 ### Event streams
 
@@ -187,9 +222,9 @@ no capability needs a stream.
   and `X-Infraweave-Event: <kind>`.
 - **No order across deliveries**, as on Spacelift. Run payloads carry
   `stateVersion` and `timestamp` so that a receiver can order them. Two
-  sinks need order and enforce it themselves. The Slack sink keeps
-  `last_state_version` per `(channel, run)` and drops an update older than
-  the message it would edit. The audit stream is ordered (below).
+  sinks need order and enforce it themselves. The Slack and Teams sinks keep
+  `last_state_version` per `(channel, run)` and drop an update older than
+  the message they would edit. The audit stream is ordered (below).
 - **Retention.** The `events.prune` periodic task, every 10 minutes,
   deletes an `events` row and its `event_consumptions` `events.retention`
   (default 72h) after the row is fanned out. A row not fanned out is never deleted, and
@@ -214,27 +249,61 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
 | Retries | Only with `retryOnFailure`: up to 3, after 10s, 60s and 300s with ±20% jitter. A `Retry-After` on 429 or 503 is honoured up to 300s |
 | Failure | A delivery whose last attempt fails |
 | Auto-disable | 10 consecutive failed deliveries set `enabled = false` and raise an `internal_error` with severity `ERROR` |
-| Egress guard | `events.webhooks.blocked_cidrs`, default empty, refuses endpoints that resolve into the listed ranges, checked at connect time |
+| Egress guard | Loopback, link-local and unspecified addresses are always refused, cloud metadata among them (`169.254.169.254`, `fd00:ec2::254`), IPv4-mapped forms included, and no setting allows them. `events.webhooks.blocked_cidrs`, default empty, refuses further ranges. The check is on the address the connection is made to, so a name that resolves differently the second time gains nothing, and `HTTP_PROXY` is ignored |
 
 - **What is infraweave's.** Spacelift documents the signature headers, up
   to 3 retries on a 5xx with `retryOnFailure`, and auto-disable after 10
   consecutive failures. The timeout, back-off, the other retryable
   conditions, what counts as a failure, `Content-Type`, `User-Agent` and
-  the `sha1=` prefix of `X-Signature` are infraweave's while capture C178
-  is open.
-- **Header precedence** is infraweave's while capture C177 is open: a
-  credential the operator set as a secret header cannot be overridden by
-  policy code.
-- **Message text.** Every string a notification policy returns (a Slack
-  `message`, an inbox `title` or `body`, a webhook `payload` string, a pull
+  the `sha1=` prefix of `X-Signature` are infraweave's (C178).
+- **Header precedence** is infraweave's (C177): a credential the operator
+  set as a secret header cannot be overridden by policy code.
+- **Validation** follows what Spacelift answers (C399, C400), as decision
+  [0022](0022-api-errors-and-update-semantics.md)'s problems:
+
+  | Input | Answer |
+  |---|---|
+  | An endpoint that is no `http` or `https` URL | `endpoint must be a valid URL`; `http` is accepted |
+  | An empty endpoint | `endpoint must not be empty` |
+  | A named webhook's name in use | `webhook integration with this name already exists for this account` |
+  | A stack or module webhook's endpoint in use | `webhook integration with this endpoint already exists for this stack/module` |
+  | A secret header's name with a space | `invalid key "<name>": whitespace is not allowed` |
+
+  A named webhook's ID is the slug of its name and stays when it is
+  renamed. Secret header names keep their case and are distinct by it, and
+  deleting a header that is not there succeeds. An empty name is refused by
+  name, where Spacelift answers `internal error`, and `ftp`, which Spacelift
+  accepts, is refused, because no delivery to it can succeed.
+- **Message text.** Every string a notification policy returns (a Slack or
+  Teams `message`, an inbox `title` or `body`, a webhook `payload` string, a pull
   request `body`) is a text template of
   [0024](0024-expression-language.md), rendered in the delivery job against
   the event document. Its `logs(phase)` function, for `initializing`,
   `preparing`, `planning` and `applying`, returns the last 65,536 bytes of
-  that phase's log; a cut log starts with `[truncated]`. The cap is
-  infraweave's while capture C172 is open. A body over
+  that phase's log without its terminal escape sequences, as the log page's
+  `sanitize` leaves them out; a cut log starts with a line `[truncated]`. A phase the
+  run had not entered by the event has an empty log, and so has an event
+  without a run. The cap is infraweave's (C172). What a value holds is never
+  a template itself, whether a template reads it or the policy copies it
+  into its text: the next item says how. A template that cannot be rendered
+  fails its own delivery at once and names the string it is in; the other
+  deliveries of the event are sent. A body over
   `events.webhooks.max_body` (default 5 MiB) fails the delivery without
   sending.
+- **Event text in a policy's text.** A notification policy sees the event's
+  strings with a private-use character in place of each `$` and `{` that
+  could take part in a template's opening, however the strings are joined,
+  trimmed or split by line: a `$` that ends a string or a line, and a `{`
+  that starts or ends a string or is next to another. The characters are the
+  first two of U+100000 to U+10FFFD that occur nowhere in the event, so an
+  event cannot hold one, and rendering turns them back once the policy's own
+  templates are evaluated. Every other string is seen unchanged, `${HOME}`
+  and a string that is a JSON object among them. A policy that compares with
+  such text, as `contains(message, "${{")` does, does not match; one that
+  hashes or encodes it does so with the characters it saw; and one that puts
+  a value inside its own `${{ … }}` makes it part of that expression, so an
+  expression reads a value as `event.…`. The policy's sample, its decision
+  and print output, and the default payloads hold the event's own text.
 - **Delivery records.** Every attempt is a `WebhookDelivery`: `status` (`0`
   on a transport failure), `timestamp`, and details with request and
   response headers and bodies, plus `responseError`. Secret header values
@@ -246,7 +315,7 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   sealed (decision 0013) and write-only. The deprecated `secret` output
   field answers an empty string. An update with a new `secret` rotates it in
   place, and an update without one keeps the stored value. That follows the
-  schema and the provider, not the docs, while capture C176 is open.
+  schema and the provider, not the docs (C176).
 
 ### Default payloads
 
@@ -254,58 +323,151 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
 |---|---|
 | `run_updated` | Spacelift's documented run payload: `account`, `state`, `stateVersion`, `timestamp` (Unix seconds), `run`, `stack`, camelCase ([19 section 6](../reference/19-events-notifications-audit.md#default-payloads-per-event)) |
 | `internal_error` | `title`, `body`, `error`, `severity`, `account` |
-| `module_version` | infraweave's until capture C179: `account`, `timestamp`, `module` (`id`, `name`, `terraformProvider`, `space`), `version` (`id`, `number`, `state`, `yanked`) |
-| `worker_usage` | infraweave's until capture C179: the `worker_usage` input object as is |
+| `module_version` | infraweave's (C179): `account`, `timestamp`, `module` (`id`, `name`, `terraformProvider`, `space`), `version` (`id`, `number`, `state`, `yanked`) |
+| `worker_usage` | infraweave's (C179): the `worker_usage` input object as is |
 
 ### Inbox
 
-- **Rows.** `notifications` holds `type`, `target`, `severity`, `title`,
-  `body`, `grouping_key`, `occurrences_count`, `last_occurrence_at` and
-  `dismissed`. A unique partial index on `(account, grouping_key) WHERE NOT
-  dismissed` makes a repeat increment the open row. A repeat after
-  dismissal opens a new row. Opening or incrementing a row emits
-  `notification_created` in the same transaction.
+- **Rows.** `notifications` holds `type`, `target`, the component it names,
+  `severity`, `title`, `body`, a hash of the two, `grouping_key`,
+  `occurrences_count`, `last_occurrence_at` and `dismissed`. A repeat with
+  the same target, grouping key, title and text increments the open row; the
+  same problem with another text is an entry of its own in the same group, as
+  Spacelift keeps them (C398). A unique partial index over the target, the
+  grouping key and the text's hash `WHERE NOT dismissed` holds that when two
+  servers record it at once; a text itself is too long for an index. A repeat after dismissal opens a new row.
+  Opening or incrementing a row emits `notification_created` in the same
+  transaction.
 - **Grouping key.** For an internal error, a SHA-256 of kind, target and
-  error code. For a policy `inbox` rule, a SHA-256 of policy, event subject
-  and the rendered title.
+  error code, also when a rule changes the entry. For an entry that a policy
+  `inbox` rule adds, a SHA-256 of policy, event subject and the rendered
+  title.
+- **Target** names the component as Spacelift's does: `stack/<slug>`, and
+  likewise `module/<slug>`, `account/<slug>`, `policy/<id>`,
+  `worker_pool/<id>`, `aws_integration/<id>` and `azure_integration/<id>`. An
+  Azure integration's entry has the type `ACCOUNT`, since `NotificationType`
+  names no Azure integration.
+- **Text.** An `inbox` rule's `title`, `body` and `severity` each replace the
+  event's own: an internal error's `error`, `message` and `severity`; a run's
+  state and the link to it; a module version's number and state; a worker
+  usage warning's message. What an event gives no severity is `INFO`.
+- **An internal error's own entry.** An `inbox` rule for an internal error
+  changes that error's entry instead of adding a second one
+  ([19 section 2](../reference/19-events-notifications-audit.md#2-the-notification-inbox)).
+  With several rules, the first changes it and each other one adds an entry:
+  policies count in the order of their IDs, and a policy's rules in the order
+  of its result. A policy that fails changes nothing. When a template, the
+  severity or the delivery of the rule fails, the entry is recorded with the
+  error's own words and the delivery is `failed` with the reason.
+- **Dismissal** is of entries by ID, of a group by its key, or of all, and
+  answers the entries it dismissed, or for all their number. It is a change
+  on the audit trail, with the resource type `NOTIFICATION`. An ID or key
+  that names no open entry is no error; it dismisses nothing.
 - **Worker usage** entries carry type `ACCOUNT`, since `NotificationType`
-  has no `WORKER_USAGE` value (capture C170).
-- **Visibility.** Admins only, as decision 0007 enforces. Rows expire
+  has no `WORKER_USAGE` value (C170).
+- **Visibility.** Admins only, as decision 0007 enforces: the
+  `notificationCount` of a stack, policy, worker pool or AWS integration is 0
+  for anyone else. Rows expire
   `events.notifications.retention` (default 336h, Spacelift's 14 days)
   after their last occurrence.
 
 ### Slack, Teams and pull requests
 
-- **The Slack app is the installation's own**, as on self-hosted Spacelift
-  ([19 section 4](../reference/19-events-notifications-audit.md#4-slack)).
-  Its credentials come from `slack.client_id`, `slack.client_secret` and
-  `slack.signing_secret` (and `slack.govslack.*`), which make
-  `canUpdate` false, or from `slackAppConfigSet`. `slackAppManifest`
-  renders the manifest for `server.public_url`, with `/webhooks/slack`
-  for commands, interactivity and events and `/slack_oauth` for the
-  redirect. Inbound requests are verified with Slack's `v0` signature over
-  the timestamp and body, and refused when the timestamp is more than
-  five minutes old. Bot tokens are sealed.
-- **Messages.** Without `thread_key`, one message per `(channel, run)` is
-  posted, its `ts` kept in `slack_messages`, and edited with `chat.update`
-  on every later state. With `thread_key`, the first message starts a
-  thread and later ones reply in it. A custom `message` without
-  `thread_key` posts anew each time. Slack's 429 `Retry-After` is honoured.
-- **Slack actions.** Confirm and discard from Slack are authorized by the
-  login policy's Slack input or by `ManagedUserGroupIntegration` channel
-  grants (decisions 0007 and 0009).
-- **Per-stack Slack subscription.** In scope: it is not superseded
-  ([0021](0021-capability-scope-and-supersession.md)). `/infraweave
-  subscribe` and `unsubscribe` maintain `stack_slack_subscriptions`, and a
-  subscribed channel receives the default run message, threaded as above.
-  What Spacelift sends is unknown (capture C175).
-- **Teams and Datadog** need no code: they are a named webhook plus a
-  policy.
+- **Each account may bring its own app.** An account enters its own Slack
+  app (`slackAppConfigSet`) and its own Teams bot (`teamsAppConfigSet`), and
+  the installation may set a default for accounts that have none
+  (`slack.client_id`, `slack.client_secret`, `slack.signing_secret`,
+  `slack.govslack.*`; `teams.tenant_id`, `teams.app_id`,
+  `teams.client_secret`, `teams.cloud`). The account's own wins. A
+  configuration from the installation makes `canUpdate` false. Client
+  secrets, signing secrets and bot tokens are sealed.
+- **The inbound address names the app**: `/webhooks/slack/{appConfigId}` for
+  commands, buttons and events, `/webhooks/teams/{appConfigId}` for the bot,
+  and `/slack_oauth` for Slack's redirect. The secret or audience to check
+  is then known before the body is read. The installation's apps have the
+  fixed IDs `default` and, for GovSlack, `default-gov`. An account's ID
+  exists before its credentials do: `slackAppManifest` puts it in the
+  manifest and `slackAppConfigSet` keeps it.
+- **One account per workspace or team on the default app.** A request to the
+  installation's app says which workspace or team it comes from and nothing
+  about an account, so with that app a Slack workspace or a Teams team
+  belongs to one account. Accounts that share one enter their own apps,
+  whose address tells them apart.
+- **Slack requests** are verified with Slack's `v0` signature over the
+  timestamp and body, and refused when the timestamp is more than five
+  minutes old. `app_uninstalled` and `tokens_revoked` disconnect the
+  workspace; nothing in infraweave does, as on Spacelift.
+- **Teams is a bot in the company's own tenant**, called through Microsoft's
+  REST API; no maintained Go SDK exists. `teamsAppPackage` answers the ZIP
+  file an admin uploads to Teams. A request is accepted only with a token
+  from `https://api.botframework.com` for the bot's app ID, signed with a key
+  endorsed for `msteams`, unexpired within five minutes, whose `serviceurl`
+  claim equals the request's, from the configured tenant. Only an address
+  checked this way is stored and called. Teams works in Microsoft's
+  commercial cloud and GCC; GCC High and DoD do not let a customer upload an
+  app.
+- **Connecting a team on the default bot** takes a one-time code: an admin
+  gets it from `teamsConnectCodeCreate` (10 minutes, stored as a hash) and
+  sends `@infraweave connect <code>` in the team. Until then the bot answers
+  only how to connect.
+
+**The run message.** A run has one message per channel, posted once and
+edited at every state (Slack's `chat.update`, a Teams activity update), the
+same in both apps and as Spacelift's reads (C175):
+
+| Part | Content |
+|---|---|
+| Title | `Tracked change triggered by <who>`, and the other run types' names in its place |
+| Link | the commit's message, linking to the run |
+| Current state | the run's state |
+| Delta | `3 to add, 0 to change, 0 to destroy` |
+| Stack | its name, linking to it |
+| Buttons | Confirm and Discard only while the run waits for them; Show or Hide planned changes |
+| Planned changes | `Resources +3`, then one line per resource, `+ address`; a long list is cut with a count of the rest |
+| Colour | yellow while waiting, blue while applying, red when failed or discarded |
+
+With `thread_key`, the first message starts a thread and later ones reply in
+it. A custom `message` without `thread_key` posts anew each time, and
+`mention_users` and `mention_groups` apply only to the default message.
+Slack's and Microsoft's 429 `Retry-After` is honoured.
+
+**Commands.** `/infraweave` in Slack and `@infraweave` in Teams take `help`,
+and `subscribe`, `unsubscribe` and `trigger` with a stack's slug. The answers
+are Spacelift's (C396):
+
+| Case | Answer | Seen by |
+|---|---|---|
+| Subscribed, unsubscribed | `Subscribed to <stack>`, `Unsubscribed from <stack>` | the channel |
+| Help | the commands and a link to the documentation | the person |
+| No read access | `You are not allowed to read this Stack, please adjust Slack permissions in your login policy or user management` | the person |
+| No write access | the same with `write to` | the person |
+| Unknown stack | `Sorry, we could not find the stack or Slack integration` | the person |
+| The app is not in a private channel | `Could not find channel ID "<id>". Have you forgotten to add the infraweave app to a private channel?` | the person |
+| Triggered | nothing; the run's message follows where the channel is subscribed | |
+
+Teams answers the same with its own name. An answer for one person is a
+private reply where Teams supports it and otherwise a reply in the thread.
+
+- **Access** from chat is refused until an admin grants it (C397): through a
+  channel grant (`ManagedUserGroupIntegration`), the managed user holding
+  that chat ID, or the login policy's `slack` or `teams` input (decisions
+  0007 and 0009). Read allows `subscribe` and showing planned changes; write
+  allows `trigger`, Confirm and Discard. The person is the verified
+  request's, never a value a button carries. Such a change runs through the
+  runs domain's own operation, so locks, approvals and audit entries are the
+  same, and the run's history names the chat user (C401).
+- **Subscriptions.** In scope: they are not superseded
+  ([0021](0021-capability-scope-and-supersession.md)). `subscribe` and
+  `unsubscribe` maintain `stack_slack_subscriptions` and
+  `stack_teams_subscriptions`, and a subscribed channel receives the run
+  message.
+- **Datadog** needs no code: it is a named webhook plus a policy.
 - **Pull request comments** go through decision 0012's provider
   abstraction. `deduplication_key` maps to a stored comment ID per pull
   request, so the comment is edited rather than duplicated. A body over the
   provider's limit is cut with a marker when `truncate_body` is true, and
-  otherwise fails the delivery (capture C174).
+  otherwise fails the delivery. Every provider with comments, so every one
+  but raw Git, takes the route. Both are infraweave's (C173, C174).
 
 ### Audit trail
 
@@ -402,6 +564,8 @@ background work pauses rather than failing (0021).
 |---|---|---|---|
 | `notification-policies` | option | The `NOTIFICATION` policy type: creating such policies, and their evaluation | Events skip policy evaluation; internal errors still reach the inbox |
 | `notifications` | capability | The notification inbox operations | Inbox entries are still recorded |
+| `slack` | capability | The Slack operations, messages and commands | Slack rules and subscriptions are skipped; commands are refused |
+| `teams` | capability | The Teams operations, messages and commands | Teams rules and subscriptions are skipped; commands are refused |
 | `webhooks` | capability | Named and per-stack webhook operations and deliveries | No HTTP deliveries are created |
 | `audit-trail` | capability | The audit trail operations and the audit webhook | Entries are still recorded; the shipper pauses |
 
@@ -417,7 +581,9 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 |---|---|---|
 | `events` | `(account, id)` | The outbox, and the replay source for streams |
 | `event_consumptions` | `(account, event, consumer)` | The consumers an event was fanned out to, so a fan-out that runs twice enqueues none twice |
-| `event_deliveries` | `(account, event, sink, target, rule_index)` | Fan-out idempotency and delivery state |
+| `event_deliveries` | `(account, event, sink, target, rule_index)` | Fan-out idempotency, the rule to deliver, and its state and reason |
+| `worker_usage_assessments` | `account` | The day last assessed and whether usage was over the threshold |
+| `notifications` | `(account, id)` | The inbox |
 | `audit_trail_entries` | `(account, id)` | The account's trail |
 | `organization_audit_trail_entries` | `(organization, id)` | The organization's trail: entries with an organization and no account |
 | `vcs_pr_comments` | `(integration, repository, pull request, deduplication key)` | Comment ID to edit; decision [0012](0012-vcs-integration-model.md) owns it |
@@ -425,15 +591,21 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 The sinks' tables are planned with the sinks, in P18 and P18b of the
 [implementation plan](../../implementation/plan.md): report 28's
 `webhooks` (kind `named`, `stack` or `audit`), `webhook_secret_headers`,
-`webhook_deliveries`, `notifications`, `slack_integrations` and
+`webhook_deliveries`, `slack_integrations` and
 `stack_slack_subscriptions`
 ([28 section 12.9](../reference/28-data-model.md#129-events)), plus:
 
 | Table | Key | Purpose |
 |---|---|---|
 | `webhook_failure_counts` | `webhook` | Consecutive failures for auto-disable |
-| `slack_app_config` | `account` | The account's Slack workspace installation; the app's own credentials are configuration (`slack.*`, above) |
+| `slack_app_config` | `account` | The account's own Slack app: its ID in the inbound address, client ID, and sealed client and signing secrets |
 | `slack_messages` | `(channel, run or thread key)` | `ts` and `last_state_version` |
+| `teams_app_config` | `account` | The account's own bot: its ID in the inbound address, tenant, app ID, sealed client secret and cloud |
+| `teams_integrations` | `(account, team)` | A connected team and the checked address its messages go to |
+| `teams_channels` | `(account, team, channel)` | The channels the bot was added to, and their names |
+| `teams_connect_codes` | code hash | The account a code connects, its expiry and its use |
+| `teams_messages` | `(channel, run or thread key)` | The activity's ID and `last_state_version` |
+| `stack_teams_subscriptions` | `(owner, channel)` | The Teams channels subscribed to a stack or module |
 | `audit_ship_cursors` | `account` | The audit shipper's position |
 
 A per-stack webhook's endpoint is unique per owner. A duplicate answers 409
@@ -521,6 +693,28 @@ failure remains an event/evaluation fact rather than creating a synthetic run.
   timeouts and 429 are retried as well as 5xx.
 - **Departure from Spacelift:** audit retention, notification retention and
   delivery retention are operator settings, not fixed values.
+- **Teams as a bot, not a webhook card.** A workflow's webhook cannot edit
+  the card it posted or call back with a button's press, so a run would fill
+  a channel with one card per state and nobody could act on it. A bot does
+  both, and it lives in the company's own tenant, so no message passes
+  through anyone else.
+- **An app per account.** Accounts of one installation can belong to
+  different companies, whose admins will not install each other's app. The
+  installation's default stays, because one company running one installation
+  should enter credentials once.
+- **Departure from Spacelift:** Microsoft Teams is a bot with the functions
+  Slack has: a `teams` rule, channel grants, a login policy input, stack
+  subscriptions and `@infraweave` commands. The rule has no
+  `mention_groups`, because a bot cannot mention a Teams group. It works in
+  Microsoft's commercial cloud and GCC only.
+- **Departure from Spacelift:** an account can enter its own Slack app;
+  Spacelift's is the installation's, or its own on SaaS.
+- **Departure from Spacelift:** webhooks never reach loopback, link-local or
+  metadata addresses, `ftp` endpoints are refused, and an empty webhook name
+  is refused by name.
+- **Departure from Spacelift:** an `internal_error` that a delivery or a
+  notification policy caused never reaches a policy.
+- **Departure from Spacelift:** worker usage has no burst budget.
 - **Departure from Spacelift:** worker usage events require an
   operator-set limit, `events.worker_usage.limit` with
   `events.worker_usage.percentile`. Spacelift raises them only for
@@ -540,10 +734,14 @@ failure remains an event/evaluation fact rather than creating a synthetic run.
   per-minute `worker_pool_samples` that decision
   [0008](0008-run-execution-and-worker-protocol.md#pool-samples) records,
   through the workers domain's `api/` package, never the table.
-- **Captures may move choices.** C170 to C184 may change the choices marked
+- **Captures may move choices.** C180 to C184 may change the choices marked
   as infraweave's above. Each change is an amendment to this record and a
-  fixture under `test/acceptance/`.
-- **SaaS host names.** Spacelift's Teams and Datadog modules build run URLs
+  fixture under `test/acceptance/`. Of C170 to C179 only C175 could be
+  observed; the others need a paid plan and stand as chosen here.
+- **Chat needs a public address.** Slack and Microsoft call infraweave for
+  commands and buttons, so an installation they cannot reach only posts and
+  edits messages.
+- **SaaS host names.** Spacelift's Datadog and Teams modules build run URLs
   from SaaS host names and its log placeholders, so they need their
   `policy.rego` edited before use with infraweave.
 - **Out of scope.** The usage read models and CSV export
@@ -594,7 +792,13 @@ failure remains an event/evaluation fact rather than creating a synthetic run.
   three times.
 - `test/acceptance/features/events/slack.feature` (`@postgres`) runs against a
   chi server modelling Slack's Web API. It covers inbound signature checks,
-  message editing per run, threading and stale-update suppression.
+  message editing per run, threading, stale-update suppression, and every
+  command and button with its answer.
+- `test/acceptance/features/events/teams.feature` (`@postgres`) covers the
+  same against a chi server modelling Microsoft's login, signing keys and
+  bot REST API, and each token check.
+- `test/acceptance/features/events/chat_access.feature` (`@postgres`): channel
+  grants for both apps, and one grant per channel.
 - `flows/deploy.feature` of [0018](0018-flows-runtime.md) covers Deploy
   events reaching Flows triggers.
 
@@ -622,3 +826,6 @@ failure remains an event/evaluation fact rather than creating a synthetic run.
   delivery at commit.
 - GitHub, [validating webhook deliveries](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries): the signature mechanism Spacelift cites.
 - Slack, [verifying requests from Slack](https://api.slack.com/authentication/verifying-requests-from-slack).
+- Microsoft, [authenticating bot requests](https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication):
+  the issuer, audience, signing keys and `serviceurl` claim.
+- Microsoft, [updating a bot's message](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/update-and-delete-bot-messages).

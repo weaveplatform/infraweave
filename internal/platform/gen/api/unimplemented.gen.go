@@ -938,6 +938,30 @@ func (UnimplementedStrict) Name(context.Context, NameRequestObject) (NameRespons
 	return nil, &problem.NotImplementedError{OperationID: "name", Route: "GET /name"}
 }
 
+func (UnimplementedStrict) NotificationCount(context.Context, NotificationCountRequestObject) (NotificationCountResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "notificationCount", Route: "GET /notification-count"}
+}
+
+func (UnimplementedStrict) DismissNotificationGroup(context.Context, DismissNotificationGroupRequestObject) (DismissNotificationGroupResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "dismissNotificationGroup", Route: "POST /notification-groups/{groupingKey}/dismiss"}
+}
+
+func (UnimplementedStrict) DismissNotifications(context.Context, DismissNotificationsRequestObject) (DismissNotificationsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "dismissNotifications", Route: "POST /notifications/dismiss"}
+}
+
+func (UnimplementedStrict) DismissAllNotifications(context.Context, DismissAllNotificationsRequestObject) (DismissAllNotificationsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "dismissAllNotifications", Route: "POST /notifications/dismiss-all"}
+}
+
+func (UnimplementedStrict) SearchNotifications(context.Context, SearchNotificationsRequestObject) (SearchNotificationsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "searchNotifications", Route: "POST /notifications/search"}
+}
+
+func (UnimplementedStrict) SearchNotificationsSuggestions(context.Context, SearchNotificationsSuggestionsRequestObject) (SearchNotificationsSuggestionsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "searchNotificationsSuggestions", Route: "POST /notifications/search/suggestions"}
+}
+
 func (UnimplementedStrict) OauthRedirectAllowedHosts(context.Context, OauthRedirectAllowedHostsRequestObject) (OauthRedirectAllowedHostsResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "oauthRedirectAllowedHosts", Route: "GET /oauth-redirect-allowed-hosts"}
 }

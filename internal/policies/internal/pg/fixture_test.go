@@ -11,6 +11,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
@@ -149,7 +150,7 @@ func newFixture(t *testing.T) *fixture {
 	if err := kinds.Register(policyapi.EvaluatedKind, policyapi.EvaluationEventVersion, policyapi.EvaluatedSchema); err != nil {
 		t.Fatal(err)
 	}
-	if err := kinds.Register(policyapi.InternalErrorKind, policyapi.EvaluationEventVersion, policyapi.InternalErrorSchema); err != nil {
+	if err := internalerror.Register(kinds); err != nil {
 		t.Fatal(err)
 	}
 	runtime, err := rego.New(rego.Defaults())

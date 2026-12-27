@@ -440,6 +440,10 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...pool.Pool)
 	if err != nil {
 		return nil, err
 	}
+	notifications, err := s.proj.notifications.Of(ctx, p, ids)
+	if err != nil {
+		return nil, fmt.Errorf("count open notifications: %w", err)
+	}
 	held := map[kernel.ULID][]api.Action{}
 	for _, wp := range all {
 		if _, ok := held[wp.Space]; ok {
@@ -482,6 +486,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...pool.Pool)
 			PendingRuns:            count(queued[wp.ID].Pending),
 			SchedulableRunsCount:   count(queued[wp.ID].Schedulable),
 			UsersCount:             count(len(users[wp.ID])),
+			NotificationCount:      notifications[wp.ID],
 		}
 		for _, u := range users[wp.ID] {
 			v.Users = append(v.Users, api.WorkerPoolUser{

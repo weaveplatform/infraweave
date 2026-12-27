@@ -80,10 +80,5 @@ func (s *Service) Record(ctx context.Context, account kernel.AccountID, e policy
 	if err != nil {
 		return fmt.Errorf("policies: read the internal error's module: %w", err)
 	}
-	doc, err := json.Marshal(e)
-	if err != nil {
-		return fmt.Errorf("policies: encode internal error: %w", err)
-	}
-	return s.evaluationEvent(ctx, policyapi.EvaluationRequest{Account: account}, m.Space,
-		policyapi.InternalErrorKind, kernel.NewULID(), doc)
+	return s.report(ctx, policyapi.EvaluationRequest{Account: account, Type: e.Type, Target: e.Target, Run: e.Run}, m.Space, nil, e.Evaluation, e.Failure)
 }

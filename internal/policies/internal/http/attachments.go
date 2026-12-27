@@ -259,8 +259,17 @@ func (s Server) views(ctx context.Context, p kernel.Principal, rows ...core.Poli
 	if err != nil {
 		return nil, policyError(err)
 	}
+	ids := make([]kernel.ULID, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	notifications, err := s.edges.counts.Of(ctx, p, ids)
+	if err != nil {
+		return nil, fmt.Errorf("policies: count notifications: %w", err)
+	}
 	for _, row := range rows {
 		view := policyView(row, names)
+		view.NotificationCount = notifications[row.ID]
 		view.AllowedActions = make([]api.Action, 0, len(allowed[row.ID]))
 		for _, action := range allowed[row.ID] {
 			view.AllowedActions = append(view.AllowedActions, api.Action(action))

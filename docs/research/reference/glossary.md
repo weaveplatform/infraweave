@@ -158,7 +158,7 @@ or drain, carry the product or component in brackets. infraweave's own language 
 | Native OpenTofu migration | The queued conversion of Terraform stacks that use the `OPEN_TOFU` workflow tool into stacks of the `OpenTofu` vendor, with rollback ([20](20-vendors.md)) |
 | Negative test case | A module test case marked `negative: true`, expected to fail; exposed as `Run.expectFailure` ([15](15-module-and-provider-registry.md), [08](08-run-lifecycle.md)) |
 | Notification inbox | The admin-only list of `Notification` records about failed interactions with external systems and messages policies create; kept 14 days ([19](19-events-notifications-audit.md)) |
-| Notification policy | A space-level `NOTIFICATION` policy whose `inbox`, `slack`, `webhook` and `pull_request` rules route and rewrite notifications ([19](19-events-notifications-audit.md)) |
+| Notification policy | A space-level `NOTIFICATION` policy whose `inbox`, `slack`, `webhook` and `pull_request` rules, and infraweave's `teams`, route and rewrite notifications ([19](19-events-notifications-audit.md)) |
 | OAuth redirect allowlist | The account-level list of extra `https` hosts allowed as MCP OAuth redirect targets ([22](22-intelligence.md)) |
 | OIDC API key | An API key exchanged with a JWT from an external identity provider whose `iss`, `aud` and `sub` match the key's settings ([14](14-spaces-rbac-and-identity.md), [01](01-spacelift-landscape.md)) |
 | OIDC federation token | The one-hour JWT each run of a paid account receives in `SPACELIFT_OIDC_TOKEN` and in `/mnt/workspace/spacelift.oidc`, for exchange with a cloud or Vault ([12](12-cloud-integrations-and-oidc.md)) |

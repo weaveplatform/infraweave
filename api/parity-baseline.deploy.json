@@ -3,9 +3,6 @@
     {
       "reason": "P18",
       "operations": [
-        "dismissAllNotifications",
-        "dismissNotificationGroup",
-        "dismissNotifications",
         "isGovSlackAvailable",
         "managedUserGroupIntegration",
         "managedUserGroupIntegrationCreate",
@@ -20,11 +17,8 @@
         "namedWebhooksIntegrationDeliveryDetails",
         "namedWebhooksIntegrationSetHeaders",
         "namedWebhooksIntegrationUpdate",
-        "notificationCount",
         "searchNamedWebhooksIntegrations",
         "searchNamedWebhooksIntegrationsSuggestions",
-        "searchNotifications",
-        "searchNotificationsSuggestions",
         "slackAppConfig",
         "slackAppConfigDelete",
         "slackAppConfigSet",
@@ -42,15 +36,11 @@
         "WebhooksIntegration.deliveryDetails"
       ],
       "unsetFields": [
-        "AwsIntegration.notificationCount",
         "IntegrationsCount.slack",
         "IntegrationsCount.webhooks",
-        "Policy.notificationCount",
-        "Stack.notificationCount",
         "StackIntegrationSlack.activated",
         "StackIntegrationSlack.channelNames",
-        "StackIntegrations.webhooks",
-        "WorkerPool.notificationCount"
+        "StackIntegrations.webhooks"
       ]
     },
     {

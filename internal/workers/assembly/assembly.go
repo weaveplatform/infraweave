@@ -292,6 +292,11 @@ func (d *Domain) BindPoolAssignments(r workersapi.PoolAssignments) {
 // projections count runs and stacks through.
 func (d *Domain) BindProjections(q workersapi.Queues, u workersapi.Users) { d.api.Bind(q, u) }
 
+// BindNotificationCounts binds the events domain's count of each pool's open
+// notifications, a back edge internal/app binds after it constructs that
+// domain; until then a pool answers none.
+func (d *Domain) BindNotificationCounts(n kernel.NotificationCounts) { d.api.BindNotificationCounts(n) }
+
 // BindSignals binds the runs domain's workersapi.Signals, a back edge
 // internal/app binds after it constructs that domain, which a busy
 // worker's poll delivers its run's stop or kill through.
@@ -360,6 +365,9 @@ func (d *Domain) Cron() []cron.Task {
 // Samples is what other domains read of the pools' samples, which
 // internal/app hands the domains that assess and report usage.
 func (d *Domain) Samples() workersapi.Samples { return d.samples }
+
+// AccountSamples is what the worker usage assessment reads.
+func (d *Domain) AccountSamples() workersapi.AccountSamples { return d.samples }
 
 // Pools is what other domains call of the domain's pools, which
 // internal/app hands the stacks domain.
