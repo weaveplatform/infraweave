@@ -2,7 +2,8 @@
 // run that has not started through the lifecycle, needing
 // RUN_CANCEL_BLOCKING as well for the run that holds its stack's run lock,
 // confirms or discards a run waiting for confirmation, by default the one
-// that holds its stack's run lock, sets the priority of a run that has
+// that holds its stack's run lock, refusing to confirm one whose saved plan
+// expired, sets the priority of a run that has
 // not ended, and records a stop of a run that initializes or plans, or a
 // kill of one a stop was asked of while a worker holds it, which notifies
 // the run's pool so its worker's poll delivers it, each needing its

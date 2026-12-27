@@ -39,7 +39,7 @@ func (a *attachments) ContextAttachment(context.Context, kernel.AccountID, kerne
 	return configapi.ModuleContextAttachment{}, false, a.ask("ContextAttachment")
 }
 
-func (a *attachments) ContextAttachments(context.Context, kernel.AccountID, kernel.ULID) ([]configapi.ModuleContextAttachment, error) {
+func (a *attachments) ContextAttachments(context.Context, kernel.AccountID, ...kernel.ULID) ([]configapi.ModuleContextAttachment, error) {
 	return nil, a.ask("ContextAttachments")
 }
 
@@ -71,7 +71,7 @@ func (a *attachments) PolicyAttachment(context.Context, kernel.AccountID, kernel
 	return policyapi.ModulePolicyAttachment{}, false, a.ask("PolicyAttachment")
 }
 
-func (a *attachments) PolicyAttachments(context.Context, kernel.AccountID, kernel.ULID) ([]policyapi.ModulePolicyAttachment, error) {
+func (a *attachments) PolicyAttachments(context.Context, kernel.AccountID, ...kernel.ULID) ([]policyapi.ModulePolicyAttachment, error) {
 	return nil, a.ask("PolicyAttachments")
 }
 

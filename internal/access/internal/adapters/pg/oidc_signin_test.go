@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/session"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/sso"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/user"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 )
@@ -193,10 +194,13 @@ func signInRecord(x seeded, p sso.Provider, login, subject string) sso.SignInRec
 	_, h := session.NewSecret()
 	return sso.SignInRecord{
 		Provider: p,
-		Identity: sso.Identity{Subject: subject, Login: login, Name: login, Groups: []string{"dev"}, SID: "sid-" + subject},
+		Identity: sso.Identity{
+			Subject: subject, Login: login, Name: login, Groups: []string{"dev"}, SID: "sid-" + subject,
+			AvatarURL: "https://avatars.test/" + subject,
+		},
 		Session: session.Session{
 			ID: kernel.NewULID(), OrganizationID: x.org, Channel: session.ChannelWeb,
-			ActorKind: kernel.PrincipalUser, Login: login, Name: login, Teams: []string{"dev"},
+			ActorKind: kernel.PrincipalUser, Login: login, Name: login, Email: login + "@x.test", Teams: []string{"dev"},
 			OriginalMember: &member, OriginalTeamsKnown: true, OriginalTeams: []string{"dev"},
 			IdentityProviderID: p.ID, IDPSubject: &sub, IDPSID: "sid-" + subject,
 			CreatedAt: now, ExpiresAt: now.Add(10 * time.Hour), IdleExpiresAt: now.Add(time.Hour), SecretHash: h,
@@ -243,14 +247,23 @@ func TestAccSignInIdentity(t *testing.T) {
 	if first.MemberID != carol || first.ActorID != carol.ULID || status != "active" || seen == nil {
 		t.Errorf("first sign-in: session %+v, member %s %s %v", first, carol, status, seen)
 	}
-	if kind, err := s.LastSignInKind(ctx, x.org, carol); err != nil || kind != "OIDC" {
-		t.Errorf("carol's last sign-in kind = %q, %v", kind, err)
+	if me, err := s.Profile(ctx, first.Principal()); err != nil || me.SignInKind != "OIDC" ||
+		me.AvatarURL != "https://avatars.test/carol-sub" || me.Email != "carol@x.test" || me.FirstLogin != nil || me.OnlyLogin {
+		t.Errorf("carol's profile = %+v, %v", me, err)
 	}
-	if kind, err := s.LastSignInKind(ctx, x.org, x.member); err != nil || kind != "" {
-		t.Errorf("a member never signed in through a provider = %q, %v", kind, err)
+	alice := kernel.Principal{Kind: kernel.PrincipalUser, OrganizationID: x.org, AccountID: x.acct, MemberID: x.member}
+	if me, err := s.Profile(ctx, alice); err != nil || me != (user.Profile{Email: "alice@example.com"}) {
+		t.Errorf("a member never signed in through a provider = %+v, %v", me, err)
 	}
-	if _, err := s.LastSignInKind(ctx, x.org, kernel.NewMemberID()); !errors.Is(err, port.ErrNotFound) {
-		t.Errorf("an unknown member's last sign-in kind = %v", err)
+	stranger := alice
+	stranger.MemberID = kernel.NewMemberID()
+	if _, err := s.Profile(ctx, stranger); !errors.Is(err, port.ErrNotFound) {
+		t.Errorf("an unknown member's profile = %v", err)
+	}
+	// Another member's session names no address of the caller's.
+	alice.SessionID = first.ID
+	if me, err := s.Profile(ctx, alice); err != nil || me.Email != "alice@example.com" {
+		t.Errorf("a profile over another member's session = %+v, %v", me, err)
 	}
 	read, err := s.Session(ctx, first.ID)
 	if err != nil || read.IDPSID != "sid-carol-sub" || read.IdentityProviderID != p.ID || !read.AccountID.IsZero() {
@@ -452,5 +465,83 @@ func TestAccBackchannelLogout(t *testing.T) {
 	}
 	if _, err := s.SignInOrganization(ctx, "nobody"); !errors.Is(err, port.ErrNotFound) {
 		t.Errorf("an unknown organization = %v", err)
+	}
+}
+
+// TestAccSignInOwner checks that a member's latest sign-in decides whether
+// the accounts admitting it list it as an owner: one asserted or named as its
+// provider's admin does, while that provider is enabled, and a later sign-in
+// without the role does not.
+func TestAccSignInOwner(t *testing.T) {
+	ctx := t.Context()
+	db := pool(t)
+	x := seed(t, db, "hooli")
+	s := x.s.WithSealer(keyring(t, db))
+	p := signInProvider(t, x, s)
+	signIn := func(login string, admin bool) kernel.MemberID {
+		t.Helper()
+		rec := signInRecord(x, p, login, login+"-sub")
+		rec.Identity.Admin = admin
+		ss, err := s.SignInIdentity(ctx, rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(ctx, `INSERT INTO account_users (account_id, organization_id, member_id) VALUES ($1, $2, $3)
+			ON CONFLICT DO NOTHING`, x.acct, x.org, ss.MemberID); err != nil {
+			t.Fatal(err)
+		}
+		return ss.MemberID
+	}
+	owner := func(m kernel.MemberID, want bool) {
+		t.Helper()
+		if u, err := s.User(ctx, x.acct, m); err != nil || u.Owner != want {
+			t.Errorf("%s is an owner: %t, %v; want %t", u.Member.Login, u.Owner, err, want)
+		}
+	}
+	root, octo := signIn("root", false), signIn("octo", true)
+	owner(root, true)
+	owner(octo, true)
+	owner(signIn("mona", false), false)
+	owner(signIn("octo", false), false)
+	exec(t, x, `UPDATE identity_providers SET enabled_at = NULL, admin_login = NULL WHERE id = $1`, p.ID)
+	owner(root, false)
+}
+
+// TestAccSignInRollsBack checks that a sign-in failing at any of its writes
+// leaves no member, identity or session behind. A constraint each write
+// breaks makes it fail.
+func TestAccSignInRollsBack(t *testing.T) {
+	ctx := t.Context()
+	db := pool(t)
+	x := seed(t, db, "hooli")
+	s := x.s.WithSealer(keyring(t, db))
+	p := signInProvider(t, x, s)
+	for name, fault := range map[string]struct{ table, holds string }{
+		"identity":           {"member_identities", "false"},
+		"member":             {"members", "last_sign_in_kind IS NULL"},
+		"organization admin": {"member_identities", "NOT organization_admin"},
+		"session":            {"sessions", "false"},
+		"provider":           {"identity_providers", "enabled_at IS NULL"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := db.Exec(ctx, `ALTER TABLE `+fault.table+` ADD CONSTRAINT refuse CHECK (`+fault.holds+`) NOT VALID`); err != nil {
+				t.Fatal(err)
+			}
+			rec := signInRecord(x, p, "erin", "erin-sub")
+			rec.Identity.Admin = true
+			enable := byAdmin(x, sso.ActionCreate)
+			rec.Enable = &enable
+			if _, err := s.SignInIdentity(ctx, rec); err == nil {
+				t.Error("the sign-in succeeded")
+			}
+			var left int
+			if err := db.QueryRow(ctx, `SELECT (SELECT count(*) FROM members WHERE login = 'erin')
+				+ (SELECT count(*) FROM member_identities) + (SELECT count(*) FROM sessions)`).Scan(&left); err != nil || left != 0 {
+				t.Errorf("the failed sign-in left %d rows, %v", left, err)
+			}
+			if _, err := db.Exec(ctx, `ALTER TABLE `+fault.table+` DROP CONSTRAINT refuse`); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

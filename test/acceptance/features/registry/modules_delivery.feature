@@ -37,6 +37,7 @@ Feature: A module from its repository to the runs that use it
     And the GitLab webhook secret is kept privately
     When token "h" sends "POST /api/v1/modules" with '{"provider":"GITLAB","namespace":"acme/platform","repository":"terraform-aws-vpc","updateInput":{"branch":"main","space":"{top}","workerPool":"{pool}"}}' through A
     Then it answers 201
+    And the answer's apiHost is '"{gitlabHost}"'
     Given token "h" sends "POST /api/v1/contexts" with '{"name":"Network","space":"{top}","configAttachments":[{"id":"TF_VAR_cidr","type":"ENVIRONMENT_VARIABLE","value":"10.0.0.0/16","writeOnly":false}]}' through B
     And it answers 201
     And token "h" sends "PUT /api/v1/stacks/terraform-aws-vpc/contexts/network" with '{"priority":0}' through A

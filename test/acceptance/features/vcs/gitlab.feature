@@ -24,6 +24,7 @@ Feature: GitLab integrations
     When token "h" sends "POST /api/v1/gitlab-integrations" with '{"apiHost":"{gitlabHost}","privateToken":"{tok}","customInput":{"name":"Lab","spaceID":"{team}","labels":["infra"]}}' through A
     Then it answers 201
     And the answer's id names "g"
+    And the answer's ulid is '"{g}"'
     And the answer's userFacingHost is '"{gitlabHost}"'
     And the answer's webhookUrl is '"http://infraweave.test/webhooks/vcs/gitlab/{g}"'
     When token "h" sends "POST /api/v1/gitlab-integrations/{g}/test" through B
@@ -32,6 +33,7 @@ Feature: GitLab integrations
     When token "h" sends "GET /api/v1/gitlab-integrations/{g}" through B
     Then it answers 200
     And the answer's name is '"Lab"'
+    And the answer's ulid is '"{g}"'
     And the answer's labels is '["infra"]'
     And the answer leaves out "privateToken"
     When token "h" sends "GET /api/v1/vcs-integrations/{g}?provider=GITLAB" through A
@@ -56,6 +58,7 @@ Feature: GitLab integrations
     Then it answers 201
     When token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","namespace":"acme/platform","repository":"infra","branch":"main","provider":"GITLAB","space":"{team}"},"manageState":false}' through B
     Then it answers 201
+    And the answer's apiHost is '"{gitlabHost}"'
     And token "h" eventually reads the stack "infra" tracking the commit kept as "seed" through A
     When a commit to "main" of the GitLab project "acme/platform/infra" is kept as "pushed"
     And token "h" sends "POST /api/v1/stacks/infra/sync-commit" through B

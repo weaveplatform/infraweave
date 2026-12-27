@@ -314,6 +314,7 @@ type world struct {
 	oidc *sso.SignIn
 	// keys are the security keys the ceremonies keep.
 	keys *keyBook
+	mfa  *mfa.Service
 }
 
 // public is the route class that takes no credential.
@@ -399,6 +400,15 @@ func newWorld(t *testing.T) *world {
 	})
 	signIn := w.newSignIn(auth)
 	w.auth, w.oidc = auth, signIn
+	w.keys = newKeyBook()
+	party, err := mfa.NewRelyingParty(publicURL, "infraweave")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.mfa = mfa.NewService(mfa.Deps{
+		Store: w.keys, Party: party, Sessions: st, Admins: ssoAdmins{},
+		Drop: auth.Cache().Drop, Now: func() time.Time { return t0 },
+	})
 	strict := api.NewStrictHandlerWithOptions(
 		full{Server: NewServer(Services{
 			SignIn:   signIn,
@@ -412,6 +422,7 @@ func newWorld(t *testing.T) *world {
 				Now: func() time.Time { return t0 },
 			}),
 			OAuth: grants,
+			MFA:   w.mfa,
 			Users: managed.NewService(managed.Deps{
 				Store: w.people, Drop: auth.Cache().Drop, Now: func() time.Time { return t0 },
 			}),
@@ -435,15 +446,7 @@ func newWorld(t *testing.T) *world {
 	r := chi.NewRouter()
 	NewLogin(auth, publicURL).Routes(r)
 	NewSignIn(signIn, auth).Routes(r)
-	w.keys = newKeyBook()
-	party, err := mfa.NewRelyingParty(publicURL, "infraweave")
-	if err != nil {
-		t.Fatal(err)
-	}
-	NewMFA(mfa.NewService(mfa.Deps{
-		Store: w.keys, Party: party, Sessions: st, Admins: ssoAdmins{},
-		Drop: auth.Cache().Drop, Now: func() time.Time { return t0 },
-	}), signIn, auth, publicURL).Routes(r)
+	NewMFA(w.mfa, signIn, auth, publicURL).Routes(r)
 	NewOAuth(grants).Routes(r)
 	r.Mount("/", NewAuthenticator(auth, publicURL).Middleware(access)(api.Handler(strict)))
 	w.h = r
@@ -662,6 +665,38 @@ func TestUnitViewerIdentityProvider(t *testing.T) {
 	}
 	if u := w.exchange(t); u.IdentityProvider != "EMPTY" {
 		t.Errorf("an API key = %q", u.IdentityProvider)
+	}
+}
+
+// TestUnitViewerPerson answers a member's own address, picture, first login
+// and security keys, never another member's, whose session is the first
+// user's only while no other member has logged in, and none of them for an
+// API key.
+func TestUnitViewerPerson(t *testing.T) {
+	w := newWorld(t)
+	ss, secret := w.member(w.acct)
+	w.people.profile = managed.Profile{
+		Email: "a@x.test", AvatarURL: "https://x.test/a.png", FirstLogin: &t0, OnlyLogin: true,
+	}
+	w.keys.keys = []mfa.Key{
+		{ID: kernel.NewULID(), MemberID: ss.MemberID, Name: "mine", Owner: "alice", CreatedAt: t0},
+		{ID: kernel.NewULID(), MemberID: kernel.NewMemberID(), Name: "theirs", Owner: "bob", CreatedAt: t0},
+	}
+	u := decode[api.User](t, w.browse(t, http.MethodGet, "/viewer", secret, "", ""))
+	if u.Email != "a@x.test" || u.AvatarURL != "https://x.test/a.png" || !u.IsFirstUser ||
+		u.Since == nil || *u.Since != unix(t0) || !u.CannotEvaluateAccessPolicies {
+		t.Errorf("a member = %+v", u)
+	}
+	if len(u.SecurityKeys) != 1 || u.SecurityKeys[0].Name != "mine" || !u.SecurityKeys[0].CurrentOwner {
+		t.Errorf("security keys = %+v", u.SecurityKeys)
+	}
+	if u := w.exchange(t); u.Email != "" || u.AvatarURL != "" || u.IsFirstUser || u.Since != nil ||
+		len(u.SecurityKeys) != 0 || !u.CannotEvaluateAccessPolicies {
+		t.Errorf("an API key = %+v", u)
+	}
+	w.keys.down = true
+	if rec := w.browse(t, http.MethodGet, "/viewer", secret, "", ""); rec.Code == http.StatusOK {
+		t.Errorf("keys the store cannot read = %d %s", rec.Code, rec.Body)
 	}
 }
 

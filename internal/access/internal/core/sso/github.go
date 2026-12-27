@@ -73,6 +73,8 @@ type GitHubUser struct {
 	// Email is the user's primary verified address; empty when it has
 	// none.
 	Email string
+	// AvatarURL is the URL of the user's picture.
+	AvatarURL string
 	// Teams are the slugs of the user's teams in the organization.
 	Teams []string
 	// Role is the role of the user's active membership of the
@@ -129,7 +131,7 @@ func GitHubIdentity(u GitHubUser, org string) (Identity, error) {
 	}
 	return Identity{
 		Subject: strconv.FormatInt(u.ID, 10), Login: u.Login, Name: name, Email: u.Email,
-		Groups: groups, Admin: u.Role == GitHubAdmin,
+		Groups: groups, AvatarURL: avatar(u.AvatarURL), Admin: u.Role == GitHubAdmin,
 	}, nil
 }
 

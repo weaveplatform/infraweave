@@ -238,6 +238,7 @@ func (s *Service) CLIToken(ctx context.Context, p kernel.Principal, pubKey strin
 		Session:  child.ID,
 		Audience: s.d.Audience,
 		TTL:      ttl,
+		NotAfter: parent.ExpiresAt,
 	})
 	if err != nil {
 		return "", fmt.Errorf("issue a CLI token: %w", err)
@@ -329,7 +330,7 @@ func (s *Service) SwitchAccount(ctx context.Context, p kernel.Principal, acct ke
 		}
 		out.Token, out.Claims, err = s.d.Tokens.Issue(ctx, token.Request{
 			Kind: token.KindUser, Subject: cur.Login, Session: next.ID,
-			Audience: s.d.Audience, TTL: ttl,
+			Audience: s.d.Audience, TTL: ttl, NotAfter: cur.ExpiresAt,
 		})
 		if err != nil {
 			return Switched{}, fmt.Errorf("issue the switched token: %w", err)

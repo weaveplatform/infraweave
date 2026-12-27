@@ -171,6 +171,8 @@ func TestAccDeleteOrganization(t *testing.T) {
 			VALUES ($1, $2, 'alice', 'Alice', 'alice@example.com', 'active')`, []any{o.ID, member}},
 		{`INSERT INTO account_users (account_id, organization_id, member_id)
 			VALUES ($1, $2, $3)`, []any{a.ID, o.ID, member}},
+		{`INSERT INTO account_logins (account_id, organization_id, member_id, first_login_at)
+			VALUES ($1, $2, $3, now())`, []any{a.ID, o.ID, member}},
 		{`INSERT INTO identity_providers (organization_id, id, kind, name, settings, secret_sealed)
 			VALUES ($1, $2, 'OIDC', 'okta', '{}', '\x00')`, []any{o.ID, provider}},
 		{`INSERT INTO member_identities (organization_id, member_id, identity_provider_id, subject)
@@ -217,6 +219,7 @@ func TestAccDeleteOrganization(t *testing.T) {
 		"member_identities":  "organization_id = $1",
 		"identity_providers": "organization_id = $1",
 		"account_users":      "organization_id = $1",
+		"account_logins":     "organization_id = $1",
 		"sessions":           "organization_id = $1",
 		"api_keys":           "account_id = $1",
 	} {

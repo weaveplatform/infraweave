@@ -90,10 +90,28 @@ type authz struct {
 	denied   bool
 	err      error
 	reachErr error
+	// grants are the actions held in each space; nil holds every action.
+	grants map[kernel.ULID][]accessapi.Action
 }
 
-func (a *authz) Authorize(context.Context, kernel.Principal, accessapi.Action, kernel.ULID) (bool, error) {
+func (a *authz) Authorize(_ context.Context, _ kernel.Principal, action accessapi.Action, space kernel.ULID) (bool, error) {
+	if a.grants != nil {
+		return slices.Contains(a.grants[space], action), a.err
+	}
 	return !a.denied, a.err
+}
+
+func (a *authz) Actions(_ context.Context, _ kernel.Principal, space kernel.ULID) ([]accessapi.Action, error) {
+	if a.grants != nil {
+		return slices.Clone(a.grants[space]), a.err
+	}
+	var out []accessapi.Action
+	for _, info := range accessapi.Actions() {
+		if info.Assignable() && !a.denied {
+			out = append(out, info.Action)
+		}
+	}
+	return out, a.err
 }
 
 func (a *authz) Reachable(context.Context, kernel.Principal, accessapi.Action) ([]kernel.ULID, error) {

@@ -112,6 +112,9 @@ type Store interface {
 	// Read reads acct's stack id whole, locking its row FOR UPDATE when
 	// lock is set; stacksapi.ErrNotFound when acct lacks it.
 	Read(ctx context.Context, acct kernel.AccountID, id kernel.ULID, lock bool) (Stack, error)
+	// ReadAll reads those of acct's stacks ids that it has whole, keyed by
+	// ID.
+	ReadAll(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]Stack, error)
 	TryReadForRun(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (Stack, bool, error)
 	// BySlug reads acct's stack slug whole, locking its row FOR UPDATE
 	// when lock is set; stacksapi.ErrNotFound when acct lacks it.
@@ -421,6 +424,14 @@ func (s *Service) Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID
 func (s *Service) BySlug(ctx context.Context, acct kernel.AccountID, slug string) (stacksapi.Stack, error) {
 	st, err := s.store.BySlug(ctx, acct, slug, false)
 	return st.Stack, err //nolint:wrapcheck // the store names the read
+}
+
+// ReadAll reads those of acct's stacks ids that it has whole.
+func (s *Service) ReadAll(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]Stack, error) {
+	if len(ids) == 0 {
+		return map[kernel.ULID]Stack{}, nil
+	}
+	return s.store.ReadAll(ctx, acct, ids) //nolint:wrapcheck // the store names the read
 }
 
 // ByIDs reads those of acct's stacks ids that it has.

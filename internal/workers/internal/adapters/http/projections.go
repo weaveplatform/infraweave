@@ -21,11 +21,13 @@ type Quotas interface {
 // Options are what the pool projections read beyond New's services:
 // Quotas, the account's public and private worker limits; PublicEnabled,
 // worker.public_pool.enabled; Egress, worker.public_pool.outgoing_ip_addresses;
+// EgressIPv6, worker.public_pool.outgoing_ipv6_cidrs;
 // and Samples, whose retention bounds the usage cycles.
 type Options struct {
 	Quotas        Quotas
 	PublicEnabled bool
 	Egress        []string
+	EgressIPv6    []string
 	Samples       *sample.Service
 }
 
@@ -110,6 +112,19 @@ func (s Server) OutgoingIPAddresses(ctx context.Context, _ api.OutgoingIPAddress
 		out = append(out, s.proj.Egress...)
 	}
 	return api.OutgoingIPAddresses200JSONResponse{Body: out}, nil
+}
+
+// OutgoingIPv6CIDRs answers the IPv6 ranges the operator declares public
+// execution leaves from, none while public execution is switched off.
+func (s Server) OutgoingIPv6CIDRs(ctx context.Context, _ api.OutgoingIPv6CIDRsRequestObject) (api.OutgoingIPv6CIDRsResponseObject, error) {
+	if _, err := principal(ctx); err != nil {
+		return nil, err
+	}
+	out := []string{}
+	if s.proj.PublicEnabled {
+		out = append(out, s.proj.EgressIPv6...)
+	}
+	return api.OutgoingIPv6CIDRs200JSONResponse{Body: out}, nil
 }
 
 // WorkerUsage answers the caller's account's private worker usage for the

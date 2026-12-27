@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strings"
@@ -45,6 +46,7 @@ type Deps struct {
 	Roles           Roles
 	Enabled         func(ctx context.Context, acct kernel.AccountID) (bool, error)
 	Now             func() time.Time
+	Log             *slog.Logger
 }
 
 // Service is the cloud domain's logic. Every write runs in one
@@ -67,6 +69,8 @@ type Service struct {
 	roles    Roles
 	enabled  func(ctx context.Context, acct kernel.AccountID) (bool, error)
 	now      func() time.Time
+	log      *slog.Logger
+	own      installationAccount
 	// wait waits between the tries of a call on an account or an
 	// application the cloud has not yet replicated.
 	wait func(ctx context.Context, d time.Duration) error
@@ -81,10 +85,13 @@ func New(d Deps) *Service {
 	if d.GCP == nil {
 		d.GCP = noGCP{}
 	}
+	if d.Log == nil {
+		d.Log = slog.New(slog.DiscardHandler)
+	}
 	return &Service{
 		store: d.Store, azure: d.Azure, gcpStore: d.GCP, sas: d.ServiceAccounts, apps: d.Applications, trusts: d.Trusts, pools: d.Pools, db: d.DB, spaces: d.Spaces,
 		accounts: d.Accounts, stacks: d.Stacks,
-		authz: d.Authz, roles: d.Roles, enabled: d.Enabled, now: now, wait: sleep,
+		authz: d.Authz, roles: d.Roles, enabled: d.Enabled, now: now, wait: sleep, log: d.Log,
 	}
 }
 

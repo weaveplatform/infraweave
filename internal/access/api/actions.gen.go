@@ -63,6 +63,10 @@ const (
 	ActionModuleMarkAsBad                          Action = "MODULE_MARK_AS_BAD"
 	ActionModuleUploadLocalWorkspace               Action = "MODULE_UPLOAD_LOCAL_WORKSPACE"
 	ActionModuleProposeLocalWorkspace              Action = "MODULE_PROPOSE_LOCAL_WORKSPACE"
+	ActionPolicySimulate                           Action = "POLICY_SIMULATE"
+	ActionPolicyCreate                             Action = "POLICY_CREATE"
+	ActionPolicyUpdate                             Action = "POLICY_UPDATE"
+	ActionPolicyDelete                             Action = "POLICY_DELETE"
 	ActionRunCancel                                Action = "RUN_CANCEL"
 	ActionRunCancelBlocking                        Action = "RUN_CANCEL_BLOCKING"
 	ActionRunComment                               Action = "RUN_COMMENT"
@@ -247,6 +251,10 @@ var catalogue = []ActionInfo{
 	{Action: ActionModuleMarkAsBad, Subject: "module", Fallback: FallbackWriter, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionModuleUploadLocalWorkspace, Subject: "module", Fallback: FallbackWriter, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionModuleProposeLocalWorkspace, Subject: "module", Fallback: FallbackWriter, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
+	{Action: ActionPolicySimulate, Subject: "policy", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
+	{Action: ActionPolicyCreate, Subject: "policy", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
+	{Action: ActionPolicyUpdate, Subject: "policy", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
+	{Action: ActionPolicyDelete, Subject: "policy", Fallback: FallbackAdmin, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionRunCancel, Subject: "run", Fallback: FallbackReader, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionRunCancelBlocking, Subject: "run", Fallback: FallbackWriter, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},
 	{Action: ActionRunComment, Subject: "run", Fallback: FallbackReader, Disabled: false, Deprecated: false, Infraweave: false, Anywhere: false},

@@ -21,8 +21,12 @@ func (s *Store) RecordIgnored(ctx context.Context, r ignored.Record) error {
 	if !tx.In(ctx) {
 		return ignored.ErrNoTransaction
 	}
-	_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO vcs_ignored_triggers(account_id,id,stack_id,commit_hash,commit,reason,created_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(account_id,stack_id,commit_hash,reason) DO NOTHING`, r.Account, r.ID, r.Stack, r.Commit.Hash, r.Commit, r.Reason, r.CreatedAt)
+	policies := r.Policies
+	if policies == nil {
+		policies = []ignored.Policy{}
+	}
+	_, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO vcs_ignored_triggers(account_id,id,stack_id,commit_hash,commit,reason,created_at,policies)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(account_id,stack_id,commit_hash,reason) DO NOTHING`, r.Account, r.ID, r.Stack, r.Commit.Hash, r.Commit, r.Reason, r.CreatedAt, policies)
 	if err != nil {
 		return fmt.Errorf("vcs: insert ignored trigger: %w", sql.Unavailable(err))
 	}
@@ -33,7 +37,7 @@ var ignoredSearch = func() sqlsearch.Entity {
 	e := sqlsearch.Entity{
 		List:   "vcs-ignored-triggers",
 		From:   "vcs_ignored_triggers i",
-		Select: "i.id,i.commit,i.reason,i.created_at",
+		Select: "i.id,i.commit,i.reason,i.created_at,i.policies",
 		Space:  "$3::uuid",
 		ID:     "i.id::text",
 		Order:  []search.Order{{Field: "createdAt", Desc: true}},
@@ -59,7 +63,7 @@ func (s *Store) SearchIgnored(ctx context.Context, scope ignored.Scope, in searc
 		in,
 		func(row pgx.Row, extra ...any) (ignored.Record, error) {
 			r := ignored.Record{Account: scope.Account, Stack: scope.Stack}
-			args := append([]any{&r.ID, &r.Commit, &r.Reason, &r.CreatedAt}, extra...)
+			args := append([]any{&r.ID, &r.Commit, &r.Reason, &r.CreatedAt, &r.Policies}, extra...)
 			err := row.Scan(args...)
 			return r, err //nolint:wrapcheck // Find wraps the scan at its query boundary
 		},

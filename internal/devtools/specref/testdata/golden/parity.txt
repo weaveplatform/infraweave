@@ -9,6 +9,8 @@ Stacks                6       3          2           0        1                0
 untagged              1       0          0           0        1                1
 Total                10       3          3           1        3                2
 
+The operations served lack 0 request fields, 0 response fields and 0 enum values; 0 response fields have no value of their own.
+
 Account
   served with divergence  spaceliftThing  GET /account/spacelift-thing, served as thing GET /account/thing: operationId, path
 

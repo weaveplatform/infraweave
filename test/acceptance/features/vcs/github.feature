@@ -15,7 +15,7 @@ Feature: GitHub integrations
     And a GitHub App "ent" installed on the organization "acme"
 
   @op:githubEnterpriseIntegrationCreate @op:githubEnterpriseIntegration @op:githubEnterpriseIntegrationUpdate @case:success
-  Scenario: An admin reads and updates the account default App's check options
+  Scenario: An admin reads and updates the account default App's check options and whether a push runs per commit
     When token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{githubHost}","appID":"{entID}","privateKey":"{entKey}","customInput":{"name":"Default App","spaceID":"acme","isDefault":true}}' through A
     Then it answers 201
     And the answer's id names "defaultApp"
@@ -23,7 +23,8 @@ Feature: GitHub integrations
     Then it answers 200
     And the answer's apiHost is '"{githubHost}"'
     And the answer's vcsChecks is '"INDIVIDUAL"'
-    When token "h" sends "PUT /api/v1/github-enterprise-integrations/{defaultApp}" with '{"apiHost":"{githubHost}","webhookSecret":"hook","customInput":{"space":"acme","vcsChecks":"ALL","useGitCheckout":true,"vcsCheckOptions":{"individualFailuresOnly":true}}}' through B
+    And the answer's triggerRunPerCommit is 'false'
+    When token "h" sends "PUT /api/v1/github-enterprise-integrations/{defaultApp}" with '{"apiHost":"{githubHost}","webhookSecret":"hook","triggerRunPerCommit":true,"customInput":{"space":"acme","vcsChecks":"ALL","useGitCheckout":true,"vcsCheckOptions":{"individualFailuresOnly":true}}}' through B
     Then it answers 200
     And the answer's ETag is kept as "updated"
     And the answer's vcsChecks is '"ALL"'
@@ -31,6 +32,7 @@ Feature: GitHub integrations
     Then it answers 200
     When token "h" sends "GET /api/v1/github-enterprise-integrations/{defaultApp}" through B
     Then the answer's vcsChecks is '"AGGREGATED"'
+    And the answer's triggerRunPerCommit is 'true'
     And the answer's useGitCheckout is 'true'
     And the answer's vcsCheckOptions is '{"individualFailuresOnly":true,"individualSkipUnchanged":false}'
 
@@ -75,6 +77,28 @@ Feature: GitHub integrations
     And the answer's githubAppStatus is '"OK"'
     When token "h" sends "POST /api/v1/github-enterprise-integrations/from-manifest" with '{"code":"{code}","state":"{state}"}' through A
     Then it answers a 422 problem "validation-failed"
+
+  @op:githubAppGenerateManifest @op:githubAppCreateFromManifest @op:githubEnterpriseIntegration @case:success
+  Scenario: An App from a manifest form takes the custom fields a create takes, and refused ones leave the form open
+    When token "h" sends "POST /api/v1/github-app-manifests" with '{"ownerType":"ORG","ownerName":"acme","host":"{githubHost}","apiHost":"{githubHost}"}' through A
+    Then it answers 200
+    And the answer's manifest state is kept as "state"
+    And the GitHub host hands back a manifest code kept as "code"
+    When token "h" sends "POST /api/v1/github-enterprise-integrations/from-manifest" with '{"code":"{code}","state":"{state}","customInput":{"name":"Team App","spaceID":"{team}","isDefault":true}}' through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "/customInput/isDefault"
+    When token "h" sends "POST /api/v1/github-enterprise-integrations/from-manifest" with '{"code":"{code}","state":"{state}","triggerRunPerCommit":true,"customInput":{"name":"Team App","spaceID":"{team}","description":"From a form","labels":["infra"],"vcsChecks":"ALL"}}' through B
+    Then it answers 201
+    And the answer's id is '"{state}"'
+    When token "h" sends "GET /api/v1/github-enterprise-integrations/{state}" through A
+    Then it answers 200
+    And the answer's name is '"Team App"'
+    And the answer's description is '"From a form"'
+    And the answer's labels is '["infra"]'
+    And the answer's vcsChecks is '"ALL"'
+    And the answer's isDefault is 'false'
+    And the answer's triggerRunPerCommit is 'true'
+    And the answer's githubAppStatus is '"OK"'
 
   @op:githubEnterpriseIntegrationCreate @op:githubEnterpriseIntegration @op:githubEnterpriseIntegrationUpdate @op:githubEnterpriseIntegrationDelete @op:githubEnterpriseIntegrationTest @op:githubAppGenerateManifest @op:githubAppCreateFromManifest @case:denial
   Scenario: A reader of a space sees its Apps without their secrets, and changes nothing
@@ -221,7 +245,7 @@ Feature: GitHub integrations
 
   @op:githubEnterpriseIntegrationPatch @op:vcsIntegrationTest @case:success
   Scenario: A GitHub App merge patch changes one member, preserves the rest and returns a new ETag
-    Given token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{githubHost}","appID":"{entID}","privateKey":"{entKey}","customInput":{"name":"Evidence","spaceID":"{team}","labels":["infra"],"useGitCheckout":true,"vcsChecks":"ALL","vcsCheckOptions":{"individualFailuresOnly":true,"individualSkipUnchanged":true}},"webhookSecret":"preserved-hook-532"}' through A
+    Given token "h" sends "POST /api/v1/github-enterprise-integrations" with '{"apiHost":"{githubHost}","appID":"{entID}","privateKey":"{entKey}","customInput":{"name":"Evidence","spaceID":"{team}","labels":["infra"],"useGitCheckout":true,"vcsChecks":"ALL","vcsCheckOptions":{"individualFailuresOnly":true,"individualSkipUnchanged":true}},"triggerRunPerCommit":true,"webhookSecret":"preserved-hook-532"}' through A
     And it answers 201
     And the answer's id names "probe"
     And token "h" sends "GET /api/v1/github-enterprise-integrations/{probe}" through B
@@ -237,6 +261,7 @@ Feature: GitHub integrations
     And the answer's vcsChecks is '"ALL"'
     And the answer's vcsCheckOptions is '{"individualFailuresOnly":true,"individualSkipUnchanged":true}'
     And the answer's useGitCheckout is 'true'
+    And the answer's triggerRunPerCommit is 'true'
     And the answer's appID is '"{entID}"'
     When token "h" sends "GET /api/v1/github-enterprise-integrations/{probe}" through B
     Then it answers 200
@@ -245,7 +270,7 @@ Feature: GitHub integrations
     When token "h" sends "GET /api/v1/vcs-integrations/{probe}/test?provider=GITHUB_ENTERPRISE" through B
     Then it answers 200
     And the answer's status is '"SUCCESS"'
-    When token "h" sends "PATCH /api/v1/github-enterprise-integrations/{probe}" with '{"privateKey":null,"customInput":{"description":null,"labels":null,"vcsChecks":null,"useGitCheckout":null,"vcsCheckOptions":null},"webhookSecret":null}' if matching the ETag "after" through A
+    When token "h" sends "PATCH /api/v1/github-enterprise-integrations/{probe}" with '{"privateKey":null,"customInput":{"description":null,"labels":null,"vcsChecks":null,"useGitCheckout":null,"vcsCheckOptions":null},"triggerRunPerCommit":null,"webhookSecret":null}' if matching the ETag "after" through A
     Then it answers 200
     And the answer's ETag differs from "after"
     And the answer's description is '""'
@@ -253,6 +278,7 @@ Feature: GitHub integrations
     And the answer's vcsChecks is '"INDIVIDUAL"'
     And the answer's vcsCheckOptions is '{"individualFailuresOnly":false,"individualSkipUnchanged":false}'
     And the answer's useGitCheckout is 'false'
+    And the answer's triggerRunPerCommit is 'false'
     And the answer's webhookSecret is '"preserved-hook-532"'
     When token "h" sends "GET /api/v1/vcs-integrations/{probe}/test?provider=GITHUB_ENTERPRISE" through B
     Then it answers 200

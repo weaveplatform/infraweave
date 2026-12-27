@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -382,7 +383,7 @@ func TestUnitFailures(t *testing.T) {
 // an empty list for no labels, a mounted write-only element as a file
 // without its value, and each resolved element of a context with that
 // context; and that an attached policy answers an empty list for no
-// labels.
+// labels, its template's slug and its evaluations of the module.
 func TestUnitModuleViewAnswersItsSettingsAndAttachments(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -398,9 +399,11 @@ func TestUnitModuleViewAnswersItsSettingsAndAttachments(t *testing.T) {
 		{Name: "OWN", Source: configapi.SourceModule, Value: crypt.NewValue([]byte("own"))},
 		{Name: "/etc/key", FileMount: true, WriteOnly: true, Context: "prod", Value: crypt.NewValue([]byte("k"))},
 	}}
+	evaluation := kernel.NewULID()
 	f.policies.attached = []policyapi.AttachedPolicy{{
 		Attachment: policyapi.ModulePolicyAttachment{ID: kernel.NewULID(), Policy: kernel.NewULID()},
-		Name:       "plan", Type: "PLAN", Body: "package spacelift",
+		Name:       "plan", Type: "PLAN", Body: "package spacelift", TemplateSlug: new("impact-radius"),
+		Evaluations: []policyapi.EvaluationRecord{{ID: evaluation, Outcome: "warn", At: time.Unix(1700000000, 0)}},
 	}}
 	tool := api.TerraformWorkflowToolOPENTOFU
 	res, err := f.srv.ModuleCreate(ctx, api.ModuleCreateRequestObject{Body: &api.ModuleCreateInput{
@@ -434,8 +437,13 @@ func TestUnitModuleViewAnswersItsSettingsAndAttachments(t *testing.T) {
 		v.RuntimeConfig[1].Context == nil || v.RuntimeConfig[1].Context.ContextId != "prod" {
 		t.Errorf("runtimeConfig = %+v", v.RuntimeConfig)
 	}
-	if len(v.AttachedPolicies) != 1 || v.AttachedPolicies[0].PolicyLabels == nil || v.AttachedPolicies[0].PolicyName != "plan" {
-		t.Errorf("attachedPolicies = %+v", v.AttachedPolicies)
+	if len(v.AttachedPolicies) != 1 {
+		t.Fatalf("attachedPolicies = %+v", v.AttachedPolicies)
+	}
+	p := v.AttachedPolicies[0]
+	if p.PolicyLabels == nil || p.PolicyName != "plan" || p.PolicyTemplateSlug == nil || *p.PolicyTemplateSlug != "impact-radius" ||
+		!slices.Equal(p.EvaluationRecords, []api.PolicyEvaluationRecord{{Key: evaluation.String(), Outcome: "warn", Timestamp: 1700000000}}) {
+		t.Errorf("attached policy = %+v", p)
 	}
 }
 

@@ -381,7 +381,7 @@ paths:
                 field: policyCreatev2
                 operation: mutation
                 type: Mutation
-            x-infraweave-action: SPACE_ADMIN
+            x-infraweave-action: [POLICY_CREATE, SPACE_ADMIN]
             x-infraweave-cost: standard
             x-infraweave-divergence:
                 - idempotency-key
@@ -438,7 +438,7 @@ paths:
                 field: policyDelete
                 operation: mutation
                 type: Mutation
-            x-infraweave-action: SPACE_ADMIN
+            x-infraweave-action: [POLICY_DELETE, SPACE_ADMIN]
             x-infraweave-cost: standard
             x-infraweave-divergence:
                 - if-match
@@ -548,7 +548,7 @@ paths:
             summary: Patch Policy
             tags:
                 - Policies
-            x-infraweave-action: SPACE_ADMIN
+            x-infraweave-action: [POLICY_UPDATE, SPACE_ADMIN]
             x-infraweave-cost: standard
             x-infraweave-divergence:
                 - idempotency-key
@@ -616,7 +616,7 @@ paths:
                 field: policyUpdatev2
                 operation: mutation
                 type: Mutation
-            x-infraweave-action: SPACE_ADMIN
+            x-infraweave-action: [POLICY_UPDATE, SPACE_ADMIN]
             x-infraweave-cost: standard
             x-infraweave-divergence:
                 - if-match

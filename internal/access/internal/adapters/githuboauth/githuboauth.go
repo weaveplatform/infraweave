@@ -114,7 +114,7 @@ func (g *GitHub) User(ctx context.Context, ep sso.GitHubEndpoints, org, token st
 	if err != nil {
 		return sso.GitHubUser{}, classify("the user", err)
 	}
-	out := sso.GitHubUser{ID: u.GetID(), Login: u.GetLogin(), Name: u.GetName()}
+	out := sso.GitHubUser{ID: u.GetID(), Login: u.GetLogin(), Name: u.GetName(), AvatarURL: u.GetAvatarURL()}
 	for e, err := range c.Users.ListEmailsIter(ctx, &github.ListOptions{PerPage: perPage}) {
 		if err != nil {
 			return sso.GitHubUser{}, classify("the user's e-mails", err)

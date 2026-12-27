@@ -94,6 +94,9 @@ Feature: Azure integrations
     And the answer's subscriptionId is '"11111111-2222-3333-4444-000000000002"'
     And the answer's isModule is 'false'
     And the accountAdmin account's audit trail holds "azure_integration.attach"
+    When token "h" sends "GET /api/v1/stacks/infra" through A
+    Then the stack's attachedAzureIntegrations are "Deploy:r"
+    And the stack's integrations.azure are "Deploy:r"
     When token "h" sends "PUT /api/v1/azure-integration-attachments/{att}" with '{"read":true,"write":true}' through A
     Then it answers 200
     And the answer's write is 'true'
@@ -119,6 +122,8 @@ Feature: Azure integrations
     When token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Auto","space":"acme","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","defaultSubscriptionId":"11111111-2222-3333-4444-000000000001","labels":["autoattach:prod"],"autoattachEnabled":true}' through A
     Then it answers 201
     And the answer's attached stacks are "web:rw:auto"
+    When token "h" sends "GET /api/v1/stacks/web" through B
+    Then the stack's attachedAzureIntegrations are "Auto:rw:auto"
 
   @op:azureIntegrations @op:azureIntegration @op:azureIntegrationByName @op:azureIntegrationCreate @op:azureIntegrationUpdate @op:azureIntegrationPatch @op:azureIntegrationDelete @op:azureIntegrationsEnabled @op:azureIntegrationAttachedStack @op:azureIntegrationAttach @op:azureIntegrationAttachmentUpdate @op:azureIntegrationDetach @op:azureIntegrationConsentConfirm @op:azureIntegrationConsentClear @op:attachableAzureIntegrationsInSpace @op:stackAttachableAzureIntegrations @op:integrationsCount @case:denial
   Scenario: A space reader reads the Azure integrations of its spaces alone and changes none
@@ -177,6 +182,22 @@ Feature: Azure integrations
     Then it answers a 403 problem "forbidden"
     And the answer's action is '"STACK_AZURE_INTEGRATION_DETACH"'
     And Microsoft Graph holds 2 Entra applications
+
+  @op:azureIntegrationConsentConfirm @op:azureIntegrationConsentClear @op:azureIntegrationPatch @case:success @case:denial
+  Scenario: A role holding only the consent actions records an Azure integration's consent and changes nothing else
+    Given token "h" sends "POST /api/v1/roles" with '{"name":"Consent","actions":["SPACE_READ","AZURE_INTEGRATION_CONFIRM_CONSENT","AZURE_INTEGRATION_CLEAR_CONSENT"]}' through A
+    And token "h" sends "POST /api/v1/azure-integrations" with '{"name":"Open","space":"legacy","tenantID":"9a9b9c9d-0000-1111-2222-333344445555","labels":[]}' through B
+    And the answer's id names "open"
+    And the noRole key is consent on the space "legacy"
+    When token "m" sends "POST /api/v1/azure-integrations/{open}/consent-confirm" through A
+    Then it answers 200
+    And the answer's adminConsentProvided is 'true'
+    When token "m" sends "POST /api/v1/azure-integrations/{open}/consent-clear" through B
+    Then it answers 200
+    And the answer's adminConsentProvided is 'false'
+    When token "m" sends "PATCH /api/v1/azure-integrations/{open}" with '{"labels":["x"]}' through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"SPACE_ADMIN"'
 
   @op:azureIntegrations @op:azureIntegration @op:azureIntegrationByName @op:azureIntegrationCreate @op:azureIntegrationUpdate @op:azureIntegrationPatch @op:azureIntegrationDelete @op:azureIntegrationAttachedStack @op:azureIntegrationAttach @op:azureIntegrationAttachmentUpdate @op:azureIntegrationDetach @op:azureIntegrationConsentConfirm @op:azureIntegrationConsentClear @op:attachableAzureIntegrationsInSpace @op:stackAttachableAzureIntegrations @op:integrationsCount @case:failure
   Scenario: An Azure integration needs a sound tenant, a free name and a default subscription to auto-attach, and a stack holds one read and one write attachment

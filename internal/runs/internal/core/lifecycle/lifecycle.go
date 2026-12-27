@@ -190,6 +190,9 @@ type Run struct {
 	Version        int64
 	StateChangedAt time.Time
 	Commit         stacksapi.Commit
+	// Commits are the hashes a push bundled into the run, none for a run on
+	// Commit alone.
+	Commits        []string
 	TriggeredBy    string
 	Priority       kernel.RunPriority
 	DriftDetection bool
@@ -217,8 +220,20 @@ type Run struct {
 	// DestroySkipped is set on a test run whose environment skips its
 	// destroy: it passes through DESTROYING, which destroys nothing.
 	DestroySkipped bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// DeletesStack is set on the DESTROY run a stack's deletion created,
+	// whose finish deletes the stack.
+	DeletesStack bool
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+// Bundled are the hashes of every commit r works on, its own alone unless
+// a push bundled several.
+func (r Run) Bundled() []string {
+	if len(r.Commits) == 0 {
+		return []string{r.Commit.Hash}
+	}
+	return r.Commits
 }
 
 // Owner is the ID of the stack or the module r belongs to.
@@ -572,7 +587,7 @@ func (l *Lifecycle) Transition(ctx context.Context, req Request) (Run, error) {
 }
 
 // NewRun is a run to create: acct's stack, its type, the commit it works
-// on, who creates it, its priority, normal when empty, whether drift
+// on and those a push bundled with it, who creates it, its priority, normal when empty, whether drift
 // detection starts it, its runtime configuration and force-apply mode,
 // the local workspace it previews, the environment overrides of a
 // proposed run, a TASK run's task, and a note for its first transition.
@@ -584,6 +599,7 @@ type NewRun struct {
 	Stack          kernel.ULID
 	Type           kernel.RunType
 	Commit         stacksapi.Commit
+	Commits        []string
 	Actor          Actor
 	Priority       kernel.RunPriority
 	DriftDetection bool
@@ -627,6 +643,8 @@ type NewRun struct {
 	// ExpectFailure is whether a module's test run is expected to fail,
 	// nil for a run that is no test case.
 	ExpectFailure *bool
+	// DeletesStack marks the DESTROY run a stack's deletion creates.
+	DeletesStack bool
 }
 
 // Override is a run-local environment value from a proposal or a trigger's
@@ -710,8 +728,8 @@ func (l *Lifecycle) Create(ctx context.Context, n NewRun) (Run, bool, error) {
 	run := Run{
 		Organization: organization,
 		Account:      n.Account, ID: kernel.NewULID(), Stack: n.Stack, Module: n.Module, Title: n.Title, Type: n.Type,
-		ExpectFailure: n.ExpectFailure,
-		State:         kernel.RunStateQueued, Version: 1, StateChangedAt: now, Commit: n.Commit,
+		ExpectFailure: n.ExpectFailure, DeletesStack: n.DeletesStack,
+		State: kernel.RunStateQueued, Version: 1, StateChangedAt: now, Commit: n.Commit, Commits: n.Commits,
 		TriggeredBy: n.Actor.Login, Priority: priority, DriftDetection: n.DriftDetection,
 		RuntimeConfig: n.RuntimeConfig, ResolvedConfig: n.Resolved,
 		ForceApply: n.ForceApply, LocalWorkspace: n.LocalWorkspace,
@@ -992,7 +1010,7 @@ func (l *Lifecycle) updated(ctx context.Context, run Run, step Step, timer runsa
 		}
 		for _, outcome := range outcomes[run.ID] {
 			if outcome.Current {
-				planDecision = &runsapi.PlanPolicyDecision{Deny: outcome.Deny, Warn: outcome.Warn}
+				planDecision = &runsapi.PlanPolicyDecision{Deny: outcome.Deny, Warn: outcome.Warn, Info: outcome.Info}
 			}
 		}
 	}

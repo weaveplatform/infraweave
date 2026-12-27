@@ -14,6 +14,11 @@ components:
             Module's original VCS provider has been removed.
           nullable: true
           type: string
+        attachedAwsIntegrations:
+          description: The AWS integrations attached to the module.
+          items:
+            $ref: '#/components/schemas/StackAwsIntegrationAttachment'
+          type: array
         attachedAzureIntegrations:
           description: List of Azure integrations attached to this Module.
           items:
@@ -188,6 +193,7 @@ components:
           $ref: '#/components/schemas/TerraformWorkflowTool'
       required:
         - administrative
+        - attachedAwsIntegrations
         - attachedAzureIntegrations
         - attachedContexts
         - attachedPolicies

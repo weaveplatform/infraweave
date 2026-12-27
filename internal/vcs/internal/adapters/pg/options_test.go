@@ -87,7 +87,7 @@ func TestAccManifestOption(t *testing.T) {
 			return integration.Integration{}, err
 		}
 		state := form.Endpoint[strings.LastIndex(form.Endpoint, "=")+1:]
-		return svc.FromManifest(ctx, f.admin, "good", state)
+		return svc.FromManifest(ctx, f.admin, integration.ManifestInput{Code: "good", State: state})
 	}
 	first, err := complete("https://first.example")
 	if err != nil || !first.IsDefault || policy.calls != 0 {

@@ -17,6 +17,7 @@ import (
 // awsReader answers rows for every read, recording each read's principal
 // and stacks, or fails with err.
 type awsReader struct {
+	unbound
 	rows  map[kernel.ULID][]stacksapi.AwsAttachment
 	err   error
 	calls []awsRead
@@ -68,7 +69,7 @@ func TestUnitAwsAttachmentViews(t *testing.T) {
 			Write: true, Autoattached: true,
 		},
 	}}}
-	server.BindAwsAttachments(r)
+	server.BindCloudAttachments(r)
 	views, err = handed.views(t.Context(), p, stacks...)
 	if err != nil || len(views) != len(stacks) {
 		t.Fatal(views, err)
@@ -103,8 +104,59 @@ func TestUnitAwsAttachmentViews(t *testing.T) {
 	}
 
 	broken := errors.New("cloud unavailable")
-	server.BindAwsAttachments(&awsReader{err: broken})
+	server.BindCloudAttachments(&awsReader{err: broken})
 	if _, err := handed.views(t.Context(), p, stacks...); !errors.Is(err, broken) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// azureReader answers rows, or fails with err.
+type azureReader struct {
+	unbound
+	rows map[kernel.ULID][]stacksapi.AzureAttachment
+	err  error
+}
+
+func (r azureReader) AzureAttachments(context.Context, kernel.Principal, []kernel.ULID) (map[kernel.ULID][]stacksapi.AzureAttachment, error) {
+	return r.rows, r.err
+}
+
+// TestUnitAzureAttachmentViews checks that a stack answers its Azure
+// integration attachments in attachedAzureIntegrations and in
+// integrations.azure, one with none an empty list in both, and that a
+// failed read fails the view.
+func TestUnitAzureAttachmentViews(t *testing.T) {
+	t.Parallel()
+	server := New(core.New(core.Deps{Store: requestViewStore{}}), nil, requestViewAuth{}, requestViewSpaces{}, nil)
+	account := kernel.NewAccountID()
+	p := kernel.Principal{AccountID: account}
+	stacks := []core.Stack{
+		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "a"}, VendorConfig: []byte(`{}`)}},
+		{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "b"}, VendorConfig: []byte(`{}`)}},
+	}
+	integration := kernel.NewULID()
+	server.BindCloudAttachments(azureReader{rows: map[kernel.ULID][]stacksapi.AzureAttachment{stacks[0].ID: {{
+		ID: "auto-x", Integration: integration, Name: "Deploy", DisplayName: "infraweave-Deploy",
+		DefaultSubscriptionID: new("default"), SubscriptionID: new("own"), Read: true, Autoattached: true,
+	}}}})
+	views, err := server.views(t.Context(), p, stacks...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []api.StackAzureIntegrationAttachment{{
+		Id: "auto-x", IntegrationId: integration.String(), IntegrationName: "Deploy",
+		IntegrationDisplayName: "infraweave-Deploy", DefaultSubscriptionId: new("default"),
+		SubscriptionId: new("own"), Labels: []string{}, Read: true, IsAutoattached: true,
+	}}
+	if v := views[0]; !reflect.DeepEqual(v.AttachedAzureIntegrations, want) || !reflect.DeepEqual(v.Integrations.Azure, want) {
+		t.Errorf("attachments = %+v, integrations %+v", v.AttachedAzureIntegrations, v.Integrations.Azure)
+	}
+	if v := views[1]; v.AttachedAzureIntegrations == nil || len(v.AttachedAzureIntegrations) != 0 || v.Integrations.Azure == nil {
+		t.Errorf("a stack without one = %+v, integrations %+v", v.AttachedAzureIntegrations, v.Integrations)
+	}
+	broken := errors.New("cloud unavailable")
+	server.BindCloudAttachments(azureReader{err: broken})
+	if _, err := server.views(t.Context(), p, stacks...); !errors.Is(err, broken) {
+		t.Errorf("err = %v", err)
 	}
 }

@@ -1,13 +1,13 @@
 {
-  "missing": {
-    "Contexts": [
-      "contexts"
-    ],
-    "Stacks": [
-      "stackOutputs"
-    ],
-    "untagged": [
-      "sessionDeleteAll"
-    ]
-  }
+  "accepted": [
+    {
+      "reason": "P18b",
+      "note": "Waits on <PD-99> & more.",
+      "operations": [
+        "contexts",
+        "sessionDeleteAll",
+        "stackOutputs"
+      ]
+    }
+  ]
 }

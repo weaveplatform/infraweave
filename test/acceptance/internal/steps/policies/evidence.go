@@ -61,7 +61,7 @@ func registerEvidenceReaders(sc *godog.ScenarioContext, w *harness.World) {
 		})
 	})
 	sc.Step(
-		`^token "(\w+)" reads all six evidence operations for run "([^"]+)" and policy "([^"]+)" as "(root|unbound|child-admin|foreign|expired|feature-disabled)" through ([AB])$`,
+		`^token "(\w+)" reads all six evidence operations for run "([^"]+)" and policy "([^"]+)" as "(root|unbound|space-reader|policy-tester|foreign|expired|feature-disabled)" through ([AB])$`,
 		func(ctx context.Context, token, run, policy, mode, replica string) error {
 			paths := evidencePaths(w, run, policy)
 			for i, path := range paths {
@@ -71,7 +71,7 @@ func registerEvidenceReaders(sc *godog.ScenarioContext, w *harness.World) {
 					want = http.StatusForbidden
 				case "unbound":
 					want = http.StatusNotFound
-				case "child-admin":
+				case "space-reader":
 					if i == 0 || i == 4 || i == 5 {
 						want = http.StatusForbidden
 					}

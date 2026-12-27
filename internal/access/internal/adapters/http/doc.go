@@ -80,8 +80,10 @@
 // answering 404 to the disable; every ApiKey answer names a personal
 // key's owner. Every User answer, of apiKeyUser, viewer and
 // authSessionAccount, is composed from the principal, the user service's
-// LastSignInKind as identityProvider (EMPTY before a sign-in through a
-// provider, and for an API key), and the apikey service's Held: apiKeys, ownedApiKeys and canCreatePersonalApiKey are
+// Profile (identityProvider, EMPTY before a sign-in through a provider and
+// for an API key, email, avatarURL, since and isFirstUser), the mfa
+// service's Own keys, and the apikey service's Held: apiKeys,
+// ownedApiKeys and canCreatePersonalApiKey are
 // that service's answers from its own rules, never a copy of them, and
 // actions the evaluator's actions on each space of the
 // account where the caller holds any. Each ApiKey's

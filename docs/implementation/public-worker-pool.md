@@ -19,6 +19,7 @@ worker:
     preparing_timeout: 15m
     allowed_registries: [ghcr.io]
     outgoing_ip_addresses: []
+    outgoing_ipv6_cidrs: []
 ```
 
 The default registry selectors are `azurecr.io`,
@@ -48,8 +49,10 @@ policy and retains its existing image behavior.
 The preparation timeout must be positive whole seconds. Outgoing addresses are
 an operator assertion of canonical IPv4/IPv6 literals, with no duplicates or
 IPv4-mapped/zone-qualified forms; configuration does not provision or verify NAT.
-`GET /outgoing-ip-addresses` answers these addresses while public execution is
-enabled and none while it is disabled.
+Outgoing IPv6 ranges are the same assertion as canonical IPv6 CIDRs, such as
+`2001:db8:1::/48`, with no host bits set and no duplicates.
+`GET /outgoing-ip-addresses` and `GET /outgoing-ipv6-cidrs` answer these while
+public execution is enabled and none while it is disabled.
 
 ## Credentials and rotation
 

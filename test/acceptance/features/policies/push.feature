@@ -20,8 +20,13 @@ Feature: Git push policy workflow
     And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","namespace":"acme/platform","repository":"infra","branch":"main","provider":"GITLAB","space":"acme","projectRoot":"root","vendorConfig":{"terraform":{}}},"manageState":true}' through B
     And it answers 201
     And token "h" eventually reads the stack "infra" tracking the commit kept as "seed" through A
-  Scenario: A custom ignore suppresses a tracked push and records its policy reason
-    Given token "h" sends "POST /api/v1/policies" with '{"name":"Freeze pushes","type":"GIT_PUSH","body":"package infraweave\nignore := true\n"}' through A
+  Scenario: A custom ignore suppresses a tracked push and records the policy that decided it
+    Given token "h" sends "POST /api/v1/policies" with '{"name":"Track pushes","type":"GIT_PUSH","body":"package infraweave\ntrack := true\n"}' through A
+    And it answers 201
+    And the answer's id names "tracking"
+    And token "h" sends "PUT /api/v1/stacks/infra/policies/{tracking}" through B
+    And it answers 200
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Freeze pushes","type":"GIT_PUSH","body":"package infraweave\nignore := true\n"}' through A
     And it answers 201
     And the answer's id names "policy"
     And token "h" sends "PUT /api/v1/stacks/infra/policies/{policy}" through B
@@ -33,6 +38,11 @@ Feature: Git push policy workflow
     And GitLab push "ignoredPush" for integration "integration" settles with 0 runs and 1 stack jobs
     When token "h" searches ignored triggers of stack "infra" with '{}' through B
     Then the ignored-trigger answer has 1 records for commit "ignored" with reason "CUSTOM_POLICY" and tag ""
+    And the ignored trigger was decided by the policies '[{"policyName":"Freeze pushes","policy":{"id":"{policy}"}}]'
+    When token "h" sends "DELETE /api/v1/policies/{policy}?force=true" through A
+    Then it answers 200
+    When token "h" searches ignored triggers of stack "infra" with '{}' through B
+    Then the ignored trigger was decided by the policies '[{"policyName":"Freeze pushes"}]'
 
   Scenario Outline: A selected policy without an explicit ignore has its own no-trigger reason
     Given token "h" sends "POST /api/v1/policies" with '{"name":"No automatic run","type":"GIT_PUSH","body":"package infraweave\n<body>\n"}' through A
@@ -47,6 +57,7 @@ Feature: Git push policy workflow
     And GitLab push "ignoredPush" for integration "integration" settles with 0 runs and 1 stack jobs
     When token "h" searches ignored triggers of stack "infra" with '{}' through B
     Then the ignored-trigger answer has 1 records for commit "ignored" with reason "CUSTOM_POLICY_NO_TRIGGER" and tag ""
+    And the ignored trigger was decided by the policies '[{"policyName":"No automatic run","policy":{"id":"{policy}"}}]'
     When token "h" sends "GET /api/v1/stacks/infra" through A
     Then the answer tracks the commit kept as "<selected>" at the branch head kept as "ignored"
 

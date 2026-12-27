@@ -60,10 +60,13 @@ type Commit struct {
 // It must use the supplied context for its database work and make no external
 // calls. An error is returned unchanged through wrapping; no run is created.
 type CreateRequest struct {
-	Account     kernel.AccountID
-	Stack       kernel.ULID
-	Type        kernel.RunType
-	Commit      Commit
+	Account kernel.AccountID
+	Stack   kernel.ULID
+	Type    kernel.RunType
+	Commit  Commit
+	// Commits are the hashes of every commit a push bundled into the run,
+	// Commit's among them, oldest first; none for a run on Commit alone.
+	Commits     []string
 	TriggeredBy string
 	// PolicyLockCaller is a stack-policy owner key, never a human caller key.
 	// Ordinary internal triggers leave it empty.

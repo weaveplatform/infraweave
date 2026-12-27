@@ -7,7 +7,11 @@ Feature: A tracked run waiting for confirmation is confirmed or discarded
   lock. Each names the run, or by default acts on the run that holds the
   stack's lock. Discarding all of a stack's runs discards each that waits,
   the unconfirmed run and those queued behind it, oldest first, with the
-  note. Here the scenario is the worker: it registers with the
+  note. A tracked run names the tracked runs of its branch created right
+  before and after it. A run says whether it last changed its stack's
+  state, and why it cannot be confirmed: a state other than UNCONFIRMED,
+  a saved plan that has expired, an approval it waits for, or the
+  caller's lack of RUN_CONFIRM. Here the scenario is the worker: it registers with the
   pool's key, claims the run, opens its specification for the in-run API
   token, and reports its phases through the worker API. The in-run API
   token authenticates only while its run plans, applies or performs, and
@@ -55,7 +59,10 @@ Feature: A tracked run waiting for confirmation is confirmed or discarded
     And the answer's action is '"pause"'
     And the answer's state is '"UNCONFIRMED"'
     When token "h" sends "GET /api/v1/runs/{run}" through A
-    Then the answer's allowedActions is '["RUN_CONFIRM","RUN_DISCARD","RUN_TARGETED_REPLAN","RUN_PRIORITIZE_SET","RUN_COMMENT"]'
+    Then the answer's canConfirm is 'true'
+    And the answer leaves out "confirmBlocker"
+    And the answer's expired is 'false'
+    And the answer's allowedActions is '["RUN_CONFIRM","RUN_DISCARD","RUN_TARGETED_REPLAN","RUN_PRIORITIZE_SET","RUN_COMMENT"]'
     When token "h" sends "POST /api/v1/stacks/infra/runs/confirm" with '{"note":"Looks good"}' through B
     Then it answers 200
     And the answer's id is '"{run}"'
@@ -145,3 +152,74 @@ Feature: A tracked run waiting for confirmation is confirmed or discarded
     Then it answers a 404 problem "not-found"
     When token "h" sends "POST /api/v1/stacks/infra/runs/confirm" with '{"run":"{run}","approve":true}' through B
     Then it answers a 400 problem "invalid-request"
+
+  @op:run @op:stackRuns @case:success
+  Scenario: A tracked run names the tracked runs beside it, a proposed run none, and the one that last changed the stack's state
+    Given a commit to "main" of "infra" changing "main.tf"
+    And the head of "main" of "infra" is kept as "second"
+    And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{second}"}' through A
+    And it answers 200
+    And the answer's id names "proposed"
+    And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{second}"}' through B
+    And it answers 200
+    And the answer's id names "queued"
+    When token "h" sends "GET /api/v1/runs/{run}" through A
+    Then it answers 200
+    And the answer leaves out "previous"
+    And the answer's next is '{"id":"{queued}"}'
+    And the answer's isMostRecent is 'true'
+    And the answer's canConfirm is 'false'
+    And the answer's confirmBlocker is '"this run is not confirmable"'
+    When token "h" sends "GET /api/v1/runs/{queued}" through B
+    Then it answers 200
+    And the answer's previous is '{"id":"{run}"}'
+    And the answer leaves out "next"
+    And the answer's isMostRecent is 'false'
+    When token "h" sends "GET /api/v1/runs/{proposed}" through A
+    Then it answers 200
+    And the answer leaves out "previous"
+    And the answer leaves out "next"
+    And the answer's isMostRecent is 'false'
+
+  @objectstore
+  @op:run @op:runConfirm @case:failure
+  Scenario: A run whose saved plan expired answers expired and cannot be confirmed, only discarded
+    Given token "rt" uploads the workspace "workspace" of the run "run" in state version 5 holding "saved plan" through A
+    And token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"succeeded","state":"PLANNING","stateVersion":5,"delta":{"add":1,"change":0,"delete":0,"import":0,"outputs":false}}' through B
+    And the answer's state is '"UNCONFIRMED"'
+    When token "h" sends "GET /api/v1/runs/{run}" through A
+    Then the answer's expired is 'false'
+    And the answer's canConfirm is 'true'
+    Given the saved workspace of the run "run" expires
+    When token "h" sends "GET /api/v1/runs/{run}" through B
+    Then the answer's expired is 'true'
+    And the answer's canConfirm is 'false'
+    And the answer's confirmBlocker is '"a confirm needs the plan the run saved, which has expired"'
+    When token "h" sends "POST /api/v1/stacks/infra/runs/confirm" with '{"run":"{run}"}' through A
+    Then it answers a 409 problem "invalid-state"
+    And the problem's detail names "the plan the run saved, which has expired"
+    When token "h" sends "POST /api/v1/stacks/infra/runs/discard" with '{"run":"{run}"}' through B
+    Then it answers 200
+    And the answer's state is '"DISCARDED"'
+    And the answer's expired is 'false'
+
+  @op:run @case:failure
+  Scenario: A run waiting for an approval, or read by a caller without RUN_CONFIRM, says so
+    Given token "h" sends "POST /api/v1/policies" with '{"name":"Confirm review","type":"APPROVAL","space":"legacy","body":"package infraweave\napprove if { count(input.reviews.current.approvals) > 0 }\n"}' through A
+    And it answers 201
+    And the answer's id names "policy"
+    And token "h" sends "PUT /api/v1/stacks/infra/policies/{policy}" through B
+    And it answers 200
+    When token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"succeeded","state":"PLANNING","stateVersion":5,"delta":{"add":1,"change":0,"delete":0,"import":0,"outputs":false}}' through B
+    Then the answer's state is '"UNCONFIRMED"'
+    When token "h" sends "GET /api/v1/runs/{run}" through A
+    Then the answer's canConfirm is 'false'
+    And the answer's confirmBlocker is '"confirmation needs approval from every applicable policy"'
+    When token "h" sends "POST /api/v1/stacks/infra/runs/review" with '{"run":"{run}","decision":"APPROVE"}' through B
+    Then it answers 200
+    When token "h" sends "GET /api/v1/runs/{run}" through A
+    Then the answer's canConfirm is 'true'
+    Given the noRole key is space-reader on the space "legacy"
+    When token "m" sends "GET /api/v1/runs/{run}" through B
+    Then the answer's canConfirm is 'false'
+    And the answer's confirmBlocker is '"You may not perform RUN_CONFIRM here."'

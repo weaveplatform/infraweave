@@ -15,8 +15,8 @@
 // integrations and attachments PurgeBatch rows at a time, the Azure ones
 // with their Entra applications and the Google Cloud ones with their
 // service accounts, which internal/app runs for each
-// accessapi.Deleted; StackAwsAttachments is the
-// stacksapi.StackAwsAttachments internal/app binds into stacks, whose view
+// accessapi.Deleted; StackAttachments is the
+// stacksapi.StackCloudAttachments internal/app binds into stacks, whose view
 // lists each stack's attachments, and StackCredentials the
 // stacksapi.StackCredentials it binds there too, whose view lists the
 // computed credential variables and the Google Cloud integration; Credentials is the cloudapi.Credentials

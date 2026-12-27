@@ -160,16 +160,7 @@ func registerCatalogue(sc *godog.ScenarioContext, w *harness.World) {
 				stored.Type != template.Type {
 				return fmt.Errorf("%w: template import lost source/dialect/type: %d", harness.ErrStep, response.Status)
 			}
-			var origin string
-			if err := w.Row(
-				ctx,
-				`SELECT template_origin FROM policies WHERE account_id=$1 AND id=$2`,
-				[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.UUIDOf(stored.Id)},
-				&origin,
-			); err != nil {
-				return err
-			}
-			if origin != id {
+			if stored.Template == nil || stored.Template.Id != id {
 				return fmt.Errorf("%w: template origin not retained", harness.ErrStep)
 			}
 			simulation := api.PolicySimulateInput{Type: stored.Type, Body: stored.Body, EngineType: &stored.EngineType, Input: input}

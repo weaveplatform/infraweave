@@ -1,7 +1,11 @@
 //nolint:tagliatelle // Notification routes retain the published policy rule names.
 package api
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/weaveplatform/infraweave/internal/kernel"
+)
 
 // PushDecision retains directives for the VCS caller. FailedCheck requests the
 // fail-closed status even though an evaluation error creates no run.
@@ -22,6 +26,9 @@ type PushDecision struct {
 	Unlock               string   `json:"unlock"`
 	ModuleVersion        string   `json:"moduleVersion"`
 	Priority             string   `json:"priority"`
+	// IgnoredBy names the policies whose own decision or failure set Ignore, in
+	// receipt order.
+	IgnoredBy []kernel.ULID `json:"-"`
 }
 
 // TriggerDecision contains only requested targets; their account, reach and

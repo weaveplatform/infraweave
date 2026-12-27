@@ -5,7 +5,7 @@
 // invalid-state; reads runs, a
 // stack's lists of runs and a search of them through the read service,
 // each as the API's Run with its history oldest first, its comments, and
-// its guards as canRetry, canPromote and the sentences of their
+// its guards as canRetry, canPromote, canConfirm and the sentences of their
 // blockers; acts on runs through the control service, answering a
 // *control.Refused 409 invalid-state with what the action needs and a
 // *control.Blocked 403 forbidden with the blocking variant the caller

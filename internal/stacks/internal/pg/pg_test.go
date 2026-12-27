@@ -61,6 +61,13 @@ func TestAccStore(t *testing.T) {
 	if got, err := s.ByIDs(ctx, other, []kernel.ULID{id}); err != nil || len(got) != 0 {
 		t.Errorf("ByIDs of another account = %+v, %v", got, err)
 	}
+	whole, err := s.ReadAll(ctx, acct, []kernel.ULID{id, kernel.NewULID()})
+	if err != nil || len(whole) != 1 || whole[id].Stack != want || whole[id].Vendor != "terraform" {
+		t.Errorf("ReadAll = %+v, %v; want only %+v", whole, err, want)
+	}
+	if got, err := s.ReadAll(ctx, other, []kernel.ULID{id}); err != nil || len(got) != 0 {
+		t.Errorf("ReadAll of another account = %+v, %v", got, err)
+	}
 	err = tx.Do(ctx, db, tx.Options{}, func(ctx context.Context) error {
 		_, err := s.Get(ctx, acct, id)
 		return err

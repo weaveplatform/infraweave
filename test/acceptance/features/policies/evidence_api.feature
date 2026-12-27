@@ -1,8 +1,9 @@
 @postgres @policy-workflows @policy-evidence
 Feature: Policy sample and capture APIs enforce evidence ownership
   Public readers must distinguish safe metadata from private input and print.
-  Root administration is required for captured input, even when a caller
-  administers the owning child space. Account ownership precedes object reads.
+  Captured input opens to the root administrator and, for a policy that attaches
+  to stacks, to a holder of POLICY_SIMULATE where the policy lives and ran.
+  Account ownership precedes object reads.
   ref: decisions 0003, 0007 and 0009; #662
 
   Background:

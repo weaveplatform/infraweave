@@ -39,7 +39,8 @@ type Space struct {
 }
 
 // Role is a role as the evaluator needs it. Actions are a custom role's;
-// a system role's come from role.SystemActions.
+// a system role's come from role.SystemActions. Each brings the narrower
+// actions it covers.
 type Role struct {
 	ID      kernel.ULID
 	Slug    string
@@ -126,7 +127,7 @@ func Build(d Data) *Snapshot {
 		if r.System {
 			actions, _ = role.SystemActions(r.Slug)
 		}
-		s.roles[r.ID] = grantRole{id: r.ID, slug: r.Slug, system: r.System, actions: set(actions)}
+		s.roles[r.ID] = grantRole{id: r.ID, slug: r.Slug, system: r.System, actions: set(accessapi.WithCovered(actions))}
 		if r.System && r.Slug == role.SpaceReader {
 			s.reader.id = r.ID
 		}

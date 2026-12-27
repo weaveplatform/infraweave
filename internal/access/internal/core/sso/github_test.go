@@ -42,9 +42,11 @@ func TestUnitGitHubEndpoints(t *testing.T) {
 
 func TestUnitGitHubIdentity(t *testing.T) {
 	id, err := sso.GitHubIdentity(sso.GitHubUser{
-		ID: 42, Login: "octo", Email: "octo@example.com", Teams: []string{"ops", "dev", "ops", ""}, Role: sso.GitHubMember,
+		ID: 42, Login: "octo", Email: "octo@example.com", AvatarURL: "https://avatars.test/u/42",
+		Teams: []string{"ops", "dev", "ops", ""}, Role: sso.GitHubMember,
 	}, "acme-gh")
 	if err != nil || id.Subject != "42" || id.Login != "octo" || id.Name != "octo" || id.Email != "octo@example.com" ||
+		id.AvatarURL != "https://avatars.test/u/42" ||
 		!slices.Equal(id.Groups, []string{"acme-gh/dev", "acme-gh/ops"}) || id.Admin {
 		t.Errorf("a member: %+v, %v", id, err)
 	}

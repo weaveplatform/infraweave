@@ -67,8 +67,16 @@ const (
 	APIKEYREAD                               Action = "API_KEY_READ"
 	APIKEYRESET                              Action = "API_KEY_RESET"
 	APIKEYUPDATE                             Action = "API_KEY_UPDATE"
+	AZUREINTEGRATIONCLEARCONSENT             Action = "AZURE_INTEGRATION_CLEAR_CONSENT"
+	AZUREINTEGRATIONCONFIRMCONSENT           Action = "AZURE_INTEGRATION_CONFIRM_CONSENT"
+	BLUEPRINTDEPLOYMENTTASKCREATE            Action = "BLUEPRINT_DEPLOYMENT_TASK_CREATE"
+	CONTEXTADDPLAINTEXTCONFIG                Action = "CONTEXT_ADD_PLAINTEXT_CONFIG"
+	CONTEXTADDSECRETCONFIG                   Action = "CONTEXT_ADD_SECRET_CONFIG"
 	CONTEXTCREATE                            Action = "CONTEXT_CREATE"
+	CONTEXTCREATEPLAINTEXT                   Action = "CONTEXT_CREATE_PLAINTEXT"
 	CONTEXTDELETE                            Action = "CONTEXT_DELETE"
+	CONTEXTDELETEPLAINTEXTCONFIG             Action = "CONTEXT_DELETE_PLAINTEXT_CONFIG"
+	CONTEXTDELETESECRETCONFIG                Action = "CONTEXT_DELETE_SECRET_CONFIG"
 	CONTEXTUPDATE                            Action = "CONTEXT_UPDATE"
 	CREATEBLUEPRINTDEPLOYMENT                Action = "CREATE_BLUEPRINT_DEPLOYMENT"
 	CREATEBLUEPRINTSVERSIONEDGROUP           Action = "CREATE_BLUEPRINTS_VERSIONED_GROUP"
@@ -122,6 +130,10 @@ const (
 	MODULETRIGGERVERSION                     Action = "MODULE_TRIGGER_VERSION"
 	MODULEUPLOADLOCALWORKSPACE               Action = "MODULE_UPLOAD_LOCAL_WORKSPACE"
 	MODULEVERSIONDELETE                      Action = "MODULE_VERSION_DELETE"
+	POLICYCREATE                             Action = "POLICY_CREATE"
+	POLICYDELETE                             Action = "POLICY_DELETE"
+	POLICYSIMULATE                           Action = "POLICY_SIMULATE"
+	POLICYUPDATE                             Action = "POLICY_UPDATE"
 	REPOCREATE                               Action = "REPO_CREATE"
 	REPODELETE                               Action = "REPO_DELETE"
 	REPOUPDATE                               Action = "REPO_UPDATE"
@@ -154,6 +166,8 @@ const (
 	SPACESHAREMODULE                         Action = "SPACE_SHARE_MODULE"
 	SPACEWRITE                               Action = "SPACE_WRITE"
 	STACKADDCONFIG                           Action = "STACK_ADD_CONFIG"
+	STACKADDPLAINTEXTCONFIG                  Action = "STACK_ADD_PLAINTEXT_CONFIG"
+	STACKADDSECRETCONFIG                     Action = "STACK_ADD_SECRET_CONFIG"
 	STACKAWSINTEGRATIONATTACH                Action = "STACK_AWS_INTEGRATION_ATTACH"
 	STACKAWSINTEGRATIONDETACH                Action = "STACK_AWS_INTEGRATION_DETACH"
 	STACKAWSINTEGRATIONUPDATE                Action = "STACK_AWS_INTEGRATION_UPDATE"
@@ -165,6 +179,10 @@ const (
 	STACKCREATE                              Action = "STACK_CREATE"
 	STACKDELETE                              Action = "STACK_DELETE"
 	STACKDELETECONFIG                        Action = "STACK_DELETE_CONFIG"
+	STACKDELETEPLAINTEXTCONFIG               Action = "STACK_DELETE_PLAINTEXT_CONFIG"
+	STACKDELETESECRETCONFIG                  Action = "STACK_DELETE_SECRET_CONFIG"
+	STACKDEPENDENCIESMANAGE                  Action = "STACK_DEPENDENCIES_MANAGE"
+	STACKDEPENDENCIESREFERENCESMANAGE        Action = "STACK_DEPENDENCIES_REFERENCES_MANAGE"
 	STACKDISABLE                             Action = "STACK_DISABLE"
 	STACKENABLE                              Action = "STACK_ENABLE"
 	STACKGCPINTEGRATIONCREATE                Action = "STACK_GCP_INTEGRATION_CREATE"
@@ -239,9 +257,25 @@ func (e Action) Valid() bool {
 		return true
 	case APIKEYUPDATE:
 		return true
+	case AZUREINTEGRATIONCLEARCONSENT:
+		return true
+	case AZUREINTEGRATIONCONFIRMCONSENT:
+		return true
+	case BLUEPRINTDEPLOYMENTTASKCREATE:
+		return true
+	case CONTEXTADDPLAINTEXTCONFIG:
+		return true
+	case CONTEXTADDSECRETCONFIG:
+		return true
 	case CONTEXTCREATE:
 		return true
+	case CONTEXTCREATEPLAINTEXT:
+		return true
 	case CONTEXTDELETE:
+		return true
+	case CONTEXTDELETEPLAINTEXTCONFIG:
+		return true
+	case CONTEXTDELETESECRETCONFIG:
 		return true
 	case CONTEXTUPDATE:
 		return true
@@ -349,6 +383,14 @@ func (e Action) Valid() bool {
 		return true
 	case MODULEVERSIONDELETE:
 		return true
+	case POLICYCREATE:
+		return true
+	case POLICYDELETE:
+		return true
+	case POLICYSIMULATE:
+		return true
+	case POLICYUPDATE:
+		return true
 	case REPOCREATE:
 		return true
 	case REPODELETE:
@@ -413,6 +455,10 @@ func (e Action) Valid() bool {
 		return true
 	case STACKADDCONFIG:
 		return true
+	case STACKADDPLAINTEXTCONFIG:
+		return true
+	case STACKADDSECRETCONFIG:
+		return true
 	case STACKAWSINTEGRATIONATTACH:
 		return true
 	case STACKAWSINTEGRATIONDETACH:
@@ -434,6 +480,14 @@ func (e Action) Valid() bool {
 	case STACKDELETE:
 		return true
 	case STACKDELETECONFIG:
+		return true
+	case STACKDELETEPLAINTEXTCONFIG:
+		return true
+	case STACKDELETESECRETCONFIG:
+		return true
+	case STACKDEPENDENCIESMANAGE:
+		return true
+	case STACKDEPENDENCIESREFERENCESMANAGE:
 		return true
 	case STACKDISABLE:
 		return true
@@ -1247,6 +1301,21 @@ const (
 func (e ExternalIntegrationConfigServiceNowKind) Valid() bool {
 	switch e {
 	case ExternalIntegrationConfigServiceNowKindExternalIntegrationConfigServiceNow:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FeaturePreviewUnavailableReason.
+const (
+	FeaturePreviewUnavailableReasonPLAN FeaturePreviewUnavailableReason = "PLAN"
+)
+
+// Valid indicates whether the value is a known member of the FeaturePreviewUnavailableReason enum.
+func (e FeaturePreviewUnavailableReason) Valid() bool {
+	switch e {
+	case FeaturePreviewUnavailableReasonPLAN:
 		return true
 	default:
 		return false
@@ -3832,9 +3901,12 @@ type AzureDevOpsRepoIntegration struct {
 	OrganizationURL string `json:"organizationURL"`
 
 	// Space A reference to a Space; fetch it with GET /spaces/{spaceId}.
-	Space          *SpaceRef `json:"space,omitempty"`
-	UseGitCheckout bool      `json:"useGitCheckout"`
-	UserFacingHost string    `json:"userFacingHost"`
+	Space *SpaceRef `json:"space,omitempty"`
+
+	// Ulid Unique identifier of the integration (ULID)
+	Ulid           string `json:"ulid"`
+	UseGitCheckout bool   `json:"useGitCheckout"`
+	UserFacingHost string `json:"userFacingHost"`
 
 	// VcsCheckOptions Additional options for configuring VCS check behavior.
 	VcsCheckOptions *VCSCheckOptions `json:"vcsCheckOptions,omitempty"`
@@ -4253,8 +4325,11 @@ type BitbucketDatacenterIntegration struct {
 	Name   string                             `json:"name"`
 
 	// Space A reference to a Space; fetch it with GET /spaces/{spaceId}.
-	Space          *SpaceRef `json:"space,omitempty"`
-	UseGitCheckout bool      `json:"useGitCheckout"`
+	Space *SpaceRef `json:"space,omitempty"`
+
+	// Ulid Unique identifier of the integration (ULID)
+	Ulid           string `json:"ulid"`
+	UseGitCheckout bool   `json:"useGitCheckout"`
 
 	// UserFacingHost The host every user-facing URL of the integration names.
 	UserFacingHost string `json:"userFacingHost"`
@@ -4661,6 +4736,9 @@ type Context struct {
 
 	// SpaceDetails A reference to a Space; fetch it with GET /spaces/{spaceId}.
 	SpaceDetails SpaceRef `json:"spaceDetails"`
+
+	// Ulid Unique identifier of the context (ULID)
+	Ulid string `json:"ulid"`
 
 	// UpdatedAt Unix timestamp of the last context update.
 	UpdatedAt int32 `json:"updatedAt"`
@@ -5382,6 +5460,9 @@ type FeaturePreviewFeature struct {
 
 	// PersonalEnabled False while the member has opted out of this preview alone, which hides it in the member's own clients and refuses nothing. Opting out of every preview leaves it unchanged. It is true for a caller that is not a member.
 	PersonalEnabled bool `json:"personalEnabled"`
+
+	// UnavailableReason Why nobody in the account can have the preview on.
+	UnavailableReason *FeaturePreviewUnavailableReason `json:"unavailableReason,omitempty"`
 }
 
 // FeaturePreviewPersonalSettings The caller's own setting, present only when the caller is a member, signed in or through a personal API key.
@@ -5401,6 +5482,9 @@ type FeaturePreviewSetPersonalFeatureEnabledRequest struct {
 	// Enabled Whether the member sees this feature preview in their own clients.
 	Enabled bool `json:"enabled"`
 }
+
+// FeaturePreviewUnavailableReason Why nobody in the account can have the preview on.
+type FeaturePreviewUnavailableReason string
 
 // FederationProvider All supported federation providers.
 type FederationProvider string
@@ -5473,10 +5557,14 @@ type GitHubAppStatus string
 // GithubAppCreateFromManifestRequest The code a GitHub App's host redirected back with, and the form's state.
 type GithubAppCreateFromManifestRequest struct {
 	// Code The code the App's host redirected back with.
-	Code string `json:"code"`
+	Code        string          `json:"code"`
+	CustomInput *CustomVCSInput `json:"customInput,omitempty"`
 
 	// State The state of the manifest form the App was created from.
 	State string `json:"state"`
+
+	// TriggerRunPerCommit Whether a push of several commits starts a run for each of them rather than one for the last. It is off when omitted.
+	TriggerRunPerCommit *bool `json:"triggerRunPerCommit,omitempty"`
 }
 
 // GithubEnterpriseIntegration GithubEnterpriseIntegration shows GitHub Enterprise integration details.
@@ -5497,9 +5585,12 @@ type GithubEnterpriseIntegration struct {
 	Name   string                          `json:"name"`
 
 	// Space A reference to a Space; fetch it with GET /spaces/{spaceId}.
-	Space          *SpaceRef `json:"space,omitempty"`
-	UseGitCheckout bool      `json:"useGitCheckout"`
-	UserFacingHost string    `json:"userFacingHost"`
+	Space *SpaceRef `json:"space,omitempty"`
+
+	// TriggerRunPerCommit Whether a push of several commits starts a run for each of them rather than one for the last.
+	TriggerRunPerCommit bool   `json:"triggerRunPerCommit"`
+	UseGitCheckout      bool   `json:"useGitCheckout"`
+	UserFacingHost      string `json:"userFacingHost"`
 
 	// VcsCheckOptions Additional options for configuring VCS check behavior.
 	VcsCheckOptions *VCSCheckOptions `json:"vcsCheckOptions,omitempty"`
@@ -5513,12 +5604,15 @@ type GithubEnterpriseIntegrationKind string
 
 // GithubEnterpriseIntegrationCreateRequest The arguments of githubEnterpriseIntegrationCreate not carried in the path.
 type GithubEnterpriseIntegrationCreateRequest struct {
-	ApiHost        string          `json:"apiHost"`
-	AppID          string          `json:"appID"`
-	CustomInput    *CustomVCSInput `json:"customInput,omitempty"`
-	PrivateKey     string          `json:"privateKey"`
-	UserFacingHost *string         `json:"userFacingHost,omitempty"`
-	WebhookSecret  *string         `json:"webhookSecret,omitempty"`
+	ApiHost     string          `json:"apiHost"`
+	AppID       string          `json:"appID"`
+	CustomInput *CustomVCSInput `json:"customInput,omitempty"`
+	PrivateKey  string          `json:"privateKey"`
+
+	// TriggerRunPerCommit Whether a push of several commits starts a run for each of them rather than one for the last. It is off when omitted.
+	TriggerRunPerCommit *bool   `json:"triggerRunPerCommit,omitempty"`
+	UserFacingHost      *string `json:"userFacingHost,omitempty"`
+	WebhookSecret       *string `json:"webhookSecret,omitempty"`
 }
 
 // GithubEnterpriseIntegrationInstallation GithubEnterpriseIntegrationInstallation represents a single GitHub Enterprise
@@ -5532,11 +5626,14 @@ type GithubEnterpriseIntegrationInstallation struct {
 
 // GithubEnterpriseIntegrationUpdateRequest The arguments of githubEnterpriseIntegrationUpdate not carried in the path.
 type GithubEnterpriseIntegrationUpdateRequest struct {
-	ApiHost        string                   `json:"apiHost"`
-	CustomInput    CustomVCSUpdateInputBody `json:"customInput"`
-	PrivateKey     *string                  `json:"privateKey,omitempty"`
-	UserFacingHost *string                  `json:"userFacingHost,omitempty"`
-	WebhookSecret  string                   `json:"webhookSecret"`
+	ApiHost     string                   `json:"apiHost"`
+	CustomInput CustomVCSUpdateInputBody `json:"customInput"`
+	PrivateKey  *string                  `json:"privateKey,omitempty"`
+
+	// TriggerRunPerCommit Whether a push of several commits starts a run for each of them rather than one for the last. The current setting is kept when omitted.
+	TriggerRunPerCommit *bool   `json:"triggerRunPerCommit,omitempty"`
+	UserFacingHost      *string `json:"userFacingHost,omitempty"`
+	WebhookSecret       string  `json:"webhookSecret"`
 }
 
 // GitlabIntegration GitlabIntegration shows Gitlab integration details.
@@ -5552,9 +5649,12 @@ type GitlabIntegration struct {
 	Name   string                `json:"name"`
 
 	// Space A reference to a Space; fetch it with GET /spaces/{spaceId}.
-	Space          *SpaceRef `json:"space,omitempty"`
-	UseGitCheckout bool      `json:"useGitCheckout"`
-	UserFacingHost string    `json:"userFacingHost"`
+	Space *SpaceRef `json:"space,omitempty"`
+
+	// Ulid Unique identifier of the integration (ULID)
+	Ulid           string `json:"ulid"`
+	UseGitCheckout bool   `json:"useGitCheckout"`
+	UserFacingHost string `json:"userFacingHost"`
 
 	// VcsCheckOptions Additional options for configuring VCS check behavior.
 	VcsCheckOptions *VCSCheckOptions `json:"vcsCheckOptions,omitempty"`
@@ -6243,6 +6343,9 @@ type Module struct {
 	// Module's original VCS provider has been removed.
 	ApiHost *string `json:"apiHost,omitempty"`
 
+	// AttachedAwsIntegrations The AWS integrations attached to the module.
+	AttachedAwsIntegrations []StackAwsIntegrationAttachment `json:"attachedAwsIntegrations"`
+
 	// AttachedAzureIntegrations List of Azure integrations attached to this Module.
 	AttachedAzureIntegrations []StackAzureIntegrationAttachment `json:"attachedAzureIntegrations"`
 
@@ -6798,6 +6901,9 @@ type OpenTofuRuntimeConfig struct {
 	// ExternalStateAccessEnabled Whether external state access is enabled.
 	ExternalStateAccessEnabled bool `json:"externalStateAccessEnabled"`
 
+	// LockfileReadonly When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then leaves the dependency lock file as it is and fails when the file does not lock a provider the configuration needs.
+	LockfileReadonly bool `json:"lockfileReadonly"`
+
 	// UseSmartSanitization Whether smart sanitization is enabled.
 	UseSmartSanitization bool `json:"useSmartSanitization"`
 
@@ -7215,6 +7321,9 @@ type PlanPoliciesOutcome struct {
 	Deny []string `json:"deny"`
 	Id   string   `json:"id"`
 
+	// Info List of info messages, which never change the run's outcome.
+	Info []string `json:"info"`
+
 	// Warn List of warning messages.
 	Warn []string `json:"warn"`
 }
@@ -7234,6 +7343,9 @@ type PluginRef struct {
 // Policy Policy is a rule or collection of rules that allow injecting custom logic into
 // infraweave's decision points.
 type Policy struct {
+	// AllowedActions The policy actions the caller may perform on the policy.
+	AllowedActions []Action `json:"allowedActions"`
+
 	// AttachedIntentProjects List of intent projects attached to this Policy
 	AttachedIntentProjects []PolicyIntentProjectAttachment `json:"attachedIntentProjects"`
 
@@ -7287,8 +7399,14 @@ type Policy struct {
 	// SpaceDetails A reference to a Space; fetch it with GET /spaces/{spaceId}.
 	SpaceDetails SpaceRef `json:"spaceDetails"`
 
+	// Template A reference to a PolicyTemplate; fetch it with GET /policy-templates/{policyTemplateId}.
+	Template *PolicyTemplateRef `json:"template,omitempty"`
+
 	// Type PolicyType represents a type of policy.
 	Type PolicyType `json:"type"`
+
+	// Ulid Unique identifier of the policy (ULID)
+	Ulid string `json:"ulid"`
 
 	// UpdatedAt Unix timestamp of the last policy update.
 	UpdatedAt int32 `json:"updatedAt"`
@@ -7376,7 +7494,7 @@ type PolicyEvaluationRecordConnection struct {
 	Node PolicyEvaluationRecord `json:"node"`
 }
 
-// PolicyEvaluationSample A retained policy evaluation. Raw input, source, results and print require root-space administration after account and policy ownership checks. An expired or unavailable sample returns not-found.
+// PolicyEvaluationSample A retained policy evaluation. Raw input, source, results and print require administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. An expired or unavailable sample returns not-found.
 type PolicyEvaluationSample struct {
 	// Body Body of the original policy.
 	Body string `json:"body"`
@@ -7396,7 +7514,7 @@ type PolicyEvaluationSample struct {
 	// Outcome Synthetic (single-word) representation of the policy outcome, such as allow, warn or deny.
 	Outcome string `json:"outcome"`
 
-	// Print Captured policy print output, protected by the same root-space administration check as input.
+	// Print Captured policy print output, protected as the input is.
 	Print string `json:"print"`
 
 	// PrintTruncated Whether the configured print output limit truncated the captured output.
@@ -7938,6 +8056,9 @@ type Run struct {
 	// Variable values are never answered. YAML describes the supported
 	// runtime-file keys; other vendor execution flags remain in the JSON view.
 	CustomRuntimeConfig *RuntimeConfig `json:"customRuntimeConfig,omitempty"`
+
+	// DeletesStack Whether the stack is deleted when this run finishes. True only for the destroy run of a stack deletion.
+	DeletesStack bool `json:"deletesStack"`
 
 	// Delta Delta is the number of resources affected by a Run in various ways.
 	Delta *Delta `json:"delta,omitempty"`
@@ -9727,6 +9848,9 @@ type Stack struct {
 	// Description Free-form stack description for the users, supports Markdown.
 	Description *string `json:"description,omitempty"`
 
+	// DestroyedByRun A reference to a Run; fetch it with GET /runs/{runId}.
+	DestroyedByRun *RunRef `json:"destroyedByRun,omitempty"`
+
 	// DriftDetectedBy ULID of the run that detected drift on this stack.
 	// Only set when isDrifted is true. Returns null otherwise.
 	DriftDetectedBy *string `json:"driftDetectedBy,omitempty"`
@@ -9747,6 +9871,9 @@ type Stack struct {
 
 	// EntityCount Number of entities managed by this stack.
 	EntityCount int32 `json:"entityCount"`
+
+	// FailedDestroyRun A reference to a Run; fetch it with GET /runs/{runId}.
+	FailedDestroyRun *RunRef `json:"failedDestroyRun,omitempty"`
 
 	// GitSparseCheckoutPaths The list of paths that are used for sparse checkout, if any. If empty sparse checkout is not used - whole repository is checked out.
 	// Note: this field is only used if git checkout is enabled.
@@ -9908,6 +10035,9 @@ type Stack struct {
 
 	// TrackedCommitSetBy Note about who or what set the current tracked commit, if anything.
 	TrackedCommitSetBy string `json:"trackedCommitSetBy"`
+
+	// Ulid Unique identifier of the stack (ULID)
+	Ulid string `json:"ulid"`
 
 	// VcsDetached VCSDetached indicates whether the stack's VCS integration has been deleted.
 	VcsDetached bool `json:"vcsDetached"`
@@ -10134,6 +10264,9 @@ type StackConfigVendorOpenTofu struct {
 	// Kind The concrete type, for union and interface responses.
 	Kind StackConfigVendorOpenTofuKind `json:"kind"`
 
+	// LockfileReadonly When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then leaves the dependency lock file as it is and fails when the file does not lock a provider the configuration needs.
+	LockfileReadonly bool `json:"lockfileReadonly"`
+
 	// SupportedFeatures OpenTofu features supported by the configured version.
 	SupportedFeatures []OpenTofuFeatureCheck `json:"supportedFeatures"`
 
@@ -10167,6 +10300,9 @@ type StackConfigVendorOpenTofuInput struct {
 
 	// ExternalStateAccessEnabled Indicates whether you can access the Stack state file from other stacks or outside of infraweave.
 	ExternalStateAccessEnabled *bool `json:"externalStateAccessEnabled,omitempty"`
+
+	// LockfileReadonly When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then leaves the dependency lock file as it is and fails when the file does not lock a provider the configuration needs.
+	LockfileReadonly *bool `json:"lockfileReadonly,omitempty"`
 
 	// UseSmartSanitization If Smart sanitization should be used for sanitizing plans and resources.
 	// Smart sanitization will only sanitize values that have been marked as sensitive.
@@ -10869,6 +11005,9 @@ type StackPolicyAttachment struct {
 
 	// PolicyName Name of the attached Policy.
 	PolicyName string `json:"policyName"`
+
+	// PolicyTemplateSlug Slug of the library template the attached Policy was created from, if any.
+	PolicyTemplateSlug *string `json:"policyTemplateSlug,omitempty"`
 
 	// PolicyType PolicyType represents a type of policy.
 	PolicyType PolicyType `json:"policyType"`
@@ -19093,7 +19232,7 @@ type ClientInterface interface {
 
 	// ContextCreateV2WithBody Create Context
 	//
-	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -19102,7 +19241,7 @@ type ClientInterface interface {
 
 	// ContextCreateV2 Create Context
 	//
-	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -19207,7 +19346,7 @@ type ClientInterface interface {
 
 	// ContextConfigAddWithBody Add Config
 	//
-	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -19216,7 +19355,7 @@ type ClientInterface interface {
 
 	// ContextConfigAdd Add Config
 	//
-	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -19225,14 +19364,14 @@ type ClientInterface interface {
 
 	// ContextConfigDelete Delete Config
 	//
-	// Delete a config element of a context.
+	// Delete a config element of a context. CONTEXT_DELETE_PLAINTEXT_CONFIG and CONTEXT_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 	//
 	// Corresponds with DELETE /contexts/{contextId}/configs/{configId} (the `ContextConfigDelete` operationId).
 	ContextConfigDelete(ctx context.Context, contextId string, configId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ContextConfigSetWithBody Set Config
 	//
-	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -19241,7 +19380,7 @@ type ClientInterface interface {
 
 	// ContextConfigSet Set Config
 	//
-	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -19412,7 +19551,7 @@ type ClientInterface interface {
 
 	// GithubAppCreateFromManifestWithBody Github App Create From Manifest
 	//
-	// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+	// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -19421,7 +19560,7 @@ type ClientInterface interface {
 
 	// GithubAppCreateFromManifest Github App Create From Manifest
 	//
-	// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+	// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -20748,6 +20887,13 @@ type ClientInterface interface {
 	// Corresponds with GET /outgoing-ip-addresses (the `OutgoingIPAddresses` operationId).
 	OutgoingIPAddresses(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// OutgoingIPv6CIDRs List Outgoing IPv6 CIDRs
+	//
+	// The IPv6 ranges, in CIDR notation, the installation's operator declares public worker pool traffic leaves from. The list is empty while public execution is switched off or the operator declares none. It never names the ranges of private workers.
+	//
+	// Corresponds with GET /outgoing-ipv6-cidrs (the `OutgoingIPv6CIDRs` operationId).
+	OutgoingIPv6CIDRs(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PersonalApiKeys List Personal API Keys
 	//
 	// The account's personal API keys, oldest first, each naming its owner. Deleted keys are left out.
@@ -20946,7 +21092,7 @@ type ClientInterface interface {
 
 	// PolicyEvaluationSample Policy evaluation sample
 	//
-	// Returns one account- and policy-owned retained sample after a root-space administration check. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
+	// Returns one account- and policy-owned retained sample. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
 	//
 	// Corresponds with GET /policies/{policyId}/evaluation-sample (the `PolicyEvaluationSample` operationId).
 	PolicyEvaluationSample(ctx context.Context, policyId string, params *PolicyEvaluationSampleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -20977,7 +21123,7 @@ type ClientInterface interface {
 
 	// PolicyInputCapture Get Policy Input Capture
 	//
-	// One account-owned captured input, protected by root-space administration after resolving its owner. A superseded capture returns its summary with null input; expired or missing captures return not-found.
+	// One account-owned captured input. Reading it requires administration of the root space or, for a policy type that attaches to stacks, POLICY_SIMULATE in the capture's space. A superseded capture returns its summary with null input; expired or missing captures return not-found.
 	//
 	// Corresponds with GET /policy-input-captures/{policyInputCaptureId} (the `PolicyInputCapture` operationId).
 	PolicyInputCapture(ctx context.Context, policyInputCaptureId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -21317,7 +21463,7 @@ type ClientInterface interface {
 
 	// RunPolicyReceiptSample Run policy receipt sample
 	//
-	// A retained sample belonging to a receipt of the account-owned run. Root-space administration is required after run and receipt ownership checks. Expired or unavailable samples return not-found.
+	// A retained sample belonging to a receipt of the account-owned run. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. Expired or unavailable samples return not-found.
 	//
 	// Corresponds with GET /runs/{runId}/policy-receipt-sample (the `RunPolicyReceiptSample` operationId).
 	RunPolicyReceiptSample(ctx context.Context, runId string, params *RunPolicyReceiptSampleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -22208,7 +22354,7 @@ type ClientInterface interface {
 
 	// StackConfigAddWithBody Add Stack Config
 	//
-	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -22217,7 +22363,7 @@ type ClientInterface interface {
 
 	// StackConfigAdd Add Stack Config
 	//
-	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -22226,14 +22372,14 @@ type ClientInterface interface {
 
 	// StackConfigDelete Delete Stack Config
 	//
-	// Delete a config element of a stack.
+	// Delete a config element of a stack. STACK_DELETE_PLAINTEXT_CONFIG and STACK_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 	//
 	// Corresponds with DELETE /stacks/{stackId}/configs/{configId} (the `StackConfigDelete` operationId).
 	StackConfigDelete(ctx context.Context, stackId string, configId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// StackConfigSetWithBody Set Stack Config
 	//
-	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -22242,7 +22388,7 @@ type ClientInterface interface {
 
 	// StackConfigSet Set Stack Config
 	//
-	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -27221,7 +27367,7 @@ func (c *Client) Contexts(ctx context.Context, params *ContextsParams, reqEditor
 
 // ContextCreateV2WithBody Create Context
 //
-// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 //
 // Takes any type of body and a specified content type.
 //
@@ -27240,7 +27386,7 @@ func (c *Client) ContextCreateV2WithBody(ctx context.Context, params *ContextCre
 
 // ContextCreateV2 Create Context
 //
-// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -27475,7 +27621,7 @@ func (c *Client) ContextConfigElement(ctx context.Context, contextId string, par
 
 // ContextConfigAddWithBody Add Config
 //
-// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type.
 //
@@ -27494,7 +27640,7 @@ func (c *Client) ContextConfigAddWithBody(ctx context.Context, contextId string,
 
 // ContextConfigAdd Add Config
 //
-// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -27513,7 +27659,7 @@ func (c *Client) ContextConfigAdd(ctx context.Context, contextId string, params 
 
 // ContextConfigDelete Delete Config
 //
-// Delete a config element of a context.
+// Delete a config element of a context. CONTEXT_DELETE_PLAINTEXT_CONFIG and CONTEXT_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 //
 // Corresponds with DELETE /contexts/{contextId}/configs/{configId} (the `ContextConfigDelete` operationId).
 func (c *Client) ContextConfigDelete(ctx context.Context, contextId string, configId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -27530,7 +27676,7 @@ func (c *Client) ContextConfigDelete(ctx context.Context, contextId string, conf
 
 // ContextConfigSetWithBody Set Config
 //
-// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type.
 //
@@ -27549,7 +27695,7 @@ func (c *Client) ContextConfigSetWithBody(ctx context.Context, contextId string,
 
 // ContextConfigSet Set Config
 //
-// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -27920,7 +28066,7 @@ func (c *Client) GithubEnterpriseIntegrationCreate(ctx context.Context, params *
 
 // GithubAppCreateFromManifestWithBody Github App Create From Manifest
 //
-// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 //
 // Takes any type of body and a specified content type.
 //
@@ -27939,7 +28085,7 @@ func (c *Client) GithubAppCreateFromManifestWithBody(ctx context.Context, conten
 
 // GithubAppCreateFromManifest Github App Create From Manifest
 //
-// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -30826,6 +30972,23 @@ func (c *Client) OutgoingIPAddresses(ctx context.Context, reqEditors ...RequestE
 	return c.Client.Do(req)
 }
 
+// OutgoingIPv6CIDRs List Outgoing IPv6 CIDRs
+//
+// The IPv6 ranges, in CIDR notation, the installation's operator declares public worker pool traffic leaves from. The list is empty while public execution is switched off or the operator declares none. It never names the ranges of private workers.
+//
+// Corresponds with GET /outgoing-ipv6-cidrs (the `OutgoingIPv6CIDRs` operationId).
+func (c *Client) OutgoingIPv6CIDRs(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOutgoingIPv6CIDRsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // PersonalApiKeys List Personal API Keys
 //
 // The account's personal API keys, oldest first, each naming its owner. Deleted keys are left out.
@@ -31264,7 +31427,7 @@ func (c *Client) PolicyAttachedStack(ctx context.Context, policyId string, param
 
 // PolicyEvaluationSample Policy evaluation sample
 //
-// Returns one account- and policy-owned retained sample after a root-space administration check. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
+// Returns one account- and policy-owned retained sample. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
 //
 // Corresponds with GET /policies/{policyId}/evaluation-sample (the `PolicyEvaluationSample` operationId).
 func (c *Client) PolicyEvaluationSample(ctx context.Context, policyId string, params *PolicyEvaluationSampleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -31345,7 +31508,7 @@ func (c *Client) PolicyInputCaptures(ctx context.Context, params *PolicyInputCap
 
 // PolicyInputCapture Get Policy Input Capture
 //
-// One account-owned captured input, protected by root-space administration after resolving its owner. A superseded capture returns its summary with null input; expired or missing captures return not-found.
+// One account-owned captured input. Reading it requires administration of the root space or, for a policy type that attaches to stacks, POLICY_SIMULATE in the capture's space. A superseded capture returns its summary with null input; expired or missing captures return not-found.
 //
 // Corresponds with GET /policy-input-captures/{policyInputCaptureId} (the `PolicyInputCapture` operationId).
 func (c *Client) PolicyInputCapture(ctx context.Context, policyInputCaptureId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -32035,7 +32198,7 @@ func (c *Client) RunLogsDownloadURL(ctx context.Context, runId string, params *R
 
 // RunPolicyReceiptSample Run policy receipt sample
 //
-// A retained sample belonging to a receipt of the account-owned run. Root-space administration is required after run and receipt ownership checks. Expired or unavailable samples return not-found.
+// A retained sample belonging to a receipt of the account-owned run. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. Expired or unavailable samples return not-found.
 //
 // Corresponds with GET /runs/{runId}/policy-receipt-sample (the `RunPolicyReceiptSample` operationId).
 func (c *Client) RunPolicyReceiptSample(ctx context.Context, runId string, params *RunPolicyReceiptSampleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -33933,7 +34096,7 @@ func (c *Client) StackConfigElement(ctx context.Context, stackId string, params 
 
 // StackConfigAddWithBody Add Stack Config
 //
-// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type.
 //
@@ -33952,7 +34115,7 @@ func (c *Client) StackConfigAddWithBody(ctx context.Context, stackId string, par
 
 // StackConfigAdd Add Stack Config
 //
-// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -33971,7 +34134,7 @@ func (c *Client) StackConfigAdd(ctx context.Context, stackId string, params *Sta
 
 // StackConfigDelete Delete Stack Config
 //
-// Delete a config element of a stack.
+// Delete a config element of a stack. STACK_DELETE_PLAINTEXT_CONFIG and STACK_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 //
 // Corresponds with DELETE /stacks/{stackId}/configs/{configId} (the `StackConfigDelete` operationId).
 func (c *Client) StackConfigDelete(ctx context.Context, stackId string, configId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -33988,7 +34151,7 @@ func (c *Client) StackConfigDelete(ctx context.Context, stackId string, configId
 
 // StackConfigSetWithBody Set Stack Config
 //
-// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type.
 //
@@ -34007,7 +34170,7 @@ func (c *Client) StackConfigSetWithBody(ctx context.Context, stackId string, con
 
 // StackConfigSet Set Stack Config
 //
-// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -51845,6 +52008,33 @@ func NewOutgoingIPAddressesRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewOutgoingIPv6CIDRsRequest constructs an http.Request for the OutgoingIPv6CIDRs method
+func NewOutgoingIPv6CIDRsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/outgoing-ipv6-cidrs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPersonalApiKeysRequest constructs an http.Request for the PersonalApiKeys method
 func NewPersonalApiKeysRequest(server string, params *PersonalApiKeysParams) (*http.Request, error) {
 	var err error
@@ -68602,7 +68792,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextCreateV2WithBodyWithResponse Create Context
 	//
-	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -68611,7 +68801,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextCreateV2WithResponse Create Context
 	//
-	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+	// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -68724,7 +68914,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextConfigAddWithBodyWithResponse Add Config
 	//
-	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -68733,7 +68923,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextConfigAddWithResponse Add Config
 	//
-	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+	// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -68742,7 +68932,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextConfigDeleteWithResponse Delete Config
 	//
-	// Delete a config element of a context.
+	// Delete a config element of a context. CONTEXT_DELETE_PLAINTEXT_CONFIG and CONTEXT_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -68751,7 +68941,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextConfigSetWithBodyWithResponse Set Config
 	//
-	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -68760,7 +68950,7 @@ type ClientWithResponsesInterface interface {
 
 	// ContextConfigSetWithResponse Set Config
 	//
-	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+	// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -68941,7 +69131,7 @@ type ClientWithResponsesInterface interface {
 
 	// GithubAppCreateFromManifestWithBodyWithResponse Github App Create From Manifest
 	//
-	// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+	// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -68950,7 +69140,7 @@ type ClientWithResponsesInterface interface {
 
 	// GithubAppCreateFromManifestWithResponse Github App Create From Manifest
 	//
-	// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+	// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -70439,6 +70629,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /outgoing-ip-addresses (the `OutgoingIPAddresses` operationId).
 	OutgoingIPAddressesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OutgoingIPAddressesResponse, error)
 
+	// OutgoingIPv6CIDRsWithResponse List Outgoing IPv6 CIDRs
+	//
+	// The IPv6 ranges, in CIDR notation, the installation's operator declares public worker pool traffic leaves from. The list is empty while public execution is switched off or the operator declares none. It never names the ranges of private workers.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /outgoing-ipv6-cidrs (the `OutgoingIPv6CIDRs` operationId).
+	OutgoingIPv6CIDRsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OutgoingIPv6CIDRsResponse, error)
+
 	// PersonalApiKeysWithResponse List Personal API Keys
 	//
 	// The account's personal API keys, oldest first, each naming its owner. Deleted keys are left out.
@@ -70653,7 +70852,7 @@ type ClientWithResponsesInterface interface {
 
 	// PolicyEvaluationSampleWithResponse Policy evaluation sample
 	//
-	// Returns one account- and policy-owned retained sample after a root-space administration check. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
+	// Returns one account- and policy-owned retained sample. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -70694,7 +70893,7 @@ type ClientWithResponsesInterface interface {
 
 	// PolicyInputCaptureWithResponse Get Policy Input Capture
 	//
-	// One account-owned captured input, protected by root-space administration after resolving its owner. A superseded capture returns its summary with null input; expired or missing captures return not-found.
+	// One account-owned captured input. Reading it requires administration of the root space or, for a policy type that attaches to stacks, POLICY_SIMULATE in the capture's space. A superseded capture returns its summary with null input; expired or missing captures return not-found.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -71068,7 +71267,7 @@ type ClientWithResponsesInterface interface {
 
 	// RunPolicyReceiptSampleWithResponse Run policy receipt sample
 	//
-	// A retained sample belonging to a receipt of the account-owned run. Root-space administration is required after run and receipt ownership checks. Expired or unavailable samples return not-found.
+	// A retained sample belonging to a receipt of the account-owned run. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. Expired or unavailable samples return not-found.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -72033,7 +72232,7 @@ type ClientWithResponsesInterface interface {
 
 	// StackConfigAddWithBodyWithResponse Add Stack Config
 	//
-	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -72042,7 +72241,7 @@ type ClientWithResponsesInterface interface {
 
 	// StackConfigAddWithResponse Add Stack Config
 	//
-	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+	// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -72051,7 +72250,7 @@ type ClientWithResponsesInterface interface {
 
 	// StackConfigDeleteWithResponse Delete Stack Config
 	//
-	// Delete a config element of a stack.
+	// Delete a config element of a stack. STACK_DELETE_PLAINTEXT_CONFIG and STACK_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -72060,7 +72259,7 @@ type ClientWithResponsesInterface interface {
 
 	// StackConfigSetWithBodyWithResponse Set Stack Config
 	//
-	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -72069,7 +72268,7 @@ type ClientWithResponsesInterface interface {
 
 	// StackConfigSetWithResponse Set Stack Config
 	//
-	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+	// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -100988,6 +101187,94 @@ func (r OutgoingIPAddressesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r OutgoingIPAddressesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// OutgoingIPv6CIDRsResponse200Headers the declared response headers of an HTTP 200 response for OutgoingIPv6CIDRs
+type OutgoingIPv6CIDRsResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// OutgoingIPv6CIDRsResponse429Headers the declared response headers of an HTTP 429 response for OutgoingIPv6CIDRs
+type OutgoingIPv6CIDRsResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// OutgoingIPv6CIDRsResponse503Headers the declared response headers of an HTTP 503 response for OutgoingIPv6CIDRs
+type OutgoingIPv6CIDRsResponse503Headers struct {
+	RetryAfter *int
+}
+
+type OutgoingIPv6CIDRsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]string
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *OutgoingIPv6CIDRsResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *OutgoingIPv6CIDRsResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *OutgoingIPv6CIDRsResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OutgoingIPv6CIDRsResponse) GetJSON200() *[]string {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r OutgoingIPv6CIDRsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r OutgoingIPv6CIDRsResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r OutgoingIPv6CIDRsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r OutgoingIPv6CIDRsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OutgoingIPv6CIDRsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OutgoingIPv6CIDRsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OutgoingIPv6CIDRsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -131440,7 +131727,7 @@ func (c *ClientWithResponses) ContextsWithResponse(ctx context.Context, params *
 
 // ContextCreateV2WithBodyWithResponse Create Context
 //
-// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -131455,7 +131742,7 @@ func (c *ClientWithResponses) ContextCreateV2WithBodyWithResponse(ctx context.Co
 
 // ContextCreateV2WithResponse Create Context
 //
-// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+// Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -131646,7 +131933,7 @@ func (c *ClientWithResponses) ContextConfigElementWithResponse(ctx context.Conte
 
 // ContextConfigAddWithBodyWithResponse Add Config
 //
-// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -131661,7 +131948,7 @@ func (c *ClientWithResponses) ContextConfigAddWithBodyWithResponse(ctx context.C
 
 // ContextConfigAddWithResponse Add Config
 //
-// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+// Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -131676,7 +131963,7 @@ func (c *ClientWithResponses) ContextConfigAddWithResponse(ctx context.Context, 
 
 // ContextConfigDeleteWithResponse Delete Config
 //
-// Delete a config element of a context.
+// Delete a config element of a context. CONTEXT_DELETE_PLAINTEXT_CONFIG and CONTEXT_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -131691,7 +131978,7 @@ func (c *ClientWithResponses) ContextConfigDeleteWithResponse(ctx context.Contex
 
 // ContextConfigSetWithBodyWithResponse Set Config
 //
-// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -131706,7 +131993,7 @@ func (c *ClientWithResponses) ContextConfigSetWithBodyWithResponse(ctx context.C
 
 // ContextConfigSetWithResponse Set Config
 //
-// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+// Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -132007,7 +132294,7 @@ func (c *ClientWithResponses) GithubEnterpriseIntegrationCreateWithResponse(ctx 
 
 // GithubAppCreateFromManifestWithBodyWithResponse Github App Create From Manifest
 //
-// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -132022,7 +132309,7 @@ func (c *ClientWithResponses) GithubAppCreateFromManifestWithBodyWithResponse(ct
 
 // GithubAppCreateFromManifestWithResponse Github App Create From Manifest
 //
-// Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+// Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -134447,6 +134734,21 @@ func (c *ClientWithResponses) OutgoingIPAddressesWithResponse(ctx context.Contex
 	return ParseOutgoingIPAddressesResponse(rsp)
 }
 
+// OutgoingIPv6CIDRsWithResponse List Outgoing IPv6 CIDRs
+//
+// The IPv6 ranges, in CIDR notation, the installation's operator declares public worker pool traffic leaves from. The list is empty while public execution is switched off or the operator declares none. It never names the ranges of private workers.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /outgoing-ipv6-cidrs (the `OutgoingIPv6CIDRs` operationId).
+func (c *ClientWithResponses) OutgoingIPv6CIDRsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OutgoingIPv6CIDRsResponse, error) {
+	rsp, err := c.OutgoingIPv6CIDRs(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOutgoingIPv6CIDRsResponse(rsp)
+}
+
 // PersonalApiKeysWithResponse List Personal API Keys
 //
 // The account's personal API keys, oldest first, each naming its owner. Deleted keys are left out.
@@ -134805,7 +135107,7 @@ func (c *ClientWithResponses) PolicyAttachedStackWithResponse(ctx context.Contex
 
 // PolicyEvaluationSampleWithResponse Policy evaluation sample
 //
-// Returns one account- and policy-owned retained sample after a root-space administration check. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
+// Returns one account- and policy-owned retained sample. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -134876,7 +135178,7 @@ func (c *ClientWithResponses) PolicyInputCapturesWithResponse(ctx context.Contex
 
 // PolicyInputCaptureWithResponse Get Policy Input Capture
 //
-// One account-owned captured input, protected by root-space administration after resolving its owner. A superseded capture returns its summary with null input; expired or missing captures return not-found.
+// One account-owned captured input. Reading it requires administration of the root space or, for a policy type that attaches to stacks, POLICY_SIMULATE in the capture's space. A superseded capture returns its summary with null input; expired or missing captures return not-found.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -135460,7 +135762,7 @@ func (c *ClientWithResponses) RunLogsDownloadURLWithResponse(ctx context.Context
 
 // RunPolicyReceiptSampleWithResponse Run policy receipt sample
 //
-// A retained sample belonging to a receipt of the account-owned run. Root-space administration is required after run and receipt ownership checks. Expired or unavailable samples return not-found.
+// A retained sample belonging to a receipt of the account-owned run. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. Expired or unavailable samples return not-found.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -137030,7 +137332,7 @@ func (c *ClientWithResponses) StackConfigElementWithResponse(ctx context.Context
 
 // StackConfigAddWithBodyWithResponse Add Stack Config
 //
-// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -137045,7 +137347,7 @@ func (c *ClientWithResponses) StackConfigAddWithBodyWithResponse(ctx context.Con
 
 // StackConfigAddWithResponse Add Stack Config
 //
-// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+// Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -137060,7 +137362,7 @@ func (c *ClientWithResponses) StackConfigAddWithResponse(ctx context.Context, st
 
 // StackConfigDeleteWithResponse Delete Stack Config
 //
-// Delete a config element of a stack.
+// Delete a config element of a stack. STACK_DELETE_PLAINTEXT_CONFIG and STACK_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -137075,7 +137377,7 @@ func (c *ClientWithResponses) StackConfigDeleteWithResponse(ctx context.Context,
 
 // StackConfigSetWithBodyWithResponse Set Stack Config
 //
-// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -137090,7 +137392,7 @@ func (c *ClientWithResponses) StackConfigSetWithBodyWithResponse(ctx context.Con
 
 // StackConfigSetWithResponse Set Stack Config
 //
-// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+// Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -174856,6 +175158,121 @@ func ParseOutgoingIPAddressesResponse(rsp *http.Response) (*OutgoingIPAddressesR
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers OutgoingIPAddressesResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseOutgoingIPv6CIDRsResponse parses an HTTP response from a OutgoingIPv6CIDRsWithResponse call
+func ParseOutgoingIPv6CIDRsResponse(rsp *http.Response) (*OutgoingIPv6CIDRsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OutgoingIPv6CIDRsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []string
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers OutgoingIPv6CIDRsResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers OutgoingIPv6CIDRsResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers OutgoingIPv6CIDRsResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

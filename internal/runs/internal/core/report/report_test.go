@@ -123,6 +123,14 @@ func (s *store) IndexChunk(_ context.Context, _ lifecycle.Run, c report.Chunk) e
 	return nil
 }
 
+func (s *store) NextChunk(_ context.Context, _ lifecycle.Run, version int64) (int64, error) {
+	next := s.counts[version]
+	for seq := range s.chunks {
+		next = max(next, seq+1)
+	}
+	return next, s.err("NextChunk")
+}
+
 func (s *store) CountChunks(_ context.Context, _ lifecycle.Run, version, n int64) error {
 	if err := s.err("CountChunks"); err != nil {
 		return err
@@ -243,6 +251,23 @@ func (o *objects) SignPut(_ context.Context, s objectstore.Name, k string, _ int
 
 func (o *objects) SignGet(_ context.Context, s objectstore.Name, k string) (objectstore.Signed, error) {
 	return objectstore.Signed{URL: "https://store.test/" + string(s) + "/" + k}, o.err("SignGet")
+}
+
+func (o *objects) Put(_ context.Context, s objectstore.Name, k string, r io.Reader, size int64) (objectstore.Object, error) {
+	if err := o.err("Put"); err != nil {
+		return objectstore.Object{}, err
+	}
+	b, err := io.ReadAll(r)
+	o.begun[string(s)+"/"+k] = b
+	return objectstore.Object{Size: size}, err
+}
+
+func (o *objects) Commit(_ context.Context, s objectstore.Name, k string) error {
+	if err := o.err("Commit"); err != nil {
+		return err
+	}
+	o.contents[string(s)+"/"+k] = string(o.begun[string(s)+"/"+k])
+	return nil
 }
 
 func (o *objects) CommitUpload(_ context.Context, s objectstore.Name, k string) (objectstore.Object, error) {

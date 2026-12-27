@@ -71,11 +71,11 @@ func (s *Store) ContextAttachment(ctx context.Context, acct kernel.AccountID, id
 	return a, true, nil
 }
 
-// ContextAttachments lists the module attachments of acct's context, by
-// module.
-func (s *Store) ContextAttachments(ctx context.Context, acct kernel.AccountID, context kernel.ULID) ([]configapi.ModuleContextAttachment, error) {
+// ContextAttachments lists the module attachments of acct's contexts, by
+// context and then module.
+func (s *Store) ContextAttachments(ctx context.Context, acct kernel.AccountID, contexts ...kernel.ULID) ([]configapi.ModuleContextAttachment, error) {
 	return s.contextAttachments(ctx, `SELECT `+contextColumns+` FROM module_context_attachments
-		WHERE account_id = $1 AND context_id = $2 ORDER BY module_id`, acct, context)
+		WHERE account_id = $1 AND context_id = ANY($2::uuid[]) ORDER BY context_id, module_id`, acct, contexts)
 }
 
 // ContextDeleted deletes every module attachment of acct's context.

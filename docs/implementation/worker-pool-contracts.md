@@ -66,10 +66,10 @@ current pool state; private resume cannot revive a pre-reset token. The
 the mutation fences and legacy-token re-registration behavior.
 
 The server configuration is strict `worker.public_pool`: `enabled` (false),
-`allowed_registries` (the existing ADR allowlist), `outgoing_ip_addresses` (empty
-array), and `preparing_timeout` (15 minutes). Chart `publicWorkerPool.enabled`
-maps to that switch. Each egress entry is a canonical IPv4/IPv6 literal, unique;
-invalid entries fail startup. These are operator assertions about egress, not
+`allowed_registries` (the existing ADR allowlist), `outgoing_ip_addresses` and
+`outgoing_ipv6_cidrs` (empty arrays), and `preparing_timeout` (15 minutes). Chart `publicWorkerPool.enabled`
+maps to that switch. Each egress address is a canonical IPv4/IPv6 literal and each
+IPv6 range a canonical IPv6 CIDR, unique; invalid entries fail startup. These are operator assertions about egress, not
 addresses guessed from nodes or published as cloud-provider guarantees. Enabling
 the pool does not provision capacity; worker hosts configure their own capacity.
 Disabling stops new public claims and lets already assigned executions finish.
@@ -108,6 +108,7 @@ rate limits, conditional updates and account/space isolation.
 | `GET /public-worker-pool` (`publicWorkerPool`) | Existing operation; feature `worker-pools`, `SPACE_READ`, list reach. Account counts only, over the stacks in the caller's readable spaces: busy is the account's runs a public worker holds; pending is its claimable public runs; schedulable equals pending while public execution is enabled and is zero while it is disabled; used-by counts stacks naming no private pool. `parallelism` as above. No installation-wide tenant/worker inventory. Intent projects are empty until their domain exists. |
 | `GET /default-public-worker-pool-runner-image` (`defaultPublicWorkerPoolRunnerImage`) | New Account read, `account-details`, `AUTHENTICATED`, account subject, standard cost; string account public default, otherwise built-in Terraform image, mirroring existing private read. This display default does not override a run's vendor-image precedence. |
 | `GET /outgoing-ip-addresses` (`outgoingIPAddresses`) | New Account read, `worker-pools`, `AUTHENTICATED`, account subject, standard cost; string array from operator egress configuration, empty when disabled/unconfigured. No cloud lookup. |
+| `GET /outgoing-ipv6-cidrs` (`outgoingIPv6CIDRs`) | As `outgoingIPAddresses`, for the operator's IPv6 egress ranges. |
 | `GET /worker-pools/public/search-schedulable-runs` and `...-suggestions` (`publicWorkerPoolSearchSchedulableRuns`, `publicWorkerPoolSearchSchedulableRunsSuggestions`) | New literal public paths, feature `worker-pools`, `SPACE_READ`, list subject, standard cost; run visibility and filters commit/drift/prioritized/stack/state/type match private search; `createdAt` and `position` order and never filter, and a predicate on them is 422. Public priority/drift filters return no prohibited runs. Cursor ordering uses current claim ordering (private: priority tier, creation, ULID; public: creation, ULID); position numbers the caller's visible queue at query time, not a slot reservation. The public queue is empty while public execution is disabled. The runs domain serves both queues; workers reads their counts through `workersapi.Queues`. |
 | `GET /worker-pools/public/search-users` and `...-suggestions` (`publicWorkerPoolSearchUsers`, `publicWorkerPoolSearchUsersSuggestions`) | New literal public paths with the same public controls; users means visible stacks naming no private pool, not human principals; fields isModule/label/name/slug/space, by slug unless ordered. Modules and intent projects arrive with their domains. Count matches caller visibility. The stacks domain serves the private and public user searches; workers reads a pool's users through `workersapi.Users`. |
 | Existing `/worker-pools/{workerPoolId}/search-*` | Private operation IDs/feature/action remain. The literal selector `public` is reserved to the four explicit public read paths; the pool's subject resolution refuses it, so every private read, mutation, reset/cycle and worker-inventory route answers `422 validation-failed` at `#/path/workerPoolId`. Public read does not pass through private ULID/space resolution or require Business. |

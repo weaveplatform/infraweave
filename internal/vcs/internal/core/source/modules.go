@@ -35,7 +35,9 @@ func (m Modules) Resolve(ctx context.Context, acct kernel.AccountID, module kern
 }
 
 // Check implements registryapi.ModuleSources over the resolver Resolve
-// uses, through the integration src binds or its provider's default.
+// uses, through the integration src binds or its provider's default. A
+// module's write checks its source, so its repository's tags are listed from
+// here.
 func (m Modules) Check(ctx context.Context, acct kernel.AccountID, src registryapi.ModuleSource, branch string) (string, error) {
 	s, repo, err := m.reach(ctx, acct, src)
 	if err != nil {
@@ -44,6 +46,11 @@ func (m Modules) Check(ctx context.Context, acct kernel.AccountID, src registrya
 	c, err := s.ResolveRef(ctx, repo, branch)
 	if err != nil {
 		return "", moduleError(branch, err)
+	}
+	if m.tags != nil {
+		if err := m.tags.Use(ctx, acct, repo); err != nil {
+			return "", err //nolint:wrapcheck // the tag service names the write
+		}
 	}
 	return c.Hash, nil
 }

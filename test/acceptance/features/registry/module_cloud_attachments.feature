@@ -166,7 +166,7 @@ Feature: A module's cloud integrations
     Then it answers 200
     And the module's integrations.awsV2 are "Deploy:r, Net:w:auto"
     And the module's attachedAzureIntegrations are ""
-    And the answer leaves out "attachedAwsIntegrations"
+    And the module's attachedAwsIntegrations are "Deploy:r, Net:w:auto"
     And the answer's integrations.webhooks is '[]'
     And the answer's integrations.slack is '{"activated":false,"channelNames":[]}'
     And the answer's integrations.aws is '{"activated":false,"assumeRoleLink":"","assumeRolePolicyStatement":"","generateCredentialsInWorker":false}'

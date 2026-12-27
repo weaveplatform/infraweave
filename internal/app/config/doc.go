@@ -20,8 +20,8 @@
 // objectstore.retention.run-logs and INFRAWEAVE_OBJECTSTORE_RETENTION_RUN_LOGS;
 // Vendors holds the vendors.* release indexes the version catalogue
 // refreshes from, the vendors domain's assembly Settings; Worker holds
-// worker.poll_timeout_max, worker.offline_after and
-// worker.samples.retention, the workers domain's assembly Settings; Run holds run.lost_after,
+// worker.poll_timeout_max, worker.offline_after, worker.samples.retention
+// and the worker.public_pool.* settings, the workers domain's assembly Settings; Run holds run.lost_after,
 // run.preparing_timeout_default and run.timers.*, the runs domain's assembly Settings, and
 // Load rejects a run.lost_after no greater than worker.offline_after;
 // Runs holds runs.runtime_config.unknown_keys, warn by default or reject,

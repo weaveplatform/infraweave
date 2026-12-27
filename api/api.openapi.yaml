@@ -6562,10 +6562,10 @@ paths:
       x-rest-style: list
     post:
       description: >-
-        Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes.
+        Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
       operationId: contextCreateV2
       x-infraweave-feature: contexts
-      x-infraweave-action: CONTEXT_CREATE
+      x-infraweave-action: [CONTEXT_CREATE, CONTEXT_CREATE_PLAINTEXT]
       x-infraweave-subject: body:space
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -7059,10 +7059,10 @@ paths:
   /contexts/{contextId}/configs:
     post:
       description: >-
-        Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is.
+        Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
       operationId: contextConfigAdd
       x-infraweave-feature: contexts
-      x-infraweave-action: CONTEXT_UPDATE
+      x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_ADD_PLAINTEXT_CONFIG, CONTEXT_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
       parameters:
         - description: ID of the context on which the environment variable is defined
@@ -7144,10 +7144,11 @@ paths:
       x-rest-style: create
   /contexts/{contextId}/configs/{configId}:
     delete:
-      description: Delete a config element of a context.
+      description: >-
+        Delete a config element of a context. CONTEXT_DELETE_PLAINTEXT_CONFIG and CONTEXT_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
       operationId: contextConfigDelete
       x-infraweave-feature: contexts
-      x-infraweave-action: CONTEXT_UPDATE
+      x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_DELETE_PLAINTEXT_CONFIG, CONTEXT_DELETE_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
       parameters:
         - in: path
@@ -7198,10 +7199,10 @@ paths:
       x-rest-style: delete
     put:
       description: >-
-        Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one.
+        Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
       operationId: contextConfigSet
       x-infraweave-feature: contexts
-      x-infraweave-action: CONTEXT_UPDATE
+      x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_ADD_PLAINTEXT_CONFIG, CONTEXT_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
       parameters:
         - in: path
@@ -7858,7 +7859,7 @@ paths:
   /github-enterprise-integrations/from-manifest:
     post:
       description: >-
-        Creates a GitHub Enterprise integration in the account's top space from the App a manifest form created, named after the App. It is the default when the account has no default GitHub Enterprise integration. Each form completes once.
+        Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
       operationId: githubAppCreateFromManifest
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
@@ -14085,6 +14086,47 @@ paths:
       x-infraweave-divergence:
         - rate-limit
       x-rest-style: read
+  /outgoing-ipv6-cidrs:
+    get:
+      description: >-
+        The IPv6 ranges, in CIDR notation, the installation's operator declares public worker pool traffic leaves from. The list is empty while public execution is switched off or the operator declares none. It never names the ranges of private workers.
+      operationId: outgoingIPv6CIDRs
+      x-infraweave-feature: worker-pools
+      x-infraweave-action: AUTHENTICATED
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  type: string
+                type: array
+          description: The outgoingIPv6CIDRs result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List Outgoing IPv6 CIDRs
+      tags:
+        - Account
+      x-graphql:
+        field: outgoingIPv6CIDRs
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: read
   /personal-api-keys:
     get:
       description: >-
@@ -14418,7 +14460,7 @@ paths:
         field: policyCreatev2
         operation: mutation
         type: Mutation
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [POLICY_CREATE, SPACE_ADMIN]
       x-infraweave-cost: standard
       x-infraweave-divergence:
         - idempotency-key
@@ -14680,7 +14722,7 @@ paths:
         field: policyDelete
         operation: mutation
         type: Mutation
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [POLICY_DELETE, SPACE_ADMIN]
       x-infraweave-cost: standard
       x-infraweave-divergence:
         - if-match
@@ -14790,7 +14832,7 @@ paths:
       summary: Patch Policy
       tags:
         - Policies
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [POLICY_UPDATE, SPACE_ADMIN]
       x-infraweave-cost: standard
       x-infraweave-divergence:
         - idempotency-key
@@ -14858,7 +14900,7 @@ paths:
         field: policyUpdatev2
         operation: mutation
         type: Mutation
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [POLICY_UPDATE, SPACE_ADMIN]
       x-infraweave-cost: standard
       x-infraweave-divergence:
         - if-match
@@ -14922,7 +14964,7 @@ paths:
       x-rest-style: field
   /policies/{policyId}/evaluation-sample:
     get:
-      description: Returns one account- and policy-owned retained sample after a root-space administration check. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
+      description: Returns one account- and policy-owned retained sample. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
       operationId: policyEvaluationSample
       parameters:
         - description: Selects the parent object.
@@ -15188,7 +15230,7 @@ paths:
       x-rest-style: list
   /policy-input-captures/{policyInputCaptureId}:
     get:
-      description: One account-owned captured input, protected by root-space administration after resolving its owner. A superseded capture returns its summary with null input; expired or missing captures return not-found.
+      description: One account-owned captured input. Reading it requires administration of the root space or, for a policy type that attaches to stacks, POLICY_SIMULATE in the capture's space. A superseded capture returns its summary with null input; expired or missing captures return not-found.
       operationId: policyInputCapture
       parameters:
         - in: path
@@ -16609,7 +16651,7 @@ paths:
       x-rest-style: field
   /runs/{runId}/policy-receipt-sample:
     get:
-      description: A retained sample belonging to a receipt of the account-owned run. Root-space administration is required after run and receipt ownership checks. Expired or unavailable samples return not-found.
+      description: A retained sample belonging to a receipt of the account-owned run. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. Expired or unavailable samples return not-found.
       operationId: runPolicyReceiptSample
       parameters:
         - description: Selects the parent object.
@@ -18279,7 +18321,7 @@ paths:
       description: Create a new stack dependency.
       operationId: stackDependencyCreate
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: body:stackId:stack
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -18336,7 +18378,7 @@ paths:
       description: Creates multiple stack dependencies in a single request.
       operationId: stackDependenciesCreateInBatch
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: any
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -18396,7 +18438,7 @@ paths:
       description: Delete a stack dependency.
       operationId: stackDependencyDelete
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - in: path
@@ -18448,7 +18490,7 @@ paths:
         Change the members of StackDependencyUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackDependencyUpdate, so it validates and persists as the PUT does.
       operationId: stackDependencyPatch
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - description: ID of the stack dependency to update.
@@ -18510,7 +18552,7 @@ paths:
       description: Update an existing stack dependency.
       operationId: stackDependencyUpdate
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - description: ID of the stack dependency to update.
@@ -18575,7 +18617,7 @@ paths:
       description: Adds reference output/input
       operationId: stackDependenciesAddReference
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - description: Immutable ID of stack dependency
@@ -18644,7 +18686,7 @@ paths:
       description: Adds multiple references output/input in a single request.
       operationId: stackDependenciesAddReferences
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
       parameters:
         - in: path
@@ -18712,7 +18754,7 @@ paths:
       description: Deletes multiple references from stack dependency.
       operationId: stackDependenciesDeleteReferences
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: any
       parameters:
         - in: query
@@ -18761,7 +18803,7 @@ paths:
       description: Updates multiple references output/input in a single request.
       operationId: stackDependenciesUpdateReferences
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: any
       requestBody:
         content:
@@ -18815,7 +18857,7 @@ paths:
       description: Deletes reference output/input from stack dependency
       operationId: stackDependenciesDeleteReference
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:referenceId:stack_dependency_reference
       parameters:
         - in: path
@@ -18862,7 +18904,7 @@ paths:
       description: Updates reference output/input
       operationId: stackDependenciesUpdateReference
       x-infraweave-feature: stacks
-      x-infraweave-action: SPACE_ADMIN
+      x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:referenceId:stack_dependency_reference
       parameters:
         - in: path
@@ -20411,10 +20453,10 @@ paths:
   /stacks/{stackId}/configs:
     post:
       description: >-
-        Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed.
+        Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
       operationId: stackConfigAdd
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_ADD_CONFIG
+      x-infraweave-action: [STACK_ADD_CONFIG, STACK_ADD_PLAINTEXT_CONFIG, STACK_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - description: ID of the stack on which the environment variable is defined
@@ -20496,10 +20538,11 @@ paths:
       x-rest-style: create
   /stacks/{stackId}/configs/{configId}:
     delete:
-      description: Delete a config element of a stack.
+      description: >-
+        Delete a config element of a stack. STACK_DELETE_PLAINTEXT_CONFIG and STACK_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
       operationId: stackConfigDelete
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_DELETE_CONFIG
+      x-infraweave-action: [STACK_DELETE_CONFIG, STACK_DELETE_PLAINTEXT_CONFIG, STACK_DELETE_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - in: path
@@ -20550,10 +20593,10 @@ paths:
       x-rest-style: delete
     put:
       description: >-
-        Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed.
+        Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
       operationId: stackConfigSet
       x-infraweave-feature: stacks
-      x-infraweave-action: STACK_ADD_CONFIG
+      x-infraweave-action: [STACK_ADD_CONFIG, STACK_ADD_PLAINTEXT_CONFIG, STACK_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
       parameters:
         - in: path
@@ -30272,8 +30315,15 @@ components:
     Action:
       description: Action represents an action that a user can perform. The values after AI_INTEGRATION_TOGGLE act on the account's API keys, sessions, managed users and groups, which belong to the account rather than to a space, so they are held on the account's top space.
       enum:
+        - AZURE_INTEGRATION_CLEAR_CONSENT
+        - AZURE_INTEGRATION_CONFIRM_CONSENT
+        - CONTEXT_ADD_PLAINTEXT_CONFIG
+        - CONTEXT_ADD_SECRET_CONFIG
         - CONTEXT_CREATE
+        - CONTEXT_CREATE_PLAINTEXT
         - CONTEXT_DELETE
+        - CONTEXT_DELETE_PLAINTEXT_CONFIG
+        - CONTEXT_DELETE_SECRET_CONFIG
         - CONTEXT_UPDATE
         - DRIFT_DETECTION_INTEGRATION_CREATE
         - DRIFT_DETECTION_INTEGRATION_UPDATE
@@ -30324,6 +30374,10 @@ components:
         - MODULE_MARK_AS_BAD
         - MODULE_UPLOAD_LOCAL_WORKSPACE
         - MODULE_PROPOSE_LOCAL_WORKSPACE
+        - POLICY_SIMULATE
+        - POLICY_CREATE
+        - POLICY_UPDATE
+        - POLICY_DELETE
         - RUN_CANCEL
         - RUN_CANCEL_BLOCKING
         - RUN_COMMENT
@@ -30349,9 +30403,15 @@ components:
         - SPACE_WRITE
         - SPACE_SHARE_MODULE
         - STACK_ADD_CONFIG
+        - STACK_ADD_PLAINTEXT_CONFIG
+        - STACK_ADD_SECRET_CONFIG
         - STACK_CREATE
         - STACK_DELETE
         - STACK_DELETE_CONFIG
+        - STACK_DELETE_PLAINTEXT_CONFIG
+        - STACK_DELETE_SECRET_CONFIG
+        - STACK_DEPENDENCIES_MANAGE
+        - STACK_DEPENDENCIES_REFERENCES_MANAGE
         - STACK_DISABLE
         - STACK_ENABLE
         - STACK_LOCK
@@ -30399,6 +30459,7 @@ components:
         - UPGRADE_BLUEPRINT_DEPLOYMENT
         - ROLLBACK_BLUEPRINT_DEPLOYMENT
         - TEST_BLUEPRINT_DEPLOYMENT
+        - BLUEPRINT_DEPLOYMENT_TASK_CREATE
         - STACK_CONTEXT_ATTACH
         - STACK_CONTEXT_DETACH
         - STACK_POLICY_ATTACH
@@ -30445,6 +30506,10 @@ components:
         MANAGED_USER_INVITE: Invite people to the account as managed users.
         MANAGED_USER_READ: Read the account's managed users; an admin of any space holds it.
         MANAGED_USER_UPDATE: Update the account's managed users.
+        POLICY_CREATE: Create stack policies. Login, access, notification and intent policies take SPACE_ADMIN.
+        POLICY_DELETE: Delete stack policies. Login, access, notification and intent policies take SPACE_ADMIN.
+        POLICY_SIMULATE: Read a stack policy's evaluation samples and captured inputs. Login, access, notification and intent policies take SPACE_ADMIN.
+        POLICY_UPDATE: Update stack policies. Login, access, notification and intent policies take SPACE_ADMIN.
         SESSION_DELETE: Delete the account's sessions.
         SESSION_READ: Read the account's sessions.
         STACK_AWS_INTEGRATION_ATTACH: Disabled. Do not use.
@@ -31449,6 +31514,9 @@ components:
           type: string
         space:
           $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the integration (ULID)
+          type: string
         useGitCheckout:
           type: boolean
         userFacingHost:
@@ -31471,6 +31539,7 @@ components:
         - labels
         - name
         - organizationURL
+        - ulid
         - useGitCheckout
         - userFacingHost
         - vcsChecks
@@ -32189,6 +32258,9 @@ components:
           type: string
         space:
           $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the integration (ULID)
+          type: string
         useGitCheckout:
           type: boolean
         userFacingHost:
@@ -32215,6 +32287,7 @@ components:
         - kind
         - labels
         - name
+        - ulid
         - useGitCheckout
         - userFacingHost
         - username
@@ -32838,6 +32911,9 @@ components:
           type: string
         spaceDetails:
           $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the context (ULID)
+          type: string
         updatedAt:
           description: Unix timestamp of the last context update.
           format: int32
@@ -32855,6 +32931,7 @@ components:
         - name
         - space
         - spaceDetails
+        - ulid
         - updatedAt
       type: object
       x-graphql-omitted:
@@ -34098,6 +34175,8 @@ components:
           description: >-
             False while the member has opted out of this preview alone, which hides it in the member's own clients and refuses nothing. Opting out of every preview leaves it unchanged. It is true for a caller that is not a member.
           type: boolean
+        unavailableReason:
+          $ref: '#/components/schemas/FeaturePreviewUnavailableReason'
       required:
         - active
         - description
@@ -34141,6 +34220,14 @@ components:
         - enabled
       type: object
       x-graphql-args-of: featurePreviewSetPersonalFeatureEnabled
+    FeaturePreviewUnavailableReason:
+      description: Why nobody in the account can have the preview on.
+      enum:
+        - PLAN
+      type: string
+      x-enum-descriptions:
+        PLAN: The organization's plan does not include the preview.
+      x-graphql-type: FeaturePreviewUnavailableReason
     FederationProvider:
       description: All supported federation providers.
       enum:
@@ -34272,9 +34359,16 @@ components:
         code:
           description: The code the App's host redirected back with.
           type: string
+        customInput:
+          $ref: '#/components/schemas/CustomVCSInput'
         state:
           description: The state of the manifest form the App was created from.
           type: string
+        triggerRunPerCommit:
+          description: >-
+            Whether a push of several commits starts a run for each of them rather than one for the last. It is off when omitted.
+          nullable: true
+          type: boolean
       required:
         - code
         - state
@@ -34316,6 +34410,10 @@ components:
           type: string
         space:
           $ref: '#/components/schemas/SpaceRef'
+        triggerRunPerCommit:
+          description: >-
+            Whether a push of several commits starts a run for each of them rather than one for the last.
+          type: boolean
         useGitCheckout:
           type: boolean
         userFacingHost:
@@ -34341,6 +34439,7 @@ components:
         - kind
         - labels
         - name
+        - triggerRunPerCommit
         - useGitCheckout
         - userFacingHost
         - vcsChecks
@@ -34360,6 +34459,11 @@ components:
           $ref: '#/components/schemas/CustomVCSInput'
         privateKey:
           type: string
+        triggerRunPerCommit:
+          description: >-
+            Whether a push of several commits starts a run for each of them rather than one for the last. It is off when omitted.
+          nullable: true
+          type: boolean
         userFacingHost:
           nullable: true
           type: string
@@ -34403,6 +34507,11 @@ components:
         privateKey:
           nullable: true
           type: string
+        triggerRunPerCommit:
+          description: >-
+            Whether a push of several commits starts a run for each of them rather than one for the last. The current setting is kept when omitted.
+          nullable: true
+          type: boolean
         userFacingHost:
           nullable: true
           type: string
@@ -34438,6 +34547,9 @@ components:
           type: string
         space:
           $ref: '#/components/schemas/SpaceRef'
+        ulid:
+          description: Unique identifier of the integration (ULID)
+          type: string
         useGitCheckout:
           type: boolean
         userFacingHost:
@@ -34458,6 +34570,7 @@ components:
         - kind
         - labels
         - name
+        - ulid
         - useGitCheckout
         - userFacingHost
         - vcsChecks
@@ -35666,6 +35779,11 @@ components:
             Module's original VCS provider has been removed.
           nullable: true
           type: string
+        attachedAwsIntegrations:
+          description: The AWS integrations attached to the module.
+          items:
+            $ref: '#/components/schemas/StackAwsIntegrationAttachment'
+          type: array
         attachedAzureIntegrations:
           description: List of Azure integrations attached to this Module.
           items:
@@ -35840,6 +35958,7 @@ components:
           $ref: '#/components/schemas/TerraformWorkflowTool'
       required:
         - administrative
+        - attachedAwsIntegrations
         - attachedAzureIntegrations
         - attachedContexts
         - attachedPolicies
@@ -36625,6 +36744,10 @@ components:
         externalStateAccessEnabled:
           description: Whether external state access is enabled.
           type: boolean
+        lockfileReadonly:
+          description: >-
+            When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then leaves the dependency lock file as it is and fails when the file does not lock a provider the configuration needs.
+          type: boolean
         useSmartSanitization:
           description: Whether smart sanitization is enabled.
           type: boolean
@@ -36640,6 +36763,7 @@ components:
         - concise
         - enableCPUProfiling
         - externalStateAccessEnabled
+        - lockfileReadonly
         - useSmartSanitization
         - workflowTool
       type: object
@@ -37273,6 +37397,11 @@ components:
           type: array
         id:
           type: string
+        info:
+          description: List of info messages, which never change the run's outcome.
+          items:
+            type: string
+          type: array
         warn:
           description: List of warning messages.
           items:
@@ -37282,6 +37411,7 @@ components:
         - createdAt
         - deny
         - id
+        - info
         - warn
       type: object
       x-graphql-type: PlanPoliciesOutcome
@@ -37310,6 +37440,11 @@ components:
         Policy is a rule or collection of rules that allow injecting custom logic into
         infraweave's decision points.
       properties:
+        allowedActions:
+          description: The policy actions the caller may perform on the policy.
+          items:
+            $ref: '#/components/schemas/Action'
+          type: array
         attachedIntentProjects:
           description: List of intent projects attached to this Policy
           items:
@@ -37376,13 +37511,19 @@ components:
           type: string
         spaceDetails:
           $ref: '#/components/schemas/SpaceRef'
+        template:
+          $ref: '#/components/schemas/PolicyTemplateRef'
         type:
           $ref: '#/components/schemas/PolicyType'
+        ulid:
+          description: Unique identifier of the policy (ULID)
+          type: string
         updatedAt:
           description: Unix timestamp of the last policy update.
           format: int32
           type: integer
       required:
+        - allowedActions
         - attachedIntentProjects
         - attachedStacks
         - body
@@ -37400,6 +37541,7 @@ components:
         - space
         - spaceDetails
         - type
+        - ulid
         - updatedAt
       type: object
       x-graphql-omitted:
@@ -37544,7 +37686,7 @@ components:
       type: object
       x-graphql-type: PolicyEvaluationRecordConnection
     PolicyEvaluationSample:
-      description: A retained policy evaluation. Raw input, source, results and print require root-space administration after account and policy ownership checks. An expired or unavailable sample returns not-found.
+      description: A retained policy evaluation. Raw input, source, results and print require administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. An expired or unavailable sample returns not-found.
       properties:
         body:
           description: Body of the original policy.
@@ -37566,7 +37708,7 @@ components:
           description: Synthetic (single-word) representation of the policy outcome, such as allow, warn or deny.
           type: string
         print:
-          description: Captured policy print output, protected by the same root-space administration check as input.
+          description: Captured policy print output, protected as the input is.
           type: string
         printTruncated:
           description: Whether the configured print output limit truncated the captured output.
@@ -38406,6 +38548,10 @@ components:
     Run:
       description: Run represents one execution of a stack.
       properties:
+        deletesStack:
+          description: >-
+            Whether the stack is deleted when this run finishes. True only for the destroy run of a stack deletion.
+          type: boolean
         flags:
           description: Current flags, visible while at least one policy owns them.
           type: array
@@ -38603,6 +38749,7 @@ components:
         - commit
         - commits
         - createdAt
+        - deletesStack
         - dependsOn
         - driftDetection
         - expired
@@ -41643,6 +41790,8 @@ components:
           description: Free-form stack description for the users, supports Markdown.
           nullable: true
           type: string
+        destroyedByRun:
+          $ref: '#/components/schemas/RunRef'
         driftDetectedBy:
           description: |-
             ULID of the run that detected drift on this stack.
@@ -41671,6 +41820,8 @@ components:
           description: Number of entities managed by this stack.
           format: int32
           type: integer
+        failedDestroyRun:
+          $ref: '#/components/schemas/RunRef'
         gitSparseCheckoutPaths:
           description: |-
             The list of paths that are used for sparse checkout, if any. If empty sparse checkout is not used - whole repository is checked out.
@@ -41870,6 +42021,9 @@ components:
         trackedCommitSetBy:
           description: Note about who or what set the current tracked commit, if anything.
           type: string
+        ulid:
+          description: Unique identifier of the stack (ULID)
+          type: string
         vcsDetached:
           description: VCSDetached indicates whether the stack's VCS integration has been deleted.
           type: boolean
@@ -41941,6 +42095,7 @@ components:
         - state
         - stateIsTerminal
         - trackedCommitSetBy
+        - ulid
         - vcsDetached
         - wasMigratedFromTerraform
       type: object
@@ -42302,6 +42457,10 @@ components:
           enum:
             - StackConfigVendorOpenTofu
           type: string
+        lockfileReadonly:
+          description: >-
+            When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then leaves the dependency lock file as it is and fails when the file does not lock a provider the configuration needs.
+          type: boolean
         supportedFeatures:
           description: OpenTofu features supported by the configured version.
           items:
@@ -42327,6 +42486,7 @@ components:
         - enableCPUProfiling
         - externalStateAccessEnabled
         - kind
+        - lockfileReadonly
         - supportedFeatures
         - useSmartSanitization
         - workflowTool
@@ -42353,6 +42513,11 @@ components:
           type: boolean
         externalStateAccessEnabled:
           description: Indicates whether you can access the Stack state file from other stacks or outside of infraweave.
+          nullable: true
+          type: boolean
+        lockfileReadonly:
+          description: >-
+            When enabled, the built-in workflow passes -lockfile=readonly to tofu init, which then leaves the dependency lock file as it is and fails when the file does not lock a provider the configuration needs.
           nullable: true
           type: boolean
         useSmartSanitization:
@@ -42730,7 +42895,7 @@ components:
       type: object
       x-graphql-omitted:
         dependsOnStackId: superseded under rule S2; use dependsOnStack
-        reference: takes arguments; not reachable from an item route
+        reference: takes arguments; references serves it
         stackId: superseded under rule S2; use stack
       x-graphql-type: StackDependency
     StackDependencyBatchInput:
@@ -43529,6 +43694,10 @@ components:
         policyName:
           description: Name of the attached Policy.
           type: string
+        policyTemplateSlug:
+          description: Slug of the library template the attached Policy was created from, if any.
+          nullable: true
+          type: string
         policyType:
           $ref: '#/components/schemas/PolicyType'
       required:
@@ -43542,7 +43711,7 @@ components:
         - policyType
       type: object
       x-graphql-omitted:
-        evaluationSample: takes arguments; not reachable from an item route
+        evaluationSample: takes arguments; policyEvaluationSample serves it
       x-graphql-type: StackPolicyAttachment
     StackRef:
       description: A reference to a Stack; fetch it with GET /stacks/{stackId}.

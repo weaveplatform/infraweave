@@ -15,9 +15,11 @@
 // stored, and a stored attachment outranks it. Attached computes the
 // attachments of a whole set of stacks from one read of their stored
 // attachments and one of the integrations that may attach to them, and
-// AwsAttachments answers the stack view those of each stack whose
-// integration lives in a space its caller may read, with
-// AttachmentExternalID the external ID each shows. Attaching an integration
+// AwsAttachments and AzureAttachments answer the stack view those of each
+// stack whose integration lives in a space its caller may read, with
+// AttachmentExternalID the external ID each AWS one shows. LegacyAws
+// answers it each stack's legacy AWS role, with the trust policy statement
+// and the console link that create one. Attaching an integration
 // the server assumes first assumes its role through Roles with the
 // external ID of each side, and a role that refuses answers TrustDetail.
 // ExternalID, LegacyExternalID and SessionName are the fixed formats role

@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/deps"
 )
 
 type nativeEventCommit struct {
@@ -31,6 +33,56 @@ func (s *eventSteps) policyNativeCommits(count int, branch, key string) error {
 		native := nativeEventCommit{hash, commit.Author.Name, commit.Message, commit.Author.When}
 		s.nativeCommits = append(s.nativeCommits, native)
 		c.w.IDs[key] = hash
+	}
+	return nil
+}
+
+// keepNativeCommits names each commit the event repository prepared,
+// oldest first.
+func (s *eventSteps) keepNativeCommits(keys string) error {
+	names := strings.Split(keys, ", ")
+	if len(names) != len(s.nativeCommits) {
+		return fmt.Errorf("%w: %d names for %d native commits", harness.ErrStep, len(names), len(s.nativeCommits))
+	}
+	for i, name := range names {
+		s.comments.w.IDs[name] = s.nativeCommits[i].hash
+	}
+	return nil
+}
+
+// createdInOrder holds the runs kept as keys to their creation order, which
+// their ULIDs keep even within one millisecond.
+func (s *eventSteps) createdInOrder(keys string) error {
+	var ids []string
+	for name := range strings.SplitSeq(keys, ", ") {
+		ids = append(ids, s.comments.w.IDs[name])
+	}
+	if !slices.IsSorted(ids) {
+		return fmt.Errorf("%w: runs %s were created as %v", harness.ErrStep, keys, ids)
+	}
+	return nil
+}
+
+// checkedEach waits until each run reports one check, on its own commit.
+func (s *eventSteps) checkedEach(ctx context.Context, runs, commits string) error {
+	c := s.comments
+	shas := strings.Split(commits, ", ")
+	for i, run := range strings.Split(runs, ", ") {
+		err := deps.Eventually(ctx, "the GitHub check of run "+run, func(context.Context) (bool, error) {
+			var on []string
+			for _, check := range c.github.fake.Checks(c.fixture.namespace, "infra") {
+				if strings.HasSuffix(check.URL, "/runs/"+c.w.IDs[run]) {
+					on = append(on, check.SHA)
+				}
+			}
+			if len(on) > 1 || len(on) == 1 && on[0] != c.w.IDs[shas[i]] {
+				return false, fmt.Errorf("%w: run %s has checks on %v", harness.ErrStep, run, on)
+			}
+			return len(on) == 1, nil
+		})
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }

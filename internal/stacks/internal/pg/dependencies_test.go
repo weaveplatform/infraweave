@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -119,6 +120,16 @@ func TestAccDependencyRoutes(t *testing.T) {
 	if ab.Stack.Id != "a" || ab.Stack.Space.Id != "team" || ab.DependsOnStack.Id != "b" ||
 		ab.DependsOnStack.Name != "b" || ab.TriggerAlways || ab.References == nil || ab.ReferenceCount != 0 {
 		t.Errorf("created %+v", ab)
+	}
+	upstream, err := s.Stack(admin, api.StackRequestObject{StackId: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	whole := upstream.(api.Stack200JSONResponse).Body
+	if ab.Stack.VendorConfig == nil || whole.VendorConfig == nil ||
+		!reflect.DeepEqual(ab.DependsOnStack.VendorConfig, whole.VendorConfig) || len(whole.IsDependedOnBy) != 1 ||
+		!reflect.DeepEqual(whole.IsDependedOnBy[0].DependsOnStack.VendorConfig, whole.VendorConfig) {
+		t.Errorf("a dependency's vendorConfig = %+v, its stack's %+v", ab.DependsOnStack.VendorConfig, whole.VendorConfig)
 	}
 	batch, err := s.StackDependenciesCreateInBatch(admin, api.StackDependenciesCreateInBatchRequestObject{
 		Body: &api.StackDependencyBatchInput{Dependencies: []api.StackDependencyInput{

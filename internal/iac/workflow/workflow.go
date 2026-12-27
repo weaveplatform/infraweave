@@ -80,6 +80,7 @@ var Variables = []Variable{
 	{Name: "destroy", Schema: json.RawMessage(`{"type":"boolean"}`)},
 	{Name: "concisePlan", Schema: json.RawMessage(`{"type":"boolean"}`)},
 	{Name: "conciseApply", Schema: json.RawMessage(`{"type":"boolean"}`)},
+	{Name: "lockfileReadonly", Schema: json.RawMessage(`{"type":"boolean"}`)},
 }
 
 // Params are the values of Variables for one rendering.
@@ -105,6 +106,10 @@ type Params struct {
 	// no such flag, so a Terraform run holds both false.
 	ConcisePlan  bool
 	ConciseApply bool
+	// LockfileReadonly is whether init keeps the dependency lock file as it
+	// is: an OpenTofu stack's lockfileReadonly setting. Every OpenTofu
+	// release's init takes the flag.
+	LockfileReadonly bool
 }
 
 // Values are p as the variables' values.
@@ -114,15 +119,16 @@ func (p Params) Values() map[string]any {
 		targets[i] = t
 	}
 	return map[string]any{
-		"planFileName":  p.PlanFileName,
-		"lock":          p.Lock,
-		"refresh":       p.Refresh,
-		"targets":       targets,
-		"workspaceName": p.WorkspaceName,
-		"lockTimeout":   p.LockTimeout.String(),
-		"destroy":       p.Destroy,
-		"concisePlan":   p.ConcisePlan,
-		"conciseApply":  p.ConciseApply,
+		"planFileName":     p.PlanFileName,
+		"lock":             p.Lock,
+		"refresh":          p.Refresh,
+		"targets":          targets,
+		"workspaceName":    p.WorkspaceName,
+		"lockTimeout":      p.LockTimeout.String(),
+		"destroy":          p.Destroy,
+		"concisePlan":      p.ConcisePlan,
+		"conciseApply":     p.ConciseApply,
+		"lockfileReadonly": p.LockfileReadonly,
 	}
 }
 
@@ -136,13 +142,15 @@ type Templates map[Key]string
 // planning skips the lock only when lock is false and plans a destroy
 // when destroy is true; apply, which writes the state, always locks.
 // Planning passes -concise when concisePlan is true, and applying and
-// destroying when conciseApply is.
+// destroying when conciseApply is. Initializing passes -lockfile=readonly
+// when lockfileReadonly is true.
 //
 // ref: decision 0010 § "How a run reaches it"
 // ref: report 20 section 3.2
 func Defaults(bin string) Templates {
 	return Templates{
-		Init:            bin + " init -input=false -lock-timeout=${{ lockTimeout }}",
+		Init: bin + " init -input=false -lock-timeout=${{ lockTimeout }} " +
+			`${{ lockfileReadonly ? ["-lockfile=readonly"] : [] }}`,
 		WorkspaceSelect: bin + " workspace select ${{ workspaceName }}",
 		WorkspaceNew:    bin + " workspace new -lock-timeout=${{ lockTimeout }} ${{ workspaceName }}",
 		Plan: bin + " plan -input=false -lock-timeout=${{ lockTimeout }} -lock=${{ lock }} " +

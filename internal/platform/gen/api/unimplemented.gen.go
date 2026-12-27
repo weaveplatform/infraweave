@@ -1078,6 +1078,10 @@ func (UnimplementedStrict) OutgoingIPAddresses(context.Context, OutgoingIPAddres
 	return nil, &problem.NotImplementedError{OperationID: "outgoingIPAddresses", Route: "GET /outgoing-ip-addresses"}
 }
 
+func (UnimplementedStrict) OutgoingIPv6CIDRs(context.Context, OutgoingIPv6CIDRsRequestObject) (OutgoingIPv6CIDRsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "outgoingIPv6CIDRs", Route: "GET /outgoing-ipv6-cidrs"}
+}
+
 func (UnimplementedStrict) PersonalApiKeys(context.Context, PersonalApiKeysRequestObject) (PersonalApiKeysResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "personalApiKeys", Route: "GET /personal-api-keys"}
 }

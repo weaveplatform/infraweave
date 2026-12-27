@@ -330,6 +330,22 @@ Feature: Effective policy attachments
     Then it answers 200
     And the answer's attachedPolicies is '[]'
 
+  @op:policyCreatev2 @op:policyAttach @op:stackPolicyAttachment @op:stack @case:success
+  Scenario: A policy created from a library template names it on the policy and on every attachment
+    Given token "h" sends "POST /api/v1/policies" with '{"name":"Tagged","type":"PLAN","body":"package infraweave\n","policyTemplateULID":"01HRPFBHZHYTGEKNS5W4VCE2RP"}' through A
+    And it answers 201
+    And the answer's id names "tagged"
+    And the answer's template is '{"id":"01HRPFBHZHYTGEKNS5W4VCE2RP"}'
+    And token "h" sends "PUT /api/v1/stacks/infra/policies/{tagged}" through B
+    And it answers 200
+    And the answer's id names "attachment"
+    When token "h" sends "GET /api/v1/stacks/infra/policy-attachment?id={attachment}" through A
+    Then it answers 200
+    And the answer's policyTemplateSlug is '"enforce-tags-on-resources"'
+    When token "h" sends "GET /api/v1/stacks/infra" through B
+    Then it answers 200
+    And the answer's attachedPolicies is '[{"id":"{attachment}","isAutoattached":false,"policyId":"{tagged}","policyName":"Tagged","policyType":"PLAN","policyBody":"package infraweave\n","policyLabels":[],"policyTemplateSlug":"enforce-tags-on-resources","evaluationRecords":[]}]'
+
   @op:policyAttach @op:policyDetach @op:policyAttachedStack @op:stackPolicyAttachment @op:policyDelete @case:success @case:failure
   Scenario: Forced deletion removes the policy and both attachment projections
     Given token "h" sends "PUT /api/v1/stacks/infra/policies/{policy}" through A

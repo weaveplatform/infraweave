@@ -18,7 +18,7 @@ type EvidenceProjection struct {
 // ProjectionEvidence composes current owned metadata through one DB snapshot.
 // Availability is lifecycle metadata only, so serialization retry performs no
 // external object read or side effect. Deleted parents naturally contribute zero.
-func (s *Service) ProjectionEvidence(ctx context.Context, p kernel.Principal, ids []kernel.ULID, stack *kernel.ULID, counts bool) (EvidenceProjection, error) {
+func (s *Service) ProjectionEvidence(ctx context.Context, p kernel.Principal, ids []kernel.ULID, target *kernel.ULID, counts bool) (EvidenceProjection, error) {
 	out := EvidenceProjection{Records: map[kernel.ULID][]EvaluationRecord{}, SampleCounts: map[kernel.ULID]int64{}}
 	if len(ids) == 0 {
 		return out, nil
@@ -32,7 +32,7 @@ func (s *Service) ProjectionEvidence(ctx context.Context, p kernel.Principal, id
 	}
 	err = tx.Do(ctx, s.deps.DB, tx.Options{Serializable: true}, func(ctx context.Context) error {
 		var err error
-		out.Records, err = s.deps.Evidence.EvaluationPreviews(ctx, p.AccountID, ids, readable, stack, s.deps.Now())
+		out.Records, err = s.deps.Evidence.EvaluationPreviews(ctx, p.AccountID, ids, readable, target, s.deps.Now())
 		if err != nil {
 			return fmt.Errorf("policies: evaluation preview: %w", err)
 		}

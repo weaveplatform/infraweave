@@ -63,8 +63,28 @@ type Service struct {
 	DB     tx.Beginner
 	Store  Store
 	Stacks stacksapi.Stacks
-	Now    func() time.Time
-	Log    *slog.Logger
+	// Tags follows a renamed repository's tags; nil moves none.
+	Tags Tags
+	Now  func() time.Time
+	Log  *slog.Logger
+}
+
+// Tags gives a repository's stored tags to the path it is renamed to, in
+// the caller's transaction.
+type Tags interface {
+	Moved(ctx context.Context, acct kernel.AccountID, integration kernel.ULID, from, to stacksapi.VCSRepository) error
+}
+
+// repoint moves every stack using u from one path to another, and the
+// repository's tags with them.
+func (s *Service) repoint(ctx context.Context, acct kernel.AccountID, id kernel.ULID, u stacksapi.Use, from, to stacksapi.VCSRepository) error {
+	if err := s.Stacks.RepointVCSRepository(ctx, acct, u, from, to); err != nil {
+		return err //nolint:wrapcheck // stacks names the atomic update
+	}
+	if s.Tags == nil {
+		return nil
+	}
+	return s.Tags.Moved(ctx, acct, id, from, to) //nolint:wrapcheck // the tag service names the write
 }
 
 // CanonicalID equates the UUID spellings provider APIs use without inventing
@@ -168,7 +188,7 @@ func (s *Service) SeedReferenceAt(
 		if known && !previous.ObservedAt.After(at) && requested == (stacksapi.VCSRepository{Namespace: previous.Namespace, Name: previous.Name}) {
 			return nil
 		}
-		return s.Stacks.RepointVCSRepository(ctx, acct, use, requested, target) //nolint:wrapcheck // stacks names the atomic update
+		return s.repoint(ctx, acct, id, use, requested, target)
 	}) //nolint:wrapcheck // callback names the operation
 }
 
@@ -230,10 +250,10 @@ func (s *Service) observe(ctx context.Context, acct kernel.AccountID, id kernel.
 		repo.OwnerID = old.OwnerID
 	}
 	if found && (old.Namespace != repo.Namespace || old.Name != repo.Name) {
-		if err := s.Stacks.RepointVCSRepository(ctx, acct, use,
+		if err := s.repoint(ctx, acct, id, use,
 			stacksapi.VCSRepository{Namespace: old.Namespace, Name: old.Name},
 			stacksapi.VCSRepository{Namespace: repo.Namespace, Name: repo.Name}); err != nil {
-			return err //nolint:wrapcheck // the called boundary names the failed operation
+			return err
 		}
 	}
 	observation := Repository{Repository: repo, ObservedAt: at}
@@ -271,9 +291,9 @@ func (s *Service) renameOwner(ctx context.Context, acct kernel.AccountID, id ker
 		if found && occupied.ID != member.ID {
 			continue
 		}
-		if err := s.Stacks.RepointVCSRepository(ctx, acct, use, stacksapi.VCSRepository{Namespace: member.Namespace, Name: member.Name},
+		if err := s.repoint(ctx, acct, id, use, stacksapi.VCSRepository{Namespace: member.Namespace, Name: member.Name},
 			stacksapi.VCSRepository{Namespace: owner.Login, Name: member.Name}); err != nil {
-			return err //nolint:wrapcheck // the called boundary names the failed operation
+			return err
 		}
 		member.Namespace, member.ObservedAt = owner.Login, at
 		if err := s.Store.MoveMembership(ctx, acct, id, member.Repository); err != nil {

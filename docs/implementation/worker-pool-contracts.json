@@ -75,7 +75,7 @@
         744
       ],
       "domain": "workers",
-      "contract": "New default-public image and outgoing-ip-address reads; configured egress only",
+      "contract": "New default-public image, outgoing-ip-address and outgoing-ipv6-cidr reads; configured egress only",
       "requiredEvidence": "Normal SDK success/403/failure with actual configuration",
       "delivery": "delivered"
     },

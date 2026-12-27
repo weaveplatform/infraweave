@@ -1573,6 +1573,10 @@ components:
           type: boolean
           description: >-
             Whether the built-in apply and destroy commands pass -concise, as the conciseApply workflow template parameter does. Only an OpenTofu stack that enables concise output, on release 1.10 or later, sets it.
+        lockfileReadonly:
+          type: boolean
+          description: >-
+            Whether the built-in init command passes -lockfile=readonly, as the lockfileReadonly workflow template parameter does. Only an OpenTofu stack that enables a read-only lock file sets it.
     RunSpecVariable:
       description: >-
         An environment variable. A write-only variable's value is in sealed, as is that of a variable whose ${{ }} template reads one.

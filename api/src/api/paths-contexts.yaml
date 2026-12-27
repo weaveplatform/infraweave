@@ -370,9 +370,11 @@ paths:
         Create a context in the space the input names, the account's top
         space when it names none, with its config elements and stack
         attachments. Its slug is made from its name and never changes.
+        CONTEXT_CREATE_PLAINTEXT creates one without write-only config
+        elements alone.
       operationId: contextCreateV2
       x-infraweave-feature: contexts
-      x-infraweave-action: CONTEXT_CREATE
+      x-infraweave-action: [CONTEXT_CREATE, CONTEXT_CREATE_PLAINTEXT]
       x-infraweave-subject: body:space
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -782,9 +784,12 @@ paths:
         Add a config element to a context, or replace the element with its
         ID: 201 when it is created and 200 when it replaces one. A
         write-only value is never answered; its checksum is.
+        CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each
+        write the elements of their kind alone, and replacing an element of
+        the other kind takes both.
       operationId: contextConfigAdd
       x-infraweave-feature: contexts
-      x-infraweave-action: CONTEXT_UPDATE
+      x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_ADD_PLAINTEXT_CONFIG, CONTEXT_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
       parameters:
         - description: ID of the context on which the environment variable is defined
@@ -866,10 +871,13 @@ paths:
       x-rest-style: create
   /contexts/{contextId}/configs/{configId}:
     delete:
-      description: Delete a config element of a context.
+      description: >-
+        Delete a config element of a context.
+        CONTEXT_DELETE_PLAINTEXT_CONFIG and CONTEXT_DELETE_SECRET_CONFIG
+        each delete the elements of their kind alone.
       operationId: contextConfigDelete
       x-infraweave-feature: contexts
-      x-infraweave-action: CONTEXT_UPDATE
+      x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_DELETE_PLAINTEXT_CONFIG, CONTEXT_DELETE_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
       parameters:
         - in: path
@@ -922,10 +930,12 @@ paths:
       description: >-
         Create or replace the config element at configId, the variable's
         name or the file's path: 201 when it is created and 200 when it
-        replaces one.
+        replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and
+        CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind
+        alone, and replacing an element of the other kind takes both.
       operationId: contextConfigSet
       x-infraweave-feature: contexts
-      x-infraweave-action: CONTEXT_UPDATE
+      x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_ADD_PLAINTEXT_CONFIG, CONTEXT_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
       parameters:
         - in: path

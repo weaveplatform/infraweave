@@ -53,7 +53,8 @@ func TestAccPlanMessagesRemainHistoricalAcrossPolicyFreeReplans(t *testing.T) {
 	}
 	read()
 	updates := w.updates(t, run.ID)
-	if last := updates[len(updates)-1].Doc.PlanPolicyDecision; last == nil || !reflect.DeepEqual(last.Warn, []string{"a", "common", "z"}) {
+	if last := updates[len(updates)-1].Doc.PlanPolicyDecision; last == nil || !reflect.DeepEqual(last.Warn, []string{"a", "common", "z"}) ||
+		!reflect.DeepEqual(last.Info, []string{"informational"}) {
 		t.Fatal("notification missed committed plan messages")
 	}
 	raw, err := json.Marshal(updates[len(updates)-1].Doc)

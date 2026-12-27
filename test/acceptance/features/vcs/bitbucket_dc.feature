@@ -31,6 +31,7 @@ Feature: Bitbucket Data Center integrations
     When token "h" sends "GET /api/v1/bitbucket-datacenter-integrations/{d}" through B
     Then it answers 200
     And the answer's name is '"DC"'
+    And the answer's ulid is '"{d}"'
     And the answer's labels is '["infra"]'
     And the answer leaves out "accessToken"
     When token "h" sends "GET /api/v1/vcs-integrations/{d}?provider=BITBUCKET_DATACENTER" through A

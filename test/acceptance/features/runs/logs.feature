@@ -9,7 +9,8 @@ Feature: A run's log is read by state, and downloaded whole once the run leaves 
   and its nextToken reads on. A chunk the worker could not store is
   committed as lost, and once the run leaves the state, a lost chunk and
   one below the count the state's report names that was never committed
-  each read as one line saying part of the log could not be stored. Once
+  each read as one line saying part of the log could not be stored. The
+  server ends a planning log with what the run's plan policies said. Once
   the run leaves the state, the state's chunks are written to one object,
   whose signed URL the download answers. Here the scenario is the worker. The run's in-run API token
   reads neither its run nor its logs. The release indexes serve the
@@ -70,12 +71,12 @@ Feature: A run's log is read by state, and downloaded whole once the run leaves 
     When token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"succeeded","state":"PLANNING","stateVersion":5,"delta":{"add":1,"change":0,"delete":0,"import":0,"outputs":false}}' through B
     And the answer's state is '"UNCONFIRMED"'
     And token "h" sends "GET /api/v1/runs/{run}/logs?state=PLANNING&token={next}" through A
-    Then the answer's messages is '[]'
+    Then the answer's messages are '[]' and then the server's line "No plan policies to evaluate"
     And the answer's ongoing is 'false'
     And the answer's finished is 'true'
     And the answer leaves out "nextToken"
     When token "h" sends "GET /api/v1/runs/{run}/logs?state=PLANNING&stateVersion=5&sanitize=true" through B
-    Then the answer's messages is '[{"message":"Plan: 1 to add","timestamp":1800000010},{"message":"line two","timestamp":1800000010},{"message":"line three","timestamp":1800000011},{"message":"line four","timestamp":1800000012}]'
+    Then the answer's messages are '[{"message":"Plan: 1 to add","timestamp":1800000010},{"message":"line two","timestamp":1800000010},{"message":"line three","timestamp":1800000011},{"message":"line four","timestamp":1800000012}]' and then the server's line "No plan policies to evaluate"
     And the answer's finished is 'true'
     When token "h" sends "GET /api/v1/runs/{run}/logs?state=INITIALIZING" through A
     Then the answer's messages is '[{"message":"Initializing the backend...","timestamp":1800000000}]'
@@ -96,7 +97,7 @@ Feature: A run's log is read by state, and downloaded whole once the run leaves 
     And the answer leaves out "url"
     When token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"succeeded","state":"PLANNING","stateVersion":5,"delta":{"add":1,"change":0,"delete":0,"import":0,"outputs":false}}' through B
     Then token "h" eventually reads a download URL of the run "run"'s PLANNING log through A
-    And the answer's url downloads "Plan: 1 to add\ndone\n"
+    And the answer's url downloads "Plan: 1 to add\ndone\nNo plan policies to evaluate\n"
     And the answer's ongoing is 'false'
     And the answer's expired is 'false'
     When token "h" eventually reads a download URL of the run "run"'s INITIALIZING log through B
@@ -119,10 +120,10 @@ Feature: A run's log is read by state, and downloaded whole once the run leaves 
     When token "rt" sends "POST /worker/v1/runs/{run}/reports" with '{"event":"succeeded","state":"PLANNING","stateVersion":5,"logChunks":4,"delta":{"add":1,"change":0,"delete":0,"import":0,"outputs":false}}' through B
     And the answer's state is '"UNCONFIRMED"'
     And token "h" sends "GET /api/v1/runs/{run}/logs?state=PLANNING" through A
-    Then the answer's messages is '[{"message":"Plan: 1 to add","timestamp":1800000010},{"message":"infraweave: part of this log could not be stored.","timestamp":1800000011},{"message":"done","timestamp":1800000012},{"message":"infraweave: part of this log could not be stored.","timestamp":1800000012}]'
+    Then the answer's messages are '[{"message":"Plan: 1 to add","timestamp":1800000010},{"message":"infraweave: part of this log could not be stored.","timestamp":1800000011},{"message":"done","timestamp":1800000012},{"message":"infraweave: part of this log could not be stored.","timestamp":1800000012}]' and then the server's line "No plan policies to evaluate"
     And the answer's finished is 'true'
     When token "h" eventually reads a download URL of the run "run"'s PLANNING log through B
-    Then the answer's url downloads "Plan: 1 to add\ninfraweave: part of this log could not be stored.\ndone\ninfraweave: part of this log could not be stored.\n"
+    Then the answer's url downloads "Plan: 1 to add\ninfraweave: part of this log could not be stored.\ndone\ninfraweave: part of this log could not be stored.\nNo plan policies to evaluate\n"
 
   @policy-projection-denial @op:stackRun @op:stackRuns @op:stackProposedRuns @op:stackTasks @op:stackRunsInRange @case:denial
   Scenario: An in-run token cannot read the stack's full run or task projections

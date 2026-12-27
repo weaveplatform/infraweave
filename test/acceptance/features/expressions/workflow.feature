@@ -11,7 +11,7 @@ Feature: Workflow command templates rendered by the runner
   recorded fixtures; the accountAdmin key is space-admin on the account's top
   space. Stack infra lives in legacy, keeps its state in its workspace and
   runs on the pool; its configuration has a terraform_data resource
-  alone, so no provider is downloaded.
+  alone, so no provider is downloaded, but where a scenario needs one.
   ref: decision 0024
   ref: decision 0008
 
@@ -77,3 +77,28 @@ Feature: Workflow command templates rendered by the runner
       | concise | holds                                        | lacks                      |
       | true    | Apply complete!                              | terraform_data.this: Creat |
       | false   | terraform_data.this: Creation complete after | Error                      |
+
+  @op:runTrigger @op:stack @case:failure
+  Scenario: An OpenTofu stack's read-only lock file fails the init that would have to change it
+    The repository locks no provider, so tofu init -lockfile=readonly
+    refuses to record the one its configuration needs, where a plain init
+    writes the lock file.
+    Given a Git repository "infra" with the files:
+      | main.tf | terraform {\n  required_providers {\n    local = {\n      source  = "hashicorp/local"\n      version = "2.9.1"\n    }\n  }\n}\n\nresource "local_file" "this" {\n  filename = "one"\n  content  = "one"\n}\n |
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{"lockfileReadonly":true}}},"manageState":false}' through B
+    And it answers 201
+    And the answer's vendorConfig.lockfileReadonly is 'true'
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through B
+    And the answer's id names "locked"
+    Then token "h" eventually reads the run "locked" in the state "FAILED" through A
+    And the answer's history is the states "QUEUED, READY, PREPARING, INITIALIZING, FAILED"
+    And the answer's runtimeConfig.opentofu.lockfileReadonly is 'true'
+    And token "h" reads the run "locked"'s INITIALIZING log through A, which holds "Provider dependency changes detected" and not "OpenTofu has been successfully initialized"
+    When token "h" sends "PATCH /api/v1/stacks/infra" with '{"vendorConfig":{"opentofu":{"lockfileReadonly":false}}}' through B
+    Then it answers 200
+    And the answer's vendorConfig.lockfileReadonly is 'false'
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through A
+    And the answer's id names "open"
+    Then token "h" eventually reads the run "open" in the state "UNCONFIRMED" through B
+    And token "h" reads the run "open"'s INITIALIZING log through A, which holds "OpenTofu has been successfully initialized" and not "Provider dependency changes detected"

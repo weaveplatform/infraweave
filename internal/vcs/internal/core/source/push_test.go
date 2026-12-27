@@ -147,3 +147,83 @@ func TestUnitPreparePushRefusesIncompleteOrFailedRecovery(t *testing.T) {
 		})
 	}
 }
+
+func (s *pushHistorySource) commitOf(hash string) vcsapi.Commit {
+	c := s.commit
+	c.Hash = hash
+	return c
+}
+
+// perCommitSource resolves each commit asked for as itself.
+type perCommitSource struct {
+	pushHistorySource
+	resolved []string
+	fail     string
+	wrong    bool
+}
+
+func (s *perCommitSource) ResolveRef(_ context.Context, _ port.Repository, ref string) (vcsapi.Commit, error) {
+	s.resolved = append(s.resolved, ref)
+	if ref == s.fail {
+		return vcsapi.Commit{}, errors.New("provider failed")
+	}
+	if s.wrong && len(s.resolved) > 1 {
+		ref = strings.Repeat("9", 40)
+	}
+	return s.commitOf(ref), nil
+}
+
+func (s *perCommitSource) AffectedFiles(context.Context, port.Repository, string, string, ...port.DiffMode) ([]string, error) {
+	return []string{"two.tf", "three.tf", "removed-by-force.tf"}, nil
+}
+
+// A push whose integration triggers a run per commit prepares every commit
+// before the head on its own files, oldest first; what the whole push
+// changed that no commit lists stays with the head.
+func TestUnitPreparePushPerCommit(t *testing.T) {
+	base, one, two, three := strings.Repeat("a", 40), strings.Repeat("1", 40), strings.Repeat("2", 40), strings.Repeat("3", 40)
+	items := []vcsapi.PushCommit{
+		{Hash: one, At: time.Now(), Files: new([]string{"one.tf"})},
+		{Hash: two, At: time.Now(), Files: new([]string{"two.tf"})},
+		{Hash: three, At: time.Now(), Files: new([]string{"three.tf"})},
+	}
+	prepare := func(src *perCommitSource, perCommit bool, items []vcsapi.PushCommit) (port.PreparedPush, error) {
+		f := newCredentialFixture(t, func(*credentialFixture) port.Source { return src })
+		f.in.Settings.TriggerRunPerCommit = perCommit
+		f.svc.integrations = integrations{in: f.in, found: true}
+		return f.svc.PreparePush(t.Context(), f.acct, f.in.ID, "GITLAB", vcsapi.Event{
+			Before: base, Head: three, Branch: "main", Commits: port.NativeCommits("commits", items, ""),
+			Repository: vcsapi.Repository{ID: "native-id", Namespace: "acme", Name: "infra"},
+		})
+	}
+	src := &perCommitSource{}
+	got, err := prepare(src, true, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Earlier) != 2 || got.Earlier[0].Hash != one || got.Earlier[1].Hash != two || got.Commit.Hash != three {
+		t.Fatalf("commits before the head = %+v, head %s", got.Earlier, got.Commit.Hash)
+	}
+	if want := []string{"removed-by-force.tf", "three.tf"}; !slices.Equal(got.Files, want) {
+		t.Errorf("the head's files = %v, want %v", got.Files, want)
+	}
+	for name, tt := range map[string]struct {
+		perCommit bool
+		items     []vcsapi.PushCommit
+	}{
+		"switched off": {false, items},
+		"one commit":   {true, items[2:]},
+		"no commits":   {true, nil},
+	} {
+		got, err := prepare(&perCommitSource{}, tt.perCommit, tt.items)
+		if err != nil || len(got.Earlier) != 0 || !slices.Contains(got.Files, "two.tf") {
+			t.Errorf("%s = %+v, %v, want the push as one", name, got, err)
+		}
+	}
+	if _, err := prepare(&perCommitSource{fail: two}, true, items); err == nil {
+		t.Error("a commit that does not resolve was dropped")
+	}
+	if _, err := prepare(&perCommitSource{wrong: true}, true, items); !errors.Is(err, kernel.ErrUnavailable) {
+		t.Errorf("another commit resolved for one of the push's = %v", err)
+	}
+}

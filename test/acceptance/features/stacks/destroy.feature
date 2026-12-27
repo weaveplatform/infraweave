@@ -48,6 +48,7 @@ Feature: A stack deleted with its resources stays until its destroy run finishes
     And token "h" eventually reads the run "destroy" in the state "READY" through A
     When token "h" sends "GET /api/v1/runs/{destroy}" through B
     Then the answer's type is '"DESTROY"'
+    And the answer's deletesStack is 'true'
     And the answer's commits is '["{seed}"]'
     When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}"}' through A
     Then it answers a 409 problem "invalid-state"

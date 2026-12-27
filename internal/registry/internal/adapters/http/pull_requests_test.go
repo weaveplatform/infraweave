@@ -2,6 +2,7 @@ package http_test
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -15,6 +16,17 @@ import (
 type requests struct {
 	one  registryapi.PullRequest
 	down bool
+	// host is the web host of every module's integration, which hostDown
+	// fails to read.
+	host     string
+	hostDown bool
+}
+
+func (r *requests) WebHost(context.Context, kernel.AccountID, registryapi.Module) (string, error) {
+	if r.hostDown {
+		return "", errDown
+	}
+	return r.host, nil
 }
 
 func (r *requests) PullRequests(_ context.Context, _ kernel.AccountID, modules []registryapi.Module) (map[kernel.ULID][]registryapi.PullRequest, error) {
@@ -52,7 +64,17 @@ func TestUnitModuleViewListsItsPullRequests(t *testing.T) {
 		HeadBranchURL: "https://git.example/feature", HeadSHA: "abc", Draft: true, CreatedAt: 1800000000, UpdatedAt: 1800000001,
 		Runs: []api.RunRef{{Id: run.String()}},
 	}}
-	if got := res.(api.Module200JSONResponse).Body.PullRequests; !reflect.DeepEqual(got, want) {
-		t.Errorf("pullRequests = %+v, want %+v", got, want)
+	v := res.(api.Module200JSONResponse).Body
+	if !reflect.DeepEqual(v.PullRequests, want) || v.ApiHost != nil {
+		t.Errorf("pullRequests = %+v, want %+v, apiHost %v", v.PullRequests, want, v.ApiHost)
+	}
+	f.requests.host = "https://gitlab.example.com"
+	res, err = f.srv.Module(ctx, api.ModuleRequestObject{ModuleId: "terraform-aws-vpc"})
+	if err != nil || *res.(api.Module200JSONResponse).Body.ApiHost != f.requests.host {
+		t.Errorf("a module on GitLab = %+v, %v", res, err)
+	}
+	f.requests.hostDown = true
+	if _, err := f.srv.Module(ctx, api.ModuleRequestObject{ModuleId: "terraform-aws-vpc"}); !errors.Is(err, errDown) {
+		t.Errorf("a module whose host cannot be read = %v", err)
 	}
 }

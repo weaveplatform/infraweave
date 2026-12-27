@@ -26,7 +26,7 @@ var _ port.AccountEntry = (*Store)(nil)
 // before the session and its account-qualified grants become visible. A
 // member session's entry records the groups its sign-in reported in the
 // same transaction, so the session and the admission's latest_groups never
-// disagree. A member that only the account's managed user groups admit
+// disagree, and the member's first login to the account. A member that only the account's managed user groups admit
 // gains its admission in the same transaction, refused with a
 // *featuresapi.LimitError when its seat does not fit.
 func (s *Store) Enter(ctx context.Context, candidate session.Session, verified *apikey.Key, source kernel.ULID) (session.Session, error) {
@@ -44,6 +44,9 @@ func (s *Store) Enter(ctx context.Context, candidate session.Session, verified *
 		}
 		if verified == nil {
 			if err := recordGroups(ctx, tx.Q(ctx, s.db), entered); err != nil {
+				return err
+			}
+			if err := recordLogin(ctx, tx.Q(ctx, s.db), entered); err != nil {
 				return err
 			}
 		}
@@ -226,6 +229,18 @@ func recordGroups(ctx context.Context, q tx.Querier, ss session.Session) error {
 		WHERE account_id = $1 AND member_id = $2 AND latest_groups IS DISTINCT FROM $3::text[]`,
 		ss.AccountID, ss.MemberID, groups); err != nil {
 		return fmt.Errorf("access: record the groups of account entry: %w", sql.Unavailable(err))
+	}
+	return nil
+}
+
+// recordLogin records ss's entry as its member's first login to the account,
+// unless the member has logged in to it before.
+func recordLogin(ctx context.Context, q tx.Querier, ss session.Session) error {
+	if _, err := q.Exec(ctx, `INSERT INTO account_logins
+			(account_id, organization_id, member_id, first_login_at)
+		VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+		ss.AccountID, ss.OrganizationID, ss.MemberID, ss.CreatedAt); err != nil {
+		return fmt.Errorf("access: record the first account login: %w", sql.Unavailable(err))
 	}
 	return nil
 }

@@ -520,11 +520,12 @@ a gherkin feature scenario in `api/reference_spec.feature`. For every operation 
 | served | `api/api.openapi.yaml` has the same `operationId` with the same method and path |
 | served with divergence | the same `operationId`, with each difference listed in `x-infraweave-divergence` |
 | superseded | listed in report 26 section 7, under the rule of [0021](0021-capability-scope-and-supersession.md): the `operations` member of its record in [supersessions.json](../../data/supersessions.json) names it |
-| missing | none of the above |
+| missing | none of the above, or served with no handler, so that it answers `501` |
 
 It fails when a served operation differs from the reference without a
 recorded divergence, when a superseded operation is served, or when an
-operation is both. "Missing" is reported, not failed: it is the backlog.
+operation is both. A missing operation, and any other gap below, fails
+unless the product's baseline accepts it.
 
 A reference operation's served match has its `operationId`, or the name
 decision [0001](0001-rest-first-spacelift-surface.md)'s rename table
@@ -541,6 +542,46 @@ with divergence. A recorded `method`, `path` or `parameter:` name that the
 operation does not differ in fails as stale. Operations with
 `x-upstream: none` or the `Organization` tag are infraweave-only, outside
 the parity surface.
+
+For each operation served with a handler, parity then compares what the
+bodies hold, following references, arrays, `allOf`, unions and maps, and
+the rename table's fields and enum values. A served list is a page of the
+reference's array, and a field infraweave adds is no gap. It reports:
+
+| Gap | Condition |
+|---|---|
+| request field | the reference's request body has a field the served one lacks |
+| response field | the same for the 2xx answer |
+| enum value | a served enum lacks a value, or a served union a member |
+| unset response field | the served answer has the field, and no product code gives it a value, or only ever one literal |
+
+- The Deploy reference leaves out each GraphQL field that takes arguments.
+  Parity reads those from `introspection.json`, and takes one as served
+  when the schema's `x-graphql-omitted` names the operation or the field
+  that answers it. It does not compare the arguments of a field.
+- `internal/devtools/apiusage` finds the handlers and the unset fields: it
+  type-checks the server's packages from source and follows every value
+  written to a generated type. A field some code computes, copies or
+  decodes counts as set, so parity does not prove the value right. A type no
+  code builds is not reported.
+- A superseded record's `fields` and `enumValues` are not gaps.
+
+`api/parity-baseline.<product>.json` accepts gaps in groups, each with a
+`reason`:
+
+| Reason | Accepted when |
+|---|---|
+| a phase, `P18b` | the plan's build status has the phase, and it is not done |
+| a deviation, `DV-041` | [deviations.json](../../data/deviations.json) has the record |
+| a supersession, `SUP-11` | [supersessions.json](../../data/supersessions.json) has the record as superseded |
+| `deprecated` | the reference's snapshot marks the member deprecated or disabled |
+
+Its `constant` member says, for each response field that rightly holds one
+value or none, why. A gap no entry accepts, an entry that is no gap any
+more, and an entry whose reason does not hold each fail. So finishing a
+phase fails until everything the baseline left to it is served.
+`make parity-baseline` removes the closed entries and lists the new ones
+under an empty reason, which fails until it is given one.
 
 ### Behavioural coverage of operations
 

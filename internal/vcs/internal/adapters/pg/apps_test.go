@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/integration"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
@@ -66,7 +67,7 @@ func TestAccNoApps(t *testing.T) {
 	if _, err := svc.OpenManifest(t.Context(), f.admin, "", "", "acme"); !errors.Is(err, integration.ErrNotConfigured) {
 		t.Errorf("OpenManifest with no App client = %v", err)
 	}
-	if _, err := svc.FromManifest(t.Context(), f.admin, "good", "state"); !errors.Is(err, integration.ErrNotConfigured) {
+	if _, err := svc.FromManifest(t.Context(), f.admin, integration.ManifestInput{Code: "good", State: "state"}); !errors.Is(err, integration.ErrNotConfigured) {
 		t.Errorf("FromManifest with no App client = %v", err)
 	}
 }
@@ -89,7 +90,7 @@ func TestAccManifest(t *testing.T) {
 			" https://infraweave.example/vcs/github-enterprise/manifest" {
 		t.Errorf("manifest = %+v", m)
 	}
-	in, err := f.svc.FromManifest(ctx, f.admin, "good", state)
+	in, err := f.svc.FromManifest(ctx, f.admin, integration.ManifestInput{Code: "good", State: state})
 	if err != nil || in.ID.String() != state || !in.IsDefault ||
 		in.Name != "Acme App api.github.com" || in.Settings.AppID != "42" ||
 		in.Settings.UserFacingHost != "https://github.com" {
@@ -101,7 +102,7 @@ func TestAccManifest(t *testing.T) {
 		d.WebhookURL != "https://infraweave.example/webhooks/vcs/github_enterprise/"+state {
 		t.Errorf("Details = %+v, %v", d, err)
 	}
-	if _, err := f.svc.FromManifest(ctx, f.admin, "good", state); !slices.Equal(
+	if _, err := f.svc.FromManifest(ctx, f.admin, integration.ManifestInput{Code: "good", State: state}); !slices.Equal(
 		pointers(t, err), []string{"/state"}) {
 		t.Errorf("a completed form = %v", err)
 	}
@@ -116,13 +117,13 @@ func TestAccManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := m.Endpoint[strings.LastIndex(m.Endpoint, "=")+1:]
-	if _, err := f.svc.FromManifest(ctx, f.admin, "bad", next); !slices.Equal(
+	if _, err := f.svc.FromManifest(ctx, f.admin, integration.ManifestInput{Code: "bad", State: next}); !slices.Equal(
 		pointers(t, err), []string{"/code"}) {
 		t.Errorf("an unknown code = %v", err)
 	}
 	m, _ = f.svc.OpenManifest(ctx, f.admin, "https://ghe.example", "https://ghe.example/api/v3", "")
 	next = m.Endpoint[strings.LastIndex(m.Endpoint, "=")+1:]
-	in, err = f.svc.FromManifest(ctx, f.admin, "good", next)
+	in, err = f.svc.FromManifest(ctx, f.admin, integration.ManifestInput{Code: "good", State: next})
 	if err != nil || in.IsDefault || in.Settings.UserFacingHost != "https://ghe.example" {
 		t.Errorf("a second App = %+v, %v", in, err)
 	}
@@ -132,7 +133,7 @@ func TestAccManifest(t *testing.T) {
 	late.Now = func() time.Time { return time.Unix(1_700_000_000, 0).Add(integration.ManifestTTL) }
 	expired := m.Endpoint[strings.LastIndex(m.Endpoint, "=")+1:]
 	for _, state := range []string{expired, kernel.NewULID().String(), "nope"} {
-		if _, err := integration.New(late).FromManifest(ctx, f.admin, "good", state); !slices.Equal(
+		if _, err := integration.New(late).FromManifest(ctx, f.admin, integration.ManifestInput{Code: "good", State: state}); !slices.Equal(
 			pointers(t, err), []string{"/state"}) {
 			t.Errorf("state %s = %v", state, err)
 		}
@@ -250,5 +251,66 @@ func TestAccAppSettings(t *testing.T) {
 	if d, err := f.svc.Details(ctx, gl); err != nil || d.App != nil ||
 		d.WebhookURL != "https://infraweave.example/webhooks/vcs/gitlab/"+gl.ID.String() {
 		t.Errorf("Details of an integration with no App = %+v, %v", d, err)
+	}
+}
+
+// TestAccManifestCustomInput checks that a manifest form completed with
+// custom fields stores them as a create does, and that fields a create
+// refuses leave the form open: its code converts once, so the App would
+// be lost with it.
+func TestAccManifestCustomInput(t *testing.T) {
+	ctx := t.Context()
+	f := newFixture(t)
+	m, err := f.svc.OpenManifest(ctx, f.admin, "", "", "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := m.Endpoint[strings.LastIndex(m.Endpoint, "=")+1:]
+	complete := func(custom integration.Input) (integration.Integration, error) {
+		return f.svc.FromManifest(ctx, f.admin, integration.ManifestInput{
+			Code: "good", State: state, TriggerRunPerCommit: true, Custom: &custom,
+		})
+	}
+	for name, tt := range map[string]struct {
+		custom integration.Input
+		field  string
+	}{
+		"no name":                   {integration.Input{Space: "team", Labels: []string{}}, "/customInput/name"},
+		"a default outside the top": {integration.Input{Name: "Ours", Space: "team", IsDefault: true, Labels: []string{}}, "/customInput/isDefault"},
+	} {
+		if _, err := complete(tt.custom); !slices.Contains(pointers(t, err), tt.field) {
+			t.Errorf("%s = %v, want %s refused", name, err, tt.field)
+		}
+	}
+	if _, err := complete(integration.Input{Name: "Ours", Space: "nowhere", Labels: []string{}}); err == nil {
+		t.Error("an unknown space was accepted")
+	}
+	_, err = f.svc.FromManifest(ctx, f.reader, integration.ManifestInput{
+		Code: "good", State: state, Custom: &integration.Input{Name: "Ours", Space: "team", Labels: []string{}},
+	})
+	if denied, ok := errors.AsType[*integration.Denied](err); !ok || denied.Action != accessapi.ActionSpaceAdmin {
+		t.Errorf("a space its caller only reads = %v", err)
+	}
+	in, err := complete(integration.Input{
+		Name: "Ours", Space: "team", Description: "The team's App", Labels: []string{"team"},
+	})
+	if err != nil || in.ID.String() != state || in.Name != "Ours" || in.Space != f.team || in.IsDefault ||
+		in.Description != "The team's App" || !slices.Equal(in.Labels, []string{"team"}) ||
+		in.Settings.AppID != "42" || !in.Settings.TriggerRunPerCommit {
+		t.Fatalf("FromManifest = %+v, %v", in, err)
+	}
+	if got, err := f.store.Get(ctx, f.acct, in.ID, false); err != nil || !got.Settings.TriggerRunPerCommit || got.Name != "Ours" {
+		t.Errorf("stored = %+v, %v", got, err)
+	}
+	for taken := range 2 {
+		m, err := f.svc.OpenManifest(ctx, f.admin, "", "", "acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+		state = m.Endpoint[strings.LastIndex(m.Endpoint, "=")+1:]
+		_, err = complete(integration.Input{Name: "Default", IsDefault: true, Labels: []string{}})
+		if taken == 0 && err != nil || taken == 1 && !slices.Equal(pointers(t, err), []string{"/customInput/isDefault"}) {
+			t.Errorf("default %d = %v", taken+1, err)
+		}
 	}
 }

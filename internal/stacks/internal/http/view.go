@@ -10,7 +10,9 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/iac"
+	"github.com/weaveplatform/infraweave/internal/iac/opentofu"
 	"github.com/weaveplatform/infraweave/internal/iac/terragrunt"
+	"github.com/weaveplatform/infraweave/internal/iac/version"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -20,18 +22,19 @@ import (
 
 // viewOf is st as the API answers it, in the space slug, with the
 // actions held there and whether the caller starred it, its state and
-// whether a run blocks it, versions, a Terragrunt stack's effective
-// versions, and no contexts, config elements, AWS integration
-// attachments, blocker, outputs or rollback, which views reads from the
-// configuration, cloud, runs and state domains. Other attachment, dependency and managed-resource projections
+// whether a run blocks it, versions, its effective versions, and no
+// contexts, config elements, cloud integrations, blocker, outputs, run
+// record or rollback, which views reads from the configuration, cloud,
+// runs and state domains. Other attachment, dependency and managed-resource projections
 // start empty for the owning domain to populate.
-func viewOf(st core.Stack, space string, held []accessapi.Action, starred bool, versions api.EffectiveTerragruntVersionResult) (api.Stack, error) {
+func viewOf(st core.Stack, space string, held []accessapi.Action, starred bool, versions effective) (api.Stack, error) {
 	vendor, err := vendorView(st, versions)
 	if err != nil {
 		return api.Stack{}, err
 	}
 	v := api.Stack{
 		Id:                           st.Slug,
+		Ulid:                         st.ID.String(),
 		Name:                         st.Name,
 		Description:                  st.Description,
 		Space:                        space,
@@ -53,6 +56,7 @@ func viewOf(st core.Stack, space string, held []accessapi.Action, starred bool, 
 		GitSparseCheckoutPaths:       sparse(st.GitSparseCheckoutPaths),
 		RunnerImage:                  st.RunnerImage,
 		TerraformVersion:             st.TerraformVersion,
+		EffectiveTerraformVersion:    versions.terraform,
 		VendorConfig:                 vendor,
 		Hooks:                        hooksOf(st.Hooks),
 		Autodeploy:                   st.Autodeploy,
@@ -111,10 +115,9 @@ func viewOf(st core.Stack, space string, held []accessapi.Action, starred bool, 
 // vendorView is st's vendorConfig in the shape of its vendor, each
 // setting its input left out at its default. A Terraform stack's version
 // is its terraformVersion when it has one, which takes precedence. A
-// Terragrunt stack's effectiveVersions are versions, and its
-// useStateManagement whether infraweave keeps its state, as its create
-// decided.
-func vendorView(st core.Stack, versions api.EffectiveTerragruntVersionResult) (*api.StackConfigVendor, error) {
+// Terragrunt stack's useStateManagement is whether infraweave keeps its
+// state, as its create decided.
+func vendorView(st core.Stack, versions effective) (*api.StackConfigVendor, error) {
 	var c struct {
 		Version                    *string `json:"version"`
 		WorkflowTool               *string `json:"workflowTool"`
@@ -122,6 +125,7 @@ func vendorView(st core.Stack, versions api.EffectiveTerragruntVersionResult) (*
 		ExternalStateAccessEnabled bool    `json:"externalStateAccessEnabled"`
 		UseSmartSanitization       bool    `json:"useSmartSanitization"`
 		Concise                    bool    `json:"concise"`
+		LockfileReadonly           bool    `json:"lockfileReadonly"`
 		EnableCPUProfiling         bool    `json:"enableCPUProfiling"` //nolint:tagliatelle // the reference names it so
 	}
 	if err := json.Unmarshal(st.VendorConfig, &c); err != nil {
@@ -134,7 +138,7 @@ func vendorView(st core.Stack, versions api.EffectiveTerragruntVersionResult) (*
 		s := terragrunt.Read(st.VendorConfig)
 		err = out.FromStackConfigVendorTerragrunt(api.StackConfigVendorTerragrunt{
 			Kind:                              api.StackConfigVendorTerragruntKindStackConfigVendorTerragrunt,
-			EffectiveVersions:                 versions,
+			EffectiveVersions:                 versions.terragrunt,
 			Tool:                              api.TerragruntTool(s.ToolName()),
 			TerragruntVersion:                 s.TerragruntVersion,
 			TerraformVersion:                  s.TerraformVersion,
@@ -155,20 +159,22 @@ func vendorView(st core.Stack, versions api.EffectiveTerragruntVersionResult) (*
 			ExternalStateAccessEnabled: c.ExternalStateAccessEnabled,
 			UseSmartSanitization:       c.UseSmartSanitization,
 			Concise:                    c.Concise, EnableCPUProfiling: c.EnableCPUProfiling,
-			SupportedFeatures: []api.OpenTofuFeatureCheck{},
+			EffectiveVersion:  versions.openTofu,
+			SupportedFeatures: featureChecks(c.Version),
+			LockfileReadonly:  c.LockfileReadonly,
 		})
 	default:
 		tool := api.TerraformWorkflowToolTERRAFORMFOSS
 		if c.WorkflowTool != nil {
 			tool = api.TerraformWorkflowTool(*c.WorkflowTool)
 		}
-		version := c.Version
+		constraint := c.Version
 		if st.TerraformVersion != nil {
-			version = st.TerraformVersion
+			constraint = st.TerraformVersion
 		}
 		err = out.FromStackConfigVendorTerraform(api.StackConfigVendorTerraform{
 			Kind:    api.StackConfigVendorTerraformKindStackConfigVendorTerraform,
-			Version: version, WorkflowTool: tool, Workspace: c.Workspace,
+			Version: constraint, WorkflowTool: tool, Workspace: c.Workspace,
 			ExternalStateAccessEnabled: c.ExternalStateAccessEnabled,
 			UseSmartSanitization:       c.UseSmartSanitization,
 		})
@@ -177,6 +183,36 @@ func vendorView(st core.Stack, versions api.EffectiveTerragruntVersionResult) (*
 		return nil, fmt.Errorf("stacks: vendorConfig of %s: %w", st.Slug, err)
 	}
 	return &out, nil
+}
+
+// featureChecks are OpenTofu's version-gated features as a stack whose
+// version constraint is constraint has them, all of them for one that sets
+// none, whose runs take the newest release.
+func featureChecks(constraint *string) []api.OpenTofuFeatureCheck {
+	var cs version.Constraints
+	if constraint = set(constraint); constraint != nil {
+		// The stack's write checked the constraint, so it parses.
+		cs, _ = version.ParseConstraints(*constraint)
+	}
+	all := opentofu.CheckFeatures(cs)
+	out := make([]api.OpenTofuFeatureCheck, len(all))
+	for i, f := range all {
+		out[i] = api.OpenTofuFeatureCheck{Feature: api.OpenTofuFeature(f.Feature), Supported: f.Supported}
+		if !f.Supported {
+			out[i].RequiredVersion = new(f.Required.String())
+		}
+	}
+	return out
+}
+
+// effective are the releases a stack's next run takes: of the tools of a
+// Terragrunt stack, and of Terraform or OpenTofu for a stack of that
+// vendor whose version is a range, nil for one whose version is exact or
+// unset.
+type effective struct {
+	terragrunt api.EffectiveTerragruntVersionResult
+	terraform  *string
+	openTofu   *string
 }
 
 // resolution is a vendor and the constraint a release of it is resolved
@@ -192,6 +228,42 @@ type resolution struct {
 type resolver struct {
 	catalog vendorsapi.Catalog
 	seen    map[resolution]*string
+}
+
+// versions are st's effective versions.
+func (r resolver) versions(ctx context.Context, st core.Stack) (out effective, err error) {
+	switch iac.Kind(st.Vendor) {
+	case iac.Terragrunt:
+		out.terragrunt, err = r.terragrunt(ctx, st)
+	case iac.OpenTofu:
+		out.openTofu, err = r.ranged(ctx, vendorsapi.OpenTofu, st)
+	default:
+		out.terraform, err = r.ranged(ctx, vendorsapi.Terraform, st)
+	}
+	return out, err
+}
+
+// ranged is the release of vendor that st's runs take when its version is
+// a range, nil otherwise. The version is its terraformVersion, else its
+// vendor settings' version, as its runs' handover reads it.
+func (r resolver) ranged(ctx context.Context, vendor vendorsapi.Vendor, st core.Stack) (*string, error) {
+	constraint := set(st.TerraformVersion)
+	if constraint == nil {
+		var c struct {
+			Version *string `json:"version"`
+		}
+		if err := json.Unmarshal(st.VendorConfig, &c); err != nil {
+			return nil, fmt.Errorf("stacks: vendorConfig of %s: %w", st.Slug, err)
+		}
+		if constraint = set(c.Version); constraint == nil {
+			return nil, nil //nolint:nilnil // an unset version is no range
+		}
+	}
+	cs, err := version.ParseConstraints(*constraint)
+	if err != nil || cs.Exact() {
+		return nil, nil //nolint:nilnil,nilerr // the stack's write checked the constraint, so it parses
+	}
+	return r.release(ctx, vendor, constraint)
 }
 
 // terragrunt is the effective versions of st, a Terragrunt stack: the

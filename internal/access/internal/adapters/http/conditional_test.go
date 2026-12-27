@@ -28,7 +28,9 @@ type people struct {
 	users  map[kernel.MemberID]managed.User
 	groups map[kernel.ULID]group.Group
 	trail  []kernel.AuditEntry
-	// kindErr fails LastSignInKind alone.
+	// profile is what Profile answers for a member, and kindErr fails it
+	// alone.
+	profile managed.Profile
 	kindErr error
 }
 
@@ -144,13 +146,15 @@ func (p *people) RecordRequest(_ context.Context, e kernel.AuditEntry) error {
 	return p.st.err()
 }
 
-// LastSignInKind is the member's LastSignInKind as the account's users
-// hold it, empty for a member they do not hold, and kindErr when set.
-func (p *people) LastSignInKind(_ context.Context, _ kernel.OrganizationID, id kernel.MemberID) (string, error) {
+// Profile is the member as the account's users hold it with its address
+// in profile, empty for a member they do not hold, and kindErr when set.
+func (p *people) Profile(_ context.Context, by kernel.Principal) (managed.Profile, error) {
 	if p.kindErr != nil {
-		return "", p.kindErr
+		return managed.Profile{}, p.kindErr
 	}
-	return p.users[id].Member.LastSignInKind, p.st.err()
+	out := p.profile
+	out.SignInKind = p.users[by.MemberID].Member.LastSignInKind
+	return out, p.st.err()
 }
 
 func (p *people) Groups(_ context.Context, _ kernel.AccountID, after kernel.ULID, limit int) ([]group.Group, error) {

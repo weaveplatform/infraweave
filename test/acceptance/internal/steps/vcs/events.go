@@ -59,6 +59,10 @@ func (s *eventSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the raced event deliveries settle with exactly one replacement$`, s.racedPolicySettled)
 	harness.ProcessOnly(sc, `^the failed push on commit "(\w+)" has durable native feedback and internal_error with no effects$`, s.policyFailureEvidence)
 	harness.ProcessOnly(sc, `^the event repository prepares (\d+) real native commits on "([^"]+)" as "(\w+)"$`, s.policyNativeCommits)
+	harness.ProcessOnly(sc, `^the event fixture's integration is kept as "(\w+)"$`, func(key string) { s.comments.w.IDs[key] = s.comments.fixture.integration })
+	harness.ProcessOnly(sc, `^the event repository's native commits are kept as "([^"]+)"$`, s.keepNativeCommits)
+	harness.ProcessOnly(sc, `^the runs "([^"]+)" were created in that order$`, s.createdInOrder)
+	harness.ProcessOnly(sc, `^the runs "([^"]+)" report one GitHub check each on the commits "([^"]+)"$`, s.checkedEach)
 	harness.ProcessOnly(sc, `^event delivery "(\w+)" retains (\d+) native commits with omission "([^"]*)"$`, s.policyNativeCommitEvidence)
 	harness.ProcessOnly(sc,
 		`^the event repository prepares a real native edit and revert on "([^"]+)" as "(\w+)"$`,

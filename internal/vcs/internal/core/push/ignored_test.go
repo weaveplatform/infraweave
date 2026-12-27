@@ -8,16 +8,19 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/ignored"
 )
 
 type (
 	capturedIgnore struct {
-		account kernel.AccountID
-		stack   kernel.ULID
-		commit  stacksapi.Commit
-		reason  string
+		account  kernel.AccountID
+		stack    kernel.ULID
+		commit   stacksapi.Commit
+		reason   string
+		policies []ignored.Policy
 	}
 	ignoredRecorder struct {
 		w     *evaluationWorld
@@ -26,11 +29,11 @@ type (
 	}
 )
 
-func (r *ignoredRecorder) Record(ctx context.Context, a kernel.AccountID, s kernel.ULID, c stacksapi.Commit, reason string) error {
+func (r *ignoredRecorder) Record(ctx context.Context, a kernel.AccountID, s kernel.ULID, c stacksapi.Commit, reason string, policies []ignored.Policy) error {
 	if !tx.In(ctx) || !slices.Contains(r.w.order, "fence") || !slices.Contains(r.w.order, "owner hold") || !slices.Contains(r.w.order, "stack lock") {
 		r.w.t.Fatal("ignored row escaped live claim/owner/stack holds")
 	}
-	r.rows = append(r.rows, capturedIgnore{a, s, c, reason})
+	r.rows = append(r.rows, capturedIgnore{a, s, c, reason, policies})
 	return r.cause
 }
 
@@ -89,5 +92,40 @@ func TestUnitIgnoredRecordingPrecedesCompletion(t *testing.T) {
 				t.Fatal("failed recording completed/acknowledged work", err, w.complete)
 			}
 		})
+	}
+}
+
+// TestUnitIgnoredRecordingNamesDecidingPolicies checks which policies a
+// recorded ignore names: the ignoring ones when a policy asked for it, every
+// evaluated one when none of them asked for a run.
+func TestUnitIgnoredRecordingNamesDecidingPolicies(t *testing.T) {
+	freeze, track := kernel.NewULID(), kernel.NewULID()
+	receipts := []policyapi.Receipt{{Policy: freeze, PolicyName: "Freeze"}, {Policy: track, PolicyName: "Track"}}
+	for _, test := range []struct {
+		reason string
+		push   policyapi.PushDecision
+		want   []ignored.Policy
+	}{
+		{CustomPolicy, policyapi.PushDecision{Ignore: true, IgnoredBy: []kernel.ULID{freeze}}, []ignored.Policy{{ID: freeze, Name: "Freeze"}}},
+		{CustomPolicyNoTrigger, policyapi.PushDecision{}, []ignored.Policy{{ID: freeze, Name: "Freeze"}, {ID: track, Name: "Track"}}},
+	} {
+		t.Run(test.reason, func(t *testing.T) {
+			w := newEvaluation(t)
+			w.events = []Prepared{w.push("main", "first", "root/main.tf")}
+			w.s.d.Policies = &policyResult{evaluation: policyapi.Evaluation{
+				Type: policyapi.Push, HasPolicies: true, Outcome: policyapi.Ignore, Push: &test.push, Receipts: receipts,
+			}}
+			recorder := &ignoredRecorder{w: w}
+			w.s.d.Ignored = recorder
+			if err := w.s.Evaluated(t.Context(), w.job); err != nil {
+				t.Fatal(err)
+			}
+			if len(recorder.rows) != 1 || recorder.rows[0].reason != test.reason || !slices.Equal(recorder.rows[0].policies, test.want) {
+				t.Errorf("recorded %+v, want %+v", recorder.rows, test.want)
+			}
+		})
+	}
+	if got := ignoringPolicies(Decision{Ignored, TagsIgnored}, policyapi.Evaluation{}); got != nil {
+		t.Errorf("a default rule names %+v", got)
 	}
 }

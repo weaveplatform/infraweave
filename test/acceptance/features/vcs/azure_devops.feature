@@ -31,6 +31,7 @@ Feature: Azure DevOps integrations
     When token "h" sends "GET /api/v1/azure-dev-ops-repo-integrations/{d}" through B
     Then it answers 200
     And the answer's name is '"Azure"'
+    And the answer's ulid is '"{d}"'
     And the answer's labels is '["infra"]'
     And the answer leaves out "personalAccessToken"
     When token "h" sends "GET /api/v1/vcs-integrations/{d}?provider=AZURE_DEVOPS" through A

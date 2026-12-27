@@ -35,23 +35,24 @@ any feature work begins.
   (`make parity`) matches the served document's operations with each
   reference product's, Deploy's `api/reference/spacelift/` and Flows'
   `api/reference/spacelift-flows/` ([0018](0018-flows-runtime.md)), by
-  `operationId` and route, ignoring path parameter names, and
-  files each reference operation under its tag as present, moved (its
-  `operationId` at another route, or its route under an `operationId` the
-  reference lacks) or missing; a served operation that matches none is
-  infraweave-only. Each product compares only the served operations under
+  `operationId`, or the name the rename table gives it, and files each
+  under its tag as served, served with divergence, superseded or missing; a
+  served operation that matches none is infraweave-only. It then compares
+  their request fields, response fields and enum values, and finds the
+  operations no code handles and the response fields no code sets
+  ([0016](0016-testing-and-acceptance.md#parity-checks-against-the-specification-reference)).
+  Each product compares only the served operations under
   its own tags, Flows' being those that start `Flows `, and a served
   operation marked `x-upstream: none` is infraweave-only even on a reference
-  route. `api/parity-baseline.deploy.json` and
-  `api/parity-baseline.flows.json` list the missing operations by tag, with
-  the reason one is accepted where the baseline records it, and each moved
-  one with the reason for the move, so a deliberate
-  divergence, such as a renamed route, is a moved entry whose reason says
-  why. Decision [0003](0003-api-conventions.md)'s conventions change
-  shapes, not identities, so they are not divergence. The baselines only
-  shrink: `TestUnitAPIParity` and `TestUnitFlowsParity` fail on an
-  operation their baseline does not accept, on a move without a reason, and
-  on an entry the comparison no longer needs; `make parity-baseline`
+  route. A route that differs is recorded on the operation, in
+  `x-infraweave-divergence`. `api/parity-baseline.deploy.json` and
+  `api/parity-baseline.flows.json` accept the gaps, each for a phase of the
+  plan that is not done, a deviation, a supersession or the reference's own
+  deprecation. Decision [0003](0003-api-conventions.md)'s conventions
+  are not divergence. The baselines only
+  shrink: `TestUnitAPIParity` and `TestUnitFlowsParity` fail on a gap
+  their baseline does not accept, on a reason that does not hold,
+  and on an entry the comparison no longer needs; `make parity-baseline`
   rewrites both baselines to remove it.
 - **Every client is built on the same API.** The SDK, the CLI, the provider
   and the console call the served REST API and nothing else; no client has a
@@ -289,16 +290,18 @@ Implemented:
   that both checks reach what they claim to read, and its `x-terraform`
   value proves that the mapping extensions pass.
 - `TestUnitAPIParity` (`api/parity_test.go`) fails when a reference
-  operation is neither served unchanged nor accepted by
-  `api/parity-baseline.deploy.json`, and when a baseline entry is no longer
-  needed. `TestUnitAPIParityChecks` proves it against the committed documents:
+  operation, field or enum value is not served, an operation has no handler
+  or a response field is never set, unless
+  `api/parity-baseline.deploy.json` accepts it, and when a baseline entry is
+  no longer needed or its reason does not hold. `TestUnitAPIParityChecks` proves it against the committed documents:
   removing a served path names its operations, serving a listed operation is
   an improvement until the baseline is rewritten, and a moved path passes
-  once its reason is recorded.
+  once `x-infraweave-divergence` records it. `TestUnitAPIParityMembers`
+  removes served fields, an enum value and a handler, and each is named.
 - `TestUnitFlowsParity` (`api/parity_test.go`) holds the Flows reference,
   `api/reference/spacelift-flows/flows.openapi.yaml`, to the served document
   and `api/parity-baseline.flows.json` by the same rules, and fails when a
-  test-scenario operation is accepted without a reason naming PD-16.
+  test-scenario operation is accepted without a note naming PD-16.
   `TestUnitFlowsParityChecks` proves it as `TestUnitAPIParityChecks` does.
 
 Planned:

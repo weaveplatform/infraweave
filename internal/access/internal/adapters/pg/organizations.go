@@ -180,6 +180,7 @@ var deleteOrganization = []string{
 	`DELETE FROM managed_user_groups
 		WHERE account_id IN (SELECT id FROM accounts WHERE organization_id = $1)`,
 	`DELETE FROM account_users WHERE organization_id = $1`,
+	`DELETE FROM account_logins WHERE organization_id = $1`,
 	`DELETE FROM account_settings
 		WHERE account_id IN (SELECT id FROM accounts WHERE organization_id = $1)`,
 	`DELETE FROM role_bindings

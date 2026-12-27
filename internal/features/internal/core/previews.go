@@ -102,10 +102,13 @@ func Active(held, optedIn bool, personal *bool, feature bool) bool {
 	return held && optedIn && (personal == nil || *personal) && feature
 }
 
-// PreviewStatus is one feature in preview, whether it is active for the
-// caller and the member's own setting for it.
+// PreviewStatus is one feature in preview, whether the organization's plan
+// includes it, whether it is active for the caller and the member's own setting for it.
 type PreviewStatus struct {
 	features.Feature
+	// Held is whether the organization's entitlement holds the preview,
+	// whatever the account and the member chose.
+	Held   bool
 	Active bool
 	// PersonalEnabled is false while the member has opted out of this
 	// preview alone; it is true for a principal that names no member.
@@ -257,7 +260,7 @@ func (s *Service) featurePreviews(ctx context.Context, p kernel.Principal, accou
 		}
 		on := !slices.Contains(mine.optedOut, f.Name)
 		out.Features = append(out.Features, PreviewStatus{
-			Feature: f, Active: Active(held, out.Account, out.Personal, on), PersonalEnabled: on,
+			Feature: f, Held: held, Active: Active(held, out.Account, out.Personal, on), PersonalEnabled: on,
 		})
 	}
 	return out, nil

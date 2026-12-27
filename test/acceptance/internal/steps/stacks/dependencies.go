@@ -22,6 +22,7 @@ func (st *stackDependencySteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the run "(\w+)" kept its stack's output "(\w+)" as '([^']*)'( sensitive)?$`, st.keep)
 	sc.Step(`^the answer's runtimeConfig lists "([^"]+)" as computed from the dependency on "([a-z0-9-]+)"$`,
 		st.computed)
+	sc.Step(`^the answer depends on "([a-z0-9-]+)", whose vendorConfig is of "(\w+)"$`, st.upstreamVendor)
 }
 
 // outputValue is the runs domain's sealed column of a stack output's
@@ -96,4 +97,29 @@ func (st *stackDependencySteps) computed(name, upstream string) error {
 		return nil
 	}
 	return fmt.Errorf("%w: runtimeConfig does not list %s: %s", harness.ErrStep, name, body)
+}
+
+// upstreamVendor checks that the last answer, a stack, depends on the
+// stack upstream and names its vendor as kind.
+func (st *stackDependencySteps) upstreamVendor(upstream, kind string) error {
+	var stack struct {
+		DependsOn []struct {
+			DependsOnStack struct {
+				ID           string `json:"id"`
+				VendorConfig struct {
+					Kind string `json:"kind"`
+				} `json:"vendorConfig"`
+			} `json:"dependsOnStack"`
+		} `json:"dependsOn"`
+	}
+	body := st.w.Last().Body
+	if err := json.Unmarshal(body, &stack); err != nil {
+		return fmt.Errorf("%w: the answer is no stack: %w", harness.ErrStep, err)
+	}
+	for _, d := range stack.DependsOn {
+		if d.DependsOnStack.ID == upstream && d.DependsOnStack.VendorConfig.Kind == kind {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: the stack does not depend on %s of %s: %s", harness.ErrStep, upstream, kind, body)
 }

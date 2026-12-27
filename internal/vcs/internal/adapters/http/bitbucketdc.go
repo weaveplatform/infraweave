@@ -194,6 +194,7 @@ func bitbucketDCView(in integration.Integration, slugs map[kernel.ULID]string, d
 		ApiHost:         in.Settings.APIHost,
 		Description:     in.Description,
 		Id:              in.ID.String(),
+		Ulid:            in.ID.String(),
 		IsDefault:       in.IsDefault,
 		Kind:            api.BitbucketDatacenterIntegrationKindBitbucketDatacenterIntegration,
 		Labels:          labels,

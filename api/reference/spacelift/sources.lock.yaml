@@ -1,8 +1,8 @@
 # Written by `specref fetch`; pins every upstream input of this directory.
 introspection:
   endpoint: https://demo.app.spacelift.io/graphql
-  sha256: 4b669b24ab2ad0fc7b3c0fd942b93520e644c331a216db0f7f2c779b0bdc2034
-  fetchedAt: "2026-12-07T16:13:36Z"
+  sha256: a38926fc6403031f5787d10e5becbc8fcbf8567d90a7cb0dbf2e0b98d34b7a9f
+  fetchedAt: "2026-12-24T09:31:49Z"
 bruno:
   repository: spacelift-io/spacelift-api-bruno
   ref: addefaad78138f597c51ab7b5196ffdfed36dd0e

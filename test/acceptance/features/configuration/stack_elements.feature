@@ -314,3 +314,30 @@ Feature: A stack's own config elements and resolved environment
     Then it answers a 404 problem "not-found"
     When token "h" sends "GET /api/v1/stacks/unknown" through B
     Then it answers a 404 problem "not-found"
+
+  @op:stackConfigAdd @op:stackConfigSet @op:stackConfigDelete @op:stack @case:success @case:denial
+  Scenario: A role holding one kind's config actions writes and deletes a stack's elements of that kind alone
+    Given token "h" sends "POST /api/v1/roles" with '{"name":"Plain Config","actions":["SPACE_READ","STACK_ADD_PLAINTEXT_CONFIG","STACK_DELETE_PLAINTEXT_CONFIG"]}' through A
+    And token "h" sends "POST /api/v1/roles" with '{"name":"Secret Config","actions":["STACK_ADD_SECRET_CONFIG","STACK_DELETE_SECRET_CONFIG"]}' through A
+    And token "h" sends "POST /api/v1/stacks/infra/configs" with '{"id":"TOKEN","type":"ENVIRONMENT_VARIABLE","value":"one","writeOnly":true}' through A
+    And the noRole key is plain-config on the space "legacy"
+    When token "m" sends "GET /api/v1/stacks/infra" through B
+    Then the answer's allowedActions holds exactly "SPACE_READ,STACK_ADD_PLAINTEXT_CONFIG,STACK_DELETE_PLAINTEXT_CONFIG"
+    When token "m" sends "POST /api/v1/stacks/infra/configs" with '{"id":"LEVEL","type":"ENVIRONMENT_VARIABLE","value":"info","writeOnly":false}' through A
+    Then it answers 201
+    When token "m" sends "PUT /api/v1/stacks/infra/configs/SECOND" with '{"type":"ENVIRONMENT_VARIABLE","value":"two","writeOnly":true}' through B
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"STACK_ADD_SECRET_CONFIG"'
+    When token "m" sends "PUT /api/v1/stacks/infra/configs/COPY" with '{"type":"ENVIRONMENT_VARIABLE","value":"${{ env.TOKEN }}","writeOnly":false}' through A
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "PUT /api/v1/stacks/infra/configs/TOKEN" with '{"type":"ENVIRONMENT_VARIABLE","value":"open","writeOnly":false}' through B
+    Then it answers a 403 problem "forbidden"
+    When token "m" sends "DELETE /api/v1/stacks/infra/configs/TOKEN" through A
+    Then it answers a 403 problem "forbidden"
+    And the answer's action is '"STACK_DELETE_SECRET_CONFIG"'
+    When token "m" sends "DELETE /api/v1/stacks/infra/configs/LEVEL" through B
+    Then it answers 200
+    Given the noRole key is secret-config on the space "legacy"
+    When token "m" sends "PUT /api/v1/stacks/infra/configs/TOKEN" with '{"type":"ENVIRONMENT_VARIABLE","value":"open","writeOnly":false}' through A
+    Then it answers 200
+    And the answer's writeOnly is 'false'

@@ -732,7 +732,8 @@ Report 06 owns spacectl.
   `labels`; `policyTemplate(id)` and `searchPolicyTemplates` read them, and
   `PolicyCreateInput.policyTemplateULID` records the template a policy came from [G].
 - `Policy.template` names that template, and an attachment's `policyTemplateSlug`
-  its slug [G].
+  its slug [G]. `Policy.allowedActions` lists what the caller may do with the
+  policy [G] (C392).
 - The example library is packaged as a Go module whose `Templates()` embeds every
   `examples/**/<name>.yml` with its sibling `.rego`, and validates name, type and body
   [S] [`templates.go`](https://github.com/spacelift-io/spacelift-policies-example-library/blob/6ff5edb08bc8/templates.go).

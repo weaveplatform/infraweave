@@ -20,6 +20,7 @@ import (
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/ignored"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/intake"
 )
 
@@ -41,7 +42,7 @@ func (s evaluationStacks) PolicySnapshot(context.Context, kernel.AccountID, kern
 // evaluation fixtures explicitly omit persistence to isolate run admission.
 type discardIgnored struct{}
 
-func (discardIgnored) Record(context.Context, kernel.AccountID, kernel.ULID, stacksapi.Commit, string) error {
+func (discardIgnored) Record(context.Context, kernel.AccountID, kernel.ULID, stacksapi.Commit, string, []ignored.Policy) error {
 	return nil
 }
 

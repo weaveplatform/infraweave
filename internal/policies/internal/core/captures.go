@@ -10,6 +10,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/rego"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/policies/internal/sampling"
@@ -65,7 +66,15 @@ func (s *Service) Captures(ctx context.Context, p kernel.Principal, space, kind 
 	return out, nil
 }
 
-// ReadCapture resolves its account and space before root administration. The
+// captureType is the policy type whose input a capture of kind holds.
+func captureType(kind string) rego.Type {
+	if kind == "TRIGGER_RUN_FINISH" {
+		return rego.Trigger
+	}
+	return rego.Type(kind)
+}
+
+// ReadCapture resolves its account and space before deciding the read. The
 // head->input->blob order matches publication and retirement on every replica.
 func (s *Service) ReadCapture(ctx context.Context, p kernel.Principal, raw string) (Capture, error) {
 	id, err := kernel.ParseULID(raw)
@@ -102,11 +111,7 @@ func (s *Service) ReadCapture(ctx context.Context, p kernel.Principal, raw strin
 		if !current && input.State != "superseded" {
 			return policyapi.ErrSampleMissing
 		}
-		if err := s.require(ctx, p, p.AccountID.ULID); err != nil {
-			var denied *Denied
-			if errors.As(err, &denied) {
-				return &policyapi.SampleDenied{Action: string(denied.Action)}
-			}
+		if err := s.openEvidence(ctx, p, captureType(input.CaptureKind), *input.SpaceSnapshot); err != nil {
 			return err
 		}
 		out = Capture{ID: input.ID, Kind: input.CaptureKind, At: input.CreatedAt}

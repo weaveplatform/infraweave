@@ -22,7 +22,7 @@ func TestUnitResolvedConfigurationProjection(t *testing.T) {
 					Vendor:      vendor,
 					ProjectRoot: &root,
 					VendorConfig: json.RawMessage(
-						`{"concise":true,"enableCPUProfiling":true,"externalStateAccessEnabled":true,"useSmartSanitization":true,"useStateManagement":true,"prefixResourceNamesWithModuleName":true}`,
+						`{"concise":true,"enableCPUProfiling":true,"externalStateAccessEnabled":true,"lockfileReadonly":true,"useSmartSanitization":true,"useStateManagement":true,"prefixResourceNamesWithModuleName":true}`,
 					),
 				},
 				RunnerImage: &image,

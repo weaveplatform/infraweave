@@ -230,6 +230,13 @@ func (s *Service) Confirm(ctx context.Context, p kernel.Principal, slug, raw, no
 		if r.State != kernel.RunStateUnconfirmed {
 			return r, &Refused{Run: r.ID, State: r.State, Needs: needsDecision}
 		}
+		expired, err := s.d.Views.Expired(ctx, r)
+		if err != nil {
+			return r, err //nolint:wrapcheck // the read names itself
+		}
+		if expired {
+			return r, &Refused{Run: r.ID, State: r.State, Needs: read.ConfirmNeedsPlan}
+		}
 		result, err := s.d.Lifecycle.EvaluateApproval(ctx, r)
 		if err != nil {
 			return r, err //nolint:wrapcheck // the owner names the failing operation
@@ -239,7 +246,7 @@ func (s *Service) Confirm(ctx context.Context, p kernel.Principal, slug, raw, no
 			return r, err //nolint:wrapcheck // the owner names the failing operation
 		}
 		if !lifecycle.Approved(result) {
-			refusal = &Refused{Run: r.ID, State: moved.State, Needs: "confirmation needs approval from every applicable policy"}
+			refusal = &Refused{Run: r.ID, State: moved.State, Needs: read.ConfirmNeedsApproval}
 			if moved.Version == r.Version {
 				err = s.d.Lifecycle.Refresh(ctx, moved)
 			}

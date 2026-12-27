@@ -61,6 +61,7 @@ func TestUnitStoresUnavailable(t *testing.T) {
 		"Downstream":       func(ctx context.Context) error { return result(deps.Downstream(ctx, acct, ids)) },
 		"Upstream":         func(ctx context.Context) error { return result(deps.Upstream(ctx, acct, ids)) },
 		"stacks ByIDs":     func(ctx context.Context) error { return result(stacks.ByIDs(ctx, acct, ids)) },
+		"stacks ReadAll":   func(ctx context.Context) error { return result(stacks.ReadAll(ctx, acct, ids)) },
 		"stacks TryReadForRun": func(ctx context.Context) error {
 			_, _, err := stacks.TryReadForRun(ctx, acct, id)
 			return err

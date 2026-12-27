@@ -57,6 +57,10 @@ func (memoryRuns) ExternalDependencies(context.Context, kernel.AccountID, []kern
 	return map[kernel.ULID][]external.Dependency{}, nil
 }
 
+func (memoryRuns) Places(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]read.Place, error) {
+	return map[kernel.ULID]read.Place{}, nil
+}
+
 func (memoryRuns) Blockers(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]stacksapi.Blocker, error) {
 	return map[kernel.ULID]stacksapi.Blocker{}, nil
 }

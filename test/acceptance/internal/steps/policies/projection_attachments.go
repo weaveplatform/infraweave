@@ -51,6 +51,30 @@ func registerProjectionAttachments(sc *godog.ScenarioContext, w *harness.World) 
 			return nil
 		},
 	)
+	sc.Step(
+		`^token "(\w+)" reads the module "([^"]+)" and its attachment "([^"]+)" with the policy's evaluation "(\w+)" through ([AB])$`,
+		func(ctx context.Context, token, module, attachment, outcome, replica string) error {
+			path := "/api/v1/modules/" + module
+			got, err := w.Do(ctx, replica, token, http.MethodGet, path+"/policy-attachment?id="+w.Resolve(attachment), nil)
+			if err != nil {
+				return err
+			}
+			var link api.StackPolicyAttachment
+			if got.Status != 200 || json.Unmarshal(got.Body, &link) != nil || len(link.EvaluationRecords) == 0 || link.EvaluationRecords[0].Outcome != outcome {
+				return fmt.Errorf("%w: the module's attachment shows no %s evaluation: %d %s", harness.ErrStep, outcome, got.Status, got.Body)
+			}
+			got, err = w.Do(ctx, replica, token, http.MethodGet, path, nil)
+			if err != nil {
+				return err
+			}
+			var target api.Module
+			if got.Status != 200 || json.Unmarshal(got.Body, &target) != nil || len(target.AttachedPolicies) != 1 ||
+				!reflect.DeepEqual(target.AttachedPolicies[0], link) {
+				return fmt.Errorf("%w: the module and its attachment differ: %d %s", harness.ErrStep, got.Status, got.Body)
+			}
+			return nil
+		},
+	)
 	sc.Step(`^token "(\w+)" cannot open the raw sample of policy "([^"]+)" through ([AB])$`, func(ctx context.Context, token, policy, replica string) error {
 		got, err := w.Do(ctx, replica, token, http.MethodGet, "/api/v1/policies/"+w.IDs[policy], nil)
 		if err != nil {

@@ -213,16 +213,29 @@ func (f *Fake) updateComment(w http.ResponseWriter, r *http.Request) {
 	answer(w, http.StatusOK, commentJSON(*c, host(r)+"/api/v3/repos/"+deploymentRepo(r)+"/issues/"+pr))
 }
 
-func (f *Fake) minimizeComment(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Query     string            `json:"query"`
-		Variables map[string]string `json:"variables"`
-	}
-	mutation := false
+// graphqlRequest is a GraphQL call of the client's.
+type graphqlRequest struct {
+	Query     string         `json:"query"`
+	Variables map[string]any `json:"variables"`
+}
+
+// graphql answers the GraphQL calls the client sends: the tag query and
+// those of comments.
+func (f *Fake) graphql(w http.ResponseWriter, r *http.Request) {
+	var body graphqlRequest
 	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		answer(w, http.StatusBadRequest, message("invalid GraphQL request"))
 		return
 	}
+	if strings.Contains(body.Query, "refs/tags/") {
+		f.tagRefs(w, r, body)
+		return
+	}
+	f.minimizeComment(w, r, body)
+}
+
+func (f *Fake) minimizeComment(w http.ResponseWriter, r *http.Request, body graphqlRequest) {
+	mutation := false
 	mutation = strings.Contains(body.Query, "minimizeComment") && strings.Contains(body.Query, "classifier:OUTDATED")
 	query := strings.Contains(body.Query, "node(id:$id)") && strings.Contains(body.Query, "isMinimized") && strings.Contains(body.Query, "minimizedReason")
 	if mutation == query {

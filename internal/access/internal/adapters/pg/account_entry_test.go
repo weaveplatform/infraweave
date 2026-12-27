@@ -566,3 +566,56 @@ func TestAccOAuthConsentAdmitsThroughGroups(t *testing.T) {
 		t.Errorf("consent stored %+v, %v", stored, err)
 	}
 }
+
+// TestAccAccountFirstLogin checks a member's first login to an account:
+// its first entry records it for that account alone, a later one keeps
+// it, and the member is the only one to have logged in until another
+// member enters, whose removal does not make it the only one again.
+func TestAccAccountFirstLogin(t *testing.T) {
+	ctx := t.Context()
+	x := seed(t, pool(t), "entry-first-login")
+	source := admissionBrowser(t, x)
+	enter := func(src session.Session, at time.Time) session.Session {
+		t.Helper()
+		next := memberEntry(src)
+		next.CreatedAt = at
+		_, next.SecretHash = session.NewSecret()
+		got, err := x.s.Enter(ctx, next, nil, src.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	me := enter(source, at).Principal()
+	profile := func(p kernel.Principal, first time.Time, only bool) {
+		t.Helper()
+		got, err := x.s.Profile(ctx, p)
+		if err != nil || got.FirstLogin == nil || !got.FirstLogin.Equal(first) || got.OnlyLogin != only {
+			t.Errorf("profile = %+v, %v; want the first login %v, only %t", got, err, first, only)
+		}
+	}
+	profile(me, at, true)
+	elsewhere := me
+	elsewhere.AccountID = kernel.AccountID{ULID: kernel.NewULID()}
+	if got, err := x.s.Profile(ctx, elsewhere); err != nil || got.FirstLogin != nil || got.OnlyLogin {
+		t.Errorf("an account never entered = %+v, %v", got, err)
+	}
+
+	bob := kernel.NewMemberID()
+	exec(t, x, `INSERT INTO members (organization_id, id, login, name, email, status)
+		VALUES ($1, $2, 'bob', 'Bob', 'bob@example.com', 'active')`, x.org, bob)
+	exec(t, x, `INSERT INTO account_users (account_id, organization_id, member_id) VALUES ($1, $2, $3)`, x.acct, x.org, bob)
+	theirs := source
+	theirs.ID, theirs.MemberID, theirs.ActorID, theirs.Login = kernel.NewULID(), bob, bob.ULID, "bob"
+	_, theirs.SecretHash = session.NewSecret()
+	if err := x.s.CreateSession(ctx, theirs); err != nil {
+		t.Fatal(err)
+	}
+	later := at.Add(time.Second)
+	entered := enter(theirs, later)
+	profile(entered.Principal(), later, false)
+	profile(me, at, false)
+	exec(t, x, `DELETE FROM account_users WHERE account_id = $1 AND member_id = $2`, x.acct, bob)
+	profile(me, at, false)
+}

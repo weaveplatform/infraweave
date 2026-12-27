@@ -2,7 +2,8 @@
 // vendor: Kind, the vendorConfig member that holds its settings, and
 // ValidateSettings, which checks them when a stack is written so that a
 // setting OpenTofu would refuse fails the write rather than the stack's
-// first run.
+// first run. CheckFeatures answers which OpenTofu features the releases a
+// version constraint admits support, and the release that has each.
 //
 // # Input and output
 //

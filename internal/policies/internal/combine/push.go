@@ -18,6 +18,7 @@ func Push(receipts []policyapi.Receipt) policyapi.Evaluation {
 		d, priority := pushProgram(r, p)
 		if r.Failure != nil {
 			failed(&out, r, policyapi.Ignore)
+			p.IgnoredBy = append(p.IgnoredBy, r.Policy)
 			continue
 		}
 		if priority != "" {
@@ -35,6 +36,9 @@ func Push(receipts []policyapi.Receipt) policyapi.Evaluation {
 		p.Track = p.Track || value(d.Track)
 		p.Propose = p.Propose || value(d.Propose)
 		p.Ignore = p.Ignore || value(d.Ignore)
+		if value(d.Ignore) {
+			p.IgnoredBy = append(p.IgnoredBy, r.Policy)
+		}
 		p.IgnoreTrack = p.IgnoreTrack || value(d.IgnoreTrack)
 		p.NoTrigger = p.NoTrigger || value(d.Notrigger)
 		p.Notify = p.Notify || value(d.Notify)
@@ -65,6 +69,7 @@ func Push(receipts []policyapi.Receipt) policyapi.Evaluation {
 			Messages:             p.Messages,
 			Cancel:               []string{},
 			ExternalDependencies: []string{},
+			IgnoredBy:            p.IgnoredBy,
 		}
 	}
 	if p.Ignore {

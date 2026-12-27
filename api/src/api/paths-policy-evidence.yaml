@@ -12,7 +12,7 @@ components:
             type: object
             x-graphql-type: PolicyEvaluationRecordConnection
         PolicyEvaluationSample:
-            description: A retained policy evaluation. Raw input, source, results and print require root-space administration after account and policy ownership checks. An expired or unavailable sample returns not-found.
+            description: A retained policy evaluation. Raw input, source, results and print require administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. An expired or unavailable sample returns not-found.
             properties:
                 body:
                     description: Body of the original policy.
@@ -34,7 +34,7 @@ components:
                     description: Synthetic (single-word) representation of the policy outcome, such as allow, warn or deny.
                     type: string
                 print:
-                    description: Captured policy print output, protected by the same root-space administration check as input.
+                    description: Captured policy print output, protected as the input is.
                     type: string
                 printTruncated:
                     description: Whether the configured print output limit truncated the captured output.
@@ -154,7 +154,7 @@ components:
 paths:
     /policies/{policyId}/evaluation-sample:
         get:
-            description: Returns one account- and policy-owned retained sample after a root-space administration check. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
+            description: Returns one account- and policy-owned retained sample. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. The key is an opaque evaluation handle, never an arbitrary object-store path. Expired or unavailable samples return not-found.
             operationId: policyEvaluationSample
             parameters:
                 - description: Selects the parent object.
@@ -372,7 +372,7 @@ paths:
             x-rest-style: list
     /policy-input-captures/{policyInputCaptureId}:
         get:
-            description: One account-owned captured input, protected by root-space administration after resolving its owner. A superseded capture returns its summary with null input; expired or missing captures return not-found.
+            description: One account-owned captured input. Reading it requires administration of the root space or, for a policy type that attaches to stacks, POLICY_SIMULATE in the capture's space. A superseded capture returns its summary with null input; expired or missing captures return not-found.
             operationId: policyInputCapture
             parameters:
                 - in: path

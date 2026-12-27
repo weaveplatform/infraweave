@@ -1,9 +1,11 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
@@ -44,6 +46,43 @@ func (s *Service) target(ctx context.Context, acct kernel.AccountID, a Attachmen
 		return stacksapi.Stack{}, err //nolint:wrapcheck // the registry names the read
 	}
 	return targetStack(acct, m), nil
+}
+
+// moduleDetails adds to d the module attachments of acct's contexts ids and
+// the modules they name, each context's attachments sorted by priority. An
+// attachment whose module is deleted between the reads is left out.
+func (s *Service) moduleDetails(ctx context.Context, acct kernel.AccountID, ids []kernel.ULID, d *Details) error {
+	if s.modules == nil {
+		return nil
+	}
+	rows, err := s.modules.ContextAttachments(ctx, acct, ids...)
+	if err != nil {
+		return err //nolint:wrapcheck // the registry names the read
+	}
+	modules := map[kernel.ULID]stacksapi.Stack{}
+	attached := map[kernel.ULID][]Attachment{}
+	for _, id := range ids {
+		attached[id] = slices.Clone(d.Attachments[id])
+	}
+	for _, row := range rows {
+		a := moduleAttachment(row)
+		if _, ok := modules[a.Module]; !ok {
+			m, err := s.target(ctx, acct, a)
+			if errors.Is(err, stacksapi.ErrNotFound) {
+				continue
+			} else if err != nil {
+				return err
+			}
+			modules[a.Module] = m
+		}
+		attached[a.Context] = append(attached[a.Context], a)
+	}
+	for _, all := range attached {
+		slices.SortStableFunc(all, func(a, b Attachment) int { return cmp.Compare(a.Priority, b.Priority) })
+	}
+	maps.Copy(modules, d.Stacks)
+	d.Attachments, d.Stacks = attached, modules
+	return nil
 }
 
 // attachModule attaches c, whose row the caller holds locked, to acct's

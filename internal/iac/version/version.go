@@ -188,6 +188,12 @@ func (cs Constraints) Allows(v Version) bool {
 	return true
 }
 
+// Exact reports whether cs name one release rather than a range: a single
+// version with no operator or with =.
+func (cs Constraints) Exact() bool {
+	return len(cs) == 1 && (cs[0].Op == Exact || cs[0].Op == Equal)
+}
+
 // Lowest is the lowest release, or prerelease a constraint names, that cs
 // allows, with three segments, and false when it allows none. The lowest
 // release is 0.0.0, a constraint's version, or a release after one that

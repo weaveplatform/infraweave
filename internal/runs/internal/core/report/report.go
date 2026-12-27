@@ -86,6 +86,9 @@ type Store interface {
 	Indexed(ctx context.Context, run lifecycle.Run, version, seq int64) (bool, error)
 	// IndexChunk indexes c, a log chunk of run.
 	IndexChunk(ctx context.Context, run lifecycle.Run, c Chunk) error
+	// NextChunk is the sequence number after the last chunk of run's log
+	// of state version version, whether its worker indexed or counted it.
+	NextChunk(ctx context.Context, run lifecycle.Run, version int64) (int64, error)
 	// CountChunks records n as how many chunks run's worker cut its log
 	// of state version version into.
 	CountChunks(ctx context.Context, run lifecycle.Run, version, n int64) error
@@ -123,6 +126,8 @@ type Objects interface {
 	BeginSealed(ctx context.Context, store objectstore.Name, key string, size int64, sum, content []byte) error
 	SignPut(ctx context.Context, store objectstore.Name, key string, size int64, sum []byte) (objectstore.Signed, error)
 	SignGet(ctx context.Context, store objectstore.Name, key string) (objectstore.Signed, error)
+	Put(ctx context.Context, store objectstore.Name, key string, r io.Reader, size int64) (objectstore.Object, error)
+	Commit(ctx context.Context, store objectstore.Name, key string) error
 	CommitUpload(ctx context.Context, store objectstore.Name, key string) (objectstore.Object, error)
 	Delete(ctx context.Context, store objectstore.Name, key string) error
 }
@@ -511,6 +516,9 @@ func (s *Service) decide(ctx context.Context, run lifecycle.Run, r workersapi.Re
 	}
 	to, note, err := s.planTarget(ctx, run, *r.Delta, st, r.Details, result)
 	if err != nil {
+		return workersapi.Step{}, err
+	}
+	if err := s.logPlanPolicies(ctx, run, result); err != nil {
 		return workersapi.Step{}, err
 	}
 	moved, err := s.d.Lifecycle.Transition(ctx, lifecycle.Request{

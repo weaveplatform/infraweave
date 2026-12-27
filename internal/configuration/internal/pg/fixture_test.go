@@ -298,11 +298,12 @@ func (s *stacks) Labels(_ context.Context, _ kernel.AccountID, ids []kernel.ULID
 	return out, nil
 }
 
-// authz allows each caller the actions it lists in each space.
+// authz allows each caller the actions it lists in each space, and those
+// they cover.
 type authz map[string]map[kernel.ULID][]accessapi.Action
 
 func (a authz) Authorize(_ context.Context, p kernel.Principal, action accessapi.Action, space kernel.ULID) (bool, error) {
-	return slices.Contains(a[p.Caller()][space], action), nil
+	return slices.Contains(accessapi.WithCovered(a[p.Caller()][space]), action), nil
 }
 
 func (a authz) Reachable(_ context.Context, p kernel.Principal, action accessapi.Action) ([]kernel.ULID, error) {
@@ -320,14 +321,15 @@ func (authz) Holds(context.Context, kernel.Principal, accessapi.Action) (bool, e
 }
 
 func (a authz) Actions(_ context.Context, p kernel.Principal, sp kernel.ULID) ([]accessapi.Action, error) {
-	return a[p.Caller()][sp], nil
+	return accessapi.WithCovered(a[p.Caller()][sp]), nil
 }
 
 // fixture is a service over a fresh account whose top space acme holds
 // team, which inherits, and hidden, which does not; team holds app,
 // which inherits, and app holds leaf, which does not. Stack web lives in
 // app and stack db in hidden. The admin may do everything everywhere,
-// the writer may update contexts in team and app and attach there, and
+// the writer may update contexts in team and app, attach there and set the
+// stacks' elements, and
 // the reader may read team and app.
 type fixture struct {
 	db                    *pgxpool.Pool
@@ -388,11 +390,14 @@ func newFixture(t *testing.T) *fixture {
 	all := []accessapi.Action{
 		accessapi.ActionSpaceRead, accessapi.ActionContextCreate, accessapi.ActionContextUpdate,
 		accessapi.ActionContextDelete, accessapi.ActionStackContextAttach,
+		accessapi.ActionStackAddConfig, accessapi.ActionStackDeleteConfig,
 	}
 	write := []accessapi.Action{
 		accessapi.ActionSpaceRead,
 		accessapi.ActionContextUpdate,
 		accessapi.ActionStackContextAttach,
+		accessapi.ActionStackAddConfig,
+		accessapi.ActionStackDeleteConfig,
 	}
 	az := authz{
 		admin.Caller():  {},

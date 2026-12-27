@@ -273,15 +273,15 @@ verify-reference:
 	done
 	$(GO) run ./tools/specref actions --check --generated $(ACTIONS)
 
-## parity: print, for each product, every reference operation's outcome (served, served with divergence, superseded, missing) and the infraweave-only ones by tag, and how they differ from api/parity-baseline.<product>.json
+## parity: print, for each product, every reference operation's outcome (served, served with divergence, superseded, missing) and the infraweave-only ones by tag, each request field, response field and enum value they lack and each response field no code sets, and how they differ from api/parity-baseline.<product>.json
 parity:
 	@for p in $(PRODUCTS); do $(GO) run ./tools/specref parity --product $$p --list || exit 1; done
 
-## verify-parity: fail when a served operation diverges unrecorded or is superseded, a baseline is stale, or capabilities.json claims a state other than cover/accept/cucumber.json shows
+## verify-parity: fail when a served operation diverges unrecorded or is superseded, a baseline does not accept a missing operation, handler, field, enum value or field value, accepts one that is closed or for a reason that does not hold, or capabilities.json claims a state other than cover/accept/cucumber.json shows
 verify-parity:
 	@for p in $(PRODUCTS); do $(GO) run ./tools/specref parity --product $$p --states --check || exit 1; done
 
-## parity-baseline: rewrite each api/parity-baseline.<product>.json to accept the current parity report, keeping recorded reasons (review the diff)
+## parity-baseline: rewrite each api/parity-baseline.<product>.json without the gaps that are closed and with the new ones under an empty reason, which you must give
 parity-baseline:
 	@for p in $(PRODUCTS); do $(GO) run ./tools/specref parity --product $$p --write-baseline || exit 1; done
 

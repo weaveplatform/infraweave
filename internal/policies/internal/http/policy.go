@@ -180,9 +180,18 @@ func (s Server) view(ctx context.Context, p kernel.Principal, row core.Policy) (
 	return all[0], nil
 }
 
+func templateRef(origin *string) *api.PolicyTemplateRef {
+	if origin == nil {
+		return nil
+	}
+	return &api.PolicyTemplateRef{Id: *origin}
+}
+
 func policyView(row core.Policy, names map[kernel.ULID]string) api.Policy {
 	return api.Policy{
 		Id:                     row.ID.String(),
+		Ulid:                   row.ID.String(),
+		Template:               templateRef(row.Template),
 		Name:                   row.Name,
 		Body:                   row.Body,
 		Description:            row.Description,
@@ -205,7 +214,7 @@ func unix(value int64) int32 { return int32(value) } //nolint:gosec // the serve
 
 func policyError(err error) error {
 	if denied, ok := errors.AsType[*policyapi.SampleDenied](err); ok {
-		p := problem.Forbidden.New("Reading raw policy evidence needs administration in the root space.")
+		p := problem.Forbidden.New(denied.Detail())
 		p.Action = denied.Action
 		return &problem.Error{Problem: p}
 	}

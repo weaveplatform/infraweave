@@ -13,11 +13,12 @@ import (
 // gitHubUpdateInput keeps write-only fields optional in the PATCH input
 // view. A PUT supplies its required webhook secret explicitly.
 type gitHubUpdateInput struct {
-	APIHost        string                       `json:"apiHost"`
-	CustomInput    api.CustomVCSUpdateInputBody `json:"customInput"`
-	PrivateKey     *string                      `json:"privateKey,omitempty"`
-	UserFacingHost *string                      `json:"userFacingHost,omitempty"`
-	WebhookSecret  *string                      `json:"webhookSecret,omitempty"`
+	APIHost             string                       `json:"apiHost"`
+	CustomInput         api.CustomVCSUpdateInputBody `json:"customInput"`
+	PrivateKey          *string                      `json:"privateKey,omitempty"`
+	UserFacingHost      *string                      `json:"userFacingHost,omitempty"`
+	WebhookSecret       *string                      `json:"webhookSecret,omitempty"`
+	TriggerRunPerCommit *bool                        `json:"triggerRunPerCommit,omitempty"`
 }
 
 // GitlabIntegrationPatch merges its named members into the PUT input,
@@ -189,6 +190,7 @@ func (s Server) GithubEnterpriseIntegrationPatch(
 		}
 		return gitHubUpdateInput{
 			CustomInput: custom, APIHost: cur.Settings.APIHost, UserFacingHost: &cur.Settings.UserFacingHost,
+			TriggerRunPerCommit: &cur.Settings.TriggerRunPerCommit,
 		}, cur.Version, nil
 	}
 	write := func(in gitHubUpdateInput, expect kernel.Expect) (integration.Integration, error) {
@@ -232,10 +234,11 @@ func (s Server) patchView(ctx context.Context, p kernel.Principal, id, provider 
 	}, nil
 }
 
-// providerPatch resets only explicitly removed public custom settings;
+// providerPatch resets only explicitly removed public settings with a default;
 // an absent write-only field remains absent in the merged input.
 func providerPatch(patch map[string]any) map[string]any {
 	return resetRemoved(patch, map[string]any{
+		"triggerRunPerCommit": false,
 		"customInput": map[string]any{
 			"description": "", "labels": []any{}, "useGitCheckout": false,
 			"vcsChecks": "INDIVIDUAL",

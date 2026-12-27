@@ -15,6 +15,7 @@ import (
 type planMessages struct {
 	Deny []string `json:"deny"`
 	Warn []string `json:"warn"`
+	Info []string `json:"info"`
 }
 
 func registerPlan(sc *godog.ScenarioContext, w *harness.World) {
@@ -28,12 +29,17 @@ func registerPlan(sc *godog.ScenarioContext, w *harness.World) {
 		if err := json.Unmarshal([]byte(expected), &want); err != nil {
 			return fmt.Errorf("decode expected plan messages: %w", err)
 		}
+		for i := range want {
+			if want[i].Info == nil {
+				want[i].Info = []string{}
+			}
+		}
 		got := make([]planMessages, 0, len(run.PlanPoliciesOutcomes))
 		for _, outcome := range run.PlanPoliciesOutcomes {
 			if _, err := kernel.ParseULID(outcome.Id); err != nil || outcome.CreatedAt <= 0 {
 				return fmt.Errorf("%w: plan outcome lacks a committed identity or timestamp", harness.ErrStep)
 			}
-			got = append(got, planMessages{Deny: outcome.Deny, Warn: outcome.Warn})
+			got = append(got, planMessages{Deny: outcome.Deny, Warn: outcome.Warn, Info: outcome.Info})
 		}
 		if !reflect.DeepEqual(got, want) {
 			return fmt.Errorf("%w: public plan messages are %+v, want %+v", harness.ErrStep, got, want)

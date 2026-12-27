@@ -15,8 +15,10 @@ import (
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/ignored"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/intake"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/tags"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
@@ -34,6 +36,9 @@ type Prepared struct {
 	AffectedStacksCount *int64                   `json:"affectedStacksCount"`
 	Request             *port.RequestFacts       `json:"request,omitempty"`
 	RecoveredCommits    *vcsapi.CommitCollection `json:"recoveredCommits,omitempty"`
+	// PerCommit marks one commit of a push whose every commit is an event
+	// of its own.
+	PerCommit bool `json:"perCommit,omitempty"`
 }
 
 // Evaluation is a small durable reference, irrespective of diff or ref count.
@@ -104,10 +109,10 @@ type ActionEffects interface {
 	RecordCheckAction(context.Context, kernel.AccountID, kernel.ULID, kernel.ULID) error
 }
 
-// IgnoredRecorder persists a reason under the same live account/stack holds and
+// IgnoredRecorder persists a reason, and the policies that decided it, under the same live account/stack holds and
 // queue completion transaction as evaluation. Tier gates apply only to reads.
 type IgnoredRecorder interface {
-	Record(context.Context, kernel.AccountID, kernel.ULID, stacksapi.Commit, string) error
+	Record(context.Context, kernel.AccountID, kernel.ULID, stacksapi.Commit, string, []ignored.Policy) error
 }
 
 // CapReporter schedules the failed commit check in the completing child
@@ -123,6 +128,12 @@ type PolicyReporter interface {
 	ReportModulePush(context.Context, port.ModulePushFeedback) error
 }
 
+// Tags keeps the stored tags of repositories true to the tags pushed and
+// deleted, in the transaction that completes their delivery.
+type Tags interface {
+	Pushed(ctx context.Context, k tags.Key, tag string, deleted bool) error
+}
+
 // Lifecycle commits provider identity changes before selecting fan-out targets.
 type Lifecycle interface {
 	FanoutRepository(context.Context, kernel.AccountID, kernel.ULID, time.Time, vcsapi.Repository) (vcsapi.Repository, bool, error)
@@ -133,6 +144,7 @@ type Lifecycle interface {
 // Deps is the forward domain graph and transactional stores used by VCS jobs.
 type Deps struct {
 	Lifecycle           Lifecycle
+	Tags                Tags
 	DB                  tx.Beginner
 	Store               Store
 	Stacks              stacksapi.Stacks

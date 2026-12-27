@@ -162,7 +162,7 @@ func gitlabView(in integration.Integration, slugs map[kernel.ULID]string, d *int
 		labels = []string{}
 	}
 	v := api.GitlabIntegration{
-		ApiHost: in.Settings.APIHost, Description: in.Description, Id: in.ID.String(),
+		ApiHost: in.Settings.APIHost, Description: in.Description, Id: in.ID.String(), Ulid: in.ID.String(),
 		IsDefault: in.IsDefault, Kind: api.GitlabIntegrationKindGitlabIntegration,
 		Labels: labels, Name: in.Name, Space: &api.SpaceRef{Id: slugs[in.Space]},
 		UseGitCheckout: in.UseGitCheckout, UserFacingHost: in.Settings.UserFacingHost,

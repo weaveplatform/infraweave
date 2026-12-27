@@ -123,8 +123,8 @@ func (r *registry) where(method string, keep func(policyapi.ModulePolicyAttachme
 	return out, nil
 }
 
-func (r *registry) PolicyAttachments(_ context.Context, _ kernel.AccountID, policy kernel.ULID) ([]policyapi.ModulePolicyAttachment, error) {
-	return r.where("PolicyAttachments", func(a policyapi.ModulePolicyAttachment) bool { return a.Policy == policy })
+func (r *registry) PolicyAttachments(_ context.Context, _ kernel.AccountID, policies ...kernel.ULID) ([]policyapi.ModulePolicyAttachment, error) {
+	return r.where("PolicyAttachments", func(a policyapi.ModulePolicyAttachment) bool { return slices.Contains(policies, a.Policy) })
 }
 
 func (r *registry) ModulePolicies(_ context.Context, _ kernel.AccountID, module kernel.ULID) ([]policyapi.ModulePolicyAttachment, error) {

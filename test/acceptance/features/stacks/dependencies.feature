@@ -51,6 +51,7 @@ Feature: A dependant's run receives its upstream's referenced outputs
     And token "h" reads the run "firstapp"'s PLANNING log through B, which holds "vpc: vpc-one" and not "Error"
     When token "h" sends "GET /api/v1/stacks/app" through A
     Then it answers 200
+    And the answer depends on "net", whose vendorConfig is of "StackConfigVendorOpenTofu"
     And the answer's runtimeConfig lists "TF_VAR_vpc" as computed from the dependency on "net"
     Given a commit to "main" of "infra" writing the files:
       | net/main.tf | output "vpc" {\n  value = "vpc-two"\n}\n |

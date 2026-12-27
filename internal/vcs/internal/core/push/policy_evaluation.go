@@ -10,6 +10,7 @@ import (
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/ignored"
 )
 
 const (
@@ -76,6 +77,23 @@ func (s *Service) policyDecision(ctx context.Context, input Evaluation, stack st
 		return Decision{Outcome: Propose}, evaluation, nil
 	}
 	return Decision{Ignored, CustomPolicyNoTrigger}, evaluation, nil
+}
+
+// ignoringPolicies are the policies of evaluation that decided an ignored
+// decision: those that asked to ignore the event or failed for CUSTOM_POLICY,
+// and every one for CUSTOM_POLICY_NO_TRIGGER, as none of them asked for a run.
+// No policy decides any other reason.
+func ignoringPolicies(decision Decision, evaluation policyapi.Evaluation) []ignored.Policy {
+	if decision.Outcome != Ignored || decision.Reason != CustomPolicy && decision.Reason != CustomPolicyNoTrigger {
+		return nil
+	}
+	var out []ignored.Policy
+	for _, r := range evaluation.Receipts {
+		if decision.Reason == CustomPolicyNoTrigger || slices.Contains(evaluation.Push.IgnoredBy, r.Policy) {
+			out = append(out, ignored.Policy{ID: r.Policy, Name: r.PolicyName})
+		}
+	}
+	return out
 }
 
 func receiptFacts(receipts []policyapi.Receipt) []runsapi.PolicyReceipt {

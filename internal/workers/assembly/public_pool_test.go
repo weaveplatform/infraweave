@@ -25,6 +25,7 @@ func TestUnitPublicPoolSettings(t *testing.T) {
 	for _, tt := range []struct {
 		name       string
 		ips        []string
+		cidrs      []string
 		registries []string
 		timeout    time.Duration
 		valid      bool
@@ -41,6 +42,13 @@ func TestUnitPublicPoolSettings(t *testing.T) {
 		{name: "mapped IPv4", ips: []string{"::ffff:192.0.2.1"}, timeout: time.Second},
 		{name: "noncanonical IPv6", ips: []string{"2001:0db8::1"}, timeout: time.Second},
 		{name: "duplicate IP", ips: []string{"192.0.2.1", "192.0.2.1"}, timeout: time.Second},
+		{name: "IPv6 ranges", cidrs: []string{"2001:db8:1::/48", "2001:db8::7/128"}, timeout: time.Second, valid: true},
+		{name: "IPv6 address without a range", cidrs: []string{"2001:db8::1"}, timeout: time.Second},
+		{name: "IPv4 range", cidrs: []string{"192.0.2.0/24"}, timeout: time.Second},
+		{name: "mapped IPv4 range", cidrs: []string{"::ffff:192.0.2.0/120"}, timeout: time.Second},
+		{name: "IPv6 range with host bits", cidrs: []string{"2001:db8::1/48"}, timeout: time.Second},
+		{name: "noncanonical IPv6 range", cidrs: []string{"2001:0db8::/32"}, timeout: time.Second},
+		{name: "duplicate IPv6 range", cidrs: []string{"2001:db8::/32", "2001:db8::/32"}, timeout: time.Second},
 		{name: "empty registry", registries: []string{""}, timeout: time.Second},
 		{name: "registry URL", registries: []string{"https://ghcr.io"}, timeout: time.Second},
 		{name: "registry path", registries: []string{"ghcr.io/project"}, timeout: time.Second},
@@ -56,7 +64,7 @@ func TestUnitPublicPoolSettings(t *testing.T) {
 		{name: "duplicate registry", registries: []string{"ghcr.io", "ghcr.io"}, timeout: time.Second},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			s := PublicPoolSettings{OutgoingIPAddresses: tt.ips, AllowedRegistries: tt.registries, PreparingTimeout: tt.timeout}
+			s := PublicPoolSettings{OutgoingIPAddresses: tt.ips, OutgoingIPv6CIDRs: tt.cidrs, AllowedRegistries: tt.registries, PreparingTimeout: tt.timeout}
 			err := s.Validate()
 			if tt.valid && err != nil || !tt.valid && !errors.Is(err, ErrConfig) {
 				t.Fatalf("Validate() = %v, valid=%v", err, tt.valid)

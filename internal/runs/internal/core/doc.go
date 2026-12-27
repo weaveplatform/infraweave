@@ -2,7 +2,8 @@
 // stack view's stacksapi.StackStatus, the run that holds each stack's run
 // lock, the stack of a run, each stack's outputs, with no value for a
 // sensitive one, the drift detection run that found each drifted
-// stack's drift, and which stacks need an approval, and is the domain's
+// stack's drift, which stacks need an approval, and what each stack's runs
+// did to it, and is the domain's
 // stacksapi.StackGuard,
 // losing nothing on a stack's move and deleting a deleted stack's runs,
 // with their transitions, and its run lock, tracked run, outputs and

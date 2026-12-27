@@ -18,7 +18,8 @@
 // The Service begins a ceremony for a Holder, a member's browser session
 // or a sign-in held for its member's assertion, and stores its challenge,
 // used once within five minutes and only by the same holder. A held
-// sign-in registers only a member's first key. Keys lists every key of the
+// sign-in registers only a member's first key. Own lists a member's own
+// keys whatever its role. Keys lists every key of the
 // organization to its organization admins and a member's own to any other
 // member; Delete deletes a member's own key, or any key for an
 // organization admin, and DeleteAll the caller's own, refusing a member's

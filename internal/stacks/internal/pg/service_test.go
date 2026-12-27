@@ -94,17 +94,18 @@ func (s *spaces) Tree(context.Context, kernel.AccountID) ([]accessapi.SpaceNode,
 	return out, nil
 }
 
-// authz allows each caller the actions it lists in each space.
+// authz allows each caller the actions it lists in each space, and those
+// they cover.
 type authz map[string]map[kernel.ULID][]accessapi.Action
 
 func (a authz) Authorize(_ context.Context, p kernel.Principal, action accessapi.Action, space kernel.ULID) (bool, error) {
-	return slices.Contains(a[p.Caller()][space], action), nil
+	return slices.Contains(accessapi.WithCovered(a[p.Caller()][space]), action), nil
 }
 
 func (a authz) Reachable(_ context.Context, p kernel.Principal, action accessapi.Action) ([]kernel.ULID, error) {
 	var out []kernel.ULID
 	for space, as := range a[p.Caller()] {
-		if slices.Contains(as, action) {
+		if slices.Contains(accessapi.WithCovered(as), action) {
 			out = append(out, space)
 		}
 	}
@@ -116,7 +117,7 @@ func (a authz) Holds(context.Context, kernel.Principal, accessapi.Action) (bool,
 }
 
 func (a authz) Actions(_ context.Context, p kernel.Principal, space kernel.ULID) ([]accessapi.Action, error) {
-	return a[p.Caller()][space], nil
+	return accessapi.WithCovered(a[p.Caller()][space]), nil
 }
 
 // fixture is a service over a fresh account with a top space, a team

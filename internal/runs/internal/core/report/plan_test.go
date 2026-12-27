@@ -42,7 +42,7 @@ func TestUnitPlanRoutingRetainsTestingAndInformationalBehavior(t *testing.T) {
 				}
 				return policyapi.Evaluation{Type: policyapi.Plan, HasPolicies: true, Outcome: policyapi.Allow, Plan: &tc.plan}, nil
 			})
-			w.svc = report.New(report.Deps{DB: db{}, Store: w.s, Lifecycle: w.m, Stacks: w.st, Policies: evaluator})
+			w.svc = report.New(report.Deps{DB: db{}, Store: w.s, Objects: w.o, Lifecycle: w.m, Stacks: w.st, Policies: evaluator})
 			delta := kernel.PlanDelta{Add: 1}
 			if tc.typ == kernel.RunTypeTesting {
 				delta = kernel.PlanDelta{}
@@ -74,7 +74,7 @@ func TestUnitPlanReportRefusesContradictoryEvaluationAndMissingSelection(t *test
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(kernel.RunTypeProposed, kernel.RunStatePlanning)
 			w.svc = report.New(report.Deps{
-				DB: db{}, Store: w.s, Lifecycle: w.m, Stacks: w.st,
+				DB: db{}, Store: w.s, Objects: w.o, Lifecycle: w.m, Stacks: w.st,
 				Policies: controlledPlanEvaluation(func(context.Context, policyapi.EvaluationRequest) (policyapi.Evaluation, error) { return tc.out, nil }),
 			})
 			_, err := w.send(t, workersapi.Report{StateVersion: 2, State: kernel.RunStatePlanning, Event: workersapi.ReportSucceeded, Delta: &kernel.PlanDelta{Add: 1}})
@@ -114,7 +114,7 @@ func TestUnitPlanRoutingDestroy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newWorld(kernel.RunTypeDestroy, kernel.RunStatePlanning)
 			w.svc = report.New(report.Deps{
-				DB: db{}, Store: w.s, Lifecycle: w.m, Stacks: w.st,
+				DB: db{}, Store: w.s, Objects: w.o, Lifecycle: w.m, Stacks: w.st,
 				Policies: controlledPlanEvaluation(func(context.Context, policyapi.EvaluationRequest) (policyapi.Evaluation, error) { return tc.out, nil }),
 			})
 			got, err := w.send(t, workersapi.Report{StateVersion: 2, State: kernel.RunStatePlanning, Event: workersapi.ReportSucceeded, Delta: &kernel.PlanDelta{}})

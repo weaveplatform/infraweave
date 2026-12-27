@@ -3,6 +3,7 @@ package http_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
@@ -53,7 +54,8 @@ func TestUnitModuleDeleteAnswersNoIntegrations(t *testing.T) {
 	i := &integrations{store: f.store}
 	f.withIntegrations(i)
 	ctx := signedIn(t)
-	if v := f.create(ctx, t); v.Integrations == nil || len(v.Integrations.AwsV2) != 1 {
+	if v := f.create(ctx, t); v.Integrations == nil || len(v.Integrations.AwsV2) != 1 ||
+		!reflect.DeepEqual(v.AttachedAwsIntegrations, v.Integrations.AwsV2) {
 		t.Fatalf("created module's integrations = %+v", v.Integrations)
 	}
 	res, err := f.srv.ModuleDelete(ctx, api.ModuleDeleteRequestObject{ModuleId: "terraform-aws-vpc"})
@@ -62,6 +64,7 @@ func TestUnitModuleDeleteAnswersNoIntegrations(t *testing.T) {
 	}
 	v := res.(api.ModuleDelete200JSONResponse).Body
 	if v.Id != "terraform-aws-vpc" || v.Integrations == nil || len(v.Integrations.AwsV2) != 0 ||
+		v.AttachedAwsIntegrations == nil || len(v.AttachedAwsIntegrations) != 0 ||
 		v.Integrations.Azure == nil || v.AttachedAzureIntegrations == nil || len(v.AttachedAzureIntegrations) != 0 {
 		t.Errorf("deleted module = %+v, integrations %+v", v, v.Integrations)
 	}

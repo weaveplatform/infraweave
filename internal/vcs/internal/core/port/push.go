@@ -55,4 +55,9 @@ type PreparedPush struct {
 	Commit           stacksapi.Commit
 	Files            []string
 	RecoveredCommits *vcsapi.CommitCollection
+	// Earlier is every commit of the push before Commit, oldest first, when
+	// the integration triggers a run per commit; none for a push evaluated
+	// as one. Files is then Commit's own, with what the whole push changed
+	// that no commit lists, such as a path a force push removed.
+	Earlier []stacksapi.Commit
 }

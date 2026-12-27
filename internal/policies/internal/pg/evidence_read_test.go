@@ -32,6 +32,14 @@ func (a evidenceAuthz) Authorize(_ context.Context, p kernel.Principal, action a
 	return (action != accessapi.ActionSpaceAdmin || space != p.AccountID.ULID || p.ActorID != a.child) && (action != accessapi.ActionSpaceRead || space != a.blockedSpace), nil
 }
 
+// Actions grants child reading alone in the root space, where the evidence is.
+func (a evidenceAuthz) Actions(_ context.Context, p kernel.Principal, space kernel.ULID) ([]accessapi.Action, error) {
+	if p.ActorID == a.child && space == p.AccountID.ULID {
+		return []accessapi.Action{accessapi.ActionSpaceRead}, nil
+	}
+	return []accessapi.Action{accessapi.ActionSpaceRead, accessapi.ActionSpaceAdmin}, nil
+}
+
 func evidenceService(w *sampleWorld, auth accessapi.Authorizer) *core.Service {
 	f := w.f
 	return core.New(

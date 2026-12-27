@@ -3,6 +3,7 @@ package combine
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -161,6 +162,39 @@ func TestUnitCombinationEveryOtherTypeFailsClosed(t *testing.T) {
 				if got.Outcome != test.want || len(got.Failures) != 1 || len(got.Receipts[0].Flags) != 0 || len(got.Receipts[0].ResetFlags) != 0 {
 					t.Fatalf("fail-closed error outcome: %+v", got)
 				}
+			}
+		})
+	}
+}
+
+// TestUnitPushNamesTheIgnoringPolicies checks that a push decision names the
+// policies that ignored the event, by their own directive or by failing, and
+// none of the others.
+func TestUnitPushNamesTheIgnoringPolicies(t *testing.T) {
+	e, err := rego.New(rego.Defaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name   string
+		bodies []string
+		want   []int
+	}{
+		{"two of three", []string{"ignore := true", "track := true", "ignore := true"}, []int{0, 2}},
+		{"a failure beside an ignore", []string{"ignore := true", "track := true", "priority := \"invalid\""}, []int{0, 2}},
+		{"none", []string{"track := true\nnotrigger := true"}, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			receipts := nativeReceipts(t, e, policyapi.Push, test.bodies...)
+			var want []kernel.ULID
+			for i := range receipts {
+				receipts[i].Policy = kernel.NewULID()
+				if slices.Contains(test.want, i) {
+					want = append(want, receipts[i].Policy)
+				}
+			}
+			if got := Push(receipts).Push.IgnoredBy; !slices.Equal(got, want) {
+				t.Errorf("ignored by %v, want %v", got, want)
 			}
 		})
 	}

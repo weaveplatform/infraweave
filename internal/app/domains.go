@@ -296,6 +296,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Features:     features.Entitlements(),
 		Organization: access.AccountOrganization,
 		Settings:     c.Cloud,
+		Log:          log,
 	})
 	if err != nil {
 		return Domains{}, err //nolint:wrapcheck // names the instrument
@@ -306,7 +307,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	access.ResolveSubjects(cloudassembly.AttachmentEntity, cloud.AttachmentSpaceOf())
 	access.ResolveSubjects(cloudassembly.AzureEntity, cloud.AzureSpaceOf())
 	access.ResolveSubjects(cloudassembly.AzureAttachmentEntity, cloud.AzureAttachmentSpaceOf())
-	stacks.BindAwsAttachments(cloud.StackAwsAttachments())
+	stacks.BindCloudAttachments(cloud.StackAttachments())
 	runs.BindCredentials(cloud.Credentials())
 	stacks.BindCredentials(cloud.StackCredentials())
 	fetch, err := registryassembly.FetchClient(c.Registry)
@@ -388,8 +389,8 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Supersede:        runs.Supersede(),
 		Policies:         policies.Evaluator(), PolicyInputs: policies.PushInputBuilder(), PolicyStacks: stacks.PolicySnapshots(),
 		PolicyLocks:     stacks.PolicyLocks(),
-		PolicySelection: policies.Selection(),
-		PolicySpaces:    access.PolicySpaces(), PolicyPools: workers.PoolMetadata(), PolicyRoles: access.StackRoles(),
+		PolicySelection: policies.Selection(), PolicyIdentities: policies.Identities(),
+		PolicySpaces: access.PolicySpaces(), PolicyPools: workers.PoolMetadata(), PolicyRoles: access.StackRoles(),
 		PolicyContexts: configuration.PolicyContexts(), PolicyRuns: runs.PushRunReader(), PolicyCancellations: runs.PushCancellations(),
 		PolicyAllowed: func(ctx context.Context, account kernel.AccountID) (bool, error) {
 			org, err := access.AccountOrganization(ctx, account)
@@ -414,6 +415,8 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	runs.BindModuleOwners(registryDomain.ModuleOwners())
 	runs.BindVersionRuns(registryDomain.VersionRuns())
 	runs.BindTestRetries(registryDomain.TestRetries())
+	stacks.BindRepositoryTags(vcs.RepositoryTags())
+	registryDomain.BindRepositoryTags(vcs.ModuleRepositoryTags())
 	stacks.BindPullRequests(vcs.PullRequests())
 	registryDomain.BindPullRequests(vcs.ModulePullRequests())
 	schedules := schedulesassembly.New(schedulesassembly.Deps{

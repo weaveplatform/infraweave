@@ -43,6 +43,17 @@ func (*memObjects) SignPut(_ context.Context, _ objectstore.Name, key string, _ 
 	return objectstore.Signed{URL: "https://objects.test/" + key}, nil
 }
 
+func (o *memObjects) Put(_ context.Context, _ objectstore.Name, key string, r io.Reader, _ int64) (objectstore.Object, error) {
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return objectstore.Object{}, err
+	}
+	o.put(key, b)
+	return objectstore.Object{Size: int64(len(b)), SHA256: sha256.Sum256(b)}, nil
+}
+
+func (*memObjects) Commit(context.Context, objectstore.Name, string) error { return nil }
+
 var errNoObject = errors.New("no such object")
 
 func (o *memObjects) CommitUpload(_ context.Context, _ objectstore.Name, key string) (objectstore.Object, error) {

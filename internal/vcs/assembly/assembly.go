@@ -49,6 +49,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/pullrequest"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/push"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/source"
+	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/tags"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
@@ -135,6 +136,7 @@ type Deps struct {
 	Policies            policyapi.Evaluator
 	PolicySelection     policyapi.Selection
 	PolicyInputs        policyapi.PushInputBuilder
+	PolicyIdentities    policyapi.PolicyIdentities
 	PolicyStacks        stacksapi.PolicySnapshots
 	PolicyLocks         stacksapi.PolicyLocks
 	PolicySpaces        accessapi.PolicySpaceReader
@@ -161,6 +163,7 @@ type Domain struct {
 	requests     *pullrequest.Service
 	counts       *pg.Store
 	modules      registryapi.Modules
+	tags         *tags.Service
 }
 
 // New constructs the domain over d, reaching raw Git repositories, served
@@ -212,6 +215,15 @@ func New(d Deps) (*Domain, error) {
 		},
 		Apps: gh, Public: d.Public, Now: d.Now, SecretOverlap: d.Settings.WebhookSecretOverlap,
 	})
+	repositoryTags := tags.New(tags.Deps{
+		DB: d.DB, Store: pg.New(d.DB, d.Keys), Jobs: queue.New(d.DB), Integrations: integrations,
+		Stacks: d.Stacks, Modules: d.Modules, Now: clock, Log: d.Log,
+		Providers: map[string]port.Tagger{
+			integration.GitHubEnterprise: gh, integration.GitLab: gl, integration.BitbucketCloud: bbc,
+			integration.BitbucketDC: bbdc, integration.AzureDevOps: ado,
+		},
+	})
+	identities.Tags = repositoryTags
 	fetcher := gitfetch.New(rawgit.Options{RootCAs: roots, Log: d.Log})
 	sources := source.New(source.Deps{
 		DB:         d.DB,
@@ -230,9 +242,10 @@ func New(d Deps) (*Domain, error) {
 			integration.AzureDevOps:      ado,
 		},
 		Integrations: integrations,
+		Tags:         repositoryTags,
 		Now:          clock,
 	})
-	ignoredTriggers := ignored.New(ignored.Deps{Store: pg.New(d.DB, d.Keys), Stacks: d.Stacks, Authz: d.Authz, Now: clock})
+	ignoredTriggers := ignored.New(ignored.Deps{Store: pg.New(d.DB, d.Keys), Stacks: d.Stacks, Authz: d.Authz, Policies: d.PolicyIdentities, Now: clock})
 	checks := feedback.NewDeployments(queue.New(d.DB), func(ctx context.Context, acct kernel.AccountID) error {
 		if d.Spaces == nil {
 			return accessapi.ErrNoAccount
@@ -278,6 +291,7 @@ func New(d Deps) (*Domain, error) {
 	}
 	pushes := push.New(push.Deps{
 		Lifecycle:           identities,
+		Tags:                repositoryTags,
 		DB:                  d.DB,
 		Store:               pg.New(d.DB, d.Keys),
 		Stacks:              d.Stacks,
@@ -327,6 +341,7 @@ func New(d Deps) (*Domain, error) {
 	}
 	return &Domain{
 		sources:      sources,
+		tags:         repositoryTags,
 		push:         pushes,
 		requests:     requests,
 		integrations: integrations,
@@ -452,6 +467,14 @@ func (d *Domain) Sources() vcsapi.Sources { return d.sources }
 // PullRequests supplies the stacks-owned request history back edge.
 func (d *Domain) PullRequests() stacksapi.PullRequestReader { return d.requests }
 
+// RepositoryTags supplies the stacks-owned repository tag back edge.
+func (d *Domain) RepositoryTags() stacksapi.RepositoryTagReader { return d.tags }
+
+// ModuleRepositoryTags supplies the registry-owned repository tag back edge.
+func (d *Domain) ModuleRepositoryTags() registryapi.RepositoryTagReader {
+	return tags.Modules{Service: d.tags}
+}
+
 // ModulePullRequests supplies the registry-owned request history back edge.
 func (d *Domain) ModulePullRequests() registryapi.PullRequestReader { return d.requests.Modules() }
 
@@ -476,6 +499,7 @@ func (d *Domain) Jobs() []queue.Registration {
 		{Kind: feedback.ReportDeployment, Handler: d.feedback.Reported},
 		{Kind: feedback.ReportCheck, Handler: d.feedback.Checked},
 		{Kind: feedback.ReportComment, Handler: d.feedback.Commented},
+		{Kind: tags.List, Handler: d.tags.Listed},
 		{
 			Kind: push.Evaluate, Handler: d.push.Evaluated,
 			Options: queue.HandlerOptions{Feature: "vcs-integrations"},

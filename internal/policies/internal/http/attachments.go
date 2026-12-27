@@ -211,14 +211,15 @@ func (s Server) targetAttachmentView(ctx context.Context, p kernel.Principal, a 
 		return api.StackPolicyAttachment{}, policyError(err)
 	}
 	return api.StackPolicyAttachment{
-		Id:                a.ID.String(),
-		PolicyId:          row.ID.String(),
-		PolicyName:        row.Name,
-		PolicyBody:        row.Body,
-		PolicyLabels:      row.Labels,
-		PolicyType:        api.PolicyType(row.Type),
-		IsAutoattached:    a.Autoattached,
-		EvaluationRecords: evaluationRecordViews(projection.Records[row.ID]),
+		Id:                 a.ID.String(),
+		PolicyId:           row.ID.String(),
+		PolicyName:         row.Name,
+		PolicyBody:         row.Body,
+		PolicyLabels:       row.Labels,
+		PolicyType:         api.PolicyType(row.Type),
+		PolicyTemplateSlug: row.TemplateSlug(),
+		IsAutoattached:     a.Autoattached,
+		EvaluationRecords:  evaluationRecordViews(projection.Records[row.ID]),
 	}, nil
 }
 
@@ -254,8 +255,16 @@ func (s Server) views(ctx context.Context, p kernel.Principal, rows ...core.Poli
 	if err != nil {
 		return nil, policyError(err)
 	}
+	allowed, err := s.svc.Allowed(ctx, p, rows...)
+	if err != nil {
+		return nil, policyError(err)
+	}
 	for _, row := range rows {
 		view := policyView(row, names)
+		view.AllowedActions = make([]api.Action, 0, len(allowed[row.ID]))
+		for _, action := range allowed[row.ID] {
+			view.AllowedActions = append(view.AllowedActions, api.Action(action))
+		}
 		count := details.Evidence.SampleCounts[row.ID]
 		if count < 0 || count > math.MaxInt32 {
 			return nil, fmt.Errorf("policies: sample count exceeds API range: %w", kernel.ErrUnavailable)
@@ -263,7 +272,7 @@ func (s Server) views(ctx context.Context, p kernel.Principal, rows ...core.Poli
 		view.SampleCount = int32(count)
 		view.EvaluationRecords = evaluationRecordViews(details.Evidence.Records[row.ID])
 		for _, a := range details.Attachments[row.ID] {
-			view.AttachedStacks = append(view.AttachedStacks, attachmentView(a, details.Stacks[a.Stack], names))
+			view.AttachedStacks = append(view.AttachedStacks, attachmentView(a, details.Targets[a.Target()], names))
 		}
 		view.HasAttachedStacks = len(view.AttachedStacks) > 0
 		out = append(out, view)

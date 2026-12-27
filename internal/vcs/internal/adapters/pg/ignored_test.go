@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -332,8 +333,9 @@ func TestAccIgnoredTriggerSearchAndRetention(t *testing.T) {
 	stack, other := kernel.NewULID(), kernel.NewULID()
 	foreign := kernel.NewAccountID()
 	at := time.Now().UTC().Truncate(time.Second)
+	deciding := []ignored.Policy{{ID: kernel.NewULID(), Name: "Freeze"}, {ID: kernel.NewULID(), Name: "Quota"}}
 	rows := []ignored.Record{
-		{Account: w.f.acct, ID: kernel.NewULID(), Stack: stack, Commit: ignoredCommit(strings.Repeat("a", 40)), Reason: ignored.NoAffectedFiles, CreatedAt: at},
+		{Account: w.f.acct, ID: kernel.NewULID(), Stack: stack, Commit: ignoredCommit(strings.Repeat("a", 40)), Reason: ignored.CustomPolicy, Policies: deciding, CreatedAt: at},
 		{Account: w.f.acct, ID: kernel.NewULID(), Stack: stack, Commit: ignoredCommit(strings.Repeat("b", 40)), Reason: ignored.TagsIgnored, CreatedAt: at},
 		{Account: w.f.acct, ID: kernel.NewULID(), Stack: stack, Commit: ignoredCommit(strings.Repeat("c", 40)), Reason: ignored.RunLimitReached, CreatedAt: at.Add(-time.Minute)},
 		{Account: w.f.acct, ID: kernel.NewULID(), Stack: other, Commit: ignoredCommit(strings.Repeat("a", 40)), Reason: ignored.TagsIgnored, CreatedAt: at},
@@ -354,8 +356,11 @@ func TestAccIgnoredTriggerSearchAndRetention(t *testing.T) {
 	if err != nil || len(first.Edges) != 1 || first.Edges[0].Node.ID != rows[0].ID || !first.HasNext {
 		t.Fatal("newest/ID order or scope incorrect", first, err)
 	}
+	if !slices.Equal(first.Edges[0].Node.Policies, deciding) {
+		t.Errorf("policies %+v, want %+v", first.Edges[0].Node.Policies, deciding)
+	}
 	second, err := w.f.store.SearchIgnored(t.Context(), scope, search.Input{First: new(int32(1)), After: first.End})
-	if err != nil || len(second.Edges) != 1 || second.Edges[0].Node.ID != rows[1].ID {
+	if err != nil || len(second.Edges) != 1 || second.Edges[0].Node.ID != rows[1].ID || len(second.Edges[0].Node.Policies) != 0 {
 		t.Fatal("cursor page lost deterministic tie", second, err)
 	}
 	back, err := w.f.store.SearchIgnored(t.Context(), scope, search.Input{First: new(int32(1)), After: second.Start, Page: search.Previous})

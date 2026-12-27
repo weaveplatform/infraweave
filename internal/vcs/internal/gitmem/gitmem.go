@@ -1,6 +1,7 @@
 package gitmem
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -206,6 +207,47 @@ func (r *Repo) Tag(name, commit, message string) {
 		Tagger: r.signature(), Message: message,
 	})
 	must(err)
+}
+
+// DeleteTag deletes the tag name.
+func (r *Repo) DeleteTag(name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	must(r.git.DeleteTag(name))
+}
+
+// TagRef is a tag, its object's hash and the commit it peels to.
+type TagRef struct{ Name, Object, Commit string }
+
+// Tags lists the tags by their commit's date, the newest first, and those of
+// one commit by name.
+func (r *Repo) Tags() ([]TagRef, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	it, err := r.git.Tags()
+	if err != nil {
+		return nil, fmt.Errorf("gitmem: tags: %w", err)
+	}
+	dates := map[string]time.Time{}
+	var out []TagRef
+	err = it.ForEach(func(ref *plumbing.Reference) error {
+		tag := TagRef{Name: ref.Name().Short(), Object: ref.Hash().String(), Commit: ref.Hash().String()}
+		commit, err := r.git.CommitObject(ref.Hash())
+		if object, annotated := r.git.TagObject(ref.Hash()); annotated == nil {
+			tag.Commit = object.Target.String()
+			commit, err = object.Commit()
+		}
+		if err != nil {
+			return fmt.Errorf("gitmem: tag %s: %w", tag.Name, err)
+		}
+		dates[tag.Commit] = commit.Committer.When
+		out = append(out, tag)
+		return nil
+	})
+	slices.SortFunc(out, func(a, b TagRef) int {
+		return cmp.Or(dates[b.Commit].Compare(dates[a.Commit]), strings.Compare(a.Name, b.Name))
+	})
+	return out, err //nolint:wrapcheck // the callback names the tag
 }
 
 // Resolve is the commit ref names: a branch, then a tag, peeled when it

@@ -113,6 +113,8 @@ facts shape the design.
   | Drift run on a pool with drift runs disabled | created `QUEUED` and failed in the same transaction (T1 then T5), note explaining the limit | T1, T5 |
   | Task with `skipInitialization` | passes through `INITIALIZING`, which runs neither the vendor's init nor the `before_init` and `after_init` hooks and logs that initialization is skipped, as Spacelift's console shows (C42) | T13 |
   | `runRetry` | a new run of the retried run's type on its commit, with the runtime configuration the retried run recorded at its first handover (its hooks and settings as they were, not the stack's current ones) and its overrides; variables and files are read afresh, for a `PROPOSED` or `TRACKED` run that has ended other than in `FINISHED`, whose source still exists and, for a tracked run, whose commit is still the stack's tracked commit, as Spacelift's console retries ([32 section 17.3](../reference/32-spacelift-console-survey.md#173-run-states-discard-retry-and-targeted-replan)); a run without a record resolves afresh; `canRetry` and `retryBlocker` say whether and why not; a retry never triggers dependants, and a tracked run needs `RUN_RETRY_BLOCKING` as well | T1 |
+  | Confirming a run | `canConfirm` and `confirmBlocker` say whether and why not: the run is not in `UNCONFIRMED`, its saved plan expired, an approval policy has not approved it, or the caller does not hold `RUN_CONFIRM`; the first that applies is named. `expired` is true while a run in `UNCONFIRMED` recorded a workspace, which holds its plan, that the object store no longer keeps; `runConfirm` then answers `409` `invalid-state`, since no worker could restore the plan, and the run is discarded or times out | T26 |
+  | The runs around a run | `previous` and `next` of a tracked run are the tracked runs of its stack and branch created right before and right after it, whatever their states, and are null on a run of another type, as Spacelift answers; `isMostRecent` marks the stack's tracked run, the one that last changed the stack's state | none |
   | `DESTROY` run | plans the destroy, as the `runDestroyTrigger` description states: `INITIALIZING` to `PLANNING`, then the plan decision destroys in the planning container, or a plan policy's warning holds it in `UNCONFIRMED` until it is confirmed and its restored workspace destroys after `PREPARING_APPLY` | T12, T47, T20, T48 |
   | The `state` argument of `runStop` and `runKill` | the state the caller saw; a run that has left it answers `409` `invalid-state` with its current state | none |
   | `PARSE` run type | created for each version of a module that names a runner image, to parse the module's metadata on a worker, as Spacelift runs one: `QUEUED`, `READY`, `PREPARING`, `PERFORMING`, `FINISHED`, with the commit's message as its title and no command ([0014](0014-module-and-provider-registry.md#module-versions)) | T49 from `PREPARING` to `PERFORMING`, then T42 or T43 |
@@ -1108,6 +1110,8 @@ them, and adds `infraweave` to the stack's `ANSIBLE_CALLBACKS_ENABLED`.
   their output goes to stdout alone. Each chunk is uploaded by pre-signed
   `PUT`, then `log-chunks` commits it and indexes it in
   `run_log_chunks(run, state_version, seq, state, object key, bytes, first_at, last_at, lost)`;
+  the plan decision adds one chunk of the server's own after the worker's last, what
+  the run's plan policies said ([0009](0009-policy-engine-opa.md#evaluation-points));
   a chunk already indexed is skipped, so a repeated `seq` is not duplicated.
   Readers tail the index; logs therefore exist per state and state version.
 - **A signature the store refuses.** Every transfer to or from a
@@ -1715,6 +1719,10 @@ the note `killed`.
 - The stack is deleted in the transaction of that run's `FINISHED`
   transition. A destroy run that ends in any other state clears `deleting`,
   and the stack stays with that run as its last.
+- `Run.deletesStack` is true on the `DESTROY` run a deletion created, which
+  keeps it in `runs.deletes_stack` however it ends, and on an unended
+  `DESTROY` run of a stack that is `deleting`, whose finish deletes the
+  stack as well.
 - While `deleting`, the stack creates no other run, answering `409`
   `invalid-state`. `protectFromDeletion` refuses both forms of deletion.
 - A stack that cannot run the destroy run refuses the delete, and nothing

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/features"
+	"github.com/weaveplatform/infraweave/internal/features/internal/core"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -185,6 +186,26 @@ func TestAccFeaturePreviewRoutesRefused(t *testing.T) {
 		err := route(down)
 		if _, answered := errors.AsType[*problem.Error](err); err == nil || answered {
 			t.Errorf("%s with the database unreachable = %v", name, err)
+		}
+	}
+}
+
+// TestUnitPreviewUnavailable answers PLAN for a preview the organization\x27s
+// plan leaves out, whether or not the account opted in, and no reason for
+// one it includes.
+func TestUnitPreviewUnavailable(t *testing.T) {
+	preview := func(held bool) core.PreviewStatus {
+		return core.PreviewStatus{Feature: features.Feature{Name: "x", Preview: &features.Preview{}}, Held: held}
+	}
+	for _, optedIn := range []bool{true, false} {
+		fs := previewBody(core.Previews{
+			Account: optedIn, Features: []core.PreviewStatus{preview(false), preview(true)},
+		}, kernel.Principal{}).Features
+		if r := fs[0].UnavailableReason; r == nil || *r != api.FeaturePreviewUnavailableReasonPLAN {
+			t.Errorf("opted in %t, outside the plan = %v", optedIn, r)
+		}
+		if r := fs[1].UnavailableReason; r != nil {
+			t.Errorf("opted in %t, within the plan = %v", optedIn, *r)
 		}
 	}
 }

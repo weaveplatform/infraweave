@@ -135,16 +135,16 @@ func (s *store) RecordRequest(_ context.Context, e kernel.AuditEntry) error {
 	return nil
 }
 
-// LastSignInKind answers OIDC for a member it holds, as a member signed
-// in through an OIDC provider, and port.ErrNotFound for any other.
-func (s *store) LastSignInKind(_ context.Context, _ kernel.OrganizationID, id kernel.MemberID) (string, error) {
+// Profile answers OIDC and an address for a member it holds, as a member
+// signed in through an OIDC provider, and port.ErrNotFound for any other.
+func (s *store) Profile(_ context.Context, p kernel.Principal) (user.Profile, error) {
 	if s.fail {
-		return "", errDown
+		return user.Profile{}, errDown
 	}
-	if _, ok := s.users[id]; !ok {
-		return "", fmt.Errorf("%w: %s", port.ErrNotFound, id)
+	if _, ok := s.users[p.MemberID]; !ok {
+		return user.Profile{}, fmt.Errorf("%w: %s", port.ErrNotFound, p.MemberID)
 	}
-	return "OIDC", nil
+	return user.Profile{SignInKind: "OIDC", Email: "a@x.test"}, nil
 }
 
 type world struct {
@@ -431,26 +431,26 @@ func TestUnitUserRequests(t *testing.T) {
 	}
 }
 
-// TestUnitUserLastSignInKind reads the kind of a member's last sign-in
-// for a member's session alone: an API key's session and the break-glass
-// admin's, which has no member, read none.
-func TestUnitUserLastSignInKind(t *testing.T) {
+// TestUnitUserProfile reads what a member sees of itself for a member's
+// session alone: an API key's session and the break-glass admin's, which
+// has no member, read none.
+func TestUnitUserProfile(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld()
 	w.s.users[w.p.MemberID] = user.User{Member: member.Member{ID: w.p.MemberID}}
-	if got, err := w.svc.LastSignInKind(ctx, w.p); err != nil || got != "OIDC" {
-		t.Errorf("a member's session = %q, %v", got, err)
+	if got, err := w.svc.Profile(ctx, w.p); err != nil || got.SignInKind != "OIDC" || got.Email != "a@x.test" {
+		t.Errorf("a member's session = %+v, %v", got, err)
 	}
 	for name, p := range map[string]kernel.Principal{
 		"an API key":  {Kind: kernel.PrincipalAPIKey, MemberID: w.p.MemberID},
 		"break-glass": {Kind: kernel.PrincipalUser},
 	} {
-		if got, err := w.svc.LastSignInKind(ctx, p); err != nil || got != "" {
-			t.Errorf("%s = %q, %v", name, got, err)
+		if got, err := w.svc.Profile(ctx, p); err != nil || got != (user.Profile{}) {
+			t.Errorf("%s = %+v, %v", name, got, err)
 		}
 	}
 	w.s.fail = true
-	if _, err := w.svc.LastSignInKind(ctx, w.p); !errors.Is(err, errDown) {
+	if _, err := w.svc.Profile(ctx, w.p); !errors.Is(err, errDown) {
 		t.Errorf("a store down = %v", err)
 	}
 }

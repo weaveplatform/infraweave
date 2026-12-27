@@ -78,7 +78,7 @@ func (s *stsSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the answer lists the (?:AWS|Azure) integrations "([^"]*)"$`, s.lists)
 	sc.Step(`^the answer's attached stacks are "([^"]*)"$`, s.attached)
 	sc.Step(`^the stack "([^"]+)" lists the AWS integrations "([^"]*)"$`, s.stackLists)
-	sc.Step(`^the module's (integrations\.awsV2|integrations\.azure|attachedAzureIntegrations) are "([^"]*)"$`, s.moduleLists)
+	sc.Step(`^the (?:stack|module)'s (integrations\.awsV2|integrations\.azure|attachedAwsIntegrations|attachedAzureIntegrations) are "([^"]*)"$`, s.viewLists)
 	sc.Step(`^the stack "([^"]+)" shows the AWS integration "([^"]+)" with the external ID "([^"]+)"$`, s.stackExternalID)
 	s.registerWorker(sc)
 }
@@ -313,16 +313,17 @@ func sidesOf(all []stackAttachment) []string {
 	return got
 }
 
-// moduleLists checks the cloud integrations a module's view in the last
+// viewLists checks the cloud integrations a stack's or a module's view in the last
 // answer lists under the member named as name:sides[:auto],
 // comma-separated, in order. An Azure attachment names its integration
 // in integrationName, an AWS one in name.
-func (s *stsSteps) moduleLists(member, want string) error {
+func (s *stsSteps) viewLists(member, want string) error {
 	type attachment struct {
 		stackAttachment
 		IntegrationName string `json:"integrationName"`
 	}
 	var v struct {
+		Aws          []attachment `json:"attachedAwsIntegrations"`
 		Azure        []attachment `json:"attachedAzureIntegrations"`
 		Integrations struct {
 			AwsV2 []attachment `json:"awsV2"`
@@ -335,7 +336,7 @@ func (s *stsSteps) moduleLists(member, want string) error {
 	}
 	listed := map[string][]attachment{
 		"integrations.awsV2": v.Integrations.AwsV2, "integrations.azure": v.Integrations.Azure,
-		"attachedAzureIntegrations": v.Azure,
+		"attachedAwsIntegrations": v.Aws, "attachedAzureIntegrations": v.Azure,
 	}[member]
 	all := make([]stackAttachment, len(listed))
 	for n, a := range listed {
@@ -345,7 +346,7 @@ func (s *stsSteps) moduleLists(member, want string) error {
 		}
 	}
 	if got := sidesOf(all); !slices.Equal(got, splitList(want)) {
-		return fmt.Errorf("%w: the module's %s lists %q, want %q: %s", harness.ErrStep, member, strings.Join(got, ", "), want, r.Body)
+		return fmt.Errorf("%w: the view's %s lists %q, want %q: %s", harness.ErrStep, member, strings.Join(got, ", "), want, r.Body)
 	}
 	return nil
 }

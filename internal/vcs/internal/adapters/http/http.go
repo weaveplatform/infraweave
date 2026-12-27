@@ -318,6 +318,11 @@ func integrationError(err error) error {
 		//nolint:wrapcheck // as above
 		return problem.NotFound.Error("No such VCS integration in this account.")
 	}
+	if d, ok := errors.AsType[*integration.Denied](err); ok {
+		p := problem.Forbidden.New(fmt.Sprintf("You may not perform %s here.", d.Action))
+		p.Action = string(d.Action)
+		return &problem.Error{Problem: p}
+	}
 	if errors.Is(err, integration.ErrNotConfigured) {
 		//nolint:wrapcheck // a problem, answered as it is
 		return problem.ServiceUnavailable.Error(

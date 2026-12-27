@@ -290,6 +290,50 @@ paths:
       x-infraweave-divergence:
         - rate-limit
       x-rest-style: read
+  /outgoing-ipv6-cidrs:
+    get:
+      description: >-
+        The IPv6 ranges, in CIDR notation, the installation's operator declares
+        public worker pool traffic leaves from. The list is empty while
+        public execution is switched off or the operator declares none. It
+        never names the ranges of private workers.
+      operationId: outgoingIPv6CIDRs
+      x-infraweave-feature: worker-pools
+      x-infraweave-action: AUTHENTICATED
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  type: string
+                type: array
+          description: The outgoingIPv6CIDRs result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List Outgoing IPv6 CIDRs
+      tags:
+        - Account
+      x-graphql:
+        field: outgoingIPv6CIDRs
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: read
   /type:
     get:
       description: The type of the caller's account, always ORG.

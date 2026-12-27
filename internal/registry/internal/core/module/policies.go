@@ -62,9 +62,9 @@ func (p PolicyAttachments) PolicyAttachment(ctx context.Context, acct kernel.Acc
 	return p.s.store.PolicyAttachment(ctx, acct, id) //nolint:wrapcheck // the store names the read
 }
 
-// PolicyAttachments lists the module attachments of acct's policy.
-func (p PolicyAttachments) PolicyAttachments(ctx context.Context, acct kernel.AccountID, policy kernel.ULID) ([]policyapi.ModulePolicyAttachment, error) {
-	return p.s.store.PolicyAttachments(ctx, acct, policy) //nolint:wrapcheck // the store names the read
+// PolicyAttachments lists the module attachments of acct's policies.
+func (p PolicyAttachments) PolicyAttachments(ctx context.Context, acct kernel.AccountID, policies ...kernel.ULID) ([]policyapi.ModulePolicyAttachment, error) {
+	return p.s.store.PolicyAttachments(ctx, acct, policies...) //nolint:wrapcheck // the store names the read
 }
 
 // ModulePolicies lists the policy attachments of acct's module.

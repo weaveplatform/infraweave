@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -37,6 +38,7 @@ type memoryStore struct {
 	deletedAccount kernel.AccountID
 	deletedStack   kernel.ULID
 	cause          error
+	found          search.Result[Record]
 }
 
 func (m *memoryStore) RecordIgnored(ctx context.Context, r Record) error {
@@ -49,7 +51,7 @@ func (m *memoryStore) RecordIgnored(ctx context.Context, r Record) error {
 
 func (m *memoryStore) SearchIgnored(_ context.Context, scope Scope, in search.Input) (search.Result[Record], error) {
 	m.scope, m.input = scope, in
-	return search.Result[Record]{}, m.cause
+	return m.found, m.cause
 }
 
 func (m *memoryStore) PruneIgnored(_ context.Context, a *kernel.AccountID, b *time.Time, _ int) (int, error) {
@@ -114,12 +116,12 @@ func TestUnitIgnoredCommitFactsAndWriteBoundary(t *testing.T) {
 		AuthorLogin: new("creator"),
 		Timestamp:   now.Add(-time.Hour),
 	}
-	if err := s.Record(t.Context(), account, stack, commit, TagsIgnored); !errors.Is(err, ErrNoTransaction) {
+	if err := s.Record(t.Context(), account, stack, commit, TagsIgnored, nil); !errors.Is(err, ErrNoTransaction) {
 		t.Fatal("unfenced record accepted", err)
 	}
 	for _, tag := range []string{"v1", "v2"} {
 		commit.Tag = tag
-		if err := tx.Do(t.Context(), testDB{}, tx.Options{}, func(ctx context.Context) error { return s.Record(ctx, account, stack, commit, TagsIgnored) }); err != nil {
+		if err := tx.Do(t.Context(), testDB{}, tx.Options{}, func(ctx context.Context) error { return s.Record(ctx, account, stack, commit, TagsIgnored, nil) }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -144,7 +146,7 @@ func TestUnitIgnoredCommitFactsAndWriteBoundary(t *testing.T) {
 		t.Context(),
 		testDB{},
 		tx.Options{},
-		func(ctx context.Context) error { return s.Record(ctx, account, stack, commit, TagsIgnored) },
+		func(ctx context.Context) error { return s.Record(ctx, account, stack, commit, TagsIgnored, nil) },
 	); !errors.Is(
 		err,
 		store.cause,
@@ -162,7 +164,7 @@ func TestUnitIgnoredCommitFactsAndWriteBoundary(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := commit
 			c.Hash = tc.hash
-			err := tx.Do(t.Context(), testDB{}, tx.Options{}, func(ctx context.Context) error { return s.Record(ctx, tc.a, tc.st, c, tc.reason) })
+			err := tx.Do(t.Context(), testDB{}, tx.Options{}, func(ctx context.Context) error { return s.Record(ctx, tc.a, tc.st, c, tc.reason, nil) })
 			if !errors.Is(err, ErrRecord) {
 				t.Fatal("invalid record accepted", err)
 			}
@@ -278,4 +280,44 @@ func TestUnitIgnoredSevenDayRetentionAndPurge(t *testing.T) {
 			t.Fatal("delete failure hidden", err)
 		}
 	})
+}
+
+type identities struct {
+	live  map[kernel.ULID]policyapi.PolicyIdentity
+	asked []kernel.ULID
+	cause error
+}
+
+func (i *identities) Identities(_ context.Context, _ kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID]policyapi.PolicyIdentity, error) {
+	i.asked = ids
+	return i.live, i.cause
+}
+
+// TestUnitIgnoredSearchMarksDeletedPolicies checks that a search tells the
+// policies the account still has from those it deleted, asking for each once.
+func TestUnitIgnoredSearchMarksDeletedPolicies(t *testing.T) {
+	kept, deleted := kernel.NewULID(), kernel.NewULID()
+	store := &memoryStore{}
+	store.found.Edges = []search.Edge[Record]{
+		{Node: Record{Policies: []Policy{{ID: kept, Name: "Kept"}, {ID: deleted, Name: "Deleted"}}}},
+		{Node: Record{Policies: []Policy{{ID: kept, Name: "Kept"}}}},
+	}
+	names := &identities{live: map[kernel.ULID]policyapi.PolicyIdentity{kept: {}}}
+	deps := Deps{Store: store, Stacks: &stacks{}, Authz: authz{read: true, admin: true}, Policies: names}
+	got, err := New(deps).Search(t.Context(), kernel.Principal{}, "infra", search.Input{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := got.Edges[0].Node.Policies, got.Edges[1].Node.Policies
+	if first[0].Deleted || !first[1].Deleted || second[0].Deleted || len(names.asked) != 2 {
+		t.Errorf("policies %+v and %+v, asked for %d", first, second, len(names.asked))
+	}
+	names.cause = errors.New("policies down")
+	if _, err := New(deps).Search(t.Context(), kernel.Principal{}, "infra", search.Input{}); !errors.Is(err, names.cause) {
+		t.Errorf("policies down = %v", err)
+	}
+	deps.Policies = nil
+	if _, err := New(deps).Search(t.Context(), kernel.Principal{}, "infra", search.Input{}); !errors.Is(err, kernel.ErrUnavailable) {
+		t.Errorf("no policies bound = %v", err)
+	}
 }

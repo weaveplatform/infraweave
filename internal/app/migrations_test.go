@@ -16,11 +16,12 @@ import (
 
 var (
 	// alterTable matches a change to a table some earlier file created.
-	// Until v0.1.0 ships no database needs upgrading, so a column, a
-	// constraint or a key belongs in the CREATE TABLE that makes the table.
+	// No installation has data to keep, so no database needs upgrading: a
+	// column, a constraint or a key belongs in the CREATE TABLE that makes the
+	// table.
 	alterTable = regexp.MustCompile(`(?i)\bALTER\s+TABLE\b`)
 	// compatibleFrom is the header that refuses older binaries on a
-	// schema, which has no older binary to refuse before the first release.
+	// schema, which has no older binary to refuse before the first installation.
 	compatibleFrom = regexp.MustCompile(`infraweave:compatible-from`)
 )
 
@@ -47,7 +48,7 @@ func migrationProblems(t *testing.T, streams []migrate.Stream) []string {
 				case alterTable.MatchString(line):
 					out = append(out, at+": ALTER TABLE; create the table in its final form")
 				case compatibleFrom.MatchString(line):
-					out = append(out, at+": a compatible-from header before the first release")
+					out = append(out, at+": a compatible-from header before the first installation")
 				}
 			}
 			if err := sc.Err(); err != nil {
@@ -88,7 +89,7 @@ func TestUnitMigrationProblems(t *testing.T) {
 		},
 		"compatible-from": {
 			body: "-- infraweave:compatible-from 00001\nSELECT 1;\n",
-			want: []string{"s 00001_a.sql:1: a compatible-from header before the first release"},
+			want: []string{"s 00001_a.sql:1: a compatible-from header before the first installation"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

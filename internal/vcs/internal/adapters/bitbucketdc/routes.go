@@ -42,6 +42,7 @@ var Routes = []Route{
 	{http.MethodGet, API + "/projects/{projectKey}/repos/{repositorySlug}/files"},
 	{http.MethodGet, API + "/projects/{projectKey}/repos/{repositorySlug}/diff/{path...}"},
 	{http.MethodGet, API + "/projects/{projectKey}/repos/{repositorySlug}/commits/{commitId}/merge-base"},
+	{http.MethodGet, API + "/projects/{projectKey}/repos/{repositorySlug}/tags"},
 	{http.MethodGet, API + "/projects/{projectKey}/repos/{repositorySlug}/tags/{name...}"},
 	{http.MethodGet, API + "/projects/{projectKey}/repos/{repositorySlug}/commits/{commitId}"},
 	{http.MethodGet, API + "/projects/{projectKey}/repos/{repositorySlug}/commits"},

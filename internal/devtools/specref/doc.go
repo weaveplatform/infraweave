@@ -49,7 +49,14 @@
 // through the rename table and superseded ones through the supersession
 // register (ReadParityRegisters), and report each unrecorded or stale
 // x-infraweave-divergence and each served superseded operation as a failure.
-// The missing list is checked against the accepted baseline.
+// For each match it then walks both documents' bodies and lists the request
+// fields, response fields and enum values the served one lacks, reading the
+// fields Deploy's projection omits from the introspection snapshot, and takes
+// from internal/devtools/apiusage the operations no code handles, which are
+// missing, and the response fields no code sets. ParityReport.Diff checks
+// every gap against the product's ParityBaseline, whose reasons must be among
+// ParityReasons: an unfinished phase, a deviation, a supersession or the
+// snapshot's own deprecation.
 // ParityReport.States computes each capabilities record's state from the
 // outcomes and godog's cucumber report (ReadCucumber), by the three-scenario
 // evidence rule; StateClaims lists the records that claim more and
@@ -80,14 +87,16 @@
 // (Product.Inventory), the parity baseline (WriteParityBaseline), and
 // internal/access/api/actions.gen.go from actions.yaml beside it
 // (ActionsFile). Parity
-// reads docs/data/renames.json and docs/data/supersessions.json, and its
-// states read docs/data/capabilities.json, cover/accept/cucumber.json and
+// reads docs/data/renames.json, docs/data/supersessions.json,
+// docs/data/deviations.json, docs/implementation/plan.md and the
+// repository's Go source, and its states read docs/data/capabilities.json, cover/accept/cucumber.json and
 // the reference's terraform-operations.json; the check functions write
 // nothing.
 //
 // # Dependencies
 //
-// It imports test/specref for Deploy's generator and the schema, lock and
+// It imports internal/devtools/apiusage for what product code does with the
+// served API, test/specref for Deploy's generator and the schema, lock and
 // report types every product shares, kin-openapi to build and validate
 // Flows' document, yaml.v3, go/ast to read the providers' Go source and
 // go/format to format the action catalogue; flowctl's TypeScript and the

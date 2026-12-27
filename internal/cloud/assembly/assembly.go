@@ -116,6 +116,7 @@ type Deps struct {
 	GCP          gcp.Options
 	Meter        metric.Meter
 	Now          func() time.Time
+	Log          *slog.Logger
 }
 
 // Domain is the cloud domain, constructed once per process.
@@ -161,7 +162,7 @@ func New(d Deps) (*Domain, error) {
 		Applications: apps, Trusts: d.Trusts, Pools: d.Pools, DB: d.DB,
 		Spaces: d.Spaces, Accounts: d.Accounts, Stacks: d.Stacks, Authz: d.Authz,
 		Roles:   roles{aws.New(d.Settings.AWS, d.STS...)},
-		Enabled: enabled(d.Features, d.Organization), Now: d.Now,
+		Enabled: enabled(d.Features, d.Organization), Now: d.Now, Log: d.Log,
 	})
 	meter := d.Meter
 	if meter == nil {
@@ -366,10 +367,11 @@ func (d *Domain) StackGuard() stacksapi.StackGuard { return d.svc.StackGuard() }
 // internal/app hands the registry.
 func (d *Domain) ModuleGuard() cloudapi.ModuleGuard { return d.svc.ModuleGuard() }
 
-// StackAwsAttachments answers each stack's AWS integration attachments
-// that its reader may see, a back edge internal/app binds into the stacks
-// domain, whose view lists them in a stack's attachedAwsIntegrations.
-func (d *Domain) StackAwsAttachments() stacksapi.StackAwsAttachments { return d.svc }
+// StackAttachments answers each stack's AWS and Azure integration
+// attachments that its reader may see, a back edge internal/app binds into
+// the stacks domain, whose view lists them in a stack's
+// attachedAwsIntegrations and attachedAzureIntegrations.
+func (d *Domain) StackAttachments() stacksapi.StackCloudAttachments { return d.svc }
 
 // BindModules binds the registry's side of a module's AWS and Azure
 // attachments, which internal/app constructs after this domain.

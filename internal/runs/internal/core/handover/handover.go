@@ -497,6 +497,7 @@ func (s *Service) tool(ctx context.Context, st stacksapi.Settings) (*workersapi.
 		Name: t.binary, Version: version, Download: !st.SkipVendorBinaryDownload,
 		CPUProfiling: profiles(st, t.vendor, version),
 		ConcisePlan:  concisePlan, ConciseApply: conciseApply,
+		LockfileReadonly: lockfileReadonly(st, t.vendor),
 	}, nil
 }
 
@@ -531,10 +532,6 @@ func (s *Service) terragrunt(ctx context.Context, st stacksapi.Settings) (*worke
 	}, nil
 }
 
-// cpuProfiling is the first OpenTofu release that writes a CPU profile to
-// TOFU_CPU_PROFILE; an earlier one ignores it.
-var cpuProfiling = version.Version{Segments: []int64{1, 11, 0}}
-
 // profiles reports whether st's runs profile their tool commands' CPU at
 // release: an OpenTofu stack whose settings enable it, on a release that
 // writes a profile.
@@ -553,7 +550,7 @@ func profiles(st stacksapi.Settings, vendor vendorsapi.Vendor, release string) b
 		return false
 	}
 	v, err := version.Parse(release)
-	return err == nil && v.Compare(cpuProfiling) >= 0
+	return err == nil && v.Compare(opentofu.CPUProfilingRelease) >= 0
 }
 
 // concise reports whether st's runs pass -concise to plan, and to apply
@@ -577,6 +574,20 @@ func concise(st stacksapi.Settings, vendor vendorsapi.Vendor, release string) (p
 		return false, false
 	}
 	return v.Compare(opentofu.ConciseRelease) >= 0, v.Compare(opentofu.ConciseApplyRelease) >= 0
+}
+
+// lockfileReadonly reports whether st's runs pass -lockfile=readonly to
+// init: an OpenTofu stack whose settings enable it. The flag is older than
+// the first OpenTofu release, so no release lacks it.
+//
+// ref: https://github.com/opentofu/opentofu/blob/v1.6.0/internal/command/init.go
+func lockfileReadonly(st stacksapi.Settings, vendor vendorsapi.Vendor) bool {
+	var c struct {
+		LockfileReadonly bool `json:"lockfileReadonly"`
+	}
+	// The stack's write checked its settings, so a document that does not
+	// decode enables nothing.
+	return vendor == vendorsapi.OpenTofu && json.Unmarshal(st.VendorConfig, &c) == nil && c.LockfileReadonly
 }
 
 // constraint is st's version constraint and the pointer of the setting

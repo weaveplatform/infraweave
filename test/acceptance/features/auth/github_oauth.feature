@@ -46,6 +46,7 @@ Feature: Sign-in through an organization's GitHub OAuth provider
     And the GitHub user "mona" holds a token kept as "monaToken"
     When the browser sends "POST /api/v1/auth/github/user?organization={org}" with '{"token":"{monaToken}"}' through A
     Then it answers 200
+    And the answer's avatarURL is '"https://avatars.example.com/mona"'
     And the browser's session is "mona"'s through GitHub with the teams "acme-gh/ops"
     And the viewer through B in the browser answers 200
     When the browser sends "GET /api/v1/organization/identity-providers" through B

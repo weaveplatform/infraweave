@@ -2,6 +2,7 @@ package pg
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -13,16 +14,20 @@ import (
 	"github.com/weaveplatform/infraweave/internal/policies/internal/core"
 )
 
-// OwnsEvaluation resolves the requested tuple without selecting a private blob
-// key, source, input, result or print. Policy ownership is checked separately.
-func (s *Store) OwnsEvaluation(ctx context.Context, account kernel.AccountID, policy, evaluation kernel.ULID) (bool, error) {
-	var found bool
-	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM policy_evaluations
-        WHERE account_id=$1 AND policy_id=$2 AND id=$3)`, account, policy, evaluation).Scan(&found)
-	if err != nil {
-		return false, fmt.Errorf("policies: evaluation ownership: %w", err)
+// EvaluationSpace is the space policy's evaluation ran in, and whether policy
+// has that evaluation. It selects no private blob key, source, input, result or
+// print.
+func (s *Store) EvaluationSpace(ctx context.Context, account kernel.AccountID, policy, evaluation kernel.ULID) (kernel.ULID, bool, error) {
+	var space kernel.ULID
+	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT space_id FROM policy_evaluations
+        WHERE account_id=$1 AND policy_id=$2 AND id=$3`, account, policy, evaluation).Scan(&space)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return kernel.ULID{}, false, nil
 	}
-	return found, nil
+	if err != nil {
+		return kernel.ULID{}, false, fmt.Errorf("policies: evaluation ownership: %w", err)
+	}
+	return space, true, nil
 }
 
 func evaluationSearch(kind string) sqlsearch.Entity {

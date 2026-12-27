@@ -9,6 +9,8 @@
 // database transactions, bounded by the delivery's received-time deadline.
 // Its plan stores full prepared facts once and enqueues small references: one
 // child per delivery/stack, preserving the order of every applicable ref.
+// A push whose integration triggers a run per commit becomes one prepared
+// event per commit, oldest first, each decided as a push of its own.
 // The intake processor commits that plan, dispatched state and queue completion
 // under the same queue lease fence.
 //
@@ -27,6 +29,9 @@
 // registry with its decided outcome: creating a branch proposes whatever
 // files it changes, and a request asks for its head's test only where no
 // run of the module tested it. The registry creates the runs.
+//
+// A commit of a plan hands the pushes and deletions of tags to the tags
+// service in its own transaction, whether or not a stack tracks them.
 //
 // Limits reads nullable account settings without a replica cache. Set validates
 // the operator bound and commits the setting with its caller-attributed audit

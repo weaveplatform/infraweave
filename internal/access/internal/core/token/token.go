@@ -84,6 +84,10 @@ type Request struct {
 	Session  kernel.ULID
 	Audience string
 	TTL      time.Duration
+	// NotAfter ends the token no later than it, whatever TTL gives: a caller
+	// that counted TTL from its own clock read may cross into the next
+	// second before Issue reads the clock. Zero leaves TTL alone.
+	NotAfter time.Time
 	// Scope is an OAuth access token's scope claim, its scopes separated
 	// by spaces; empty leaves the claim out.
 	Scope string
@@ -169,6 +173,9 @@ func (s *Service) Issue(ctx context.Context, r Request) (string, Claims, error) 
 		WorkerSerial: r.WorkerSerial,
 		IssuedAt:     now,
 		Expiry:       now.Add(r.TTL),
+	}
+	if !r.NotAfter.IsZero() && c.Expiry.After(r.NotAfter) {
+		c.Expiry = r.NotAfter.UTC().Truncate(time.Second)
 	}
 	var serial json.RawMessage
 	if c.Kind == KindWorker {

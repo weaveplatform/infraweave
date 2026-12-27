@@ -16,6 +16,18 @@ type SampleDenied struct{ Action string }
 
 func (e *SampleDenied) Error() string { return "policy evidence read denied" }
 
+// Detail tells the caller which grant would open the evidence.
+func (e *SampleDenied) Detail() string {
+	switch e.Action {
+	case "POLICY_SIMULATE":
+		return "Reading a stack policy's raw evidence needs POLICY_SIMULATE in the policy's space and in the space it was evaluated in, or administration of the root space."
+	case "SPACE_ADMIN":
+		return "Reading this policy's raw evidence needs administration of the root space."
+	default:
+		return "You may not perform " + e.Action + " here."
+	}
+}
+
 // Sample carries sealed evidence only after its owner has authorized a reader.
 type Sample struct {
 	Body, Engine, Print string

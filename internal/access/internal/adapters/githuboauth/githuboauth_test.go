@@ -90,7 +90,7 @@ func (s *server) handler(t *testing.T) http.Handler {
 			}
 		})
 		r.Get("/user", func(w http.ResponseWriter, _ *http.Request) {
-			js(w, map[string]any{"id": 42, "login": "octo", "name": "Octo Cat"})
+			js(w, map[string]any{"id": 42, "login": "octo", "name": "Octo Cat", "avatar_url": "https://avatars.test/u/42"})
 		})
 		r.Get("/user/emails", func(w http.ResponseWriter, _ *http.Request) {
 			js(w, []map[string]any{
@@ -160,6 +160,7 @@ func TestUnitUser(t *testing.T) {
 	ctx := t.Context()
 	u, err := g.User(ctx, ep, "acme-gh", "gho_ok")
 	if err != nil || u.ID != 42 || u.Login != "octo" || u.Name != "Octo Cat" || u.Email != "octo@example.com" ||
+		u.AvatarURL != "https://avatars.test/u/42" ||
 		!slices.Equal(u.Teams, []string{"ops", "dev"}) || u.Role != "admin" || s.teams != 2 {
 		t.Errorf("User = %+v, %v after %d team pages", u, err, s.teams)
 	}

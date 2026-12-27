@@ -11,7 +11,9 @@
 // stacksapi.ErrRefNotFound. Track sets a stack's branch head and tracked
 // commit to its branch's head, set by infraweave; a stack gone or without
 // a source it can read is skipped, and a repository or branch its host
-// lacks fails the job for good, as a retry finds it no more. The Source
+// lacks fails the job for good, as a retry finds it no more. Track, and the
+// check of a module's source, also start the list of the repository's tags
+// where it has none, which calls no provider. The Source
 // reaches the repository through the integration the stack uses, its own
 // or its provider's default, which Integrations finds; a stack whose
 // integration was deleted is refused as a *kernel.Invalid.

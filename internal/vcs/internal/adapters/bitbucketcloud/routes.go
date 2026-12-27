@@ -41,6 +41,7 @@ var Routes = []Route{
 	{http.MethodGet, "/repositories/{workspace}/{repo_slug}/hooks"},
 	{http.MethodGet, "/repositories/{workspace}/{repo_slug}/refs/branches"},
 	{http.MethodGet, "/repositories/{workspace}/{repo_slug}/refs/branches/{name...}"},
+	{http.MethodGet, "/repositories/{workspace}/{repo_slug}/refs/tags"},
 	{http.MethodGet, "/repositories/{workspace}/{repo_slug}/refs/tags/{name...}"},
 	{http.MethodGet, "/repositories/{workspace}/{repo_slug}/commit/{commit}"},
 	{http.MethodGet, "/repositories/{workspace}/{repo_slug}/src/{commit}/{path...}"},

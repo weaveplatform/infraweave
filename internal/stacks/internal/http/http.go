@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"time"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/iac"
@@ -46,8 +48,8 @@ func New(svc *core.Service, graph *dependency.Service, authz accessapi.Authorize
 	return Server{
 		stacks: svc, graph: graph, authz: authz, spaces: spaces, catalog: catalog,
 		edges: &edges{
-			config: unbound{}, status: unbound{}, rollbacks: unbound{}, requests: unbound{}, policies: unbound{},
-			aws: unbound{}, credentials: unbound{}, schedules: unbound{}, versions: unbound{},
+			config: unbound{}, status: unbound{}, rollbacks: unbound{}, requests: unbound{}, tags: unbound{}, policies: unbound{},
+			attachments: unbound{}, credentials: unbound{}, schedules: unbound{}, versions: unbound{},
 		},
 	}
 }
@@ -410,12 +412,14 @@ func (s Server) scheduling(ctx context.Context, acct kernel.AccountID, ids []ker
 
 // runStatus is what the runs domain knows of a page's stacks, by stack:
 // the run blocking each, each one's outputs, the drift detection run that
-// found each drifted, and which need an approval.
+// found each drifted, which need an approval, and what the runs of each
+// did to it.
 type runStatus struct {
 	blockers map[kernel.ULID]stacksapi.Blocker
 	outputs  map[kernel.ULID][]stacksapi.Output
 	drifted  map[kernel.ULID]kernel.ULID
 	waiting  map[kernel.ULID]bool
+	records  map[kernel.ULID]stacksapi.RunRecord
 }
 
 // runStatus reads the status of acct's stacks ids, all at once.
@@ -429,7 +433,10 @@ func (s Server) runStatus(ctx context.Context, acct kernel.AccountID, ids []kern
 	if out.drifted, err = s.edges.status.Drifted(ctx, acct, ids); err != nil {
 		return out, err //nolint:wrapcheck // as above
 	}
-	out.waiting, err = s.edges.status.NeedApproval(ctx, acct, ids)
+	if out.waiting, err = s.edges.status.NeedApproval(ctx, acct, ids); err != nil {
+		return out, err //nolint:wrapcheck // as above
+	}
+	out.records, err = s.edges.status.RunRecords(ctx, acct, ids)
 	return out, err //nolint:wrapcheck // as above
 }
 
@@ -445,14 +452,40 @@ func driftView(drifted map[kernel.ULID]kernel.ULID, id kernel.ULID) (bool, *stri
 	return true, &by
 }
 
+// recordView fills v with what the runs of the stack did to it. A
+// destroyed stack is a disabled one, so an enabled stack names no destroy
+// run: enabling it says its resources may return.
+func recordView(v *api.Stack, r stacksapi.RunRecord) {
+	at := func(t *time.Time) *int32 {
+		if t == nil {
+			return nil
+		}
+		return new(unix(t.Unix()))
+	}
+	run := func(id *kernel.ULID) *api.RunRef {
+		if id == nil {
+			return nil
+		}
+		return &api.RunRef{Id: id.String()}
+	}
+	v.StateSetAt, v.LastApplyAt = at(r.StateSetAt), at(r.LastApplyAt)
+	if r.StateSetBy != nil {
+		v.StateSetBy = new(r.StateSetBy.String())
+	}
+	v.FailedDestroyRun = run(r.FailedDestroy)
+	if v.IsDisabled {
+		v.DestroyedByRun = run(r.Destroyed)
+	}
+}
+
 // views are all as p sees them: the actions p holds in each one's space,
 // whether p has starred it, its space by slug, its attached contexts and
 // own and resolved config elements, the run blocking it, its outputs,
 // the run that found it drifted, whether it needs an approval,
 // whether its state is rolled back, its dependencies whose both stacks p
 // may read, its schedules and drift detection and the module versions it
-// uses, read for all at once, and a Terragrunt stack's effective versions,
-// each vendor and constraint resolved once.
+// uses, read for all at once, and its effective versions, each vendor and
+// constraint resolved once.
 func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack) ([]api.Stack, error) {
 	out := make([]api.Stack, 0, len(all))
 	if len(all) == 0 {
@@ -485,23 +518,15 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the policies reader names the read
 	}
-	aws, err := s.edges.aws.AwsAttachments(ctx, p, ids)
+	cloud, err := s.cloud(ctx, p, all, ids)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the cloud domain names the read
+		return nil, err
 	}
 	config, err := s.edges.config.Config(ctx, p.AccountID, ids)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // as above
 	}
 	runtime, err := s.edges.config.RuntimeConfig(ctx, p.AccountID, ids)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
-	}
-	credentials, err := s.edges.credentials.CredentialVariables(ctx, p.AccountID, ids)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the cloud domain names the read
-	}
-	gcp, err := s.edges.credentials.GCPIntegrations(ctx, p.AccountID, ids)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // as above
 	}
@@ -525,21 +550,23 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 	if err != nil {
 		return nil, err
 	}
-	settings := make([]stacksapi.Settings, 0, len(all))
-	for _, st := range all {
-		settings = append(settings, st.Settings)
-	}
-	requests, err := s.edges.requests.PullRequests(ctx, p.AccountID, settings)
+	source, err := s.source(ctx, p.AccountID, all)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the VCS read port names its failed boundary
+		return nil, err
 	}
-	releases := resolver{catalog: s.catalog, seen: map[resolution]*string{}}
+	releases := s.resolver()
+	var linked []stacksapi.Dependency
+	for _, g := range graph {
+		linked = slices.Concat(linked, g.DependsOn, g.DependedOnBy, g.FullGraph)
+	}
+	vendors, err := s.vendorConfigs(ctx, p.AccountID, releases, linked)
+	if err != nil {
+		return nil, err
+	}
 	for _, st := range all {
-		var versions api.EffectiveTerragruntVersionResult
-		if iac.Kind(st.Vendor) == iac.Terragrunt {
-			if versions, err = releases.terragrunt(ctx, st); err != nil {
-				return nil, err
-			}
+		versions, err := releases.versions(ctx, st)
+		if err != nil {
+			return nil, err
 		}
 		v, err := viewOf(st, slugs[st.Space], held[st.Space], starred[st.ID], versions)
 		if err != nil {
@@ -553,23 +580,28 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...core.Stack
 		for _, c := range attached[st.ID] {
 			v.AttachedContexts = append(v.AttachedContexts, contextView(c))
 		}
-		v.AttachedAwsIntegrations = awsAttachmentViews(aws[st.ID])
+		v.AttachedAwsIntegrations = awsAttachmentViews(cloud.aws[st.ID])
+		v.AttachedAzureIntegrations = azureAttachmentViews(cloud.azure[st.ID])
 		v.Config = elementViews(config[st.ID])
-		v.RuntimeConfig = runtimeViews(withComputed(runtime[st.ID], credentials[st.ID]))
+		v.RuntimeConfig = runtimeViews(withComputed(runtime[st.ID], cloud.credentials[st.ID]))
 		v.Outputs = outputViews(status.outputs[st.ID])
 		v.IsStateRollback = rolledBack[st.ID]
-		v.PullRequests = requestViews(requests[st.ID])
+		source.view(&v, st.ID)
 		if g, ok := graph[st.ID]; ok {
-			v.DependsOn = dependencyViewsOf(g.DependsOn, slugs)
+			v.DependsOn = dependencyViewsOf(g.DependsOn, slugs, vendors)
 			v.RuntimeConfig = withReferences(v.RuntimeConfig, v.DependsOn)
-			v.IsDependedOnBy = dependencyViewsOf(g.DependedOnBy, slugs)
-			v.DependenciesFullGraph = dependencyViewsOf(g.FullGraph, slugs)
+			v.IsDependedOnBy = dependencyViewsOf(g.DependedOnBy, slugs, vendors)
+			v.DependenciesFullGraph = dependencyViewsOf(g.FullGraph, slugs, vendors)
 		}
 		if err := scheduleViews(&v, st.Slug, schedules[st.ID]); err != nil {
 			return nil, err
 		}
 		v.ModuleVersionsUsed = used[st.ID]
-		v.Integrations = stackIntegrations(v.AttachedAwsIntegrations, detections, gcp, st.ID)
+		detection, detects := detections[st.ID]
+		gcpIntegration, integrated := cloud.gcp[st.ID]
+		v.Integrations = integrationsView(v.AttachedAwsIntegrations, v.AttachedAzureIntegrations, cloud.legacy[st.ID],
+			optional(detection, detects), optional(gcpIntegration, integrated))
+		recordView(&v, status.records[st.ID])
 		v.IsDrifted, v.DriftDetectedBy = driftView(status.drifted, st.ID)
 		v.NeedsApproval = status.waiting[st.ID]
 		if b, ok := status.blockers[st.ID]; ok {

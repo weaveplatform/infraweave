@@ -357,6 +357,15 @@ func (s *Service) Keys(ctx context.Context, by orgadmin.Actor) ([]Key, error) {
 	return s.d.Store.MemberKeys(ctx, p.OrganizationID, p.MemberID) //nolint:wrapcheck // as above
 }
 
+// Own are the keys of p's member, and never another's; none for a
+// principal of no member.
+func (s *Service) Own(ctx context.Context, p kernel.Principal) ([]Key, error) {
+	if p.Kind != kernel.PrincipalUser || p.MemberID.IsZero() {
+		return nil, nil
+	}
+	return s.d.Store.MemberKeys(ctx, p.OrganizationID, p.MemberID) //nolint:wrapcheck // the store names the read
+}
+
 // Delete deletes the key raw names: a member's own, or an organization
 // admin's any. Another member's key, for a member that is no organization
 // admin, is port.ErrNotFound, as Keys does not list it. A member's own

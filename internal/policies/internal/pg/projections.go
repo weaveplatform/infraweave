@@ -8,18 +8,18 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
-	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	"github.com/weaveplatform/infraweave/internal/policies/internal/core"
 	"github.com/weaveplatform/infraweave/internal/policies/internal/sampling"
 )
 
 // EvaluationPreviews returns the newest bounded safe history for each current
-// readable policy. An attachment view additionally fixes the actual stack target.
+// readable policy. An attachment view additionally fixes the stack or the module
+// it attaches to.
 func (s *Store) EvaluationPreviews(
 	ctx context.Context,
 	account kernel.AccountID,
 	policies, readable []kernel.ULID,
-	stack *kernel.ULID,
+	target *kernel.ULID,
 	at time.Time,
 ) (map[kernel.ULID][]core.EvaluationRecord, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT policy_id,id,outcome,created_at FROM (
@@ -27,9 +27,9 @@ func (s *Store) EvaluationPreviews(
  row_number() OVER(PARTITION BY e.policy_id ORDER BY e.created_at DESC,e.id ASC) AS position
  FROM policy_evaluations e JOIN policies p ON p.account_id=e.account_id AND p.id=e.policy_id
  WHERE e.account_id=$1 AND e.policy_id=ANY($2::uuid[]) AND p.space_id=ANY($3::uuid[])
- AND ($4::uuid IS NULL OR (e.target_kind=$5 AND e.target_id=$4))
- AND e.created_at>$6::timestamptz-interval '7 days'
- ) records WHERE position<=100 ORDER BY policy_id,created_at DESC,id ASC`, account, policies, readable, stack, string(policyapi.StackTarget), at)
+ AND ($4::uuid IS NULL OR e.target_id=$4)
+ AND e.created_at>$5::timestamptz-interval '7 days'
+ ) records WHERE position<=100 ORDER BY policy_id,created_at DESC,id ASC`, account, policies, readable, target, at)
 	if err != nil {
 		return nil, fmt.Errorf("policies: read evaluation previews: %w", sql.Unavailable(err))
 	}

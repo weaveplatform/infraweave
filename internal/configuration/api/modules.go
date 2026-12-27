@@ -56,9 +56,9 @@ type ModuleAttachments interface {
 	// ContextAttachment reads acct's attachment id; false when acct has
 	// no such module attachment.
 	ContextAttachment(ctx context.Context, acct kernel.AccountID, attachment kernel.ULID) (ModuleContextAttachment, bool, error)
-	// ContextAttachments lists the module attachments of acct's context,
-	// by module.
-	ContextAttachments(ctx context.Context, acct kernel.AccountID, context kernel.ULID) ([]ModuleContextAttachment, error)
+	// ContextAttachments lists the module attachments of acct's contexts,
+	// by context and then module.
+	ContextAttachments(ctx context.Context, acct kernel.AccountID, contexts ...kernel.ULID) ([]ModuleContextAttachment, error)
 	// ModuleContexts lists the context attachments of acct's module.
 	ModuleContexts(ctx context.Context, acct kernel.AccountID, module kernel.ULID) ([]ModuleContextAttachment, error)
 	// ContextDeleted deletes every module attachment of acct's context, in

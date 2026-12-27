@@ -2,8 +2,10 @@ package read
 
 import (
 	"context"
+	"slices"
 	"time"
 
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -18,11 +20,12 @@ type Comment struct {
 	At       time.Time
 }
 
-// Guards are why a run cannot be retried and why it cannot be promoted,
-// each empty when it can be.
+// Guards are why a run cannot be retried, why it cannot be promoted and why
+// the caller cannot confirm it, each empty when it can be.
 type Guards struct {
 	Retry   string
 	Promote string
+	Confirm string
 }
 
 // What a retry and a promotion need of a run, which a blocker answers.
@@ -36,6 +39,22 @@ const (
 	needsPromoteCommit   = "a promotion needs a run on a commit, not on a local workspace"
 	needsPromoteStack    = "a promotion needs a stack that allows run promotion"
 	needsPromoteNewer    = "a promotion needs a commit newer than the stack's tracked commit"
+)
+
+// ConfirmNeedsPlan and ConfirmNeedsApproval are what a confirm refuses a
+// waiting run for, in the words its confirmBlocker gives.
+const (
+	ConfirmNeedsPlan     = "a confirm needs the plan the run saved, which has expired"
+	ConfirmNeedsApproval = "confirmation needs approval from every applicable policy"
+)
+
+// confirmNotWaiting is the reference's text, and confirmForbidden the
+// confirm route's own refusal.
+//
+// ref: Spacelift as observed, 2026-12-24
+const (
+	confirmNotWaiting = "this run is not confirmable"
+	confirmForbidden  = "You may not perform RUN_CONFIRM here."
 )
 
 // RetryBlocker is why r cannot be retried, empty when it can: a retry
@@ -103,6 +122,23 @@ func PromoteBlocker(r lifecycle.Run, st stacksapi.Settings) string {
 		return needsPromoteStack
 	case st.TrackedCommit != nil && !r.Commit.Timestamp.After(st.TrackedCommit.Timestamp):
 		return needsPromoteNewer
+	}
+	return ""
+}
+
+// ConfirmBlocker is why a caller holding held cannot confirm r, empty when
+// it can: a confirm takes a run waiting for confirmation whose saved plan
+// has not expired and whose approval policies approve.
+func ConfirmBlocker(r lifecycle.Run, expired, needsApproval bool, held []accessapi.Action) string {
+	switch {
+	case r.State != kernel.RunStateUnconfirmed:
+		return confirmNotWaiting
+	case expired:
+		return ConfirmNeedsPlan
+	case needsApproval:
+		return ConfirmNeedsApproval
+	case !slices.Contains(held, accessapi.ActionRunConfirm):
+		return confirmForbidden
 	}
 	return ""
 }

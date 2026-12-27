@@ -13,8 +13,9 @@
 // off by default, and each member's personal settings, for every preview
 // and for each one, on by default, are read and set through the Service;
 // the personal settings refuse nothing, and FeaturePreviews lists the
-// previews the installation has not switched off with whether each is
-// Active for a principal and the member's setting for it.
+// previews the installation has not switched off with whether the
+// organization's plan holds each, whether it is Active for a principal and
+// the member's setting for it.
 // SetAccountFeaturePreviews, SetPersonalFeaturePreviews and
 // SetPersonalFeaturePreview write a setting and answer that list with the
 // write applied; the personal ones refuse a principal that names no member

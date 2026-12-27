@@ -32,8 +32,7 @@ Feature: Servers hosted on Google Cloud sign in to AWS and Entra ID as their ser
   @op:installationAwsAccountId @op:awsIntegrationCreate @op:awsIntegrationAttach @op:azureIntegrationCreate @case:success
   Scenario: The servers attach an AWS integration and create an Azure integration's application with no secret of their own
     Given the installation's AWS role and Entra application trust the service account "100000000000000000001" for the audiences "sts.amazonaws.com" and "api://AzureADTokenExchange"
-    When token "h" sends "GET /api/v1/installation-aws-account-id" through A
-    Then the answer is '"111111111111"'
+    Then "GET /api/v1/installation-aws-account-id" through A with token "h" eventually answers '"111111111111"'
     When token "h" sends "POST /api/v1/aws-integrations" with '{"name":"Prod","space":"legacy","roleArn":"arn:aws:iam::222222222222:role/deploy","generateCredentialsInWorker":false,"labels":[]}' through B
     Then it answers 201
     And the answer's id names "prod"

@@ -106,9 +106,11 @@ func TestAccPolicyHandlersMapConcealmentAndWriteDenial(t *testing.T) {
 	}
 	f.authz.denied = true
 	all := handlers(ctx, f.http, p.ID.String())
-	for _, name := range []string{"create", "update", "patch", "delete"} {
+	for name, action := range map[string]string{
+		"create": "POLICY_CREATE", "update": "POLICY_UPDATE", "patch": "POLICY_UPDATE", "delete": "POLICY_DELETE",
+	} {
 		var public *problem.Error
-		if err := all[name](); !errors.As(err, &public) || public.Problem.Status != 403 || public.Problem.Action != "SPACE_ADMIN" {
+		if err := all[name](); !errors.As(err, &public) || public.Problem.Status != 403 || public.Problem.Action != action {
 			t.Errorf("%s dropped write denial: %v", name, err)
 		}
 	}

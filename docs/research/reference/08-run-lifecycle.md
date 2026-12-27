@@ -508,7 +508,7 @@ blocked on an entitled account; the label and reason split remain unverified.
 | `reviews` | `[RunReview!]!` | `id`, `author`, `decision`, `note`, `state`, `stateVersion`, `timestamp` |
 | `policyReceipts` | `[RunPolicyReceipt!]!` | One per policy evaluation: `policyType`, `outcome`, `flags`, `sampled`, `engineType` |
 | `planPoliciesOutcomes` | `[PlanPoliciesOutcome!]!` | `deny`, `warn` and `info` messages; `info` never changes the outcome |
-| `canConfirm`, `confirmBlocker`, `canPromote`, `promoteBlocker`, `canRetry`, `retryBlocker` | `Boolean!`, `String` | Action guards |
+| `canConfirm`, `confirmBlocker`, `canPromote`, `promoteBlocker`, `canRetry`, `retryBlocker` | `Boolean!`, `String` | Action guards; blocker texts in C391 |
 | `expired` | `Boolean!` | Plan file garbage-collected |
 | `deletesStack` | `Boolean!` | The stack is deleted when the run finishes; true only for the destroy run of a stack deletion |
 | `isMostRecent` | `Boolean!` | Last run to change the stack state |

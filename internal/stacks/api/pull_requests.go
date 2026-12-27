@@ -12,6 +12,10 @@ import (
 // checked reach. Input settings select the current repository and binding.
 type PullRequestReader interface {
 	PullRequests(context.Context, kernel.AccountID, []Settings) (map[kernel.ULID][]PullRequest, error)
+	// WebHosts are the web hosts of the VCS integrations the stacks'
+	// repositories are read through, by stack, with a stack detached from
+	// its integration, or read without one, absent.
+	WebHosts(context.Context, kernel.AccountID, []Settings) (map[kernel.ULID]string, error)
 }
 
 // PullRequest is a request's public metadata and the matching run identities.

@@ -185,6 +185,8 @@ func TestAccDeleteAccount(t *testing.T) {
 		VALUES ($1, $3, $4), ($2, $3, $4)`, x.acct, other, x.org, x.member); err != nil {
 		t.Fatal(err)
 	}
+	exec(t, x, `INSERT INTO account_logins (account_id, organization_id, member_id, first_login_at)
+		VALUES ($1, $2, $3, now())`, x.acct, x.org, x.member)
 	// A CLI session of the other account came from a browser session of
 	// this one, which the delete takes with it.
 	at := time.Now().Add(time.Hour)
@@ -240,6 +242,7 @@ func TestAccDeleteAccount(t *testing.T) {
 		(SELECT count(*) FROM accounts WHERE id = $1) + (SELECT count(*) FROM api_keys WHERE account_id = $1)
 		+ (SELECT count(*) FROM sessions WHERE account_id = $1)
 		+ (SELECT count(*) FROM account_users WHERE account_id = $1)
+		+ (SELECT count(*) FROM account_logins WHERE account_id = $1)
 		+ (SELECT count(*) FROM account_settings WHERE account_id = $1),
 		(SELECT count(*) FROM organization_audit_trail_entries
 			WHERE organization_id = $2 AND action = 'account.delete' AND affected_id = $3)`,

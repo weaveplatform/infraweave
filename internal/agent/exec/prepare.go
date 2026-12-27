@@ -152,6 +152,7 @@ func (r *run) setUp(ctx context.Context) string {
 		// The server sets each only for a release whose command takes it.
 		r.options.Params.ConcisePlan = t.ConcisePlan != nil && *t.ConcisePlan
 		r.options.Params.ConciseApply = t.ConciseApply != nil && *t.ConciseApply
+		r.options.Params.LockfileReadonly = t.LockfileReadonly != nil && *t.LockfileReadonly
 	}
 	if r.terragrunt() {
 		r.options.Params.PlanFileName = workflow.TerragruntPlanFile

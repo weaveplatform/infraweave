@@ -1247,6 +1247,30 @@
               "deprecationReason": ""
             },
             {
+              "name": "POLICY_SIMULATE",
+              "description": "Read a stack policy's evaluation samples and captured inputs in the policy\nworkbench (push, approval, initialization, plan, task and trigger policies).\nLogin, access, notification and intent policies stay Space admin only.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "POLICY_CREATE",
+              "description": "Create, update and delete stack policies. Same policy types as POLICY_SIMULATE;\nlogin, access, notification and intent policies stay Space admin only.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "POLICY_UPDATE",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "POLICY_DELETE",
+              "description": "",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "RUN_CANCEL",
               "description": "",
               "isDeprecated": false,
@@ -4555,6 +4579,446 @@
           ],
           "inputFields": null,
           "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "OBJECT",
+          "name": "AuditTrailDestination",
+          "description": "AuditTrailDestination is an endpoint that the audit events of the account are\ndelivered to.",
+          "fields": [
+            {
+              "name": "id",
+              "description": "",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "ID",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "endpoint",
+              "description": "URL that the audit events are sent to.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "protocol",
+              "description": "",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "ENUM",
+                  "name": "AuditTrailDestinationProtocol",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "headerNames",
+              "description": "Names of the HTTP headers that are sent with every delivery, in lower\ncase. Their values are never returned.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "LIST",
+                  "name": "",
+                  "ofType": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  }
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "batchSize",
+              "description": "Largest number of audit events in one request to the endpoint.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "state",
+              "description": "",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "ENUM",
+                  "name": "AuditTrailDestinationState",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "pauseReason",
+              "description": "Why the destination is paused, null while it is active.",
+              "args": [],
+              "type": {
+                "kind": "ENUM",
+                "name": "AuditTrailDestinationPauseReason",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "pauseError",
+              "description": "The failed delivery that made Spacelift pause the destination, null in\nevery other case.",
+              "args": [],
+              "type": {
+                "kind": "OBJECT",
+                "name": "AuditTrailDestinationDeliveryError",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "stateChangedAt",
+              "description": "Unix timestamp (in seconds) at which the destination entered its state.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "createdAt",
+              "description": "Unix timestamp (in seconds) at which the destination was created.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "lastDeliveredAt",
+              "description": "Unix timestamp (in seconds) of the last delivery that the endpoint\naccepted, null before the first one.",
+              "args": [],
+              "type": {
+                "kind": "SCALAR",
+                "name": "Int",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "INPUT_OBJECT",
+          "name": "AuditTrailDestinationCreateInput",
+          "description": "",
+          "fields": null,
+          "inputFields": [
+            {
+              "name": "endpoint",
+              "description": "URL of the OTLP logs endpoint that the audit events are sent to.",
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
+                  "ofType": null
+                }
+              },
+              "defaultValue": null
+            },
+            {
+              "name": "headers",
+              "description": "HTTP headers that are sent with every delivery. They usually hold the key\nof the receiving log platform.",
+              "type": {
+                "kind": "INPUT_OBJECT",
+                "name": "StringMapInput",
+                "ofType": null
+              },
+              "defaultValue": null
+            },
+            {
+              "name": "batchSize",
+              "description": "Largest number of audit events in one request to the endpoint.",
+              "type": {
+                "kind": "SCALAR",
+                "name": "Int",
+                "ofType": null
+              },
+              "defaultValue": null
+            }
+          ],
+          "interfaces": null,
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "OBJECT",
+          "name": "AuditTrailDestinationDeliveryError",
+          "description": "AuditTrailDestinationDeliveryError describes a delivery that an endpoint\nrejected or did not answer.",
+          "fields": [
+            {
+              "name": "httpStatus",
+              "description": "HTTP status that the endpoint answered with, null when no answer came.",
+              "args": [],
+              "type": {
+                "kind": "SCALAR",
+                "name": "Int",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "message",
+              "description": "What the endpoint answered, or what went wrong when no answer came.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "occurredAt",
+              "description": "Unix timestamp (in seconds) of the delivery.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "ENUM",
+          "name": "AuditTrailDestinationPauseReason",
+          "description": "",
+          "fields": null,
+          "inputFields": null,
+          "interfaces": null,
+          "enumValues": [
+            {
+              "name": "REQUESTED",
+              "description": "The destination was paused on request.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "SETTINGS_REJECTED",
+              "description": "The endpoint kept refusing the settings of the destination, such as its\nheaders or its address.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "DELIVERY_FAILING",
+              "description": "Deliveries kept failing for another reason.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "OTHER",
+              "description": "The destination is paused for a reason that has no value of its own in\nthis enum.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "possibleTypes": null
+        },
+        {
+          "kind": "ENUM",
+          "name": "AuditTrailDestinationProtocol",
+          "description": "",
+          "fields": null,
+          "inputFields": null,
+          "interfaces": null,
+          "enumValues": [
+            {
+              "name": "OTLP_HTTP",
+              "description": "OTLP logs over HTTP with a protobuf body.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "possibleTypes": null
+        },
+        {
+          "kind": "ENUM",
+          "name": "AuditTrailDestinationState",
+          "description": "",
+          "fields": null,
+          "inputFields": null,
+          "interfaces": null,
+          "enumValues": [
+            {
+              "name": "ACTIVE",
+              "description": "Audit events are delivered to the destination.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "PAUSED",
+              "description": "Nothing is delivered to the destination.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "possibleTypes": null
+        },
+        {
+          "kind": "OBJECT",
+          "name": "AuditTrailDestinationTestResult",
+          "description": "AuditTrailDestinationTestResult is the outcome of a test event that was sent\nto the endpoint of a destination.",
+          "fields": [
+            {
+              "name": "error",
+              "description": "Why the test failed, null when the endpoint accepted the test event.",
+              "args": [],
+              "type": {
+                "kind": "OBJECT",
+                "name": "AuditTrailDestinationDeliveryError",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "INPUT_OBJECT",
+          "name": "AuditTrailDestinationUpdateInput",
+          "description": "",
+          "fields": null,
+          "inputFields": [
+            {
+              "name": "endpoint",
+              "description": "New URL of the endpoint. The destination keeps its endpoint when this is\nnull. Moving to another scheme, host or port requires every header that\nthe destination keeps to be given again in setHeaders.",
+              "type": {
+                "kind": "SCALAR",
+                "name": "String",
+                "ofType": null
+              },
+              "defaultValue": null
+            },
+            {
+              "name": "setHeaders",
+              "description": "Headers to add. A header replaces the one with the same name.",
+              "type": {
+                "kind": "INPUT_OBJECT",
+                "name": "StringMapInput",
+                "ofType": null
+              },
+              "defaultValue": null
+            },
+            {
+              "name": "removeHeaderNames",
+              "description": "Names of the headers to remove. A name that is also in setHeaders is set.",
+              "type": {
+                "kind": "LIST",
+                "name": "",
+                "ofType": {
+                  "kind": "NON_NULL",
+                  "name": "",
+                  "ofType": {
+                    "kind": "SCALAR",
+                    "name": "String",
+                    "ofType": null
+                  }
+                }
+              },
+              "defaultValue": null
+            },
+            {
+              "name": "batchSize",
+              "description": "New largest number of audit events in one request to the endpoint.",
+              "type": {
+                "kind": "SCALAR",
+                "name": "Int",
+                "ofType": null
+              },
+              "defaultValue": null
+            }
+          ],
+          "interfaces": null,
           "enumValues": null,
           "possibleTypes": null
         },
@@ -10913,12 +11377,6 @@
           "interfaces": null,
           "enumValues": [
             {
-              "name": "FREE",
-              "description": "Free billing tier.",
-              "isDeprecated": false,
-              "deprecationReason": ""
-            },
-            {
               "name": "CLOUD",
               "description": "Cloud billing tier.",
               "isDeprecated": false,
@@ -10931,20 +11389,8 @@
               "deprecationReason": ""
             },
             {
-              "name": "V3_FREE",
-              "description": "Free billing tier.",
-              "isDeprecated": false,
-              "deprecationReason": ""
-            },
-            {
               "name": "V3_CLOUD",
               "description": "Cloud billing tier.",
-              "isDeprecated": false,
-              "deprecationReason": ""
-            },
-            {
-              "name": "V4_FREE",
-              "description": "Free Billing tier.",
               "isDeprecated": false,
               "deprecationReason": ""
             },
@@ -18006,6 +18452,22 @@
               },
               "isDeprecated": false,
               "deprecationReason": ""
+            },
+            {
+              "name": "context",
+              "description": "True for an unchanged list element returned with includeContext. It\nshows where in the list the change next to it sits.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Boolean",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
             }
           ],
           "inputFields": null,
@@ -18549,8 +19011,19 @@
             },
             {
               "name": "attributeChanges",
-              "description": "Changes here is a list of the changes that happened to the individual resource\nFor example: if someone edited the tags on an EC2 instance, this would be a list of the tags that changed",
-              "args": [],
+              "description": "Changes here is a list of the changes that happened to the individual resource\nFor example: if someone edited the tags on an EC2 instance, this would be a list of the tags that changed\n\nWith includeContext set to true, a change inside a list also lists the\nunchanged elements right before and after it, with context set to true.\nAn object or list element is given as one JSON string, and elements above\n2 KiB are left out. A removed element keeps its old index, so it can share\nits path with an unchanged element. Defaults to false.",
+              "args": [
+                {
+                  "name": "includeContext",
+                  "description": "",
+                  "type": {
+                    "kind": "SCALAR",
+                    "name": "Boolean",
+                    "ofType": null
+                  },
+                  "defaultValue": null
+                }
+              ],
               "type": {
                 "kind": "NON_NULL",
                 "name": "",
@@ -19681,6 +20154,18 @@
               },
               "isDeprecated": false,
               "deprecationReason": ""
+            },
+            {
+              "name": "unavailableReason",
+              "description": "Why the preview cannot be on for anyone in the organization. Null while the plan and\nSpacelift Intelligence allow it. Filled in whether or not the organization opted in or the\nuser opted out.",
+              "args": [],
+              "type": {
+                "kind": "ENUM",
+                "name": "FeaturePreviewUnavailableReason",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
             }
           ],
           "inputFields": null,
@@ -19756,6 +20241,29 @@
           "inputFields": null,
           "interfaces": [],
           "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "ENUM",
+          "name": "FeaturePreviewUnavailableReason",
+          "description": "Which check keeps a feature preview off for the whole organization. When both fail, PLAN wins.",
+          "fields": null,
+          "inputFields": null,
+          "interfaces": null,
+          "enumValues": [
+            {
+              "name": "PLAN",
+              "description": "The organization's plan does not include the preview.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "SPACELIFT_INTELLIGENCE",
+              "description": "The preview requires Spacelift Intelligence, which is off for the organization.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
           "possibleTypes": null
         },
         {
@@ -27695,6 +28203,30 @@
               "deprecationReason": ""
             },
             {
+              "name": "attachedAwsIntegrations",
+              "description": "List of AWS integrations attached to this Module.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "LIST",
+                  "name": "",
+                  "ofType": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "OBJECT",
+                      "name": "StackAwsIntegrationAttachment",
+                      "ofType": null
+                    }
+                  }
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "attachedAzureIntegrations",
               "description": "List of Azure integrations attached to this Module.",
               "args": [],
@@ -31387,6 +31919,206 @@
                 "kind": "OBJECT",
                 "name": "AuditTrailWebhook",
                 "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "auditTrailDestinationCreate",
+              "description": "Create an audit trail destination. It is saved only when its endpoint\naccepts a test event.",
+              "args": [
+                {
+                  "name": "input",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "AuditTrailDestinationCreateInput",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "AuditTrailDestination",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "auditTrailDestinationDelete",
+              "description": "Delete an audit trail destination and return its ID.",
+              "args": [
+                {
+                  "name": "id",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "SCALAR",
+                      "name": "ID",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "ID",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "auditTrailDestinationPause",
+              "description": "Pause an audit trail destination. A batch of audit events that is already\non its way can still arrive after the pause. A destination paused with\nthis mutation never gets the audit events that it missed, also when\nSpacelift had paused it before. Pausing a destination that this mutation\npaused already changes nothing.",
+              "args": [
+                {
+                  "name": "id",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "SCALAR",
+                      "name": "ID",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "AuditTrailDestination",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "auditTrailDestinationResume",
+              "description": "Resume a paused audit trail destination. A destination that Spacelift\npaused gets the audit events that it missed and then the later ones. One\nthat was paused with auditTrailDestinationPause starts at the next audit\nevent. The endpoint is not tested before the destination is resumed.\nResuming an active destination changes nothing.",
+              "args": [
+                {
+                  "name": "id",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "SCALAR",
+                      "name": "ID",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "AuditTrailDestination",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "auditTrailDestinationTest",
+              "description": "Send a test event to the endpoint of an audit trail destination, in any\nstate of the destination. The test event is not an audit event of the\naccount, and the destination is not changed. An endpoint that rejects the\ntest event or does not answer is reported in the result, not as an error\nof the mutation.",
+              "args": [
+                {
+                  "name": "id",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "SCALAR",
+                      "name": "ID",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "AuditTrailDestinationTestResult",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "auditTrailDestinationUpdate",
+              "description": "Update an audit trail destination. A change of the endpoint or the headers\nis saved only when the endpoint accepts a test event.",
+              "args": [
+                {
+                  "name": "id",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "SCALAR",
+                      "name": "ID",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "input",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "AuditTrailDestinationUpdateInput",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "AuditTrailDestination",
+                  "ofType": null
+                }
               },
               "isDeprecated": false,
               "deprecationReason": ""
@@ -39050,7 +39782,7 @@
             },
             {
               "name": "scanCoverageGenerate",
-              "description": "Start generating a new scan coverage report. Schedules nothing within 10 minutes of\nthe last one that didn't fail. Account admins only.",
+              "description": "Start generating the scan coverage report. Returns the same as scanCoverage for\nthe provider. One generation refreshes every provider's report, and they share\nthe cooldown: nothing is scheduled within 10 minutes of the last one that didn't\nfail. Account admins only.",
               "args": [
                 {
                   "name": "provider",
@@ -45793,7 +46525,7 @@
             },
             {
               "name": "stackMigrateVendor",
-              "description": "Migrate stack vendor configuration.\nSupports bidirectional migration between Terraform stacks and native Terragrunt.\nThe migration back to Terraform restores the 'terragrunt' label.",
+              "description": "Migrate stack vendor configuration.\nSupported migrations:\n- Terraform -\u003e Terragrunt (+ rollback - restores 'terragrunt' label)\n- Terraform with OpenTofu workflow tool -\u003e OpenTofu (+ rollback)",
               "args": [
                 {
                   "name": "id",
@@ -45848,7 +46580,7 @@
             },
             {
               "name": "stackMigrateVendorAll",
-              "description": "Migrate stack vendor configuration for all stacks that need it.\nThe operation has a time limit and may not migrate all stacks in a single call.",
+              "description": "Migrate stack vendor configuration for all stacks that need it.\nSupports Terraform and Terragrunt only; use stackVendorMigrationQueueCreate for OpenTofu.\nThe operation has a time limit and may not migrate all stacks in a single call.",
               "args": [
                 {
                   "name": "targetVendor",
@@ -45889,7 +46621,7 @@
             },
             {
               "name": "stackVendorMigrationQueueCreate",
-              "description": "Queues the vendor migration of every stack that matches the search filter,\nfrom sourceVendor to targetVendor. The drain migrates the stacks one by one.\nThe input must have a predicate or a full-text search.\nSupported pairs: Terraform to OpenTofu, OpenTofu to Terraform, Terraform to\nTerragrunt, and Terragrunt to Terraform. Terragrunt to Terraform restores\nthe 'terragrunt' label.\n\nWhen triggerRun is true, the drain triggers a tracked run on each stack\nafter its migration succeeds.\n\nStacks that are not eligible for the pair, that are already queued, or that\na blueprint deployment manages, are skipped.",
+              "description": "Queues the vendor migration of every stack that matches the search filter,\nfrom sourceVendor to targetVendor. The drain migrates the stacks one by one.\nThe input must have a predicate or a full-text search.\nSupported pairs: the migrations of stackMigrateVendor.\n\nWhen triggerRun is true, the drain triggers a tracked run on each stack\nafter its migration succeeds.\n\nStacks that are not eligible for the pair, that are already queued, or that\na blueprint deployment manages, are skipped.",
               "args": [
                 {
                   "name": "input",
@@ -48447,7 +49179,7 @@
         {
           "kind": "OBJECT",
           "name": "OpenTofuMigrationQueueEntry",
-          "description": "A single row in opentofu_migration_stacks exposed to the API.",
+          "description": "The latest Terraform–OpenTofu migration of a stack.",
           "fields": [
             {
               "name": "id",
@@ -48841,6 +49573,22 @@
             {
               "name": "concise",
               "description": "When enabled, Spacelift passes -concise to tofu plan (OpenTofu 1.7+) and to tofu apply and destroy (OpenTofu 1.10+).\nOpenTofu then omits its per-resource progress messages and provisioner output; the plan diff, summaries, outputs, warnings and errors still show.\nRequires OpenTofu 1.7+ at runtime; the flag is silently omitted on older versions.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Boolean",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "lockfileReadonly",
+              "description": "When enabled, Spacelift passes -lockfile=readonly to tofu init, so it suppress the lockfile changes.",
               "args": [],
               "type": {
                 "kind": "NON_NULL",
@@ -50550,6 +51298,30 @@
                   "kind": "SCALAR",
                   "name": "Int",
                   "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "allowedActions",
+              "description": "Policy actions the current user is allowed to perform on policy.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "LIST",
+                  "name": "",
+                  "ofType": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "Action",
+                      "ofType": null
+                    }
+                  }
                 }
               },
               "isDeprecated": false,
@@ -53812,6 +54584,30 @@
                 "kind": "OBJECT",
                 "name": "AuditTrailWebhook",
                 "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "auditTrailDestinations",
+              "description": "List the audit trail destinations of the account, the oldest first.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "LIST",
+                  "name": "",
+                  "ofType": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "OBJECT",
+                      "name": "AuditTrailDestination",
+                      "ofType": null
+                    }
+                  }
+                }
               },
               "isDeprecated": false,
               "deprecationReason": ""
@@ -58717,7 +59513,7 @@
             },
             {
               "name": "billableUsage",
-              "description": "Usage of the requested billable products in one billing period: one\nresult per product, in request order. `products` must not be empty.\n`cyclesAgo` selects the period the same way as in `workerUsage`: null or\n0 is the current period, 1 is the most recent completed one. Returns\nstubbed data that is the same for every `cyclesAgo`, and an error unless\nthe v6-billable-usage-api feature flag is on.",
+              "description": "Usage of the requested billable products in one billing period: one\nresult per product, in request order. `products` must not be empty.\n`cyclesAgo` selects the period the same way as in `workerUsage`: null or\n0 is the current period, 1 is the most recent completed one, and valid\nvalues range from 0 through 5. Returns an error unless the\nv6-billable-usage-api feature flag is on. With the usage-service feature\nflag off, returns stubbed data that is the same for every `cyclesAgo`.\nWith it on, the period, `used`, the allowances and the daily data come\nfrom the usage service for the selected period. The contract terms and\nthe overage stay stubbed.",
               "args": [
                 {
                   "name": "products",
@@ -59194,6 +59990,55 @@
                 "kind": "OBJECT",
                 "name": "BlobStorageIntegration",
                 "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "blobStorageFolders",
+              "description": "Suggest immediate folders relative to the integration base URI. Results may be incomplete.",
+              "args": [
+                {
+                  "name": "vcsIntegrationID",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "SCALAR",
+                      "name": "ID",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "prefix",
+                  "description": "",
+                  "type": {
+                    "kind": "SCALAR",
+                    "name": "String",
+                    "ofType": null
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "LIST",
+                  "name": "",
+                  "ofType": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "SCALAR",
+                      "name": "String",
+                      "ofType": null
+                    }
+                  }
+                }
               },
               "isDeprecated": false,
               "deprecationReason": ""
@@ -60672,7 +61517,7 @@
             },
             {
               "name": "openTofuMigrationQueueSearch",
-              "description": "Searches the OpenTofu migration queue (opentofu_migration_stacks table). Powers\nthe dashboard widget, per-stack migration status checks, and the in-progress UI.\nUses the same SearchInput envelope as other search queries; predicates apply to\nthe queue row fields (state, createdAt, updatedAt) and to the migrated stack\n(stackName, stackSlug, space, label).",
+              "description": "Searches the OpenTofu migration queue. Powers the dashboard widget, per-stack\nmigration status checks, and the in-progress UI.\nUses the same SearchInput envelope as other search queries; predicates apply to\nthe queue row fields (state, createdAt, updatedAt) and to the migrated stack\n(stackName, stackSlug, space, label).",
               "args": [
                 {
                   "name": "input",
@@ -60742,6 +61587,287 @@
                 "ofType": {
                   "kind": "OBJECT",
                   "name": "OpenTofuMigrationCounts",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "stackVendorMigrationQueueSearch",
+              "description": "Searches the vendor migrations from sourceVendor to targetVendor.\nEach stack has one entry: its latest migration. A stack whose latest\nmigration is of another pair has no entry.\nSupported pairs: the pairs of stackVendorMigrationQueueCreate.",
+              "args": [
+                {
+                  "name": "input",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "SearchInput",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "sourceVendor",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "targetVendor",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "StackVendorMigrationQueueSearchOutput",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "stackVendorMigrationQueueSearchSuggestions",
+              "description": "Returns search suggestions for stackVendorMigrationQueueSearch: the same\nentries and the same predicates.\nSupported pairs: the pairs of stackVendorMigrationQueueCreate.",
+              "args": [
+                {
+                  "name": "input",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "SearchSuggestionsInput",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "sourceVendor",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "targetVendor",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "SearchSuggestionsOutput",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "stackVendorMigrationEligibleStackSearch",
+              "description": "Searches the stacks that stackVendorMigrationQueueCreate queues for the\nsame pair and the same filter. The query queues nothing.\nSupported pairs: the pairs of stackVendorMigrationQueueCreate.",
+              "args": [
+                {
+                  "name": "input",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "SearchInput",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "sourceVendor",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "targetVendor",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "SearchStacksOutput",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "stackVendorMigrationEligibleStackSearchSuggestions",
+              "description": "Returns search suggestions for stackVendorMigrationEligibleStackSearch:\nthe same stacks and the same predicates.\nSupported pairs: the pairs of stackVendorMigrationQueueCreate.",
+              "args": [
+                {
+                  "name": "input",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "INPUT_OBJECT",
+                      "name": "SearchSuggestionsInput",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "sourceVendor",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "targetVendor",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "SearchSuggestionsOutput",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "stackVendorMigrationCounts",
+              "description": "Returns the counters of the vendor migrations from sourceVendor to\ntargetVendor, for every stack in the account that the caller can see.",
+              "args": [
+                {
+                  "name": "sourceVendor",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                },
+                {
+                  "name": "targetVendor",
+                  "description": "",
+                  "type": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "ENUM",
+                      "name": "StackVendor",
+                      "ofType": null
+                    }
+                  },
+                  "defaultValue": null
+                }
+              ],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "StackVendorMigrationCounts",
                   "ofType": null
                 }
               },
@@ -70145,7 +71271,7 @@
             },
             {
               "name": "searchIgnoredResources",
-              "description": "The resource identities ignored in this scan, with a set of predicates,\nordering and paging.",
+              "description": "The resource identities ignored in this scan, with a set of predicates,\nordering and paging. A resource that lives in a Spacelift space is left\nout unless the caller can read that space.",
               "args": [
                 {
                   "name": "input",
@@ -71875,7 +73001,7 @@
             },
             {
               "name": "type",
-              "description": "What the list call accepts here. A value is always written as a string and\nconverted against this.",
+              "description": "What the list call accepts here. A value is written as a string, or a list\nof strings for STRING_LIST, and converted against this.",
               "args": [],
               "type": {
                 "kind": "NON_NULL",
@@ -71922,8 +73048,14 @@
               "deprecationReason": ""
             },
             {
+              "name": "STRING_LIST",
+              "description": "Set through values rather than value.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "OTHER",
-              "description": "The list call takes a value no single string can spell, so none can be set\nthrough the API.",
+              "description": "The list call takes a value neither a string nor a list of strings can spell,\nso none can be set through the API.",
               "isDeprecated": false,
               "deprecationReason": ""
             }
@@ -72052,7 +73184,7 @@
           "inputFields": [
             {
               "name": "provider",
-              "description": "Provider the entry configures. Defaults to AWS. SPACELIFT is allowed only\nwith the allow-spacelift-scans feature flag.",
+              "description": "Provider the entry configures. Defaults to AWS. SPACELIFT is allowed only\nwith the allow-spacelift-scans feature flag. A Spacelift entry covers the\nscan's space and every space below it, and saving it takes read access to\nall of them.",
               "type": {
                 "kind": "ENUM",
                 "name": "ScanProvider",
@@ -73020,7 +74152,7 @@
             },
             {
               "name": "searchResources",
-              "description": "The resources this run discovered, with a set of predicates, ordering and\npaging.",
+              "description": "The resources this run discovered, with a set of predicates, ordering and\npaging. A resource that lives in a Spacelift space is left out unless the\ncaller can read that space, so the search can return fewer resources than\nthe run's counts say.",
               "args": [
                 {
                   "name": "input",
@@ -73945,15 +75077,31 @@
             },
             {
               "name": "value",
-              "description": "",
+              "description": "Null for a STRING_LIST parameter, which has values instead.",
               "args": [],
               "type": {
-                "kind": "NON_NULL",
+                "kind": "SCALAR",
+                "name": "String",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "values",
+              "description": "Null for every parameter but STRING_LIST.",
+              "args": [],
+              "type": {
+                "kind": "LIST",
                 "name": "",
                 "ofType": {
-                  "kind": "SCALAR",
-                  "name": "String",
-                  "ofType": null
+                  "kind": "NON_NULL",
+                  "name": "",
+                  "ofType": {
+                    "kind": "SCALAR",
+                    "name": "String",
+                    "ofType": null
+                  }
                 }
               },
               "isDeprecated": false,
@@ -73987,14 +75135,28 @@
             },
             {
               "name": "value",
-              "description": "Always a string, converted against the parameter's ScanParameterType. A\nparameter of type OTHER takes no value at all.",
+              "description": "Converted against the parameter's ScanParameterType. Set exactly one of\nvalue and values: values for STRING_LIST, value for every other type. A\nparameter of type OTHER takes neither.",
               "type": {
-                "kind": "NON_NULL",
+                "kind": "SCALAR",
+                "name": "String",
+                "ofType": null
+              },
+              "defaultValue": null
+            },
+            {
+              "name": "values",
+              "description": "",
+              "type": {
+                "kind": "LIST",
                 "name": "",
                 "ofType": {
-                  "kind": "SCALAR",
-                  "name": "String",
-                  "ofType": null
+                  "kind": "NON_NULL",
+                  "name": "",
+                  "ofType": {
+                    "kind": "SCALAR",
+                    "name": "String",
+                    "ofType": null
+                  }
                 }
               },
               "defaultValue": null
@@ -81774,7 +82936,19 @@
             },
             {
               "name": "destroyedByRun",
-              "description": "The destroy run that left the stack destroyed: disabled, with no managed\nresources. Null when the stack isn't destroyed.",
+              "description": "The destroy run that left the stack destroyed: disabled, with no managed\nresources. Null when the stack isn't destroyed, or while a tracked run\nafter the destroy is pending, since that run may recreate the resources.",
+              "args": [],
+              "type": {
+                "kind": "OBJECT",
+                "name": "Run",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "failedDestroyRun",
+              "description": "The planned destroy run that failed or was stopped, if it's the latest run\nto change the stack's state. A deletion's planned destroy run counts too;\nits deletesStack tells a failed deletion from a failed destroy. Null\notherwise, including for a destroy run without a plan.",
               "args": [],
               "type": {
                 "kind": "OBJECT",
@@ -82426,7 +83600,23 @@
             },
             {
               "name": "entityCount",
-              "description": "Number of entities managed by this stack.",
+              "description": "Number of entities managed by this stack: its resources and outputs, not\nits modules.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "resourceCount",
+              "description": "Number of resources managed by this stack: its entities other than\noutputs and modules.",
               "args": [],
               "type": {
                 "kind": "NON_NULL",
@@ -84769,6 +85959,22 @@
               "deprecationReason": ""
             },
             {
+              "name": "lockfileReadonly",
+              "description": "When enabled, Spacelift passes -lockfile=readonly to tofu init, so it suppress the lockfile changes.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Boolean",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
               "name": "workflowTool",
               "description": "The tool used by the stack for executing workflow stages.",
               "args": [],
@@ -84873,6 +86079,16 @@
             {
               "name": "enableCPUProfiling",
               "description": "When enabled, Spacelift captures CPU profiles from the OpenTofu init, plan, apply, destroy and show commands.\nRequires OpenTofu 1.11+ at runtime; silently omitted on older versions.\nWhen unset on create, defaults to true on OpenTofu 1.11+ and to false on older versions.",
+              "type": {
+                "kind": "SCALAR",
+                "name": "Boolean",
+                "ofType": null
+              },
+              "defaultValue": null
+            },
+            {
+              "name": "lockfileReadonly",
+              "description": "When enabled, Spacelift passes -lockfile=readonly to tofu init, so it suppress the lockfile changes.",
               "type": {
                 "kind": "SCALAR",
                 "name": "Boolean",
@@ -88109,6 +89325,104 @@
           "possibleTypes": null
         },
         {
+          "kind": "OBJECT",
+          "name": "StackVendorMigrationCounts",
+          "description": "Counters of the vendor migrations",
+          "fields": [
+            {
+              "name": "eligible",
+              "description": "Stacks that stackVendorMigrationQueueCreate with the same source and target can queue.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "queued",
+              "description": "Entries in state QUEUED.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "succeeded",
+              "description": "Entries in state SUCCEEDED.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "failed",
+              "description": "Entries in state FAILED.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "OBJECT",
+          "name": "StackVendorMigrationFailedIssue",
+          "description": "The migration failed. Only a FAILED entry has it.",
+          "fields": [
+            {
+              "name": "failureReason",
+              "description": "Human-readable reason, set by the drain.",
+              "args": [],
+              "type": {
+                "kind": "SCALAR",
+                "name": "String",
+                "ofType": null
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
           "kind": "INPUT_OBJECT",
           "name": "StackVendorMigrationInput",
           "description": "Configuration for vendor migration. Used when migrating stacks between vendor types",
@@ -88146,6 +89460,27 @@
           "interfaces": null,
           "enumValues": null,
           "possibleTypes": null
+        },
+        {
+          "kind": "UNION",
+          "name": "StackVendorMigrationIssue",
+          "description": "An issue that keeps a vendor migration from finishing.",
+          "fields": null,
+          "inputFields": null,
+          "interfaces": null,
+          "enumValues": null,
+          "possibleTypes": [
+            {
+              "kind": "OBJECT",
+              "name": "StackVendorMigrationFailedIssue",
+              "ofType": null
+            },
+            {
+              "kind": "OBJECT",
+              "name": "StackVendorMigrationWaitingForRunsIssue",
+              "ofType": null
+            }
+          ]
         },
         {
           "kind": "OBJECT",
@@ -88202,6 +89537,164 @@
           "possibleTypes": null
         },
         {
+          "kind": "OBJECT",
+          "name": "StackVendorMigrationQueueEntry",
+          "description": "The latest vendor migration of a stack.",
+          "fields": [
+            {
+              "name": "id",
+              "description": "Vendor migration ID.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "ID",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "stack",
+              "description": "The stack being migrated.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "Stack",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "state",
+              "description": "Current state of the migration.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "ENUM",
+                  "name": "StackVendorMigrationState",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "issues",
+              "description": "Issues that keep this entry from finishing.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "LIST",
+                  "name": "",
+                  "ofType": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "UNION",
+                      "name": "StackVendorMigrationIssue",
+                      "ofType": null
+                    }
+                  }
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "createdAt",
+              "description": "Unix timestamp (seconds) when the migration was created.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "updatedAt",
+              "description": "Unix timestamp (seconds) when the state was last updated.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "OBJECT",
+          "name": "StackVendorMigrationQueueEntryConnection",
+          "description": "",
+          "fields": [
+            {
+              "name": "cursor",
+              "description": "",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "String",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "node",
+              "description": "",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "StackVendorMigrationQueueEntry",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
           "kind": "INPUT_OBJECT",
           "name": "StackVendorMigrationQueueInput",
           "description": "",
@@ -88219,6 +89712,137 @@
             }
           ],
           "interfaces": null,
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "OBJECT",
+          "name": "StackVendorMigrationQueueSearchOutput",
+          "description": "Paginated search output for stackVendorMigrationQueueSearch.",
+          "fields": [
+            {
+              "name": "edges",
+              "description": "",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "LIST",
+                  "name": "",
+                  "ofType": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "OBJECT",
+                      "name": "StackVendorMigrationQueueEntryConnection",
+                      "ofType": null
+                    }
+                  }
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "pageInfo",
+              "description": "",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "OBJECT",
+                  "name": "PageInfo",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
+          "enumValues": null,
+          "possibleTypes": null
+        },
+        {
+          "kind": "ENUM",
+          "name": "StackVendorMigrationState",
+          "description": "State of a vendor migration.",
+          "fields": null,
+          "inputFields": null,
+          "interfaces": null,
+          "enumValues": [
+            {
+              "name": "QUEUED",
+              "description": "Queued. The drain has not processed it yet.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "SUCCEEDED",
+              "description": "The stack migrated to the target vendor.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "FAILED",
+              "description": "The migration failed. See issues for the reason. Queue the stack again\nwith stackVendorMigrationQueueCreate.",
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "possibleTypes": null
+        },
+        {
+          "kind": "OBJECT",
+          "name": "StackVendorMigrationWaitingForRunsIssue",
+          "description": "Blocking runs exist on the stack. Only a QUEUED entry has it. The drain\nprocesses the entry after the runs finish.",
+          "fields": [
+            {
+              "name": "runs",
+              "description": "The oldest blocking runs, at most 10.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "LIST",
+                  "name": "",
+                  "ofType": {
+                    "kind": "NON_NULL",
+                    "name": "",
+                    "ofType": {
+                      "kind": "OBJECT",
+                      "name": "Run",
+                      "ofType": null
+                    }
+                  }
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            },
+            {
+              "name": "totalCount",
+              "description": "Number of all blocking runs.",
+              "args": [],
+              "type": {
+                "kind": "NON_NULL",
+                "name": "",
+                "ofType": {
+                  "kind": "SCALAR",
+                  "name": "Int",
+                  "ofType": null
+                }
+              },
+              "isDeprecated": false,
+              "deprecationReason": ""
+            }
+          ],
+          "inputFields": null,
+          "interfaces": [],
           "enumValues": null,
           "possibleTypes": null
         },

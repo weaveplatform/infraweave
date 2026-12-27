@@ -62,9 +62,9 @@ func (c ContextAttachments) ContextAttachment(ctx context.Context, acct kernel.A
 	return c.s.store.ContextAttachment(ctx, acct, id) //nolint:wrapcheck // the store names the read
 }
 
-// ContextAttachments lists the module attachments of acct's context.
-func (c ContextAttachments) ContextAttachments(ctx context.Context, acct kernel.AccountID, context kernel.ULID) ([]configapi.ModuleContextAttachment, error) {
-	return c.s.store.ContextAttachments(ctx, acct, context) //nolint:wrapcheck // the store names the read
+// ContextAttachments lists the module attachments of acct's contexts.
+func (c ContextAttachments) ContextAttachments(ctx context.Context, acct kernel.AccountID, contexts ...kernel.ULID) ([]configapi.ModuleContextAttachment, error) {
+	return c.s.store.ContextAttachments(ctx, acct, contexts...) //nolint:wrapcheck // the store names the read
 }
 
 // ModuleContexts lists the context attachments of acct's module.

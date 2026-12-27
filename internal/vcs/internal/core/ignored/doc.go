@@ -1,6 +1,8 @@
 // Package ignored owns the retained reasons a repository event created no run
 // on a stack. It records tracked-branch path/cap ignores and independent tag
-// ignores for every account, without evaluating policies or entitlements.
+// ignores for every account, without evaluating policies or entitlements. A
+// record a custom policy decided keeps the ID and name of each policy that did,
+// and a search marks those since deleted.
 //
 // # Input and output
 //
@@ -15,6 +17,6 @@
 // # Dependencies
 //
 // This private VCS package imports kernel/search, platform transactions and the
-// access and stacks APIs. VCS assembly supplies its store and forward ports;
+// access, stacks and policies APIs. VCS assembly supplies its store and forward ports;
 // adapters own SQL and served views, and app registers the stack deletion guard.
 package ignored

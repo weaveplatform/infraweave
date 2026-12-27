@@ -86,7 +86,7 @@ func TestUnitProtocolRunSpec(t *testing.T) {
 			},
 			Tool: &workersapi.SpecTool{
 				Name: "tofu", Version: "1.11.2", Download: true, CPUProfiling: true,
-				ConcisePlan: true, ConciseApply: true,
+				ConcisePlan: true, ConciseApply: true, LockfileReadonly: true,
 			},
 			Terragrunt: &workersapi.SpecTerragrunt{Version: "0.93.3", Download: true, RunAll: true},
 			Task:       &kernel.Task{Command: "make check", SkipInitialization: true},
@@ -178,7 +178,7 @@ func TestUnitProtocolRunSpec(t *testing.T) {
 		},
 		"tool": map[string]any{
 			"name": "tofu", "version": "1.11.2", "download": true, "enableCPUProfiling": true,
-			"concisePlan": true, "conciseApply": true,
+			"concisePlan": true, "conciseApply": true, "lockfileReadonly": true,
 		},
 		"terragrunt": map[string]any{"version": "0.93.3", "download": true, "runAll": true},
 		"task":       map[string]any{"command": "make check", "skipInitialization": true},
