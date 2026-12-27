@@ -60,10 +60,7 @@ func (s Server) SearchNotifications(ctx context.Context, req api.SearchNotificat
 }
 
 // SearchNotificationsSuggestions lists the values a search may filter by.
-func (s Server) SearchNotificationsSuggestions(
-	ctx context.Context,
-	req api.SearchNotificationsSuggestionsRequestObject,
-) (api.SearchNotificationsSuggestionsResponseObject, error) {
+func (s Server) SearchNotificationsSuggestions(ctx context.Context, req api.SearchNotificationsSuggestionsRequestObject) (api.SearchNotificationsSuggestionsResponseObject, error) {
 	p, err := principal(ctx)
 	if err != nil {
 		return nil, err
