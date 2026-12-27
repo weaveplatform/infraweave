@@ -114,7 +114,8 @@ jobs:
           # Kubernetes release does not build against. The commit
           # k8s.io/apimachinery requires is the one each Kubernetes release
           # is tested with.
-          openapi=$(go mod graph | awk '$1 ~ /^k8s\.io\/apimachinery@/ && $2 ~ /^k8s\.io\/kube-openapi@/ { sub(/.*@/, "", $2); print $2; exit }')
+          # awk reads to the end: leaving early kills go mod graph under pipefail.
+          openapi=$(go mod graph | awk '!found && $1 ~ /^k8s\.io\/apimachinery@/ && $2 ~ /^k8s\.io\/kube-openapi@/ { sub(/.*@/, "", $2); print $2; found = 1 }')
           if [ -n "$openapi" ]; then
             go get "k8s.io/kube-openapi@$openapi"
           fi
