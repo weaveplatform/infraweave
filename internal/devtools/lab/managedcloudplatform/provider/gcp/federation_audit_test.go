@@ -3,6 +3,7 @@ package gcp_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -69,5 +70,36 @@ func TestUnitGCPARefusedCallIsNoAuditRecord(t *testing.T) {
 	fed := provider.Identifiers{gcp.FederationProjectIDKey: federationProject}
 	if got, err := coverageAdapter(c).AuditRecords(t.Context(), fed, providertest.AuditSince, []string{providertest.AuditRun}); err != nil || len(got) != 0 {
 		t.Errorf("AuditRecords = %+v, %v; want none", got, err)
+	}
+}
+
+// A server's or a launcher's service account names neither the run nor
+// its stack, so its record is the relying party's by the object it read.
+// The job's own account, of the hosting project, reads every object as it
+// applies the root, and proves nothing.
+func TestUnitGCPMatchesAnObjectReadByItsLocator(t *testing.T) {
+	read := func(bucket, email string, code int) string {
+		return fmt.Sprintf(`{"timestamp":"2026-12-17T09:05:00Z","protoPayload":{"methodName":"storage.objects.get","status":{"code":%d},`+
+			`"resourceName":"projects/_/buckets/%s/objects/value","authenticationInfo":{"principalEmail":%q}}}`, code, bucket, email)
+	}
+	locator := func(bucket string) string {
+		return "https://storage.googleapis.com/storage/v1/b/" + bucket + "/o/value?alt=media"
+	}
+	const integration = "iw-01jfedaccount@iw-lab-test-integration.iam.gserviceaccount.com"
+	c := &cloudRun{answer: func([]string, int) (string, string, int) {
+		return "[" + strings.Join([]string{
+			read("iw-lab-fed-server", integration, 0),
+			read("iw-lab-fed-server-ungranted", integration, 7),
+			read("iw-lab-fed-worker", "infraweave-ci@iw-lab-test.iam.gserviceaccount.com", 0),
+		}, ",") + "]", "", 0
+	}}
+	fed := provider.Identifiers{gcp.ProjectIDKey: "iw-lab-test", gcp.FederationProjectIDKey: federationProject}
+	got, err := coverageAdapter(c).AuditRecords(t.Context(), fed, providertest.AuditSince,
+		[]string{locator("iw-lab-fed-server"), locator("iw-lab-fed-server-ungranted"), locator("iw-lab-fed-worker")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Run != locator("iw-lab-fed-server") || got[0].Principal != integration {
+		t.Errorf("AuditRecords = %+v, want the integration's granted read alone", got)
 	}
 }

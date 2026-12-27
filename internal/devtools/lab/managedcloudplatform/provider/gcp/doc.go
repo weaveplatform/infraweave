@@ -72,8 +72,9 @@
 // WorkerPrincipal are provider.ServerPrincipalOf and
 // provider.WorkerPrincipalOf. AuditRecords reads the federation project's
 // Data Access audit log entries of the Security Token Service, IAM
-// Credentials and Cloud Storage since a time and keeps those whose
-// caller's principal subject or email names a run asked for.
+// Credentials and Cloud Storage since a time and keeps the
+// granted ones whose caller's principal subject or email names a run asked
+// for, or whose object's locator is asked for.
 //
 // # Input and output
 //
