@@ -88,16 +88,14 @@ func artifactName(id string) string {
 // read, merged or written.
 var ErrBaseline = errors.New("coverage baseline")
 
+// ErrSchema is returned beside ErrBaseline for a baseline of another schema
+// than Schema.
+var ErrSchema = errors.New("another schema")
+
 // ErrNoBaseline is returned by Fetch for a commit without a record: main
 // published no baseline for it, and no successful pull-request run tested
-// its tree, as for a pull request merged behind main or a direct push. It
-// is not an ErrBaseline: a caller that skips the merge on it still fails on
-// every other fetch error.
+// its tree, as for a pull request merged behind main or a direct push.
 var ErrNoBaseline = errors.New("no recorded baseline")
-
-// ExitNoBaseline is the exit status of infraweave-lab when baseline fetch
-// returns ErrNoBaseline; a workflow tells it from the status 1 of a failure.
-const ExitNoBaseline = 3
 
 // covdataBound bounds each go tool covdata call.
 const covdataBound = 10 * time.Minute
@@ -123,22 +121,27 @@ type Baseline struct {
 	Entries map[string]Entry `json:"entries"`
 }
 
-// Load reads dir's baseline.json, refusing another schema, an unknown key,
-// a commit that is no full hash and an entry whose name or kind it does
-// not know.
+// Load reads dir's baseline.json, refusing another schema before it reads
+// that schema's keys, an unknown key, a commit that is no full hash and an
+// entry whose name or kind it does not know.
 func Load(dir string) (*Baseline, error) {
 	raw, err := os.ReadFile(filepath.Join(dir, File)) //nolint:gosec // the caller's baseline directory
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrBaseline, err)
 	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
 	var b Baseline
-	if err := dec.Decode(&b); err != nil {
+	if err := json.Unmarshal(raw, &struct {
+		Schema *int `json:"schema"`
+	}{&b.Schema}); err != nil {
 		return nil, fmt.Errorf("%w: %s: %w", ErrBaseline, File, err)
 	}
 	if b.Schema != Schema {
-		return nil, fmt.Errorf("%w: %s is schema %d, not %d", ErrBaseline, File, b.Schema, Schema)
+		return nil, fmt.Errorf("%w: %w: %s is schema %d, not %d", ErrBaseline, ErrSchema, File, b.Schema, Schema)
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&b); err != nil {
+		return nil, fmt.Errorf("%w: %s: %w", ErrBaseline, File, err)
 	}
 	if !commitPattern.MatchString(b.Commit) {
 		return nil, fmt.Errorf("%w: %s names commit %q", ErrBaseline, File, b.Commit)
@@ -289,6 +292,16 @@ func coverDirs(root string) ([]string, error) {
 type Tree struct {
 	CapabilityProfiles    []string
 	ParallelJobPartitions []string
+	// MainOnly are the capability profiles that run on main alone: no pull
+	// request's run produces their coverage.
+	MainOnly []string
+}
+
+// mainOnly reports whether name is the entry, or a part of the entry, of a
+// capability profile that runs on main alone.
+func (t Tree) mainOnly(name string) bool {
+	profile, ok := profileOf(name)
+	return ok && slices.Contains(t.MainOnly, strings.TrimPrefix(profile, CapabilityProfilePrefix))
 }
 
 func (t Tree) keeps(name string) bool {
@@ -392,7 +405,7 @@ func Merge(ctx context.Context, o Options) (*Report, error) {
 		r.Ran = append(r.Ran, name)
 	}
 	for _, profile := range slices.Sorted(maps.Keys(parts)) {
-		superseded, err := o.supersede(ctx, out, profile, parts[profile])
+		superseded, err := o.supersede(ctx, o.Output, out, profile, parts[profile])
 		if err != nil {
 			return nil, err
 		}
@@ -410,12 +423,12 @@ func Merge(ctx context.Context, o Options) (*Report, error) {
 	return r, out.write(o.Output)
 }
 
-// supersede removes from out the parts of profile whose live blocks
-// profile's other entries cover: the blocks that ran, without those of the
-// files changed since the part's commit. Each removal leaves the union of
-// what profile's remaining entries cover unchanged, so the order is
-// free.
-func (o Options) supersede(ctx context.Context, out *Baseline, profile string, parts []string) ([]string, error) {
+// supersede removes from out, the baseline written to dir, the parts of
+// profile whose live blocks profile's other entries cover: the blocks that
+// ran, without those of the files changed since the part's commit. Each
+// removal leaves the union of what profile's remaining entries cover
+// unchanged, so the order is free.
+func (l Layout) supersede(ctx context.Context, dir string, out *Baseline, profile string, parts []string) ([]string, error) {
 	tmp, err := os.MkdirTemp("", "baseline-parts-")
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrBaseline, err)
@@ -423,7 +436,7 @@ func (o Options) supersede(ctx context.Context, out *Baseline, profile string, p
 	defer func() { _ = os.RemoveAll(tmp) }()
 	live := map[string]map[string]bool{}
 	for i, name := range append([]string{profile}, parts...) {
-		blocks, err := o.live(ctx, o.Output, name, out.Entries[name].Commit, filepath.Join(tmp, strconv.Itoa(i)))
+		blocks, err := l.live(ctx, dir, name, out.Entries[name].Commit, filepath.Join(tmp, strconv.Itoa(i)))
 		if err != nil {
 			return nil, err
 		}
@@ -442,7 +455,7 @@ func (o Options) supersede(ctx context.Context, out *Baseline, profile string, p
 		if !slices.ContainsFunc(slices.Collect(maps.Keys(live[part])), func(b string) bool { return !covered(b) }) {
 			delete(live, part)
 			delete(out.Entries, part)
-			if err := os.RemoveAll(filepath.Join(o.Output, EntriesDir, filepath.FromSlash(part))); err != nil {
+			if err := os.RemoveAll(filepath.Join(dir, EntriesDir, filepath.FromSlash(part))); err != nil {
 				return nil, fmt.Errorf("%w: %w", ErrBaseline, err)
 			}
 			superseded = append(superseded, part)
@@ -453,7 +466,7 @@ func (o Options) supersede(ctx context.Context, out *Baseline, profile string, p
 
 // compact merges dirs' counters into one file per binary in target and
 // moves their meta files into meta, keeping one copy of each.
-func (o Options) compact(ctx context.Context, dirs []string, target, meta string) error {
+func (l Layout) compact(ctx context.Context, dirs []string, target, meta string) error {
 	if len(dirs) == 0 {
 		return nil
 	}
@@ -463,9 +476,9 @@ func (o Options) compact(ctx context.Context, dirs []string, target, meta string
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	var stderr bytes.Buffer
-	if err := command.Run(ctx, o.Commands, command.Spec{
-		Path: o.Go, Args: []string{"tool", "covdata", "merge", "-i=" + strings.Join(dirs, ","), "-o=" + tmp},
-		Dir: o.Dir, Env: append(os.Environ(), "GOWORK=off"), Stderr: &stderr, Bound: covdataBound,
+	if err := command.Run(ctx, l.Commands, command.Spec{
+		Path: l.Go, Args: []string{"tool", "covdata", "merge", "-i=" + strings.Join(dirs, ","), "-o=" + tmp},
+		Dir: l.Dir, Env: append(os.Environ(), "GOWORK=off"), Stderr: &stderr, Bound: covdataBound,
 	}); err != nil {
 		return fmt.Errorf("%w: go tool covdata merge: %w: %s", ErrBaseline, err, strings.TrimSpace(stderr.String()))
 	}
@@ -574,8 +587,9 @@ func pruneMeta(dir string) error {
 
 // Publish copies the baseline in dir to out as commit's: the baseline and
 // every entry its own run produced name commit, and the entries it kept
-// from older runs keep theirs.
-func Publish(dir, out, commit string) error {
+// from older runs keep theirs. So does a main-only entry, which no landed
+// run produces: a new name would rank it above a later run of its commit.
+func Publish(dir, out, commit string, tree Tree) error {
 	if !commitPattern.MatchString(commit) {
 		return fmt.Errorf("%w: --commit %q is no full commit hash", ErrBaseline, commit)
 	}
@@ -590,7 +604,7 @@ func Publish(dir, out, commit string) error {
 		if err := copyEntry(dir, out, name, name); err != nil {
 			return err
 		}
-		if e := b.Entries[name]; e.Commit == b.Commit {
+		if e := b.Entries[name]; e.Commit == b.Commit && !tree.mainOnly(name) {
 			e.Commit = commit
 			b.Entries[name] = e
 		}

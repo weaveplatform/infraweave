@@ -40,9 +40,17 @@
 // commit it became. Check reads a
 // baseline back as a coverage gate reads it, so a job that writes one
 // publishes it only when it loads. NewCommand is infraweave-lab baseline,
-// with merge, check, fetch and publish; fetch --if-recorded reports a
-// commit without a record as a notice and appends recorded=<true|false> to
-// --github-output, so a job merges only over a baseline it found.
+// with merge, check, fetch and publish.
+//
+// A main-only entry is that of a capability profile no pull request runs,
+// Tree.MainOnly. Its workflow's run on main uploads its coverage as a
+// baseline of its own, and Contribute joins every such upload of a commit
+// the checkout descends from into a baseline: the newest commit's coverage
+// is the entry and the older ones' its parts. The fetch and publish
+// commands both end with it, so no run writes main's baseline and none that
+// end together can lose another's coverage. FetchMainOnly takes the
+// main-only entries alone, for a run that produces every other entry
+// itself.
 //
 // ref: docs/testing/README.md
 //
@@ -54,14 +62,15 @@
 // repository which files changed since each part's commit; Expand
 // asks the same of every entry's commit and writes
 // <cover>/baseline/coverage.out. Publish copies between directories. Fetch
-// looks the record up, downloads one artifact through gh and appends one
-// line to --github-output. The merge command prints
-// what came from where as Markdown. Check reads a baseline directory and
+// looks the record up and downloads one artifact through gh; Contribute
+// downloads each upload it joins and asks the repository for the commits
+// the checkout descends from. The merge command prints what came from
+// where, and fetch and publish the main-only entries, as Markdown. Check reads a baseline directory and
 // writes nothing.
 //
 // # Dependencies
 //
 // cobra for the command; go tool covdata through internal/devtools/lab's
-// command runner; git through the caller's Changed; gh through the test selection's
+// command runner; git through the caller's Changed and Ancestry; gh through the test selection's
 // maps package, which finds the record.
 package baseline

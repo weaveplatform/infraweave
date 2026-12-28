@@ -1572,25 +1572,27 @@ jobs:
           name: test-selection
           path: ${{ runner.temp }}/test-selection
 
-      # A test selection that read maps names their commit, and main published its
-      # baseline with them; a test selection without maps selected everything, so
-      # the run's coverage is the whole baseline.
+      # A test selection that read maps names their commit, and main published
+      # its baseline with them. One without maps selected everything, so the
+      # run produced every entry but those of the capability profiles no pull
+      # request runs, which come from the newest record. Both fetches join
+      # what those capability profiles' runs on main uploaded since.
       - name: Merge with main's baseline
         env:
           GH_TOKEN: ${{ github.token }}
           MAPS: ${{ needs.test-selection.outputs.maps }}
+          MERGE_BASE: ${{ needs.test-selection.outputs.merge-base }}
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
           mkdir -p "$RUNNER_TEMP/run"
-          base=()
-          maps="$MAPS"
-          if [ -n "$maps" ]; then
-            "$lab" baseline fetch -o "$RUNNER_TEMP/main-baseline" "$maps"
-            base=(--base "$RUNNER_TEMP/main-baseline")
+          if [ -n "$MAPS" ]; then
+            "$lab" baseline fetch -o "$RUNNER_TEMP/main-baseline" "$MAPS" >> "$GITHUB_STEP_SUMMARY"
+          else
+            "$lab" baseline fetch --main-only -o "$RUNNER_TEMP/main-baseline" "$MERGE_BASE" >> "$GITHUB_STEP_SUMMARY"
           fi
-          "$lab" baseline merge -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" "${base[@]}" \
-            --cover cover "$RUNNER_TEMP/run" >> "$GITHUB_STEP_SUMMARY"
+          "$lab" baseline merge -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" \
+            --base "$RUNNER_TEMP/main-baseline" --cover cover "$RUNNER_TEMP/run" >> "$GITHUB_STEP_SUMMARY"
           echo "The merged baseline's entries:"
           jq -r '.entries | keys[]' "$RUNNER_TEMP/coverage-baseline/baseline.json"
 

@@ -435,6 +435,14 @@ func TestUnitTheBaselineTreeKeepsCapabilityProfilesAndPartitions(t *testing.T) {
 			t.Errorf("the tree's parallel job partitions %v lack %s", tree.ParallelJobPartitions, want)
 		}
 	}
+	for id, want := range map[string]bool{
+		"aws/cross-cloud-workers": true, "local-machine/vcs-provider-integration": true,
+		"local-machine/policy-workflows": false, "local-machine/deployed-server-journeys": false,
+	} {
+		if slices.Contains(tree.MainOnly, id) != want {
+			t.Errorf("the tree's main-only capability profiles are %v; want %s among them: %t", tree.MainOnly, id, want)
+		}
+	}
 	if slices.ContainsFunc(tree.ParallelJobPartitions, func(id string) bool { return strings.HasSuffix(id, "/vcs-provider-integration") }) {
 		t.Errorf("the tree %+v keeps a capability profile tag group", tree)
 	}

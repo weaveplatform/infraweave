@@ -153,8 +153,7 @@ func Execute() int {
 }
 
 // Run runs infraweave-lab with args, writing to stdout and stderr, and
-// returns its exit code: 0, baseline.ExitNoBaseline when baseline fetch finds
-// no baseline for its commit, or 1 after printing the error.
+// returns its exit code: 0, or 1 after printing the error.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	return execute(ctx, NewRoot(), args, stdout, stderr) //nolint:contextcheck // RunE takes ctx from cmd.Context(), which ExecuteContext sets
 }
@@ -166,9 +165,6 @@ func execute(ctx context.Context, root *cobra.Command, args []string, stdout, st
 	root.SetErr(stderr)
 	if err := root.ExecuteContext(ctx); err != nil {
 		_, _ = fmt.Fprintln(stderr, "infraweave-lab:", err)
-		if errors.Is(err, baseline.ErrNoBaseline) {
-			return baseline.ExitNoBaseline
-		}
 		return 1
 	}
 	return 0
@@ -218,7 +214,7 @@ func newRoot(t tools) *cobra.Command {
 			"Every setting is a flag, an INFRAWEAVE_LAB_* environment variable or a key of the\n" +
 			"--config YAML file, in that order of precedence. Every command exits 0 when it\n" +
 			"succeeds and 1, printing \"infraweave-lab: <error>\" to standard error, when it\n" +
-			"fails; baseline fetch exits 3 when main published no baseline for its commit.\n\n" +
+			"fails.\n\n" +
 			"The model, every setting and when to use each command are in\n" +
 			"docs/testing/infraweave-lab.md.",
 		Example: "  # What does my change select, and why?\n" +
@@ -341,6 +337,9 @@ func baselineTree(string) (baseline.Tree, error) {
 	var tree baseline.Tree
 	for _, s := range c.Definitions() {
 		tree.CapabilityProfiles = append(tree.CapabilityProfiles, s.ID())
+		if s.RunTriggerCadence != capabilityprofile.CadencePullRequest {
+			tree.MainOnly = append(tree.MainOnly, s.ID())
+		}
 		if s.GherkinPlacement != capabilityprofile.PlacementParallelJobPartitions {
 			continue
 		}
@@ -372,6 +371,20 @@ func newBaseline(t tools) *cobra.Command {
 				return nil, err //nolint:wrapcheck // repo names the failure
 			}
 			return c.Paths, nil
+		},
+		Ancestry: func(ctx context.Context, root string) ([]string, error) {
+			r, err := repo.Open(ctx, repo.Command, root)
+			if err != nil {
+				return nil, err //nolint:wrapcheck // repo names the failure
+			}
+			return r.Ancestry(ctx) //nolint:wrapcheck // as above
+		},
+		FirstParents: func(ctx context.Context, root, commit string) ([]string, error) {
+			r, err := repo.Open(ctx, repo.Command, root)
+			if err != nil {
+				return nil, err //nolint:wrapcheck // repo names the failure
+			}
+			return r.FirstParents(ctx, commit, selection.Window) //nolint:wrapcheck // as above
 		},
 		Module:   acceptancerun.Module,
 		GH:       gh,

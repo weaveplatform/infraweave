@@ -23,8 +23,8 @@ name: go | local-machine · vcs-provider-integration
 # hosted service, runs only with its licence, and a run without one is
 # reported skipped, never passed. The job is informational: the quality gate does not need it,
 # and a failure opens an issue per provider, or comments on the open one.
-# The runs' coverage replaces the local-machine/vcs-provider-integration
-# entry of main's coverage baseline.
+# The runs' coverage is main's local-machine/vcs-provider-integration
+# coverage, which every baseline of a later commit holds.
 # ref: decision 0016
 # ref: docs/testing/infraweave-lab.md
 on:
@@ -294,10 +294,12 @@ jobs:
           PROVIDER: ${{ matrix.versionControlProvider }}
         run: '"$RUNNER_TEMP/bin/infraweave-lab" issue --title "local-machine · vcs-provider-integration failed on $PROVIDER" --result "$RUN_DIRECTORY/result.json"'
 
-  # The capability profile's coverage, every provider's in one entry,
-  # replaces that entry of the baseline main published for this commit; the
-  # newest
-  # coverage-baseline-<commit> artifact is the one a test selection fetches.
+  # The capability profile's coverage, every provider's in one entry, as a
+  # baseline of the tested commit holding that entry alone. Main can have
+  # moved on, or have no baseline of this commit, so the job leaves main's
+  # as it is: baseline fetch and baseline publish join this one into the
+  # baseline of every commit that descends from the tested one.
+  # ref: docs/testing/README.md
   coverage:
     name: 'publish coverage · local-machine · vcs-provider-integration'
     needs: [changed, vcs-provider-integration]
@@ -306,25 +308,16 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      # baseline fetch reads the record of a main commit: its
-      # coverage-baseline artifact, or the one the landed pull request's run
-      # uploaded, which it finds through the commit's pull requests.
-      actions: read
-      pull-requests: read
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
 
-      # The whole history: the merge compares the capability profile's
-      # earlier parts with the files changed since each part's commit,
-      # which a shallow checkout does not hold.
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -349,44 +342,23 @@ jobs:
           pattern: cover-local-machine-vcs-provider-integration-*
           path: ${{ runner.temp }}/run/cover-local-machine-vcs-provider-integration
 
-      # Exit status 3 is a head commit with no baseline, as a documentation-only or
-      # release-only merge leaves; the job then writes none and passes. Any other
-      # status fails the job.
-      - name: Fetch main's baseline
-        id: fetch
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          status=0
-          "$RUNNER_TEMP/bin/infraweave-lab" baseline fetch -o "$RUNNER_TEMP/main-baseline" "$GITHUB_SHA" || status=$?
-          case "$status" in
-            0) echo "found=true" >> "$GITHUB_OUTPUT" ;;
-            3) echo "::notice::Commit $GITHUB_SHA has no recorded baseline; the vcs-provider-integration coverage merge is skipped and no baseline is written." ;;
-            *) exit "$status" ;;
-          esac
-
       # pipefail: without it tee's status is the step's, and a merge that
       # fails partway leaves a directory without baseline.json to upload.
-      - name: Replace the capability profile's entry
-        if: steps.fetch.outputs.found == 'true'
+      - name: Make the capability profile's entry
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/bin/infraweave-lab" baseline merge -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" \
-            --base "$RUNNER_TEMP/main-baseline" "$RUNNER_TEMP/run" | tee -a "$GITHUB_STEP_SUMMARY"
+          "$RUNNER_TEMP/bin/infraweave-lab" baseline merge -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" "$RUNNER_TEMP/run" |
+            tee -a "$GITHUB_STEP_SUMMARY"
 
-      # The upload is the newest coverage-baseline-<commit> artifact, which
-      # every test selection reading this commit fetches: a baseline that does not
-      # read back fails the job here instead.
+      # Every reader of main's baseline downloads the upload: one that does
+      # not read back fails the job here instead.
       - name: Check the coverage baseline
-        if: steps.fetch.outputs.found == 'true'
         run: '"$RUNNER_TEMP/bin/infraweave-lab" baseline check --commit "$GITHUB_SHA" "$RUNNER_TEMP/coverage-baseline"'
 
       - name: Upload the coverage baseline
-        if: steps.fetch.outputs.found == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-baseline-${{ github.sha }}
+          name: coverage-baseline-${{ github.sha }}-vcs-provider-integration
           path: ${{ runner.temp }}/coverage-baseline
           include-hidden-files: true
           retention-days: 90

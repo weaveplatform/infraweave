@@ -2,7 +2,8 @@
 // revisions, finds the merge-base, lists the paths a change touches, both
 // sides of a rename included, and those directly at the root it adds or
 // deletes, reads a file as a commit holds it, and lists a commit's first-parent
-// ancestors, whose maps the test selection may fall back to.
+// ancestors, whose maps the test selection may fall back to, and every
+// ancestor of the checked-out commit.
 //
 // # Input and output
 //

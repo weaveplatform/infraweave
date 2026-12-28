@@ -644,9 +644,8 @@ func TestUnitThePlatformJobChoosesItsPublicationsBeforeItProvisions(t *testing.T
 
 // Each capability profile of a cloud hosting environment's managed cloud
 // platform has its coverage uploaded after a passing run under the name
-// baseline merge records, cover-<hosting environment>-<name>; the
-// coverage job merges every one into main's baseline once, after every
-// platform job, and only over a baseline it found.
+// baseline merge records, cover-<hosting environment>-<name>, which the
+// coverage job reads once, after every platform job.
 func TestUnitThePlatformJobUploadsEachCapabilityProfilesCoverage(t *testing.T) {
 	wf := cloudWorkflowOf(t)
 	platform := wf.Job("platform")
@@ -673,23 +672,5 @@ func TestUnitThePlatformJobUploadsEachCapabilityProfilesCoverage(t *testing.T) {
 	c := wf.Job("coverage")
 	if c == nil || !slices.Equal(c.Needs, []string{"platform"}) || c.If != "always() && "+mainOnly || c.Environment.Value != "" {
 		t.Fatalf("the coverage job is %+v", c)
-	}
-	fetch := slices.IndexFunc(c.Steps, func(s Step) bool {
-		return s.ID == "base" && strings.Contains(s.Run, `baseline fetch --if-recorded --github-output "$GITHUB_OUTPUT" -o "$RUNNER_TEMP/base" "$GITHUB_SHA"`)
-	})
-	if fetch < 0 {
-		t.Fatal("the coverage job does not fetch main's baseline if it is recorded")
-	}
-	for _, s := range c.Steps[fetch+1:] {
-		if !strings.Contains(s.If, "steps.base.outputs.recorded == 'true'") {
-			t.Errorf("the coverage job's step %q runs without a baseline", s.Name)
-		}
-	}
-	if !slices.ContainsFunc(c.Steps, func(s Step) bool {
-		return strings.Contains(s.Run, `baseline merge -o "$RUNNER_TEMP/baseline" --commit "$GITHUB_SHA" --base "$RUNNER_TEMP/base" "$RUNNER_TEMP/run"`)
-	}) || !slices.ContainsFunc(c.Uploads(), func(s Step) bool {
-		return s.With["name"] == "coverage-baseline-${{ github.sha }}" && s.With["retention-days"] == "90"
-	}) {
-		t.Error("the coverage job does not merge and upload main's baseline")
 	}
 }

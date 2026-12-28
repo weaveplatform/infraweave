@@ -84,16 +84,14 @@ func TestUnitBaselineMergesInTheRepositoryAgainstItsHistory(t *testing.T) {
 	}
 }
 
-// A commit main published no baseline for exits 3, which a workflow tells
-// from the 1 of every other failure.
-func TestUnitBaselineFetchExitsApartForACommitWithNoBaselineAndOtherwiseFails(t *testing.T) {
+// fetch names a commit without a record apart from a failed lookup.
+func TestUnitBaselineFetchFailsForACommitWithNoBaseline(t *testing.T) {
 	commit := strings.Repeat("a", 40)
 	tl := defaultTools()
 	tl.dir = repository(t)
 	for name, want := range map[string]struct {
-		gh   func(context.Context, ...string) ([]byte, error)
-		code int
-		msg  string
+		gh  func(context.Context, ...string) ([]byte, error)
+		msg string
 	}{
 		"no artifact": {
 			gh: func(_ context.Context, args ...string) ([]byte, error) {
@@ -105,17 +103,17 @@ func TestUnitBaselineFetchExitsApartForACommitWithNoBaselineAndOtherwiseFails(t 
 				}
 				return []byte(`{"artifacts":[]}`), nil
 			},
-			code: baseline.ExitNoBaseline, msg: "no recorded baseline: no record of " + commit,
+			msg: "no recorded baseline: no record of " + commit,
 		},
 		"an API error": {
-			gh:   func(context.Context, ...string) ([]byte, error) { return nil, errors.New("HTTP 502") },
-			code: 1, msg: "HTTP 502",
+			gh:  func(context.Context, ...string) ([]byte, error) { return nil, errors.New("HTTP 502") },
+			msg: "HTTP 502",
 		},
 	} {
 		tl.gh = func(string) selection.GH { return want.gh }
 		_, errOut, code := runWith(t, tl, "baseline", "fetch", "-o", filepath.Join(t.TempDir(), "base"), commit)
-		if code != want.code || !strings.Contains(errOut, want.msg) {
-			t.Errorf("%s: exit %d, %q; want exit %d naming %q", name, code, errOut, want.code, want.msg)
+		if code != 1 || !strings.Contains(errOut, want.msg) {
+			t.Errorf("%s: exit %d, %q; want exit 1 naming %q", name, code, errOut, want.msg)
 		}
 	}
 }

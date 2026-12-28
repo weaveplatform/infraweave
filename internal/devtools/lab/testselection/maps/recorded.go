@@ -342,10 +342,25 @@ func recordOf(ctx context.Context, gh GH, run int64, tree string) (*Record, erro
 	return rec, nil
 }
 
-// runArtifacts returns the IDs of run's unexpired artifacts by name, read
-// page by page until a page is not full.
+// runArtifacts returns the IDs of run's unexpired artifacts by name.
 func runArtifacts(ctx context.Context, gh GH, run int64) (map[string]int64, error) {
+	artifacts, err := listArtifacts(ctx, gh, run)
+	if err != nil {
+		return nil, err
+	}
 	ids := map[string]int64{}
+	for _, a := range artifacts {
+		if !a.Expired {
+			ids[a.Name] = a.ID
+		}
+	}
+	return ids, nil
+}
+
+// listArtifacts returns run's artifacts, read page by page until a page is
+// not full.
+func listArtifacts(ctx context.Context, gh GH, run int64) ([]artifact, error) {
+	var out []artifact
 	for page := 1; ; page++ {
 		var listing struct {
 			Artifacts []artifact `json:"artifacts"`
@@ -354,13 +369,9 @@ func runArtifacts(ctx context.Context, gh GH, run int64) (map[string]int64, erro
 		if err := api(ctx, gh, path, &listing); err != nil {
 			return nil, err
 		}
-		for _, a := range listing.Artifacts {
-			if !a.Expired {
-				ids[a.Name] = a.ID
-			}
-		}
+		out = append(out, listing.Artifacts...)
 		if len(listing.Artifacts) < artifactPage {
-			return ids, nil
+			return out, nil
 		}
 	}
 }

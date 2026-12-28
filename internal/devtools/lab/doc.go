@@ -101,7 +101,8 @@
 //     run's baseline, baseline check reads a baseline back before a job
 //     uploads it, baseline fetch downloads the baseline main published
 //     for a commit, and baseline publish rekeys a landed run's baseline to
-//     the main commit it lands as (the subpackage baseline);
+//     the main commit it lands as, both with the coverage of the
+//     capability profiles no pull request runs (the subpackage baseline);
 //   - gocache age sets every cache entry's time two hours back, gocache
 //     pack archives the entries a job used or wrote since that, and
 //     gocache unpack writes packed entries into a cache (the subpackage

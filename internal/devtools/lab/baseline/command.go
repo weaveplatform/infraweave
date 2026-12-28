@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -27,12 +29,9 @@ type Settings struct {
 	// Cover is the directory baseline merge lays the merged coverage out
 	// in for make cover.
 	Cover string `mapstructure:"cover"`
-	// IfRecorded makes baseline fetch report a commit without a record
-	// instead of failing.
-	IfRecorded bool `mapstructure:"if-recorded"`
-	// GitHubOutput is the file baseline fetch appends recorded=<true|false>
-	// to, a step's $GITHUB_OUTPUT.
-	GitHubOutput string `mapstructure:"github-output"`
+	// MainOnly makes baseline fetch take the main-only entries alone, of the
+	// newest record at or before the commit.
+	MainOnly bool `mapstructure:"main-only"`
 }
 
 // Repository is what the baseline commands read from the repository and
@@ -49,11 +48,39 @@ type Repository struct {
 	// Changed returns the paths, relative to root, that differ between
 	// commit and the commit checked out at root.
 	Changed func(ctx context.Context, root, commit string) ([]string, error)
+	// Ancestry returns the commit checked out at root and all its
+	// ancestors, each commit before its parents.
+	Ancestry func(ctx context.Context, root string) ([]string, error)
+	// FirstParents returns commit and the first parents a record is looked
+	// up among, newest first.
+	FirstParents func(ctx context.Context, root, commit string) ([]string, error)
 	// Module is the module path the coverage profiles name files by.
 	Module string
 	// Go and Commands run go tool covdata.
 	Go       string
 	Commands command.Runner
+}
+
+// open returns the repository's root and what Contribute reads of its
+// checkout.
+func (r Repository) open(ctx context.Context) (string, Main, error) {
+	root, err := r.Root(ctx)
+	if err != nil {
+		return "", Main{}, err
+	}
+	tree, err := r.Tree(root)
+	if err != nil {
+		return "", Main{}, err
+	}
+	m := Main{
+		Tree: tree, GH: r.GH(root),
+		Layout: Layout{
+			Go: r.Go, Commands: r.Commands, Dir: root, Module: r.Module,
+			Changed: func(ctx context.Context, commit string) ([]string, error) { return r.Changed(ctx, root, commit) },
+		},
+		Ancestry: func(ctx context.Context) ([]string, error) { return r.Ancestry(ctx, root) },
+	}
+	return root, m, nil
 }
 
 // ErrSettings is returned when a baseline subcommand lacks a setting it
@@ -81,7 +108,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), repo Repository) *c
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(newMerge(load, repo), newCheck(load), newFetch(load, repo), newPublish(load))
+	cmd.AddCommand(newMerge(load, repo), newCheck(load), newFetch(load, repo), newPublish(load, repo))
 	return cmd
 }
 
@@ -129,26 +156,18 @@ func newMerge(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 			if s.Output == "" {
 				return fmt.Errorf("%w: --output names no directory", ErrSettings)
 			}
-			root, err := repo.Root(cmd.Context())
+			_, main, err := repo.open(cmd.Context())
 			if err != nil {
 				return err
-			}
-			tree, err := repo.Tree(root)
-			if err != nil {
-				return err
-			}
-			layout := Layout{
-				Go: repo.Go, Commands: repo.Commands, Dir: root, Module: repo.Module,
-				Changed: func(ctx context.Context, commit string) ([]string, error) { return repo.Changed(ctx, root, commit) },
 			}
 			r, err := Merge(cmd.Context(), Options{
-				Layout: layout, Base: s.Base, Run: args[0], Commit: s.Commit, Output: s.Output, Tree: tree,
+				Layout: main.Layout, Base: s.Base, Run: args[0], Commit: s.Commit, Output: s.Output, Tree: main.Tree,
 			})
 			if err != nil {
 				return err
 			}
 			if s.Cover != "" {
-				if err := Expand(cmd.Context(), s.Output, s.Cover, layout); err != nil {
+				if err := Expand(cmd.Context(), s.Output, s.Cover, main.Layout); err != nil {
 					return err
 				}
 			}
@@ -160,9 +179,9 @@ func newMerge(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 	merge.Flags().String("base", "", "Directory of main's baseline that the run's test selection named, whose entries fill in\n"+
 		"what the run did not produce.\n"+
 		"Values: a directory holding "+File+", as baseline fetch writes it.\n"+
-		"Default: none; the baseline holds what the run produced alone, as a test selection that\n"+
-		"selects everything produces every entry.\n"+
-		"When: in CI, whenever the test selection read maps.")
+		"Default: none; the baseline holds what the run produced alone.\n"+
+		"When: in the coverage job; a run on main of a capability profile no pull request runs\n"+
+		"uploads its coverage alone.")
 	merge.Flags().String("cover", "", "Directory to write the merged coverage to for make cover, as the one text\n"+
 		"profile "+ExpandedProfile+", which holds the blocks of the checked-out tree:\n"+
 		"each entry's blocks of a file changed since its commit are left out.\n"+
@@ -221,7 +240,7 @@ func newCheck(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 
 func newFetch(load func(*cobra.Command) (Settings, error), repo Repository) *cobra.Command {
 	fetch := &cobra.Command{
-		Use:   "fetch -o <directory> <commit>",
+		Use:   "fetch -o <directory> [--main-only] <commit>",
 		Short: "Download the coverage baseline main published for a commit",
 		Long: "fetch downloads, with gh, the coverage baseline of the record of the commit into\n" +
 			"the output directory and checks that it is that commit's. The record is the\n" +
@@ -230,12 +249,16 @@ func newFetch(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 			"commit of the same tree, rekeyed to the commit as baseline publish does. The test selection\n" +
 			"names the commit: the one whose maps it read. It takes an ancestor's baseline only\n" +
 			"where the landed record does, when that run recorded no coverage and the commit\n" +
-			"holds its first parent's: it exits " + fmt.Sprint(ExitNoBaseline) + " for a commit without a record, and 1\n" +
-			"on any other failure." +
-			" With --if-recorded such a commit is a notice instead, and --github-output\n" +
-			"records whether a baseline was found as recorded=true or recorded=false.",
-		Example: "  infraweave-lab baseline fetch -o base \"$(jq -r .maps test-selection.json)\"",
-		Args:    cobra.ExactArgs(1),
+			"holds its first parent's.\n\n" +
+			"It joins the coverage of the capability profiles no pull request runs, which their\n" +
+			"workflows' newest " + fmt.Sprint(selection.ContributionRuns) + " runs on main uploaded for a commit HEAD descends from, so a run\n" +
+			"that ended after the baseline was published counts too. Of two runs of a capability\n" +
+			"profile, the one of the newer commit is its entry. It needs the whole history, and\n" +
+			"prints each main-only entry with the commit it was recorded at as Markdown.",
+		Example: "  infraweave-lab baseline fetch -o base \"$(jq -r .maps test-selection.json)\"\n\n" +
+			"  # What main holds of the cloud's coverage now\n" +
+			"  infraweave-lab baseline fetch -o base \"$(git rev-parse origin/main)\"",
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := load(cmd)
 			if err != nil {
@@ -244,43 +267,48 @@ func newFetch(load func(*cobra.Command) (Settings, error), repo Repository) *cob
 			if s.Output == "" {
 				return fmt.Errorf("%w: --output names no directory", ErrSettings)
 			}
-			root, err := repo.Root(cmd.Context())
+			ctx := cmd.Context()
+			root, main, err := repo.open(ctx)
 			if err != nil {
 				return err
 			}
-			err = Fetch(cmd.Context(), repo.GH(root), args[0], s.Output)
-			recorded := err == nil
-			if errors.Is(err, ErrNoBaseline) && s.IfRecorded {
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "::notice::no coverage baseline is recorded for %s; the cloud coverage is not merged\n", args[0])
-				err = nil
-			}
-			if err != nil {
-				return err
-			}
-			return githubOutput(s.GitHubOutput, recorded)
+			return contributed(cmd, s.Output, main, func(dir string) error {
+				if !s.MainOnly {
+					return Fetch(ctx, main.GH, main.Tree, args[0], dir)
+				}
+				chain, err := repo.FirstParents(ctx, root, args[0])
+				if err != nil {
+					return err
+				}
+				from, err := FetchMainOnly(ctx, main.GH, chain, main.Tree, dir)
+				if err == nil && from == "" {
+					_, err = fmt.Fprintf(cmd.OutOrStdout(), "No baseline of this schema is recorded for %s or its %d newest first parents.\n\n", args[0], len(chain)-1)
+				}
+				return err //nolint:wrapcheck // this package's error or a write to standard output
+			})
 		},
 	}
 	outputFlag(fetch)
-	fetch.Flags().Bool("if-recorded", false, "Report a commit without a recorded baseline instead of failing.\n"+
+	fetch.Flags().Bool("main-only", false, "Take only the entries of the capability profiles no pull request runs, from the\n"+
+		"newest record of the commit or of its first parents, and none without a record.\n"+
 		"Values: true or false.\n"+
-		"Default: false: such a commit exits "+fmt.Sprint(ExitNoBaseline)+".\n"+
-		"When: in a job whose merge is skipped for a commit without a baseline; it prints a\n"+
-		"notice, writes nothing to --output and exits 0.")
-	fetch.Flags().String("github-output", "", "File to append recorded=true or recorded=false to.\n"+
-		"Values: a path; the step's $GITHUB_OUTPUT.\n"+
-		"Default: none: nothing is appended.\n"+
-		"When: with --if-recorded, so later steps run only when a baseline was found.")
+		"Default: false: the whole baseline of the commit's own record, or a failure without one.\n"+
+		"When: in the coverage job of a run that read no maps and so selected everything: it\n"+
+		"produces every other entry itself.")
 	return fetch
 }
 
-func newPublish(load func(*cobra.Command) (Settings, error)) *cobra.Command {
+func newPublish(load func(*cobra.Command) (Settings, error), repo Repository) *cobra.Command {
 	publish := &cobra.Command{
 		Use:   "publish -o <directory> --commit <commit> <directory>",
 		Short: "Rekey a landed run's coverage baseline to the main commit it lands as",
 		Long: "publish copies the baseline a pull request's run left to the output directory as\n" +
 			"the baseline of --commit, the main commit the pull request landed as with the same\n" +
 			"tree: the baseline and every entry the run produced name it, and the entries kept\n" +
-			"from older runs keep their commits.",
+			"from older runs keep their commits. It joins the coverage of the capability\n" +
+			"profiles no pull request runs as baseline fetch does, so a run on main that ended\n" +
+			"since the pull request's is in the baseline main publishes, and prints the same\n" +
+			"list.",
 		Example: "  infraweave-lab baseline publish -o published --commit \"$GITHUB_SHA\" landed/",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -291,7 +319,13 @@ func newPublish(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 			if s.Output == "" {
 				return fmt.Errorf("%w: --output names no directory", ErrSettings)
 			}
-			return Publish(args[0], s.Output, s.Commit)
+			_, main, err := repo.open(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return contributed(cmd, s.Output, main, func(dir string) error {
+				return Publish(args[0], dir, s.Commit, main.Tree)
+			})
 		},
 	}
 	outputFlag(publish)
@@ -299,16 +333,33 @@ func newPublish(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 	return publish
 }
 
-// githubOutput appends recorded=<recorded> to file, a step's
-// $GITHUB_OUTPUT; an empty file appends nothing.
-func githubOutput(file string, recorded bool) error {
-	if file == "" {
-		return nil
-	}
-	f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // the step's own output file
+// contributed writes the baseline write leaves in a scratch directory to
+// out with main's contributions, and prints its main-only entries as
+// Markdown.
+func contributed(cmd *cobra.Command, out string, main Main, write func(dir string) error) error {
+	dir, err := os.MkdirTemp("", "baseline-")
 	if err != nil {
-		return fmt.Errorf("%w: --github-output: %w", ErrSettings, err)
+		return fmt.Errorf("%w: %w", ErrBaseline, err)
 	}
-	_, err = fmt.Fprintf(f, "recorded=%t\n", recorded)
-	return errors.Join(err, f.Close())
+	defer func() { _ = os.RemoveAll(dir) }()
+	if err := write(dir); err != nil {
+		return err
+	}
+	r, err := Contribute(cmd.Context(), dir, out, main)
+	if err != nil {
+		return err
+	}
+	var b strings.Builder
+	b.WriteString("### Main-only coverage\n\n")
+	if len(r.MainOnly) == 0 {
+		b.WriteString("None is recorded.\n")
+	}
+	for _, name := range slices.Sorted(maps.Keys(r.MainOnly)) {
+		fmt.Fprintf(&b, "- `%s`, recorded at %s\n", name, r.MainOnly[name])
+	}
+	for _, what := range r.Skipped {
+		fmt.Fprintf(&b, "- skipped %s: it is of another schema\n", what)
+	}
+	_, err = io.WriteString(cmd.OutOrStdout(), b.String())
+	return err //nolint:wrapcheck // a write to standard output
 }
