@@ -34,8 +34,8 @@ CREATE TABLE managed_user_groups (
 );
 
 -- An account's grants to chat channels, which the API calls managed user
--- group integrations. The role_bindings of a grant are what everybody in its
--- channel may do in the account. The same channel in another account has a
+-- group integrations. The role_bindings of a grant are what the people
+-- in its channel may do in the account, those of another company excepted. The same channel in another account has a
 -- grant of its own.
 CREATE TABLE chat_channel_grants (
     account_id  uuid        NOT NULL REFERENCES accounts ON DELETE RESTRICT,

@@ -17,17 +17,20 @@ import (
 	"github.com/weaveplatform/infraweave/test/slackapi"
 )
 
-type connection struct{ err error }
+type connection struct {
+	team string
+	err  error
+}
 
 func (c connection) Connection(context.Context, kernel.AccountID) (connecting.Connected, error) {
-	return connecting.Connected{Workspace: connecting.Workspace{Environment: connecting.Commercial}, Token: crypt.NewValue([]byte("bot-token"))}, c.err
+	return connecting.Connected{Workspace: connecting.Workspace{Environment: connecting.Commercial, TeamID: c.team}, Token: crypt.NewValue([]byte("bot-token"))}, c.err
 }
 
 func chat(t *testing.T) (*slackapi.Server, *slack.Chat) {
 	t.Helper()
 	s, c := fake(t)
 	s.Channel("C1", "ops")
-	return s, slack.NewChat(c, connection{})
+	return s, slack.NewChat(c, connection{team: "T1"})
 }
 
 func body(t *testing.T, s *slackapi.Server) string {
@@ -182,7 +185,7 @@ func TestUnitSlacksRefusalOfAMessage(t *testing.T) {
 	}
 	_, client := fake(t)
 	for want, from := range map[error]error{posting.ErrNotConnected: connecting.ErrNotConnected, context.Canceled: context.Canceled} {
-		if _, err := slack.NewChat(client, connection{from}).Post(t.Context(), gone, posting.Content{}); !errors.Is(err, want) {
+		if _, err := slack.NewChat(client, connection{err: from}).Post(t.Context(), gone, posting.Content{}); !errors.Is(err, want) {
 			t.Errorf("%v: %v", from, err)
 		}
 	}

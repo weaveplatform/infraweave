@@ -41,6 +41,12 @@ type ChatUser struct {
 	Deleted, HasTwoFactor, Admin, Owner, PrimaryOwner *bool
 	Restricted, UltraRestricted, Stranger             *bool
 
+	// InTeam is set when the chat system states that the person belongs to the
+	// workspace or team the account is connected to. Everybody else is an
+	// outsider, also one of whom nothing is stated: a channel can be shared with
+	// another company, whose people a grant to the channel is not meant for.
+	InTeam bool
+
 	Enterprise *ChatEnterprise
 }
 

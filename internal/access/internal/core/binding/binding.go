@@ -15,7 +15,7 @@ const (
 	ActorAPIKey       ActorKind = "api_key"
 	ActorStack        ActorKind = "stack"
 	ActorFlowsProject ActorKind = "flows_project"
-	// ActorChatChannel is a grant to everybody in one chat channel.
+	// ActorChatChannel is a grant to the people of one chat channel.
 	ActorChatChannel ActorKind = "chat_channel"
 )
 

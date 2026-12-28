@@ -36,7 +36,10 @@ func TestAccAChannelHasOneGrantInAnAccount(t *testing.T) {
 	if err := x.s.UpdateChatGrant(ctx, other, kernel.ExpectVersions(7), onTrail(x, chat.ActionUpdate)); !errors.Is(err, kernel.ErrStale) {
 		t.Errorf("a stale update = %v", err)
 	}
-	if got, err := x.s.ChatGrant(ctx, x.acct, slack.ID); err != nil || got != slack {
+	got, err := x.s.ChatGrant(ctx, x.acct, slack.ID)
+	// The driver answers the time in the zone of the machine.
+	got.CreatedAt = got.CreatedAt.UTC()
+	if err != nil || got != slack {
 		t.Errorf("grant = %+v, %v, want %+v", got, err, slack)
 	}
 	for _, c := range []struct {

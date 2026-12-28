@@ -9329,7 +9329,7 @@ paths:
       x-rest-style: list
     post:
       description: >-
-        Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+        Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
       operationId: managedUserGroupIntegrationCreate
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_CREATE
@@ -9390,7 +9390,7 @@ paths:
   /managed-user-group-integrations/{managedUserGroupIntegrationId}:
     delete:
       description: >-
-        Delete the integration and answer it as it was. Everybody in the channel loses what it gave them at their next request.
+        Delete the integration and answer it as it was. The people in the channel lose what it gave them at their next request.
       operationId: managedUserGroupIntegrationDelete
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_DELETE
@@ -37932,10 +37932,10 @@ components:
       type: object
       x-graphql-type: ManagedUserGroupCreateInputV2
     ManagedUserGroupIntegration:
-      description: What everybody in one Slack or Microsoft Teams channel may do in the account from that channel.
+      description: What the people in one Slack or Microsoft Teams channel may do in the account from that channel. It counts only for members of the workspace or team the account is connected to, not for people of another company who share the channel.
       properties:
         accessRules:
-          description: The access level everybody in the channel has in each space, and in the spaces below it.
+          description: The access level the connected workspace's or team's members in the channel have in each space, and in the spaces below it.
           items:
             $ref: '#/components/schemas/SpaceAccessRule'
           type: array
@@ -37966,7 +37966,7 @@ components:
       additionalProperties: false
       properties:
         accessRules:
-          description: The access level everybody in the channel has in each space.
+          description: The access level the connected workspace's or team's members in the channel have in each space.
           items:
             $ref: '#/components/schemas/SpaceAccessRuleInput'
           type: array
@@ -38010,7 +38010,7 @@ components:
       additionalProperties: false
       properties:
         accessRules:
-          description: The access level everybody in the channel has in each space, in place of those it had.
+          description: The access level the connected workspace's or team's members in the channel have in each space, in place of those it had.
           items:
             $ref: '#/components/schemas/SpaceAccessRuleInput'
           type: array

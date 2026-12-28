@@ -3118,7 +3118,7 @@ ref: [0015](../research/decisions/0015-events-notifications-webhooks-audit.md).
    `managedUserGroupIntegration`, `managedUserGroupIntegrationCreate`,
    `managedUserGroupIntegrationUpdate`,
    `managedUserGroupIntegrationDelete`; a managed user's `teamsUserID`.
-   Records DV-151 to DV-154, DV-158, DV-159 and DV-162. Pull request comments from
+   Records DV-151 to DV-154, DV-158, DV-159, DV-162 and DV-163. Pull request comments from
    notification policy `pull_request` rules through P12b's `Comments`.
 6. Notification text: every string a notification policy returns, and
    every default message, is a text template over `event` and

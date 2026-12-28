@@ -138,6 +138,7 @@ func TestUnitSlackDescribesPeopleAndChannels(t *testing.T) {
 	want := accessapi.ChatUser{
 		ID: "U1", DisplayName: "grace", RealName: "Grace Hopper", TimeZone: "Europe/London", Deleted: new(false), Admin: new(true), Restricted: new(false),
 		Enterprise: &accessapi.ChatEnterprise{ID: "W1", EnterpriseID: "E1", EnterpriseName: "Acme", Admin: new(false), Teams: []string{"T1"}},
+		InTeam:     true,
 	}
 	if got, err := c.Person(t.Context(), kernel.NewAccountID(), "U1"); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("a person = %+v, %v", got, err)
@@ -151,6 +152,33 @@ func TestUnitSlackDescribesPeopleAndChannels(t *testing.T) {
 	}
 	if _, err := c.Channel(t.Context(), kernel.NewAccountID(), "C2"); !errors.Is(err, chatting.ErrNoChannel) {
 		t.Errorf("a private channel = %v", err)
+	}
+}
+
+func TestUnitAPersonIsOfTheConnectedWorkspaceWhenSlackSaysSo(t *testing.T) {
+	s, c := chat(t)
+	for what, one := range map[string]struct {
+		user string
+		want bool
+	}{
+		"of the workspace":                        {`{"team_id":"T1"}`, true},
+		"of a Grid organization with it":          {`{"team_id":"T9","enterprise_user":{"teams":["T8","T1"]}}`, true},
+		"of a Grid organization without it":       {`{"team_id":"T9","enterprise_user":{"teams":["T9"]}}`, false},
+		"of another company in a shared channel":  {`{"team_id":"T9","is_stranger":false}`, false},
+		"in a profile that names the workspace":   {`{"profile":{"team":"T1"}}`, false},
+		"of whom Slack says nothing":              {`{"id":"U1"}`, false},
+		"of whom Slack says it with empty values": {`{"team_id":"","enterprise_user":{"teams":[""]}}`, false},
+	} {
+		s.User("U1", json.RawMessage(one.user))
+		if got, err := c.Person(t.Context(), kernel.NewAccountID(), "U1"); err != nil || got.InTeam != one.want {
+			t.Errorf("a person %s: %v, %v", what, got.InTeam, err)
+		}
+	}
+	s, client := fake(t)
+	unnamed := slack.NewChat(client, connection{})
+	s.User("U1", json.RawMessage(`{"team_id":"","enterprise_user":{"teams":[""]}}`))
+	if got, err := unnamed.Person(t.Context(), kernel.NewAccountID(), "U1"); err != nil || got.InTeam {
+		t.Errorf("a connection that names no workspace: %v, %v", got.InTeam, err)
 	}
 }
 

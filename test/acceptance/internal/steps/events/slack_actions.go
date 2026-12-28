@@ -27,10 +27,20 @@ type request struct {
 }
 
 func (s *slack) registerActions(sc *godog.ScenarioContext) {
-	harness.ProcessOnly(sc, `^Slack knows "(\w+)" as "([^"]+)"$`, func(id, name string) error {
+	harness.ProcessOnly(sc, `^Slack knows "(\w+)" of the workspace "(\w+)" as "([^"]+)"$`, func(id, team, name string) error {
 		user, err := json.Marshal(map[string]any{
-			"id": id, "deleted": false, "real_name": name, "tz": "Europe/London", "is_admin": false, "is_owner": false, "is_primary_owner": false,
-			"is_restricted": false, "is_ultra_restricted": false, "profile": map[string]string{"display_name": name},
+			"id":                  id,
+			"team_id":             team,
+			"is_stranger":         false,
+			"deleted":             false,
+			"real_name":           name,
+			"tz":                  "Europe/London",
+			"is_admin":            false,
+			"is_owner":            false,
+			"is_primary_owner":    false,
+			"is_restricted":       false,
+			"is_ultra_restricted": false,
+			"profile":             map[string]string{"display_name": name},
 		})
 		s.fake.User(id, user)
 		return err //nolint:wrapcheck // a map of plain values encodes

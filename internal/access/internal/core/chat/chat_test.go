@@ -151,7 +151,12 @@ func TestUnitAGrantsChangesAreAudited(t *testing.T) {
 }
 
 func TestUnitARequestAFailedReadOrAMissingIDAllowsNothing(t *testing.T) {
-	whole := accessapi.ChatRequest{Account: kernel.NewAccountID(), System: accessapi.Slack, Channel: accessapi.ChatPlace{ID: "C1"}, User: accessapi.ChatUser{ID: "U1"}}
+	whole := accessapi.ChatRequest{
+		Account: kernel.NewAccountID(),
+		System:  accessapi.Slack,
+		Channel: accessapi.ChatPlace{ID: "C1"},
+		User:    accessapi.ChatUser{ID: "U1", InTeam: true},
+	}
 	for _, read := range []string{"snapshot", "person", "grant"} {
 		st := &store{fail: read}
 		access, err := chat.NewService(chat.Deps{Store: st, Snapshots: st}).AuthorizeChat(t.Context(), whole)

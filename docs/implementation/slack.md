@@ -26,8 +26,11 @@ Nobody can do anything from Slack until an admin allows it, in one of three
 ways:
 
 - **A channel grant.** `POST /api/v1/managed-user-group-integrations` gives
-  everybody in a channel `READ`, `WRITE` or `ADMIN` on a space and the spaces
-  below it.
+  the people in a channel `READ`, `WRITE` or `ADMIN` on a space and the spaces
+  below it. It covers members of the connected workspace only. People of
+  another company who share the channel through Slack Connect get nothing from
+  it, and neither does somebody whose workspace Slack does not state. Give
+  such a person access in one of the next two ways.
 - **A managed user's Slack member ID.** `slackMemberID` on the managed user
   gives that person their own permissions in every channel.
 - **A login policy.** In an account that uses login policies, the policy

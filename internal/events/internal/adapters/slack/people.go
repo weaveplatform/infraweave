@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
@@ -19,21 +20,27 @@ import (
 
 var _ chatting.System = (*Chat)(nil)
 
-func (c *Chat) ask(ctx context.Context, account kernel.AccountID, method string, form url.Values, out any) error {
+func (c *Chat) ask(ctx context.Context, account kernel.AccountID, method string, form url.Values, out any) (connecting.Connected, error) {
 	w, err := c.connection(ctx, account)
 	if err != nil {
-		return err
+		return w, err
 	}
-	return c.client.call(ctx, w.Environment, method, formType, []byte(form.Encode()), out, bearer(w))
+	return w, c.client.call(ctx, w.Environment, method, formType, []byte(form.Encode()), out, bearer(w))
 }
 
-// Person is what Slack says of the person id.
+// Person is what Slack says of the person id. They are in the team when the
+// connected workspace is the one they belong to, or one of those they belong to
+// in their Enterprise organization. Slack's is_stranger does not tell: it is
+// false for a person of another company in a channel shared with the app.
 //
+// ref: https://docs.slack.dev/apis/slack-connect#external
+// ref: https://docs.slack.dev/enterprise/developing-for-enterprise-orgs#user_object_changes
 // ref: https://docs.slack.dev/reference/objects/user-object
 func (c *Chat) Person(ctx context.Context, account kernel.AccountID, id string) (accessapi.ChatUser, error) {
 	//nolint:tagliatelle // Slack's names
 	var out struct {
 		User struct {
+			Team       string `json:"team_id"`
 			Deleted    *bool  `json:"deleted"`
 			TZ         string `json:"tz"`
 			RealName   string `json:"real_name"`
@@ -57,15 +64,18 @@ func (c *Chat) Person(ctx context.Context, account kernel.AccountID, id string) 
 			} `json:"enterprise_user"`
 		} `json:"user"`
 	}
-	if err := c.ask(ctx, account, "users.info", url.Values{"user": {id}}, &out); err != nil {
+	w, err := c.ask(ctx, account, "users.info", url.Values{"user": {id}}, &out)
+	if err != nil {
 		return accessapi.ChatUser{}, err
 	}
 	u := out.User
 	user := accessapi.ChatUser{
 		ID: id, DisplayName: u.Profile.DisplayName, RealName: u.RealName, TimeZone: u.TZ, Deleted: u.Deleted, HasTwoFactor: u.TwoFactor,
 		Admin: u.Admin, Owner: u.Owner, PrimaryOwner: u.Primary, Restricted: u.Restricted, UltraRestricted: u.Ultra, Stranger: u.Stranger,
+		InTeam: w.TeamID != "" && u.Team == w.TeamID,
 	}
 	if e := u.Enterprise; e != nil {
+		user.InTeam = user.InTeam || w.TeamID != "" && slices.Contains(e.Teams, w.TeamID)
 		user.Enterprise = &accessapi.ChatEnterprise{ID: e.ID, EnterpriseID: e.EnterpriseID, EnterpriseName: e.EnterpriseName, Admin: e.Admin, Owner: e.Owner, Teams: e.Teams}
 	}
 	return user, nil
@@ -79,7 +89,7 @@ func (c *Chat) Channel(ctx context.Context, account kernel.AccountID, id string)
 			Name string `json:"name"`
 		} `json:"channel"`
 	}
-	err := c.ask(ctx, account, "conversations.info", url.Values{"channel": {id}}, &out)
+	_, err := c.ask(ctx, account, "conversations.info", url.Values{"channel": {id}}, &out)
 	if refusal, ok := errors.AsType[*port.ChatError](err); ok && refusal.Code == "channel_not_found" {
 		return posting.Channel{}, chatting.ErrNoChannel
 	}

@@ -130,13 +130,19 @@ func (s *Service) AuthorizeChat(ctx context.Context, r accessapi.ChatRequest) (a
 			return snap.Covers(granted, action, space)
 		}), nil
 	}
-	grant, err := s.d.Store.ChannelGrant(ctx, r.Account, r.System, r.Channel.ID)
-	if err != nil {
-		return accessapi.ChatAccess{}, err //nolint:wrapcheck // as above
+	// A channel can be shared with another company, whose people the account's
+	// admin gives access one by one.
+	var granted []binding.Binding
+	if r.User.InTeam {
+		grant, err := s.d.Store.ChannelGrant(ctx, r.Account, r.System, r.Channel.ID)
+		if err != nil {
+			return accessapi.ChatAccess{}, err //nolint:wrapcheck // as above
+		}
+		granted = snap.ChannelBindings(grant)
 	}
 	who := authz.Who{Account: r.Account, Kind: kernel.PrincipalUser, Actor: person.Member.ULID, Member: person.Member, Teams: person.Groups}
 	return accessapi.NewChatAccess(person.Member, person.Login, func(action accessapi.Action, space kernel.ULID) bool {
-		return snap.Covers(snap.ChannelBindings(grant), action, space) || known && snap.Authorize(who, action, space)
+		return snap.Covers(granted, action, space) || known && snap.Authorize(who, action, space)
 	}), nil
 }
 

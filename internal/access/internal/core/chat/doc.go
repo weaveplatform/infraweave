@@ -1,5 +1,5 @@
 // Package chat decides what a request from Slack or Microsoft Teams may do,
-// and manages the grants that let everybody in a channel do something.
+// and manages the grants that let the people of a channel do something.
 //
 // # Input and output
 //
@@ -7,7 +7,7 @@
 // each of which names one channel; the bindings of a grant's actor say what
 // it allows and are written with it. Authorize takes a verified request and
 // answers what it may do: under user management, what the channel's grant
-// allows together with what the managed user with the person's chat ID may do,
+// allows, which is for members of the connected workspace or team only, together with what the managed user with the person's chat ID may do,
 // and under login policies, what the policies answer for the request. It
 // reads each of these for that request, and whatever is missing, ambiguous or
 // failing allows nothing.

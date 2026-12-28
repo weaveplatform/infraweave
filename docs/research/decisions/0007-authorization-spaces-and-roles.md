@@ -483,6 +483,12 @@ so that member sees an empty list.
   the account's snapshot, so a removed grant ends the access at the next
   request on every replica, and they hold in the account whose app received
   it: the same channel ID in another account gives nothing.
+- A channel grant gives nothing to an outsider: a person of whom the chat
+  system does not state that they belong to the workspace or team the account
+  is connected to. Slack Connect shares channels with other companies, whose
+  people the admin of an account cannot choose. An outsider still acts with
+  the permissions of the managed user who holds their chat ID, and under login
+  policies the policy alone decides.
 - A channel grant holds in the space it names and those below it. Unlike a
   person's binding it reads none of the spaces above. A chat ID that two
   active managed users of the account hold names neither of them.

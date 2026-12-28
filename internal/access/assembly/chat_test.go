@@ -53,7 +53,7 @@ func newOffice(t *testing.T) *office {
 func (o *office) request(change ...func(*accessapi.ChatRequest)) accessapi.ChatRequest {
 	r := accessapi.ChatRequest{
 		Account: o.acct.ID, System: accessapi.Slack, At: time.Now(), Command: "/infraweave help",
-		Channel: accessapi.ChatPlace{ID: "C1"}, Team: accessapi.ChatPlace{ID: "T1"}, User: accessapi.ChatUser{ID: "U1"},
+		Channel: accessapi.ChatPlace{ID: "C1"}, Team: accessapi.ChatPlace{ID: "T1"}, User: accessapi.ChatUser{ID: "U1", InTeam: true},
 	}
 	for _, c := range change {
 		c(&r)
@@ -145,6 +145,31 @@ func TestAccAChannelsGrantCoversItsSpaceAndThoseBelow(t *testing.T) {
 			o.want("another channel", o.request(func(r *accessapi.ChatRequest) { r.System, r.Channel.ID = system, "C2" }), "", "")
 			other := map[accessapi.ChatSystem]accessapi.ChatSystem{accessapi.Slack: accessapi.MicrosoftTeams, accessapi.MicrosoftTeams: accessapi.Slack}[system]
 			o.want("the other system", o.request(func(r *accessapi.ChatRequest) { r.System = other }), "", "")
+		})
+	}
+}
+
+func TestAccAChannelsGrantIsNotForOutsiders(t *testing.T) {
+	for _, system := range []accessapi.ChatSystem{accessapi.Slack, accessapi.MicrosoftTeams} {
+		t.Run(string(system), func(t *testing.T) {
+			o := newOffice(t)
+			o.grant(system, "C1", role.SpaceAdmin, "top")
+			outsider := o.request(func(r *accessapi.ChatRequest) { r.System, r.User.InTeam = system, false })
+			o.want("an outsider", outsider, "", "")
+			ids := user.ChatIDs{SlackMemberID: "U1"}
+			if system == accessapi.MicrosoftTeams {
+				ids = user.ChatIDs{TeamsUserID: "U1"}
+			}
+			bob := kernel.NewMemberID()
+			o.exec(`INSERT INTO members (organization_id, id, login, name, email, status) VALUES ($1, $2, 'bob', 'Bob', '', 'active')`, o.acct.OrganizationID, bob)
+			o.exec(`INSERT INTO account_users (account_id, organization_id, member_id) VALUES ($1, $2, $3)`, o.acct.ID, o.acct.OrganizationID, bob)
+			o.bind(binding.ActorUser, bob.ULID, role.SpaceWriter, "Isolated")
+			if _, err := o.a.users.Update(t.Context(), o.admin, "", bob.String(), kernel.Expect{}, ids); err != nil {
+				t.Fatal(err)
+			}
+			if got := o.want("an outsider who is a managed user", outsider, "Isolated ", "Isolated "); got.Member != bob {
+				t.Errorf("acts as %s", got.Member)
+			}
 		})
 	}
 }
@@ -258,6 +283,10 @@ func TestAccUnderLoginPoliciesThePolicyDecides(t *testing.T) {
 			t.Errorf("%s: the managed user is %s", what, got.Member)
 		}
 	}
+	o.b.BindLoginEvaluator(loginPolicies(func(accessapi.LoginRequest) (accessapi.LoginEvaluation, error) {
+		return accessapi.LoginEvaluation{HasPolicies: true, Allow: true, SpaceRead: []string{o.dev}}, nil
+	}))
+	o.want("an outsider the policy allows", o.request(func(r *accessapi.ChatRequest) { r.User.InTeam = false }), "dev Team ", "")
 	failed := errors.New("the policies failed")
 	o.b.BindLoginEvaluator(loginPolicies(func(accessapi.LoginRequest) (accessapi.LoginEvaluation, error) {
 		return accessapi.LoginEvaluation{HasPolicies: true, Allow: true, Admin: true}, failed

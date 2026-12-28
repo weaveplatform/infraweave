@@ -1,7 +1,7 @@
 @postgres
 Feature: What a chat channel may do
   Nobody can act on an account from a Slack or Microsoft Teams channel until
-  an admin allows it, among other ways with a grant to everybody in the
+  an admin allows it, among other ways with a grant to the people in the
   channel. A channel has one grant in an account.
   ref: decision 0007 § "Schemes and login"
 

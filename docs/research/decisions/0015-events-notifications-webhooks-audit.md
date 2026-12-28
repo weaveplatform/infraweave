@@ -479,7 +479,11 @@ private reply where Teams supports it and otherwise a reply in the thread.
 - **Access** from chat is refused until an admin grants it (C397): through a
   channel grant (`ManagedUserGroupIntegration`), the managed user holding
   that chat ID, or the login policy's `slack` or `teams` input (decisions
-  0007 and 0009). Read allows `subscribe`, `unsubscribe` and showing planned
+  0007 and 0009). A grant is for members of the connected workspace or team
+  only. A person is one when `users.info` names the workspace of the stored
+  connection in `team_id` or in `enterprise_user.teams`, whatever
+  `is_stranger` says: Slack answers `false` there for a person of another
+  company in a channel shared with the app. Read allows `subscribe`, `unsubscribe` and showing planned
   changes; write allows `trigger`, Confirm and Discard. The person is the
   verified request's, never a value a button carries, and the stack or run is
   looked up in the account the workspace is connected to. Such a change runs

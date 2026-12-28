@@ -10,7 +10,7 @@ Feature: Acting on runs from Slack
     Given the release indexes serve the recorded fixtures
     And Slack and two infraweave servers, A and B, with an app of the installation's
     And Slack has the channel "C0OPS" named "ops"
-    And Slack knows "U0GRACE" as "grace"
+    And Slack knows "U0GRACE" of the workspace "T0ONE" as "grace"
     And the accountAdmin key is exchanged through A for token "h"
     And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
     And token "h" connects the Slack workspace "T0ONE" with the app "installation" through A
@@ -72,6 +72,24 @@ Feature: Acting on runs from Slack
       Then it answers 200
       And the answer's items is '[]'
 
+    @op:managedUserGroupIntegrationCreate @op:managedUserUpdate @case:denial @case:success
+    Scenario: A grant is not for the people of another company in a shared channel, unless they are managed users
+      Given token "h" sends "POST /api/v1/managed-user-group-integrations" with '{"integrationName":"ops","integrationType":"SLACK","slackChannelID":"C0OPS","accessRules":[{"space":"legacy","spaceAccessLevel":"WRITE"}]}' through A
+      And it answers 201
+      And Slack knows "U0EVE" of the workspace "T0OTHER" as "eve"
+      When "U0EVE" of the workspace "T0ONE" sends "/infraweave trigger infra" in the channel "C0OPS" through A
+      Then the person is told 'You are not allowed to write to this Stack, please adjust Slack permissions in your login policy or user management' as answer 1
+      When token "h" sends "GET /api/v1/stacks/infra/runs" through B
+      Then the answer's items is '[]'
+      Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+      And token "h" sends "GET /api/v1/managed-users" through A
+      And the answer lists the managed user "alice", kept as "member"
+      And token "h" sends "PUT /api/v1/managed-users/{member}" with '{"accessRules":[{"space":"legacy","spaceAccessLevel":"WRITE"}],"slackMemberID":"U0EVE"}' through B
+      And it answers 200
+      When "U0EVE" of the workspace "T0ONE" sends "/infraweave trigger infra" in the channel "C0OPS" through B
+      Then every Slack request is done and 1 was answered
+      And the accountAdmin account's audit trail holds "run.trigger" by "alice, Slack user U0EVE (eve)"
+
     @op:managedUserGroupIntegrationCreate @case:failure
     Scenario: An unknown stack or workspace, and a private channel the app is not in, are explained to the person
       Given token "h" sends "POST /api/v1/managed-user-group-integrations" with '{"integrationName":"ops","integrationType":"SLACK","slackChannelID":"C0OPS","accessRules":[{"space":"legacy","spaceAccessLevel":"WRITE"}]}' through A
@@ -106,7 +124,7 @@ Feature: Acting on runs from Slack
       And it answers 200
       When "U0GRACE" of the workspace "T0ONE" sends "/infraweave subscribe infra" in the channel "C0OPS" through A
       Then the channel is told 'Subscribed to infra' as answer 1
-      Given Slack knows "U0ADA" as "ada"
+      Given Slack knows "U0ADA" of the workspace "T0ONE" as "ada"
       When "U0ADA" of the workspace "T0ONE" sends "/infraweave trigger infra" in the channel "C0OPS" through B
       Then the person is told 'You are not allowed to write to this Stack, please adjust Slack permissions in your login policy or user management' as answer 2
       When token "h" sends "PATCH /api/v1/policies/{login}" with '{"body":"package infraweave\nallow := true if input.slack.user.id\nallow := false if input.slack.channel.id\nroles[\"legacy\"][\"space-writer\"] if true\n"}' through B
@@ -193,3 +211,13 @@ Feature: Acting on runs from Slack
       When "U0GRACE" of the workspace "T0ONE" presses "run.discard" for the run "{theirs}" on message 1 of the channel "C0OPS" through B
       Then the person is told 'Sorry, we could not find the stack or Slack integration' as answer 2
       And every Slack request is done and 2 were answered
+
+    @op:managedUserGroupIntegrationCreate @op:runConfirm @case:denial
+    Scenario: A person of another company in a shared channel does not confirm a run
+      Given token "h" sends "POST /api/v1/managed-user-group-integrations" with '{"integrationName":"ops","integrationType":"SLACK","slackChannelID":"C0OPS","accessRules":[{"space":"legacy","spaceAccessLevel":"WRITE"}]}' through A
+      And it answers 201
+      And Slack knows "U0EVE" of the workspace "T0OTHER" as "eve"
+      When "U0EVE" of the workspace "T0ONE" presses "run.confirm" on message 1 of the channel "C0OPS" through B
+      Then the person is told 'You are not allowed to write to this Stack, please adjust Slack permissions in your login policy or user management' as answer 1
+      And token "h" eventually reads the run "run" in the state "UNCONFIRMED" through A
+      And every Slack request is done and 1 was answered

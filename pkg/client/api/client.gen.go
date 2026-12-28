@@ -6499,9 +6499,9 @@ type ManagedUserGroupCreateInputV2 struct {
 	RoleBindings []RoleBindingInput `json:"roleBindings"`
 }
 
-// ManagedUserGroupIntegration What everybody in one Slack or Microsoft Teams channel may do in the account from that channel.
+// ManagedUserGroupIntegration What the people in one Slack or Microsoft Teams channel may do in the account from that channel. It counts only for members of the workspace or team the account is connected to, not for people of another company who share the channel.
 type ManagedUserGroupIntegration struct {
-	// AccessRules The access level everybody in the channel has in each space, and in the spaces below it.
+	// AccessRules The access level the connected workspace's or team's members in the channel have in each space, and in the spaces below it.
 	AccessRules []SpaceAccessRule `json:"accessRules"`
 
 	// Id Globally unique, immutable ID of ManagedUserGroupIntegration.
@@ -6520,7 +6520,7 @@ type ManagedUserGroupIntegration struct {
 
 // ManagedUserGroupIntegrationCreateInput defines model for ManagedUserGroupIntegrationCreateInput.
 type ManagedUserGroupIntegrationCreateInput struct {
-	// AccessRules The access level everybody in the channel has in each space.
+	// AccessRules The access level the connected workspace's or team's members in the channel have in each space.
 	AccessRules []SpaceAccessRuleInput `json:"accessRules"`
 
 	// IntegrationName User-picked name of the integration, for display.
@@ -6547,7 +6547,7 @@ type ManagedUserGroupIntegrationType string
 
 // ManagedUserGroupIntegrationUpdateInputBody defines model for ManagedUserGroupIntegrationUpdateInputBody.
 type ManagedUserGroupIntegrationUpdateInputBody struct {
-	// AccessRules The access level everybody in the channel has in each space, in place of those it had.
+	// AccessRules The access level the connected workspace's or team's members in the channel have in each space, in place of those it had.
 	AccessRules []SpaceAccessRuleInput `json:"accessRules"`
 
 	// IntegrationName User-picked name of the integration, for display.
@@ -20706,7 +20706,7 @@ type ClientInterface interface {
 
 	// ManagedUserGroupIntegrationCreateWithBody Create User Group Integration
 	//
-	// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+	// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -20715,7 +20715,7 @@ type ClientInterface interface {
 
 	// ManagedUserGroupIntegrationCreate Create User Group Integration
 	//
-	// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+	// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -20724,7 +20724,7 @@ type ClientInterface interface {
 
 	// ManagedUserGroupIntegrationDelete Delete User Group Integration
 	//
-	// Delete the integration and answer it as it was. Everybody in the channel loses what it gave them at their next request.
+	// Delete the integration and answer it as it was. The people in the channel lose what it gave them at their next request.
 	//
 	// Corresponds with DELETE /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationDelete` operationId).
 	ManagedUserGroupIntegrationDelete(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -30035,7 +30035,7 @@ func (c *Client) ManagedUserGroupIntegrations(ctx context.Context, params *Manag
 
 // ManagedUserGroupIntegrationCreateWithBody Create User Group Integration
 //
-// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
 //
 // Takes any type of body and a specified content type.
 //
@@ -30054,7 +30054,7 @@ func (c *Client) ManagedUserGroupIntegrationCreateWithBody(ctx context.Context, 
 
 // ManagedUserGroupIntegrationCreate Create User Group Integration
 //
-// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -30073,7 +30073,7 @@ func (c *Client) ManagedUserGroupIntegrationCreate(ctx context.Context, params *
 
 // ManagedUserGroupIntegrationDelete Delete User Group Integration
 //
-// Delete the integration and answer it as it was. Everybody in the channel loses what it gave them at their next request.
+// Delete the integration and answer it as it was. The people in the channel lose what it gave them at their next request.
 //
 // Corresponds with DELETE /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationDelete` operationId).
 func (c *Client) ManagedUserGroupIntegrationDelete(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -73624,7 +73624,7 @@ type ClientWithResponsesInterface interface {
 
 	// ManagedUserGroupIntegrationCreateWithBodyWithResponse Create User Group Integration
 	//
-	// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+	// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -73633,7 +73633,7 @@ type ClientWithResponsesInterface interface {
 
 	// ManagedUserGroupIntegrationCreateWithResponse Create User Group Integration
 	//
-	// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+	// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -73642,7 +73642,7 @@ type ClientWithResponsesInterface interface {
 
 	// ManagedUserGroupIntegrationDeleteWithResponse Delete User Group Integration
 	//
-	// Delete the integration and answer it as it was. Everybody in the channel loses what it gave them at their next request.
+	// Delete the integration and answer it as it was. The people in the channel lose what it gave them at their next request.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -141143,7 +141143,7 @@ func (c *ClientWithResponses) ManagedUserGroupIntegrationsWithResponse(ctx conte
 
 // ManagedUserGroupIntegrationCreateWithBodyWithResponse Create User Group Integration
 //
-// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -141158,7 +141158,7 @@ func (c *ClientWithResponses) ManagedUserGroupIntegrationCreateWithBodyWithRespo
 
 // ManagedUserGroupIntegrationCreateWithResponse Create User Group Integration
 //
-// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -141173,7 +141173,7 @@ func (c *ClientWithResponses) ManagedUserGroupIntegrationCreateWithResponse(ctx 
 
 // ManagedUserGroupIntegrationDeleteWithResponse Delete User Group Integration
 //
-// Delete the integration and answer it as it was. Everybody in the channel loses what it gave them at their next request.
+// Delete the integration and answer it as it was. The people in the channel lose what it gave them at their next request.
 //
 // Returns a wrapper object for the known response body format(s).
 //

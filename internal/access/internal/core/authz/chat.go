@@ -23,7 +23,7 @@ func (s *Snapshot) ChannelBindings(grant kernel.ULID) []binding.Binding {
 
 // Covers reports whether one of bs gives action in space, which is the
 // binding's own or below it. A person's binding also lets them read the
-// spaces above an inheriting one; everybody in a channel gets no more than
+// spaces above an inheriting one; the people of a channel get no more than
 // the spaces the grant names.
 func (s *Snapshot) Covers(bs []binding.Binding, action accessapi.Action, space kernel.ULID) bool {
 	for _, b := range bs {
