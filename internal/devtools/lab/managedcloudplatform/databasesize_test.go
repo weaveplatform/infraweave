@@ -40,3 +40,17 @@ func TestUnitEachHostingRootsDatabaseHoldsBothReplicasBackendsInMemory(t *testin
 		}
 	}
 }
+
+// Azure drops the administrator's role from the running server, which
+// PostgreSQL refuses while the role owns the tables it created.
+func TestUnitAzureDestroysTheDatabaseBeforeItsAdministrator(t *testing.T) {
+	t.Parallel()
+	raw, err := repofiles.Read(t, "test/terraform/cloud/azure/main.tf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`(?s)resource "azurerm_postgresql_flexible_server_database" "infraweave" \{[^}]*depends_on = \[azurerm_postgresql_flexible_server_active_directory_administrator\.app\]`).
+		MatchString(uncommented(string(raw))) {
+		t.Error("the database does not depend on the server's administrator, so both are destroyed at once")
+	}
+}

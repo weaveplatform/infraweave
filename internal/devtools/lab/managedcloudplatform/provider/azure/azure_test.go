@@ -818,3 +818,56 @@ func TestUnitFamilyQuotaRefusesWhatItCannotRead(t *testing.T) {
 		t.Errorf("FamilyQuota of malformed node_pools = %v", err)
 	}
 }
+
+// expiring answers the first answered command with Entra ID's refusal of
+// an expired sign-in, and the rest with rec.
+type expiring struct {
+	rec     *providertest.Recorded
+	refused command.Runner
+	match   string
+	mu      sync.Mutex
+	done    bool
+}
+
+func (e *expiring) Start(spec command.Spec) (command.Process, error) {
+	e.mu.Lock()
+	refuse := !e.done && strings.HasPrefix(strings.Join(spec.Args, " "), e.match)
+	e.done = e.done || refuse
+	e.mu.Unlock()
+	if refuse {
+		return e.refused.Start(spec)
+	}
+	return e.rec.Start(spec)
+}
+
+func TestUnitACommandRefusedForAnExpiredSignInRunsAgainAfterANewOne(t *testing.T) {
+	const refusal = "ERROR: AADSTS700024: Client assertion is not within its valid time range."
+	rec := providertest.NewRecorded(t, rule("az", 0, "", "", "login"), rule("az", 0, account(tenant, subscription), "", "account", "show"))
+	p, c := jobProvider(t, rec, &issuer{})
+	if err := p.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	c.now = c.now.Add(10 * time.Minute)
+	p.Commands = &expiring{rec: rec, refused: providertest.NewRecorded(t, rule("az", 1, "", refusal, "account")), match: "account show"}
+	if err := p.VerifyIdentity(t.Context(), ids); err != nil {
+		t.Fatalf("VerifyIdentity = %v, want the answer after a new sign-in", err)
+	}
+	commands := rec.Commands()
+	if len(commands) != 3 || !strings.Contains(commands[1], "--federated-token federated-token-2") || !strings.HasPrefix(commands[2], "az account show") {
+		t.Errorf("commands = %q, want a sign-in with a new token, then the command", commands)
+	}
+}
+
+func TestUnitAnExpiredSignInIsReportedWhenItCannotBeRenewed(t *testing.T) {
+	const refusal = "ERROR: AADSTS700024: Client assertion is not within its valid time range."
+	rec := providertest.NewRecorded(t, rule("az", 1, "", "AADSTS70021", "login"), rule("az", 1, "", refusal, "account", "show"))
+	inJob, _ := jobProvider(t, rec, &issuer{})
+	if err := inJob.VerifyIdentity(t.Context(), ids); !errors.Is(err, provider.ErrUnavailable) ||
+		!strings.Contains(err.Error(), "AADSTS700024") || !strings.Contains(err.Error(), "AADSTS70021") {
+		t.Errorf("VerifyIdentity = %v, want both refusals", err)
+	}
+	elsewhere := providertest.NewRecorded(t, rule("az", 1, "", refusal, "account", "show"))
+	if err := newProvider(t, elsewhere).VerifyIdentity(t.Context(), ids); !errors.Is(err, provider.ErrUnavailable) || len(elsewhere.Commands()) != 1 {
+		t.Errorf("VerifyIdentity outside a job = %v after %q, want the refusal and no sign-in", err, elsewhere.Commands())
+	}
+}

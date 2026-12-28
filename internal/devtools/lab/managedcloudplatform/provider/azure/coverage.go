@@ -169,7 +169,7 @@ func (p *Provider) FlushCoverage(ctx context.Context, d provider.Deployment) err
 	if err := p.containerApp(ctx, &before, t, "replica", "list", "--revision", rev.Name); err != nil {
 		return err
 	}
-	if _, _, err := p.cli(p.Redactor).Run(ctx, "az", slices.Concat([]string{"containerapp", "revision", "restart"},
+	if _, _, err := p.run(ctx, slices.Concat([]string{"containerapp", "revision", "restart"},
 		t.appArgs(), []string{"--revision", rev.Name, "--output", "none"})...); err != nil {
 		return fmt.Errorf("azure: %w", unavailable(err))
 	}
@@ -182,7 +182,7 @@ func (p *Provider) FlushCoverage(ctx context.Context, d provider.Deployment) err
 // containerApp runs az containerapp with the verbs, the app's arguments
 // and args, and decodes its JSON answer into v.
 func (p *Provider) containerApp(ctx context.Context, v any, t coverageTarget, verb1, verb2 string, args ...string) error {
-	return p.readJSON(ctx, v, "az", slices.Concat([]string{"containerapp", verb1, verb2}, t.appArgs(), args, []string{"--output", "json"})...)
+	return p.readJSON(ctx, v, slices.Concat([]string{"containerapp", verb1, verb2}, t.appArgs(), args, []string{"--output", "json"})...)
 }
 
 // replicasRunning waits until rev reports a running state and its minimum
@@ -302,7 +302,7 @@ func (p *Provider) FetchCoverage(ctx context.Context, d provider.Deployment, dir
 // account refuses it for want of a role and deadline has not passed.
 func (p *Provider) storage(ctx context.Context, deadline time.Time, args ...string) ([]byte, error) {
 	for {
-		out, stderr, err := p.cli(p.Redactor).Run(ctx, "az", args...)
+		out, stderr, err := p.run(ctx, args...)
 		if err == nil {
 			return out, nil
 		}

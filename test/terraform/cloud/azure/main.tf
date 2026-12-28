@@ -199,6 +199,10 @@ resource "azurerm_postgresql_flexible_server_database" "infraweave" {
   server_id = azurerm_postgresql_flexible_server.platform.id
   charset   = "UTF8"
   collation = "en_US.utf8"
+
+  # Destroyed before the administrator, whose role Azure cannot drop while
+  # the tables it created exist.
+  depends_on = [azurerm_postgresql_flexible_server_active_directory_administrator.app]
 }
 
 # Blob Storage: shared keys off, so every request and every signed URL

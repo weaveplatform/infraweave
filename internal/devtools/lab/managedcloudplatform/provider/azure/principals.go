@@ -82,7 +82,7 @@ func (p *Provider) graph(ctx context.Context) (*graphSession, error) {
 	var token struct {
 		AccessToken string `json:"accessToken"`
 	}
-	if err := p.readJSON(ctx, &token, "az", "account", "get-access-token", "--resource-type", "ms-graph", "--output", "json"); err != nil {
+	if err := p.readJSON(ctx, &token, "account", "get-access-token", "--resource-type", "ms-graph", "--output", "json"); err != nil {
 		return nil, err
 	}
 	if token.AccessToken == "" {
