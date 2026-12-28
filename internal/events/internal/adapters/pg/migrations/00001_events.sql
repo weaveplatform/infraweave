@@ -158,3 +158,44 @@ CREATE TABLE webhook_failure_counts (
 
 COMMENT ON COLUMN webhook_failure_counts.failures IS
     'Deliveries that failed since the last one that did not; no row when there are none.';
+
+CREATE TABLE slack_app_config (
+    account_id uuid PRIMARY KEY,
+    id uuid NOT NULL UNIQUE,
+    client_id text CHECK (client_id <> ''),
+    client_secret_sealed bytea,
+    signing_secret_sealed bytea,
+    CHECK (num_nonnulls(client_id, client_secret_sealed, signing_secret_sealed) IN (0, 3))
+);
+
+COMMENT ON COLUMN slack_app_config.id IS
+    'Names the app in the address Slack sends requests to. It outlives the credentials, because an app is made from an address before it has any.';
+
+CREATE TABLE slack_oauth_states (
+    state_hash bytea PRIMARY KEY,
+    account_id uuid NOT NULL,
+    actor_id uuid NOT NULL,
+    app_id text NOT NULL,
+    environment text NOT NULL CHECK (environment IN ('COMMERCIAL', 'GOVSLACK')),
+    expires_at timestamptz NOT NULL
+);
+
+CREATE INDEX slack_oauth_states_expires_at ON slack_oauth_states (expires_at);
+CREATE INDEX slack_oauth_states_account ON slack_oauth_states (account_id);
+
+COMMENT ON TABLE slack_oauth_states IS
+    'Attempts to connect a workspace, by the SHA-256 of the state Slack sends back. Finishing one deletes it.';
+
+CREATE TABLE slack_integrations (
+    account_id uuid PRIMARY KEY,
+    app_id text NOT NULL,
+    environment text NOT NULL CHECK (environment IN ('COMMERCIAL', 'GOVSLACK')),
+    team_id text NOT NULL CHECK (team_id <> ''),
+    team_name text NOT NULL,
+    bot_token_sealed bytea NOT NULL,
+    connected_at timestamptz NOT NULL,
+    CONSTRAINT slack_integrations_workspace UNIQUE (app_id, team_id)
+);
+
+COMMENT ON COLUMN slack_integrations.app_id IS
+    'The app''s name in its inbound address: default, default-gov, or slack_app_config.id. With the workspace it names one account, so that a request of an app that several accounts share acts in one of them only.';

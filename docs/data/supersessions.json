@@ -382,6 +382,13 @@
       "interface": "`Module.sharedAccounts`",
       "phase": "P17",
       "why": "Deprecated in the schema with no served replacement, and still the account side of a module's share set, which Spacelift's Terraform provider writes through `sharedAccounts` on the module's create and update inputs; served from the share set ([0014](../research/decisions/0014-module-and-provider-registry.md#sharing))"
+    },
+    {
+      "id": "DEP-11",
+      "treatment": "served",
+      "interface": "`SlackAppConfig.isGovSlackAvailable`",
+      "phase": "P18",
+      "why": "Deprecated in the schema for the `isGovSlackAvailable` query, which it equals; served because the field is required ([0015](../research/decisions/0015-events-notifications-webhooks-audit.md#slack-teams-and-pull-requests))"
     }
   ]
 }

@@ -3,21 +3,13 @@
     {
       "reason": "P18",
       "operations": [
-        "isGovSlackAvailable",
         "managedUserGroupIntegration",
         "managedUserGroupIntegrationCreate",
         "managedUserGroupIntegrationDelete",
         "managedUserGroupIntegrationUpdate",
-        "managedUserGroupIntegrations",
-        "slackAppConfig",
-        "slackAppConfigDelete",
-        "slackAppConfigSet",
-        "slackAppManifest",
-        "slackIntegration",
-        "slackOauthRedirect"
+        "managedUserGroupIntegrations"
       ],
       "unsetFields": [
-        "IntegrationsCount.slack",
         "StackIntegrationSlack.activated",
         "StackIntegrationSlack.channelNames"
       ]

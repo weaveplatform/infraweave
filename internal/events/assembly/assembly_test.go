@@ -22,7 +22,17 @@ type feedback struct{ vcsapi.Feedback }
 func (feedback) Kinds() []string { return []string{"run_updated"} }
 
 func TestUnitDomainBindings(t *testing.T) {
-	d, err := New(Deps{Feedback: feedback{}, Settings: Defaults(), Usage: DefaultUsage(), Inbox: DefaultInbox(), Webhooks: DefaultWebhooks(), Streams: DefaultStreams()})
+	d, err := New(
+		Deps{
+			Feedback: feedback{},
+			Settings: Defaults(),
+			Usage:    DefaultUsage(),
+			Inbox:    DefaultInbox(),
+			Webhooks: DefaultWebhooks(),
+			Streams:  DefaultStreams(),
+			Slack:    DefaultSlack(),
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,12 +58,13 @@ func TestUnitDomainBindings(t *testing.T) {
 	if want := []string{
 		"account event_deliveries account_id", "account routed_events account_id", "account worker_usage_assessments account_id",
 		"account notifications account_id", "account webhooks account_id", "account webhook_secret_headers account_id",
-		"account webhook_deliveries account_id", "account webhook_failure_counts account_id", "space webhooks account_id,space_id",
+		"account webhook_deliveries account_id", "account webhook_failure_counts account_id", "account slack_app_config account_id",
+		"account slack_oauth_states account_id", "account slack_integrations account_id", "space webhooks account_id,space_id",
 		"stack webhooks account_id,stack_id", "module webhooks account_id,module_id",
 	}; !slices.Equal(held, want) {
 		t.Fatalf("held %q, want %q", held, want)
 	}
-	if len(SealedColumns()) != 4 || len(d.Jobs()) != 1 {
+	if len(SealedColumns()) != 7 || len(d.Jobs()) != 1 {
 		t.Fatalf("sealed %+v, jobs %+v", SealedColumns(), d.Jobs())
 	}
 }
@@ -78,6 +89,7 @@ func TestUnitDomainConstructionRefusals(t *testing.T) {
 			Inbox:    DefaultInbox(),
 			Webhooks: DefaultWebhooks(),
 			Streams:  DefaultStreams(),
+			Slack:    DefaultSlack(),
 			Meter:    brokenMeter{},
 		},
 	); !errors.Is(

@@ -17,8 +17,10 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/metrics"
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/pg"
+	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/slack"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/calling"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/commenting"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/delivery"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/inbox"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
@@ -203,6 +205,7 @@ type Deps struct {
 	Inbox    InboxSettings
 	Webhooks WebhookSettings
 	Streams  StreamSettings
+	Slack    SlackSettings
 	// Retention is how long the outbox keeps an event, and so how far back a
 	// stream goes on.
 	Retention time.Duration
@@ -245,6 +248,8 @@ type Domain struct {
 	attempts  *calling.Log
 	streams   *streaming.Service
 	stacks    stacksapi.Stacks
+	slack     *connecting.Service
+	fromSlack *slack.Receiver
 	log       *slog.Logger
 	spaces    accessapi.Spaces
 	feedback  vcsapi.Feedback
@@ -259,7 +264,7 @@ func New(d Deps) (*Domain, error) {
 // build constructs the domain with the sinks a notification policy's rules
 // may name, which running picks given the domain's own.
 func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
-	if err := errors.Join(d.Settings.Validate(), d.Usage.Validate(), d.Inbox.Validate(), d.Webhooks.Validate(), d.Streams.Validate()); err != nil {
+	if err := errors.Join(d.Settings.Validate(), d.Usage.Validate(), d.Inbox.Validate(), d.Webhooks.Validate(), d.Streams.Validate(), d.Slack.Validate()); err != nil {
 		return nil, err
 	}
 	guard, err := egress.New(d.Webhooks.BlockedCIDRs)
@@ -294,6 +299,11 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 	streams := streaming.New(streaming.Deps{
 		Events: d.Events, Logs: d.RunLogs, Authz: d.Authz, Recheck: accessapi.Recheck, Metrics: observed, Now: d.Now,
 		Settings: streaming.Settings{PerIdentity: d.Streams.MaxPerIdentity, PerReplica: d.Streams.MaxPerReplica, Buffer: d.Streams.Buffer, Retention: d.Retention},
+	})
+	slackClient := slack.New(d.Slack.hosts())
+	slackApps := connecting.New(connecting.Deps{
+		Store: store, Slack: slackClient, Installation: connecting.Installation{Commercial: d.Slack.credentials(), Gov: d.Slack.GovSlack.credentials()},
+		Public: d.Public, Atomic: atomic, Now: d.Now,
 	})
 	comments := commenting.New(commenting.Deps{Comments: d.Comments, Atomic: atomic})
 	sinks := running(entries, calls, comments)
@@ -330,6 +340,8 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		spaces:    d.Spaces,
 		streams:   streams,
 		stacks:    d.Stacks,
+		slack:     slackApps,
+		fromSlack: slack.NewReceiver(slack.ReceiverDeps{Apps: slackApps, Now: d.Now, Log: d.Log}),
 		log:       d.Log,
 		feedback:  d.Feedback,
 		retention: d.Settings.Retention,
@@ -371,7 +383,7 @@ func (d *Domain) API() EventsAPI {
 	if d == nil {
 		return EventsAPI{}
 	}
-	return http.New(http.Deps{Inbox: d.inbox, Webhooks: d.webhooks, Attempts: d.attempts, Spaces: d.spaces, Streams: d.streams, Stacks: d.stacks, Log: d.log})
+	return http.New(http.Deps{Inbox: d.inbox, Webhooks: d.webhooks, Attempts: d.attempts, Spaces: d.spaces, Streams: d.streams, Stacks: d.stacks, Slack: d.slack, Log: d.log})
 }
 
 // WatchStreams wakes the open streams that a message on notify.Events or
@@ -411,11 +423,16 @@ type WebhookOwner interface {
 // WebhookOwner is the domain's part in deletes of stacks and modules.
 func (d *Domain) WebhookOwner() WebhookOwner { return d.webhooks.OwnerGuard() }
 
-// Count sets the count of account's named webhooks on into.
+// Count sets the counts of account's named webhooks and of its Slack
+// workspace on into.
 func (d *Domain) Count(ctx context.Context, account kernel.AccountID, into *api.IntegrationsCount) error {
 	n, err := d.webhooks.Count(ctx, account)
+	if err != nil {
+		return err //nolint:wrapcheck // the store names the read
+	}
 	into.Webhooks = n
-	return err //nolint:wrapcheck // the store names the read
+	into.Slack, err = d.slack.Count(ctx, account)
+	return err //nolint:wrapcheck // as above
 }
 
 // Subscribe binds the commit checks' consumer to VCS feedback's event

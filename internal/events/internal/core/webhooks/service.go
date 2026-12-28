@@ -270,7 +270,7 @@ func (s *Service) audit(ctx context.Context, p kernel.Principal, verb, event str
 }
 
 func (s *Service) append(ctx context.Context, p kernel.Principal, action, event string, body any, affected kernel.AuditResource) error {
-	e := kernel.AuditEntry{AccountID: p.AccountID.ULID, Actor: actorOf(p), Action: action, EventType: event, AffectedResource: affected}
+	e := kernel.AuditEntry{AccountID: p.AccountID.ULID, Actor: ActorOf(p), Action: action, EventType: event, AffectedResource: affected}
 	if body != nil {
 		// Every body is plain fields, so it always encodes.
 		e.Body, _ = json.Marshal(body)
@@ -278,7 +278,8 @@ func (s *Service) append(ctx context.Context, p kernel.Principal, action, event 
 	return s.d.Store.Audit(ctx, e) //nolint:wrapcheck // the store names the write
 }
 
-func actorOf(p kernel.Principal) kernel.AuditActor {
+// ActorOf is p as the audit trail names who made a change.
+func ActorOf(p kernel.Principal) kernel.AuditActor {
 	switch {
 	case p.Kind == kernel.PrincipalRun:
 		return kernel.AuditActor{Username: "infraweave", Run: p.ActorID}

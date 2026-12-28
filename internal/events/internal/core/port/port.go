@@ -141,3 +141,20 @@ type Metrics interface {
 	// Took records how long sink took to send one delivery.
 	Took(ctx context.Context, sink string, took time.Duration)
 }
+
+// ChatError is a refusal by a chat system. Code and Detail are its own
+// words, Call what it was asked. Later is set for one that may pass, and
+// After is how long the system asked to wait, zero when it did not say.
+type ChatError struct {
+	System, Call, Code, Detail string
+	Later                      bool
+	After                      time.Duration
+}
+
+func (e *ChatError) Error() string {
+	out := e.System + " answered " + e.Code + " to " + e.Call
+	if e.Detail != "" {
+		out += ": " + e.Detail
+	}
+	return out
+}

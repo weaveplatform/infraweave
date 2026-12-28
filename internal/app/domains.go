@@ -452,6 +452,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Inbox:        c.Events.Notifications,
 		Webhooks:     c.Events.Webhooks,
 		Streams:      c.Events.Streams,
+		Slack:        c.Slack,
 		Retention:    c.Events.Retention,
 		Public:       c.Server.PublicURL,
 		Objects:      objects,

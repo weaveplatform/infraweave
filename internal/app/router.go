@@ -159,6 +159,7 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 	d.VCS.Routes(r)
 	d.Policies.Routes(r)
 	d.Registry.Routes(r)
+	d.Events.Routes(r)
 	r.Get(DiscoveryPattern, discovery(c.PublicURL, d.Access.Discovery(), d.Registry.Discovery()))
 	strict := api.NewStrictHandlerWithOptions(
 		apiServer{
@@ -286,7 +287,7 @@ func (b byPrefix) Middleware(access func(*http.Request) accessapi.Access) func(h
 		})(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch p := routePath(r); {
-			case under(p, "/webhooks/vcs"):
+			case under(p, "/webhooks/vcs"), under(p, "/webhooks/slack"):
 				next.ServeHTTP(w, r)
 			case under(p, OperatorBaseURL):
 				operator.ServeHTTP(w, r)

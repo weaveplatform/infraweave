@@ -1,6 +1,6 @@
 // Package pg stores event deliveries, the routed events they send, each
-// account's worker usage assessment, its notification inbox and its
-// webhooks in PostgreSQL.
+// account's worker usage assessment, its notification inbox, its
+// webhooks and its Slack app and workspace in PostgreSQL.
 //
 // # Input and output
 //
@@ -15,15 +15,17 @@
 // keep endpoints with their secrets and header values sealed, and refuse a
 // name, an ID or an owner's endpoint in use. NamedEndpoint and OwnedEndpoint open those secrets for a request,
 // RecordAttempt and its reads keep what was sent and answered, sealed, and
-// CountFailure and SwitchOff keep a webhook's failures in a row. Prune removes expired rows and Purge one account's. Event,
+// CountFailure and SwitchOff keep a webhook's failures in a row. The
+// Slack methods keep an account's app and workspace with their secrets sealed,
+// and TakeState answers an attempt to connect once. Prune removes expired rows and Purge one account's. Event,
 // policy and account references are plain columns; retained event
 // identities intentionally outlive the outbox. Stream is the migration
 // stream and SealedColumns its sealed columns.
 //
 // # Dependencies
 //
-// It implements the stores of the events port and of the inbox, webhooks and
-// calling cores over platform/tx, crypt, audit and SQL, and the searches over
+// It implements the stores of the events port and of the inbox, webhooks,
+// calling and connecting cores over platform/tx, crypt, audit and SQL, and the searches over
 // platform/sql/search.
 // It imports kernel, outbox for the event type, queue for the
 // no-transaction refusal, and SQL integrity and migration packages. It

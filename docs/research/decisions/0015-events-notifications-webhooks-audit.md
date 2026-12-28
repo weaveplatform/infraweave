@@ -400,6 +400,14 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   fixed IDs `default` and, for GovSlack, `default-gov`. An account's ID
   exists before its credentials do: `slackAppManifest` puts it in the
   manifest and `slackAppConfigSet` keeps it.
+- **Connecting a Slack workspace.** `slackOauthRedirect` starts it and
+  `/slack_oauth` finishes it, for the same member of the same account, once
+  and within 10 minutes; the state is stored as a hash. The hosts called are
+  settings (`slack.url`, `slack.answers_url`), never a value a request holds.
+  Another client ID, or deleting the account's app, ends the connection made
+  with it, since the new app's secret cannot check what the old one sends.
+  Slack checks an address's `url_verification` when the app's credentials are
+  in infraweave, so an admin enters them first and then lets Slack check it.
 - **One account per workspace or team on the default app.** A request to the
   installation's app says which workspace or team it comes from and nothing
   about an account, so with that app a Slack workspace or a Teams team
@@ -612,6 +620,7 @@ The sinks' tables are planned with the sinks, in P18 and P18b of the
 | Table | Key | Purpose |
 |---|---|---|
 | `slack_app_config` | `account` | The account's own Slack app: its ID in the inbound address, client ID, and sealed client and signing secrets |
+| `slack_oauth_states` | state hash | An attempt to connect a workspace: who started it, with which app, and its expiry |
 | `slack_messages` | `(channel, run or thread key)` | `ts` and `last_state_version` |
 | `teams_app_config` | `account` | The account's own bot: its ID in the inbound address, tenant, app ID, sealed client secret and cloud |
 | `teams_integrations` | `(account, team)` | A connected team and the checked address its messages go to |

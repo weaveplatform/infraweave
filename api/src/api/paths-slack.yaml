@@ -1,0 +1,397 @@
+# Scaffolded by `specref scaffold --tag Slack` from the Spacelift reference (schema-a38926fc6403).
+# This fragment is infraweave's own: curate it freely. Scaffolding again with --force overwrites it.
+components:
+  schemas:
+    SlackAppConfig:
+      description: The Slack app an account's workspace is connected with, which is the account's own or else the installation's.
+      properties:
+        canDelete:
+          description: Whether the account has an app of its own, which slackAppConfigDelete removes.
+          type: boolean
+        canUpdate:
+          description: >-
+            Whether the account's own app can be changed. False while the account uses the app of the
+            installation's settings; an app the account enters with slackAppConfigSet then takes its place.
+          type: boolean
+        clientId:
+          description: The client ID of the Slack app, null when there is none.
+          nullable: true
+          type: string
+        isGovSlackAvailable:
+          deprecated: true
+          description: Whether the installation has an app for GovSlack workspaces. Use isGovSlackAvailable.
+          type: boolean
+      required:
+        - canDelete
+        - canUpdate
+        - isGovSlackAvailable
+      type: object
+      x-graphql-type: SlackAppConfig
+    SlackAppConfigInput:
+      additionalProperties: false
+      description: The credentials Slack shows under the app's basic information. None of the secrets can be read back.
+      properties:
+        clientId:
+          type: string
+        clientSecret:
+          type: string
+        signingSecret:
+          type: string
+      required:
+        - clientId
+        - clientSecret
+        - signingSecret
+      type: object
+      x-graphql-type: SlackAppConfigInput
+    SlackEnvironment:
+      description: Which Slack a workspace is in, commercial Slack or GovSlack.
+      enum:
+        - COMMERCIAL
+        - GOVSLACK
+      type: string
+      x-graphql-type: SlackEnvironment
+    SlackIntegration:
+      description: The Slack workspace an account is connected to.
+      properties:
+        slackEnvironment:
+          $ref: '#/components/schemas/SlackEnvironment'
+        teamID:
+          description: ID of the Slack workspace
+          type: string
+        teamName:
+          description: Name of the Slack workspace
+          type: string
+      required:
+        - slackEnvironment
+        - teamID
+        - teamName
+      type: object
+      x-graphql-type: SlackIntegration
+    SlackOauthRedirectRequest:
+      additionalProperties: false
+      description: The arguments of slackOauthRedirect.
+      properties:
+        slackEnvironment:
+          allOf:
+            - $ref: '#/components/schemas/SlackEnvironment'
+          default: COMMERCIAL
+          description: Which Slack the workspace is in.
+      type: object
+      x-graphql-args-of: slackOauthRedirect
+paths:
+  /is-gov-slack-available:
+    get:
+      description: Answers whether the installation has an app for GovSlack workspaces. An account with an app of its own connects to either.
+      operationId: isGovSlackAvailable
+      x-infraweave-feature: slack
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: boolean
+          description: The isGovSlackAvailable result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Is GovSlack Available
+      tags:
+        - Slack
+      x-bruno: Advanced/Slack/Is Gov Slack Available.bru
+      x-graphql:
+        field: isGovSlackAvailable
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: read
+  /slack-app-config:
+    delete:
+      description: >-
+        Deletes the account's own Slack app and the connection to the workspace that was made with it, and
+        answers the app the account uses from then on. The address in the app's manifest stays the account's.
+      operationId: slackAppConfigDelete
+      x-infraweave-feature: slack
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlackAppConfig'
+          description: The slackAppConfigDelete result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete the Slack App
+      tags:
+        - Slack
+      x-bruno: Danger Zone/Slack App Config Delete.bru
+      x-graphql:
+        field: slackAppConfigDelete
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: singleton
+    get:
+      description: >-
+        Answers the Slack app the account's workspace is connected with. The account's own app comes first and
+        the installation's second; without either, clientId is null.
+      operationId: slackAppConfig
+      x-infraweave-feature: slack
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlackAppConfig'
+          description: The slackAppConfig result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Get the Slack App
+      tags:
+        - Slack
+      x-bruno: Advanced/Slack/Slack App Config.bru
+      x-graphql:
+        field: slackAppConfig
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: singleton
+  /slack-app-config/set:
+    post:
+      description: >-
+        Enters the account's own Slack app, made in Slack from slackAppManifest, which then takes the place of
+        the installation's for this account. Another client ID than before ends the connection to the workspace.
+      operationId: slackAppConfigSet
+      x-infraweave-feature: slack
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              clientId: "1234567890.9876543210"
+              clientSecret: my-client-secret
+              signingSecret: my-signing-secret
+            schema:
+              $ref: '#/components/schemas/SlackAppConfigInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlackAppConfig'
+          description: The slackAppConfigSet result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Set the Slack App
+      tags:
+        - Slack
+      x-bruno: Danger Zone/Slack App Config Set.bru
+      x-graphql:
+        field: slackAppConfigSet
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: singleton
+  /slack-app-manifest:
+    get:
+      description: >-
+        Answers the manifest, as JSON, that Slack makes the account's own app from. Its addresses name the
+        account, so the app works as soon as its credentials are entered with slackAppConfigSet.
+      operationId: slackAppManifest
+      x-infraweave-feature: slack
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: The slackAppManifest result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Get the Slack App Manifest
+      tags:
+        - Slack
+      x-bruno: Advanced/Slack/Slack App Manifest.bru
+      x-graphql:
+        field: slackAppManifest
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: read
+  /slack-integration:
+    get:
+      description: Answers the Slack workspace the account is connected to, and 404 when it is connected to none.
+      operationId: slackIntegration
+      x-infraweave-feature: slack
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlackIntegration'
+          description: The slackIntegration result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Get the Slack Workspace
+      tags:
+        - Slack
+      x-bruno: Advanced/Slack/Slack Integration.bru
+      x-graphql:
+        field: slackIntegration
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: read
+  /slack-integration/oauth/redirect:
+    post:
+      description: >-
+        Starts connecting a Slack workspace: answers the address in Slack where one of the workspace's admins
+        accepts the app. Slack then sends the browser back, which must still hold the caller's session, within
+        10 minutes and once. A workspace belongs to one account per app; connecting another replaces the
+        account's. temporaryToken is always empty. Without an app of the account's or the installation's the
+        answer is 409 invalid-state.
+      operationId: slackOauthRedirect
+      x-infraweave-feature: slack
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              slackEnvironment: COMMERCIAL
+            schema:
+              $ref: '#/components/schemas/SlackOauthRedirectRequest'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthRedirect'
+          description: Where an admin of the workspace accepts the app.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Connect a Slack Workspace
+      tags:
+        - OAuth
+      x-graphql:
+        field: slackOauthRedirect
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: override

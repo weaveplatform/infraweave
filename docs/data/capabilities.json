@@ -589,7 +589,8 @@
         "feature": "`slack`",
         "lowestTier": "Free",
         "phase": "P18",
-        "state": "missing"
+        "state": "implemented",
+        "notes": "`slackOauthRedirect` starts connecting a Slack workspace, which `/slack_oauth` finishes"
       }
     },
     {
@@ -891,8 +892,8 @@
         "lowestTier": "Free",
         "phase": "P18",
         "also": "P12 (`githubAppGenerateManifest`, `githubAppCreateFromManifest`)",
-        "state": "partial",
-        "notes": "`githubAppGenerateManifest` and `githubAppCreateFromManifest` are served (P12); the Slack app's configuration, manifest and integration are not. infraweave adds Microsoft Teams beside Slack, as the feature `teams` with a tag of its own (decision 0015)"
+        "state": "implemented",
+        "notes": "`githubAppGenerateManifest` and `githubAppCreateFromManifest` are served (P12). An account's own Slack app, its manifest and the connected workspace are served; an installation can set an app for accounts without one. infraweave adds Microsoft Teams beside Slack, as the feature `teams` with a tag of its own (decision 0015)"
       }
     },
     {
