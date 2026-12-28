@@ -7,8 +7,8 @@
 //
 // New takes the primary database, the keyring, the outbox, VCS Feedback and Comments,
 // the notification policies' evaluator and input builder, the readers of
-// runs, their cards and logs, accounts, stacks, modules, policies and worker samples, the
-// authorizer, the spaces, the expression registry, the object store that
+// runs, their cards and logs, the actions on them, accounts, stacks, modules, policies and worker samples, the
+// authorizers of requests and of chat, the spaces, the expression registry, the object store that
 // keeps what was sent to webhooks, the settings, and an optional OpenTelemetry meter, clock and log. Surfaces
 // is what that registry must declare for notification text. API is the
 // domain's partial of the API, and NotificationCounts what other domains'

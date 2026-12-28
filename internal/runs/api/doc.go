@@ -38,6 +38,9 @@
 // what a dependant's handover reads of its upstream's state outputs, each
 // a StateOutput, a back edge internal/app answers from the state
 // domain's versions.
+// Actions triggers, confirms and discards a run for a caller that is no HTTP
+// request, as the operations do, and refuses with an ActionRefused in their
+// words.
 //
 // # Input and output
 //
@@ -50,5 +53,5 @@
 // RunSources, the schedules domain DriftHook, internal/app StateOutputs
 // over the state domain, and the runs domain implements StateAccess,
 // StackRuns and RunEnds, CommitRuns, CheckFacts, PlanningLogs, PhaseLogs,
-// LogFollower, RuntimeConfigs and DriftedResources.
+// LogFollower, RuntimeConfigs, DriftedResources and Actions.
 package api

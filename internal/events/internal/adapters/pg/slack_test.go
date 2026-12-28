@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/pg"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/chatting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
@@ -35,7 +36,7 @@ func TestUnitSlackSecretsAreSealedColumns(t *testing.T) {
 	for _, c := range pg.SealedColumns() {
 		got = append(got, c.Table+"."+c.Name)
 	}
-	for _, want := range []string{"slack_app_config.client_secret_sealed", "slack_app_config.signing_secret_sealed", "slack_integrations.bot_token_sealed"} {
+	for _, want := range []string{"slack_app_config.client_secret_sealed", "slack_app_config.signing_secret_sealed", "slack_integrations.bot_token_sealed", "slack_requests.request_sealed"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("%s is not among the sealed columns %q", want, got)
 		}
@@ -216,6 +217,7 @@ func TestAccAnAccountsSlackGoesWithIt(t *testing.T) {
 			id, err := store.AppID(ctx, account, kernel.NewULID())
 			return errors.Join(
 				err,
+				keep(ctx, store, chatting.Key{Account: account, Digest: "d"}),
 				store.SetApp(ctx, account, appCredentials("one")),
 				store.Connect(ctx, workspace(account, id.String(), "T1"), *value("token")),
 				store.SaveState(
@@ -235,7 +237,7 @@ func TestAccAnAccountsSlackGoesWithIt(t *testing.T) {
 	if _, err := store.Purge(t.Context(), gone.ULID, 10); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"slack_app_config", "slack_integrations", "slack_oauth_states"} {
+	for _, table := range []string{"slack_app_config", "slack_integrations", "slack_oauth_states", "slack_requests"} {
 		if n := f.count(t, `SELECT count(*) FROM `+table); n != 1 {
 			t.Errorf("%s holds %d rows of the two accounts", table, n)
 		}

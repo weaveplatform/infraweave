@@ -243,3 +243,23 @@ CREATE UNIQUE INDEX stack_slack_subscriptions_module ON stack_slack_subscription
 
 COMMENT ON COLUMN stack_slack_subscriptions.team_id IS
     'The workspace the channel is in: a subscription counts only while the account is connected to it.';
+
+CREATE TABLE slack_requests (
+    account_id uuid NOT NULL,
+    digest text NOT NULL CHECK (digest <> ''),
+    request_sealed bytea NOT NULL,
+    done boolean NOT NULL DEFAULT false,
+    answer text NOT NULL DEFAULT '',
+    answer_public boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, digest)
+);
+
+CREATE INDEX slack_requests_created_at ON slack_requests (created_at);
+
+COMMENT ON TABLE slack_requests IS
+    'Commands and buttons Slack sent, each once however often it was sent.';
+COMMENT ON COLUMN slack_requests.digest IS
+    'SHA-256 of the request''s body, which names each command and press.';
+COMMENT ON COLUMN slack_requests.request_sealed IS
+    'What was asked, by whom, and the address that takes the answer, which anybody who knows it can write to.';

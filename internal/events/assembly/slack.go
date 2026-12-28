@@ -101,3 +101,6 @@ func (d *Domain) Routes(r chi.Router) {
 	r.Method(http.MethodPost, SlackInboundPattern, inbound)
 	r.Method(http.MethodGet, SlackCallbackPattern, d.API().SlackCallback())
 }
+
+// slackDocs is where the answer to help sends a person.
+const slackDocs = "https://github.com/weaveplatform/infraweave/blob/main/docs/implementation/slack.md"

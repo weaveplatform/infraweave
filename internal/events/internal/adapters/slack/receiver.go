@@ -25,8 +25,11 @@ type Apps interface {
 // ReceiverDeps are the receiver's. Without Apps every answer is 503.
 type ReceiverDeps struct {
 	Apps Apps
-	Now  func() time.Time
-	Log  *slog.Logger
+	// Requests takes commands and buttons, whose answers go to Hosts.
+	Requests Requests
+	Hosts    Hosts
+	Now      func() time.Time
+	Log      *slog.Logger
 }
 
 // Receiver answers what Slack sends to an app's address,
@@ -99,8 +102,11 @@ func (v *Receiver) receive(ctx context.Context, id string, header http.Header, b
 	if err := Verify(app.SigningSecret, header, body, v.d.Now()); err != nil {
 		return "", err
 	}
-	if kind, _, _ := mime.ParseMediaType(header.Get("Content-Type")); kind == "application/json" { //nolint:errcheck // a type that is none is not JSON
+	switch kind, _, _ := mime.ParseMediaType(header.Get("Content-Type")); kind { //nolint:errcheck // a type that is none is not JSON
+	case "application/json":
 		return v.event(ctx, app, body)
+	case formType:
+		return v.interactive(ctx, app, body)
 	}
 	return "", nil
 }

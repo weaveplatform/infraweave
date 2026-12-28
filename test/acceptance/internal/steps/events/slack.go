@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -29,6 +30,10 @@ type slack struct {
 	w      *harness.World
 	fake   *slackapi.Server
 	states map[string]string
+	// asked is the last command or button, and answered what the last
+	// request was answered with.
+	asked    request
+	answered string
 }
 
 func registerSlack(sc *godog.ScenarioContext, w *harness.World) {
@@ -40,6 +45,7 @@ func registerSlack(sc *godog.ScenarioContext, w *harness.World) {
 		return ctx, nil
 	})
 	s.registerMessages(sc)
+	s.registerActions(sc)
 	harness.ProcessOnly(sc, `^Slack and two infraweave servers, A and B, with (an|no) app of the installation's$`, s.start)
 	harness.ProcessOnly(sc, `^token "(\w+)" enters the Slack app "(\w+)" through ([AB])$`, func(ctx context.Context, token, app, replica string) error {
 		a := slackApps[app]
@@ -187,8 +193,13 @@ func (s *slack) send(ctx context.Context, address, app, contentType string, body
 		return fmt.Errorf("send Slack's request: %w", err)
 	}
 	defer func() { _ = res.Body.Close() }()
+	body, err = io.ReadAll(res.Body)
+	if err != nil {
+		return fmt.Errorf("read the answer to Slack: %w", err)
+	}
+	s.answered = string(body)
 	if res.StatusCode != want {
-		return fmt.Errorf("%w: Slack was answered %d", harness.ErrStep, res.StatusCode)
+		return fmt.Errorf("%w: Slack was answered %d %s", harness.ErrStep, res.StatusCode, body)
 	}
 	return nil
 }

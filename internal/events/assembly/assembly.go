@@ -19,6 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/slack"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/calling"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/chatting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/commenting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/delivery"
@@ -222,11 +223,13 @@ type Deps struct {
 	Runs                 policyapi.EventRuns
 	RunFacts             runsapi.CheckFacts
 	RunCards             runsapi.RunCards
+	RunActions           runsapi.Actions
 	Logs                 runsapi.PhaseLogs
 	RunLogs              runsapi.LogFollower
 	Expressions          rendering.Expressions
 	Accounts             accessapi.Accounts
 	Authz                accessapi.Authorizer
+	ChatAccess           accessapi.ChatAuthorizer
 	Spaces               accessapi.Spaces
 	Stacks               stacksapi.Stacks
 	Modules              registryapi.Modules
@@ -254,6 +257,7 @@ type Domain struct {
 	stacks    stacksapi.Stacks
 	slack     *connecting.Service
 	slackChat *posting.Service
+	slackActs *chatting.Service
 	fromSlack *slack.Receiver
 	log       *slog.Logger
 	spaces    accessapi.Spaces
@@ -310,12 +314,21 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		Store: store, Slack: slackClient, Installation: connecting.Installation{Commercial: d.Slack.credentials(), Gov: d.Slack.GovSlack.credentials()},
 		Public: d.Public, Atomic: atomic, Now: d.Now,
 	})
+	slackCalls := slack.NewChat(slackClient, store)
 	slackChat := posting.New(posting.Deps{
-		Name: routing.Slack, System: "Slack", Store: store, Chat: slack.NewChat(slackClient, store), Runs: d.RunCards, Stacks: d.Stacks, Modules: d.Modules,
+		Name: routing.Slack, System: "Slack", Store: store, Chat: slackCalls, Runs: d.RunCards, Stacks: d.Stacks, Modules: d.Modules,
 		Allowed: d.SlackAllowed, Public: d.Public, Now: d.Now,
 		// A replay would post the message again.
 		Atomic: func(ctx context.Context, run func(context.Context) error) error {
 			return tx.Do(ctx, d.DB, tx.Options{NoRetry: true}, run) //nolint:wrapcheck // each step names itself
+		},
+	})
+	slackActs := chatting.New(chatting.Deps{
+		Name: "Slack", Docs: slackDocs, Store: store, System: slackCalls, Messages: slackChat, Access: d.ChatAccess, Runs: d.RunActions, Cards: d.RunCards,
+		Stacks: d.Stacks, Modules: d.Modules, Allowed: d.SlackAllowed, Atomic: atomic, Now: d.Now, Log: d.Log,
+		Enqueue: func(ctx context.Context, key chatting.Key) error {
+			_, err := q.EnqueueTx(ctx, chatting.Kind, key, queue.Account(key.Account.ULID), queue.UniqueKey(key.Digest))
+			return err //nolint:wrapcheck // the queue names the kind
 		},
 	})
 	comments := commenting.New(commenting.Deps{Comments: d.Comments, Atomic: atomic})
@@ -370,7 +383,8 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		stacks:    d.Stacks,
 		slack:     slackApps,
 		slackChat: slackChat,
-		fromSlack: slack.NewReceiver(slack.ReceiverDeps{Apps: slackApps, Now: d.Now, Log: d.Log}),
+		slackActs: slackActs,
+		fromSlack: slack.NewReceiver(slack.ReceiverDeps{Apps: slackApps, Requests: slackActs, Hosts: d.Slack.hosts(), Now: d.Now, Log: d.Log}),
 		log:       d.Log,
 		feedback:  d.Feedback,
 		retention: d.Settings.Retention,
@@ -399,7 +413,7 @@ func Surfaces() []expr.Surface { return []expr.Surface{rendering.Surface()} }
 
 // Jobs are the domain's job handlers, which the scheduler registers.
 func (d *Domain) Jobs() []queue.Registration {
-	return []queue.Registration{{Kind: sending.Kind, Handler: d.sender.Deliver}}
+	return []queue.Registration{{Kind: sending.Kind, Handler: d.sender.Deliver}, {Kind: chatting.Kind, Handler: d.slackActs.Act}}
 }
 
 // EventsAPI is the domain's partial of the API's strict server, which
@@ -506,7 +520,7 @@ func (d *Domain) Cron() []cron.Task {
 	return []cron.Task{{
 		Kind: Prune, Every: time.Hour,
 		Handler: func(ctx context.Context, _ queue.Job) error {
-			return errors.Join(d.sinks.Prune(ctx, d.retention), d.attempts.Prune(ctx, d.retention), d.slackChat.Prune(ctx))
+			return errors.Join(d.sinks.Prune(ctx, d.retention), d.attempts.Prune(ctx, d.retention), d.slackChat.Prune(ctx), d.slackActs.Prune(ctx))
 		},
 	}, {
 		Kind: AssessUsage, Every: 24 * time.Hour,

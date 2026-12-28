@@ -8,7 +8,7 @@
 // New takes a chat system, the store of what was posted to it, and readers
 // of runs, stacks and modules. Deliver sends one delivery, whose target ends
 // in a channel, and Follow answers the channels that show a run or are
-// subscribed to its stack. A refusal that may pass is retried, after as long
+// subscribed to its stack. Show makes a run's message show its planned changes or hide them. A refusal that may pass is retried, after as long
 // as the chat system asked; any other fails the delivery with the system's
 // own code and words.
 //

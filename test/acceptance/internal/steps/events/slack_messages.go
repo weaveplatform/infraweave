@@ -42,6 +42,9 @@ func (s *slack) registerMessages(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^message (\d+) of the channel "(\w+)" eventually says "([^"]+)"$`, func(ctx context.Context, n int, channel, text string) error {
 		return s.eventually(ctx, channel, text, func(all []slackapi.Message) bool { return len(all) >= n && strings.Contains(textOf(all[n-1]), text) })
 	})
+	harness.ProcessOnly(sc, `^message (\d+) of the channel "(\w+)" eventually does not say "([^"]+)"$`, func(ctx context.Context, n int, channel, text string) error {
+		return s.eventually(ctx, channel, "no more "+text, func(all []slackapi.Message) bool { return len(all) >= n && !strings.Contains(textOf(all[n-1]), text) })
+	})
 	harness.ProcessOnly(sc, `^message (\d+) of the channel "(\w+)" says:$`, func(n int, channel string, lines *godog.Table) error {
 		return s.says(n, channel, lines, true)
 	})

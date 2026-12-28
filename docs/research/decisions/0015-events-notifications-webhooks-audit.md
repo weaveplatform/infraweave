@@ -479,11 +479,22 @@ private reply where Teams supports it and otherwise a reply in the thread.
 - **Access** from chat is refused until an admin grants it (C397): through a
   channel grant (`ManagedUserGroupIntegration`), the managed user holding
   that chat ID, or the login policy's `slack` or `teams` input (decisions
-  0007 and 0009). Read allows `subscribe` and showing planned changes; write
-  allows `trigger`, Confirm and Discard. The person is the verified
-  request's, never a value a button carries. Such a change runs through the
-  runs domain's own operation, so locks, approvals and audit entries are the
-  same, and the run's history names the chat user (C401).
+  0007 and 0009). Read allows `subscribe`, `unsubscribe` and showing planned
+  changes; write allows `trigger`, Confirm and Discard. The person is the
+  verified request's, never a value a button carries, and the stack or run is
+  looked up in the account the workspace is connected to. Such a change runs
+  through the runs domain's own operation, so locks and approvals are the
+  same. The run's history and the audit entry committed with the change name
+  the chat user, `Slack user <ID> (<name>)`, after the managed user who holds
+  that chat ID (C401). The ID comes first because people choose the name.
+- **One request acts once.** A request is kept under the SHA-256 of its body
+  and Slack is answered at once, well within its three seconds; a job on the
+  deliveries queue acts on it. The change, its audit entry and the answer
+  commit together, so a repeated job only answers again. Slack describes the
+  person (`users.info`) for the login policy at every request, and a person it
+  does not describe is refused: a missing fact could keep a deny rule from
+  firing. Slack takes answers for 30 minutes, and an older request is not
+  acted on.
 - **Subscriptions.** In scope: they are not superseded
   ([0021](0021-capability-scope-and-supersession.md)). `subscribe` and
   `unsubscribe` maintain `stack_slack_subscriptions` and
@@ -624,6 +635,7 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 | `slack_oauth_states` | state hash | An attempt to connect a workspace: who started it, with which app, and its expiry |
 | `slack_messages` | `(account, workspace, channel, run or thread key)` | `ts`, `last_state_version`, whether it shows the planned changes, and whom it mentions; pruned 90 days after its last change |
 | `stack_slack_subscriptions` | `(owner, workspace, channel)` | The Slack channels subscribed to a stack or module, and their names |
+| `slack_requests` | `(account, SHA-256 of the body)` | A command or button once however often Slack sends it: the sealed request, which holds the address of its answer, and the answer once given; pruned after 24 hours |
 
 The tables of Teams and of the audit shipper are planned with them, in the
 [implementation plan](../../implementation/plan.md):
@@ -821,9 +833,11 @@ failure remains an event/evaluation fact rather than creating a synthetic run.
   `auditTrailSetWebhook`, and ordered shipping across a receiver that fails
   three times.
 - `test/acceptance/features/events/slack.feature` (`@postgres`) runs against a
-  chi server modelling Slack's Web API. It covers inbound signature checks,
-  message editing per run, threading, stale-update suppression, and every
-  command and button with its answer.
+  chi server modelling Slack's Web API. It covers inbound signature checks
+  and connecting. `slack_messages.feature` (`@postgres @objectstore @vcs`)
+  covers message editing per run, threading and stale-update suppression, and
+  `slack_actions.feature`, with the same tags, every command and button with
+  its answer and each way a channel or person gets access.
 - `test/acceptance/features/events/teams.feature` (`@postgres`) covers the
   same against a chi server modelling Microsoft's login, signing keys and
   bot REST API, and each token check.

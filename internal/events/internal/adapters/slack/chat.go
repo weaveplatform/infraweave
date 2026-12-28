@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
@@ -95,13 +94,18 @@ func (c *Chat) Edit(ctx context.Context, to posting.Destination, id string, cont
 	return err
 }
 
-func (c *Chat) send(ctx context.Context, account kernel.AccountID, method string, p payload) (string, error) {
+func (c *Chat) connection(ctx context.Context, account kernel.AccountID) (connecting.Connected, error) {
 	w, err := c.of.Connection(ctx, account)
 	if errors.Is(err, connecting.ErrNotConnected) {
-		return "", posting.ErrNotConnected
+		return w, posting.ErrNotConnected
 	}
+	return w, err //nolint:wrapcheck // the store names the read
+}
+
+func (c *Chat) send(ctx context.Context, account kernel.AccountID, method string, p payload) (string, error) {
+	w, err := c.connection(ctx, account)
 	if err != nil {
-		return "", err //nolint:wrapcheck // the store names the read
+		return "", err
 	}
 	body, err := json.Marshal(p)
 	if err != nil {
@@ -110,9 +114,7 @@ func (c *Chat) send(ctx context.Context, account kernel.AccountID, method string
 	var out struct {
 		TS string `json:"ts"`
 	}
-	err = c.client.call(ctx, w.Environment, method, jsonType, body, &out, func(r *http.Request) {
-		r.Header.Set("Authorization", "Bearer "+string(w.Token.Reveal()))
-	})
+	err = c.client.call(ctx, w.Environment, method, jsonType, body, &out, bearer(w))
 	return out.TS, err
 }
 

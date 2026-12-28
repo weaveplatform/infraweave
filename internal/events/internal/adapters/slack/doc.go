@@ -12,12 +12,14 @@
 // nobody, and a button's value is the run's ID and nothing else. Verify accepts a request signed with an app's
 // secret within five minutes of now. Receiver answers an app's address: it
 // checks the signature over the raw body, then forgets a workspace whose
-// admins removed the app.
+// admins removed the app, or hands on a command or button. Of the address a
+// request gives for its answer only the path is kept, and Answer calls it on the
+// configured host. Person and Channel read what Slack says of them.
 //
 // # Dependencies
 //
-// It imports the connecting, posting and runmessage cores and the domain's port contracts, which it
-// implements, platform/crypt and chi. Assembly constructs the client and
+// It imports the connecting, posting, chatting and runmessage cores and the domain's port contracts, which it
+// implements, internal/access/api, platform/crypt and chi. Assembly constructs the client and
 // mounts the receiver.
 //
 // ref: decision 0015 § "Slack, Teams and pull requests"

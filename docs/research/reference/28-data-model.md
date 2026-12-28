@@ -619,6 +619,7 @@ deployment or blueprint as a nullable column on `stacks` (section 12.3).
 | `slack_integrations` | `account` | app, team ID and name, environment, sealed bot token, connected at | none | unique `(app, team)` | Report 19 section 4; decision 0015 |
 | `slack_messages` | `(account, team, channel, run or thread key)` | Slack's message ID, last run transition shown, whether planned changes show, mentions, updated at | none | `(account, run)`; `(updated at)` | Decision 0015 |
 | `stack_slack_subscriptions` | `(stack or module, team, channel)` | channel name, created at | `stack`, `module` | none beyond the key | Report 19 section 4 |
+| `slack_requests` | `(account, SHA-256 of the body)` | sealed request, whether it is done, the answer and who sees it, created at | none | `(created at)` | Decision 0015 |
 | `slack_app_config` | `account` | app config ID, client ID, client and signing secrets | none | unique app config ID | Decision 0015 |
 | `slack_oauth_states` | SHA-256 of the state | account, who started, app, environment, expiry | none | `(expiry)`; `(account)` | Decision 0015 |
 | `teams_app_config` | `account` | app config ID, tenant, app ID, client secret, cloud | none | unique app config ID | Decision 0015 |
