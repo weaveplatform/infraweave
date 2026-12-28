@@ -201,3 +201,49 @@ func TestUnitShowReadsAFileOfACommit(t *testing.T) {
 		t.Errorf("Show of an unknown commit = %v", err)
 	}
 }
+
+func TestUnitAncestryListsEachCommitBeforeItsParents(t *testing.T) {
+	r, base := repository(t)
+	commit := func(name string) string {
+		write(t, r.Root, name, name)
+		git(t, r.Root, "add", "-A")
+		git(t, r.Root, "commit", "-q", "-m", name)
+		return git(t, r.Root, "rev-parse", "HEAD")
+	}
+	git(t, r.Root, "checkout", "-q", "-b", "topic")
+	topic := commit("topic.txt")
+	git(t, r.Root, "checkout", "-q", "main")
+	trunk := commit("trunk.txt")
+	git(t, r.Root, "merge", "-q", "--no-ff", "-m", "merge", "topic")
+	merge := git(t, r.Root, "rev-parse", "HEAD")
+	git(t, r.Root, "checkout", "-q", "-b", "other", base)
+	commit("other.txt")
+	git(t, r.Root, "checkout", "-q", "main")
+
+	got, err := r.Ancestry(t.Context())
+	if err != nil || len(got) != 4 || got[0] != merge || got[3] != base || !slices.Contains(got, topic) || !slices.Contains(got, trunk) {
+		t.Errorf("Ancestry = %v, %v; want %s, then %s and %s, then %s", got, err, merge, topic, trunk, base)
+	}
+
+	shallow := filepath.Join(t.TempDir(), "shallow")
+	git(t, r.Root, "clone", "-q", "--depth=1", "file:///"+strings.TrimPrefix(filepath.ToSlash(r.Root), "/"), shallow)
+	s, err := Open(t.Context(), Command, shallow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Ancestry(t.Context()); !errors.Is(err, ErrRevision) {
+		t.Errorf("Ancestry of a shallow clone = %v, %v; want ErrRevision", got, err)
+	}
+
+	for _, fails := range []string{"rev-parse", "rev-list"} {
+		broken := &Repo{Root: ".", git: func(_ context.Context, _ string, args ...string) ([]byte, error) {
+			if args[0] == fails {
+				return nil, errors.New(fails)
+			}
+			return []byte("false\n"), nil
+		}}
+		if _, err := broken.Ancestry(t.Context()); err == nil {
+			t.Errorf("a failing %s passed", fails)
+		}
+	}
+}

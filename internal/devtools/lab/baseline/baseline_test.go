@@ -284,7 +284,7 @@ func TestUnitMergeReplacesWhatTheRunRanKeepsTheRestAndDropsTheDeleted(t *testing
 	}
 
 	published := filepath.Join(t.TempDir(), "published")
-	if err := baseline.Publish(out, published, landed); err != nil {
+	if err := baseline.Publish(out, published, landed, baseline.Tree{}); err != nil {
 		t.Fatal(err)
 	}
 	p, err := baseline.Load(published)
@@ -377,7 +377,7 @@ func TestUnitLoadRefusesABaselineItDoesNotKnow(t *testing.T) {
 	if b, err := baseline.Load(dir); err != nil || b.Entries == nil {
 		t.Errorf("a baseline without entries = %+v, %v", b, err)
 	}
-	if err := baseline.Publish(dir, t.TempDir(), "main"); !errors.Is(err, baseline.ErrBaseline) {
+	if err := baseline.Publish(dir, t.TempDir(), "main", baseline.Tree{}); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("Publish to a commit that is no hash: %v", err)
 	}
 	if err := baseline.Expand(t.Context(), t.TempDir(), t.TempDir(), layout(nil)); !errors.Is(err, baseline.ErrBaseline) {
@@ -422,6 +422,8 @@ func artifactGH(commit string, zipped []byte) selection.GH {
 			return []byte(`{"artifacts":[{"id":9,"name":"` + selection.BaselinePrefix + commit + `","expired":false,` + onMain + `}]}`), nil
 		case strings.HasPrefix(path, "actions/artifacts?name="):
 			return []byte(`{"artifacts":[]}`), nil
+		case strings.HasPrefix(path, "actions/workflows/"):
+			return []byte(`{"workflow_runs":[]}`), nil
 		case strings.HasPrefix(path, "git/commits/"):
 			return []byte(`{"tree":{"sha":"tree-of-` + strings.TrimPrefix(path, "git/commits/") + `"}}`), nil
 		case strings.HasPrefix(path, "commits/"):
@@ -435,7 +437,7 @@ func TestUnitFetchDownloadsTheCommitsBaseline(t *testing.T) {
 	index := `{"schema": 3, "commit": "` + landed + `", "entries": {"go-acceptance-packages": {"kind": "profile", "commit": "` + landed + `"}}}`
 	zipped := archive(t, map[string]string{baseline.File: index, "entries/go-acceptance-packages/coverage.out": profile, "entries/": ""})
 	out := filepath.Join(t.TempDir(), "base")
-	if err := baseline.Fetch(t.Context(), artifactGH(landed, zipped), landed, out); err != nil {
+	if err := baseline.Fetch(t.Context(), artifactGH(landed, zipped), baseline.Tree{}, landed, out); err != nil {
 		t.Fatal(err)
 	}
 	if raw, err := repofiles.Read(t, filepath.Join(out, "entries", "go-acceptance-packages", baseline.ProfileFile)); err != nil || string(raw) != profile {
@@ -458,7 +460,7 @@ func TestUnitFetchDownloadsTheCommitsBaseline(t *testing.T) {
 		if name == "another commit's" {
 			commit = first
 		}
-		if err := baseline.Fetch(t.Context(), gh, commit, filepath.Join(t.TempDir(), "base")); !errors.Is(err, baseline.ErrBaseline) {
+		if err := baseline.Fetch(t.Context(), gh, baseline.Tree{}, commit, filepath.Join(t.TempDir(), "base")); !errors.Is(err, baseline.ErrBaseline) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -494,7 +496,7 @@ func TestUnitABaselineMissingAFileOrClashingFailsWhateverReadsIt(t *testing.T) {
 	if err := baseline.Expand(t.Context(), noMeta, filepath.Join(t.TempDir(), "cover"), layout(nil)); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("Expand without the counters' meta file: %v", err)
 	}
-	if err := baseline.Publish(noMeta, filepath.Join(t.TempDir(), "out"), landed); !errors.Is(err, baseline.ErrBaseline) {
+	if err := baseline.Publish(noMeta, filepath.Join(t.TempDir(), "out"), landed, baseline.Tree{}); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("Publish without the counters' meta file: %v", err)
 	}
 	noProfile := handmade(t, nil)
@@ -527,17 +529,17 @@ func TestUnitABaselineMissingAFileOrClashingFailsWhateverReadsIt(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(noEntry, baseline.EntriesDir, "go-acceptance-packages")); err != nil {
 		t.Fatal(err)
 	}
-	if err := baseline.Publish(noEntry, filepath.Join(t.TempDir(), "out"), landed); !errors.Is(err, baseline.ErrBaseline) {
+	if err := baseline.Publish(noEntry, filepath.Join(t.TempDir(), "out"), landed, baseline.Tree{}); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("Publish without an entry's directory: %v", err)
 	}
 	full := t.TempDir()
 	writeFile(t, filepath.Join(full, "x"), "")
-	if err := baseline.Publish(whole, full, landed); !errors.Is(err, baseline.ErrBaseline) {
+	if err := baseline.Publish(whole, full, landed, baseline.Tree{}); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("Publish into a full directory: %v", err)
 	}
 	file := filepath.Join(t.TempDir(), "file")
 	writeFile(t, file, "")
-	if err := baseline.Publish(whole, filepath.Join(file, "out"), landed); !errors.Is(err, baseline.ErrBaseline) {
+	if err := baseline.Publish(whole, filepath.Join(file, "out"), landed, baseline.Tree{}); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("Publish below a file: %v", err)
 	}
 
@@ -579,12 +581,12 @@ func TestUnitFetchRefusesAnArchiveThatNamesAFileTwice(t *testing.T) {
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := baseline.Fetch(t.Context(), artifactGH(landed, buf.Bytes()), landed, filepath.Join(t.TempDir(), "base")); !errors.Is(err, baseline.ErrBaseline) {
+	if err := baseline.Fetch(t.Context(), artifactGH(landed, buf.Bytes()), baseline.Tree{}, landed, filepath.Join(t.TempDir(), "base")); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("an archive naming %s twice: %v", baseline.File, err)
 	}
 	full := t.TempDir()
 	writeFile(t, filepath.Join(full, "x"), "")
-	if err := baseline.Fetch(t.Context(), artifactGH(landed, buf.Bytes()), landed, full); !errors.Is(err, baseline.ErrBaseline) {
+	if err := baseline.Fetch(t.Context(), artifactGH(landed, buf.Bytes()), baseline.Tree{}, landed, full); !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("Fetch into a full directory: %v", err)
 	}
 }
@@ -704,13 +706,13 @@ func TestUnitASuiteKeepsItsEarlierPartsWhileTheyCoverWhatTheNewerLack(t *testing
 // A commit without a record is refused with ErrNoBaseline, which a caller
 // tells from a failed lookup, and never served an ancestor's baseline.
 func TestUnitFetchRefusesACommitWithoutARecord(t *testing.T) {
-	err := baseline.Fetch(t.Context(), artifactGH(first, nil), landed, filepath.Join(t.TempDir(), "base"))
+	err := baseline.Fetch(t.Context(), artifactGH(first, nil), baseline.Tree{}, landed, filepath.Join(t.TempDir(), "base"))
 	if !errors.Is(err, baseline.ErrNoBaseline) || !errors.Is(err, selection.ErrNoRecord) || errors.Is(err, baseline.ErrBaseline) ||
 		!strings.Contains(err.Error(), "no record of "+landed+": no pull-request run tested its tree") {
 		t.Errorf("fetch of a commit without a record = %v; want ErrNoBaseline naming %s", err, landed)
 	}
 	failing := func(context.Context, ...string) ([]byte, error) { return nil, errors.New("HTTP 502") }
-	err = baseline.Fetch(t.Context(), failing, landed, filepath.Join(t.TempDir(), "base"))
+	err = baseline.Fetch(t.Context(), failing, baseline.Tree{}, landed, filepath.Join(t.TempDir(), "base"))
 	if errors.Is(err, baseline.ErrNoBaseline) || !errors.Is(err, baseline.ErrBaseline) {
 		t.Errorf("fetch with an API error = %v; want ErrBaseline, not ErrNoBaseline", err)
 	}
@@ -754,7 +756,7 @@ func TestUnitFetchRekeysTheLandedRunsBaseline(t *testing.T) {
 		return artifactGH(first, nil)(ctx, args...)
 	}
 	out := filepath.Join(t.TempDir(), "base")
-	if err := baseline.Fetch(t.Context(), gh, landed, out); err != nil {
+	if err := baseline.Fetch(t.Context(), gh, baseline.Tree{}, landed, out); err != nil {
 		t.Fatal(err)
 	}
 	b, err := baseline.Load(out)
@@ -772,7 +774,7 @@ func TestUnitFetchRekeysTheLandedRunsBaseline(t *testing.T) {
 			return zipped, nil
 		}
 		return gh(ctx, args...)
-	}, landed, filepath.Join(t.TempDir(), "base"))
+	}, baseline.Tree{}, landed, filepath.Join(t.TempDir(), "base"))
 	if !errors.Is(err, baseline.ErrBaseline) || !strings.Contains(err.Error(), "is the baseline of commit "+merge) {
 		t.Errorf("a landed baseline of another merge commit: %v", err)
 	}

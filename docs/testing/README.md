@@ -553,7 +553,7 @@ every test job to that grammar. The Go unit tests are named `go-unit-tests · <d
   when the test selection selects everything;
 - `Coverage gate (≥95% total, ≥90% per package)`, when the run records
   coverage, merges the run's coverage with `main`'s baseline for what the
-  run skipped, keyed
+  run skipped or cannot run ([below](#main-only-coverage)), keyed
   `unit/<system>`, `go-acceptance-packages`,
   `capability-profile/<capability profile ID>`, one per capability profile
   and one per parallel job partition, and enforces 95% in total and 90%
@@ -638,7 +638,9 @@ no test. `Publish the selection maps and coverage baseline` then runs
 lacks a tested package of `main`'s tree. A landed run that recorded no
 read map or no coverage leaves the pushed commit its first parent's,
 which `maps landed` names as `maps-from` and `baseline-from` and the job
-fetches with `maps fetch` and `baseline fetch` and republishes; a run
+fetches with `maps fetch` and `baseline fetch` and republishes. The
+baseline it publishes also holds the newest coverage of `main`'s own runs
+([below](#main-only-coverage)). A run
 that packed no cache, in mode `packages`, leaves `main`'s caches as they
 are. `publish` finds the run with `infraweave-lab maps landed`, the lookup
 the test selection makes for a merge-base whose record is not published yet.
@@ -689,6 +691,46 @@ in shell:
   each by name and selects nothing;
 - the `miss report` job, which reads the misses and reruns the plan
   wrote and files their issues (fourteen lines, two of them `gh --jq`).
+
+### Main-only coverage
+
+A capability profile whose `runTriggerCadence` is not `pull-request`, one
+of a cloud hosting environment or `vcs-provider-integration`, is covered
+only by its own workflow's runs on `main`:
+`cloud-hosting-environments.yml` or `vcs-provider-integration.yml`. `main`
+can move on while such a run is under way, and the commit it tests can have
+no baseline, so the run's `coverage` job neither reads nor writes `main`'s.
+It uploads what the run covered as a baseline of the tested commit with
+those entries alone, `coverage-baseline-<commit>-<workflow>`, kept 90 days.
+
+`baseline fetch` and `baseline publish` join those uploads into every
+baseline they write. The coverage gate and the Publish workflow go through
+them, so from the moment a run's upload is there, every reader of the newest
+baseline of `main` gets it, and the next push to `main` publishes it as part
+of its own `coverage-baseline-<commit>`, where each later one takes it from:
+
+- They read the newest 10 runs of each of the two workflows on `main` of this
+  repository, and count a run when the checked-out commit descends from the
+  commit it tested. A run of any other branch or a fork never counts.
+- Of one capability profile's coverage, that of the newest commit in `main`'s
+  history is the entry, whichever run ended last. Older coverage stays beside
+  it as a part, `<entry>@<commit>`, while it covers a block the others lack in
+  a file unchanged since. Two runs of one commit are one entry.
+- Uploads are never rewritten, so two runs, or a run and a push, that end
+  together both count.
+- A capability profile the tree no longer has is left out.
+
+A run whose test selection read no maps selects everything and so produces
+every other entry itself; its gate takes the main-only entries of the newest
+record at or before the merge base with `baseline fetch --main-only`.
+
+The Publish run's summary lists, under *Main-only coverage*, each such entry
+and the commit it was recorded at. In a checkout of `main`, this lists what
+its newest commit has:
+
+```sh
+infraweave-lab baseline fetch -o "$(mktemp -d)" "$(git rev-parse origin/main)"
+```
 
 ### Ruleset
 
@@ -769,7 +811,7 @@ request runs is the test selection's decision alone.
   covers changed since its last pass on `main`, and otherwise reports
   that it had nothing to run. What the VCS providers cover is derived
   from their capability profile file; the other two list it by hand. The VCS providers' run feeds `main`'s coverage
-  baseline.
+  baseline ([main-only coverage](#main-only-coverage)).
 - **Every second hour.** `cloud-resource-reaper.yml` runs `infraweave-lab reap`
   against aws, azure, gcp, the test GitHub organization and the hosted VCS
   providers' stale run repositories, at minute 17, from
@@ -820,8 +862,8 @@ request runs is the test selection's decision alone.
   until its base carries `success` for every cloud capability profile. A
   scheduled run on `main`, or a dispatch with `coverage`, deploys the
   `-cover` images it publishes for the commit, and its `coverage` job,
-  after all three platform jobs, merges their coverage into `main`'s
-  baseline once.
+  after all three platform jobs, uploads their coverage for `main`'s
+  baseline ([main-only coverage](#main-only-coverage)).
   Stress runs weekly and on dispatch, needs
   no approval, and its weekly run is skipped when nothing it covers
   changed since its last pass.
@@ -868,6 +910,8 @@ to the test harness alone:
 - **Coverage baseline.** `main`'s coverage per unit system, platform
   capability profile and parallel job partition, which a pull request's gate merges for what
   it skipped.
+- **Main-only coverage.** The coverage of the capability profiles no pull
+  request runs, which their own workflows on `main` record.
 - **Selection miss.** A test the test selection should have selected and did not,
   confirmed by its failing the same way on `main`.
 

@@ -182,7 +182,7 @@ jobs:
             gh run download "$RUN" --name "selection-maps-$MERGE" --dir "$RUNNER_TEMP/landed-maps"
           fi
           if [ -n "$BASELINE_FROM" ]; then
-            "$lab" baseline fetch -o "$RUNNER_TEMP/landed-baseline" "$BASELINE_FROM"
+            "$lab" baseline fetch -o "$RUNNER_TEMP/landed-baseline" "$BASELINE_FROM" > /dev/null
             echo "The landed run recorded no coverage: republishing $BASELINE_FROM's baseline." >> "$GITHUB_STEP_SUMMARY"
           else
             gh run download "$RUN" --name "coverage-baseline-$MERGE" --dir "$RUNNER_TEMP/landed-baseline"
@@ -209,15 +209,19 @@ jobs:
             echo "The pushed commit's run recorded no read map: republishing $MAPS's." >> "$GITHUB_STEP_SUMMARY"
           fi
           if [ "$COVERAGE" != true ]; then
-            "$lab" baseline fetch -o "$RUNNER_TEMP/landed-baseline" "$MAPS"
+            "$lab" baseline fetch -o "$RUNNER_TEMP/landed-baseline" "$MAPS" > /dev/null
             echo "The pushed commit's run recorded no coverage: republishing $MAPS's baseline." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       # What the two steps fetched, each artifact the pushed commit's run
-      # did not upload itself.
+      # did not upload itself. baseline publish joins the coverage that
+      # main's own runs, as the clouds', uploaded since the landed run, and
+      # the summary names the commit each such entry was recorded at.
       - name: Publish under the pushed commit
         id: publish
         if: steps.landed.outcome == 'success' || steps.unrecorded.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           lab="$RUNNER_TEMP/bin/infraweave-lab"
@@ -227,7 +231,7 @@ jobs:
             echo "Published the read map." >> "$GITHUB_STEP_SUMMARY"
           fi
           if [ -d "$RUNNER_TEMP/landed-baseline" ]; then
-            "$lab" baseline publish -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" "$RUNNER_TEMP/landed-baseline"
+            "$lab" baseline publish -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" "$RUNNER_TEMP/landed-baseline" >> "$GITHUB_STEP_SUMMARY"
             echo "baseline=true" >> "$GITHUB_OUTPUT"
             echo "Published the coverage baseline." >> "$GITHUB_STEP_SUMMARY"
           fi

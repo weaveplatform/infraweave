@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,7 +13,6 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/baseline"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	selection "github.com/weaveplatform/infraweave/internal/devtools/lab/testselection/maps"
-	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
 // repository is a Repository whose root is root and whose tree keeps every
@@ -27,6 +25,10 @@ func repository(root string, gh selection.GH) baseline.Repository {
 				CapabilityProfiles:    []string{"local-machine/policy-workflows", "local-machine/retired-profile"},
 				ParallelJobPartitions: corePartition,
 			}, nil
+		},
+		Ancestry: func(context.Context, string) ([]string, error) { return []string{landed, second, first}, nil },
+		FirstParents: func(_ context.Context, _, commit string) ([]string, error) {
+			return []string{commit, second, first}, nil
 		},
 		Changed:  func(context.Context, string, string) ([]string, error) { return nil, nil },
 		Module:   "example.com/cov",
@@ -50,7 +52,7 @@ func runBaseline(t *testing.T, s baseline.Settings, repo baseline.Repository, ar
 func TestUnitTheBaselineCommandsMergeCheckFetchAndPublish(t *testing.T) {
 	bin := coverBinary(t)
 	root := t.TempDir()
-	repo := repository(root, nil)
+	repo := repository(root, (&hub{}).gh)
 	base := filepath.Join(t.TempDir(), "base")
 	out, err := runBaseline(t, baseline.Settings{Output: base, Commit: first}, repo, "merge", firstRun(t, bin))
 	if err != nil || out != "### Coverage baseline\n\n6 entries from this run.\n" {
@@ -158,46 +160,64 @@ func TestUnitTheBaselineCommandsRefuseMissingSettingsAndRepositories(t *testing.
 	}
 }
 
-// With --if-recorded, a commit without a record is a notice, not a
-// failure: nothing is written to --output and the --github-output file
-// records recorded=false. A found baseline records recorded=true, and any
-// other failure still fails.
-func TestUnitFetchReportsACommitWithoutABaselineAndWritesNothing(t *testing.T) {
-	root := t.TempDir()
-	githubOutput := filepath.Join(t.TempDir(), "github-output")
-	out := filepath.Join(t.TempDir(), "base")
-	s := baseline.Settings{Output: out, IfRecorded: true, GitHubOutput: githubOutput}
-	printed, err := runBaseline(t, s, repository(root, artifactGH(first, nil)), "fetch", landed)
-	if err != nil || printed != "::notice::no coverage baseline is recorded for "+landed+"; the cloud coverage is not merged\n" {
-		t.Fatalf("fetch --if-recorded of a commit without a record = %q, %v", printed, err)
+// Every baseline a job reads or main publishes has the newest coverage of
+// main's own runs, and names it.
+func TestUnitFetchAndPublishJoinWhatMainsOwnRunsCovered(t *testing.T) {
+	bin := coverBinary(t)
+	cloud := contributor{
+		workflow: "cloud-hosting-environments.yml", commit: first,
+		baselines: [][]byte{zipped(t, recorded(t, bin, first, map[string][]string{awsJourneys: {"a"}}))},
 	}
-	if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("fetch wrote %s: %v", out, err)
+	h := &hub{
+		published: map[string][]byte{
+			second: zipped(t, recorded(t, bin, second, map[string][]string{azureJourneys: {"b"}, policy: {"b"}})),
+		},
+		runs: []contributor{cloud, {
+			workflow: "vcs-provider-integration.yml", commit: first,
+			baselines: [][]byte{archive(t, map[string]string{baseline.File: `{"schema": 2}`})},
+		}},
 	}
-	if raw, err := repofiles.Read(t, githubOutput); err != nil || string(raw) != "recorded=false\n" {
-		t.Errorf("the GitHub output = %q, %v", raw, err)
-	}
+	repo := repository(t.TempDir(), h.gh)
+	repo.Tree = func(string) (baseline.Tree, error) { return mainTree, nil }
+	joined := "### Main-only coverage\n\n- `" + awsJourneys + "`, recorded at " + first + "\n- `" + azureJourneys + "`, recorded at " + second +
+		"\n- skipped the coverage run 1 recorded at " + first + ": it is of another schema\n"
 
-	zipped := archive(t, map[string]string{baseline.File: `{"schema": 3, "commit": "` + landed + `", "entries": {}}`})
-	found := filepath.Join(t.TempDir(), "found")
-	s.Output = found
-	if _, err := runBaseline(t, s, repository(root, artifactGH(landed, zipped)), "fetch", landed); err != nil {
+	out := filepath.Join(t.TempDir(), "fetched")
+	if printed, err := runBaseline(t, baseline.Settings{Output: out}, repo, "fetch", second); err != nil || printed != joined {
+		t.Fatalf("fetch = %q, %v; want %q", printed, err, joined)
+	}
+	holds(t, out, map[string]string{awsJourneys: first, azureJourneys: second, policy: second})
+
+	// landed has no record: a run that selected everything takes the
+	// newest one's main-only entries, and a push gets what its landed run's
+	// baseline lacks.
+	out = filepath.Join(t.TempDir(), "main-only")
+	if printed, err := runBaseline(t, baseline.Settings{Output: out, MainOnly: true}, repo, "fetch", landed); err != nil || printed != joined {
+		t.Fatalf("fetch --main-only = %q, %v; want %q", printed, err, joined)
+	}
+	holds(t, out, map[string]string{awsJourneys: first, azureJourneys: second})
+	out = filepath.Join(t.TempDir(), "published")
+	merged := recorded(t, bin, second, map[string][]string{policy: {"b"}})
+	if _, err := runBaseline(t, baseline.Settings{Output: out, Commit: landed}, repo, "publish", merged); err != nil {
 		t.Fatal(err)
 	}
-	if raw, err := repofiles.Read(t, githubOutput); err != nil || string(raw) != "recorded=false\nrecorded=true\n" {
-		t.Errorf("the GitHub output after a found baseline = %q, %v", raw, err)
-	}
-	if b, err := baseline.Load(found); err != nil || b.Commit != landed {
-		t.Errorf("the found baseline = %+v, %v", b, err)
-	}
+	holds(t, out, map[string]string{awsJourneys: first, policy: landed})
 
-	failing := func(context.Context, ...string) ([]byte, error) { return nil, errors.New("HTTP 502") }
-	s.Output = filepath.Join(t.TempDir(), "failed")
-	if _, err := runBaseline(t, s, repository(root, failing), "fetch", landed); !errors.Is(err, baseline.ErrBaseline) {
-		t.Errorf("fetch --if-recorded with an API error = %v; want it to fail", err)
+	if _, err := runBaseline(t, baseline.Settings{Output: filepath.Join(t.TempDir(), "out")}, repo, "fetch", landed); !errors.Is(err, baseline.ErrNoBaseline) {
+		t.Errorf("fetch of a commit without a record = %v; want ErrNoBaseline", err)
 	}
-	s.IfRecorded = false
-	if _, err := runBaseline(t, s, repository(root, artifactGH(first, nil)), "fetch", landed); !errors.Is(err, baseline.ErrNoBaseline) {
-		t.Errorf("fetch without --if-recorded of a commit without a record = %v; want ErrNoBaseline", err)
+	h.published, h.runs = nil, nil
+	none := "No baseline of this schema is recorded for " + landed + " or its 2 newest first parents.\n\n### Main-only coverage\n\nNone is recorded.\n"
+	if printed, err := runBaseline(t, baseline.Settings{Output: t.TempDir(), MainOnly: true}, repo, "fetch", landed); err != nil || printed != none {
+		t.Errorf("fetch --main-only without a record = %q, %v; want %q", printed, err, none)
+	}
+	lost := errors.New("no such commit")
+	repo.FirstParents = func(context.Context, string, string) ([]string, error) { return nil, lost }
+	if _, err := runBaseline(t, baseline.Settings{Output: t.TempDir(), MainOnly: true}, repo, "fetch", landed); !errors.Is(err, lost) {
+		t.Errorf("fetch --main-only of an unknown commit: %v", err)
+	}
+	repo.Ancestry = func(context.Context, string) ([]string, error) { return nil, lost }
+	if _, err := runBaseline(t, baseline.Settings{Output: t.TempDir(), Commit: landed}, repo, "publish", merged); !errors.Is(err, lost) {
+		t.Errorf("publish without the history: %v", err)
 	}
 }

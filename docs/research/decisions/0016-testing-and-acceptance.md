@@ -720,8 +720,8 @@ coverage it would contribute is not waived.
   parallel job partition and capability profile the plan left out keeps
   the coverage it recorded when it last ran. `make cover` merges them with
   `go tool covdata` and enforces `.testcoverage.yml`: 95% in total, 90%
-  per package. A pull request whose plan selects everything needs no
-  baseline.
+  per package. A pull request whose plan selects everything takes from
+  the baseline only the capability profiles no pull request runs.
 - **The baseline.** The baseline holds one entry per unit system, per
   parallel job partition and per capability profile. A run replaces the
   entries of what it ran; a deleted parallel job partition or capability
@@ -730,13 +730,14 @@ coverage it would contribute is not waived.
   `main`'s new baseline, beside the read map, keyed by the commit.
   A plan that finds no record, and so no baseline, at its merge-base or
   within its 50 first parents selects everything, so a run without a
-  baseline is a complete run. When the merge-base has no record, as after
+  baseline is a complete run of what pull requests run. When the merge-base has no record, as after
   a pull request merged behind `main` or with a red run, or a direct
   push, the plan diffs from the nearest recorded ancestor, whose maps and
   baseline describe the tree the diff starts from.
-  The version control provider workflow's coverage job, when `main`'s head
-  commit has no recorded baseline (a documentation-only or release-only merge
-  records none), skips the merge with a notice and writes no baseline.
+  The version control provider workflow and the cloud hosting environments'
+  leave their coverage as a baseline of the commit they tested, whether or
+  not `main` has one for it, and every reader and the next push join it into
+  `main`'s, the newest commit's first.
 - **Deployed and cloud runs (D-R).** The server and worker images are
   built with `-cover`. Each provisioned test infrastructure copies
   `GOCOVERDIR` out of its containers and pods before Down, and the run's

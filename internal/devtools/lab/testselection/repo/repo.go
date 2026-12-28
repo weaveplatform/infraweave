@@ -122,6 +122,24 @@ func (r *Repo) FirstParents(ctx context.Context, rev string, n int) ([]string, e
 	return strings.Fields(string(out)), nil
 }
 
+// Ancestry returns the checked-out commit and all its ancestors, each commit
+// before its parents. A shallow clone fails: the commits it lacks would read
+// as commits HEAD does not descend from.
+func (r *Repo) Ancestry(ctx context.Context) ([]string, error) {
+	shallow, err := r.run(ctx, "rev-parse", "--is-shallow-repository")
+	if err != nil {
+		return nil, fmt.Errorf("list the ancestors of HEAD: %w", err)
+	}
+	if strings.TrimSpace(string(shallow)) != "false" {
+		return nil, fmt.Errorf("%w: %s is a shallow clone, which lacks ancestors of HEAD", ErrRevision, r.Root)
+	}
+	out, err := r.run(ctx, "rev-list", "--topo-order", "HEAD", "--")
+	if err != nil {
+		return nil, fmt.Errorf("list the ancestors of HEAD: %w", err)
+	}
+	return strings.Fields(string(out)), nil
+}
+
 func split(out []byte) []string {
 	var paths []string
 	for p := range strings.SplitSeq(string(out), "\x00") {

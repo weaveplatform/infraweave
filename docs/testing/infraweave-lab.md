@@ -542,8 +542,8 @@ absence again.
 | [`changed`](#infraweave-lab-changed) | decides whether a scheduled job has something to run | no | no | `gh`, for the job's runs and the read map |
 | [`baseline merge`](#infraweave-lab-baseline-merge) | merges a run's coverage with `main`'s coverage baseline | no | no | no |
 | [`baseline check`](#infraweave-lab-baseline-check) | reads a coverage baseline back as a coverage gate reads it | no | no | no |
-| [`baseline fetch`](#infraweave-lab-baseline-fetch) | downloads the coverage baseline of a commit's record | no | no | `gh`, for the baseline |
-| [`baseline publish`](#infraweave-lab-baseline-publish) | rekeys a landed run's coverage baseline to `main`'s commit | no | no | no |
+| [`baseline fetch`](#infraweave-lab-baseline-fetch) | downloads the coverage baseline of a commit's record and joins `main`'s own runs' coverage | no | no | `gh`, for the baselines |
+| [`baseline publish`](#infraweave-lab-baseline-publish) | rekeys a landed run's coverage baseline to `main`'s commit and joins `main`'s own runs' coverage | no | no | `gh`, for the runs' coverage |
 | [`gocache age`](#infraweave-lab-gocache-age) | sets every Go cache entry's time two hours back | no | no | no |
 | [`gocache pack`](#infraweave-lab-gocache-pack) | archives the Go cache entries a job used or wrote | no | no | no |
 | [`gocache unpack`](#infraweave-lab-gocache-unpack) | writes archived entries into a Go cache | no | no | no |
@@ -556,8 +556,7 @@ absence again.
 Every command exits 0 when it succeeds and 1 when it fails, after printing
 `infraweave-lab: <error>` to standard error; an unknown command, a missing
 argument and a setting that does not load fail the same way. No command
-has another exit status but `baseline fetch`, which exits 3 when the
-commit has no record. Errors and progress lines go to standard
+has another exit status. Errors and progress lines go to standard
 error, output to standard output.
 
 `run`, `up`, `down`, `verify` and `controls kubernetes` find the
@@ -2488,7 +2487,8 @@ the run's does not, and the base's other entries stay while the working
 tree still has their feature file, capability profile or
 parallel job partition, so a deleted one drops out. A baseline of another schema fails
 the merge. Without `--base` the baseline holds what the run produced
-alone, as when the test selection selects everything. Any other artifact, a
+alone, which is what the coverage jobs of `main`'s own runs upload
+([main-only coverage](README.md#main-only-coverage)). Any other artifact, a
 parallel job partition run without per-feature coverage and a profile artifact
 without `coverage.out` fail the merge. `--cover` writes the result as one
 text profile, `<cover>/baseline/coverage.out`, which `make cover` merges:
@@ -2500,7 +2500,7 @@ superseded, and each dropped entry, as Markdown for the job summary.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--base` | `baseline.base` | Directory of main's baseline that the run's test selection named, whose entries fill in what the run did not produce. | a directory holding baseline.json, as baseline fetch writes it. | none; the baseline holds what the run produced alone, as a test selection that selects everything produces every entry. | in CI, whenever the test selection read maps. |
+| `--base` | `baseline.base` | Directory of main's baseline that the run's test selection named, whose entries fill in what the run did not produce. | a directory holding baseline.json, as baseline fetch writes it. | none; the baseline holds what the run produced alone. | in the coverage job; a run on main of a capability profile no pull request runs uploads its coverage alone. |
 | `--commit` | `baseline.commit` | Commit the run tested, which the baseline names. | a full 40-character commit hash. | none; the command refuses to run without it. | always; CI passes $GITHUB_SHA. |
 | `--cover` | `baseline.cover` | Directory to write the merged coverage to for make cover, as the one text profile baseline/coverage.out, which holds the blocks of the checked-out tree: each entry's blocks of a file changed since its commit are left out. | a path that does not exist or is an empty directory. | none; no profile is written. | in the coverage job, with cover, before make cover; it needs the history back to the oldest entry's commit. |
 | `--output`, `-o` | `baseline.output` | Directory to write the baseline to. | a path that does not exist or is an empty directory. | none; the command refuses to run without it. | always, naming the directory the coverage-baseline artifact uploads. |
@@ -2516,11 +2516,9 @@ directory back as a pull request's coverage gate reads it: `baseline.json`
 loads and names `--commit`, each `profile` entry holds its `coverage.out`,
 and each `covdata` entry's counter files have their meta files in `meta/`.
 A merge that fails partway leaves `entries/` and `meta/` without
-`baseline.json`; the `publish coverage · local-machine ·
-vcs-provider-integration` job of `vcs-provider-integration.yml` runs
-`baseline check` before it
-uploads the `coverage-baseline-<commit>` artifact, the newest of that name
-and so the one every test selection reading the commit fetches, so such a directory
+`baseline.json`; the coverage jobs of `vcs-provider-integration.yml` and
+`cloud-hosting-environments.yml` run `baseline check` before they upload an
+artifact every reader of `main`'s baseline downloads, so such a directory
 fails the job instead of being published.
 
 | Flag | Setting | Does | Values | Default | When |
@@ -2533,7 +2531,7 @@ infraweave-lab baseline check --commit "$GITHUB_SHA" baseline/
 
 #### `infraweave-lab baseline fetch`
 
-`baseline fetch -o <directory> <commit>` downloads, with `gh`, the
+`baseline fetch -o <directory> [--main-only] <commit>` downloads, with `gh`, the
 coverage baseline of the commit's record and checks that its
 `baseline.json` names that commit. The record is the newest unexpired
 `coverage-baseline-<commit>` artifact a run on `main` uploaded or, before
@@ -2542,25 +2540,32 @@ the Publish workflow finishes, the landed pull request's run's
 the commit as `baseline publish` does. The coverage job passes the test selection's
 `maps` commit, whose record the test selection read. An archive name outside the
 directory, a name the archive repeats and an archive over 2 GiB are
-refused. A commit without a record exits 3 with `no record of <commit>:
+refused. A commit without a record fails with `no record of <commit>:
 no pull-request run tested its tree`. It gets an ancestor's baseline
 only where the landed record takes one, when the landed run recorded no
 coverage and the commit holds its first parent's; any other ancestor's
-`baseline merge --commit` would publish as the commit's. Every other
-failure exits 1. With `--if-recorded` a commit without a record prints
-the notice `no coverage baseline is recorded for <commit>; the cloud
-coverage is not merged`, writes nothing to `--output` and exits 0, and
-`--github-output` records `recorded=false`, or `recorded=true` for a
-found baseline, so a job merges only over a baseline it found.
+`baseline merge --commit` would publish as the commit's.
+
+It then joins the coverage of the capability profiles no pull request runs,
+from the `coverage-baseline-<tested commit>` artifacts, with any suffix, of
+their workflows' newest 10 runs on `main` that tested a commit `HEAD` descends
+from; [main-only coverage](README.md#main-only-coverage) has the rules. That
+needs the whole history: a shallow clone fails. An upload of another schema is
+named and skipped, and one that does not download or load fails the command.
+It prints each such entry with the commit it was recorded at as Markdown.
+`--main-only` takes the main-only entries alone, of the newest record among
+the commit and its 50 first parents, and joins the same uploads; a missing
+record, or one of another schema, leaves those uploads alone.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
-| `--github-output` | `baseline.github-output` | File to append recorded=true or recorded=false to. | a path; the step's $GITHUB_OUTPUT. | none: nothing is appended. | with --if-recorded, so later steps run only when a baseline was found. |
-| `--if-recorded` | `baseline.if-recorded` | Report a commit without a recorded baseline instead of failing. | true or false. | false: such a commit exits 3. | in a job whose merge is skipped for a commit without a baseline; it prints a notice, writes nothing to --output and exits 0. |
+| `--main-only` | `baseline.main-only` | Take only the entries of the capability profiles no pull request runs, from the newest record of the commit or of its first parents, and none without a record. | true or false. | false: the whole baseline of the commit's own record, or a failure without one. | in the coverage job of a run that read no maps and so selected everything: it produces every other entry itself. |
 | `--output`, `-o` | `baseline.output` | Directory to write the baseline to. | a path that does not exist or is an empty directory. | none; the command refuses to run without it. | always, naming the directory the coverage-baseline artifact uploads. |
 
 ```sh
 infraweave-lab baseline fetch -o base "$(jq -r .maps test-selection.json)"
+# What main holds of the cloud's coverage now
+infraweave-lab baseline fetch -o base "$(git rev-parse origin/main)"
 ```
 
 #### `infraweave-lab baseline publish`
@@ -2569,8 +2574,10 @@ infraweave-lab baseline fetch -o base "$(jq -r .maps test-selection.json)"
 baseline a landed pull request's run left as the baseline of `--commit`,
 the commit on `main` the pull request became with the same tree: the
 baseline and every entry the run produced name it, and the entries kept
-from older runs keep their commits. The Publish workflow runs it on every
-push to `main`.
+from older runs keep their commits, as does a main-only entry, whose run
+tested the commit it names. It joins the coverage of `main`'s own runs as
+`baseline fetch` does and prints the same list. The Publish workflow runs it
+on a push to `main` whose own run uploaded no baseline.
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
@@ -3009,8 +3016,7 @@ and default.
 | `baseline.commit` | `--commit` | `INFRAWEAVE_LAB_BASELINE_COMMIT` | `baseline check`, `baseline merge`, `baseline publish` |
 | `baseline.base` | `--base` | `INFRAWEAVE_LAB_BASELINE_BASE` | `baseline merge` |
 | `baseline.cover` | `--cover` | `INFRAWEAVE_LAB_BASELINE_COVER` | `baseline merge` |
-| `baseline.if-recorded` | `--if-recorded` | `INFRAWEAVE_LAB_BASELINE_IF_RECORDED` | `baseline fetch` |
-| `baseline.github-output` | `--github-output` | `INFRAWEAVE_LAB_BASELINE_GITHUB_OUTPUT` | `baseline fetch` |
+| `baseline.main-only` | `--main-only` | `INFRAWEAVE_LAB_BASELINE_MAIN_ONLY` | `baseline fetch` |
 | `gocache.directory` | `--directory` | `INFRAWEAVE_LAB_GOCACHE_DIRECTORY` | `gocache age`, `gocache pack`, `gocache unpack` |
 | `gocache.since` | `--since` | `INFRAWEAVE_LAB_GOCACHE_SINCE` | `gocache pack` |
 | `gocache.output` | `--output`, `-o` | `INFRAWEAVE_LAB_GOCACHE_OUTPUT` | `gocache pack` |
@@ -3111,7 +3117,7 @@ covers changed since its last pass; a dispatched run always runs.
 - Nightly: `postgres=next`, and, once for each version control provider,
   `run --hosting-environment local-machine --capability-profile
   vcs-provider-integration --version-control-provider <provider>`, whose
-  coverage then replaces `local-machine/vcs-provider-integration`'s entry
+  coverage is then `local-machine/vcs-provider-integration`'s entry
   of `main`'s baseline; a failed provider files an `issue`.
 - Every second hour, from `main`, in no environment: `reap` on aws, azure, gcp
   and the test GitHub organization (`cloud-resource-reaper.yml`); a failed

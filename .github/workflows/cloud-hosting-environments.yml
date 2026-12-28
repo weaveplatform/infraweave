@@ -30,7 +30,7 @@ name: Cloud hosting environments
 # dispatch always runs what its inputs select, whose values the lab
 # validates. A run starts only from main or a branch named cloud-run/*, and
 # only a run on main posts commit statuses, publishes -cover images and
-# merges coverage into main's baseline. Every job that names an
+# uploads coverage for main's baseline. Every job that names an
 # environment waits for its review and on no other such job, so the
 # reviewer approves the three hosting environments' platform jobs in one
 # dialog or each alone, and they run at the same time, each on its own
@@ -81,7 +81,7 @@ on:
         type: boolean
         default: true
       coverage:
-        description: 'On main, deploy the -cover images of this commit and merge their coverage into the baseline'
+        description: 'On main, deploy the -cover images of this commit and add their coverage to the baseline'
         type: boolean
         default: false
 
@@ -1137,8 +1137,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Every platform job's coverage merged into main's baseline at once,
-  # after all of them end, so no two jobs write the baseline together.
+  # Every platform job's coverage, after all of them end, as a baseline of
+  # the commit they tested holding their entries alone. Main can have moved
+  # on, or have no baseline of this commit, so the job leaves main's as it
+  # is: baseline fetch and baseline publish join this one into the baseline
+  # of every commit that descends from the tested one.
+  # ref: docs/testing/README.md
   coverage:
     name: 'publish coverage · cloud hosting environments'
     needs: [platform]
@@ -1147,24 +1151,16 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      # baseline fetch reads the record of a main commit: its
-      # coverage-baseline artifact, or the one the landed pull request's run
-      # uploaded, which it finds through the commit's pull requests.
-      actions: read
-      pull-requests: read
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
 
-      # The whole history: the merge compares each entry's commit with the
-      # files changed since, which a shallow checkout does not hold.
       - name: Check Out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -1197,40 +1193,29 @@ jobs:
           if compgen -G "$RUNNER_TEMP/run/cover-*" > /dev/null; then
             echo "found=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::no platform job uploaded coverage; the baseline is not merged"
+            echo "::notice::no platform job uploaded coverage; main's baseline keeps what it has"
           fi
-
-      # A commit without a recorded baseline, as a documentation-only merge
-      # leaves, is a notice: the merge is skipped and nothing is written.
-      - name: Fetch main's baseline
-        id: base
-        if: steps.cover.outputs.found == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: '"$RUNNER_TEMP/bin/infraweave-lab" baseline fetch --if-recorded --github-output "$GITHUB_OUTPUT" -o "$RUNNER_TEMP/base" "$GITHUB_SHA"'
 
       # pipefail: without it tee's status is the step's, and a merge that
       # fails partway leaves a directory without baseline.json to upload.
-      - name: Replace the capability profiles' entries
-        if: steps.base.outputs.recorded == 'true'
+      - name: Make the capability profiles' entries
+        if: steps.cover.outputs.found == 'true'
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/bin/infraweave-lab" baseline merge -o "$RUNNER_TEMP/baseline" --commit "$GITHUB_SHA" --base "$RUNNER_TEMP/base" "$RUNNER_TEMP/run" |
+          "$RUNNER_TEMP/bin/infraweave-lab" baseline merge -o "$RUNNER_TEMP/baseline" --commit "$GITHUB_SHA" "$RUNNER_TEMP/run" |
             tee -a "$GITHUB_STEP_SUMMARY"
 
-      # The upload is the newest coverage-baseline-<commit> artifact, which
-      # every test selection reading this commit fetches: a baseline that
-      # does not read back fails the job here instead.
+      # Every reader of main's baseline downloads the upload: one that does
+      # not read back fails the job here instead.
       - name: Check the coverage baseline
-        if: steps.base.outputs.recorded == 'true'
+        if: steps.cover.outputs.found == 'true'
         run: '"$RUNNER_TEMP/bin/infraweave-lab" baseline check --commit "$GITHUB_SHA" "$RUNNER_TEMP/baseline"'
 
       - name: Upload the coverage baseline
-        if: steps.base.outputs.recorded == 'true'
+        if: steps.cover.outputs.found == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-baseline-${{ github.sha }}
+          name: coverage-baseline-${{ github.sha }}-cloud-hosting-environments
           path: ${{ runner.temp }}/baseline
           include-hidden-files: true
           retention-days: 90

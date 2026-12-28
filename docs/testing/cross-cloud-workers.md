@@ -263,8 +263,8 @@ worker controller Pod with its FIPS 140-3 mode and module; see
 [FIPS](#fips).
 
 Before destroying anything, the run copies `GOCOVERDIR` out of the
-server's containers and the workers' Pods. That coverage merges into
-`main`'s coverage baseline.
+server's containers and the workers' Pods. That coverage joins
+`main`'s coverage baseline ([main-only coverage](README.md#main-only-coverage)).
 
 ## Cleanup and readback
 

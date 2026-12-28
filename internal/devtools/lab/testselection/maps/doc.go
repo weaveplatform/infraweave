@@ -35,7 +35,9 @@
 // first of a first-parent chain that has one, a landed one only among the
 // first LandedDepth, downloads its maps and rekeys them to that commit;
 // Require refuses a commit without a record with ErrNoRecord rather than
-// take an ancestor's beyond what Landed takes. An artifact that holds any
+// take an ancestor's beyond what Landed takes. Contributions finds the
+// coverage baselines the runs on main of Contributors uploaded, which hold
+// the coverage no pull request's run records. An artifact that holds any
 // file but reads.json is refused. Every lookup goes through gh api;
 // nothing is written.
 //

@@ -334,11 +334,9 @@ scrape of its request, error and edge-connection series), which tell a
 webhook the provider never sent from one the tunnel lost. Every
 value the run treats as a credential is redacted from them and masked in
 the job's log. The job summary has one line per provider: passed, skipped
-or failed. The runs' coverage replaces the `local-machine/vcs-provider-integration` entry of
-`main`'s coverage baseline.
-When `main`'s head commit has no baseline, as a documentation-only or
-release-only merge leaves, the coverage job skips the merge with a notice
-naming the commit and the run's result is its provider legs'.
+or failed. The runs' coverage is the `local-machine/vcs-provider-integration` entry of
+`main`'s coverage baseline, which every reader joins from the run
+([main-only coverage](README.md#main-only-coverage)).
 
 ## Cleanup and readback
 

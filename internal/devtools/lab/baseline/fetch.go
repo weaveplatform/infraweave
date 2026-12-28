@@ -28,7 +28,7 @@ const maxArchive = 2 << 30
 // parent's: baseline merge --commit publishes what it merged as the
 // run's own, so another tree's coverage would otherwise pass for
 // commit's. It returns ErrNoBaseline when commit has no record.
-func Fetch(ctx context.Context, gh selection.GH, commit, out string) error {
+func Fetch(ctx context.Context, gh selection.GH, tree Tree, commit, out string) error {
 	rec, err := selection.Require(ctx, gh, commit)
 	if errors.Is(err, selection.ErrNoRecord) {
 		return fmt.Errorf("%w: %w", ErrNoBaseline, err)
@@ -37,10 +37,6 @@ func Fetch(ctx context.Context, gh selection.GH, commit, out string) error {
 		return fmt.Errorf("%w: %w", ErrBaseline, err)
 	}
 	name := selection.BaselinePrefix + rec.Baseline.Name
-	archive, err := gh(ctx, "api", fmt.Sprintf("repos/{owner}/{repo}/actions/artifacts/%d/zip", rec.Baseline.ID))
-	if err != nil {
-		return fmt.Errorf("%w: download %s: %w", ErrBaseline, name, err)
-	}
 	dir := out
 	rekey := rec.Baseline.Name != commit
 	if rekey {
@@ -49,13 +45,7 @@ func Fetch(ctx context.Context, gh selection.GH, commit, out string) error {
 		}
 		defer func() { _ = os.RemoveAll(dir) }()
 	}
-	if err := emptyDir(dir); err != nil {
-		return err
-	}
-	if err := unzip(archive, dir); err != nil {
-		return fmt.Errorf("%s: %w", name, err)
-	}
-	b, err := Load(dir)
+	b, err := download(ctx, gh, rec.Baseline.ID, dir)
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
@@ -63,9 +53,25 @@ func Fetch(ctx context.Context, gh selection.GH, commit, out string) error {
 		return fmt.Errorf("%w: %s is the baseline of commit %s", ErrBaseline, name, b.Commit)
 	}
 	if rekey {
-		return Publish(dir, out, commit)
+		return Publish(dir, out, commit, tree)
 	}
 	return nil
+}
+
+// download writes the baseline of artifact id to dir, which must not exist or
+// be empty, and loads it.
+func download(ctx context.Context, gh selection.GH, id int64, dir string) (*Baseline, error) {
+	if err := emptyDir(dir); err != nil {
+		return nil, err
+	}
+	archive, err := gh(ctx, "api", fmt.Sprintf("repos/{owner}/{repo}/actions/artifacts/%d/zip", id))
+	if err != nil {
+		return nil, fmt.Errorf("%w: download artifact %d: %w", ErrBaseline, id, err)
+	}
+	if err := unzip(archive, dir); err != nil {
+		return nil, err
+	}
+	return Load(dir)
 }
 
 // unzip writes the archive's files below out, refusing a name that would
