@@ -37,7 +37,7 @@ func launcherCredentialPrefix(subscription string) string {
 // credential of any other identity, such as a relying party's, is never
 // one. An identity not yet made holds none.
 func (p *Provider) launcherCredentials(ctx context.Context, subscription string) ([]provider.Resource, error) {
-	out, stderr, err := p.cli(p.Redactor).Run(ctx, "az", "identity", "federated-credential", "list", "--identity-name", LauncherIdentity,
+	out, stderr, err := p.run(ctx, "identity", "federated-credential", "list", "--identity-name", LauncherIdentity,
 		"--resource-group", LauncherIdentityGroup, "--subscription", subscription, "--output", "json")
 	if err != nil {
 		if absent(err, stderr) {

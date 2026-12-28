@@ -52,7 +52,9 @@ const AKSServerID = "6dae42f8-4368-4678-94ff-3960e28e3630"
 const FederatedAudience = "api://AzureADTokenExchange"
 
 // SignInInterval is how old the CLI's sign-in may be before Refresh signs
-// it in again, well inside the lifetime of the assertion it holds.
+// it in again. The assertion a sign-in holds expires within minutes; run
+// signs in again when a command needs a token the CLI has not asked for by
+// then.
 const SignInInterval = 30 * time.Minute
 
 // ErrIdentity is returned by VerifyIdentity for credentials that resolve
@@ -70,6 +72,10 @@ var ownerPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
 // absentMarkers are the codes az reports for a resource, or the group it
 // lives in, that does not exist.
 var absentMarkers = []string{"ResourceNotFound", "ResourceGroupNotFound"}
+
+// expiredAssertion is Entra ID's code for a sign-in whose assertion has
+// expired, which refuses the first token for a further audience.
+const expiredAssertion = "AADSTS700024"
 
 var (
 	uuid        = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
@@ -231,7 +237,9 @@ func lookup(env []string, name string) string {
 // CLI's last sign-in is SignInInterval old, signs the CLI in with it.
 // Outside a job that may mint tokens, or without AZURE_CLIENT_ID and
 // AZURE_TENANT_ID, it does nothing.
-func (p *Provider) Refresh(ctx context.Context) error {
+func (p *Provider) Refresh(ctx context.Context) error { return p.refresh(ctx, false) }
+
+func (p *Provider) refresh(ctx context.Context, force bool) error {
 	src, client, tenant, ok := p.job()
 	if !ok {
 		return nil
@@ -250,7 +258,7 @@ func (p *Provider) Refresh(ctx context.Context) error {
 	if err := ciidentity.WriteFile(file, token); err != nil {
 		return fmt.Errorf("%w: %w", provider.ErrUnavailable, err)
 	}
-	if !p.signedIn.IsZero() && p.now().Sub(p.signedIn) < SignInInterval {
+	if !force && !p.signedIn.IsZero() && p.now().Sub(p.signedIn) < SignInInterval {
 		return nil
 	}
 	// az login takes the assertion only as an argument. CLI.Run names the
@@ -265,6 +273,23 @@ func (p *Provider) Refresh(ctx context.Context) error {
 	}
 	p.signedIn = p.now()
 	return nil
+}
+
+// run runs az with args. A command refused because the assertion the CLI
+// signed in with has expired did nothing, so it is run once more after a
+// new sign-in.
+func (p *Provider) run(ctx context.Context, args ...string) (stdout []byte, stderr string, err error) {
+	out, stderr, err := p.cli(p.Redactor).Run(ctx, "az", args...)
+	if !errors.Is(err, command.ErrExit) || !strings.Contains(stderr, expiredAssertion) {
+		return out, stderr, err //nolint:wrapcheck // the CLI names the command
+	}
+	if _, _, _, ok := p.job(); !ok {
+		return out, stderr, err //nolint:wrapcheck // as above
+	}
+	if serr := p.refresh(ctx, true); serr != nil {
+		return out, stderr, errors.Join(err, serr)
+	}
+	return p.cli(p.Redactor).Run(ctx, "az", args...) //nolint:wrapcheck // as above
 }
 
 // check refuses identifiers that miss a key the azure commands need.
@@ -285,7 +310,7 @@ func (p *Provider) VerifyIdentity(ctx context.Context, ids provider.Identifiers)
 		TenantID string `json:"tenantId"`
 		ID       string `json:"id"`
 	}
-	if err := p.readJSON(ctx, &account, "az", "account", "show",
+	if err := p.readJSON(ctx, &account, "account", "show",
 		"--subscription", ids[SubscriptionKey], "--output", "json"); err != nil {
 		return err
 	}
@@ -319,7 +344,7 @@ type quotaUsage struct {
 // usage is every compute quota of the location.
 func (p *Provider) usage(ctx context.Context, ids provider.Identifiers) ([]quotaUsage, error) {
 	var usage []quotaUsage
-	if err := p.readJSON(ctx, &usage, "az", "vm", "list-usage", "--location", ids[LocationKey],
+	if err := p.readJSON(ctx, &usage, "vm", "list-usage", "--location", ids[LocationKey],
 		"--subscription", ids[SubscriptionKey], "--output", "json"); err != nil {
 		return nil, err
 	}
@@ -378,7 +403,7 @@ func (p *Provider) skuOf(ctx context.Context, ids provider.Identifiers, size str
 			Value string `json:"value"`
 		} `json:"capabilities"`
 	}
-	if err := p.readJSON(ctx, &skus, "az", "vm", "list-skus", "--location", ids[LocationKey],
+	if err := p.readJSON(ctx, &skus, "vm", "list-skus", "--location", ids[LocationKey],
 		"--subscription", ids[SubscriptionKey], "--resource-type", "virtualMachines", "--size", size, "--output", "json"); err != nil {
 		return sku{}, err
 	}
@@ -522,7 +547,7 @@ func (p *Provider) RunningVCPUs(ctx context.Context, ids provider.Identifiers, o
 		} `json:"sku"`
 	}
 	query := fmt.Sprintf(`[?tags."%s"=='%s']`, journal.OwnerLabel, owner)
-	if err := p.readJSON(ctx, &sets, "az", "vmss", "list", "--subscription", ids[SubscriptionKey],
+	if err := p.readJSON(ctx, &sets, "vmss", "list", "--subscription", ids[SubscriptionKey],
 		"--query", query, "--output", "json"); err != nil {
 		return 0, err
 	}
@@ -545,7 +570,7 @@ func (p *Provider) Cluster(ctx context.Context, ids provider.Identifiers, name s
 	if err := p.check(ids); err != nil {
 		return provider.ClusterAbsent, err
 	}
-	out, stderr, err := p.cli(p.Redactor).Run(ctx, "az", "aks", "show", "--subscription", ids[SubscriptionKey],
+	out, stderr, err := p.run(ctx, "aks", "show", "--subscription", ids[SubscriptionKey],
 		"--resource-group", ids[ResourceGroupKey], "--name", name, "--output", "json")
 	if err != nil {
 		if errors.Is(err, command.ErrExit) && containsAny(stderr, absentMarkers) {
@@ -613,11 +638,11 @@ func (p *Provider) Owned(ctx context.Context, ids provider.Identifiers, owner st
 	}
 	tag := journal.OwnerLabel + "=" + owner
 	var resources, groups []entry
-	if err := p.readJSON(ctx, &resources, "az", "resource", "list", "--subscription", ids[SubscriptionKey],
+	if err := p.readJSON(ctx, &resources, "resource", "list", "--subscription", ids[SubscriptionKey],
 		"--tag", tag, "--output", "json"); err != nil {
 		return nil, err
 	}
-	if err := p.readJSON(ctx, &groups, "az", "group", "list", "--subscription", ids[SubscriptionKey],
+	if err := p.readJSON(ctx, &groups, "group", "list", "--subscription", ids[SubscriptionKey],
 		"--tag", tag, "--output", "json"); err != nil {
 		return nil, err
 	}
@@ -663,13 +688,13 @@ func (p *Provider) Present(ctx context.Context, ids provider.Identifiers, r prov
 	}
 	if r.Kind == groupKind {
 		var exists bool
-		if err := p.readJSON(ctx, &exists, "az", "group", "exists", "--name", parts[2],
+		if err := p.readJSON(ctx, &exists, "group", "exists", "--name", parts[2],
 			"--subscription", ids[SubscriptionKey], "--output", "json"); err != nil {
 			return false, err
 		}
 		return exists, nil
 	}
-	_, stderr, err := p.cli(p.Redactor).Run(ctx, "az", "resource", "show", "--ids", r.ID, "--subscription", ids[SubscriptionKey], "--output", "json")
+	_, stderr, err := p.run(ctx, "resource", "show", "--ids", r.ID, "--subscription", ids[SubscriptionKey], "--output", "json")
 	if err != nil {
 		if errors.Is(err, command.ErrExit) && containsAny(stderr, absentMarkers) {
 			return false, nil
@@ -679,10 +704,19 @@ func (p *Provider) Present(ctx context.Context, ids provider.Identifiers, r prov
 	return true, nil
 }
 
-// readJSON decodes the standard output of the command az, args into v.
-func (p *Provider) readJSON(ctx context.Context, v any, name string, args ...string) error {
-	if err := p.cli(p.Redactor).JSON(ctx, v, name, args...); err != nil {
-		return fmt.Errorf("azure: %w", err)
+// readJSON decodes the standard output of az with args into v. A command
+// that exits non-zero, or answers anything but JSON, is ErrUnavailable, and
+// also errGone when it names a resource that does not exist.
+func (p *Provider) readJSON(ctx context.Context, v any, args ...string) error {
+	out, stderr, err := p.run(ctx, args...)
+	if err != nil {
+		if absent(err, stderr) {
+			err = fmt.Errorf("%w: %w", errGone, err)
+		}
+		return fmt.Errorf("azure: %w", unavailable(err))
+	}
+	if err := json.Unmarshal(out, v); err != nil {
+		return fmt.Errorf("azure: %w: az %s answered malformed JSON", provider.ErrUnavailable, args[0])
 	}
 	return nil
 }

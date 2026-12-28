@@ -156,10 +156,10 @@ func (p *Provider) LabResources(ctx context.Context, ids provider.Identifiers) (
 	}
 	query := fmt.Sprintf(`[?tags."%s"]`, journal.OwnerLabel)
 	var groups, resources []entry
-	if err := p.readJSON(ctx, &groups, "az", "group", "list", "--subscription", ids[SubscriptionKey], "--query", query, "--output", "json"); err != nil {
+	if err := p.readJSON(ctx, &groups, "group", "list", "--subscription", ids[SubscriptionKey], "--query", query, "--output", "json"); err != nil {
 		return nil, err
 	}
-	if err := p.readJSON(ctx, &resources, "az", "resource", "list", "--subscription", ids[SubscriptionKey], "--query", query, "--output", "json"); err != nil {
+	if err := p.readJSON(ctx, &resources, "resource", "list", "--subscription", ids[SubscriptionKey], "--query", query, "--output", "json"); err != nil {
 		return nil, err
 	}
 	var out []provider.Resource
@@ -301,7 +301,7 @@ func absent(err error, stderr string) bool {
 // unless the owner tag equals owner. This is the one place that attributes
 // a resource to its owner before a delete.
 func (p *Provider) verifyTags(ctx context.Context, owner string, args ...string) error {
-	out, stderr, err := p.cli(p.Redactor).Run(ctx, "az", args...)
+	out, stderr, err := p.run(ctx, args...)
 	if err != nil {
 		if absent(err, stderr) {
 			return errGone
@@ -326,7 +326,7 @@ func (p *Provider) verifyResource(ctx context.Context, t target, id string) erro
 // act runs a command that changes the cloud; a refusal that says the
 // resource does not exist is errGone.
 func (p *Provider) act(ctx context.Context, args ...string) ([]byte, error) {
-	out, stderr, err := p.cli(p.Redactor).Run(ctx, "az", args...)
+	out, stderr, err := p.run(ctx, args...)
 	if err != nil {
 		if absent(err, stderr) {
 			return nil, errGone
@@ -373,7 +373,7 @@ func removeGroup(ctx context.Context, p *Provider, t target) error {
 	}
 	return until(ctx, t.poll, func() (bool, error) {
 		var exists bool
-		if err := p.readJSON(ctx, &exists, "az", "group", "exists", "--name", a.group, "--subscription", t.subscription, "--output", "json"); err != nil {
+		if err := p.readJSON(ctx, &exists, "group", "exists", "--name", a.group, "--subscription", t.subscription, "--output", "json"); err != nil {
 			return false, err
 		}
 		return !exists, nil
@@ -395,7 +395,7 @@ func removeCluster(ctx context.Context, p *Provider, t target) error {
 		return err
 	}
 	return until(ctx, t.poll, func() (bool, error) {
-		_, stderr, err := p.cli(p.Redactor).Run(ctx, "az", "aks", "show", "--subscription", t.subscription, "--resource-group", a.group, "--name", name, "--output", "json")
+		_, stderr, err := p.run(ctx, "aks", "show", "--subscription", t.subscription, "--resource-group", a.group, "--name", name, "--output", "json")
 		if err != nil {
 			if absent(err, stderr) {
 				return true, nil
@@ -431,7 +431,6 @@ func removeNATGateway(ctx context.Context, p *Provider, t target) error {
 	if err := p.readJSON(
 		ctx,
 		&subnets,
-		"az",
 		"network",
 		"nat",
 		"gateway",
@@ -571,24 +570,12 @@ func (p *Provider) ownedUntagged(ctx context.Context, ids provider.Identifiers, 
 		if e.Tags[journal.OwnerLabel] != owner {
 			continue
 		}
-		scopes, err := p.assignmentScopes(ctx, subscription, e)
-		if err != nil {
+		found, err := p.assignments(ctx, subscription, owner, e)
+		// The search still lists a resource for a while after its delete.
+		if err != nil && !errors.Is(err, errGone) {
 			return nil, err
 		}
-		for _, at := range scopes {
-			var assignments []entry
-			if err := p.readJSON(ctx, &assignments, "az", "role", "assignment", "list", "--scope", at,
-				"--subscription", subscription, "--output", "json"); err != nil {
-				return nil, err
-			}
-			for _, a := range assignments {
-				scope, err := assignmentScope(subscription, a.ID)
-				if err != nil || !strings.EqualFold(scope, e.ID) {
-					continue
-				}
-				out = append(out, provider.Resource{Kind: roleAssignmentKind, ID: a.ID, Scope: e.Location, Owner: owner})
-			}
-		}
+		out = append(out, found...)
 	}
 	credentials, err := p.launcherCredentials(ctx, subscription)
 	if err != nil {
@@ -604,7 +591,7 @@ func (p *Provider) ownedUntagged(ctx context.Context, ids provider.Identifiers, 
 		return out, nil
 	}
 	var sets []entry
-	if err := p.readJSON(ctx, &sets, "az", "network", "dns", "record-set", "list", "--resource-group", group,
+	if err := p.readJSON(ctx, &sets, "network", "dns", "record-set", "list", "--resource-group", group,
 		"--zone-name", zone, "--subscription", subscription, "--output", "json"); err != nil {
 		return nil, err
 	}
@@ -613,6 +600,30 @@ func (p *Provider) ownedUntagged(ctx context.Context, ids provider.Identifiers, 
 		name := s.ID[strings.LastIndex(s.ID, "/")+1:]
 		if slices.ContainsFunc(recordTypes, func(t string) bool { return strings.EqualFold(t, kind) }) && ownsRecord(owner, name) {
 			out = append(out, provider.Resource{Kind: dnsRecordKind, ID: s.ID, Scope: "global", Owner: owner})
+		}
+	}
+	return out, nil
+}
+
+// assignments are the role assignments on e, a resource of owner's.
+func (p *Provider) assignments(ctx context.Context, subscription, owner string, e entry) ([]provider.Resource, error) {
+	scopes, err := p.assignmentScopes(ctx, subscription, e)
+	if err != nil {
+		return nil, err
+	}
+	var out []provider.Resource
+	for _, at := range scopes {
+		var listed []entry
+		if err := p.readJSON(ctx, &listed, "role", "assignment", "list", "--scope", at,
+			"--subscription", subscription, "--output", "json"); err != nil {
+			return nil, err
+		}
+		for _, a := range listed {
+			scope, err := assignmentScope(subscription, a.ID)
+			if err != nil || !strings.EqualFold(scope, e.ID) {
+				continue
+			}
+			out = append(out, provider.Resource{Kind: roleAssignmentKind, ID: a.ID, Scope: e.Location, Owner: owner})
 		}
 	}
 	return out, nil
@@ -629,7 +640,7 @@ func (p *Provider) assignmentScopes(ctx context.Context, subscription string, e 
 		return scopes, nil
 	}
 	var containers []entry
-	if err := p.readJSON(ctx, &containers, "az", "storage", "container-rm", "list", "--storage-account", e.ID,
+	if err := p.readJSON(ctx, &containers, "storage", "container-rm", "list", "--storage-account", e.ID,
 		"--subscription", subscription, "--output", "json"); err != nil {
 		return nil, err
 	}

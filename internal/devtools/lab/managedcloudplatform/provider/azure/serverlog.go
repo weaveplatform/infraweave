@@ -51,7 +51,7 @@ func (p *Provider) ServerLog(ctx context.Context, d provider.Deployment, since t
 		return nil, ErrServerLogDeployment
 	}
 	var customer string
-	if err := p.readJSON(ctx, &customer, "az", "monitor", "log-analytics", "workspace", "show", "--ids", workspace,
+	if err := p.readJSON(ctx, &customer, "monitor", "log-analytics", "workspace", "show", "--ids", workspace,
 		"--query", "customerId", "--output", "json"); err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func (p *Provider) ServerLog(ctx context.Context, d provider.Deployment, since t
 	var rows []struct {
 		Log string `json:"Log_s"` //nolint:tagliatelle // the table's column
 	}
-	if err := p.readJSON(ctx, &rows, "az", "monitor", "log-analytics", "query", "--workspace", customer,
+	if err := p.readJSON(ctx, &rows, "monitor", "log-analytics", "query", "--workspace", customer,
 		"--analytics-query", query, "--timespan", "P1D", "--output", "json"); err != nil {
 		return nil, err
 	}

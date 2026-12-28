@@ -897,3 +897,21 @@ func TestUnitAnOwnerSearchThatCannotListAnAccountsContainersFails(t *testing.T) 
 		t.Errorf("Owned = %+v, %v; want nil and ErrUnavailable", got, err)
 	}
 }
+
+func TestUnitAnOwnerSearchKeepsAResourceDeletedAfterItWasListed(t *testing.T) {
+	zone := "/subscriptions/" + subscription + "/resourceGroups/" + group + "/providers/Microsoft.Network/privateDnsZones/db.example"
+	p, _ := reaper(
+		t,
+		rule("az", 3, "", "ERROR: (ResourceNotFound) The Resource was not found.", "role", "assignment", "list"),
+		rule("az", 0, fmt.Sprintf(`[{"id":%q,"type":"Microsoft.Network/privateDnsZones","location":"global","tags":{"io.infraweave.lab.owner":%q}}]`, zone, reapOwner),
+			"", "resource", "list"),
+		rule("az", 0, "[]", "", "group", "list"),
+		rule("az", 0, "[]", "", "identity", "federated-credential", "list"),
+		rule("az", 0, "[]", "", "network", "dns", "record-set", "list"),
+	)
+	// Listed still, so the readback reads again until the search drops it.
+	got, err := p.Owned(t.Context(), labIDs, reapOwner)
+	if err != nil || len(got) != 1 || got[0].ID != zone {
+		t.Errorf("Owned = %+v, %v; want the zone alone", got, err)
+	}
+}
