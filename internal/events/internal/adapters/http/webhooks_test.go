@@ -159,7 +159,7 @@ func TestUnitWebhookOperations(t *testing.T) {
 	var updated webhooks.Input
 	var set []webhooks.Header
 	h := hooks{updated: &updated, headers: &set}
-	s := http.New(service{}, h, attempts{}, h)
+	s := http.New(http.Deps{Inbox: service{}, Webhooks: h, Attempts: attempts{}, Spaces: h})
 	one, _ := hookCalls(s)
 	for name, call := range one {
 		want := hookAnswer
@@ -200,7 +200,7 @@ func TestUnitWebhookOperationFailures(t *testing.T) {
 		&webhooks.Denied{Action: accessapi.ActionSpaceAdmin}: 403,
 	} {
 		h := hooks{err: err}
-		one, many := hookCalls(http.New(service{}, h, attempts{}, h))
+		one, many := hookCalls(http.New(http.Deps{Inbox: service{}, Webhooks: h, Attempts: attempts{}, Spaces: h}))
 		for name, call := range one {
 			if _, got := call(signedIn(t)); got == nil || status(got) != want {
 				t.Errorf("%s of %v answers %v", name, err, got)
@@ -219,7 +219,7 @@ func TestUnitWebhookOperationFailures(t *testing.T) {
 		}
 	}
 	h := hooks{down: "spaces"}
-	one, _ := hookCalls(http.New(service{}, h, attempts{}, h))
+	one, _ := hookCalls(http.New(http.Deps{Inbox: service{}, Webhooks: h, Attempts: attempts{}, Spaces: h}))
 	for name, call := range one {
 		if _, got := call(signedIn(t)); !errors.Is(got, errDown) {
 			t.Errorf("%s without the spaces' names answers %v", name, got)

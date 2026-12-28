@@ -2,6 +2,7 @@ package http
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -84,26 +85,46 @@ func (q Require) Middleware(require func(*http.Request) (accessapi.Required, boo
 				next.ServeHTTP(w, r)
 				return
 			}
-			allowed, answered := q.decide(w, r, p, req)
-			if !answered && allowed {
-				next.ServeHTTP(w, r)
-				return
-			}
-			if !answered {
+			id := entityID(r, req)
+			err := q.decide(r.Context(), p, req, id)
+			switch {
+			case err == nil:
+				ctx := accessapi.WithRedecide(r.Context(), func(ctx context.Context, p kernel.Principal) error {
+					err := q.decide(ctx, p, req, id)
+					if errors.Is(err, errHidden) || errors.Is(err, errForbidden) {
+						return accessapi.ErrNotAllowed
+					}
+					return err
+				})
+				next.ServeHTTP(w, r.WithContext(ctx))
+			case errors.Is(err, errHidden):
+				hidden(w, req.Subject.Entity, id)
+			case errors.Is(err, errForbidden):
 				forbid(w, req)
+			default:
+				problem.ResponseError(w, r, err)
 			}
 		})
 	}
 }
 
-// decide reports whether p may make r, or answers r itself, reporting
-// answered, for a subject that is missing or hidden or a failed check.
-func (q Require) decide(w http.ResponseWriter, r *http.Request, p kernel.Principal, req accessapi.Required) (allowed, answered bool) {
-	ctx := r.Context()
-	var err error
+// The refusals of decide: an entity that is missing or that the caller cannot
+// read, and an action it may not perform.
+var (
+	errHidden    = errors.New("the subject is missing or hidden")
+	errForbidden = errors.New("the action is not allowed")
+)
+
+// decide refuses with errHidden or errForbidden what p may not do of req on
+// the entity id; any other error is a check that failed.
+func (q Require) decide(ctx context.Context, p kernel.Principal, req accessapi.Required, id string) error {
+	var (
+		allowed bool
+		err     error
+	)
 	switch req.Subject.Kind {
 	case accessapi.SubjectOrganization, accessapi.SubjectList:
-		return true, false
+		return nil
 	case accessapi.SubjectAccount:
 		allowed, err = anyOf(req, func(a accessapi.Action) (bool, error) {
 			return q.authz.Authorize(ctx, p, a, p.AccountID.ULID)
@@ -113,35 +134,34 @@ func (q Require) decide(w http.ResponseWriter, r *http.Request, p kernel.Princip
 			return q.authz.Holds(ctx, p, a)
 		})
 	default:
-		return q.decideEntity(w, r, p, req)
+		allowed, err = q.decideEntity(ctx, p, req, id)
 	}
-	if err != nil {
-		problem.Failure(w, err)
-		return false, true
+	if err == nil && !allowed {
+		return errForbidden
 	}
-	return allowed, false
+	return err
 }
 
-// decideEntity decides a path, body or query subject. A query subject
-// whose parameter is absent decides on the top space, as a body subject
-// without its field does.
-func (q Require) decideEntity(w http.ResponseWriter, r *http.Request, p kernel.Principal, req accessapi.Required) (allowed, answered bool) {
-	ctx := r.Context()
+// entityID is the entity that r names as req's subject, empty when it names
+// none, which decides on the top space.
+func entityID(r *http.Request, req accessapi.Required) string {
+	switch s := req.Subject; s.Kind {
+	case accessapi.SubjectBody:
+		return bodyField(r, s.Field)
+	case accessapi.SubjectQuery:
+		return r.URL.Query().Get(s.Param)
+	default:
+		return req.Params[s.Param]
+	}
+}
+
+// decideEntity decides a path, body or query subject.
+func (q Require) decideEntity(ctx context.Context, p kernel.Principal, req accessapi.Required, id string) (bool, error) {
 	s := req.Subject
 	lookup, ok := q.subjects.of(s.Entity)
 	if !ok {
-		problem.Write(w, problem.NotImplemented.New(fmt.Sprintf(
-			"No domain serves the %s this operation acts on yet.", s.Entity)))
-		return false, true
-	}
-	var id string
-	switch s.Kind {
-	case accessapi.SubjectBody:
-		id = bodyField(r, s.Field)
-	case accessapi.SubjectQuery:
-		id = r.URL.Query().Get(s.Param)
-	default:
-		id = req.Params[s.Param]
+		//nolint:wrapcheck // a problem, answered as it is
+		return false, problem.NotImplemented.Error(fmt.Sprintf("No domain serves the %s this operation acts on yet.", s.Entity))
 	}
 	space := p.AccountID.ULID
 	if id != "" {
@@ -149,35 +169,28 @@ func (q Require) decideEntity(w http.ResponseWriter, r *http.Request, p kernel.P
 		space, err = lookup(ctx, p.AccountID, id)
 		switch {
 		case errors.Is(err, accessapi.ErrNoSubject):
-			hidden(w, s.Entity, id)
-			return false, true
+			return false, errHidden
 		case err != nil:
-			problem.ResponseError(w, r, err)
-			return false, true
+			return false, err
 		}
 	}
 	read, err := q.authz.Authorize(ctx, p, accessapi.ActionSpaceRead, space)
-	if err == nil && read {
-		allowed, err = anyOf(req, func(a accessapi.Action) (bool, error) {
-			return q.authz.Authorize(ctx, p, a, space)
-		})
-	}
 	switch {
 	case err != nil:
-		problem.Failure(w, err)
-		return false, true
+		return false, err //nolint:wrapcheck // the authorizer names the check
 	case !read:
-		hidden(w, s.Entity, id)
-		return false, true
+		return false, errHidden
 	}
 	// The evaluator decides an action without its subject, so the
 	// in-run restriction on reading runs, tasks and logs, which its
 	// stack's space would allow, is applied here, once the subject is
 	// known to be visible.
 	if p.Kind == kernel.PrincipalRun && authz.RunDenied(req.Action, s.Entity) {
-		return false, false
+		return false, nil
 	}
-	return allowed, false
+	return anyOf(req, func(a accessapi.Action) (bool, error) {
+		return q.authz.Authorize(ctx, p, a, space)
+	})
 }
 
 // bodyField is the string at the dotted field of r's JSON body, or empty

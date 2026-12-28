@@ -1266,6 +1266,10 @@ func (UnimplementedStrict) PublicWorkerPool(context.Context, PublicWorkerPoolReq
 	return nil, &problem.NotImplementedError{OperationID: "publicWorkerPool", Route: "GET /public-worker-pool"}
 }
 
+func (UnimplementedStrict) PublicWorkerPoolStream(context.Context, PublicWorkerPoolStreamRequestObject) (PublicWorkerPoolStreamResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "publicWorkerPoolStream", Route: "GET /public-worker-pool/stream"}
+}
+
 func (UnimplementedStrict) Repositories(context.Context, RepositoriesRequestObject) (RepositoriesResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "repositories", Route: "GET /repositories"}
 }
@@ -1338,12 +1342,20 @@ func (UnimplementedStrict) RunLogsDownloadURL(context.Context, RunLogsDownloadUR
 	return nil, &problem.NotImplementedError{OperationID: "runLogsDownloadURL", Route: "GET /runs/{runId}/logs-download-url"}
 }
 
+func (UnimplementedStrict) RunLogsStream(context.Context, RunLogsStreamRequestObject) (RunLogsStreamResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "runLogsStream", Route: "GET /runs/{runId}/logs/stream"}
+}
+
 func (UnimplementedStrict) RunPolicyReceiptSample(context.Context, RunPolicyReceiptSampleRequestObject) (RunPolicyReceiptSampleResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "runPolicyReceiptSample", Route: "GET /runs/{runId}/policy-receipt-sample"}
 }
 
 func (UnimplementedStrict) RunStack(context.Context, RunStackRequestObject) (RunStackResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "runStack", Route: "GET /runs/{runId}/stack"}
+}
+
+func (UnimplementedStrict) RunStream(context.Context, RunStreamRequestObject) (RunStreamResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "runStream", Route: "GET /runs/{runId}/stream"}
 }
 
 func (UnimplementedStrict) SamlDelete(context.Context, SamlDeleteRequestObject) (SamlDeleteResponseObject, error) {
@@ -1756,6 +1768,10 @@ func (UnimplementedStrict) RunProposeLocalWorkspace(context.Context, RunProposeL
 
 func (UnimplementedStrict) RunReview(context.Context, RunReviewRequestObject) (RunReviewResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "runReview", Route: "POST /stacks/{stackId}/runs/review"}
+}
+
+func (UnimplementedStrict) StackRunsStream(context.Context, StackRunsStreamRequestObject) (StackRunsStreamResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "stackRunsStream", Route: "GET /stacks/{stackId}/runs/stream"}
 }
 
 func (UnimplementedStrict) RunCancel(context.Context, RunCancelRequestObject) (RunCancelResponseObject, error) {
@@ -2264,6 +2280,10 @@ func (UnimplementedStrict) WorkerPoolSearchWorkers(context.Context, WorkerPoolSe
 
 func (UnimplementedStrict) WorkerPoolSearchWorkersSuggestions(context.Context, WorkerPoolSearchWorkersSuggestionsRequestObject) (WorkerPoolSearchWorkersSuggestionsResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "workerPoolSearchWorkersSuggestions", Route: "GET /worker-pools/{workerPoolId}/search-workers-suggestions"}
+}
+
+func (UnimplementedStrict) WorkerPoolStream(context.Context, WorkerPoolStreamRequestObject) (WorkerPoolStreamResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "workerPoolStream", Route: "GET /worker-pools/{workerPoolId}/stream"}
 }
 
 func (UnimplementedStrict) WorkerDrainSet(context.Context, WorkerDrainSetRequestObject) (WorkerDrainSetResponseObject, error) {

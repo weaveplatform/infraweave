@@ -7,6 +7,8 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 	"github.com/weaveplatform/infraweave/internal/workers/internal/core/pool"
 )
 
@@ -35,11 +37,22 @@ func (s *Service) DrainSet(ctx context.Context, acct kernel.AccountID, poolID, i
 	if err != nil {
 		return Worker{}, &pool.Missing{Kind: "worker", ID: id}
 	}
-	w, err := s.store.Drain(ctx, acct, p.ID, ulid, drain)
+	change := workersapi.WorkerUndrained
+	if drain {
+		change = workersapi.WorkerDrained
+	}
+	var w Worker
+	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		var changed bool
+		if w, changed, err = s.store.Drain(ctx, acct, p.ID, ulid, drain); err != nil || !changed {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		return s.tell(ctx, change, w)
+	})
 	if errors.Is(err, ErrNotFound) {
 		return Worker{}, &pool.Missing{Kind: "worker", ID: id}
 	}
-	return w, err //nolint:wrapcheck // the store names the write
+	return w, err //nolint:wrapcheck // the store's or the outbox's
 }
 
 // Cycle asks every worker of acct's pool named to exit: an idle launcher

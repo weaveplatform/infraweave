@@ -36,6 +36,22 @@ func (s *Store) Entered(ctx context.Context, acct kernel.AccountID, run kernel.U
 	return *v, true, nil
 }
 
+// After reads the first state acct's run entered after state version version,
+// and false when it entered none.
+func (s *Store) After(ctx context.Context, acct kernel.AccountID, run kernel.ULID, version int64) (logs.Transition, bool, error) {
+	var t logs.Transition
+	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT sequence, state, timestamp FROM run_state_transitions
+		WHERE account_id = $1 AND run_id = $2 AND sequence > $3 ORDER BY sequence LIMIT 1`, acct, run, version).
+		Scan(&t.Version, &t.State, &t.At)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return t, false, nil
+	case err != nil:
+		return t, false, fmt.Errorf("runs: read what run %s entered after %d: %w", run, version, sql.Unavailable(err))
+	}
+	return t, true, nil
+}
+
 // Chunks reads up to limit of acct's run's log chunks of state version
 // version, from sequence number from on, in sequence order.
 func (s *Store) Chunks(ctx context.Context, acct kernel.AccountID, run kernel.ULID, version, from int64, limit int) ([]report.Chunk, error) {

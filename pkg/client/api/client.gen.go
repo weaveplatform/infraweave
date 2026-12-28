@@ -1232,6 +1232,36 @@ func (e EntityVendorTerraformKind) Valid() bool {
 	}
 }
 
+// Defines values for EventWorkerUpdatedChange.
+const (
+	Drained    EventWorkerUpdatedChange = "drained"
+	Left       EventWorkerUpdatedChange = "left"
+	Offline    EventWorkerUpdatedChange = "offline"
+	Online     EventWorkerUpdatedChange = "online"
+	Registered EventWorkerUpdatedChange = "registered"
+	Undrained  EventWorkerUpdatedChange = "undrained"
+)
+
+// Valid indicates whether the value is a known member of the EventWorkerUpdatedChange enum.
+func (e EventWorkerUpdatedChange) Valid() bool {
+	switch e {
+	case Drained:
+		return true
+	case Left:
+		return true
+	case Offline:
+		return true
+	case Online:
+		return true
+	case Registered:
+		return true
+	case Undrained:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExpressionCompletionKind.
 const (
 	Field    ExpressionCompletionKind = "field"
@@ -2236,25 +2266,25 @@ func (e RunWorkerFindingType) Valid() bool {
 
 // Defines values for RunWorkerOutcomeCategory.
 const (
-	Failed      RunWorkerOutcomeCategory = "Failed"
-	Finished    RunWorkerOutcomeCategory = "Finished"
-	Healthy     RunWorkerOutcomeCategory = "Healthy"
-	Interrupted RunWorkerOutcomeCategory = "Interrupted"
-	Slow        RunWorkerOutcomeCategory = "Slow"
+	RunWorkerOutcomeCategoryFailed      RunWorkerOutcomeCategory = "Failed"
+	RunWorkerOutcomeCategoryFinished    RunWorkerOutcomeCategory = "Finished"
+	RunWorkerOutcomeCategoryHealthy     RunWorkerOutcomeCategory = "Healthy"
+	RunWorkerOutcomeCategoryInterrupted RunWorkerOutcomeCategory = "Interrupted"
+	RunWorkerOutcomeCategorySlow        RunWorkerOutcomeCategory = "Slow"
 )
 
 // Valid indicates whether the value is a known member of the RunWorkerOutcomeCategory enum.
 func (e RunWorkerOutcomeCategory) Valid() bool {
 	switch e {
-	case Failed:
+	case RunWorkerOutcomeCategoryFailed:
 		return true
-	case Finished:
+	case RunWorkerOutcomeCategoryFinished:
 		return true
-	case Healthy:
+	case RunWorkerOutcomeCategoryHealthy:
 		return true
-	case Interrupted:
+	case RunWorkerOutcomeCategoryInterrupted:
 		return true
-	case Slow:
+	case RunWorkerOutcomeCategorySlow:
 		return true
 	default:
 		return false
@@ -2729,6 +2759,30 @@ func (e StackVendor) Valid() bool {
 	case Terraform:
 		return true
 	case Terragrunt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StreamEndReason.
+const (
+	StreamEndReasonFinished        StreamEndReason = "finished"
+	StreamEndReasonShutdown        StreamEndReason = "shutdown"
+	StreamEndReasonSlowConsumer    StreamEndReason = "slow-consumer"
+	StreamEndReasonUnauthenticated StreamEndReason = "unauthenticated"
+)
+
+// Valid indicates whether the value is a known member of the StreamEndReason enum.
+func (e StreamEndReason) Valid() bool {
+	switch e {
+	case StreamEndReasonFinished:
+		return true
+	case StreamEndReasonShutdown:
+		return true
+	case StreamEndReasonSlowConsumer:
+		return true
+	case StreamEndReasonUnauthenticated:
 		return true
 	default:
 		return false
@@ -5241,6 +5295,133 @@ type EnvironmentVariable struct {
 	// Value Value of an environment variable
 	Value string `json:"value"`
 }
+
+// EventDriftDetected A drift detection run finished and found changes.
+type EventDriftDetected struct {
+	// Resources The drifted resources, in the order of the plan.
+	Resources []struct {
+		Actions  []string `json:"actions"`
+		Address  string   `json:"address"`
+		Mode     string   `json:"mode"`
+		Name     string   `json:"name"`
+		Provider string   `json:"provider"`
+		Type     string   `json:"type"`
+	} `json:"resources"`
+	Run struct {
+		Commit      string  `json:"commit"`
+		Id          string  `json:"id"`
+		TriggeredBy *string `json:"triggered_by"`
+	} `json:"run"`
+
+	// Stack The stack or module an event is about.
+	Stack EventStack `json:"stack"`
+}
+
+// EventPolicyEvaluated A policy was evaluated. It holds neither the input nor the decision, which can hold secrets.
+type EventPolicyEvaluated struct {
+	EngineType string `json:"engineType"`
+	Evaluation string `json:"evaluation"`
+	Failure    *struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	} `json:"failure,omitempty"`
+	Outcome       string  `json:"outcome"`
+	Policy        string  `json:"policy"`
+	PolicyVersion int64   `json:"policyVersion"`
+	Run           *string `json:"run,omitempty"`
+	Target        struct {
+		Id   string `json:"id"`
+		Kind string `json:"kind"`
+	} `json:"target"`
+	Type string `json:"type"`
+}
+
+// EventRunUpdated A run changed its state, or waited in it as long as timer says. Two messages of one run can arrive in another order than they happened, which run.updated_at tells.
+type EventRunUpdated struct {
+	// IsModule Whether the run belongs to a module, which stack then names.
+	IsModule           *bool   `json:"is_module,omitempty"`
+	Note               *string `json:"note"`
+	PlanPolicyDecision *struct {
+		Deny []string  `json:"deny"`
+		Info *[]string `json:"info,omitempty"`
+		Warn []string  `json:"warn"`
+	} `json:"plan_policy_decision,omitempty"`
+	PolicyReceipts *[]struct {
+		Flags   []string `json:"flags"`
+		Name    string   `json:"name"`
+		Outcome string   `json:"outcome"`
+		Type    string   `json:"type"`
+	} `json:"policy_receipts,omitempty"`
+	Run struct {
+		Commit struct {
+			Author string `json:"author"`
+
+			// CreatedAt Nanoseconds since the Unix epoch.
+			CreatedAt int64  `json:"created_at"`
+			Hash      string `json:"hash"`
+			Message   string `json:"message"`
+			Tag       string `json:"tag"`
+			Url       string `json:"url"`
+		} `json:"commit"`
+
+		// CreatedAt Nanoseconds since the Unix epoch.
+		CreatedAt      int64     `json:"created_at"`
+		DriftDetection bool      `json:"drift_detection"`
+		Flags          *[]string `json:"flags,omitempty"`
+		Id             string    `json:"id"`
+		State          string    `json:"state"`
+		TriggeredBy    *string   `json:"triggered_by"`
+		Type           string    `json:"type"`
+
+		// UpdatedAt Nanoseconds since the Unix epoch.
+		UpdatedAt int64 `json:"updated_at"`
+	} `json:"run"`
+
+	// Stack The stack or module an event is about.
+	Stack    EventStack `json:"stack"`
+	State    string     `json:"state"`
+	Timer    *string    `json:"timer,omitempty"`
+	Username *string    `json:"username"`
+
+	// WorkerPool The worker pool an event is about.
+	WorkerPool *EventWorkerPool `json:"worker_pool,omitempty"`
+}
+
+// EventStack The stack or module an event is about.
+type EventStack struct {
+	// Id Its slug.
+	Id   string `json:"id"`
+	Name string `json:"name"`
+	Ulid string `json:"ulid"`
+}
+
+// EventWorkerPool The worker pool an event is about.
+type EventWorkerPool struct {
+	// Id The private pool's ID, absent for the public pool.
+	Id *string `json:"id,omitempty"`
+
+	// Public Whether it is the installation's public pool.
+	Public bool `json:"public"`
+}
+
+// EventWorkerUpdated A worker of a private pool registered, went offline or came back, was drained or undrained, or left its pool.
+type EventWorkerUpdated struct {
+	Change EventWorkerUpdatedChange `json:"change"`
+	Worker struct {
+		Busy    bool   `json:"busy"`
+		Drained bool   `json:"drained"`
+		Id      string `json:"id"`
+
+		// Status What a search of the pool's workers answers as its status.
+		Status string `json:"status"`
+	} `json:"worker"`
+
+	// WorkerPool The worker pool an event is about.
+	WorkerPool EventWorkerPool `json:"worker_pool"`
+}
+
+// EventWorkerUpdatedChange defines model for EventWorkerUpdated.Change.
+type EventWorkerUpdatedChange string
 
 // ExpressionCheck What checking a source finds: its diagnostics, the type of its result when it compiles, and the estimated cost of evaluating it, in the units expressions.cost_limit counts.
 type ExpressionCheck struct {
@@ -8521,6 +8702,26 @@ type RunKillRequest struct {
 	State *RunState `json:"state,omitempty"`
 }
 
+// RunLogLines Lines of one of a run's states, in the order they were written.
+type RunLogLines struct {
+	// Deleted Whether the lines were deleted on demand. Implies expired.
+	Deleted bool `json:"deleted"`
+
+	// Expired Whether lines this message would hold are no longer kept.
+	Expired bool `json:"expired"`
+
+	// Finished Whether the state is known to have no more lines. A later `state` or `end` message says so too.
+	Finished bool         `json:"finished"`
+	Messages []LogMessage `json:"messages"`
+
+	// NextToken Reads on after these lines, as the token of `GET /runs/{runId}/logs`. It is the message's id too.
+	NextToken string `json:"nextToken"`
+
+	// State RunState represents a discrete state of a Run.
+	State        RunState `json:"state"`
+	StateVersion int32    `json:"stateVersion"`
+}
+
 // RunObservabilitySeverity RunObservabilitySeverity says how much attention a run's observability data
 // reports needs.
 type RunObservabilitySeverity string
@@ -8672,6 +8873,16 @@ type RunScheduledForTerminationTile struct {
 
 // RunState RunState represents a discrete state of a Run.
 type RunState string
+
+// RunStateEntered The run entered a state.
+type RunStateEntered struct {
+	// State RunState represents a discrete state of a Run.
+	State        RunState `json:"state"`
+	StateVersion int32    `json:"stateVersion"`
+
+	// Timestamp Unix timestamp of when it did.
+	Timestamp int32 `json:"timestamp"`
+}
 
 // RunStateTransition Change in the Run state, along with its metadata.
 type RunStateTransition struct {
@@ -11407,6 +11618,21 @@ type StateUploadUrl struct {
 	Url string `json:"url"`
 }
 
+// StreamEnd The last message of a stream the server closes.
+type StreamEnd struct {
+	// Reason finished: a run's log is complete. shutdown: the server stops; connect again. slow-consumer: the client read too slowly; connect again. unauthenticated: the credential expired or was revoked; connect again with another one.
+	Reason StreamEndReason `json:"reason"`
+}
+
+// StreamEndReason finished: a run's log is complete. shutdown: the server stops; connect again. slow-consumer: the client read too slowly; connect again. unauthenticated: the credential expired or was revoked; connect again with another one.
+type StreamEndReason string
+
+// StreamReset The server no longer keeps what followed the client's Last-Event-ID. Read the current state by polling; the stream goes on with what happens next.
+type StreamReset struct {
+	// LastEventId The Last-Event-ID the client sent.
+	LastEventId string `json:"lastEventId"`
+}
+
 // StringMap defines model for StringMap.
 type StringMap struct {
 	Entries []KeyValuePairType `json:"entries"`
@@ -12896,6 +13122,9 @@ type IdempotencyKey = string
 // IfMatch defines model for IfMatch.
 type IfMatch = string
 
+// LastEventID defines model for LastEventID.
+type LastEventID = string
+
 // Limit defines model for Limit.
 type Limit = int32
 
@@ -12937,6 +13166,9 @@ type PreconditionFailed = Problem
 
 // TooManyRequests An RFC 9457 problem detail. Every error response uses the status code and this body.
 type TooManyRequests = Problem
+
+// TooManyStreams An RFC 9457 problem detail. Every error response uses the status code and this body.
+type TooManyStreams = Problem
 
 // AccountConfirmDeleteParams defines parameters for AccountConfirmDelete.
 type AccountConfirmDeleteParams struct {
@@ -14398,6 +14630,12 @@ type ProvidersInSpaceParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// PublicWorkerPoolStreamParams defines parameters for PublicWorkerPoolStream.
+type PublicWorkerPoolStreamParams struct {
+	// LastEventID The `id` of the last message a client received. The stream goes on after it. Without it, a run's log starts at its beginning and every other stream with what happens next.
+	LastEventID *LastEventID `json:"Last-Event-ID,omitempty"`
+}
+
 // RepositoriesParams defines parameters for Repositories.
 type RepositoriesParams struct {
 	Provider         *VCSProvider `form:"provider,omitempty" json:"provider,omitempty"`
@@ -14499,9 +14737,24 @@ type RunLogsDownloadURLParams struct {
 	StateVersion *int32 `form:"stateVersion,omitempty" json:"stateVersion,omitempty"`
 }
 
+// RunLogsStreamParams defines parameters for RunLogsStream.
+type RunLogsStreamParams struct {
+	// Sanitize Strip ANSI escape sequences from each line.
+	Sanitize *bool `form:"sanitize,omitempty" json:"sanitize,omitempty"`
+
+	// LastEventID The `id` of the last message a client received. The stream goes on after it. Without it, a run's log starts at its beginning and every other stream with what happens next.
+	LastEventID *LastEventID `json:"Last-Event-ID,omitempty"`
+}
+
 // RunPolicyReceiptSampleParams defines parameters for RunPolicyReceiptSample.
 type RunPolicyReceiptSampleParams struct {
 	Id string `form:"id" json:"id"`
+}
+
+// RunStreamParams defines parameters for RunStream.
+type RunStreamParams struct {
+	// LastEventID The `id` of the last message a client received. The stream goes on after it. Without it, a run's log starts at its beginning and every other stream with what happens next.
+	LastEventID *LastEventID `json:"Last-Event-ID,omitempty"`
 }
 
 // SamlCreateParams defines parameters for SamlCreate.
@@ -14969,6 +15222,12 @@ type RunProposeLocalWorkspaceParams struct {
 type RunReviewParams struct {
 	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// StackRunsStreamParams defines parameters for StackRunsStream.
+type StackRunsStreamParams struct {
+	// LastEventID The `id` of the last message a client received. The stream goes on after it. Without it, a run's log starts at its beginning and every other stream with what happens next.
+	LastEventID *LastEventID `json:"Last-Event-ID,omitempty"`
 }
 
 // RunCancelParams defines parameters for RunCancel.
@@ -15636,6 +15895,12 @@ type WorkerPoolSearchWorkersParams struct {
 // WorkerPoolSearchWorkersSuggestionsParams defines parameters for WorkerPoolSearchWorkersSuggestions.
 type WorkerPoolSearchWorkersSuggestionsParams struct {
 	Input SearchSuggestionsInput `form:"input" json:"input"`
+}
+
+// WorkerPoolStreamParams defines parameters for WorkerPoolStream.
+type WorkerPoolStreamParams struct {
+	// LastEventID The `id` of the last message a client received. The stream goes on after it. Without it, a run's log starts at its beginning and every other stream with what happens next.
+	LastEventID *LastEventID `json:"Last-Event-ID,omitempty"`
 }
 
 // WorkerUsageParams defines parameters for WorkerUsage.
@@ -21796,6 +22061,15 @@ type ClientInterface interface {
 	// Corresponds with GET /public-worker-pool (the `PublicWorkerPool` operationId).
 	PublicWorkerPool(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// PublicWorkerPoolStream Public worker pool stream
+	//
+	// Follows this account's runs that the public worker pool executes, in the spaces the caller may read. The same data by polling: `GET /worker-pools/public/search-schedulable-runs`.
+	//
+	// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+	//
+	// Corresponds with GET /public-worker-pool/stream (the `PublicWorkerPoolStream` operationId).
+	PublicWorkerPoolStream(ctx context.Context, params *PublicWorkerPoolStreamParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// Repositories List Repositories
 	//
 	// List of repositories available to the account.
@@ -22064,6 +22338,15 @@ type ClientInterface interface {
 	// Corresponds with GET /runs/{runId}/logs-download-url (the `RunLogsDownloadURL` operationId).
 	RunLogsDownloadURL(ctx context.Context, runId string, params *RunLogsDownloadURLParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// RunLogsStream Run logs stream
+	//
+	// Follows a run's log through every state it enters, from the beginning or after the given message, until the run has ended. A message's id is a token of `GET /runs/{runId}/logs`, which answers the same data by polling.
+	//
+	// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+	//
+	// Corresponds with GET /runs/{runId}/logs/stream (the `RunLogsStream` operationId).
+	RunLogsStream(ctx context.Context, runId string, params *RunLogsStreamParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// RunPolicyReceiptSample Run policy receipt sample
 	//
 	// A retained sample belonging to a receipt of the account-owned run. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. Expired or unavailable samples return not-found.
@@ -22077,6 +22360,15 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /runs/{runId}/stack (the `RunStack` operationId).
 	RunStack(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RunStream Run stream
+	//
+	// Follows a run's changes of state, the drift it finds and the evaluations of its policies. The same data by polling: `GET /runs/{runId}`.
+	//
+	// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+	//
+	// Corresponds with GET /runs/{runId}/stream (the `RunStream` operationId).
+	RunStream(ctx context.Context, runId string, params *RunStreamParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SamlDelete Saml Delete
 	//
@@ -23453,6 +23745,15 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /stacks/{stackId}/runs/review (the `RunReview` operationId).
 	RunReview(ctx context.Context, stackId string, params *RunReviewParams, body RunReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StackRunsStream Stack runs stream
+	//
+	// Follows the changes of state of a stack's runs, the drift they find and the evaluations of the stack's policies. The same data by polling: `GET /stacks/{stackId}/runs`.
+	//
+	// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+	//
+	// Corresponds with GET /stacks/{stackId}/runs/stream (the `StackRunsStream` operationId).
+	StackRunsStream(ctx context.Context, stackId string, params *StackRunsStreamParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RunCancelWithBody Cancel Run
 	//
@@ -24864,6 +25165,15 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /worker-pools/{workerPoolId}/search-workers-suggestions (the `WorkerPoolSearchWorkersSuggestions` operationId).
 	WorkerPoolSearchWorkersSuggestions(ctx context.Context, workerPoolId string, params *WorkerPoolSearchWorkersSuggestionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// WorkerPoolStream Worker pool stream
+	//
+	// Follows the workers of a private pool, and the runs it executes in the spaces the caller may read. The same data by polling: `GET /worker-pools/{workerPoolId}/search-schedulable-runs` and `GET /worker-pools/{workerPoolId}/search-workers`.
+	//
+	// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+	//
+	// Corresponds with GET /worker-pools/{workerPoolId}/stream (the `WorkerPoolStream` operationId).
+	WorkerPoolStream(ctx context.Context, workerPoolId string, params *WorkerPoolStreamParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// WorkerDrainSetWithBody Set Worker Drain
 	//
@@ -32804,6 +33114,25 @@ func (c *Client) PublicWorkerPool(ctx context.Context, reqEditors ...RequestEdit
 	return c.Client.Do(req)
 }
 
+// PublicWorkerPoolStream Public worker pool stream
+//
+// Follows this account's runs that the public worker pool executes, in the spaces the caller may read. The same data by polling: `GET /worker-pools/public/search-schedulable-runs`.
+//
+// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+//
+// Corresponds with GET /public-worker-pool/stream (the `PublicWorkerPoolStream` operationId).
+func (c *Client) PublicWorkerPoolStream(ctx context.Context, params *PublicWorkerPoolStreamParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPublicWorkerPoolStreamRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // Repositories List Repositories
 //
 // List of repositories available to the account.
@@ -33322,6 +33651,25 @@ func (c *Client) RunLogsDownloadURL(ctx context.Context, runId string, params *R
 	return c.Client.Do(req)
 }
 
+// RunLogsStream Run logs stream
+//
+// Follows a run's log through every state it enters, from the beginning or after the given message, until the run has ended. A message's id is a token of `GET /runs/{runId}/logs`, which answers the same data by polling.
+//
+// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+//
+// Corresponds with GET /runs/{runId}/logs/stream (the `RunLogsStream` operationId).
+func (c *Client) RunLogsStream(ctx context.Context, runId string, params *RunLogsStreamParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunLogsStreamRequest(c.Server, runId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // RunPolicyReceiptSample Run policy receipt sample
 //
 // A retained sample belonging to a receipt of the account-owned run. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. Expired or unavailable samples return not-found.
@@ -33346,6 +33694,25 @@ func (c *Client) RunPolicyReceiptSample(ctx context.Context, runId string, param
 // Corresponds with GET /runs/{runId}/stack (the `RunStack` operationId).
 func (c *Client) RunStack(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRunStackRequest(c.Server, runId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RunStream Run stream
+//
+// Follows a run's changes of state, the drift it finds and the evaluations of its policies. The same data by polling: `GET /runs/{runId}`.
+//
+// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+//
+// Corresponds with GET /runs/{runId}/stream (the `RunStream` operationId).
+func (c *Client) RunStream(ctx context.Context, runId string, params *RunStreamParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunStreamRequest(c.Server, runId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -36256,6 +36623,25 @@ func (c *Client) RunReviewWithBody(ctx context.Context, stackId string, params *
 // Corresponds with POST /stacks/{stackId}/runs/review (the `RunReview` operationId).
 func (c *Client) RunReview(ctx context.Context, stackId string, params *RunReviewParams, body RunReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRunReviewRequest(c.Server, stackId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StackRunsStream Stack runs stream
+//
+// Follows the changes of state of a stack's runs, the drift they find and the evaluations of the stack's policies. The same data by polling: `GET /stacks/{stackId}/runs`.
+//
+// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+//
+// Corresponds with GET /stacks/{stackId}/runs/stream (the `StackRunsStream` operationId).
+func (c *Client) StackRunsStream(ctx context.Context, stackId string, params *StackRunsStreamParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStackRunsStreamRequest(c.Server, stackId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -39427,6 +39813,25 @@ func (c *Client) WorkerPoolSearchWorkers(ctx context.Context, workerPoolId strin
 // Corresponds with GET /worker-pools/{workerPoolId}/search-workers-suggestions (the `WorkerPoolSearchWorkersSuggestions` operationId).
 func (c *Client) WorkerPoolSearchWorkersSuggestions(ctx context.Context, workerPoolId string, params *WorkerPoolSearchWorkersSuggestionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewWorkerPoolSearchWorkersSuggestionsRequest(c.Server, workerPoolId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// WorkerPoolStream Worker pool stream
+//
+// Follows the workers of a private pool, and the runs it executes in the spaces the caller may read. The same data by polling: `GET /worker-pools/{workerPoolId}/search-schedulable-runs` and `GET /worker-pools/{workerPoolId}/search-workers`.
+//
+// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+//
+// Corresponds with GET /worker-pools/{workerPoolId}/stream (the `WorkerPoolStream` operationId).
+func (c *Client) WorkerPoolStream(ctx context.Context, workerPoolId string, params *WorkerPoolStreamParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewWorkerPoolStreamRequest(c.Server, workerPoolId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -55522,6 +55927,48 @@ func NewPublicWorkerPoolRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewPublicWorkerPoolStreamRequest constructs an http.Request for the PublicWorkerPoolStream method
+func NewPublicWorkerPoolStreamRequest(server string, params *PublicWorkerPoolStreamParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/public-worker-pool/stream"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.LastEventID != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Last-Event-ID", *params.LastEventID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Last-Event-ID", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewRepositoriesRequest constructs an http.Request for the Repositories method
 func NewRepositoriesRequest(server string, params *RepositoriesParams) (*http.Request, error) {
 	var err error
@@ -56550,6 +56997,82 @@ func NewRunLogsDownloadURLRequest(server string, runId string, params *RunLogsDo
 	return req, nil
 }
 
+// NewRunLogsStreamRequest constructs an http.Request for the RunLogsStream method
+func NewRunLogsStreamRequest(server string, runId string, params *RunLogsStreamParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "runId", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runs/" + pathParam0 + "/logs/stream"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Sanitize != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sanitize", *params.Sanitize, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.LastEventID != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Last-Event-ID", *params.LastEventID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Last-Event-ID", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewRunPolicyReceiptSampleRequest constructs an http.Request for the RunPolicyReceiptSample method
 func NewRunPolicyReceiptSampleRequest(server string, runId string, params *RunPolicyReceiptSampleParams) (*http.Request, error) {
 	var err error
@@ -56636,6 +57159,55 @@ func NewRunStackRequest(server string, runId string) (*http.Request, error) {
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRunStreamRequest constructs an http.Request for the RunStream method
+func NewRunStreamRequest(server string, runId string, params *RunStreamParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "runId", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runs/" + pathParam0 + "/stream"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.LastEventID != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Last-Event-ID", *params.LastEventID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Last-Event-ID", headerParam0)
+		}
+
 	}
 
 	return req, nil
@@ -62173,6 +62745,55 @@ func NewRunReviewRequestWithBody(server string, stackId string, params *RunRevie
 			}
 
 			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewStackRunsStreamRequest constructs an http.Request for the StackRunsStream method
+func NewStackRunsStreamRequest(server string, stackId string, params *StackRunsStreamParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "stackId", stackId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/stacks/" + pathParam0 + "/runs/stream"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.LastEventID != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Last-Event-ID", *params.LastEventID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Last-Event-ID", headerParam0)
 		}
 
 	}
@@ -69265,6 +69886,55 @@ func NewWorkerPoolSearchWorkersSuggestionsRequest(server string, workerPoolId st
 	return req, nil
 }
 
+// NewWorkerPoolStreamRequest constructs an http.Request for the WorkerPoolStream method
+func NewWorkerPoolStreamRequest(server string, workerPoolId string, params *WorkerPoolStreamParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workerPoolId", workerPoolId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/worker-pools/" + pathParam0 + "/stream"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.LastEventID != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Last-Event-ID", *params.LastEventID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Last-Event-ID", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewWorkerDrainSetRequest calls the generic WorkerDrainSet builder with application/json body
 func NewWorkerDrainSetRequest(server string, workerPoolId string, workerId string, body WorkerDrainSetJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -73419,6 +74089,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /public-worker-pool (the `PublicWorkerPool` operationId).
 	PublicWorkerPoolWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*PublicWorkerPoolResponse, error)
 
+	// PublicWorkerPoolStreamWithResponse Public worker pool stream
+	//
+	// Follows this account's runs that the public worker pool executes, in the spaces the caller may read. The same data by polling: `GET /worker-pools/public/search-schedulable-runs`.
+	//
+	// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /public-worker-pool/stream (the `PublicWorkerPoolStream` operationId).
+	PublicWorkerPoolStreamWithResponse(ctx context.Context, params *PublicWorkerPoolStreamParams, reqEditors ...RequestEditorFn) (*PublicWorkerPoolStreamResponse, error)
+
 	// RepositoriesWithResponse List Repositories
 	//
 	// List of repositories available to the account.
@@ -73709,6 +74390,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /runs/{runId}/logs-download-url (the `RunLogsDownloadURL` operationId).
 	RunLogsDownloadURLWithResponse(ctx context.Context, runId string, params *RunLogsDownloadURLParams, reqEditors ...RequestEditorFn) (*RunLogsDownloadURLResponse, error)
 
+	// RunLogsStreamWithResponse Run logs stream
+	//
+	// Follows a run's log through every state it enters, from the beginning or after the given message, until the run has ended. A message's id is a token of `GET /runs/{runId}/logs`, which answers the same data by polling.
+	//
+	// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /runs/{runId}/logs/stream (the `RunLogsStream` operationId).
+	RunLogsStreamWithResponse(ctx context.Context, runId string, params *RunLogsStreamParams, reqEditors ...RequestEditorFn) (*RunLogsStreamResponse, error)
+
 	// RunPolicyReceiptSampleWithResponse Run policy receipt sample
 	//
 	// A retained sample belonging to a receipt of the account-owned run. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. Expired or unavailable samples return not-found.
@@ -73726,6 +74418,17 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /runs/{runId}/stack (the `RunStack` operationId).
 	RunStackWithResponse(ctx context.Context, runId string, reqEditors ...RequestEditorFn) (*RunStackResponse, error)
+
+	// RunStreamWithResponse Run stream
+	//
+	// Follows a run's changes of state, the drift it finds and the evaluations of its policies. The same data by polling: `GET /runs/{runId}`.
+	//
+	// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /runs/{runId}/stream (the `RunStream` operationId).
+	RunStreamWithResponse(ctx context.Context, runId string, params *RunStreamParams, reqEditors ...RequestEditorFn) (*RunStreamResponse, error)
 
 	// SamlDeleteWithResponse Saml Delete
 	//
@@ -75206,6 +75909,17 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /stacks/{stackId}/runs/review (the `RunReview` operationId).
 	RunReviewWithResponse(ctx context.Context, stackId string, params *RunReviewParams, body RunReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*RunReviewResponse, error)
+
+	// StackRunsStreamWithResponse Stack runs stream
+	//
+	// Follows the changes of state of a stack's runs, the drift they find and the evaluations of the stack's policies. The same data by polling: `GET /stacks/{stackId}/runs`.
+	//
+	// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /stacks/{stackId}/runs/stream (the `StackRunsStream` operationId).
+	StackRunsStreamWithResponse(ctx context.Context, stackId string, params *StackRunsStreamParams, reqEditors ...RequestEditorFn) (*StackRunsStreamResponse, error)
 
 	// RunCancelWithBodyWithResponse Cancel Run
 	//
@@ -76773,6 +77487,17 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /worker-pools/{workerPoolId}/search-workers-suggestions (the `WorkerPoolSearchWorkersSuggestions` operationId).
 	WorkerPoolSearchWorkersSuggestionsWithResponse(ctx context.Context, workerPoolId string, params *WorkerPoolSearchWorkersSuggestionsParams, reqEditors ...RequestEditorFn) (*WorkerPoolSearchWorkersSuggestionsResponse, error)
+
+	// WorkerPoolStreamWithResponse Worker pool stream
+	//
+	// Follows the workers of a private pool, and the runs it executes in the spaces the caller may read. The same data by polling: `GET /worker-pools/{workerPoolId}/search-schedulable-runs` and `GET /worker-pools/{workerPoolId}/search-workers`.
+	//
+	// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /worker-pools/{workerPoolId}/stream (the `WorkerPoolStream` operationId).
+	WorkerPoolStreamWithResponse(ctx context.Context, workerPoolId string, params *WorkerPoolStreamParams, reqEditors ...RequestEditorFn) (*WorkerPoolStreamResponse, error)
 
 	// WorkerDrainSetWithBodyWithResponse Set Worker Drain
 	//
@@ -108233,6 +108958,84 @@ func (r PublicWorkerPoolResponse) ContentType() string {
 	return ""
 }
 
+// PublicWorkerPoolStreamResponse200Headers the declared response headers of an HTTP 200 response for PublicWorkerPoolStream
+type PublicWorkerPoolStreamResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// PublicWorkerPoolStreamResponse429Headers the declared response headers of an HTTP 429 response for PublicWorkerPoolStream
+type PublicWorkerPoolStreamResponse429Headers struct {
+	RetryAfter *int
+}
+
+// PublicWorkerPoolStreamResponse503Headers the declared response headers of an HTTP 503 response for PublicWorkerPoolStream
+type PublicWorkerPoolStreamResponse503Headers struct {
+	RetryAfter *int
+}
+
+type PublicWorkerPoolStreamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyStreams
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *PublicWorkerPoolStreamResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *PublicWorkerPoolStreamResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *PublicWorkerPoolStreamResponse503Headers
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r PublicWorkerPoolStreamResponse) GetApplicationproblemJSON429() *TooManyStreams {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r PublicWorkerPoolStreamResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PublicWorkerPoolStreamResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PublicWorkerPoolStreamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PublicWorkerPoolStreamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PublicWorkerPoolStreamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PublicWorkerPoolStreamResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // RepositoriesResponse200Headers the declared response headers of an HTTP 200 response for Repositories
 type RepositoriesResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -109995,6 +110798,98 @@ func (r RunLogsDownloadURLResponse) ContentType() string {
 	return ""
 }
 
+// RunLogsStreamResponse200Headers the declared response headers of an HTTP 200 response for RunLogsStream
+type RunLogsStreamResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// RunLogsStreamResponse429Headers the declared response headers of an HTTP 429 response for RunLogsStream
+type RunLogsStreamResponse429Headers struct {
+	RetryAfter *int
+}
+
+// RunLogsStreamResponse503Headers the declared response headers of an HTTP 503 response for RunLogsStream
+type RunLogsStreamResponse503Headers struct {
+	RetryAfter *int
+}
+
+type RunLogsStreamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *InvalidCursor
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyStreams
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *RunLogsStreamResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *RunLogsStreamResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *RunLogsStreamResponse503Headers
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RunLogsStreamResponse) GetApplicationproblemJSON400() *InvalidCursor {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RunLogsStreamResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r RunLogsStreamResponse) GetApplicationproblemJSON429() *TooManyStreams {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RunLogsStreamResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RunLogsStreamResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RunLogsStreamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RunLogsStreamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RunLogsStreamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RunLogsStreamResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // RunPolicyReceiptSampleResponse200Headers the declared response headers of an HTTP 200 response for RunPolicyReceiptSample
 type RunPolicyReceiptSampleResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -110179,6 +111074,91 @@ func (r RunStackResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RunStackResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// RunStreamResponse200Headers the declared response headers of an HTTP 200 response for RunStream
+type RunStreamResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// RunStreamResponse429Headers the declared response headers of an HTTP 429 response for RunStream
+type RunStreamResponse429Headers struct {
+	RetryAfter *int
+}
+
+// RunStreamResponse503Headers the declared response headers of an HTTP 503 response for RunStream
+type RunStreamResponse503Headers struct {
+	RetryAfter *int
+}
+
+type RunStreamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyStreams
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *RunStreamResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *RunStreamResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *RunStreamResponse503Headers
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RunStreamResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r RunStreamResponse) GetApplicationproblemJSON429() *TooManyStreams {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RunStreamResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RunStreamResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RunStreamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RunStreamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RunStreamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RunStreamResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -120688,6 +121668,91 @@ func (r RunReviewResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RunReviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// StackRunsStreamResponse200Headers the declared response headers of an HTTP 200 response for StackRunsStream
+type StackRunsStreamResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// StackRunsStreamResponse429Headers the declared response headers of an HTTP 429 response for StackRunsStream
+type StackRunsStreamResponse429Headers struct {
+	RetryAfter *int
+}
+
+// StackRunsStreamResponse503Headers the declared response headers of an HTTP 503 response for StackRunsStream
+type StackRunsStreamResponse503Headers struct {
+	RetryAfter *int
+}
+
+type StackRunsStreamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyStreams
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *StackRunsStreamResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *StackRunsStreamResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *StackRunsStreamResponse503Headers
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StackRunsStreamResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r StackRunsStreamResponse) GetApplicationproblemJSON429() *TooManyStreams {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StackRunsStreamResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StackRunsStreamResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StackRunsStreamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StackRunsStreamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StackRunsStreamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StackRunsStreamResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -133392,6 +134457,91 @@ func (r WorkerPoolSearchWorkersSuggestionsResponse) ContentType() string {
 	return ""
 }
 
+// WorkerPoolStreamResponse200Headers the declared response headers of an HTTP 200 response for WorkerPoolStream
+type WorkerPoolStreamResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// WorkerPoolStreamResponse429Headers the declared response headers of an HTTP 429 response for WorkerPoolStream
+type WorkerPoolStreamResponse429Headers struct {
+	RetryAfter *int
+}
+
+// WorkerPoolStreamResponse503Headers the declared response headers of an HTTP 503 response for WorkerPoolStream
+type WorkerPoolStreamResponse503Headers struct {
+	RetryAfter *int
+}
+
+type WorkerPoolStreamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyStreams
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *WorkerPoolStreamResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *WorkerPoolStreamResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *WorkerPoolStreamResponse503Headers
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r WorkerPoolStreamResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r WorkerPoolStreamResponse) GetApplicationproblemJSON429() *TooManyStreams {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r WorkerPoolStreamResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r WorkerPoolStreamResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r WorkerPoolStreamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r WorkerPoolStreamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r WorkerPoolStreamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r WorkerPoolStreamResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // WorkerDrainSetResponse200Headers the declared response headers of an HTTP 200 response for WorkerDrainSet
 type WorkerDrainSetResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -140159,6 +141309,23 @@ func (c *ClientWithResponses) PublicWorkerPoolWithResponse(ctx context.Context, 
 	return ParsePublicWorkerPoolResponse(rsp)
 }
 
+// PublicWorkerPoolStreamWithResponse Public worker pool stream
+//
+// Follows this account's runs that the public worker pool executes, in the spaces the caller may read. The same data by polling: `GET /worker-pools/public/search-schedulable-runs`.
+//
+// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /public-worker-pool/stream (the `PublicWorkerPoolStream` operationId).
+func (c *ClientWithResponses) PublicWorkerPoolStreamWithResponse(ctx context.Context, params *PublicWorkerPoolStreamParams, reqEditors ...RequestEditorFn) (*PublicWorkerPoolStreamResponse, error) {
+	rsp, err := c.PublicWorkerPoolStream(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePublicWorkerPoolStreamResponse(rsp)
+}
+
 // RepositoriesWithResponse List Repositories
 //
 // List of repositories available to the account.
@@ -140599,6 +141766,23 @@ func (c *ClientWithResponses) RunLogsDownloadURLWithResponse(ctx context.Context
 	return ParseRunLogsDownloadURLResponse(rsp)
 }
 
+// RunLogsStreamWithResponse Run logs stream
+//
+// Follows a run's log through every state it enters, from the beginning or after the given message, until the run has ended. A message's id is a token of `GET /runs/{runId}/logs`, which answers the same data by polling.
+//
+// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /runs/{runId}/logs/stream (the `RunLogsStream` operationId).
+func (c *ClientWithResponses) RunLogsStreamWithResponse(ctx context.Context, runId string, params *RunLogsStreamParams, reqEditors ...RequestEditorFn) (*RunLogsStreamResponse, error) {
+	rsp, err := c.RunLogsStream(ctx, runId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunLogsStreamResponse(rsp)
+}
+
 // RunPolicyReceiptSampleWithResponse Run policy receipt sample
 //
 // A retained sample belonging to a receipt of the account-owned run. Reading it requires administration of the root space or, for a policy that attaches to stacks, POLICY_SIMULATE in the policy's space and in the space it was evaluated in. Expired or unavailable samples return not-found.
@@ -140627,6 +141811,23 @@ func (c *ClientWithResponses) RunStackWithResponse(ctx context.Context, runId st
 		return nil, err
 	}
 	return ParseRunStackResponse(rsp)
+}
+
+// RunStreamWithResponse Run stream
+//
+// Follows a run's changes of state, the drift it finds and the evaluations of its policies. The same data by polling: `GET /runs/{runId}`.
+//
+// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /runs/{runId}/stream (the `RunStream` operationId).
+func (c *ClientWithResponses) RunStreamWithResponse(ctx context.Context, runId string, params *RunStreamParams, reqEditors ...RequestEditorFn) (*RunStreamResponse, error) {
+	rsp, err := c.RunStream(ctx, runId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunStreamResponse(rsp)
 }
 
 // SamlDeleteWithResponse Saml Delete
@@ -143029,6 +144230,23 @@ func (c *ClientWithResponses) RunReviewWithResponse(ctx context.Context, stackId
 		return nil, err
 	}
 	return ParseRunReviewResponse(rsp)
+}
+
+// StackRunsStreamWithResponse Stack runs stream
+//
+// Follows the changes of state of a stack's runs, the drift they find and the evaluations of the stack's policies. The same data by polling: `GET /stacks/{stackId}/runs`.
+//
+// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /stacks/{stackId}/runs/stream (the `StackRunsStream` operationId).
+func (c *ClientWithResponses) StackRunsStreamWithResponse(ctx context.Context, stackId string, params *StackRunsStreamParams, reqEditors ...RequestEditorFn) (*StackRunsStreamResponse, error) {
+	rsp, err := c.StackRunsStream(ctx, stackId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStackRunsStreamResponse(rsp)
 }
 
 // RunCancelWithBodyWithResponse Cancel Run
@@ -145652,6 +146870,23 @@ func (c *ClientWithResponses) WorkerPoolSearchWorkersSuggestionsWithResponse(ctx
 		return nil, err
 	}
 	return ParseWorkerPoolSearchWorkersSuggestionsResponse(rsp)
+}
+
+// WorkerPoolStreamWithResponse Worker pool stream
+//
+// Follows the workers of a private pool, and the runs it executes in the spaces the caller may read. The same data by polling: `GET /worker-pools/{workerPoolId}/search-schedulable-runs` and `GET /worker-pools/{workerPoolId}/search-workers`.
+//
+// The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /worker-pools/{workerPoolId}/stream (the `WorkerPoolStream` operationId).
+func (c *ClientWithResponses) WorkerPoolStreamWithResponse(ctx context.Context, workerPoolId string, params *WorkerPoolStreamParams, reqEditors ...RequestEditorFn) (*WorkerPoolStreamResponse, error) {
+	rsp, err := c.WorkerPoolStream(ctx, workerPoolId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseWorkerPoolStreamResponse(rsp)
 }
 
 // WorkerDrainSetWithBodyWithResponse Set Worker Drain
@@ -185929,6 +187164,93 @@ func ParsePublicWorkerPoolResponse(rsp *http.Response) (*PublicWorkerPoolRespons
 	return response, nil
 }
 
+// ParsePublicWorkerPoolStreamResponse parses an HTTP response from a PublicWorkerPoolStreamWithResponse call
+func ParsePublicWorkerPoolStreamResponse(rsp *http.Response) (*PublicWorkerPoolStreamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PublicWorkerPoolStreamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyStreams
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers PublicWorkerPoolStreamResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers PublicWorkerPoolStreamResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers PublicWorkerPoolStreamResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseRepositoriesResponse parses an HTTP response from a RepositoriesWithResponse call
 func ParseRepositoriesResponse(rsp *http.Response) (*RepositoriesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -188195,6 +189517,107 @@ func ParseRunLogsDownloadURLResponse(rsp *http.Response) (*RunLogsDownloadURLRes
 	return response, nil
 }
 
+// ParseRunLogsStreamResponse parses an HTTP response from a RunLogsStreamWithResponse call
+func ParseRunLogsStreamResponse(rsp *http.Response) (*RunLogsStreamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RunLogsStreamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidCursor
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyStreams
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers RunLogsStreamResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers RunLogsStreamResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers RunLogsStreamResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseRunPolicyReceiptSampleResponse parses an HTTP response from a RunPolicyReceiptSampleWithResponse call
 func ParseRunPolicyReceiptSampleResponse(rsp *http.Response) (*RunPolicyReceiptSampleResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -188426,6 +189849,100 @@ func ParseRunStackResponse(rsp *http.Response) (*RunStackResponse, error) {
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers RunStackResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRunStreamResponse parses an HTTP response from a RunStreamWithResponse call
+func ParseRunStreamResponse(rsp *http.Response) (*RunStreamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RunStreamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyStreams
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers RunStreamResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers RunStreamResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers RunStreamResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
@@ -201824,6 +203341,100 @@ func ParseRunReviewResponse(rsp *http.Response) (*RunReviewResponse, error) {
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers RunReviewResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseStackRunsStreamResponse parses an HTTP response from a StackRunsStreamWithResponse call
+func ParseStackRunsStreamResponse(rsp *http.Response) (*StackRunsStreamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StackRunsStreamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyStreams
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers StackRunsStreamResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers StackRunsStreamResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers StackRunsStreamResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
@@ -218095,6 +219706,100 @@ func ParseWorkerPoolSearchWorkersSuggestionsResponse(rsp *http.Response) (*Worke
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers WorkerPoolSearchWorkersSuggestionsResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseWorkerPoolStreamResponse parses an HTTP response from a WorkerPoolStreamWithResponse call
+func ParseWorkerPoolStreamResponse(rsp *http.Response) (*WorkerPoolStreamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &WorkerPoolStreamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyStreams
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers WorkerPoolStreamResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers WorkerPoolStreamResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers WorkerPoolStreamResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

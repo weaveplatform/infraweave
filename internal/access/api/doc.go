@@ -5,7 +5,9 @@
 // Worker; WithBearer and BearerFrom carry a worker session token's Bearer
 // on the worker API's requests, and WithClientAddr and ClientAddr the
 // client's address on every request it admits, which a domain's handler
-// records in an audit entry.
+// records in an audit entry. Recheck repeats the authentication and the
+// decision of a request while its answer goes on, through what the two
+// middlewares left on its context.
 // LoginPattern is the break-glass login's route, beside the APIs, the
 // sign-in patterns are the routes of a sign-in through an organization's
 // OIDC provider, the OAuth patterns are the authorization server's for MCP

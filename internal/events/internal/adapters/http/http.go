@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"log/slog"
 	"math"
 	"time"
 
@@ -29,12 +30,29 @@ type Server struct {
 	webhooks Webhooks
 	attempts Attempts
 	spaces   Spaces
+	streams  Streams
+	stacks   Stacks
+	log      *slog.Logger
 }
 
-// New returns the partial over in, hooks and the attempts to call them,
-// naming spaces through spaces.
-func New(in Inbox, hooks Webhooks, attempts Attempts, spaces Spaces) Server {
-	return Server{inbox: in, webhooks: hooks, attempts: attempts, spaces: spaces}
+// Deps are what the operations call. Spaces names the spaces of webhooks,
+// and Log takes what stopped a stream that was already open.
+type Deps struct {
+	Inbox    Inbox
+	Webhooks Webhooks
+	Attempts Attempts
+	Spaces   Spaces
+	Streams  Streams
+	Stacks   Stacks
+	Log      *slog.Logger
+}
+
+// New returns the partial over d.
+func New(d Deps) Server {
+	if d.Log == nil {
+		d.Log = slog.New(slog.DiscardHandler)
+	}
+	return Server{inbox: d.Inbox, webhooks: d.Webhooks, attempts: d.Attempts, spaces: d.Spaces, streams: d.Streams, stacks: d.Stacks, log: d.Log}
 }
 
 // NotificationCount counts the open entries of the caller's account.

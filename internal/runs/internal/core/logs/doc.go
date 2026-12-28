@@ -13,6 +13,9 @@
 // does each sequence number below the state's Extent not indexed, which
 // counts the chunks the state's report named.
 //
+// Service.Follow reads a run's whole log a Step at a time: each state it
+// enters and Page's pages of it, up to the last state's end.
+//
 // Compact, lifecycle.CompactKind's handler, writes a state's chunks to
 // one object, report.LogKey, through blob_objects, with Missing's line in
 // place of each chunk that holds none, and commits it with the job, so

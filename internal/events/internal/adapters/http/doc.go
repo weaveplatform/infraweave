@@ -15,10 +15,13 @@
 // module. The controls have decided on the webhook's space. No answer holds a secret or a secret
 // header's value.
 //
+// The stream operations follow a run's log, a run, a stack's runs or a pool's
+// queue as server-sent events, for as long as the streaming core sends them.
+//
 // # Dependencies
 //
-// It imports the inbox, webhooks and calling cores, the access API, internal/kernel,
-// platform/crypt, the generated API and platform/httpkit's apisearch,
+// It imports the inbox, webhooks, calling and streaming cores, the access and stacks APIs, internal/kernel,
+// platform/crypt, the generated API and platform/httpkit's apisearch, moving,
 // page, problem and strict. The events domain's assembly constructs it.
 //
 // ref: decision 0015 § "Inbox"

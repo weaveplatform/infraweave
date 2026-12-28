@@ -85,6 +85,9 @@ list of the settings themselves.
 | `policy.timeouts.push_event` | | `INFRAWEAVE_POLICY_TIMEOUTS_PUSH_EVENT` | `10m`, positive; verified deliveries keep a received-time deadline across queue attempts |
 | `events.deliveries.retention` | | `INFRAWEAVE_EVENTS_DELIVERIES_RETENTION` | `168h`, above `events.retention`; how long the record of each event's deliveries, with the requests sent to webhooks and their answers, is kept |
 | `events.notifications.retention` | | `INFRAWEAVE_EVENTS_NOTIFICATIONS_RETENTION` | `336h`, more than `0`: how long an entry of the notification inbox stays after its last occurrence |
+| `events.streams.buffer` | | `INFRAWEAVE_EVENTS_STREAMS_BUFFER` | `1048576` (1 MiB), above 0: the bytes a server-sent event stream holds for a client that reads slowly. A client that makes no room for 10 seconds is sent `end` with the reason `slow-consumer` |
+| `events.streams.max_per_identity` | | `INFRAWEAVE_EVENTS_STREAMS_MAX_PER_IDENTITY` | `20`, above 0: the streams one user or key may have open on one server; the next answers 429 |
+| `events.streams.max_per_replica` | | `INFRAWEAVE_EVENTS_STREAMS_MAX_PER_REPLICA` | `10000`, above 0: the streams one server has open; the next answers 429 |
 | `events.webhooks.blocked_cidrs` | | `INFRAWEAVE_EVENTS_WEBHOOKS_BLOCKED_CIDRS` | none: address ranges no webhook is sent to. Loopback, link-local and unspecified addresses and `fd00:ec2::254` are always blocked. The address connected to is what counts, so webhooks ignore `HTTP_PROXY` |
 | `events.webhooks.fips` | | `INFRAWEAVE_EVENTS_WEBHOOKS_FIPS` | `false`; `true` leaves the SHA-1 signature `X-Signature` out of webhook requests, as `GODEBUG=fips140=only` does |
 | `events.webhooks.max_body` | | `INFRAWEAVE_EVENTS_WEBHOOKS_MAX_BODY` | `5242880` (5 MiB), above 0: a webhook request with a larger body fails without being sent |

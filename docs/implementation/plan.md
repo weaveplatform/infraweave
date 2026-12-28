@@ -939,7 +939,8 @@ writes it.
    `document`) and the kind registry, each kind with a JSON Schema
    (`TestUnitEventSchemas`), which Flows events use unchanged from P18c;
    `outbox.Append` writes an `events` row and an `events.fanout` job in the
-   caller's transaction and notifies `infraweave_events`;
+   caller's transaction, and the fan-out gives the event its position and
+   notifies `infraweave_events`;
    `Subscribe(kind, consumer, handler)`;
    `internal/platform/audit` records `audit_trail_entries` in the caller's
    transaction (the audit API lands in P18b).

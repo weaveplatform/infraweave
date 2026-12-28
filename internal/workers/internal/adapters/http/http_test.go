@@ -90,14 +90,14 @@ func (w workers) Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID,
 	return w.s.Get(ctx, acct, id, lock)
 }
 
-func (w workers) Drain(_ context.Context, _ kernel.AccountID, p, id kernel.ULID, drain bool) (worker.Worker, error) {
+func (w workers) Drain(_ context.Context, _ kernel.AccountID, p, id kernel.ULID, drain bool) (worker.Worker, bool, error) {
 	for i, wk := range w.s.workers[p] {
 		if wk.ID == id {
 			w.s.workers[p][i].Drained = drain
-			return w.s.workers[p][i], w.s.fail
+			return w.s.workers[p][i], true, w.s.fail
 		}
 	}
-	return worker.Worker{}, worker.ErrNotFound
+	return worker.Worker{}, true, worker.ErrNotFound
 }
 
 func (w workers) Cycle(context.Context, kernel.AccountID, kernel.ULID) error { return w.s.fail }
@@ -161,6 +161,16 @@ type db struct{}
 
 func (db) BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error) { return nil, errBoom }
 
+// open begins transactions that write nothing.
+type (
+	open    struct{}
+	nothing struct{ pgx.Tx }
+)
+
+func (open) BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error) { return nothing{}, nil }
+func (nothing) Commit(context.Context) error                        { return nil }
+func (nothing) Rollback(context.Context) error                      { return nil }
+
 type fixture struct {
 	srv   http.Server
 	store *store
@@ -206,7 +216,7 @@ func newFixture(t *testing.T) *fixture {
 		}
 		return space, nil
 	})
-	wk := worker.New(worker.Deps{Store: workers{s: f.store}, DB: db{}})
+	wk := worker.New(worker.Deps{Store: workers{s: f.store}, DB: open{}})
 	f.srv = http.New(svc, images.New(f.store), wk, f.az, f.sp)
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

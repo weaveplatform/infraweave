@@ -75,7 +75,7 @@ func details(ctx context.Context, s http.Server, key string) (api.WebhookDeliver
 func TestUnitDeliveriesAreReadPageByPage(t *testing.T) {
 	latest := sent(200, 0, calling.Exchange{Request: []calling.Header{{Name: "X-Rule", Values: []string{"kept"}}}, Error: "no route to host"})
 	first := sent(100, 204, calling.Exchange{Response: []calling.Header{{Name: "X-Answer", Values: []string{"a", "b"}}}})
-	s := http.New(service{}, hooks{}, attempts{all: []calling.Details{latest, first}}, hooks{})
+	s := http.New(http.Deps{Inbox: service{}, Webhooks: hooks{}, Attempts: attempts{all: []calling.Details{latest, first}}, Spaces: hooks{}})
 	page, err := list(signedIn(t), s, nil)
 	if err != nil || page.NextToken == nil || !reflect.DeepEqual(page.Nodes, []api.WebhookDelivery{{Id: latest.ID.String(), Timestamp: 200}}) {
 		t.Fatalf("the first page is %+v, %v", page, err)
@@ -98,7 +98,7 @@ func TestUnitDeliveriesAreReadPageByPage(t *testing.T) {
 func TestUnitDeliveryReadsThatFail(t *testing.T) {
 	kept := sent(100, 200, calling.Exchange{})
 	log := attempts{all: []calling.Details{kept}}
-	served := http.New(service{}, hooks{}, log, hooks{})
+	served := http.New(http.Deps{Inbox: service{}, Webhooks: hooks{}, Attempts: log, Spaces: hooks{}})
 	unknown := "bm90aGluZw"
 	both := map[string]func(context.Context, http.Server) error{
 		"list": func(ctx context.Context, s http.Server) error { _, err := list(ctx, s, nil); return err },
@@ -111,10 +111,16 @@ func TestUnitDeliveryReadsThatFail(t *testing.T) {
 		if got := statusOf(call(t.Context(), served)); got != 401 {
 			t.Errorf("%s without a caller answers %d", name, got)
 		}
-		if got := statusOf(call(signedIn(t), http.New(service{}, hooks{err: webhooks.ErrNotFound}, log, hooks{}))); got != 404 {
+		if got := statusOf(call(signedIn(t), http.New(http.Deps{Inbox: service{}, Webhooks: hooks{err: webhooks.ErrNotFound}, Attempts: log, Spaces: hooks{}}))); got != 404 {
 			t.Errorf("%s of no webhook answers %d", name, got)
 		}
-		if err := call(signedIn(t), http.New(service{}, hooks{}, attempts{all: log.all, err: errDown}, hooks{})); !errors.Is(err, errDown) {
+		if err := call(
+			signedIn(t),
+			http.New(http.Deps{Inbox: service{}, Webhooks: hooks{}, Attempts: attempts{all: log.all, err: errDown}, Spaces: hooks{}}),
+		); !errors.Is(
+			err,
+			errDown,
+		) {
 			t.Errorf("%s without a store answers %v", name, err)
 		}
 	}

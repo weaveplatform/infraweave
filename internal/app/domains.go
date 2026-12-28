@@ -129,6 +129,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Tokens:           access.Tokens(),
 		Features:         features.Entitlements(),
 		Quotas:           features.Entitlements(),
+		Events:           events,
 		Version:          buildinfo.Version(),
 		PollMax:          c.Worker.PollTimeoutMax,
 		OfflineAfter:     c.Worker.OfflineAfter,
@@ -450,6 +451,8 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Usage:        c.Events.WorkerUsage,
 		Inbox:        c.Events.Notifications,
 		Webhooks:     c.Events.Webhooks,
+		Streams:      c.Events.Streams,
+		Retention:    c.Events.Retention,
 		Public:       c.Server.PublicURL,
 		Objects:      objects,
 		Policies:     policies.Evaluator(),
@@ -458,6 +461,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Runs:         runs.EventRuns(),
 		RunFacts:     runs.CheckFacts(),
 		Logs:         runs.PhaseLogs(),
+		RunLogs:      runs.FollowLogs(),
 		Expressions:  registry,
 		Accounts:     access.Accounts(),
 		Authz:        access.Authorizer(),
@@ -570,6 +574,7 @@ func newKinds() *outbox.Kinds {
 	_ = stacksassembly.RegisterEvents(kinds)
 	_ = configurationassembly.RegisterEvents(kinds)
 	_ = policiesassembly.RegisterEvents(kinds)
+	_ = workersassembly.RegisterEvents(kinds)
 	_ = runsassembly.RegisterEvents(kinds)
 	_ = registryassembly.RegisterEvents(kinds)
 	_ = eventsassembly.RegisterEvents(kinds)

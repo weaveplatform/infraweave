@@ -36,6 +36,9 @@ type Store interface {
 	// StateAt reads the state acct's run entered at state version
 	// version; lifecycle.ErrNotFound when it has no such transition.
 	StateAt(ctx context.Context, acct kernel.AccountID, run kernel.ULID, version int64) (kernel.RunState, error)
+	// After reads the first state acct's run entered after state version
+	// version, and false when it entered none.
+	After(ctx context.Context, acct kernel.AccountID, run kernel.ULID, version int64) (Transition, bool, error)
 	// Chunks reads up to limit of acct's run's log chunks of state version
 	// version, from sequence number from on, in sequence order.
 	Chunks(ctx context.Context, acct kernel.AccountID, run kernel.ULID, version, from int64, limit int) ([]report.Chunk, error)

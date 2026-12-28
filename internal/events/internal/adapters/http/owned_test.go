@@ -90,7 +90,7 @@ func TestUnitAStacksWebhookOperations(t *testing.T) {
 	deleted := view
 	deleted.Deleted = true
 	want := map[string]any{"get": view, "create": view, "update": view, "patch": view, "delete": deleted, "deliveries": 1, "details": "asked"}
-	for name, call := range ownedCalls(http.New(service{}, h, log, h), kept.ID.String()) {
+	for name, call := range ownedCalls(http.New(http.Deps{Inbox: service{}, Webhooks: h, Attempts: log, Spaces: h}), kept.ID.String()) {
 		if got, err := call(signedIn(t)); err != nil || !reflect.DeepEqual(got, want[name]) {
 			t.Errorf("%s answers %+v, %v", name, got, err)
 		}
@@ -105,13 +105,13 @@ func TestUnitAStacksWebhookOperations(t *testing.T) {
 		errDown: 0, webhooks.ErrNotFound: 404, accessapi.ErrNoSubject: 404, &webhooks.Taken{Detail: webhooks.EndpointTaken}: 409,
 	} {
 		h := hooks{err: err}
-		for name, call := range ownedCalls(http.New(service{}, h, log, h), kept.ID.String()) {
+		for name, call := range ownedCalls(http.New(http.Deps{Inbox: service{}, Webhooks: h, Attempts: log, Spaces: h}), kept.ID.String()) {
 			if _, got := call(signedIn(t)); got == nil || statusOf(got) != status {
 				t.Errorf("%s of %v answers %v", name, err, got)
 			}
 		}
 	}
-	broken := ownedCalls(http.New(service{}, hooks{}, attempts{all: log.all, err: errDown}, hooks{}), kept.ID.String())
+	broken := ownedCalls(http.New(http.Deps{Inbox: service{}, Webhooks: hooks{}, Attempts: attempts{all: log.all, err: errDown}, Spaces: hooks{}}), kept.ID.String())
 	for _, name := range []string{"deliveries", "details"} {
 		if _, err := broken[name](signedIn(t)); !errors.Is(err, errDown) {
 			t.Errorf("%s without a store answers %v", name, err)

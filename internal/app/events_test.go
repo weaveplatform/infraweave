@@ -159,7 +159,7 @@ func (w eventWorld) consume(t *testing.T, event outbox.Event) (func(context.Cont
 		Settings: eventsassembly.Defaults(),
 		Usage:    eventsassembly.DefaultUsage(),
 		Inbox:    eventsassembly.DefaultInbox(),
-		Webhooks: eventsassembly.DefaultWebhooks(),
+		Webhooks: eventsassembly.DefaultWebhooks(), Streams: eventsassembly.DefaultStreams(),
 	})
 	if err != nil {
 		t.Fatal(err)

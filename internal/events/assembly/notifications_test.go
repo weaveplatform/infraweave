@@ -145,7 +145,7 @@ func (w *world) server(webhook error) server {
 	d, err := build(Deps{
 		Expressions: registry,
 		DB:          w.db, Keys: w.keys, Events: box, Feedback: feedback{}, Settings: Defaults(), Usage: UsageSettings{Limit: 10, Percentile: 95}, Inbox: DefaultInbox(),
-		Webhooks: DefaultWebhooks(), Objects: w.objects, Spaces: spaces{}, Identities: w,
+		Webhooks: DefaultWebhooks(), Streams: DefaultStreams(), Objects: w.objects, Spaces: spaces{}, Identities: w,
 		WebhooksAllowed: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
 		Policies:        w, PolicyInputs: w, Accounts: w, Samples: w,
 		Now:                  func() time.Time { return w.now },

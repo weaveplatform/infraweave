@@ -75,7 +75,7 @@ shipper. Decision 0004 owns their placement.
 | `module_version` | A module version leaves `PENDING` for `ACTIVE` or `FAILED` ([0014](0014-module-and-provider-registry.md)) | version | yes |
 | `internal_error` | infraweave fails while talking to another system (VCS, cloud, Slack, Teams, a webhook), or a policy evaluation fails | the component | yes, except one a delivery or a notification policy caused |
 | `worker_usage` | The daily worker usage assessment crosses 60% of the configured limit (below) | account | yes |
-| `worker_updated` | A worker registers, goes offline, drains or leaves its pool (decision 0008) | worker | no |
+| `worker_updated` | A private pool's worker registers, goes offline or comes back, is drained or undrained, or leaves its pool (decision 0008) | worker | no |
 | `flows.event` | A Flows block emits an event ([0018](0018-flows-runtime.md)) | flow | no |
 
 - **Kinds are typed.** Each kind's document has a JSON Schema, served as a
@@ -87,10 +87,8 @@ shipper. Decision 0004 owns their placement.
 - **Outbox.** `outbox.Append(ctx, ev)` inserts a row into `events` in the
   transaction on `ctx`, the change's, and refuses to run outside one. In the
   same transaction it enqueues an `events.fanout` job on decision 0011's
-  `events` queue, keyed by the event's ULID with policy `Ignore`, and
-  issues `pg_notify('infraweave_events', '<account>:<id>')`, which
-  PostgreSQL delivers at commit. An event therefore exists exactly when its
-  change commits. Flows events use the same call and land in `flow_events`
+  `events` queue, keyed by the event's ULID with policy `Ignore`. An event
+  therefore exists exactly when its change commits. Flows events use the same call and land in `flow_events`
   with their lineage ([0018](0018-flows-runtime.md)).
 - **The event row** holds `account`, `id` (ULID), `kind`,
   `schema_version`, `space`, `subject_kind`, `subject_id`, `sequence` (the
@@ -112,7 +110,9 @@ shipper. Decision 0004 owns their placement.
   and the Flows trigger consumer. The `events.fanout` job enqueues one
   `events.consume` job per consumer of the event's kind, keyed
   `<event>:<consumer>` and recorded in `event_consumptions`, then marks the
-  event fanned out, all in one transaction, so a fan-out that runs twice
+  event fanned out and gives it its `position`, the next among its
+  account's events, and issues `pg_notify('infraweave_events',
+  '<account>:<id>')`, all in one transaction, so a fan-out that runs twice
   reaches no consumer twice and a failing consumer retries alone. The
   sinks' consumer computes every delivery the event causes and enqueues one
   `events.deliver` job per target. Each delivery job carries the idempotency key
@@ -191,19 +191,27 @@ no capability needs a stream.
   Notifications carry identifiers only; a replica reads the row before it
   sends.
 - **Resume.** A client reconnects with `Last-Event-ID`, and the stream
-  replays from the row after it. When that ID is older than
-  `events.retention`, the stream sends `reset` and the client refetches by
-  polling before it continues.
+  replays from the row after it, in the order of `position`. IDs are made
+  before their transactions commit, so their order would skip an event that
+  commits late. When that ID is older than `events.retention`, the stream
+  sends `reset` and the client refetches by polling before it continues. A
+  comment carries the `id:` of the last event read when the stream left it
+  out, so a quiet stream's client does not fall behind the retention. A log's
+  position is its continuation token, which never expires; one that is not
+  of the run's log is refused with `invalid-cursor`.
 - **Authorization.** A stream authorizes as its polling equivalent when it
   opens, and checks each message's subject against the caller's
-  permissions when it sends, so a revoked permission stops messages. When
-  the caller's token expires the stream sends `end` with reason
-  `unauthenticated` and closes.
+  permissions when it sends, so a revoked permission stops messages: they
+  wait, and go on if the permission returns. When the caller's token expires
+  or is revoked the stream sends `end` with reason `unauthenticated` and
+  closes. A run's own API token opens no stream.
 - **Limits.** `events.streams.max_per_identity` (default 20) and
-  `events.streams.max_per_replica` (default 10,000) open streams; over
-  either, the open answers `429 rate-limited` (decision 0003). A client that
-  falls behind by more than `events.streams.buffer` (default 1 MiB) is sent
-  `end` with reason `slow-consumer` and resumes from its last ID.
+  `events.streams.max_per_replica` (default 10,000) bound the open streams
+  of one replica; over either, the open answers `429 rate-limited`
+  (decision 0003). A client that falls behind by more than
+  `events.streams.buffer` (default 1 MiB) for 10 s is sent `end` with reason
+  `slow-consumer` and resumes from its last ID. A complete run log ends with
+  reason `finished`.
 - **Shutdown.** A `serve` replica that is shutting down sends `end` with
   reason `shutdown` to every stream within `server.shutdown.timeout`
   ([0017](0017-observability-and-health.md)), and clients reconnect to

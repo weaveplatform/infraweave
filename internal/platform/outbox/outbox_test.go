@@ -322,7 +322,8 @@ SELECT state, attempt, coalesce(last_error, '') FROM jobs WHERE kind = $1 AND un
 
 // TestAccOutboxRollback checks that an event appended in a transaction
 // that rolls back leaves no event, no fan-out job and no notification,
-// and that a committed one leaves all three, stored as given.
+// and that a committed one leaves the first two, stored as given, and the
+// notification once it is fanned out.
 func TestAccOutboxRollback(t *testing.T) {
 	h := open(t)
 	account := kernel.NewULID()
@@ -338,10 +339,6 @@ func TestAccOutboxRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	before := h.notified(t, account.String()+":"+stored.ID.String())
-	if len(before) != 0 {
-		t.Errorf("notifications before the committed event's: %v", before)
-	}
 	if n := h.count(t, `SELECT count(*) FROM events WHERE id = $1`, rolledBack.ID); n != 0 {
 		t.Errorf("rolled-back event stored %d times", n)
 	}
@@ -384,6 +381,12 @@ FROM events WHERE account_id = $1 AND id = $2`, account, stored.ID).Scan(&kind, 
 	}
 	if stored.OccurredAt != ev.OccurredAt {
 		t.Errorf("OccurredAt %v, want the given %v", stored.OccurredAt, ev.OccurredAt)
+	}
+
+	h.run()
+	before := h.notified(t, account.String()+":"+stored.ID.String())
+	if len(before) != 0 {
+		t.Errorf("notifications before the committed event's: %v", before)
 	}
 }
 
@@ -617,12 +620,12 @@ VALUES ($1, $2, 'notifications')`, account, ev.ID)
 	}
 	h.exec(
 		t,
-		`UPDATE events SET fanned_out_at = now() - interval '73 hours' WHERE id = $1`,
+		`UPDATE events SET position = 73, fanned_out_at = now() - interval '73 hours' WHERE id = $1`,
 		ids["old"],
 	)
 	h.exec(
 		t,
-		`UPDATE events SET fanned_out_at = now() - interval '71 hours' WHERE id = $1`,
+		`UPDATE events SET position = 71, fanned_out_at = now() - interval '71 hours' WHERE id = $1`,
 		ids["recent"],
 	)
 	h.exec(t, `UPDATE events SET occurred_at = 0 WHERE id = $1`, ids["unfanned"])

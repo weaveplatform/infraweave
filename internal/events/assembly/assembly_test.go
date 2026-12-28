@@ -22,7 +22,7 @@ type feedback struct{ vcsapi.Feedback }
 func (feedback) Kinds() []string { return []string{"run_updated"} }
 
 func TestUnitDomainBindings(t *testing.T) {
-	d, err := New(Deps{Feedback: feedback{}, Settings: Defaults(), Usage: DefaultUsage(), Inbox: DefaultInbox(), Webhooks: DefaultWebhooks()})
+	d, err := New(Deps{Feedback: feedback{}, Settings: Defaults(), Usage: DefaultUsage(), Inbox: DefaultInbox(), Webhooks: DefaultWebhooks(), Streams: DefaultStreams()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,15 @@ func TestUnitDomainConstructionRefusals(t *testing.T) {
 		t.Fatalf("missing retention = %v", err)
 	}
 	if _, err := New(
-		Deps{Feedback: feedback{}, Settings: Defaults(), Usage: DefaultUsage(), Inbox: DefaultInbox(), Webhooks: DefaultWebhooks(), Meter: brokenMeter{}},
+		Deps{
+			Feedback: feedback{},
+			Settings: Defaults(),
+			Usage:    DefaultUsage(),
+			Inbox:    DefaultInbox(),
+			Webhooks: DefaultWebhooks(),
+			Streams:  DefaultStreams(),
+			Meter:    brokenMeter{},
+		},
 	); !errors.Is(
 		err,
 		errMeter,

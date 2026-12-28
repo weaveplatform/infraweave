@@ -9,12 +9,15 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/streaming"
 )
 
 // Metrics records committed fan-out through OpenTelemetry.
 type Metrics struct {
 	deliveries metric.Int64Counter
 	duration   metric.Float64Histogram
+	open       metric.Int64UpDownCounter
+	ended      metric.Int64Counter
 }
 
 // New creates the instruments. Export remains the process's
@@ -30,7 +33,15 @@ func New(meter metric.Meter) (*Metrics, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create event delivery duration metric: %w", err)
 	}
-	return &Metrics{deliveries: counter, duration: histogram}, nil
+	open, err := meter.Int64UpDownCounter("infraweave.events.streams", metric.WithDescription("Open event streams"))
+	if err != nil {
+		return nil, fmt.Errorf("create open streams metric: %w", err)
+	}
+	ended, err := meter.Int64Counter("infraweave.events.streams_ended", metric.WithDescription("Event streams that ended, and why"))
+	if err != nil {
+		return nil, fmt.Errorf("create ended streams metric: %w", err)
+	}
+	return &Metrics{deliveries: counter, duration: histogram, open: open, ended: ended}, nil
 }
 
 // Add records only a committed outcome, with a bounded sink and outcome.
@@ -43,4 +54,19 @@ func (m *Metrics) Took(ctx context.Context, sink string, took time.Duration) {
 	m.duration.Record(ctx, took.Seconds(), metric.WithAttributes(attribute.String("sink", sink)))
 }
 
-var _ port.Metrics = (*Metrics)(nil)
+// Opened counts an open stream.
+func (m *Metrics) Opened(ctx context.Context, stream string) {
+	m.open.Add(ctx, 1, metric.WithAttributes(attribute.String("stream", stream)))
+}
+
+// Ended counts a stream that is open no more, for one of the streaming core's
+// reasons.
+func (m *Metrics) Ended(ctx context.Context, stream, reason string) {
+	m.open.Add(ctx, -1, metric.WithAttributes(attribute.String("stream", stream)))
+	m.ended.Add(ctx, 1, metric.WithAttributes(attribute.String("stream", stream), attribute.String("reason", reason)))
+}
+
+var (
+	_ port.Metrics      = (*Metrics)(nil)
+	_ streaming.Metrics = (*Metrics)(nil)
+)

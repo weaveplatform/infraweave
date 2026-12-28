@@ -20,7 +20,8 @@ const (
 	DefaultLostAfter    = time.Hour
 )
 
-// ReapBatch bounds one reap: it deletes at most this many lost workers,
+// ReapBatch bounds one reap: it marks at most this many workers
+// offline in each of as many transactions, deletes at most this many lost workers,
 // each in a transaction of its own, and fails at most this many overdue
 // preparations, in one transaction. The next reap, 30 seconds on, goes on
 // where it stopped.
@@ -73,11 +74,11 @@ type Reaped struct {
 func (s *Service) Reap(ctx context.Context) (Reaped, error) {
 	var out Reaped
 	now := s.now()
-	n, err := s.store.MarkOffline(ctx, now.Add(-s.clocks.offlineAfter))
-	if err != nil {
-		return out, err //nolint:wrapcheck // the store names the write
-	}
+	n, err := s.offline(ctx, now.Add(-s.clocks.offlineAfter))
 	out.Offline = n
+	if err != nil {
+		return out, err
+	}
 	for range ReapBatch {
 		runs, lost, err := s.lose(ctx, now.Add(-s.clocks.lostAfter))
 		if err != nil {
@@ -107,15 +108,17 @@ func (s *Service) lose(ctx context.Context, before time.Time) (int, bool, error)
 	)
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		var (
-			id  kernel.ULID
+			w   Worker
 			err error
 		)
 		runs = 0
-		id, lost, err = s.store.Lost(ctx, before)
-		if err != nil || !lost || s.liveness == nil {
+		if w, lost, err = s.store.Lost(ctx, before); err != nil || !lost {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		runs, err = s.liveness.Lost(ctx, id)
+		if err := s.tell(ctx, workersapi.WorkerLeft, w); err != nil || s.liveness == nil {
+			return err
+		}
+		runs, err = s.liveness.Lost(ctx, w.ID)
 		return err //nolint:wrapcheck // the runs domain names the move
 	})
 	if err != nil {

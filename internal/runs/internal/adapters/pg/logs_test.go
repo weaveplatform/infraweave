@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/sql/notify"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
@@ -48,6 +49,22 @@ func TestAccLogsStore(t *testing.T) {
 	if _, ok, err := s.Entered(ctx, other, id, kernel.RunStateQueued); ok || err != nil {
 		t.Errorf("Entered in another account = %t, %v", ok, err)
 	}
+	if next, ok, err := s.After(ctx, acct, id, 1); err != nil || !ok || next.Version != 2 || next.State != kernel.RunStatePlanning || next.At.IsZero() {
+		t.Errorf("After 1 = %+v, %t, %v", next, ok, err)
+	}
+	if _, ok, err := s.After(ctx, acct, id, 4); ok || err != nil {
+		t.Errorf("After the last state = %t, %v", ok, err)
+	}
+	if _, ok, err := s.After(ctx, other, id, 0); ok || err != nil {
+		t.Errorf("After in another account = %t, %v", ok, err)
+	}
+	listening, err := db.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := listening.Exec(ctx, "LISTEN "+notify.Logs); err != nil {
+		t.Fatal(err)
+	}
 
 	run, err := s.Handed(ctx, id)
 	if err != nil {
@@ -70,6 +87,12 @@ func TestAccLogsStore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	wait, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if n, err := listening.Conn().WaitForNotification(wait); err != nil || n.Payload != id.String()+":PLANNING:4" {
+		t.Errorf("the first chunk notified %+v, %v", n, err)
+	}
+	listening.Release()
 	var marked []int64
 	rows, err := db.Query(ctx, `SELECT sequence FROM run_state_transitions
 		WHERE account_id = $1 AND run_id = $2 AND has_logs ORDER BY sequence`, acct, id)

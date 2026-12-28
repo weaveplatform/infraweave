@@ -182,10 +182,15 @@ func (s *Service) beginPoll(ctx context.Context, b accessapi.Bearer, in PollInpu
 		if err != nil {
 			return err
 		}
-		now := s.now()
+		now, offline := s.now(), w.Offline
 		w, _, err = s.store.Seen(ctx, b.ID, b.WorkerSerial, in.Busy, now)
 		if err != nil {
 			return s.unauthenticated(err)
+		}
+		if offline {
+			if err := s.tell(ctx, workersapi.WorkerOnline, w); err != nil {
+				return err
+			}
 		}
 		if !in.Busy && in.Run != nil {
 			if err := s.ended(ctx, w.ID, *in.Run, in.Exit); err != nil {
@@ -391,10 +396,14 @@ func (s *Service) unauthenticated(err error) error {
 // authenticates nothing; ErrUnauthenticated when it is gone already.
 func (s *Service) Deregister(ctx context.Context, b accessapi.Bearer) error {
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		if _, err := s.session(ctx, b, true); err != nil {
+		w, err := s.session(ctx, b, true)
+		if err != nil {
 			return err
 		}
-		return s.store.Remove(ctx, b.ID) //nolint:wrapcheck // store names the removal
+		if err := s.store.Remove(ctx, b.ID); err != nil {
+			return err //nolint:wrapcheck // the store names the removal
+		}
+		return s.tell(ctx, workersapi.WorkerLeft, w)
 	})
 	return s.unauthenticated(err)
 }

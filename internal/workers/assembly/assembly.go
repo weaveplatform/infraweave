@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/cron"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	workerapi "github.com/weaveplatform/infraweave/internal/platform/gen/worker"
+	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
@@ -104,6 +105,11 @@ func (s Settings) Validate() error {
 	return s.PublicPool.Validate()
 }
 
+// RegisterEvents registers the kinds the domain appends with their schemas.
+func RegisterEvents(kinds *outbox.Kinds) error {
+	return kinds.Register(workersapi.WorkerUpdatedKind, workersapi.WorkerUpdatedVersion, workersapi.WorkerUpdatedSchema) //nolint:wrapcheck // names the kind
+}
+
 // DB is the pool the domain queries and begins its transactions on.
 type DB interface {
 	tx.Querier
@@ -116,7 +122,8 @@ type DB interface {
 // decides the checks beyond each route's and a pool's allowedActions,
 // Public, the server's public URL, which a pool token names, the tokens
 // the worker API mints, the entitlements a new worker is
-// counted against, Version, the server's version, which a launcher's
+// counted against, Events, which a private worker's changes are appended to
+// (none when nil), Version, the server's version, which a launcher's
 // must match to its minor version or the one before, PollMax, the
 // longest a worker's poll is held, the reap's OfflineAfter,
 // worker.offline_after, and LostAfter, run.lost_after, PreparingTimeout,
@@ -134,6 +141,7 @@ type Deps struct {
 	Tokens           accessapi.Tokens
 	Features         worker.Limits
 	Quotas           http.Quotas
+	Events           worker.Events
 	Version          string
 	PollMax          time.Duration
 	OfflineAfter     time.Duration
@@ -164,7 +172,7 @@ func New(d Deps) *Domain {
 		PublicRegistries:       d.PublicPool.AllowedRegistries,
 		PublicPoolEnabled:      d.PublicPool.Enabled,
 		PublicPreparingTimeout: d.PublicPool.PreparingTimeout,
-		Store:                  store, DB: d.DB, Tokens: d.Tokens, Limits: d.Features, Version: d.Version,
+		Store:                  store, DB: d.DB, Tokens: d.Tokens, Limits: d.Features, Events: d.Events, Version: d.Version,
 		PollMax: d.PollMax, OfflineAfter: d.OfflineAfter, LostAfter: d.LostAfter,
 		PreparingTimeout: d.PreparingTimeout, Now: d.Now,
 	})

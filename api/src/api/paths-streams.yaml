@@ -1,0 +1,664 @@
+# Server-sent event streams, infraweave's own.
+components:
+  parameters:
+    LastEventID:
+      name: Last-Event-ID
+      in: header
+      required: false
+      description: >-
+        The `id` of the last message a client received. The stream goes on after it. Without it, a
+        run's log starts at its beginning and every other stream with what happens next.
+      schema:
+        type: string
+        maxLength: 1024
+  responses:
+    TooManyStreams:
+      description: >-
+        The caller, or the server, has as many streams open as events.streams allows, or the caller
+        exceeded the request rate.
+      headers:
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    EventDriftDetected:
+      description: A drift detection run finished and found changes.
+      properties:
+        resources:
+          description: The drifted resources, in the order of the plan.
+          items:
+            properties:
+              actions:
+                items:
+                  type: string
+                type: array
+              address:
+                type: string
+              mode:
+                type: string
+              name:
+                type: string
+              provider:
+                type: string
+              type:
+                type: string
+            required:
+              - actions
+              - address
+              - mode
+              - name
+              - provider
+              - type
+            type: object
+          type: array
+        run:
+          properties:
+            commit:
+              type: string
+            id:
+              type: string
+            triggered_by:
+              nullable: true
+              type: string
+          required:
+            - commit
+            - id
+            - triggered_by
+          type: object
+        stack:
+          $ref: '#/components/schemas/EventStack'
+      required:
+        - resources
+        - run
+        - stack
+      type: object
+    EventPolicyEvaluated:
+      description: >-
+        A policy was evaluated. It holds neither the input nor the decision, which can hold secrets.
+      properties:
+        engineType:
+          type: string
+        evaluation:
+          type: string
+        failure:
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+          required:
+            - code
+            - message
+          type: object
+        outcome:
+          type: string
+        policy:
+          type: string
+        policyVersion:
+          format: int64
+          type: integer
+        run:
+          type: string
+        target:
+          properties:
+            id:
+              type: string
+            kind:
+              type: string
+          required:
+            - id
+            - kind
+          type: object
+        type:
+          type: string
+      required:
+        - engineType
+        - evaluation
+        - outcome
+        - policy
+        - policyVersion
+        - target
+        - type
+      type: object
+    EventRunUpdated:
+      description: >-
+        A run changed its state, or waited in it as long as timer says. Two messages of one run can
+        arrive in another order than they happened, which run.updated_at tells.
+      properties:
+        is_module:
+          description: Whether the run belongs to a module, which stack then names.
+          type: boolean
+        note:
+          nullable: true
+          type: string
+        plan_policy_decision:
+          nullable: true
+          properties:
+            deny:
+              items:
+                type: string
+              type: array
+            info:
+              items:
+                type: string
+              type: array
+            warn:
+              items:
+                type: string
+              type: array
+          required:
+            - deny
+            - warn
+          type: object
+        policy_receipts:
+          items:
+            properties:
+              flags:
+                items:
+                  type: string
+                type: array
+              name:
+                type: string
+              outcome:
+                type: string
+              type:
+                type: string
+            required:
+              - flags
+              - name
+              - outcome
+              - type
+            type: object
+          type: array
+        run:
+          properties:
+            commit:
+              properties:
+                author:
+                  type: string
+                created_at:
+                  description: Nanoseconds since the Unix epoch.
+                  format: int64
+                  type: integer
+                hash:
+                  type: string
+                message:
+                  type: string
+                tag:
+                  type: string
+                url:
+                  type: string
+              required:
+                - author
+                - created_at
+                - hash
+                - message
+                - tag
+                - url
+              type: object
+            created_at:
+              description: Nanoseconds since the Unix epoch.
+              format: int64
+              type: integer
+            drift_detection:
+              type: boolean
+            flags:
+              items:
+                type: string
+              type: array
+            id:
+              type: string
+            state:
+              type: string
+            triggered_by:
+              nullable: true
+              type: string
+            type:
+              type: string
+            updated_at:
+              description: Nanoseconds since the Unix epoch.
+              format: int64
+              type: integer
+          required:
+            - commit
+            - created_at
+            - drift_detection
+            - id
+            - state
+            - triggered_by
+            - type
+            - updated_at
+          type: object
+        stack:
+          $ref: '#/components/schemas/EventStack'
+        state:
+          type: string
+        timer:
+          type: string
+        username:
+          nullable: true
+          type: string
+        worker_pool:
+          $ref: '#/components/schemas/EventWorkerPool'
+      required:
+        - note
+        - run
+        - stack
+        - state
+        - username
+      type: object
+    EventStack:
+      description: The stack or module an event is about.
+      properties:
+        id:
+          description: Its slug.
+          type: string
+        name:
+          type: string
+        ulid:
+          type: string
+      required:
+        - id
+        - name
+        - ulid
+      type: object
+    EventWorkerPool:
+      description: The worker pool an event is about.
+      properties:
+        id:
+          description: The private pool's ID, absent for the public pool.
+          type: string
+        public:
+          description: Whether it is the installation's public pool.
+          type: boolean
+      required:
+        - public
+      type: object
+    EventWorkerUpdated:
+      description: >-
+        A worker of a private pool registered, went offline or came back, was drained or undrained,
+        or left its pool.
+      properties:
+        change:
+          enum:
+            - registered
+            - online
+            - offline
+            - drained
+            - undrained
+            - left
+          type: string
+        worker:
+          properties:
+            busy:
+              type: boolean
+            drained:
+              type: boolean
+            id:
+              type: string
+            status:
+              description: What a search of the pool's workers answers as its status.
+              type: string
+          required:
+            - busy
+            - drained
+            - id
+            - status
+          type: object
+        worker_pool:
+          $ref: '#/components/schemas/EventWorkerPool'
+      required:
+        - change
+        - worker
+        - worker_pool
+      type: object
+    RunLogLines:
+      description: Lines of one of a run's states, in the order they were written.
+      properties:
+        deleted:
+          description: Whether the lines were deleted on demand. Implies expired.
+          type: boolean
+        expired:
+          description: Whether lines this message would hold are no longer kept.
+          type: boolean
+        finished:
+          description: >-
+            Whether the state is known to have no more lines. A later `state` or `end` message says
+            so too.
+          type: boolean
+        messages:
+          items:
+            $ref: '#/components/schemas/LogMessage'
+          type: array
+        nextToken:
+          description: >-
+            Reads on after these lines, as the token of `GET /runs/{runId}/logs`. It is the
+            message's id too.
+          type: string
+        state:
+          $ref: '#/components/schemas/RunState'
+        stateVersion:
+          format: int32
+          type: integer
+      required:
+        - deleted
+        - expired
+        - finished
+        - messages
+        - nextToken
+        - state
+        - stateVersion
+      type: object
+    RunStateEntered:
+      description: The run entered a state.
+      properties:
+        state:
+          $ref: '#/components/schemas/RunState'
+        stateVersion:
+          format: int32
+          type: integer
+        timestamp:
+          description: Unix timestamp of when it did.
+          format: int32
+          type: integer
+      required:
+        - state
+        - stateVersion
+        - timestamp
+      type: object
+    StreamEnd:
+      description: The last message of a stream the server closes.
+      properties:
+        reason:
+          description: >-
+            finished: a run's log is complete. shutdown: the server stops; connect again.
+            slow-consumer: the client read too slowly; connect again. unauthenticated: the
+            credential expired or was revoked; connect again with another one.
+          enum:
+            - finished
+            - shutdown
+            - slow-consumer
+            - unauthenticated
+          type: string
+      required:
+        - reason
+      type: object
+    StreamReset:
+      description: >-
+        The server no longer keeps what followed the client's Last-Event-ID. Read the current state
+        by polling; the stream goes on with what happens next.
+      properties:
+        lastEventId:
+          description: The Last-Event-ID the client sent.
+          type: string
+      required:
+        - lastEventId
+      type: object
+paths:
+  /public-worker-pool/stream:
+    get:
+      description: |-
+        Follows this account's runs that the public worker pool executes, in the spaces the caller may read. The same data by polling: `GET /worker-pools/public/search-schedulable-runs`.
+
+        The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+      operationId: publicWorkerPoolStream
+      x-infraweave-feature: worker-pools
+      parameters:
+        - $ref: '#/components/parameters/LastEventID'
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: The stream.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyStreams'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Public worker pool stream
+      tags:
+        - Worker Pools
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-095
+        - rate-limit
+      x-infraweave-stream-messages:
+        run_updated: '#/components/schemas/EventRunUpdated'
+        reset: '#/components/schemas/StreamReset'
+        end: '#/components/schemas/StreamEnd'
+      x-infraweave-subject: list
+      x-upstream: none
+  /runs/{runId}/logs/stream:
+    get:
+      description: |-
+        Follows a run's log through every state it enters, from the beginning or after the given message, until the run has ended. A message's id is a token of `GET /runs/{runId}/logs`, which answers the same data by polling.
+
+        The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+      operationId: runLogsStream
+      x-infraweave-feature: runs
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/LastEventID'
+        - description: Strip ANSI escape sequences from each line.
+          in: query
+          name: sanitize
+          schema:
+            type: boolean
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: The stream.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyStreams'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Run logs stream
+      tags:
+        - Runs
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-095
+        - rate-limit
+      x-infraweave-stream-messages:
+        state: '#/components/schemas/RunStateEntered'
+        log: '#/components/schemas/RunLogLines'
+        end: '#/components/schemas/StreamEnd'
+      x-infraweave-subject: path:runId:run
+      x-upstream: none
+  /runs/{runId}/stream:
+    get:
+      description: |-
+        Follows a run's changes of state, the drift it finds and the evaluations of its policies. The same data by polling: `GET /runs/{runId}`.
+
+        The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+      operationId: runStream
+      x-infraweave-feature: runs
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/LastEventID'
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: The stream.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyStreams'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Run stream
+      tags:
+        - Runs
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-095
+        - rate-limit
+      x-infraweave-stream-messages:
+        run_updated: '#/components/schemas/EventRunUpdated'
+        drift_detected: '#/components/schemas/EventDriftDetected'
+        policy_evaluated: '#/components/schemas/EventPolicyEvaluated'
+        reset: '#/components/schemas/StreamReset'
+        end: '#/components/schemas/StreamEnd'
+      x-infraweave-subject: path:runId:run
+      x-upstream: none
+  /stacks/{stackId}/runs/stream:
+    get:
+      description: |-
+        Follows the changes of state of a stack's runs, the drift they find and the evaluations of the stack's policies. The same data by polling: `GET /stacks/{stackId}/runs`.
+
+        The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+      operationId: stackRunsStream
+      x-infraweave-feature: stacks
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: stackId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/LastEventID'
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: The stream.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyStreams'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Stack runs stream
+      tags:
+        - Stacks
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-095
+        - rate-limit
+      x-infraweave-stream-messages:
+        run_updated: '#/components/schemas/EventRunUpdated'
+        drift_detected: '#/components/schemas/EventDriftDetected'
+        policy_evaluated: '#/components/schemas/EventPolicyEvaluated'
+        reset: '#/components/schemas/StreamReset'
+        end: '#/components/schemas/StreamEnd'
+      x-infraweave-subject: path:stackId:stack
+      x-upstream: none
+  /worker-pools/{workerPoolId}/stream:
+    get:
+      description: |-
+        Follows the workers of a private pool, and the runs it executes in the spaces the caller may read. The same data by polling: `GET /worker-pools/{workerPoolId}/search-schedulable-runs` and `GET /worker-pools/{workerPoolId}/search-workers`.
+
+        The answer is a server-sent event stream that stays open. Each message has an id, a type and one line of JSON, and a comment every 15 seconds keeps an idle connection open. After a dropped connection or an end, connect again with the last id as Last-Event-ID; no message is lost or repeated.
+      operationId: workerPoolStream
+      x-infraweave-feature: private-worker-pools
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: workerPoolId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/LastEventID'
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: The stream.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyStreams'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Worker pool stream
+      tags:
+        - Worker Pools
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-095
+        - rate-limit
+      x-infraweave-stream-messages:
+        run_updated: '#/components/schemas/EventRunUpdated'
+        worker_updated: '#/components/schemas/EventWorkerUpdated'
+        reset: '#/components/schemas/StreamReset'
+        end: '#/components/schemas/StreamEnd'
+      x-infraweave-subject: path:workerPoolId:worker_pool
+      x-upstream: none

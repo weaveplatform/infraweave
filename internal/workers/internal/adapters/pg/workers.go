@@ -256,34 +256,38 @@ func (s *Store) Remove(ctx context.Context, id kernel.ULID) error {
 	return nil
 }
 
-// MarkOffline marks the workers last seen before before offline, and
-// answers how many it marked.
-func (s *Store) MarkOffline(ctx context.Context, before time.Time) (int, error) {
-	tag, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE workers SET offline = true
-		WHERE last_seen_at < $1 AND NOT offline`, before)
+// MarkOffline marks up to limit workers last seen before before offline,
+// skipping workers another transaction locks, and answers them.
+func (s *Store) MarkOffline(ctx context.Context, before time.Time, limit int) ([]worker.Worker, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `UPDATE workers w SET offline = true
+		WHERE w.id IN (SELECT id FROM workers WHERE last_seen_at < $1 AND NOT offline
+			ORDER BY last_seen_at, id LIMIT $2 FOR UPDATE SKIP LOCKED)
+		RETURNING `+workerColumns, before, limit)
 	if err != nil {
-		return 0, fmt.Errorf("workers: mark the offline workers: %w", sql.Unavailable(err))
+		return nil, fmt.Errorf("workers: mark the offline workers: %w", sql.Unavailable(err))
 	}
-	return int(tag.RowsAffected()), nil
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (worker.Worker, error) { return scanWorker(r) })
+	if err != nil {
+		return nil, fmt.Errorf("workers: mark the offline workers: %w", sql.Unavailable(err))
+	}
+	return out, nil
 }
 
 // Lost deletes the worker longest unseen of those last seen before
-// before, skipping workers another transaction locks, and answers its ID;
+// before, skipping workers another transaction locks, and answers it;
 // false when none is left.
-func (s *Store) Lost(ctx context.Context, before time.Time) (kernel.ULID, bool, error) {
-	var id kernel.ULID
-	err := tx.Q(ctx, s.db).QueryRow(ctx, `DELETE FROM workers WHERE id = (
+func (s *Store) Lost(ctx context.Context, before time.Time) (worker.Worker, bool, error) {
+	w, err := scanWorker(tx.Q(ctx, s.db).QueryRow(ctx, `DELETE FROM workers w WHERE w.id = (
 			SELECT id FROM workers WHERE last_seen_at < $1
 			ORDER BY last_seen_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING id`, before).Scan(&id)
+		RETURNING `+workerColumns, before))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return kernel.ULID{}, false, nil
+		return worker.Worker{}, false, nil
 	case err != nil:
-		return kernel.ULID{}, false, fmt.Errorf("workers: delete a lost worker: %w",
-			sql.Unavailable(err))
+		return worker.Worker{}, false, fmt.Errorf("workers: delete a lost worker: %w", sql.Unavailable(err))
 	}
-	return id, true, nil
+	return w, true, nil
 }
 
 // wake notifies every replica's held polls of pool, on commit when ctx
@@ -295,16 +299,18 @@ func (s *Store) wake(ctx context.Context, pool kernel.ULID) error {
 	return nil
 }
 
-// Drain sets the drain flag of acct's worker id of pool and wakes the
-// pool's held polls.
-func (s *Store) Drain(ctx context.Context, acct kernel.AccountID, pool, id kernel.ULID, drain bool) (worker.Worker, error) {
+// Drain sets the drain flag of acct's worker id of pool, wakes the pool's
+// held polls, and answers whether the flag was another.
+func (s *Store) Drain(ctx context.Context, acct kernel.AccountID, pool, id kernel.ULID, drain bool) (worker.Worker, bool, error) {
+	var changed bool
 	w, err := scanWorker(tx.Q(ctx, s.db).QueryRow(ctx, `UPDATE workers w SET drained = $4
-		WHERE w.account_id = $1 AND w.pool_id = $2 AND w.id = $3
-		RETURNING `+workerColumns, acct, pool, id, drain))
+		FROM (SELECT id, drained FROM workers WHERE account_id = $1 AND pool_id = $2 AND id = $3 FOR UPDATE) before
+		WHERE w.id = before.id
+		RETURNING `+workerColumns+`, before.drained <> w.drained`, acct, pool, id, drain), &changed)
 	if err != nil {
-		return w, workerError(id, err)
+		return w, false, workerError(id, err)
 	}
-	return w, s.wake(ctx, pool)
+	return w, changed, s.wake(ctx, pool)
 }
 
 // Cycle marks every worker of acct's pool to cycle and wakes the pool's

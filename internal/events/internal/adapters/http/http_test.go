@@ -57,7 +57,7 @@ func (s service) DismissAll(context.Context, kernel.Principal) (int32, error) { 
 
 func TestUnitInboxOperations(t *testing.T) {
 	ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{AccountID: account})
-	s := http.New(service{}, hooks{}, attempts{}, hooks{})
+	s := http.New(http.Deps{Inbox: service{}, Webhooks: hooks{}, Attempts: attempts{}, Spaces: hooks{}})
 	if got, err := s.NotificationCount(ctx, api.NotificationCountRequestObject{}); err != nil || got.(api.NotificationCount200JSONResponse).Body != 5 {
 		t.Errorf("count %+v, %v", got, err)
 	}
@@ -118,7 +118,7 @@ func TestUnitInboxOperationFailures(t *testing.T) {
 		},
 	}
 	for name, call := range calls {
-		s := http.New(service{err: errDown}, hooks{}, attempts{}, hooks{})
+		s := http.New(http.Deps{Inbox: service{err: errDown}, Webhooks: hooks{}, Attempts: attempts{}, Spaces: hooks{}})
 		if p, ok := errors.AsType[*problem.Error](call(t.Context(), s)); !ok || p.Problem.Status != 401 {
 			t.Errorf("%s without a caller: %+v", name, p)
 		}

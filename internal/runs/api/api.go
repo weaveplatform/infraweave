@@ -214,6 +214,15 @@ type Updated struct {
 	// IsModule is true when Stack names the module a run belongs to
 	// rather than a stack, and is absent for a stack's run.
 	IsModule bool `json:"is_module,omitempty"`
+	// WorkerPool is the pool whose queue the run is in, or whose worker runs
+	// it.
+	WorkerPool *UpdatedPool `json:"worker_pool,omitempty"`
+}
+
+// UpdatedPool is a private pool, by its ID, or the public pool.
+type UpdatedPool struct {
+	ID     *kernel.ULID `json:"id,omitempty"`
+	Public bool         `json:"public"`
 }
 
 // PlanPolicyDecision contains committed public plan messages for the current
@@ -297,6 +306,14 @@ var UpdatedSchema = []byte(`{
 		"username": {"type": ["string", "null"]},
 		"note": {"type": ["string", "null"]},
 		"is_module": {"type": "boolean"},
+		"worker_pool": {
+			"type": "object",
+			"required": ["public"],
+			"properties": {
+				"id": {"type": "string", "minLength": 26, "maxLength": 26},
+				"public": {"type": "boolean"}
+			}
+		},
 		"timer": {"enum": ["pickup_proposed", "pickup_blocking", "unconfirmed", "confirmed",
 			"max_age"]},
         "plan_policy_decision": {

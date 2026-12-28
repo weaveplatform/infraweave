@@ -177,18 +177,20 @@ func TestAccWorkers(t *testing.T) {
 
 	wakes := f.wakes(t)
 	if err := tx.Do(ctx, f.db, tx.Options{}, func(ctx context.Context) error {
-		got, err := f.store.Drain(ctx, f.acct, p.ID, w.ID, true)
-		if err != nil || !got.Drained {
-			t.Errorf("Drain = %+v, %v", got, err)
+		for i, want := range []bool{true, false} {
+			got, changed, err := f.store.Drain(ctx, f.acct, p.ID, w.ID, true)
+			if err != nil || !got.Drained || changed != want {
+				t.Errorf("Drain %d = %+v, %t, %v", i, got, changed, err)
+			}
 		}
-		return err
+		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if got := wakes(); !slices.Equal(got, []string{p.ID.String()}) {
 		t.Errorf("drain woke %v", got)
 	}
-	if _, err := f.store.Drain(ctx, kernel.NewAccountID(), p.ID, w.ID, false); !errors.Is(err,
+	if _, _, err := f.store.Drain(ctx, kernel.NewAccountID(), p.ID, w.ID, false); !errors.Is(err,
 		worker.ErrNotFound) {
 		t.Errorf("Drain of another account's = %v", err)
 	}
@@ -229,7 +231,7 @@ func TestAccWorkerSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	drained := f.newWorker(t, p, at.Add(2*time.Second))
-	if _, err := f.store.Drain(ctx, f.acct, p.ID, drained.ID, true); err != nil {
+	if _, _, err := f.store.Drain(ctx, f.acct, p.ID, drained.ID, true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -304,7 +306,7 @@ func TestAccWorkersUnavailable(t *testing.T) {
 		"Resume":       s.Resume(ctx, w),
 		"Seen":         func() error { _, _, err := s.Seen(ctx, w.ID, w.Serial, false, time.Now()); return err }(),
 		"Remove":       s.Remove(ctx, w.ID),
-		"Drain":        func() error { _, err := s.Drain(ctx, acct, p.ID, w.ID, true); return err }(),
+		"Drain":        func() error { _, _, err := s.Drain(ctx, acct, p.ID, w.ID, true); return err }(),
 		"Cycle":        s.Cycle(ctx, acct, p.ID),
 		"OfPools": func() error {
 			_, err := s.OfPools(ctx, acct, []kernel.ULID{p.ID})
@@ -318,7 +320,7 @@ func TestAccWorkersUnavailable(t *testing.T) {
 			_, err := s.SuggestWorkers(ctx, acct, p.ID, p.Space, search.SuggestionsInput{})
 			return err
 		}(),
-		"MarkOffline": func() error { _, err := s.MarkOffline(ctx, time.Now()); return err }(),
+		"MarkOffline": func() error { _, err := s.MarkOffline(ctx, time.Now(), 1); return err }(),
 		"Lost":        func() error { _, _, err := s.Lost(ctx, time.Now()); return err }(),
 	} {
 		if err == nil || errors.Is(err, worker.ErrNotFound) || errors.Is(err, pool.ErrNotFound) {
@@ -351,8 +353,9 @@ func TestAccWorkerReap(t *testing.T) {
 	base := now.Add(-2 * time.Hour)
 	old, fresh := f.newWorker(t, p, base), f.newWorker(t, q, now)
 	for i, want := range []int{1, 0} {
-		if n, err := f.store.MarkOffline(ctx, now.Add(-time.Hour)); err != nil || n != want {
-			t.Errorf("MarkOffline %d = %d, %v, want %d", i, n, err, want)
+		if marked, err := f.store.MarkOffline(ctx, now.Add(-time.Hour), 10); err != nil || len(marked) != want ||
+			want == 1 && (marked[0].ID != old.ID || !marked[0].Offline || marked[0].Account != f.acct || marked[0].Pool != p.ID) {
+			t.Errorf("MarkOffline %d = %+v, %v, want %d", i, marked, err, want)
 		}
 	}
 	got, _, err := f.store.Worker(ctx, old.ID, false)
@@ -370,8 +373,10 @@ func TestAccWorkerReap(t *testing.T) {
 	if got, _, err := f.store.Seen(ctx, old.ID, old.Serial, true, now); err != nil || got.Offline {
 		t.Errorf("a poll left the worker offline: %+v, %v", got, err)
 	}
-	if n, err := f.store.MarkOffline(ctx, now.Add(time.Minute)); err != nil || n != 2 {
-		t.Errorf("MarkOffline of both = %d, %v", n, err)
+	for range 2 {
+		if marked, err := f.store.MarkOffline(ctx, now.Add(time.Minute), 1); err != nil || len(marked) != 1 {
+			t.Errorf("MarkOffline of one of both = %+v, %v", marked, err)
+		}
 	}
 	old.LastSeenAt = now
 	if err := f.store.Resume(ctx, old); err != nil {
@@ -386,11 +391,11 @@ func TestAccWorkerReap(t *testing.T) {
 	first, second := f.newWorker(t, p, base), f.newWorker(t, q, base.Add(time.Second))
 	before := base.Add(time.Hour)
 	lost := func(ctx context.Context) (kernel.ULID, bool) {
-		id, ok, err := f.store.Lost(ctx, before)
+		w, ok, err := f.store.Lost(ctx, before)
 		if err != nil {
 			t.Error(err)
 		}
-		return id, ok
+		return w.ID, ok
 	}
 	took, release, done := make(chan kernel.ULID, 1), make(chan struct{}), make(chan error, 1)
 	go func() {

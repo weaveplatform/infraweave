@@ -17,12 +17,17 @@ type EventsSettings struct {
 	WorkerUsage   eventsassembly.UsageSettings   `mapstructure:"worker_usage"`
 	Notifications eventsassembly.InboxSettings   `mapstructure:"notifications"`
 	Webhooks      eventsassembly.WebhookSettings `mapstructure:"webhooks"`
+	Streams       eventsassembly.StreamSettings  `mapstructure:"streams"`
 }
 
 func defaultEventsSettings() EventsSettings {
 	return EventsSettings{
-		Retention: outbox.Defaults().Retention, Deliveries: eventsassembly.Defaults(),
-		WorkerUsage: eventsassembly.DefaultUsage(), Notifications: eventsassembly.DefaultInbox(), Webhooks: eventsassembly.DefaultWebhooks(),
+		Retention:     outbox.Defaults().Retention,
+		Deliveries:    eventsassembly.Defaults(),
+		WorkerUsage:   eventsassembly.DefaultUsage(),
+		Notifications: eventsassembly.DefaultInbox(),
+		Webhooks:      eventsassembly.DefaultWebhooks(),
+		Streams:       eventsassembly.DefaultStreams(),
 	}
 }
 
@@ -38,6 +43,7 @@ func (s EventsSettings) Validate() error {
 		s.WorkerUsage.Validate(),
 		s.Notifications.Validate(),
 		s.Webhooks.Validate(),
+		s.Streams.Validate(),
 		bounds,
 	)
 }

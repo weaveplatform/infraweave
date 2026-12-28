@@ -25,6 +25,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/rendering"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/routing"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/sending"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/streaming"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/usage"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -38,6 +39,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
+	"github.com/weaveplatform/infraweave/internal/platform/sql/notify"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
@@ -150,6 +152,37 @@ func (s WebhookSettings) Validate() error {
 	return err
 }
 
+// StreamSettings are keyed below events.streams: the streams one caller and
+// one server may have open, and the bytes a stream holds for a client that
+// reads slowly.
+//
+// ref: decision 0015 § "Event streams"
+type StreamSettings struct {
+	MaxPerIdentity int `mapstructure:"max_per_identity"`
+	MaxPerReplica  int `mapstructure:"max_per_replica"`
+	Buffer         int `mapstructure:"buffer"`
+}
+
+// DefaultStreams allows a caller 20 streams and a server 10,000, each with a
+// buffer of 1 MiB.
+func DefaultStreams() StreamSettings {
+	return StreamSettings{MaxPerIdentity: 20, MaxPerReplica: 10_000, Buffer: 1 << 20}
+}
+
+// Validate refuses what would allow no stream.
+func (s StreamSettings) Validate() error {
+	var errs []error
+	for _, one := range []struct {
+		name  string
+		value int
+	}{{"max_per_identity", s.MaxPerIdentity}, {"max_per_replica", s.MaxPerReplica}, {"buffer", s.Buffer}} {
+		if one.value <= 0 {
+			errs = append(errs, fmt.Errorf("%w: events.streams.%s must be positive", ErrConfig, one.name))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // PruneInbox is the hourly retention task of the notification inbox.
 var PruneInbox = queue.Kind{Name: "events.notifications.prune", Queue: queue.Maintenance, Policy: queue.Ignore}
 
@@ -169,10 +202,14 @@ type Deps struct {
 	Usage    UsageSettings
 	Inbox    InboxSettings
 	Webhooks WebhookSettings
-	Objects  Objects
-	Meter    metric.Meter
-	Now      func() time.Time
-	Log      *slog.Logger
+	Streams  StreamSettings
+	// Retention is how long the outbox keeps an event, and so how far back a
+	// stream goes on.
+	Retention time.Duration
+	Objects   Objects
+	Meter     metric.Meter
+	Now       func() time.Time
+	Log       *slog.Logger
 
 	Policies             policyapi.Evaluator
 	Identities           policyapi.PolicyIdentities
@@ -180,6 +217,7 @@ type Deps struct {
 	Runs                 policyapi.EventRuns
 	RunFacts             runsapi.CheckFacts
 	Logs                 runsapi.PhaseLogs
+	RunLogs              runsapi.LogFollower
 	Expressions          rendering.Expressions
 	Accounts             accessapi.Accounts
 	Authz                accessapi.Authorizer
@@ -205,6 +243,9 @@ type Domain struct {
 	inbox     *inbox.Service
 	webhooks  *webhooks.Service
 	attempts  *calling.Log
+	streams   *streaming.Service
+	stacks    stacksapi.Stacks
+	log       *slog.Logger
 	spaces    accessapi.Spaces
 	feedback  vcsapi.Feedback
 	retention time.Duration
@@ -218,7 +259,7 @@ func New(d Deps) (*Domain, error) {
 // build constructs the domain with the sinks a notification policy's rules
 // may name, which running picks given the domain's own.
 func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
-	if err := errors.Join(d.Settings.Validate(), d.Usage.Validate(), d.Inbox.Validate(), d.Webhooks.Validate()); err != nil {
+	if err := errors.Join(d.Settings.Validate(), d.Usage.Validate(), d.Inbox.Validate(), d.Webhooks.Validate(), d.Streams.Validate()); err != nil {
 		return nil, err
 	}
 	guard, err := egress.New(d.Webhooks.BlockedCIDRs)
@@ -250,6 +291,10 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		Stacks: d.Stacks, Modules: d.Modules, Runs: d.RunFacts, Events: d.Events, Allowed: d.WebhooksAllowed, Atomic: atomic,
 		SHA1: !d.Webhooks.FIPS && !fips140.Enforced(), Timeout: d.Webhooks.Timeout, MaxBody: d.Webhooks.MaxBody, Version: buildinfo.Version(), Now: d.Now, Log: d.Log,
 	})
+	streams := streaming.New(streaming.Deps{
+		Events: d.Events, Logs: d.RunLogs, Authz: d.Authz, Recheck: accessapi.Recheck, Metrics: observed, Now: d.Now,
+		Settings: streaming.Settings{PerIdentity: d.Streams.MaxPerIdentity, PerReplica: d.Streams.MaxPerReplica, Buffer: d.Streams.Buffer, Retention: d.Retention},
+	})
 	comments := commenting.New(commenting.Deps{Comments: d.Comments, Atomic: atomic})
 	sinks := running(entries, calls, comments)
 	names := make([]string, 0, len(sinks))
@@ -279,7 +324,15 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 			Samples: d.Samples, Store: store, Events: d.Events, Atomic: atomic,
 			Limit: d.Usage.Limit, Percentile: d.Usage.Percentile, Now: d.Now,
 		}),
-		inbox: entries, webhooks: hooks, attempts: calling.NewLog(store, d.Objects, atomic, d.Now), spaces: d.Spaces, feedback: d.Feedback, retention: d.Settings.Retention,
+		inbox:     entries,
+		webhooks:  hooks,
+		attempts:  calling.NewLog(store, d.Objects, atomic, d.Now),
+		spaces:    d.Spaces,
+		streams:   streams,
+		stacks:    d.Stacks,
+		log:       d.Log,
+		feedback:  d.Feedback,
+		retention: d.Settings.Retention,
 	}, nil
 }
 
@@ -318,8 +371,17 @@ func (d *Domain) API() EventsAPI {
 	if d == nil {
 		return EventsAPI{}
 	}
-	return http.New(d.inbox, d.webhooks, d.attempts, d.spaces)
+	return http.New(http.Deps{Inbox: d.inbox, Webhooks: d.webhooks, Attempts: d.attempts, Spaces: d.spaces, Streams: d.streams, Stacks: d.stacks, Log: d.log})
 }
+
+// WatchStreams wakes the open streams that a message on notify.Events or
+// notify.Logs concerns, until ctx ends.
+func (d *Domain) WatchStreams(ctx context.Context, events, logs *notify.Subscription) {
+	d.streams.Watch(ctx, events, logs)
+}
+
+// StopStreams tells every stream's client to go on with another server.
+func (d *Domain) StopStreams() { d.streams.Stop() }
 
 // NotificationCounts counts the open notifications of other domains'
 // entities, back edges internal/app binds after it constructs this domain.
