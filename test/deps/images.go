@@ -20,7 +20,7 @@ const (
 	// ImagePostgres serves @postgres: PostgreSQL 18, the version floor.
 	//
 	// ref: decision 0005
-	ImagePostgres = "postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579"
+	ImagePostgres = "postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc"
 	// ImagePostgresNext is the next major, its beta or release candidate
 	// until it is generally available, which the postgres-next job runs.
 	//
@@ -75,7 +75,7 @@ const (
 	// hosts none; the job reads the pin from this line.
 	//
 	// ref: decision 0016
-	ImageBitbucketDC = "atlassian/bitbucket:11.0.0@sha256:c48cdaf563464c323bc236f70a44263f27889abe5feca9979c597b9bcc71a5d5"
+	ImageBitbucketDC = "atlassian/bitbucket:11.0.0@sha256:7cf798481a358dc9e5e0d8f3337d626b60b6784f893a7cfa4e677f555c1f428b"
 	// ImageGitLabCE is the GitLab the scheduled vcs-provider-integration job
 	// starts, since GitLab.com offers the group and project access tokens
 	// the lab mints only on paid tiers; the job reads the pin from this line.
@@ -90,7 +90,7 @@ const (
 	// https://github.com/spacelift-io/runner-terraform#docker-repository
 	//
 	// ref: decision 0008 § "Runner images"
-	ImageSpaceliftRunnerTerraform = "ghcr.io/spacelift-io/runner-terraform:v2.5.1_20261221@sha256:e3a980be34c5b58ab7795d6059aafc20950110b660c9e19d41e48a2fb3c83058"
+	ImageSpaceliftRunnerTerraform = "ghcr.io/spacelift-io/runner-terraform:v2.5.1_20261228@sha256:06ff9f6fa5e9a91f16d19367ee525b05ed4016c05a0d2351e0e9b8ba6f5c6bb0"
 	// ImageSCIM2CLI is scim2-cli, the SCIM compliance tester the
 	// scim-protocol-compliance capability profile runs against /scim/v2 of
 	// the process target. Its entrypoint is scim2, and it writes its report
