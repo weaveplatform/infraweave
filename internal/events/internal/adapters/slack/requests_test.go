@@ -94,7 +94,7 @@ func TestUnitCommandsAndButtonsAreHandedOn(t *testing.T) {
 		in := &inbox{answer: "<stack> & more"}
 		h := requests(in, now)
 		for range 2 {
-			if w := send(t, h, "one", "secret-of-one", slackapi.Form, c.body, now); w.Code != http.StatusOK || w.Body.String() != "&lt;stack&gt; &amp; more" {
+			if w := send(t, h, "one", "signing-secret-of-one", slackapi.Form, c.body, now); w.Code != http.StatusOK || w.Body.String() != "&lt;stack&gt; &amp; more" {
 				t.Errorf("%s: answered %d %s", what, w.Code, w.Body)
 			}
 		}
@@ -110,14 +110,14 @@ func TestUnitARequestThatIsNoneIsNotHandedOn(t *testing.T) {
 		body, secret string
 		code         int
 	}{
-		"signed by another app":  {typed("trigger infra"), "secret-of-two", http.StatusUnauthorized},
-		"answers elsewhere":      {typed("trigger infra", "response_url", "https://hooks.slack.com.example.com/x"), "secret-of-one", http.StatusBadRequest},
-		"answers nowhere":        {typed("trigger infra", "response_url", ""), "secret-of-one", http.StatusBadRequest},
-		"nobody":                 {typed("trigger infra", "user_id", ""), "secret-of-one", http.StatusBadRequest},
-		"no form":                {"%zz", "secret-of-one", http.StatusBadRequest},
-		"no payload":             {"payload=%7B", "secret-of-one", http.StatusBadRequest},
-		"another interaction":    {pressed(t, "view_submission", "run.confirm"), "secret-of-one", http.StatusOK},
-		"a button of no message": {pressed(t, "block_actions", "run.approve"), "secret-of-one", http.StatusOK},
+		"signed by another app":  {typed("trigger infra"), "signing-secret-of-two", http.StatusUnauthorized},
+		"answers elsewhere":      {typed("trigger infra", "response_url", "https://hooks.slack.com.example.com/x"), "signing-secret-of-one", http.StatusBadRequest},
+		"answers nowhere":        {typed("trigger infra", "response_url", ""), "signing-secret-of-one", http.StatusBadRequest},
+		"nobody":                 {typed("trigger infra", "user_id", ""), "signing-secret-of-one", http.StatusBadRequest},
+		"no form":                {"%zz", "signing-secret-of-one", http.StatusBadRequest},
+		"no payload":             {"payload=%7B", "signing-secret-of-one", http.StatusBadRequest},
+		"another interaction":    {pressed(t, "view_submission", "run.confirm"), "signing-secret-of-one", http.StatusOK},
+		"a button of no message": {pressed(t, "block_actions", "run.approve"), "signing-secret-of-one", http.StatusOK},
 	} {
 		in := &inbox{}
 		if w := send(t, requests(in, now), "one", c.secret, slackapi.Form, c.body, now); w.Code != c.code || len(in.got) != 0 {
@@ -125,7 +125,7 @@ func TestUnitARequestThatIsNoneIsNotHandedOn(t *testing.T) {
 		}
 	}
 	in := &inbox{err: errDown}
-	if w := send(t, requests(in, now), "one", "secret-of-one", slackapi.Form, typed("trigger infra"), now); w.Code != http.StatusServiceUnavailable {
+	if w := send(t, requests(in, now), "one", "signing-secret-of-one", slackapi.Form, typed("trigger infra"), now); w.Code != http.StatusServiceUnavailable {
 		t.Errorf("a request that was not kept is answered %d", w.Code)
 	}
 }

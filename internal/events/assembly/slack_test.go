@@ -1,6 +1,7 @@
 package assembly
 
 import (
+	"crypto/fips140"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -59,6 +60,30 @@ func TestUnitTheSlackRoutesAreServed(t *testing.T) {
 		r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slack_oauth", nil))
 		if w.Code != http.StatusUnauthorized {
 			t.Errorf("%s answers a browser without a session %d", name, w.Code)
+		}
+	}
+}
+
+// TestUnitAShortSigningSecretIsRefusedUnderFIPS has a secret that no request
+// could be checked with.
+func TestUnitAShortSigningSecretIsRefusedUnderFIPS(t *testing.T) {
+	for _, prefix := range []string{"slack", "slack.govslack"} {
+		s := DefaultSlack()
+		app := &s.SlackApp
+		if prefix != "slack" {
+			app = &s.GovSlack
+		}
+		app.ClientID, app.ClientSecret, app.SigningSecret = "client", "client-secret", "thirteen-byte"
+		err := s.Validate()
+		if !fips140.Enforced() {
+			if err != nil {
+				t.Errorf("%s without FIPS: %v", prefix, err)
+			}
+			continue
+		}
+		if !errors.Is(err, ErrConfig) || !strings.Contains(err.Error(), prefix+".signing_secret must hold at least 14 bytes") ||
+			strings.Contains(err.Error(), "thirteen-byte") {
+			t.Errorf("%s under FIPS: %v", prefix, err)
 		}
 	}
 }

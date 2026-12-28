@@ -10,6 +10,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/slack"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 )
 
@@ -55,6 +56,9 @@ func (a SlackApp) validate(prefix string) error {
 	if set != 0 && set != 3 {
 		errs = append(errs, fmt.Errorf("%w: %[2]s.client_id, %[2]s.client_secret and %[2]s.signing_secret must be set together", ErrConfig, prefix))
 	}
+	if a.SigningSecret != "" && webhooks.ShortSecret([]byte(a.SigningSecret)) {
+		errs = append(errs, fmt.Errorf("%w: %s.signing_secret must hold at least %d bytes in FIPS 140-3 mode", ErrConfig, prefix, webhooks.MinFIPSSecret))
+	}
 	for name, value := range map[string]string{"url": a.URL, "answers_url": a.AnswersURL} {
 		u, err := url.Parse(value)
 		if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil {
@@ -64,7 +68,7 @@ func (a SlackApp) validate(prefix string) error {
 	return errors.Join(errs...)
 }
 
-// Validate refuses half an app and an address that is no origin.
+// Validate refuses half an app, a secret that can check no request and an address that is no origin.
 func (s SlackSettings) Validate() error {
 	return errors.Join(s.validate("slack"), s.GovSlack.validate("slack.govslack"))
 }

@@ -2,6 +2,7 @@ package slack_test
 
 import (
 	"context"
+	"crypto/fips140"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -33,7 +34,7 @@ type apps struct {
 
 func (a *apps) Inbound(_ context.Context, id string) (connecting.App, bool, error) {
 	ok := id == "one" || id == "two"
-	return connecting.App{ID: id, Credentials: connecting.Credentials{SigningSecret: crypt.NewValue([]byte("secret-of-" + id))}}, ok && a.inbound == nil, a.inbound
+	return connecting.App{ID: id, Credentials: connecting.Credentials{SigningSecret: crypt.NewValue([]byte("signing-secret-of-" + id))}}, ok && a.inbound == nil, a.inbound
 }
 
 func (a *apps) Removed(_ context.Context, app, team string, at time.Time) error {
@@ -67,14 +68,17 @@ func TestUnitOnlyTheAppItselfEndsItsConnection(t *testing.T) {
 		at          time.Time
 		want        int
 	}{
-		"signed by the app":       {"one", "secret-of-one", now, http.StatusOK},
-		"signed by another app":   {"one", "secret-of-two", now, http.StatusUnauthorized},
-		"ten minutes old":         {"one", "secret-of-one", now.Add(-10 * time.Minute), http.StatusUnauthorized},
-		"an app nobody has":       {"none", "secret-of-none", now, http.StatusUnauthorized},
+		"signed by the app":       {"one", "signing-secret-of-one", now, http.StatusOK},
+		"signed by another app":   {"one", "signing-secret-of-two", now, http.StatusUnauthorized},
+		"ten minutes old":         {"one", "signing-secret-of-one", now.Add(-10 * time.Minute), http.StatusUnauthorized},
+		"an app nobody has":       {"none", "signing-secret-of-none", now, http.StatusUnauthorized},
 		"signed with no secret":   {"one", "", now, http.StatusUnauthorized},
-		"another app's own event": {"two", "secret-of-two", now, http.StatusOK},
+		"another app's own event": {"two", "signing-secret-of-two", now, http.StatusOK},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if tc.secret == "" && fips140.Enforced() {
+				t.Skip("nobody can sign with an empty key in this mode")
+			}
 			a := &apps{}
 			w := send(t, receiver(a, now), tc.app, tc.secret, slackapi.JSON, uninstalled, tc.at)
 			if w.Code != tc.want {
@@ -95,10 +99,10 @@ func TestUnitAnUnsignedBodyIsNotParsed(t *testing.T) {
 	h := receiver(&apps{}, now)
 	// A body that does not decode answers 400 once its signature is right,
 	// so the refusal of an unsigned one comes from before that.
-	if w := send(t, h, "one", "secret-of-one", slackapi.JSON, "{", now); w.Code != http.StatusBadRequest {
+	if w := send(t, h, "one", "signing-secret-of-one", slackapi.JSON, "{", now); w.Code != http.StatusBadRequest {
 		t.Errorf("a signed body that is no JSON: %d", w.Code)
 	}
-	if w := send(t, h, "one", "wrong", slackapi.JSON, "{", now); w.Code != http.StatusUnauthorized {
+	if w := send(t, h, "one", "some-other-signing-secret", slackapi.JSON, "{", now); w.Code != http.StatusUnauthorized {
 		t.Errorf("an unsigned body that is no JSON: %d", w.Code)
 	}
 }
@@ -118,7 +122,7 @@ func TestUnitTheEventsSlackSends(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := &apps{}
-			w := send(t, receiver(a, now), "one", "secret-of-one", slackapi.JSON+"; charset=utf-8", tc.body, now)
+			w := send(t, receiver(a, now), "one", "signing-secret-of-one", slackapi.JSON+"; charset=utf-8", tc.body, now)
 			if w.Code != http.StatusOK || w.Body.String() != tc.answer || len(a.removed) != tc.removed {
 				t.Errorf("answered %d %q after %+v", w.Code, w.Body, a.removed)
 			}
@@ -132,11 +136,11 @@ func TestUnitTheEventsSlackSends(t *testing.T) {
 func TestUnitSlackIsAskedToRepeatWhatWasNotKept(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	for name, a := range map[string]*apps{"no app can be read": {inbound: errDown}, "the connection stays": {disconnect: errDown}} {
-		if w := send(t, receiver(a, now), "one", "secret-of-one", slackapi.JSON, uninstalled, now); w.Code != http.StatusServiceUnavailable {
+		if w := send(t, receiver(a, now), "one", "signing-secret-of-one", slackapi.JSON, uninstalled, now); w.Code != http.StatusServiceUnavailable {
 			t.Errorf("%s: %d", name, w.Code)
 		}
 	}
-	if w := send(t, receiver(&apps{}, now), "one", "secret-of-one", slackapi.JSON, strings.Repeat("x", 1<<20+1), now); w.Code != http.StatusRequestEntityTooLarge {
+	if w := send(t, receiver(&apps{}, now), "one", "signing-secret-of-one", slackapi.JSON, strings.Repeat("x", 1<<20+1), now); w.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("a body over the bound: %d", w.Code)
 	}
 }

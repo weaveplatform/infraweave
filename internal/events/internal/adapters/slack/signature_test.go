@@ -1,6 +1,7 @@
 package slack_test
 
 import (
+	"crypto/fips140"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -81,6 +82,9 @@ func TestUnitSignatureRefusesWhatSlackDidNotSendNow(t *testing.T) {
 }
 
 func TestUnitSignatureRefusesAnAppWithoutASecret(t *testing.T) {
+	if fips140.Enforced() {
+		t.Skip("nobody can sign with an empty key in this mode")
+	}
 	now := time.Unix(1_800_000_000, 0)
 	at := strconv.FormatInt(now.Unix(), 10)
 	if err := slack.Verify(crypt.NewValue(nil), header(at, sign("", at, "")), nil, now); !errors.Is(err, slack.ErrSignature) {
