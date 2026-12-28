@@ -125,6 +125,11 @@ const jsonType = "application/json; charset=utf-8"
 // mentions of it by itself.
 func lay(c posting.Content) payload {
 	if c.Written {
+		// Without link_names Slack makes no mention of a bare @channel or
+		// #general, and without parse its author's markup counts. A bare address
+		// becomes a link to itself.
+		//
+		// ref: https://docs.slack.dev/messaging/formatting-message-text#automatic-parsing
 		return payload{Text: c.Text}
 	}
 	words := make([]string, 0, len(c.Mentions.Users)+len(c.Mentions.Groups)+1)
@@ -216,6 +221,9 @@ func resources(r runmessage.Resources) string {
 func link(l runmessage.Link) string { return "<" + escape(l.URL) + "|" + escape(l.Text) + ">" }
 
 func markup(s string) text { return text{Type: "mrkdwn", Text: s, Verbatim: true} }
+
+// Escape implements posting.Chat.
+func (*Chat) Escape(text string) string { return escape(text) }
 
 // escape makes s text that can hold no link and no mention.
 func escape(s string) string {

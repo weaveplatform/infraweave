@@ -386,3 +386,16 @@ func TestUnitFollowAnswersOnlyAnEntitledAccount(t *testing.T) {
 		t.Errorf("pruned before %s: %v", w.gone, err)
 	}
 }
+
+func (*world) Escape(text string) string { return "plain(" + text + ")" }
+
+func TestUnitOnlyAMessageIsMarkup(t *testing.T) {
+	_, s := newWorld()
+	for member, want := range map[string]string{
+		"message": "plain(a & b)", "thread_key": "a & b", "channel_id": "a & b", "mention_users[0]": "a & b", "mention_groups[0]": "a & b",
+	} {
+		if got := s.Escape(member, "a & b"); got != want {
+			t.Errorf("a value in %s is %q, want %q", member, got, want)
+		}
+	}
+}

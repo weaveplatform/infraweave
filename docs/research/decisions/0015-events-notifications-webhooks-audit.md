@@ -449,6 +449,14 @@ same in both apps and as Spacelift's reads (C175):
 With `thread_key`, the first message starts a thread and later ones reply in
 it. A custom `message` without `thread_key` posts anew each time, and
 `mention_users` and `mention_groups` apply only to the default message.
+A custom Slack `message` is the policy's own markup. A value that a `${{ … }}`
+placeholder inserts, from the event or from `logs()`, is escaped for Slack
+(`&`, `<` and `>`), so it makes no mention and no labelled link; markup that
+an expression builds is escaped with it. Text the policy joins into the
+message in Rego cannot be told from its own words and is sent as it is. The
+message is sent without `link_names`, so a bare `@channel` or `#general` stays
+text, and without `parse`, so a bare address becomes a link to itself. The
+other members of a rule, and every other sink, take values unescaped.
 Slack's and Microsoft's 429 `Retry-After` is honoured.
 
 Once a run has a message, every later change of the run edits it, also one that

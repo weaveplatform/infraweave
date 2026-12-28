@@ -58,3 +58,26 @@ confirmed, discarded or replaced does not change.
 
 The run's history and the audit trail name the person by their Slack member
 ID, and the managed user who has that ID.
+
+## A policy's own message
+
+A notification policy can write its own `message`, with Slack's markup:
+
+```rego
+slack contains {
+  "channel_id": "C0EXAMPLE",
+  "message": "*Ready*: ${{ event.run_updated.run.commit.message }}",
+} if input.run_updated.state == "READY"
+```
+
+Put text from the event in a `${{ … }}` placeholder. infraweave escapes what a
+placeholder inserts, so a commit message that holds `<!channel>` or
+`<https://example.com|a link>` arrives as plain text. Write markup outside the
+placeholder, because markup inside one is escaped too.
+
+**Warning:** text that the policy joins into the message in Rego, as
+`sprintf("Ready: %s", [input.run_updated.run.commit.message])` does, is sent
+as it is. Whoever writes the commit message can then mention the whole channel
+or hide an address behind other words.
+
+A bare web address still becomes a link that shows the address itself.

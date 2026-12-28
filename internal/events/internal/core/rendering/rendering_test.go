@@ -270,3 +270,72 @@ func TestUnitEachKindHasWordsThatRender(t *testing.T) {
 		t.Errorf("a kind without words has %q", w)
 	}
 }
+
+// TestUnitAValueInMarkupIsEscaped renders a rule for a sink whose message is
+// markup, and for one that has none.
+func TestUnitAValueInMarkupIsEscaped(t *testing.T) {
+	m, _ := updated(t)
+	m.Input = json.RawMessage(`{"commit":"<!channel> & <https://evil.example|link>"}`)
+	l := &logs{tails: map[kernel.RunState]runsapi.LogTail{kernel.RunStatePlanning: {Text: "<!here>"}}}
+	const rule = `{"message":"*bold* <https://docs.example.com|docs> ${{ event.commit }} ${{ logs(planning) }}","thread_key":"${{ event.commit }}"}`
+	render := func(m port.Message) map[string]string {
+		t.Helper()
+		m.Rule = json.RawMessage(rule)
+		out, err := rendering.New(expression(t), l).Message(t.Context(), m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]string
+		if err := json.Unmarshal(out.Rule, &got); err != nil {
+			t.Fatal(err)
+		}
+		// The sink escapes the text it writes itself.
+		if got["own"], err = out.Text(t.Context(), "${{ event.commit }}"); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	const value = "<!channel> & <https://evil.example|link>"
+	want := map[string]string{"message": "*bold* <https://docs.example.com|docs> " + value + " <!here>", "thread_key": value, "own": value}
+	if got := render(m); !maps.Equal(got, want) {
+		t.Errorf("without markup %q, want %q", got, want)
+	}
+	m.Escape = func(member, value string) string {
+		if member != "message" {
+			return value
+		}
+		return strings.NewReplacer("<", "(", ">", ")").Replace(value)
+	}
+	want["message"] = "*bold* <https://docs.example.com|docs> (!channel) & (https://evil.example|link) (!here)"
+	if got := render(m); !maps.Equal(got, want) {
+		t.Errorf("with markup %q, want %q", got, want)
+	}
+}
+
+// TestUnitAMessageThatIsAllValueIsEscaped renders messages that hold nothing
+// but one expression. A list is inserted as JSON, which has no angle brackets.
+func TestUnitAMessageThatIsAllValueIsEscaped(t *testing.T) {
+	m, _ := updated(t)
+	m.Input = json.RawMessage(`{"commit":"<!channel>","names":["<!here>"]}`)
+	m.Escape = func(_, value string) string {
+		return strings.NewReplacer("<", "(", ">", ")").Replace(value)
+	}
+	l := &logs{tails: map[kernel.RunState]runsapi.LogTail{kernel.RunStatePlanning: {Text: "<!here>"}}}
+	for template, want := range map[string]string{
+		"${{ event.commit }}": "(!channel)", "${{ event.names }}": `["\u003c!here\u003e"]`, "${{ logs(planning) }}": "(!here)",
+	} {
+		rule, err := json.Marshal(map[string]string{"message": template})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Rule = rule
+		out, err := rendering.New(expression(t), l).Message(t.Context(), m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]string
+		if err := json.Unmarshal(out.Rule, &got); err != nil || got["message"] != want {
+			t.Errorf("%s is %q, %v, want %q", template, got["message"], err, want)
+		}
+	}
+}

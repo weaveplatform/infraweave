@@ -45,7 +45,8 @@ type Posted struct {
 }
 
 // Content is what a message says: Run, or Text. Written is set for a Text
-// that a policy's author wrote for the chat system, which is sent as it is.
+// that a policy's author wrote for the chat system, which is sent as it is: the
+// values its templates inserted are escaped already.
 type Content struct {
 	Text     string
 	Written  bool
@@ -64,10 +65,12 @@ type Destination struct {
 }
 
 // Chat is a chat system. Edit answers ErrDeleted for a message that is gone,
-// and both ErrNotConnected for an account that is connected to none.
+// and both ErrNotConnected for an account that is connected to none. Escape is
+// text that the chat system shows as it is, within a Text that is Written.
 type Chat interface {
 	Post(ctx context.Context, to Destination, c Content) (string, error)
 	Edit(ctx context.Context, to Destination, id string, c Content) error
+	Escape(text string) string
 }
 
 // Store keeps what was posted.
@@ -126,6 +129,16 @@ func New(d Deps) *Service {
 
 // Name is the sink's in a notification policy.
 func (s *Service) Name() string { return s.d.Name }
+
+// Escape implements port.Escaper: only a rule's message is markup. People,
+// groups, the channel and the thread are IDs, and escaped where they are laid
+// out.
+func (s *Service) Escape(member, value string) string {
+	if member == "message" {
+		return s.d.Chat.Escape(value)
+	}
+	return value
+}
 
 // Resources is how many changed resources a message lists.
 const Resources = 30
@@ -354,4 +367,7 @@ func permanent(err error) error {
 	return queue.Permanent(err) //nolint:wrapcheck // queue control classification
 }
 
-var _ port.Sink = (*Service)(nil)
+var (
+	_ port.Sink    = (*Service)(nil)
+	_ port.Escaper = (*Service)(nil)
+)

@@ -91,6 +91,21 @@ Feature: Slack shows runs
     And message 2 of the channel "C0OPS" does not say:
       | U0ADA |
 
+  @op:policyCreatev2 @op:searchNotifications @case:success
+  Scenario: Event text in a placeholder makes no mention or link in Slack, beside the markup of the policy
+    Given a commit to "main" of "infra" changing "<!channel> <https:evil.example|link>"
+    And the head of "main" of "infra" is kept as "hostile"
+    And token "h" sends "POST /api/v1/policies" with '{"name":"Chat","type":"NOTIFICATION","space":"legacy","body":"package infraweave\nmessage := \"*Ready* <https://docs.example.com|docs>: ${{ event.run_updated.run.commit.message }}\"\nslack contains {\"channel_id\": \"C0OPS\", \"message\": message} if input.run_updated.state == \"READY\"\ninbox contains {\"title\": \"Ready\", \"body\": message} if input.run_updated.state == \"READY\"\n"}' through A
+    And it answers 201
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{hostile}","runType":"TRACKED"}' through B
+    Then it answers 200
+    And message 1 of the channel "C0OPS" eventually says "*Ready* <https://docs.example.com|docs>: write &lt;!channel&gt; &lt;https:evil.example|link&gt;"
+    And token "h" eventually finds 1 open notification of "stack/infra", kept as "entry", through A
+    And the notification "entry" has the body:
+      """
+      *Ready* <https://docs.example.com|docs>: write <!channel> <https:evil.example|link>
+      """
+
   @op:policyCreatev2 @op:searchNotifications @case:failure
   Scenario: A limit is waited for, and a deleted channel fails the delivery with Slack's code
     Given Slack answers the next "chat.postMessage" with 429 and asks to wait 1 second
@@ -111,6 +126,7 @@ Feature: Slack shows runs
   Scenario: Without the capability Slack is told nothing
     Given token "h" sends "POST /api/v1/policies" with '{"name":"Chat","type":"NOTIFICATION","space":"legacy","body":"package infraweave\nslack contains {\"channel_id\": \"C0OPS\"} if input.run_updated.state == \"READY\"\ninbox contains {\"title\": \"Ready\"} if input.run_updated.state == \"READY\"\n"}' through A
     And it answers 201
+    And no event of the account is being routed
     When both servers restart with the features "slack" switched off
     And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"TRACKED"}' through B
     Then it answers 200

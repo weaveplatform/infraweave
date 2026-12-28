@@ -6,7 +6,8 @@
 // wrote in one of its phases. Only text a policy or a sink wrote is a
 // template: a value it reads from the event is inserted as it is, and text a
 // policy copied from the event holds the marks of expr.Literal, which are
-// turned back once the rule is rendered.
+// turned back once the rule is rendered. A sink whose text is markup says
+// how an inserted value is escaped.
 //
 // ref: decision 0024 § "Surfaces and their variables"
 // ref: decision 0015 § "HTTP delivery"

@@ -1156,3 +1156,21 @@ func TestUnitExprLoaders(t *testing.T) {
 		t.Errorf("another surface has the function: %v", err)
 	}
 }
+
+// TestUnitExprEscape applies a caller's escape to what expressions insert
+// into a template, and to nothing else.
+func TestUnitExprEscape(t *testing.T) {
+	r := registry(t, expr.Defaults())
+	in := input()
+	in.Escape = strings.ToUpper
+	for src, want := range map[string]any{
+		"a ${{ 'b' + 'c' }} d ${{ 'e' }}": "a BC d E",
+		"$${{ x }} ${{ 'y' }}":            "${{ x }} Y",
+		"no expression":                   "no expression",
+		"${{ 'whole' }}":                  "whole",
+	} {
+		if got, err := r.Evaluate(t.Context(), expr.Request{Surface: "test", Form: expr.FormTemplate, Source: src}, in); err != nil || got.Value != want {
+			t.Errorf("%q = %v, %v, want %v", src, got.Value, err, want)
+		}
+	}
+}

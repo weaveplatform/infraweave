@@ -164,6 +164,13 @@ func TestUnitATextIsSentAsWrittenOrEscaped(t *testing.T) {
 	same(t, body(t, s), `{"channel":"C1","thread_ts":"1.2","text":"<@U1> failed: &lt;!here&gt;","parse":"none","unfurl_links":false,"unfurl_media":false}`)
 }
 
+func TestUnitAnEscapedValueMakesNoMentionOrLink(t *testing.T) {
+	_, c := chat(t)
+	if got := c.Escape("<!channel> & <https://evil.example|link>"); got != "&lt;!channel&gt; &amp; &lt;https://evil.example|link&gt;" {
+		t.Errorf("escaped to %q", got)
+	}
+}
+
 func TestUnitSlacksRefusalOfAMessage(t *testing.T) {
 	s, c := chat(t)
 	gone := posting.Destination{Channel: "C404"}

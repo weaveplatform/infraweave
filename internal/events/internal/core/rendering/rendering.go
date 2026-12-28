@@ -166,16 +166,19 @@ func (s *Service) Message(ctx context.Context, m port.Message) (port.Message, er
 	return m, err
 }
 
-// Render is template with its expressions replaced by their text.
+// Render is template with its expressions replaced by their text, which is not
+// escaped: a sink lays out the text it writes itself.
 func (t *Text) Render(ctx context.Context, template string) (string, error) {
-	return t.render(ctx, "the message", template)
+	return t.render(ctx, "the message", template, nil)
 }
 
-func (t *Text) render(ctx context.Context, where, template string) (string, error) {
+func (t *Text) render(ctx context.Context, where, template string, escape func(string) string) (string, error) {
 	if !strings.Contains(template, "${{") {
 		return template, nil
 	}
-	res, err := t.s.exprs.Evaluate(ctx, expr.Request{Surface: name, Form: expr.FormTemplate, Source: template}, t.in)
+	in := t.in
+	in.Escape = escape
+	res, err := t.s.exprs.Evaluate(ctx, expr.Request{Surface: name, Form: expr.FormTemplate, Source: template}, in)
 	if err != nil {
 		_, checked := errors.AsType[*expr.CheckError](err)
 		_, failed := errors.AsType[*expr.Failed](err)
@@ -190,7 +193,8 @@ func (t *Text) render(ctx context.Context, where, template string) (string, erro
 
 // Rule is raw, a rule a notification policy returned, with each of its
 // strings rendered, at any depth. The names of its members are no templates.
-// What the policy copied from the event is text as the event has it.
+// What a template inserts is escaped as the sink says. What the policy copied
+// from the event cannot be told from its own words, and is the event's text.
 func (t *Text) Rule(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 	if raw == nil {
 		return nil, nil
@@ -220,7 +224,11 @@ func (t *Text) walk(ctx context.Context, at string, value any) (any, error) {
 	var err error
 	switch v := value.(type) {
 	case string:
-		return t.render(ctx, strings.TrimPrefix(at, "."), v)
+		member := strings.TrimPrefix(at, ".")
+		if t.m.Escape == nil {
+			return t.render(ctx, member, v, nil)
+		}
+		return t.render(ctx, member, v, func(value string) string { return t.m.Escape(member, value) })
 	case []any:
 		for i := range v {
 			if v[i], err = t.walk(ctx, at+"["+strconv.Itoa(i)+"]", v[i]); err != nil {

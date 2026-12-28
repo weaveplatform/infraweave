@@ -238,6 +238,33 @@ func TestUnitEachDeliveryHasItsOwnJob(t *testing.T) {
 	}
 }
 
+type markup struct{ sink }
+
+func (markup) Escape(member, value string) string { return member + "=" + value }
+
+func TestUnitTheSinkSaysHowAValueIsEscaped(t *testing.T) {
+	for name, want := range map[string]string{"slack": "message=a", "webhook": ""} {
+		w, got := newWorld(name), ""
+		s := sending.New(sending.Deps{
+			Store:    w,
+			Sinks:    []port.Sink{markup{sink{"slack", w}}, sink{"webhook", w}},
+			Metrics:  w,
+			Atomic:   func(ctx context.Context, run func(context.Context) error) error { return run(ctx) },
+			Complete: func(context.Context, queue.Job) error { return nil },
+			Render: func(_ context.Context, m port.Message) (port.Message, error) {
+				if m.Escape != nil {
+					got = m.Escape("message", "a")
+				}
+				return m, nil
+			},
+		})
+		payload, _ := json.Marshal(w.message.Key) //nolint:errchkjson // a key always encodes
+		if err := s.Deliver(t.Context(), queue.Job{Account: w.message.Account, Payload: payload, Attempt: 1, MaxAttempts: 5}); err != nil || got != want {
+			t.Errorf("%s escapes to %q, %v, want %q", name, got, err, want)
+		}
+	}
+}
+
 // TestUnitATemplateIsRenderedBeforeItIsSent checks that a sink gets the
 // rendered rule, and nothing when it could not be rendered.
 func TestUnitATemplateIsRenderedBeforeItIsSent(t *testing.T) {

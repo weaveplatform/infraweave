@@ -136,6 +136,9 @@ const Timeout = 30 * time.Second
 func (s *Service) send(ctx context.Context, sink port.Sink, m port.Message) (func(context.Context) error, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
+	if markup, ok := sink.(port.Escaper); ok {
+		m.Escape = markup.Escape
+	}
 	m, err := s.d.Render(ctx, m)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // names the string that failed

@@ -229,6 +229,10 @@ type Input struct {
 	// error stops the evaluation as fail does; any other is returned by
 	// Evaluate as it is.
 	Load func(ctx context.Context, loader, arg string) (string, error)
+	// Escape, unless nil, is applied to the text of each expression embedded in
+	// a template, for a template whose own text is markup. A value that stays
+	// one, being the whole source, is not escaped.
+	Escape func(string) string
 }
 
 // Result is an evaluation's value as Go: nil, bool, int64, uint64,
@@ -903,7 +907,7 @@ func (r *Registry) load(ctx context.Context, p *program, env *environment, secre
 		if err != nil {
 			return nil, err
 		}
-		val, err := r.run(ctx, p, vars)
+		val, err := r.run(ctx, p, vars, in.Escape)
 		next, ok := errors.AsType[*loaderCall](err)
 		if !ok {
 			return val, err
@@ -969,8 +973,9 @@ func loadSecrets(ctx context.Context, p *program, in Input) (map[string]map[stri
 }
 
 // run evaluates p's parts in order under one timeout, a template's parts
-// sharing one cost budget, and returns its value.
-func (r *Registry) run(ctx context.Context, p *program, vars interpreter.Activation) (ref.Val, error) {
+// sharing one cost budget and what its expressions insert escaped, and returns
+// its value.
+func (r *Registry) run(ctx context.Context, p *program, vars interpreter.Activation, escape func(string) string) (ref.Val, error) {
 	limited, cancel := context.WithTimeout(ctx, r.cfg.Timeout)
 	defer cancel()
 	var out strings.Builder
@@ -995,6 +1000,9 @@ func (r *Registry) run(ctx context.Context, p *program, vars interpreter.Activat
 			if s, bad = embed(val, p.shell); bad != nil {
 				bad.Range = &pt.span
 				return nil, bad
+			}
+			if escape != nil {
+				s = escape(s)
 			}
 		}
 		out.WriteString(s)
