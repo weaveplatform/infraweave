@@ -32,7 +32,7 @@ func blocked(err error) bool {
 func TestUnitAddressesThatAreAlwaysBlocked(t *testing.T) {
 	g := guard(t)
 	for _, addr := range []string{
-		"127.0.0.1", "127.8.9.10", "::1", "0.0.0.0", "::", "169.254.169.254", "169.254.1.1", "fe80::1", "fe80::1%eth0", "fd00:ec2::254",
+		"127.0.0.1", "127.8.9.10", "::1", "0.0.0.0", "::", "169.254.169.254", "169.254.1.1", "fe80::1", "fe80::1%eth0", "fd00:ec2::254", "168.63.129.16", "::ffff:168.63.129.16",
 		"224.0.0.1", "ff02::1",
 		"::ffff:127.0.0.1", "::ffff:169.254.169.254", "::ffff:0.0.0.0", "::127.0.0.1", "::169.254.169.254",
 		"64:ff9b::7f00:1", "64:ff9b::a9fe:a9fe",
@@ -44,7 +44,7 @@ func TestUnitAddressesThatAreAlwaysBlocked(t *testing.T) {
 	if err := g.Check(netip.Addr{}); !blocked(err) {
 		t.Errorf("no address is allowed: %v", err)
 	}
-	for _, addr := range []string{"10.0.0.1", "192.0.2.1", "::ffff:192.0.2.1", "2001:db8::1", "fd00:ec2::253", "64:ff9b::c000:201"} {
+	for _, addr := range []string{"10.0.0.1", "192.0.2.1", "168.63.129.17", "::ffff:192.0.2.1", "2001:db8::1", "fd00:ec2::253", "64:ff9b::c000:201"} {
 		if err := g.Check(netip.MustParseAddr(addr)); err != nil {
 			t.Errorf("%s is blocked: %v", addr, err)
 		}

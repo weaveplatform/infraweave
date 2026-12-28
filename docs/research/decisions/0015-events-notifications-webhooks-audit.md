@@ -257,7 +257,7 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
 | Retries | Only with `retryOnFailure`: up to 3, after 10s, 60s and 300s with ±20% jitter. A `Retry-After` on 429 or 503 is honoured up to 300s |
 | Failure | A delivery whose last attempt fails |
 | Auto-disable | 10 consecutive failed deliveries set `enabled = false` and raise an `internal_error` with severity `ERROR` |
-| Egress guard | Loopback, link-local and unspecified addresses are always refused, cloud metadata among them (`169.254.169.254`, `fd00:ec2::254`), IPv4-mapped forms included, and no setting allows them. `events.webhooks.blocked_cidrs`, default empty, refuses further ranges. The check is on the address the connection is made to, so a name that resolves differently the second time gains nothing, and `HTTP_PROXY` is ignored |
+| Egress guard | Loopback, link-local and unspecified addresses are always refused, cloud metadata among them (`169.254.169.254`, `fd00:ec2::254`, Azure's `168.63.129.16`), IPv4-mapped forms included, and no setting allows them. `events.webhooks.blocked_cidrs`, default empty, refuses further ranges. The check is on the address the connection is made to, so a name that resolves differently the second time gains nothing, and `HTTP_PROXY` is ignored |
 
 - **What is infraweave's.** Spacelift documents the signature headers, up
   to 3 retries on a 5xx with `retryOnFailure`, and auto-disable after 10

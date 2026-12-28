@@ -88,7 +88,7 @@ list of the settings themselves.
 | `events.streams.buffer` | | `INFRAWEAVE_EVENTS_STREAMS_BUFFER` | `1048576` (1 MiB), above 0: the bytes a server-sent event stream holds for a client that reads slowly. A client that makes no room for 10 seconds is sent `end` with the reason `slow-consumer` |
 | `events.streams.max_per_identity` | | `INFRAWEAVE_EVENTS_STREAMS_MAX_PER_IDENTITY` | `20`, above 0: the streams one user or key may have open on one server; the next answers 429 |
 | `events.streams.max_per_replica` | | `INFRAWEAVE_EVENTS_STREAMS_MAX_PER_REPLICA` | `10000`, above 0: the streams one server has open; the next answers 429 |
-| `events.webhooks.blocked_cidrs` | | `INFRAWEAVE_EVENTS_WEBHOOKS_BLOCKED_CIDRS` | none: address ranges no webhook is sent to. Loopback, link-local and unspecified addresses and `fd00:ec2::254` are always blocked. The address connected to is what counts, so webhooks ignore `HTTP_PROXY` |
+| `events.webhooks.blocked_cidrs` | | `INFRAWEAVE_EVENTS_WEBHOOKS_BLOCKED_CIDRS` | none: address ranges no webhook is sent to. Loopback, link-local and unspecified addresses, `fd00:ec2::254` and `168.63.129.16` are always blocked. The address connected to is what counts, so webhooks ignore `HTTP_PROXY` |
 | `events.webhooks.fips` | | `INFRAWEAVE_EVENTS_WEBHOOKS_FIPS` | `false`; `true` leaves the SHA-1 signature `X-Signature` out of webhook requests, as `GODEBUG=fips140=only` does |
 | `events.webhooks.max_body` | | `INFRAWEAVE_EVENTS_WEBHOOKS_MAX_BODY` | `5242880` (5 MiB), above 0: a webhook request with a larger body fails without being sent |
 | `events.webhooks.timeout` | | `INFRAWEAVE_EVENTS_WEBHOOKS_TIMEOUT` | `10s`, above 0 and at most `20s`: how long a webhook may take to answer |

@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"syscall"
 	"time"
 )
@@ -20,9 +21,10 @@ type Blocked struct{ Addr netip.Addr }
 // could otherwise read what names resolve to inside the installation.
 func (*Blocked) Error() string { return "the endpoint's address is blocked" }
 
-// metadata is AWS's IPv6 instance metadata service, the one that is in no
-// link-local range.
-var metadata = netip.MustParseAddr("fd00:ec2::254")
+// metadata are the services a cloud answers its own machines on that are in
+// no link-local range: AWS's IPv6 instance metadata, and the address Azure
+// configures its machines from.
+var metadata = []netip.Addr{netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("168.63.129.16")}
 
 // embedding are the IPv6 ranges whose last four bytes are an IPv4 address
 // that a host or gateway may connect to instead: IPv4-compatible addresses
@@ -62,7 +64,7 @@ func (g *Guard) Check(addr netip.Addr) error {
 		}
 	}
 	for _, a := range candidates {
-		if !a.IsValid() || a.IsLoopback() || a.IsUnspecified() || a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() || a == metadata || g.ranged(a) {
+		if !a.IsValid() || a.IsLoopback() || a.IsUnspecified() || a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() || slices.Contains(metadata, a) || g.ranged(a) {
 			return &Blocked{Addr: addr}
 		}
 	}
