@@ -29,28 +29,30 @@ var errStop = errors.New("stop")
 // world is a router over fakes. fail names the step that answers errStop.
 type world struct {
 	port.Occurrences
-	fail     string
-	routed   bool
-	allowed  bool
-	spaces   []kernel.ULID
-	missing  map[kernel.ULID]bool
-	decision *policyapi.NotificationDecision
-	noRun    bool
-	facts    []policyapi.NotificationFacts
-	inserted []port.Delivery
-	enqueued []port.Key
-	kept     []port.Occurrence
-	done     int
-	skipped  map[string]int64
-	input    string
-	reached  []kernel.ULID
-	sinks    []string
-	hooked   bool
-	owned    []kernel.ULID
-	ownedBy  []kernel.ULID
-	found    []kernel.ULID
-	matched  []vcsapi.PullRequestMatch
-	module   kernel.ULID
+	fail       string
+	routed     bool
+	allowed    bool
+	spaces     []kernel.ULID
+	missing    map[kernel.ULID]bool
+	decision   *policyapi.NotificationDecision
+	noRun      bool
+	facts      []policyapi.NotificationFacts
+	inserted   []port.Delivery
+	enqueued   []port.Key
+	kept       []port.Occurrence
+	done       int
+	skipped    map[string]int64
+	input      string
+	reached    []kernel.ULID
+	sinks      []string
+	hooked     bool
+	owned      []kernel.ULID
+	ownedBy    []kernel.ULID
+	found      []kernel.ULID
+	matched    []vcsapi.PullRequestMatch
+	followed   []string
+	followedBy []kernel.ULID
+	module     kernel.ULID
 }
 
 func (w *world) at(step string) error {
@@ -139,6 +141,10 @@ func (w *world) service() *routing.Service {
 			w.ownedBy = append(w.ownedBy, owner)
 			return w.owned, w.at("owned")
 		},
+		Chats: map[string]routing.Follow{routing.Slack: func(_ context.Context, _ kernel.AccountID, owner, run kernel.ULID) ([]string, error) {
+			w.followedBy = append(w.followedBy, owner, run)
+			return w.followed, w.at("followed")
+		}},
 		Modules: modules{w: w},
 		PullRequests: func(_ context.Context, _ kernel.AccountID, m vcsapi.PullRequestMatch) ([]kernel.ULID, error) {
 			w.matched = append(w.matched, m)
@@ -413,7 +419,7 @@ func TestUnitARoutedEventIsNotEvaluatedAgain(t *testing.T) {
 }
 
 func TestUnitRoutingFailuresAreAnswered(t *testing.T) {
-	for _, step := range []string{"allowed", "route", "evaluate", "build", "slug", "webhooks", "hooked", "owned", "pull requests", "run", "keep", "insert", "enqueue", "complete"} {
+	for _, step := range []string{"allowed", "route", "evaluate", "build", "slug", "webhooks", "hooked", "owned", "followed", "pull requests", "run", "keep", "insert", "enqueue", "complete"} {
 		w := newWorld()
 		w.hooked, w.owned, w.fail, w.decision = true, []kernel.ULID{kernel.NewULID()}, step, &policyapi.NotificationDecision{
 			Inbox: []policyapi.InboxMessage{{}}, PullRequest: []policyapi.PullRequestMessage{{}},
@@ -482,5 +488,49 @@ func TestUnitADestinationIsNamedAsTheEventNamesIt(t *testing.T) {
 	}
 	if want := policy.String() + "/${{ x }}"; seen == "${{ x }}" || len(w.inserted) != 1 || w.inserted[0].Target != want {
 		t.Errorf("deliveries %+v, want one to %s", w.inserted, want)
+	}
+}
+
+func TestUnitAChangeOfStateReachesTheChannelsThatFollowTheRun(t *testing.T) {
+	doc := runsapi.Updated{State: kernel.RunStateQueued, Run: runsapi.UpdatedRun{ID: kernel.NewULID()}, Stack: runsapi.UpdatedStack{ULID: kernel.NewULID()}}
+	timer := doc
+	timer.Timer = runsapi.TimerUnconfirmed
+	policy, words, blank := kernel.NewULID(), "Look", " "
+	rule := func(channel string, message *string) policyapi.SlackMessage {
+		return policyapi.SlackMessage{RuleOf: policyapi.RuleOf{Policy: policy}, ChannelID: channel, Message: message}
+	}
+	for _, tc := range []struct {
+		name  string
+		doc   runsapi.Updated
+		rules []policyapi.SlackMessage
+		want  []string
+	}{
+		{"a change of state", doc, nil, []string{"run/C1", "run/C2"}},
+		{"a timer that ran out", timer, nil, nil},
+		{"a policy that shows the run in one of them", doc, []policyapi.SlackMessage{rule("C2", nil)}, []string{policy.String() + "/C2", "run/C1"}},
+		{"a policy with blank words", doc, []policyapi.SlackMessage{rule("C2", &blank)}, []string{policy.String() + "/C2", "run/C1"}},
+		{"a policy with words of its own", doc, []policyapi.SlackMessage{rule("C2", &words)}, []string{policy.String() + "/C2", "run/C1", "run/C2"}},
+	} {
+		w := newWorld()
+		w.followed = []string{"C1", "C2"}
+		if tc.rules != nil {
+			w.decision = &policyapi.NotificationDecision{Slack: tc.rules}
+		}
+		if err := w.service().Consume(t.Context(), eventOf(t, runsapi.UpdatedKind, kernel.NewULID(), tc.doc), queue.Job{}); err != nil {
+			t.Fatal(err)
+		}
+		got := make([]string, 0, len(w.enqueued))
+		for _, k := range w.enqueued {
+			got = append(got, k.Target)
+			if k.Sink != routing.Slack {
+				t.Errorf("%s: a delivery to %s", tc.name, k.Sink)
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s goes to %v, want %v", tc.name, got, tc.want)
+		}
+		if tc.want != nil && (w.followedBy[0] != doc.Stack.ULID || w.followedBy[1] != doc.Run.ID) {
+			t.Errorf("%s: asked for %v", tc.name, w.followedBy)
+		}
 	}
 }

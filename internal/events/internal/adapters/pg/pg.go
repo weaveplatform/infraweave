@@ -42,9 +42,13 @@ func Held() []integrity.Held {
 		{Entity: "account", Table: "slack_app_config", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "slack_oauth_states", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "slack_integrations", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "slack_messages", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "stack_slack_subscriptions", Columns: []string{"account_id"}},
 		{Entity: "space", Table: "webhooks", Columns: []string{"account_id", "space_id"}},
 		{Entity: "stack", Table: "webhooks", Columns: []string{"account_id", "stack_id"}},
 		{Entity: "module", Table: "webhooks", Columns: []string{"account_id", "module_id"}},
+		{Entity: "stack", Table: "stack_slack_subscriptions", Columns: []string{"account_id", "stack_id"}},
+		{Entity: "module", Table: "stack_slack_subscriptions", Columns: []string{"account_id", "module_id"}},
 	}
 }
 
@@ -131,7 +135,7 @@ func (s *Store) Purge(ctx context.Context, account kernel.ULID, limit int) (int6
 	var most int64
 	for _, table := range append([]string{
 		"worker_usage_assessments", "notifications", "webhook_secret_headers", "webhook_failure_counts", "webhooks",
-		"slack_oauth_states", "slack_integrations", "slack_app_config",
+		"slack_messages", "stack_slack_subscriptions", "slack_oauth_states", "slack_integrations", "slack_app_config",
 	}, tables...) {
 		tag, err := tx.Q(ctx, s.db).Exec(ctx, `
 WITH old AS (

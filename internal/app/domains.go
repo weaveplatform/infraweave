@@ -461,6 +461,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		PolicyInputs: policies.NotificationInputBuilder(),
 		Runs:         runs.EventRuns(),
 		RunFacts:     runs.CheckFacts(),
+		RunCards:     runs.RunCards(),
 		Logs:         runs.PhaseLogs(),
 		RunLogs:      runs.FollowLogs(),
 		Expressions:  registry,
@@ -488,6 +489,13 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 			}
 			return features.Allowed(ctx, org, account, "webhooks") //nolint:wrapcheck // names the feature
 		},
+		SlackAllowed: func(ctx context.Context, account kernel.AccountID) (bool, error) {
+			org, err := access.AccountOrganization(ctx, account)
+			if err != nil {
+				return false, fmt.Errorf("Slack account organization: %w", err) //nolint:staticcheck // a name
+			}
+			return features.Allowed(ctx, org, account, "slack") //nolint:wrapcheck // names the feature
+		},
 	})
 	if err != nil {
 		return Domains{}, err //nolint:wrapcheck // names the event setting or instrument
@@ -495,8 +503,8 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	access.GuardSpaces(eventSinks.SpaceGuard())
 	access.ResolveSubjects(eventsassembly.WebhookEntity, eventSinks.WebhookSpaceOf())
 	stacks.GuardStacks(eventSinks.WebhookOwner())
-	stacks.BindWebhooks(eventSinks.WebhookReader())
-	registryDomain.BindWebhooks(eventSinks.WebhookReader(), eventSinks.WebhookOwner())
+	stacks.BindEventIntegrations(eventSinks.EventIntegrations())
+	registryDomain.BindEventIntegrations(eventSinks.EventIntegrations(), eventSinks.WebhookOwner())
 	counts := eventSinks.NotificationCounts()
 	stacks.BindNotificationCounts(counts)
 	policies.BindNotificationCounts(counts)

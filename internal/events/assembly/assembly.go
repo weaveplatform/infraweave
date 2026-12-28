@@ -24,6 +24,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/delivery"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/inbox"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/posting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/rendering"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/routing"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/sending"
@@ -193,7 +194,8 @@ var AssessUsage = queue.Kind{Name: "events.worker_usage", Queue: queue.Maintenan
 
 // Deps binds the platform and the other domains to the events domain.
 // NotificationsAllowed reports whether an account has notification
-// policies, and WebhooksAllowed whether it has webhooks. Public is the address the links in notifications start with.
+// policies, WebhooksAllowed whether it has webhooks and SlackAllowed whether
+// it has Slack. Public is the address the links in notifications start with.
 type Deps struct {
 	DB       queue.DB
 	Keys     pg.Sealer
@@ -219,6 +221,7 @@ type Deps struct {
 	PolicyInputs         policyapi.NotificationInputBuilder
 	Runs                 policyapi.EventRuns
 	RunFacts             runsapi.CheckFacts
+	RunCards             runsapi.RunCards
 	Logs                 runsapi.PhaseLogs
 	RunLogs              runsapi.LogFollower
 	Expressions          rendering.Expressions
@@ -230,6 +233,7 @@ type Deps struct {
 	Samples              workersapi.AccountSamples
 	NotificationsAllowed func(context.Context, kernel.AccountID) (bool, error)
 	WebhooksAllowed      func(context.Context, kernel.AccountID) (bool, error)
+	SlackAllowed         func(context.Context, kernel.AccountID) (bool, error)
 	Public               string
 }
 
@@ -249,6 +253,7 @@ type Domain struct {
 	streams   *streaming.Service
 	stacks    stacksapi.Stacks
 	slack     *connecting.Service
+	slackChat *posting.Service
 	fromSlack *slack.Receiver
 	log       *slog.Logger
 	spaces    accessapi.Spaces
@@ -305,8 +310,16 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		Store: store, Slack: slackClient, Installation: connecting.Installation{Commercial: d.Slack.credentials(), Gov: d.Slack.GovSlack.credentials()},
 		Public: d.Public, Atomic: atomic, Now: d.Now,
 	})
+	slackChat := posting.New(posting.Deps{
+		Name: routing.Slack, System: "Slack", Store: store, Chat: slack.NewChat(slackClient, store), Runs: d.RunCards, Stacks: d.Stacks, Modules: d.Modules,
+		Allowed: d.SlackAllowed, Public: d.Public, Now: d.Now,
+		// A replay would post the message again.
+		Atomic: func(ctx context.Context, run func(context.Context) error) error {
+			return tx.Do(ctx, d.DB, tx.Options{NoRetry: true}, run) //nolint:wrapcheck // each step names itself
+		},
+	})
 	comments := commenting.New(commenting.Deps{Comments: d.Comments, Atomic: atomic})
-	sinks := running(entries, calls, comments)
+	sinks := running(entries, calls, comments, slackChat)
 	names := make([]string, 0, len(sinks))
 	for _, sink := range sinks {
 		names = append(names, sink.Name())
@@ -316,9 +329,24 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 			Store: store, Feedback: d.Feedback, Complete: q.CompleteTx, Metrics: observed, Now: d.Now, Atomic: atomic,
 		}),
 		router: routing.New(routing.Deps{
-			Store: store, Evaluator: d.Policies, Inputs: d.PolicyInputs, Runs: d.Runs, Accounts: d.Accounts, Webhooks: hooks.ReachableFrom,
-			Allowed: d.NotificationsAllowed, Hooked: d.WebhooksAllowed, Owned: hooks.Called, Modules: d.Modules, Sinks: names, Metrics: observed, Public: d.Public, Now: d.Now,
-			Atomic: atomic, Complete: q.CompleteTx, PullRequests: func(ctx context.Context, account kernel.AccountID, match vcsapi.PullRequestMatch) ([]kernel.ULID, error) {
+			Store:     store,
+			Evaluator: d.Policies,
+			Inputs:    d.PolicyInputs,
+			Runs:      d.Runs,
+			Accounts:  d.Accounts,
+			Webhooks:  hooks.ReachableFrom,
+			Allowed:   d.NotificationsAllowed,
+			Hooked:    d.WebhooksAllowed,
+			Owned:     hooks.Called,
+			Chats:     map[string]routing.Follow{routing.Slack: slackChat.Follow},
+			Modules:   d.Modules,
+			Sinks:     names,
+			Metrics:   observed,
+			Public:    d.Public,
+			Now:       d.Now,
+			Atomic:    atomic,
+			Complete:  q.CompleteTx,
+			PullRequests: func(ctx context.Context, account kernel.AccountID, match vcsapi.PullRequestMatch) ([]kernel.ULID, error) {
 				return d.Comments.Find(ctx, account, match) //nolint:wrapcheck // the VCS domain names the read
 			},
 			Enqueue: func(ctx context.Context, key port.Key) error {
@@ -341,6 +369,7 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		streams:   streams,
 		stacks:    d.Stacks,
 		slack:     slackApps,
+		slackChat: slackChat,
 		fromSlack: slack.NewReceiver(slack.ReceiverDeps{Apps: slackApps, Now: d.Now, Log: d.Log}),
 		log:       d.Log,
 		feedback:  d.Feedback,
@@ -410,9 +439,22 @@ func (d *Domain) WebhookSpaceOf() accessapi.SpaceOf { return d.webhooks.SpaceOf 
 // SpaceGuard refuses deleting a space a webhook lives in.
 func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.webhooks.SpaceGuard() }
 
-// WebhookReader reads the webhooks of stacks and modules for their views,
-// back edges internal/app binds after it constructs this domain.
-func (d *Domain) WebhookReader() stacksapi.WebhookReader { return d.webhooks.Reader() }
+// EventIntegrations reads the webhooks and Slack channels of stacks and modules
+// for their views, back edges internal/app binds after it constructs this
+// domain.
+func (d *Domain) EventIntegrations() stacksapi.EventIntegrations {
+	return integrations{Reader: d.webhooks.Reader(), slack: d.slackChat}
+}
+
+type integrations struct {
+	webhooks.Reader
+
+	slack *posting.Service
+}
+
+func (i integrations) SlackChannels(ctx context.Context, account kernel.AccountID, owners []kernel.ULID) (map[kernel.ULID][]string, error) {
+	return i.slack.Subscribed(ctx, account, owners) //nolint:wrapcheck // the store names the read
+}
 
 // WebhookOwner deletes the webhooks of a stack or module with it.
 type WebhookOwner interface {
@@ -458,13 +500,13 @@ func (d *Domain) Consume(ctx context.Context, event outbox.Event, job queue.Job)
 }
 
 // Cron is the hourly retention of the delivery records, with the webhooks'
-// requests, and of the inbox and
-// the daily worker usage assessment.
+// requests and the chat messages, and of the inbox, and the daily worker usage
+// assessment.
 func (d *Domain) Cron() []cron.Task {
 	return []cron.Task{{
 		Kind: Prune, Every: time.Hour,
 		Handler: func(ctx context.Context, _ queue.Job) error {
-			return errors.Join(d.sinks.Prune(ctx, d.retention), d.attempts.Prune(ctx, d.retention))
+			return errors.Join(d.sinks.Prune(ctx, d.retention), d.attempts.Prune(ctx, d.retention), d.slackChat.Prune(ctx))
 		},
 	}, {
 		Kind: AssessUsage, Every: 24 * time.Hour,

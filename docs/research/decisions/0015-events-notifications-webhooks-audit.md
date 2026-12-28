@@ -451,6 +451,14 @@ it. A custom `message` without `thread_key` posts anew each time, and
 `mention_users` and `mention_groups` apply only to the default message.
 Slack's and Microsoft's 429 `Retry-After` is honoured.
 
+Once a run has a message, every later change of the run edits it, also one that
+no policy routes, so the message ends in the run's final state. An edit shows
+the run as it is when the edit is made. One delivery at a time holds a
+message's row while Slack is called; a server that dies between posting and
+recording posts a second message (at least once, below). A message a person
+deleted is not posted again. A disconnected workspace keeps its rows, which
+count again when the same workspace is connected.
+
 **Commands.** `/infraweave` in Slack and `@infraweave` in Teams take `help`,
 and `subscribe`, `unsubscribe` and `trigger` with a stack's slug. The answers
 are Spacelift's (C396):
@@ -611,17 +619,17 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 | `audit_trail_entries` | `(account, id)` | The account's trail |
 | `organization_audit_trail_entries` | `(organization, id)` | The organization's trail: entries with an organization and no account |
 | `vcs_pr_comments` | `(integration, repository, pull request, deduplication key)` | Comment ID to edit; decision [0012](0012-vcs-integration-model.md) owns it |
+| `slack_integrations` | `account` | The connected workspace, with its sealed bot token |
+| `slack_app_config` | `account` | The account's own Slack app: its ID in the inbound address, client ID, and sealed client and signing secrets |
+| `slack_oauth_states` | state hash | An attempt to connect a workspace: who started it, with which app, and its expiry |
+| `slack_messages` | `(account, workspace, channel, run or thread key)` | `ts`, `last_state_version`, whether it shows the planned changes, and whom it mentions; pruned 90 days after its last change |
+| `stack_slack_subscriptions` | `(owner, workspace, channel)` | The Slack channels subscribed to a stack or module, and their names |
 
-The sinks' tables are planned with the sinks, in P18 and P18b of the
-[implementation plan](../../implementation/plan.md): report 28's
-`slack_integrations` and `stack_slack_subscriptions`
-([28 section 12.9](../reference/28-data-model.md#129-events)), plus:
+The tables of Teams and of the audit shipper are planned with them, in the
+[implementation plan](../../implementation/plan.md):
 
 | Table | Key | Purpose |
 |---|---|---|
-| `slack_app_config` | `account` | The account's own Slack app: its ID in the inbound address, client ID, and sealed client and signing secrets |
-| `slack_oauth_states` | state hash | An attempt to connect a workspace: who started it, with which app, and its expiry |
-| `slack_messages` | `(channel, run or thread key)` | `ts` and `last_state_version` |
 | `teams_app_config` | `account` | The account's own bot: its ID in the inbound address, tenant, app ID, sealed client secret and cloud |
 | `teams_integrations` | `(account, team)` | A connected team and the checked address its messages go to |
 | `teams_channels` | `(account, team, channel)` | The channels the bot was added to, and their names |

@@ -39,6 +39,7 @@ func registerSlack(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return ctx, nil
 	})
+	s.registerMessages(sc)
 	harness.ProcessOnly(sc, `^Slack and two infraweave servers, A and B, with (an|no) app of the installation's$`, s.start)
 	harness.ProcessOnly(sc, `^token "(\w+)" enters the Slack app "(\w+)" through ([AB])$`, func(ctx context.Context, token, app, replica string) error {
 		a := slackApps[app]

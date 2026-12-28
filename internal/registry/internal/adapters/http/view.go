@@ -217,7 +217,7 @@ func (s Server) integrations(ctx context.Context, p kernel.Principal, m port.Mod
 			Read: a.Read, Write: a.Write, IsAutoattached: a.Auto,
 		})
 	}
-	hooks, err := s.svc.Webhooks(ctx, m)
+	hooks, channels, err := s.svc.EventIntegrations(ctx, m)
 	if err != nil {
 		return err //nolint:wrapcheck // the events domain names the read
 	}
@@ -229,7 +229,7 @@ func (s Server) integrations(ctx context.Context, p kernel.Principal, m port.Mod
 	v.Integrations = &api.StackIntegrations{
 		AwsV2: slices.Clone(aws), Azure: slices.Clone(azure),
 		Gcp:      api.StackIntegrationGcp{TokenScopes: []string{}},
-		Slack:    api.StackIntegrationSlack{ChannelNames: []string{}},
+		Slack:    api.StackIntegrationSlack{Activated: len(channels) > 0, ChannelNames: append([]string{}, channels...)},
 		Webhooks: webhooks,
 	}
 	return nil

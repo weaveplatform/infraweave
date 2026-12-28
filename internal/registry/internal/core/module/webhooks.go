@@ -9,18 +9,23 @@ import (
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
-// BindWebhooks binds the events domain's webhooks of modules: r reads them
-// and d deletes a module's with it. internal/app hands them to the registry
-// once the events domain is constructed.
-func (s *Service) BindWebhooks(r stacksapi.WebhookReader, d registryapi.ModuleDeletes) {
-	s.webhooks, s.deletes = r, d
+// BindEventIntegrations binds the events domain: r reads the webhooks and
+// Slack channels of modules and d deletes a module's with it. internal/app
+// hands them to the registry once the events domain is constructed.
+func (s *Service) BindEventIntegrations(r stacksapi.EventIntegrations, d registryapi.ModuleDeletes) {
+	s.events, s.deletes = r, d
 }
 
-// Webhooks reads m's webhooks; none before BindWebhooks.
-func (s *Service) Webhooks(ctx context.Context, m port.Module) ([]stacksapi.Webhook, error) {
-	if s.webhooks == nil {
-		return nil, nil
+// EventIntegrations reads m's webhooks and the names of the Slack channels
+// subscribed to it; none before BindEventIntegrations.
+func (s *Service) EventIntegrations(ctx context.Context, m port.Module) ([]stacksapi.Webhook, []string, error) {
+	if s.events == nil {
+		return nil, nil, nil
 	}
-	all, err := s.webhooks.Webhooks(ctx, m.Account, []kernel.ULID{m.ID})
-	return all[m.ID], err //nolint:wrapcheck // the events domain names the read
+	hooks, err := s.events.Webhooks(ctx, m.Account, []kernel.ULID{m.ID})
+	if err != nil {
+		return nil, nil, err //nolint:wrapcheck // the events domain names the read
+	}
+	channels, err := s.events.SlackChannels(ctx, m.Account, []kernel.ULID{m.ID})
+	return hooks[m.ID], channels[m.ID], err //nolint:wrapcheck // as above
 }

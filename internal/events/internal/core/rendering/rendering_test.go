@@ -6,10 +6,12 @@ import (
 	"errors"
 	"maps"
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	eventsapi "github.com/weaveplatform/infraweave/internal/events/api"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/rendering"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -17,6 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 )
 
@@ -63,13 +66,18 @@ func updated(t *testing.T) (port.Message, kernel.ULID) {
 	return message(t, runsapi.UpdatedKind, map[string]any{"run": map[string]any{"id": run}}), run
 }
 
-func text(t *testing.T, l runsapi.PhaseLogs, m port.Message) *rendering.Text {
+func expression(t *testing.T) *expr.Registry {
 	t.Helper()
 	registry, err := expr.NewRegistry(expr.Defaults(), rendering.Surface())
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := rendering.New(registry, l).For(m)
+	return registry
+}
+
+func text(t *testing.T, l runsapi.PhaseLogs, m port.Message) *rendering.Text {
+	t.Helper()
+	out, err := rendering.New(expression(t), l).For(m)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,5 +245,28 @@ func TestUnitCopiedEventTextIsNoTemplate(t *testing.T) {
 	r := text(t, l, m)
 	if got, err := r.Rule(t.Context(), json.RawMessage(`{"a":"b"}`)); err != nil || string(got) != `{"a":"b"}` {
 		t.Errorf("plain text renders %s, %v", got, err)
+	}
+}
+
+func TestUnitEachKindHasWordsThatRender(t *testing.T) {
+	for kind, document := range map[string]string{
+		runsapi.UpdatedKind:            `{"run_updated":{"stack":{"name":"Infra"},"run":{"state":"FINISHED"},"urls":{"run":"https://iw.example.com/r"}}}`,
+		registryapi.VersionUpdatedKind: `{"module_version":{"version":{"number":"1.0.0","state":"ACTIVE"},"module":{"name":"net"}}}`,
+		internalerror.Kind:             `{"internal_error":{"error":"broke","message":"why"}}`,
+		eventsapi.WorkerUsageKind:      `{"worker_usage":{"message":"nearly used up"}}`,
+	} {
+		m := message(t, kind, json.RawMessage(`{}`))
+		m.Input = json.RawMessage(document)
+		m.Rule = json.RawMessage(strconv.Quote(rendering.Words(kind)))
+		out, err := rendering.New(expression(t), &logs{}).Message(t.Context(), m)
+		if err != nil || strings.Contains(string(out.Rule), "${{") || string(out.Rule) == `""` {
+			t.Errorf("%s says %s, %v", kind, out.Rule, err)
+		}
+		if said, err := out.Text(t.Context(), "plain"); said != "plain" || err != nil {
+			t.Errorf("%s: a text without expressions is %q, %v", kind, said, err)
+		}
+	}
+	if w := rendering.Words("another"); w != "" {
+		t.Errorf("a kind without words has %q", w)
 	}
 }

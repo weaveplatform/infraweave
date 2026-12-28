@@ -15,6 +15,9 @@
 // another vendor's run as a *kernel.Invalid; Service.Entities serves
 // every stack.
 //
+// Service.Card and Service.ChangedResources are what a chat message shows of
+// a run: they take no caller and list addresses only.
+//
 // ref: decision 0008 § "Phases, reports and the plan decision"
 // ref: decision 0013 § "Sealed objects"
 //

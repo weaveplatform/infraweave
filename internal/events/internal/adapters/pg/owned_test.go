@@ -60,7 +60,7 @@ func TestAccStacksAndModulesKeepTheirWebhooks(t *testing.T) {
 	if _, err := store.OwnedEndpoint(t.Context(), named.Account, named.ID); !errors.Is(err, webhooks.ErrNotFound) {
 		t.Errorf("a named webhook is read as a stack's: %v", err)
 	}
-	f.must(t, func(ctx context.Context) error { return store.DeleteOwnedWebhooks(ctx, named.Account, stack.ID) })
+	f.must(t, func(ctx context.Context) error { return store.DeleteOwned(ctx, named.Account, stack.ID) })
 	if n := f.count(t, `SELECT count(*) FROM webhooks`); n != 2 {
 		t.Errorf("%d webhooks are left, want the module's and the named one", n)
 	}
@@ -74,7 +74,7 @@ func TestAccOwnedWebhooksReportWhatFails(t *testing.T) {
 			"create": func(ctx context.Context) error {
 				return store.CreateWebhook(ctx, ownedHook(named.Account, owner, "https://a.example.com"), value("s"))
 			},
-			"delete": func(ctx context.Context) error { return store.DeleteOwnedWebhooks(ctx, named.Account, owner.ID) },
+			"delete": func(ctx context.Context) error { return store.DeleteOwned(ctx, named.Account, owner.ID) },
 			"lock": func(ctx context.Context) error {
 				_, err := store.OwnedWebhook(ctx, named.Account, owner.ID, named.ID, webhooks.Update)
 				return err

@@ -62,10 +62,12 @@ type Webhook struct {
 	Enabled, Retry bool
 }
 
-// WebhookReader reads the webhooks of acct's stacks and modules owners, keyed
-// by owner, for their views. The events domain, constructed after them,
-// implements it.
-type WebhookReader interface {
+// EventIntegrations reads what acct's stacks and modules owners are
+// integrated with, keyed by owner, for their views. The events domain,
+// constructed after them, implements it.
+type EventIntegrations interface {
+	// SlackChannels are the names of the Slack channels subscribed to each.
+	SlackChannels(ctx context.Context, acct kernel.AccountID, owners []kernel.ULID) (map[kernel.ULID][]string, error)
 	Webhooks(ctx context.Context, acct kernel.AccountID, owners []kernel.ULID) (map[kernel.ULID][]Webhook, error)
 }
 

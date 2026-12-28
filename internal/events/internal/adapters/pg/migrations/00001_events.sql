@@ -199,3 +199,47 @@ CREATE TABLE slack_integrations (
 
 COMMENT ON COLUMN slack_integrations.app_id IS
     'The app''s name in its inbound address: default, default-gov, or slack_app_config.id. With the workspace it names one account, so that a request of an app that several accounts share acts in one of them only.';
+
+CREATE TABLE slack_messages (
+    account_id uuid NOT NULL,
+    team_id text NOT NULL,
+    channel_id text NOT NULL,
+    subject text NOT NULL CHECK (subject <> ''),
+    run_id uuid,
+    ts text CHECK (ts <> ''),
+    last_state_version bigint NOT NULL DEFAULT 0,
+    show_changes boolean NOT NULL DEFAULT false,
+    mention_users text[] NOT NULL DEFAULT '{}',
+    mention_groups text[] NOT NULL DEFAULT '{}',
+    updated_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, team_id, channel_id, subject)
+);
+
+CREATE INDEX slack_messages_run ON slack_messages (account_id, run_id) WHERE run_id IS NOT NULL;
+CREATE INDEX slack_messages_updated_at ON slack_messages (updated_at);
+
+COMMENT ON COLUMN slack_messages.team_id IS
+    'The workspace the message is in, so that an account that connects another one starts anew there.';
+COMMENT ON COLUMN slack_messages.subject IS
+    'run: and the run''s ID, or thread: and the SHA-256 of a policy''s thread key.';
+COMMENT ON COLUMN slack_messages.run_id IS
+    'The run the message shows, null for the first message of a thread; a deleted run keeps its message.';
+COMMENT ON COLUMN slack_messages.ts IS
+    'Slack''s ID of the message, null until it is posted.';
+
+CREATE TABLE stack_slack_subscriptions (
+    account_id uuid NOT NULL,
+    team_id text NOT NULL,
+    channel_id text NOT NULL,
+    channel_name text NOT NULL,
+    stack_id uuid,
+    module_id uuid,
+    created_at timestamptz NOT NULL,
+    CHECK (num_nonnulls(stack_id, module_id) = 1)
+);
+
+CREATE UNIQUE INDEX stack_slack_subscriptions_stack ON stack_slack_subscriptions (account_id, stack_id, team_id, channel_id) WHERE stack_id IS NOT NULL;
+CREATE UNIQUE INDEX stack_slack_subscriptions_module ON stack_slack_subscriptions (account_id, module_id, team_id, channel_id) WHERE module_id IS NOT NULL;
+
+COMMENT ON COLUMN stack_slack_subscriptions.team_id IS
+    'The workspace the channel is in: a subscription counts only while the account is connected to it.';

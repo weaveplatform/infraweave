@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
@@ -52,7 +54,8 @@ func Kinds() []string {
 // the named webhooks a policy in a space may send to, and Owned the enabled
 // webhooks of a stack or module. PullRequests finds open pull requests in the
 // repository of a stack or module. Enqueue enqueues a delivery's job in the
-// transaction on its context.
+// transaction on its context. Chats answers, for each chat sink, the channels
+// that show each change of a run.
 type Deps struct {
 	Store        port.Occurrences
 	Evaluator    policyapi.Evaluator
@@ -63,6 +66,7 @@ type Deps struct {
 	Allowed      func(context.Context, kernel.AccountID) (bool, error)
 	Hooked       func(context.Context, kernel.AccountID) (bool, error)
 	Owned        func(ctx context.Context, account kernel.AccountID, owner kernel.ULID) ([]kernel.ULID, error)
+	Chats        map[string]Follow
 	Modules      registryapi.Modules
 	PullRequests func(ctx context.Context, account kernel.AccountID, match vcsapi.PullRequestMatch) ([]kernel.ULID, error)
 	Sinks        []string
@@ -73,6 +77,10 @@ type Deps struct {
 	Public       string
 	Now          func() time.Time
 }
+
+// Follow answers the channels of account that show run, or that are subscribed
+// to owner, the stack or module it belongs to.
+type Follow func(ctx context.Context, account kernel.AccountID, owner, run kernel.ULID) ([]string, error)
 
 // Service routes events.
 type Service struct{ d Deps }
@@ -141,6 +149,13 @@ func (s *Service) route(ctx context.Context, event outbox.Event, facts facts, al
 		}
 		deliveries = append(deliveries, own...)
 	}
+	if facts.changed() {
+		shown, err := s.followed(ctx, event, facts, deliveries)
+		if err != nil {
+			return err
+		}
+		deliveries = append(deliveries, shown...)
+	}
 	if len(deliveries) == 0 {
 		return nil
 	}
@@ -191,6 +206,35 @@ func (s *Service) owned(ctx context.Context, event outbox.Event, facts facts) ([
 		out = append(out, port.Delivery{Key: port.Key{Sink: Webhook, Target: id.String()}})
 	}
 	return out, nil
+}
+
+// followed is one delivery to each channel that shows the run or is subscribed
+// to its stack, except a channel a policy in rules shows the run in: that
+// policy's mentions must be in the first message, since a later edit calls
+// nobody.
+func (s *Service) followed(ctx context.Context, event outbox.Event, facts facts, rules []port.Delivery) ([]port.Delivery, error) {
+	var out []port.Delivery
+	for _, sink := range slices.Sorted(maps.Keys(s.d.Chats)) {
+		channels, err := s.d.Chats[sink](ctx, kernel.AccountID{ULID: event.Account}, facts.updated.Stack.ULID, facts.updated.Run.ID)
+		if err != nil {
+			return nil, fmt.Errorf("list the channels that follow the run: %w", err)
+		}
+		for _, channel := range channels {
+			if !slices.ContainsFunc(rules, func(d port.Delivery) bool { return d.Sink == sink && shows(d, channel) }) {
+				out = append(out, port.Delivery{Key: port.Key{Sink: sink, Target: "run/" + channel}})
+			}
+		}
+	}
+	return out, nil
+}
+
+// shows reports whether d, a policy's, puts the run's own message in channel.
+func shows(d port.Delivery, channel string) bool {
+	var rule struct {
+		Message string `json:"message"`
+	}
+	_, target, _ := strings.Cut(d.Target, "/")
+	return target == channel && json.Unmarshal(d.Rule, &rule) == nil && strings.TrimSpace(rule.Message) == ""
 }
 
 // change is own, an internal error's own entry when there is one, and rules.

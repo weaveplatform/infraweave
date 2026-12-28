@@ -251,7 +251,7 @@ infraweave/
 │   ├── registry/                  hexagon: modules, versions, test cases, providers, GPG keys (P17, P17b)
 │   │   └── api/ assembly/ internal/{core/{module,version,testcase,provider,gpg,sharing,port},adapters/{http,protocol,pg}}/
 │   ├── events/                    hexagon: Commit checks sink (P12b); inbox, named and stack webhooks, streams, audit trail, Slack, Teams (P18, P18b)
-│   │   └── api/ assembly/ internal/{core/{calling,commenting,connecting,delivery,inbox,port,rendering,routing,sending,streaming,usage,webhooks},adapters/{http,slack,teams,metrics,pg}}/
+│   │   └── api/ assembly/ internal/{core/{calling,commenting,connecting,delivery,inbox,port,posting,rendering,routing,runmessage,sending,streaming,usage,webhooks},adapters/{http,slack,teams,metrics,pg}}/
 │   ├── templates/                 flat: blueprints, templates, versions, deployments (P21)
 │   │   └── api/ assembly/ internal/{core,render,http,pg}/
 │   ├── resources/                 flat: managed entities, scans, generic search (P22, P22b)

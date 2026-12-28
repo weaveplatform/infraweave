@@ -7,7 +7,7 @@
 //
 // New takes the primary database, the keyring, the outbox, VCS Feedback and Comments,
 // the notification policies' evaluator and input builder, the readers of
-// runs, their logs, accounts, stacks, modules, policies and worker samples, the
+// runs, their cards and logs, accounts, stacks, modules, policies and worker samples, the
 // authorizer, the spaces, the expression registry, the object store that
 // keeps what was sent to webhooks, the settings, and an optional OpenTelemetry meter, clock and log. Surfaces
 // is what that registry must declare for notification text. API is the
@@ -15,9 +15,9 @@
 // entities read their open notifications through. WebhookSpaceOf and
 // SpaceGuard are what the access domain decides named webhooks and space
 // deletes with, and Count the numbers of named webhooks and of Slack workspaces. Routes mounts the
-// address Slack calls and the page it sends a browser back to. WebhookReader and
+// address Slack calls and the page it sends a browser back to. EventIntegrations and
 // WebhookOwner are what the stacks and registry domains show a stack's or
-// module's webhooks with and delete them with. Jobs, Cron and Subscribe
+// module's webhooks and Slack channels with and delete them with. Jobs, Cron and Subscribe
 // hand the process what it runs. Stream, Held and SealedColumns describe the owned
 // tables, and RegisterEvents the kinds the domain raises.
 //

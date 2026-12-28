@@ -18,10 +18,11 @@
 // one string and Rule every string of the rule the policy returned. A
 // template that cannot be rendered is a queue.Permanent error naming the
 // string it is in; an unreadable log is the runs domain's own error, which
-// a later attempt may not meet.
+// a later attempt may not meet. Words is the default text of a kind of event.
 //
 // # Dependencies
 //
-// It imports internal/platform/expr, internal/platform/queue, internal/kernel,
-// the runs domain's api package and the domain's port package.
+// It imports internal/platform/expr, internal/platform/queue,
+// internal/platform/internalerror, internal/kernel, the events, registry and
+// runs APIs and the domain's port package.
 package rendering

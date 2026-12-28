@@ -142,21 +142,12 @@ func (s *Service) read(ctx context.Context, run lifecycle.Run, q Query) (Set, er
 	if q.Phase != "" && q.Phase != phase {
 		return empty, nil
 	}
-	key, ok, err := s.d.Store.Changes(ctx, run)
-	if err != nil || !ok {
-		return empty, err //nolint:wrapcheck // the store names the read
-	}
-	r, err := s.d.Objects.Open(ctx, objectstore.RunArtifacts, key)
-	switch {
-	case errors.Is(err, objectstore.ErrNotFound):
-		return Set{}, fmt.Errorf("%w: %s", ErrExpired, run.ID)
-	case err != nil:
-		return Set{}, err //nolint:wrapcheck // blobs names the object
-	}
-	defer r.Close()
-	all, err := plan.Read(r)
+	all, ok, err := s.document(ctx, run)
 	if err != nil {
-		return Set{}, fmt.Errorf("runs: read run %s's changes %s: %w", run.ID, key, err)
+		return Set{}, err
+	}
+	if !ok {
+		return empty, nil
 	}
 	out := Set{Phase: phase, Changes: all[:0]}
 	for _, c := range all {
@@ -178,6 +169,27 @@ func (s *Service) read(ctx context.Context, run lifecycle.Run, q Query) (Set, er
 		out.Drifted[m.Address] = m.DriftedAt
 	}
 	return out, nil
+}
+
+// document reads the changes run recorded, false when it recorded none.
+func (s *Service) document(ctx context.Context, run lifecycle.Run) ([]plan.Change, bool, error) {
+	key, ok, err := s.d.Store.Changes(ctx, run)
+	if err != nil || !ok {
+		return nil, false, err //nolint:wrapcheck // the store names the read
+	}
+	r, err := s.d.Objects.Open(ctx, objectstore.RunArtifacts, key)
+	switch {
+	case errors.Is(err, objectstore.ErrNotFound):
+		return nil, false, fmt.Errorf("%w: %s", ErrExpired, run.ID)
+	case err != nil:
+		return nil, false, err //nolint:wrapcheck // blobs names the object
+	}
+	defer r.Close()
+	all, err := plan.Read(r)
+	if err != nil {
+		return nil, false, fmt.Errorf("runs: read run %s's changes %s: %w", run.ID, key, err)
+	}
+	return all, true, nil
 }
 
 // get reads acct's run raw; read.ErrNotFound when raw is no run ID.

@@ -170,13 +170,14 @@ func (s *Service) auditOwned(ctx context.Context, p kernel.Principal, verb, even
 	})
 }
 
-// Reader answers other domains the webhooks of their stacks and modules.
+// Reader answers other domains the webhooks of their stacks and modules, for
+// the stacksapi.EventIntegrations assembly makes of it.
 type Reader struct{ s *Service }
 
-// Reader is the service as a stacksapi.WebhookReader.
+// Reader is the service as a Reader.
 func (s *Service) Reader() Reader { return Reader{s} }
 
-// Webhooks implements stacksapi.WebhookReader.
+// Webhooks are those of each of owners.
 func (r Reader) Webhooks(ctx context.Context, account kernel.AccountID, owners []kernel.ULID) (map[kernel.ULID][]stacksapi.Webhook, error) {
 	all, err := r.s.Owned(ctx, account, owners)
 	if err != nil {
@@ -203,16 +204,15 @@ func (OwnerGuard) LostOnMove(context.Context, stacksapi.StackMove) ([]string, er
 
 // Deleting deletes st's webhooks.
 func (g OwnerGuard) Deleting(ctx context.Context, st stacksapi.Stack) error {
-	return g.s.d.Store.DeleteOwnedWebhooks(ctx, st.Account, st.ID) //nolint:wrapcheck // the store names the write
+	return g.s.d.Store.DeleteOwned(ctx, st.Account, st.ID) //nolint:wrapcheck // the store names the write
 }
 
 // DeletingModule deletes the webhooks of account's module.
 func (g OwnerGuard) DeletingModule(ctx context.Context, account kernel.AccountID, module kernel.ULID) error {
-	return g.s.d.Store.DeleteOwnedWebhooks(ctx, account, module) //nolint:wrapcheck // the store names the write
+	return g.s.d.Store.DeleteOwned(ctx, account, module) //nolint:wrapcheck // the store names the write
 }
 
 var (
-	_ stacksapi.WebhookReader   = Reader{}
 	_ stacksapi.StackGuard      = OwnerGuard{}
 	_ registryapi.ModuleDeletes = OwnerGuard{}
 )

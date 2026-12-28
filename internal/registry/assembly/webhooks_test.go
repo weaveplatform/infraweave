@@ -26,6 +26,10 @@ func (h *hooks) Webhooks(context.Context, kernel.AccountID, []kernel.ULID) (map[
 	return nil, h.err
 }
 
+func (h *hooks) SlackChannels(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]string, error) {
+	return nil, h.err
+}
+
 func (h *hooks) DeletingModule(ctx context.Context, _ kernel.AccountID, id kernel.ULID) error {
 	if tx.In(ctx) {
 		h.deleting = id
@@ -56,7 +60,7 @@ func TestAccAModuleGoesWithItsWebhooks(t *testing.T) {
 		t.Errorf("hold of no module: %v", err)
 	}
 	h := &hooks{err: errors.New("the webhooks are away")}
-	d.BindWebhooks(h, h)
+	d.BindEventIntegrations(h, h)
 	if _, err := d.svc.Delete(t.Context(), p, m.Slug, kernel.ExpectAny()); !errors.Is(err, h.err) {
 		t.Errorf("a delete that can't delete the webhooks: %v", err)
 	}

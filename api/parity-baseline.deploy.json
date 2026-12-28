@@ -8,10 +8,6 @@
         "managedUserGroupIntegrationDelete",
         "managedUserGroupIntegrationUpdate",
         "managedUserGroupIntegrations"
-      ],
-      "unsetFields": [
-        "StackIntegrationSlack.activated",
-        "StackIntegrationSlack.channelNames"
       ]
     },
     {
