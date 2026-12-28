@@ -36,7 +36,7 @@ CREATE TABLE role_bindings (
     account_id uuid        NOT NULL REFERENCES accounts ON DELETE RESTRICT,
     id         uuid        PRIMARY KEY,
     actor_kind text        NOT NULL
-        CHECK (actor_kind IN ('user', 'group', 'api_key', 'stack', 'flows_project')),
+        CHECK (actor_kind IN ('user', 'group', 'api_key', 'stack', 'flows_project', 'chat_channel')),
     actor_id   uuid        NOT NULL,
     role_id    uuid        NOT NULL,
     space_id   uuid        NOT NULL,

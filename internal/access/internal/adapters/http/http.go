@@ -13,6 +13,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/apikey"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/authn"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/binding"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/chat"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/group"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/holder"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/linking"
@@ -53,6 +54,7 @@ type Server struct {
 	roles     *role.Service
 	bindings  *binding.Service
 	holders   *holder.Service
+	chat      *chat.Service
 	oauth     *oauth.Service
 	linking   *linking.Service
 	scim      *scim.Clients
@@ -92,6 +94,7 @@ type Services struct {
 	Roles     *role.Service
 	Bindings  *binding.Service
 	Holders   *holder.Service
+	Chat      *chat.Service
 	OAuth     *oauth.Service
 	Linking   *linking.Service
 	SCIM      *scim.Clients
@@ -106,7 +109,7 @@ func NewServer(sv Services) Server {
 		auth: sv.Auth, keys: sv.Keys, authz: sv.Authz, spaces: sv.Spaces, accounts: sv.Accounts,
 		settings: sv.Settings, orgs: sv.Orgs, providers: sv.Providers, signIn: sv.SignIn,
 		users: sv.Users, groups: sv.Groups, roles: sv.Roles, bindings: sv.Bindings, oauth: sv.OAuth,
-		holders: sv.Holders, linking: sv.Linking, scim: sv.SCIM, mfa: sv.MFA, build: sv.Build, atomic: sv.Atomic,
+		holders: sv.Holders, chat: sv.Chat, linking: sv.Linking, scim: sv.SCIM, mfa: sv.MFA, build: sv.Build, atomic: sv.Atomic,
 	}
 }
 

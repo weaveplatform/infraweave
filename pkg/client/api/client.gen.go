@@ -1604,6 +1604,24 @@ func (e ManagedEntitiesGroupedByTypesKind) Valid() bool {
 	}
 }
 
+// Defines values for ManagedUserGroupIntegrationType.
+const (
+	MICROSOFTTEAMS ManagedUserGroupIntegrationType = "MICROSOFT_TEAMS"
+	SLACK          ManagedUserGroupIntegrationType = "SLACK"
+)
+
+// Valid indicates whether the value is a known member of the ManagedUserGroupIntegrationType enum.
+func (e ManagedUserGroupIntegrationType) Valid() bool {
+	switch e {
+	case MICROSOFTTEAMS:
+		return true
+	case SLACK:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationSeverity.
 const (
 	NotificationSeverityERROR   NotificationSeverity = "ERROR"
@@ -6437,6 +6455,9 @@ type ManagedUser struct {
 	SpaceCount int32      `json:"spaceCount"`
 	Status     UserStatus `json:"status"`
 
+	// TeamsUserID The Microsoft Teams user, by their Entra object ID, that acts with this managed user's permissions through the Microsoft Teams integration.
+	TeamsUserID *string `json:"teamsUserID,omitempty"`
+
 	// Username Username from account's identity provider.
 	Username string `json:"username"`
 }
@@ -6478,6 +6499,67 @@ type ManagedUserGroupCreateInputV2 struct {
 	RoleBindings []RoleBindingInput `json:"roleBindings"`
 }
 
+// ManagedUserGroupIntegration What everybody in one Slack or Microsoft Teams channel may do in the account from that channel.
+type ManagedUserGroupIntegration struct {
+	// AccessRules The access level everybody in the channel has in each space, and in the spaces below it.
+	AccessRules []SpaceAccessRule `json:"accessRules"`
+
+	// Id Globally unique, immutable ID of ManagedUserGroupIntegration.
+	Id string `json:"id"`
+
+	// IntegrationName Human-readable name of the integration.
+	IntegrationName string                          `json:"integrationName"`
+	IntegrationType ManagedUserGroupIntegrationType `json:"integrationType"`
+
+	// SlackChannelID ID of the Slack channel the integration gives access to; set for type SLACK.
+	SlackChannelID *string `json:"slackChannelID,omitempty"`
+
+	// TeamsChannelID ID of the Microsoft Teams channel the integration gives access to; set for type MICROSOFT_TEAMS.
+	TeamsChannelID *string `json:"teamsChannelID,omitempty"`
+}
+
+// ManagedUserGroupIntegrationCreateInput defines model for ManagedUserGroupIntegrationCreateInput.
+type ManagedUserGroupIntegrationCreateInput struct {
+	// AccessRules The access level everybody in the channel has in each space.
+	AccessRules []SpaceAccessRuleInput `json:"accessRules"`
+
+	// IntegrationName User-picked name of the integration, for display.
+	IntegrationName string                          `json:"integrationName"`
+	IntegrationType ManagedUserGroupIntegrationType `json:"integrationType"`
+
+	// SlackChannelID ID of the Slack channel; required for type SLACK and refused for another.
+	SlackChannelID *string `json:"slackChannelID,omitempty"`
+
+	// TeamsChannelID ID of the Microsoft Teams channel; required for type MICROSOFT_TEAMS and refused for another.
+	TeamsChannelID *string `json:"teamsChannelID,omitempty"`
+}
+
+// ManagedUserGroupIntegrationPage One page of a cursor-paginated list.
+type ManagedUserGroupIntegrationPage struct {
+	Items []ManagedUserGroupIntegration `json:"items"`
+
+	// NextCursor Pass as cursor to fetch the next page. Absent on the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// ManagedUserGroupIntegrationType defines model for ManagedUserGroupIntegrationType.
+type ManagedUserGroupIntegrationType string
+
+// ManagedUserGroupIntegrationUpdateInputBody defines model for ManagedUserGroupIntegrationUpdateInputBody.
+type ManagedUserGroupIntegrationUpdateInputBody struct {
+	// AccessRules The access level everybody in the channel has in each space, in place of those it had.
+	AccessRules []SpaceAccessRuleInput `json:"accessRules"`
+
+	// IntegrationName User-picked name of the integration, for display.
+	IntegrationName string `json:"integrationName"`
+
+	// SlackChannelID ID of the Slack channel; required for type SLACK and refused for another.
+	SlackChannelID *string `json:"slackChannelID,omitempty"`
+
+	// TeamsChannelID ID of the Microsoft Teams channel; required for type MICROSOFT_TEAMS and refused for another.
+	TeamsChannelID *string `json:"teamsChannelID,omitempty"`
+}
+
 // ManagedUserGroupPage One page of a cursor-paginated list.
 type ManagedUserGroupPage struct {
 	Items []ManagedUserGroup `json:"items"`
@@ -6516,6 +6598,9 @@ type ManagedUserInviteInputV2 struct {
 	// SlackMemberID new slack member ID
 	SlackMemberID *string `json:"slackMemberID,omitempty"`
 
+	// TeamsUserID The Entra object ID of the managed user in Microsoft Teams.
+	TeamsUserID *string `json:"teamsUserID,omitempty"`
+
 	// Username Unique identifier of a user within an identity provider.
 	Username string `json:"username"`
 }
@@ -6552,6 +6637,9 @@ type ManagedUserUpdateInputBody struct {
 
 	// SlackMemberID new slack member ID
 	SlackMemberID *string `json:"slackMemberID,omitempty"`
+
+	// TeamsUserID The Entra object ID of the managed user in Microsoft Teams.
+	TeamsUserID *string `json:"teamsUserID,omitempty"`
 }
 
 // MergePatch A JSON Merge Patch (RFC 7396) of an update's input. Each member it names replaces the input's, an object member merges into the input's object, an array replaces the input's whole, and null resets the member to its default. Members it does not name keep their values.
@@ -14051,6 +14139,44 @@ type GpgKeyRevokeParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// ManagedUserGroupIntegrationsParams defines parameters for ManagedUserGroupIntegrations.
+type ManagedUserGroupIntegrationsParams struct {
+	IntegrationType *ManagedUserGroupIntegrationType `form:"integrationType,omitempty" json:"integrationType,omitempty"`
+
+	// Cursor The nextCursor of the previous page. Leave it out for the first page. Cursors are opaque and never expire.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size. Values outside 1–100 are clamped.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ManagedUserGroupIntegrationCreateParams defines parameters for ManagedUserGroupIntegrationCreate.
+type ManagedUserGroupIntegrationCreateParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ManagedUserGroupIntegrationDeleteParams defines parameters for ManagedUserGroupIntegrationDelete.
+type ManagedUserGroupIntegrationDeleteParams struct {
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// ManagedUserGroupIntegrationPatchParams defines parameters for ManagedUserGroupIntegrationPatch.
+type ManagedUserGroupIntegrationPatchParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// ManagedUserGroupIntegrationUpdateParams defines parameters for ManagedUserGroupIntegrationUpdate.
+type ManagedUserGroupIntegrationUpdateParams struct {
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
 // ManagedUserGroupsParams defines parameters for ManagedUserGroups.
 type ManagedUserGroupsParams struct {
 	// Cursor The nextCursor of the previous page. Leave it out for the first page. Cursors are opaque and never expire.
@@ -16185,6 +16311,15 @@ type GpgKeyPatchApplicationMergePatchPlusJSONRequestBody = MergePatch
 
 // GpgKeyUpdateJSONRequestBody defines body for GpgKeyUpdate for application/json ContentType.
 type GpgKeyUpdateJSONRequestBody = GpgKeyUpdateRequest
+
+// ManagedUserGroupIntegrationCreateJSONRequestBody defines body for ManagedUserGroupIntegrationCreate for application/json ContentType.
+type ManagedUserGroupIntegrationCreateJSONRequestBody = ManagedUserGroupIntegrationCreateInput
+
+// ManagedUserGroupIntegrationPatchApplicationMergePatchPlusJSONRequestBody defines body for ManagedUserGroupIntegrationPatch for application/merge-patch+json ContentType.
+type ManagedUserGroupIntegrationPatchApplicationMergePatchPlusJSONRequestBody = MergePatch
+
+// ManagedUserGroupIntegrationUpdateJSONRequestBody defines body for ManagedUserGroupIntegrationUpdate for application/json ContentType.
+type ManagedUserGroupIntegrationUpdateJSONRequestBody = ManagedUserGroupIntegrationUpdateInputBody
 
 // ManagedUserGroupCreateV2JSONRequestBody defines body for ManagedUserGroupCreateV2 for application/json ContentType.
 type ManagedUserGroupCreateV2JSONRequestBody = ManagedUserGroupCreateInputV2
@@ -20562,6 +20697,81 @@ type ClientInterface interface {
 	// Corresponds with GET /is-gov-slack-available (the `IsGovSlackAvailable` operationId).
 	IsGovSlackAvailable(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ManagedUserGroupIntegrations List User Group Integrations
+	//
+	// The account's grants to Slack and Microsoft Teams channels, oldest first, of one type when integrationType names it.
+	//
+	// Corresponds with GET /managed-user-group-integrations (the `ManagedUserGroupIntegrations` operationId).
+	ManagedUserGroupIntegrations(ctx context.Context, params *ManagedUserGroupIntegrationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrationCreateWithBody Create User Group Integration
+	//
+	// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+	ManagedUserGroupIntegrationCreateWithBody(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrationCreate Create User Group Integration
+	//
+	// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+	ManagedUserGroupIntegrationCreate(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, body ManagedUserGroupIntegrationCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrationDelete Delete User Group Integration
+	//
+	// Delete the integration and answer it as it was. Everybody in the channel loses what it gave them at their next request.
+	//
+	// Corresponds with DELETE /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationDelete` operationId).
+	ManagedUserGroupIntegrationDelete(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegration Get User Group Integration
+	//
+	// The account's grant to one channel; one of another account answers 404.
+	//
+	// Corresponds with GET /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegration` operationId).
+	ManagedUserGroupIntegration(ctx context.Context, managedUserGroupIntegrationId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrationPatchWithBody Patch User Group Integration
+	//
+	// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+	ManagedUserGroupIntegrationPatchWithBody(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBody Patch User Group Integration
+	//
+	// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes a body of the `application/merge-patch+json` content type.
+	//
+	// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+	ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBody(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, body ManagedUserGroupIntegrationPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrationUpdateWithBody Update User Group Integration
+	//
+	// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+	ManagedUserGroupIntegrationUpdateWithBody(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrationUpdate Update User Group Integration
+	//
+	// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+	ManagedUserGroupIntegrationUpdate(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, body ManagedUserGroupIntegrationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ManagedUserGroups List User Groups
 	//
 	// The account's managed user groups, oldest first. A group is the account's: its members are the account's managed users whose latest sign-in reported its name, and it reaches no other account.
@@ -20728,7 +20938,7 @@ type ClientInterface interface {
 
 	// ManagedUserUpdateWithBody Update Managed User
 	//
-	// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+	// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -20737,7 +20947,7 @@ type ClientInterface interface {
 
 	// ManagedUserUpdate Update Managed User
 	//
-	// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+	// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -29806,6 +30016,171 @@ func (c *Client) IsGovSlackAvailable(ctx context.Context, reqEditors ...RequestE
 	return c.Client.Do(req)
 }
 
+// ManagedUserGroupIntegrations List User Group Integrations
+//
+// The account's grants to Slack and Microsoft Teams channels, oldest first, of one type when integrationType names it.
+//
+// Corresponds with GET /managed-user-group-integrations (the `ManagedUserGroupIntegrations` operationId).
+func (c *Client) ManagedUserGroupIntegrations(ctx context.Context, params *ManagedUserGroupIntegrationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrationCreateWithBody Create User Group Integration
+//
+// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+func (c *Client) ManagedUserGroupIntegrationCreateWithBody(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationCreateRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrationCreate Create User Group Integration
+//
+// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+func (c *Client) ManagedUserGroupIntegrationCreate(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, body ManagedUserGroupIntegrationCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationCreateRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrationDelete Delete User Group Integration
+//
+// Delete the integration and answer it as it was. Everybody in the channel loses what it gave them at their next request.
+//
+// Corresponds with DELETE /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationDelete` operationId).
+func (c *Client) ManagedUserGroupIntegrationDelete(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationDeleteRequest(c.Server, managedUserGroupIntegrationId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegration Get User Group Integration
+//
+// The account's grant to one channel; one of another account answers 404.
+//
+// Corresponds with GET /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegration` operationId).
+func (c *Client) ManagedUserGroupIntegration(ctx context.Context, managedUserGroupIntegrationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationRequest(c.Server, managedUserGroupIntegrationId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrationPatchWithBody Patch User Group Integration
+//
+// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+func (c *Client) ManagedUserGroupIntegrationPatchWithBody(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationPatchRequestWithBody(c.Server, managedUserGroupIntegrationId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBody Patch User Group Integration
+//
+// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+//
+// Takes a body of the `application/merge-patch+json` content type.
+//
+// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+func (c *Client) ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBody(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, body ManagedUserGroupIntegrationPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationPatchRequestWithApplicationMergePatchPlusJSONBody(c.Server, managedUserGroupIntegrationId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrationUpdateWithBody Update User Group Integration
+//
+// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+func (c *Client) ManagedUserGroupIntegrationUpdateWithBody(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationUpdateRequestWithBody(c.Server, managedUserGroupIntegrationId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrationUpdate Update User Group Integration
+//
+// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+func (c *Client) ManagedUserGroupIntegrationUpdate(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, body ManagedUserGroupIntegrationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationUpdateRequest(c.Server, managedUserGroupIntegrationId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ManagedUserGroups List User Groups
 //
 // The account's managed user groups, oldest first. A group is the account's: its members are the account's managed users whose latest sign-in reported its name, and it reaches no other account.
@@ -30172,7 +30547,7 @@ func (c *Client) ManagedUserPatchWithApplicationMergePatchPlusJSONBody(ctx conte
 
 // ManagedUserUpdateWithBody Update Managed User
 //
-// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 //
 // Takes any type of body and a specified content type.
 //
@@ -30191,7 +30566,7 @@ func (c *Client) ManagedUserUpdateWithBody(ctx context.Context, managedUserId st
 
 // ManagedUserUpdate Update Managed User
 //
-// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -48993,6 +49368,357 @@ func NewIsGovSlackAvailableRequest(server string) (*http.Request, error) {
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewManagedUserGroupIntegrationsRequest constructs an http.Request for the ManagedUserGroupIntegrations method
+func NewManagedUserGroupIntegrationsRequest(server string, params *ManagedUserGroupIntegrationsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/managed-user-group-integrations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.IntegrationType != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "integrationType", *params.IntegrationType, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewManagedUserGroupIntegrationCreateRequest calls the generic ManagedUserGroupIntegrationCreate builder with application/json body
+func NewManagedUserGroupIntegrationCreateRequest(server string, params *ManagedUserGroupIntegrationCreateParams, body ManagedUserGroupIntegrationCreateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewManagedUserGroupIntegrationCreateRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewManagedUserGroupIntegrationCreateRequestWithBody constructs an http.Request for the ManagedUserGroupIntegrationCreate method, with any body, and a specified content type
+func NewManagedUserGroupIntegrationCreateRequestWithBody(server string, params *ManagedUserGroupIntegrationCreateParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/managed-user-group-integrations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewManagedUserGroupIntegrationDeleteRequest constructs an http.Request for the ManagedUserGroupIntegrationDelete method
+func NewManagedUserGroupIntegrationDeleteRequest(server string, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationDeleteParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "managedUserGroupIntegrationId", managedUserGroupIntegrationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/managed-user-group-integrations/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewManagedUserGroupIntegrationRequest constructs an http.Request for the ManagedUserGroupIntegration method
+func NewManagedUserGroupIntegrationRequest(server string, managedUserGroupIntegrationId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "managedUserGroupIntegrationId", managedUserGroupIntegrationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/managed-user-group-integrations/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewManagedUserGroupIntegrationPatchRequestWithApplicationMergePatchPlusJSONBody calls the generic ManagedUserGroupIntegrationPatch builder with application/merge-patch+json body
+func NewManagedUserGroupIntegrationPatchRequestWithApplicationMergePatchPlusJSONBody(server string, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, body ManagedUserGroupIntegrationPatchApplicationMergePatchPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewManagedUserGroupIntegrationPatchRequestWithBody(server, managedUserGroupIntegrationId, params, "application/merge-patch+json", bodyReader)
+}
+
+// NewManagedUserGroupIntegrationPatchRequestWithBody constructs an http.Request for the ManagedUserGroupIntegrationPatch method, with any body, and a specified content type
+func NewManagedUserGroupIntegrationPatchRequestWithBody(server string, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "managedUserGroupIntegrationId", managedUserGroupIntegrationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/managed-user-group-integrations/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+		if params.IfMatch != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewManagedUserGroupIntegrationUpdateRequest calls the generic ManagedUserGroupIntegrationUpdate builder with application/json body
+func NewManagedUserGroupIntegrationUpdateRequest(server string, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, body ManagedUserGroupIntegrationUpdateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewManagedUserGroupIntegrationUpdateRequestWithBody(server, managedUserGroupIntegrationId, params, "application/json", bodyReader)
+}
+
+// NewManagedUserGroupIntegrationUpdateRequestWithBody constructs an http.Request for the ManagedUserGroupIntegrationUpdate method, with any body, and a specified content type
+func NewManagedUserGroupIntegrationUpdateRequestWithBody(server string, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "managedUserGroupIntegrationId", managedUserGroupIntegrationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/managed-user-group-integrations/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
 	}
 
 	return req, nil
@@ -72887,6 +73613,87 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /is-gov-slack-available (the `IsGovSlackAvailable` operationId).
 	IsGovSlackAvailableWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*IsGovSlackAvailableResponse, error)
 
+	// ManagedUserGroupIntegrationsWithResponse List User Group Integrations
+	//
+	// The account's grants to Slack and Microsoft Teams channels, oldest first, of one type when integrationType names it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /managed-user-group-integrations (the `ManagedUserGroupIntegrations` operationId).
+	ManagedUserGroupIntegrationsWithResponse(ctx context.Context, params *ManagedUserGroupIntegrationsParams, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationsResponse, error)
+
+	// ManagedUserGroupIntegrationCreateWithBodyWithResponse Create User Group Integration
+	//
+	// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+	ManagedUserGroupIntegrationCreateWithBodyWithResponse(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationCreateResponse, error)
+
+	// ManagedUserGroupIntegrationCreateWithResponse Create User Group Integration
+	//
+	// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+	ManagedUserGroupIntegrationCreateWithResponse(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, body ManagedUserGroupIntegrationCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationCreateResponse, error)
+
+	// ManagedUserGroupIntegrationDeleteWithResponse Delete User Group Integration
+	//
+	// Delete the integration and answer it as it was. Everybody in the channel loses what it gave them at their next request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationDelete` operationId).
+	ManagedUserGroupIntegrationDeleteWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationDeleteParams, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationDeleteResponse, error)
+
+	// ManagedUserGroupIntegrationWithResponse Get User Group Integration
+	//
+	// The account's grant to one channel; one of another account answers 404.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegration` operationId).
+	ManagedUserGroupIntegrationWithResponse(ctx context.Context, managedUserGroupIntegrationId string, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationResponse, error)
+
+	// ManagedUserGroupIntegrationPatchWithBodyWithResponse Patch User Group Integration
+	//
+	// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+	ManagedUserGroupIntegrationPatchWithBodyWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationPatchResponse, error)
+
+	// ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBodyWithResponse Patch User Group Integration
+	//
+	// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+	ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBodyWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, body ManagedUserGroupIntegrationPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationPatchResponse, error)
+
+	// ManagedUserGroupIntegrationUpdateWithBodyWithResponse Update User Group Integration
+	//
+	// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+	ManagedUserGroupIntegrationUpdateWithBodyWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationUpdateResponse, error)
+
+	// ManagedUserGroupIntegrationUpdateWithResponse Update User Group Integration
+	//
+	// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+	ManagedUserGroupIntegrationUpdateWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, body ManagedUserGroupIntegrationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationUpdateResponse, error)
+
 	// ManagedUserGroupsWithResponse List User Groups
 	//
 	// The account's managed user groups, oldest first. A group is the account's: its members are the account's managed users whose latest sign-in reported its name, and it reaches no other account.
@@ -73069,7 +73876,7 @@ type ClientWithResponsesInterface interface {
 
 	// ManagedUserUpdateWithBodyWithResponse Update Managed User
 	//
-	// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+	// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -73078,7 +73885,7 @@ type ClientWithResponsesInterface interface {
 
 	// ManagedUserUpdateWithResponse Update Managed User
 	//
-	// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+	// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -95431,6 +96238,621 @@ func (r IsGovSlackAvailableResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r IsGovSlackAvailableResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ManagedUserGroupIntegrationsResponse200Headers the declared response headers of an HTTP 200 response for ManagedUserGroupIntegrations
+type ManagedUserGroupIntegrationsResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationsResponse429Headers the declared response headers of an HTTP 429 response for ManagedUserGroupIntegrations
+type ManagedUserGroupIntegrationsResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationsResponse503Headers the declared response headers of an HTTP 503 response for ManagedUserGroupIntegrations
+type ManagedUserGroupIntegrationsResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ManagedUserGroupIntegrationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedUserGroupIntegrationPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *InvalidCursor
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ManagedUserGroupIntegrationsResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ManagedUserGroupIntegrationsResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ManagedUserGroupIntegrationsResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ManagedUserGroupIntegrationsResponse) GetJSON200() *ManagedUserGroupIntegrationPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ManagedUserGroupIntegrationsResponse) GetApplicationproblemJSON400() *InvalidCursor {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ManagedUserGroupIntegrationsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ManagedUserGroupIntegrationsResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ManagedUserGroupIntegrationsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ManagedUserGroupIntegrationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ManagedUserGroupIntegrationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ManagedUserGroupIntegrationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ManagedUserGroupIntegrationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ManagedUserGroupIntegrationCreateResponse201Headers the declared response headers of an HTTP 201 response for ManagedUserGroupIntegrationCreate
+type ManagedUserGroupIntegrationCreateResponse201Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationCreateResponse429Headers the declared response headers of an HTTP 429 response for ManagedUserGroupIntegrationCreate
+type ManagedUserGroupIntegrationCreateResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationCreateResponse503Headers the declared response headers of an HTTP 503 response for ManagedUserGroupIntegrationCreate
+type ManagedUserGroupIntegrationCreateResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ManagedUserGroupIntegrationCreateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ManagedUserGroupIntegration
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *ManagedUserGroupIntegrationCreateResponse201Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ManagedUserGroupIntegrationCreateResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ManagedUserGroupIntegrationCreateResponse503Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r ManagedUserGroupIntegrationCreateResponse) GetJSON201() *ManagedUserGroupIntegration {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ManagedUserGroupIntegrationCreateResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ManagedUserGroupIntegrationCreateResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ManagedUserGroupIntegrationCreateResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ManagedUserGroupIntegrationCreateResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ManagedUserGroupIntegrationCreateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ManagedUserGroupIntegrationCreateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ManagedUserGroupIntegrationCreateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ManagedUserGroupIntegrationCreateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ManagedUserGroupIntegrationCreateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ManagedUserGroupIntegrationDeleteResponse200Headers the declared response headers of an HTTP 200 response for ManagedUserGroupIntegrationDelete
+type ManagedUserGroupIntegrationDeleteResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationDeleteResponse429Headers the declared response headers of an HTTP 429 response for ManagedUserGroupIntegrationDelete
+type ManagedUserGroupIntegrationDeleteResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationDeleteResponse503Headers the declared response headers of an HTTP 503 response for ManagedUserGroupIntegrationDelete
+type ManagedUserGroupIntegrationDeleteResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ManagedUserGroupIntegrationDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedUserGroupIntegration
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ManagedUserGroupIntegrationDeleteResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ManagedUserGroupIntegrationDeleteResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ManagedUserGroupIntegrationDeleteResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ManagedUserGroupIntegrationDeleteResponse) GetJSON200() *ManagedUserGroupIntegration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ManagedUserGroupIntegrationDeleteResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ManagedUserGroupIntegrationDeleteResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ManagedUserGroupIntegrationDeleteResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ManagedUserGroupIntegrationDeleteResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ManagedUserGroupIntegrationDeleteResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ManagedUserGroupIntegrationDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ManagedUserGroupIntegrationDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ManagedUserGroupIntegrationDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ManagedUserGroupIntegrationDeleteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ManagedUserGroupIntegrationResponse200Headers the declared response headers of an HTTP 200 response for ManagedUserGroupIntegration
+type ManagedUserGroupIntegrationResponse200Headers struct {
+	ETag                *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationResponse429Headers the declared response headers of an HTTP 429 response for ManagedUserGroupIntegration
+type ManagedUserGroupIntegrationResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationResponse503Headers the declared response headers of an HTTP 503 response for ManagedUserGroupIntegration
+type ManagedUserGroupIntegrationResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ManagedUserGroupIntegrationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedUserGroupIntegration
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ManagedUserGroupIntegrationResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ManagedUserGroupIntegrationResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ManagedUserGroupIntegrationResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ManagedUserGroupIntegrationResponse) GetJSON200() *ManagedUserGroupIntegration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ManagedUserGroupIntegrationResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ManagedUserGroupIntegrationResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ManagedUserGroupIntegrationResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ManagedUserGroupIntegrationResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ManagedUserGroupIntegrationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ManagedUserGroupIntegrationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ManagedUserGroupIntegrationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ManagedUserGroupIntegrationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ManagedUserGroupIntegrationPatchResponse200Headers the declared response headers of an HTTP 200 response for ManagedUserGroupIntegrationPatch
+type ManagedUserGroupIntegrationPatchResponse200Headers struct {
+	ETag                *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationPatchResponse429Headers the declared response headers of an HTTP 429 response for ManagedUserGroupIntegrationPatch
+type ManagedUserGroupIntegrationPatchResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationPatchResponse503Headers the declared response headers of an HTTP 503 response for ManagedUserGroupIntegrationPatch
+type ManagedUserGroupIntegrationPatchResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ManagedUserGroupIntegrationPatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedUserGroupIntegration
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ManagedUserGroupIntegrationPatchResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ManagedUserGroupIntegrationPatchResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ManagedUserGroupIntegrationPatchResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetJSON200() *ManagedUserGroupIntegration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ManagedUserGroupIntegrationPatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ManagedUserGroupIntegrationPatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ManagedUserGroupIntegrationPatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ManagedUserGroupIntegrationPatchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ManagedUserGroupIntegrationUpdateResponse200Headers the declared response headers of an HTTP 200 response for ManagedUserGroupIntegrationUpdate
+type ManagedUserGroupIntegrationUpdateResponse200Headers struct {
+	ETag                *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationUpdateResponse429Headers the declared response headers of an HTTP 429 response for ManagedUserGroupIntegrationUpdate
+type ManagedUserGroupIntegrationUpdateResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationUpdateResponse503Headers the declared response headers of an HTTP 503 response for ManagedUserGroupIntegrationUpdate
+type ManagedUserGroupIntegrationUpdateResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ManagedUserGroupIntegrationUpdateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedUserGroupIntegration
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ManagedUserGroupIntegrationUpdateResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ManagedUserGroupIntegrationUpdateResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ManagedUserGroupIntegrationUpdateResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ManagedUserGroupIntegrationUpdateResponse) GetJSON200() *ManagedUserGroupIntegration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ManagedUserGroupIntegrationUpdateResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ManagedUserGroupIntegrationUpdateResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ManagedUserGroupIntegrationUpdateResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ManagedUserGroupIntegrationUpdateResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ManagedUserGroupIntegrationUpdateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ManagedUserGroupIntegrationUpdateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ManagedUserGroupIntegrationUpdateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ManagedUserGroupIntegrationUpdateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ManagedUserGroupIntegrationUpdateResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -139704,6 +141126,141 @@ func (c *ClientWithResponses) IsGovSlackAvailableWithResponse(ctx context.Contex
 	return ParseIsGovSlackAvailableResponse(rsp)
 }
 
+// ManagedUserGroupIntegrationsWithResponse List User Group Integrations
+//
+// The account's grants to Slack and Microsoft Teams channels, oldest first, of one type when integrationType names it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /managed-user-group-integrations (the `ManagedUserGroupIntegrations` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationsWithResponse(ctx context.Context, params *ManagedUserGroupIntegrationsParams, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationsResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrations(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationsResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationCreateWithBodyWithResponse Create User Group Integration
+//
+// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationCreateWithBodyWithResponse(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationCreateResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrationCreateWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationCreateResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationCreateWithResponse Create User Group Integration
+//
+// Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationCreateWithResponse(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, body ManagedUserGroupIntegrationCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationCreateResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrationCreate(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationCreateResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationDeleteWithResponse Delete User Group Integration
+//
+// Delete the integration and answer it as it was. Everybody in the channel loses what it gave them at their next request.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationDelete` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationDeleteWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationDeleteParams, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationDeleteResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrationDelete(ctx, managedUserGroupIntegrationId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationDeleteResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationWithResponse Get User Group Integration
+//
+// The account's grant to one channel; one of another account answers 404.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegration` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationWithResponse(ctx context.Context, managedUserGroupIntegrationId string, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegration(ctx, managedUserGroupIntegrationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationPatchWithBodyWithResponse Patch User Group Integration
+//
+// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationPatchWithBodyWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationPatchResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrationPatchWithBody(ctx, managedUserGroupIntegrationId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationPatchResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBodyWithResponse Patch User Group Integration
+//
+// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+//
+// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBodyWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, body ManagedUserGroupIntegrationPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationPatchResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBody(ctx, managedUserGroupIntegrationId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationPatchResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationUpdateWithBodyWithResponse Update User Group Integration
+//
+// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationUpdateWithBodyWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationUpdateResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrationUpdateWithBody(ctx, managedUserGroupIntegrationId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationUpdateResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationUpdateWithResponse Update User Group Integration
+//
+// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationUpdateWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, body ManagedUserGroupIntegrationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationUpdateResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrationUpdate(ctx, managedUserGroupIntegrationId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationUpdateResponse(rsp)
+}
+
 // ManagedUserGroupsWithResponse List User Groups
 //
 // The account's managed user groups, oldest first. A group is the account's: its members are the account's managed users whose latest sign-in reported its name, and it reaches no other account.
@@ -140006,7 +141563,7 @@ func (c *ClientWithResponses) ManagedUserPatchWithApplicationMergePatchPlusJSONB
 
 // ManagedUserUpdateWithBodyWithResponse Update Managed User
 //
-// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -140021,7 +141578,7 @@ func (c *ClientWithResponses) ManagedUserUpdateWithBodyWithResponse(ctx context.
 
 // ManagedUserUpdateWithResponse Update Managed User
 //
-// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -170560,6 +172117,801 @@ func ParseIsGovSlackAvailableResponse(rsp *http.Response) (*IsGovSlackAvailableR
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers IsGovSlackAvailableResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseManagedUserGroupIntegrationsResponse parses an HTTP response from a ManagedUserGroupIntegrationsWithResponse call
+func ParseManagedUserGroupIntegrationsResponse(rsp *http.Response) (*ManagedUserGroupIntegrationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ManagedUserGroupIntegrationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedUserGroupIntegrationPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidCursor
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ManagedUserGroupIntegrationsResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers ManagedUserGroupIntegrationsResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ManagedUserGroupIntegrationsResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseManagedUserGroupIntegrationCreateResponse parses an HTTP response from a ManagedUserGroupIntegrationCreateWithResponse call
+func ParseManagedUserGroupIntegrationCreateResponse(rsp *http.Response) (*ManagedUserGroupIntegrationCreateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ManagedUserGroupIntegrationCreateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ManagedUserGroupIntegration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers ManagedUserGroupIntegrationCreateResponse201Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers201 = &headers
+	case rsp.StatusCode == 429:
+		var headers ManagedUserGroupIntegrationCreateResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ManagedUserGroupIntegrationCreateResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseManagedUserGroupIntegrationDeleteResponse parses an HTTP response from a ManagedUserGroupIntegrationDeleteWithResponse call
+func ParseManagedUserGroupIntegrationDeleteResponse(rsp *http.Response) (*ManagedUserGroupIntegrationDeleteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ManagedUserGroupIntegrationDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedUserGroupIntegration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ManagedUserGroupIntegrationDeleteResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers ManagedUserGroupIntegrationDeleteResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ManagedUserGroupIntegrationDeleteResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseManagedUserGroupIntegrationResponse parses an HTTP response from a ManagedUserGroupIntegrationWithResponse call
+func ParseManagedUserGroupIntegrationResponse(rsp *http.Response) (*ManagedUserGroupIntegrationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ManagedUserGroupIntegrationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedUserGroupIntegration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ManagedUserGroupIntegrationResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers ManagedUserGroupIntegrationResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ManagedUserGroupIntegrationResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseManagedUserGroupIntegrationPatchResponse parses an HTTP response from a ManagedUserGroupIntegrationPatchWithResponse call
+func ParseManagedUserGroupIntegrationPatchResponse(rsp *http.Response) (*ManagedUserGroupIntegrationPatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ManagedUserGroupIntegrationPatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedUserGroupIntegration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ManagedUserGroupIntegrationPatchResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers ManagedUserGroupIntegrationPatchResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ManagedUserGroupIntegrationPatchResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseManagedUserGroupIntegrationUpdateResponse parses an HTTP response from a ManagedUserGroupIntegrationUpdateWithResponse call
+func ParseManagedUserGroupIntegrationUpdateResponse(rsp *http.Response) (*ManagedUserGroupIntegrationUpdateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ManagedUserGroupIntegrationUpdateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedUserGroupIntegration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ManagedUserGroupIntegrationUpdateResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers ManagedUserGroupIntegrationUpdateResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ManagedUserGroupIntegrationUpdateResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

@@ -89,7 +89,7 @@ func (p *people) User(_ context.Context, acct kernel.AccountID, id kernel.Member
 
 func (p *people) Invite(_ context.Context, _ kernel.OrganizationID, acct kernel.AccountID, in managed.Invite, inv managed.Invitation, e kernel.AuditEntry) (managed.User, error) {
 	u := managed.User{
-		AccountID: acct, SlackMemberID: in.SlackMemberID, Invitation: &inv, Version: 1,
+		AccountID: acct, ChatIDs: in.ChatIDs, Invitation: &inv, Version: 1,
 		Member: member.Member{ID: kernel.NewMemberID(), Login: in.Login, Status: member.Pending},
 	}
 	p.users[u.Member.ID] = u
@@ -97,7 +97,7 @@ func (p *people) Invite(_ context.Context, _ kernel.OrganizationID, acct kernel.
 	return u, p.st.err()
 }
 
-func (p *people) SetSlackMemberID(_ context.Context, acct kernel.AccountID, id kernel.MemberID, expect kernel.Expect, slack string, e kernel.AuditEntry) (managed.User, error) {
+func (p *people) SetChatIDs(_ context.Context, acct kernel.AccountID, id kernel.MemberID, expect kernel.Expect, chat managed.ChatIDs, e kernel.AuditEntry) (managed.User, error) {
 	u, err := p.user(acct, id)
 	if err != nil {
 		return u, err
@@ -105,7 +105,7 @@ func (p *people) SetSlackMemberID(_ context.Context, acct kernel.AccountID, id k
 	if err := expect.Check(u.Version); err != nil {
 		return managed.User{}, err
 	}
-	u.SlackMemberID, u.Version = slack, u.Version+1
+	u.ChatIDs, u.Version = chat, u.Version+1
 	p.users[id] = u
 	p.trail = append(p.trail, e)
 	return u, nil

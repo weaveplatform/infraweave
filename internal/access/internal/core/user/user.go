@@ -76,14 +76,16 @@ const (
 	StateInactive State = "INACTIVE"
 )
 
+// ChatIDs are the chat users that act as a managed user, empty for none: the
+// Slack member ID and the Entra object ID.
+type ChatIDs struct{ SlackMemberID, TeamsUserID string }
+
 // User is a managed user: a member of the organization as one account
 // sees it.
 type User struct {
 	AccountID kernel.AccountID
 	Member    member.Member
-	// SlackMemberID is the Slack user that acts as the managed user; empty
-	// for none.
-	SlackMemberID string
+	ChatIDs
 	// LatestGroups are the groups the identity provider reported at the
 	// member's latest sign-in to the account, and GroupCount how many of
 	// the account's groups they match.
@@ -154,9 +156,9 @@ func (u User) State(now time.Time) State {
 
 // Invite is an invitation's input.
 type Invite struct {
-	Login         string
-	Email         string
-	SlackMemberID string
+	Login string
+	Email string
+	ChatIDs
 }
 
 // Store keeps the account's managed users. A member the account does not
@@ -173,8 +175,8 @@ type Store interface {
 	// and takes the member a seat unless another account admits it, in
 	// one transaction; ErrInvalidState as the error says.
 	Invite(ctx context.Context, org kernel.OrganizationID, acct kernel.AccountID, in Invite, inv Invitation, e kernel.AuditEntry) (User, error)
-	// SetSlackMemberID sets the managed user's Slack member and records e.
-	SetSlackMemberID(ctx context.Context, acct kernel.AccountID, id kernel.MemberID, expect kernel.Expect, slack string, e kernel.AuditEntry) (User, error)
+	// SetChatIDs sets the managed user's chat users and records e.
+	SetChatIDs(ctx context.Context, acct kernel.AccountID, id kernel.MemberID, expect kernel.Expect, chat ChatIDs, e kernel.AuditEntry) (User, error)
 	// Resend moves the managed user's latest invitation's sentAt to at and
 	// records e; a user with no pending invitation is ErrInvalidState.
 	Resend(ctx context.Context, acct kernel.AccountID, id kernel.MemberID, at time.Time, e kernel.AuditEntry) (User, error)
@@ -255,18 +257,18 @@ func (s *Service) Invite(ctx context.Context, p kernel.Principal, remoteIP strin
 	return s.d.Store.Invite(ctx, p.OrganizationID, p.AccountID, in, inv, e)
 }
 
-// Update sets the managed user's Slack member. A managed user whose
+// Update sets the managed user's chat users. A managed user whose
 // version expect does not accept is kernel.ErrStale and is not changed.
-func (s *Service) Update(ctx context.Context, p kernel.Principal, remoteIP, id string, expect kernel.Expect, slack string) (User, error) {
+func (s *Service) Update(ctx context.Context, p kernel.Principal, remoteIP, id string, expect kernel.Expect, chat ChatIDs) (User, error) {
 	m, err := parse(id)
 	if err != nil {
 		return User{}, err
 	}
 	e := s.entry(p, remoteIP, ActionUpdate, "UPDATE",
 		kernel.AuditResource{Type: ResourceManagedUser, ID: m.String()},
-		map[string]any{"slackMemberID": slack})
+		map[string]any{"slackMemberID": chat.SlackMemberID, "teamsUserID": chat.TeamsUserID})
 	//nolint:wrapcheck // as above
-	return s.d.Store.SetSlackMemberID(ctx, p.AccountID, m, expect, slack, e)
+	return s.d.Store.SetChatIDs(ctx, p.AccountID, m, expect, chat, e)
 }
 
 // Delete removes the managed user from p's account and answers them as

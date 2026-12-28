@@ -20,6 +20,10 @@
 // by any caller but a run on its own stack: the first of SPACE_READ,
 // STACK_STATE_READ and STACK_STATE_DOWNLOAD it lacks on the stack's
 // space, a run holding them as its stack does.
+// ChatAuthorizer decides what a request from Slack or Microsoft Teams, which
+// the caller has verified, may do in the account that received it: a
+// ChatAccess that answers each action in each space, allowing nothing unless a
+// channel grant, a managed user or a login policy does.
 // Requirer is the middleware internal/app puts after authentication,
 // deciding each operation's Required: its action on its Subject, which
 // ParseSubject reads from x-infraweave-subject, naming the space through

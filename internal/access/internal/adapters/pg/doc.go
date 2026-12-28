@@ -2,13 +2,13 @@
 // and the stores that implement the core's ports. The stream holds the
 // tenancy (organizations, accounts with their api_key_non_admin_managers and
 // allow_non_admin_space_creation settings, members, pending until an invited
-// member first signs in, and the members each account admits, with each admission's latest_groups and slack_member_id), the
+// member first signs in, and the members each account admits, with each admission's latest_groups, slack_member_id and teams_user_id), the
 // credentials (API keys, whose personal owner is a member rather than an
 // admission, so removing a managed user keeps the keys it disables,
 // sessions, signing keys and each organization's break-glass credential),
 // account_settings, a row created on the first write, so an account without
 // one reads each column's default, organization_admins and
-// organization_keys, account_invitations and managed_user_groups, the OAuth
+// organization_keys, account_invitations, managed_user_groups and chat_channel_grants, the OAuth
 // clients, requests and spent refresh tokens, the terraform_login_codes
 // Terraform's login protocol issues, spaces and space_closure,
 // roles, role_actions and role_bindings, and the organization's
@@ -34,7 +34,7 @@
 // found, each row's ID standing in for the space a search's scope holds
 // rows to. Every write to the
 // space tree or a space's inheritance, to roles, role_actions,
-// role_bindings or managed_user_groups, and every admission, moves the
+// role_bindings, managed_user_groups or chat_channel_grants, and every admission, moves the
 // account's authz_version and sends authz:<account> on
 // infraweave_invalidate in its transaction, and deleting an account
 // sends the message alone; the function WithSnapshots gives forgets this
@@ -46,7 +46,7 @@
 // featuresapi.Entitlements in the same transaction. Store implements port.Tenancy, port.Sessions,
 // port.FederationSubjects, reading an account's slug, subject template
 // and a space's ancestry in one statement, port.APIKeys, port.OrganizationKeys, apikey.Store, operator.Store,
-// orgadmin.Store, sso.Store, mfa.Store, settings.Store, space.Store, user.Store, group.Store,
+// orgadmin.Store, sso.Store, mfa.Store, settings.Store, space.Store, user.Store, group.Store, chat.Store,
 // role.Store, binding.Store, holder.Store and authz.Store, with an
 // OIDC key's claim mapping as jsonb. operator.Store's writes record their
 // organization trail entry through platform/audit in the same

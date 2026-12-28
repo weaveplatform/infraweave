@@ -710,6 +710,30 @@ func (UnimplementedStrict) IsGovSlackAvailable(context.Context, IsGovSlackAvaila
 	return nil, &problem.NotImplementedError{OperationID: "isGovSlackAvailable", Route: "GET /is-gov-slack-available"}
 }
 
+func (UnimplementedStrict) ManagedUserGroupIntegrations(context.Context, ManagedUserGroupIntegrationsRequestObject) (ManagedUserGroupIntegrationsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "managedUserGroupIntegrations", Route: "GET /managed-user-group-integrations"}
+}
+
+func (UnimplementedStrict) ManagedUserGroupIntegrationCreate(context.Context, ManagedUserGroupIntegrationCreateRequestObject) (ManagedUserGroupIntegrationCreateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "managedUserGroupIntegrationCreate", Route: "POST /managed-user-group-integrations"}
+}
+
+func (UnimplementedStrict) ManagedUserGroupIntegrationDelete(context.Context, ManagedUserGroupIntegrationDeleteRequestObject) (ManagedUserGroupIntegrationDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "managedUserGroupIntegrationDelete", Route: "DELETE /managed-user-group-integrations/{managedUserGroupIntegrationId}"}
+}
+
+func (UnimplementedStrict) ManagedUserGroupIntegration(context.Context, ManagedUserGroupIntegrationRequestObject) (ManagedUserGroupIntegrationResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "managedUserGroupIntegration", Route: "GET /managed-user-group-integrations/{managedUserGroupIntegrationId}"}
+}
+
+func (UnimplementedStrict) ManagedUserGroupIntegrationPatch(context.Context, ManagedUserGroupIntegrationPatchRequestObject) (ManagedUserGroupIntegrationPatchResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "managedUserGroupIntegrationPatch", Route: "PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId}"}
+}
+
+func (UnimplementedStrict) ManagedUserGroupIntegrationUpdate(context.Context, ManagedUserGroupIntegrationUpdateRequestObject) (ManagedUserGroupIntegrationUpdateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "managedUserGroupIntegrationUpdate", Route: "PUT /managed-user-group-integrations/{managedUserGroupIntegrationId}"}
+}
+
 func (UnimplementedStrict) ManagedUserGroups(context.Context, ManagedUserGroupsRequestObject) (ManagedUserGroupsResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "managedUserGroups", Route: "GET /managed-user-groups"}
 }

@@ -1,16 +1,6 @@
 {
   "accepted": [
     {
-      "reason": "P18",
-      "operations": [
-        "managedUserGroupIntegration",
-        "managedUserGroupIntegrationCreate",
-        "managedUserGroupIntegrationDelete",
-        "managedUserGroupIntegrationUpdate",
-        "managedUserGroupIntegrations"
-      ]
-    },
-    {
       "reason": "P18b",
       "note": "WorkerUsage's daily points and concurrency percentiles read the same worker pool samples as the usage figures.",
       "operations": [

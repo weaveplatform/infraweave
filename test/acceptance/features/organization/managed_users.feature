@@ -34,8 +34,9 @@ Feature: Managed users and groups
     Then the answer lists the managed users "bob"
     When token "h" sends "GET /api/v1/managed-users/{bob}" through B
     Then the answer's username is '"bob"'
-    When token "h" sends "PUT /api/v1/managed-users/{bob}" with '{"accessRules":[],"slackMemberID":"U123"}' through A
+    When token "h" sends "PUT /api/v1/managed-users/{bob}" with '{"accessRules":[],"slackMemberID":"U123","teamsUserID":"e123"}' through A
     Then the answer's slackMemberID is '"U123"'
+    And the answer's teamsUserID is '"e123"'
     When token "h" sends "PUT /api/v1/managed-users/{bob}" with '{"accessRules":[{"space":"nowhere","spaceAccessLevel":"READ"}]}' through B
     Then it answers a 422 problem "validation-failed"
     When token "h" sends "DELETE /api/v1/managed-users/{bob}" through A

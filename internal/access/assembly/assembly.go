@@ -24,6 +24,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/authn"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/authz"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/binding"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/chat"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/group"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/holder"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/linking"
@@ -174,6 +175,7 @@ type Domain struct {
 	reviewMetadata *reviewmeta.Service
 	bindings       *binding.Service
 	holders        *holder.Service
+	chat           *chat.Service
 	oauth          *oauth.Service
 	terraformLogin *terraformlogin.Service
 	scim           *scim.Clients
@@ -387,6 +389,7 @@ func New(d Deps) (*Domain, error) {
 			binding.Deps{Store: store, Authz: decide},
 		),
 		holders: holder.NewService(store, decide),
+		chat:    chat.NewService(chat.Deps{Store: store, Snapshots: decide, Now: now}),
 		oauth:   grants,
 		terraformLogin: terraformlogin.NewService(terraformlogin.Deps{
 			Store: store, Tokens: tokens, Audience: d.Audience, Drop: auth.Cache().Drop,
@@ -424,7 +427,7 @@ func (d *Domain) API() AccessAPI {
 		Auth: d.authn, Keys: d.keys, Authz: d.authz, Spaces: d.spaces, Accounts: d.store,
 		Settings: d.settings, Orgs: d.orgAdmin, Providers: d.providers, SignIn: d.signIn, Users: d.users,
 		Groups: d.groups, Roles: d.roles,
-		Bindings: d.bindings, Holders: d.holders, OAuth: d.oauth, Linking: d.linking, SCIM: d.scim,
+		Bindings: d.bindings, Holders: d.holders, Chat: d.chat, OAuth: d.oauth, Linking: d.linking, SCIM: d.scim,
 		MFA: d.mfa, Build: d.build, Atomic: d.store.Atomic,
 	})
 }
@@ -614,6 +617,9 @@ func (d *Domain) WatchSessions(ctx context.Context, sub *notify.Subscription) {
 		}
 	}
 }
+
+// ChatAuthorizer decides what requests from Slack and Microsoft Teams may do.
+func (d *Domain) ChatAuthorizer() accessapi.ChatAuthorizer { return d.chat }
 
 // Authorizer decides the authorization checks for every domain, from this
 // replica's snapshots, which WatchAuthorization keeps current.

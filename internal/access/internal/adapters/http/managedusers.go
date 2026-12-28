@@ -115,6 +115,9 @@ func managedUser(u managed.User, acts []api.Action, held []binding.Listed) api.M
 	if u.SlackMemberID != "" {
 		out.SlackMemberID = &u.SlackMemberID
 	}
+	if u.TeamsUserID != "" {
+		out.TeamsUserID = &u.TeamsUserID
+	}
 	if sc := u.SCIM; sc != nil {
 		out.ScimMetadata = &api.SCIMUserMetadata{
 			DisplayName:   sc.DisplayName,
@@ -274,9 +277,9 @@ func (s Server) ManagedUserInviteV2(ctx context.Context, req api.ManagedUserInvi
 	var u managed.User
 	err = s.atomic(ctx, func(ctx context.Context) error {
 		if u, err = s.users.Invite(ctx, p, from(ctx).addr, managed.Invite{
-			Login:         req.Body.Username,
-			Email:         deref(req.Body.InvitationEmail),
-			SlackMemberID: deref(req.Body.SlackMemberID),
+			Login:   req.Body.Username,
+			Email:   deref(req.Body.InvitationEmail),
+			ChatIDs: chatIDs(req.Body.SlackMemberID, req.Body.TeamsUserID),
 		}); err != nil {
 			return managedError(err, "managed user")
 		}
@@ -296,7 +299,7 @@ func (s Server) ManagedUserInviteV2(ctx context.Context, req api.ManagedUserInvi
 	return api.ManagedUserInviteV2201JSONResponse{Body: v}, nil
 }
 
-// ManagedUserUpdate sets a managed user's Slack member, when its
+// ManagedUserUpdate sets a managed user's chat users, when its
 // If-Match, if any, names the managed user's version.
 func (s Server) ManagedUserUpdate(ctx context.Context, req api.ManagedUserUpdateRequestObject) (api.ManagedUserUpdateResponseObject, error) {
 	p, err := principal(ctx)
@@ -357,7 +360,7 @@ func (s Server) ManagedUserPatch(ctx context.Context, req api.ManagedUserPatchRe
 }
 
 // updateUser writes in to the managed user id, as ManagedUserUpdate and
-// ManagedUserPatch do, when expect accepts its version: its Slack member,
+// ManagedUserPatch do, when expect accepts its version: its chat users,
 // and its access rules in place of those it holds, all or none.
 func (s Server) updateUser(ctx context.Context, p kernel.Principal, id string, expect kernel.Expect, in api.ManagedUserUpdateInputBody) (managed.User, error) {
 	cur, err := s.users.User(ctx, p, id)
@@ -375,7 +378,7 @@ func (s Server) updateUser(ctx context.Context, p kernel.Principal, id string, e
 	var u managed.User
 	err = s.atomic(ctx, func(ctx context.Context) error {
 		if u, err = s.users.Update(ctx, p, from(ctx).addr, id, expect,
-			deref(in.SlackMemberID)); err != nil {
+			chatIDs(in.SlackMemberID, in.TeamsUserID)); err != nil {
 			return managedError(err, "managed user")
 		}
 		return bindingError(
@@ -388,11 +391,14 @@ func (s Server) updateUser(ctx context.Context, p kernel.Principal, id string, e
 }
 
 // userInput is u as the ManagedUserUpdateInputBody that writes it: the
-// access rules among held, its bindings, and its Slack member, if any.
+// access rules among held, its bindings, and its chat users, if any.
 func userInput(u managed.User, held []binding.Listed) api.ManagedUserUpdateInputBody {
 	in := api.ManagedUserUpdateInputBody{AccessRules: ruleInputs(rules(held))}
 	if u.SlackMemberID != "" {
 		in.SlackMemberID = &u.SlackMemberID
+	}
+	if u.TeamsUserID != "" {
+		in.TeamsUserID = &u.TeamsUserID
 	}
 	return in
 }

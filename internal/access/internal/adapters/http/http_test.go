@@ -20,6 +20,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/authn"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/binding"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/breakglass"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/chat"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/group"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/holder"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/member"
@@ -300,6 +301,7 @@ type world struct {
 	orgAdmins *orgAdmits
 	tree      *spaceTree
 	people    *people
+	chats     *channels
 	roles     *roleBook
 	binds     *bindBook
 	held      *heldBook
@@ -379,6 +381,7 @@ func newWorld(t *testing.T) *world {
 	w.authz = &grantsOf{on: map[kernel.ULID][]accessapi.Action{w.acct.ULID: all}}
 	w.tree = newSpaceTree(st, st.accounts[w.acct])
 	w.people = newPeople(st, w.acct)
+	w.chats = &channels{st: st, grants: map[kernel.ULID]chat.Grant{}}
 	w.roles = newRoleBook(st, w.acct)
 	w.binds = &bindBook{w: w}
 	w.held = &heldBook{w: w}
@@ -429,6 +432,7 @@ func newWorld(t *testing.T) *world {
 			Groups: group.NewService(group.Deps{
 				Store: w.people, Now: func() time.Time { return t0 },
 			}),
+			Chat:  chat.NewService(chat.Deps{Store: w.chats, Now: func() time.Time { return t0 }}),
 			Roles: role.NewService(role.Deps{Store: w.roles}),
 			Bindings: binding.NewService(binding.Deps{
 				Store: w.binds, Authz: w.authz,

@@ -533,8 +533,8 @@
         "lowestTier": "Free; `seats` 2 on Free and Starter",
         "phase": "P3b",
         "also": "P4b (role bindings), P18 (group integrations)",
-        "state": "partial",
-        "notes": "A managed user is an organization member as one account sees it; the role bindings and access rules an invitation, a group or an update carries are stored as role bindings (P4b); group integrations give a Slack or Microsoft Teams channel access rules (report 14 section 4.3); users and groups answer `spaceCount`, and groups their latest sign-in, provider kind and status"
+        "state": "implemented",
+        "notes": "A managed user is an organization member as one account sees it; the role bindings and access rules an invitation, a group or an update carries are stored as role bindings (P4b); group integrations give a Slack or Microsoft Teams channel access rules (report 14 section 4.3), and a managed user's `slackMemberID` or `teamsUserID` gives them their own permissions there; users and groups answer `spaceCount`, and groups their latest sign-in, provider kind and status"
       }
     },
     {

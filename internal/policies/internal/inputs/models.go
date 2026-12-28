@@ -104,7 +104,8 @@ type Session struct {
 	Identity   Field[Identity] `json:"identity,omitzero"    contract:""                  capture:"sensitive"`
 }
 
-// Slack is a typed policy contract object.
+// Slack is a typed policy contract object: a request from a chat system, which
+// Microsoft Teams' has the shape of too.
 type Slack struct {
 	Channel Field[SlackChannel] `json:"channel,omitzero" contract:"required"`
 	Command Field[string]       `json:"command,omitzero" contract:"required" capture:"sensitive"`
@@ -656,6 +657,7 @@ type LoginInput struct {
 	Request Field[Request]      `json:"request,omitzero" contract:"required"`
 	Session Field[LoginSession] `json:"session,omitzero" contract:""`
 	Slack   Field[Slack]        `json:"slack,omitzero"   contract:""`
+	Teams   Field[Slack]        `json:"teams,omitzero"   contract:""`
 	Spaces  Field[[]Space]      `json:"spaces,omitzero"  contract:""`
 	Roles   Field[[]Role]       `json:"roles,omitzero"   contract:""`
 }

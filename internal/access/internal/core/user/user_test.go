@@ -66,7 +66,7 @@ func (s *store) Invite(_ context.Context, _ kernel.OrganizationID, acct kernel.A
 		return user.User{}, errDown
 	}
 	u := user.User{
-		AccountID: acct, SlackMemberID: in.SlackMemberID, Invitation: &inv,
+		AccountID: acct, ChatIDs: in.ChatIDs, Invitation: &inv,
 		Member: member.Member{ID: kernel.NewMemberID(), Login: in.Login, Status: member.Pending},
 	}
 	s.users[u.Member.ID] = u
@@ -74,7 +74,7 @@ func (s *store) Invite(_ context.Context, _ kernel.OrganizationID, acct kernel.A
 	return u, nil
 }
 
-func (s *store) SetSlackMemberID(_ context.Context, acct kernel.AccountID, id kernel.MemberID, expect kernel.Expect, slack string, e kernel.AuditEntry) (user.User, error) {
+func (s *store) SetChatIDs(_ context.Context, acct kernel.AccountID, id kernel.MemberID, expect kernel.Expect, chat user.ChatIDs, e kernel.AuditEntry) (user.User, error) {
 	u, err := s.user(acct, id)
 	if err != nil {
 		return u, err
@@ -82,7 +82,7 @@ func (s *store) SetSlackMemberID(_ context.Context, acct kernel.AccountID, id ke
 	if err := expect.Check(u.Version); err != nil {
 		return user.User{}, err
 	}
-	u.SlackMemberID, u.Version = slack, u.Version+1
+	u.ChatIDs, u.Version = chat, u.Version+1
 	s.users[id] = u
 	s.trail = append(s.trail, e)
 	return u, nil
@@ -226,7 +226,7 @@ func TestUnitUserInvite(t *testing.T) {
 	ctx := t.Context()
 	w := newWorld()
 	u, err := w.svc.Invite(ctx, w.p, "192.0.2.1",
-		user.Invite{Login: "bob", Email: "bob@example.com", SlackMemberID: "U1"})
+		user.Invite{Login: "bob", Email: "bob@example.com", ChatIDs: user.ChatIDs{SlackMemberID: "U1"}})
 	if err != nil || u.Member.Login != "bob" || u.Invitation == nil ||
 		!u.Invitation.SentAt.Equal(t0) || u.Invitation.Email != "bob@example.com" {
 		t.Fatalf("invite = %+v, %v", u, err)
@@ -290,9 +290,9 @@ func TestUnitUserReadsAndWrites(t *testing.T) {
 		"",
 		id,
 		kernel.Expect{},
-		"U2",
+		user.ChatIDs{SlackMemberID: "U2", TeamsUserID: "e2"},
 	); err != nil ||
-		got.SlackMemberID != "U2" {
+		got.SlackMemberID != "U2" || got.TeamsUserID != "e2" {
 		t.Errorf("update = %+v, %v", got, err)
 	}
 	if _, err := w.svc.Update(
@@ -301,7 +301,7 @@ func TestUnitUserReadsAndWrites(t *testing.T) {
 		"",
 		"nope",
 		kernel.Expect{},
-		"",
+		user.ChatIDs{},
 	); !errors.Is(
 		err,
 		port.ErrNotFound,
@@ -334,7 +334,7 @@ func TestUnitUserReadsAndWrites(t *testing.T) {
 
 	// The store sees the expect each change carries.
 	stale := kernel.ExpectVersions(9)
-	if _, err := w.svc.Update(ctx, w.p, "", id, stale, "U3"); !errors.Is(err, kernel.ErrStale) {
+	if _, err := w.svc.Update(ctx, w.p, "", id, stale, user.ChatIDs{SlackMemberID: "U3"}); !errors.Is(err, kernel.ErrStale) {
 		t.Errorf("a stale update: %v", err)
 	}
 	if _, err := w.svc.Delete(ctx, w.p, "", id, stale); !errors.Is(err, kernel.ErrStale) {

@@ -71,6 +71,8 @@ var actorTables = map[binding.ActorKind]string{
 		WHERE account_id = $1 AND member_id = $2)`,
 	binding.ActorGroup: `SELECT EXISTS (SELECT 1 FROM managed_user_groups
 		WHERE account_id = $1 AND id = $2)`,
+	binding.ActorChatChannel: `SELECT EXISTS (SELECT 1 FROM chat_channel_grants
+		WHERE account_id = $1 AND id = $2)`,
 	binding.ActorAPIKey: `SELECT EXISTS (SELECT 1 FROM api_keys
 		WHERE account_id = $1 AND id = $2 AND deleted_at IS NULL)`,
 }

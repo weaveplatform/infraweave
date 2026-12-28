@@ -9276,6 +9276,353 @@ paths:
       x-infraweave-divergence:
         - rate-limit
       x-rest-style: read
+  /managed-user-group-integrations:
+    get:
+      description: >-
+        The account's grants to Slack and Microsoft Teams channels, oldest first, of one type when integrationType names it.
+      operationId: managedUserGroupIntegrations
+      x-infraweave-feature: managed-users
+      x-infraweave-action: MANAGED_USER_GROUP_READ
+      x-infraweave-subject: any
+      parameters:
+        - in: query
+          name: integrationType
+          schema:
+            $ref: '#/components/schemas/ManagedUserGroupIntegrationType'
+          x-graphql-arg: integrationType
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedUserGroupIntegrationPage'
+          description: The managedUserGroupIntegrations result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List User Group Integrations
+      tags:
+        - Managed Users
+      x-bruno: Managed Users/User Groups/List User Group Integrations.bru
+      x-graphql:
+        field: managedUserGroupIntegrations
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - cursor-pagination
+        - rate-limit
+      x-rest-style: list
+    post:
+      description: >-
+        Let everybody in a Slack or Microsoft Teams channel act on the account from it. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+      operationId: managedUserGroupIntegrationCreate
+      x-infraweave-feature: managed-users
+      x-infraweave-action: MANAGED_USER_GROUP_CREATE
+      x-infraweave-subject: account
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              accessRules:
+                - space: root
+                  spaceAccessLevel: READ
+              integrationName: my-integration
+              integrationType: SLACK
+              slackChannelID: SLACK_CHANNEL_ID_HERE
+            schema:
+              $ref: '#/components/schemas/ManagedUserGroupIntegrationCreateInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedUserGroupIntegration'
+          description: Created.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Create User Group Integration
+      tags:
+        - Managed Users
+      x-bruno: Managed Users/User Groups/Create User Group Integration.bru
+      x-graphql:
+        field: managedUserGroupIntegrationCreate
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: create
+  /managed-user-group-integrations/{managedUserGroupIntegrationId}:
+    delete:
+      description: >-
+        Delete the integration and answer it as it was. Everybody in the channel loses what it gave them at their next request.
+      operationId: managedUserGroupIntegrationDelete
+      x-infraweave-feature: managed-users
+      x-infraweave-action: MANAGED_USER_GROUP_DELETE
+      x-infraweave-subject: account
+      parameters:
+        - in: path
+          name: managedUserGroupIntegrationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedUserGroupIntegration'
+          description: The managedUserGroupIntegrationDelete result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete User Group Integration
+      tags:
+        - Managed Users
+      x-bruno: Managed Users/User Groups/Delete User Group Integration.bru
+      x-graphql:
+        field: managedUserGroupIntegrationDelete
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - if-match
+        - rate-limit
+      x-rest-style: delete
+    get:
+      description: >-
+        The account's grant to one channel; one of another account answers 404.
+      operationId: managedUserGroupIntegration
+      x-infraweave-feature: managed-users
+      x-infraweave-action: MANAGED_USER_GROUP_READ
+      x-infraweave-subject: any
+      parameters:
+        - in: path
+          name: managedUserGroupIntegrationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedUserGroupIntegration'
+          description: The managedUserGroupIntegration result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Get User Group Integration
+      tags:
+        - Managed Users
+      x-bruno: Managed Users/User Groups/Get User Group Integration.bru
+      x-graphql:
+        field: managedUserGroupIntegration
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - if-match
+        - rate-limit
+      x-rest-style: item
+    patch:
+      description: >-
+        Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+      operationId: managedUserGroupIntegrationPatch
+      x-infraweave-feature: managed-users
+      x-infraweave-action: MANAGED_USER_GROUP_UPDATE
+      x-infraweave-subject: account
+      parameters:
+        - description: Globally unique, immutable ID of ManagedUserGroupIntegration.
+          in: path
+          name: managedUserGroupIntegrationId
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/MergePatch'
+        description: A JSON Merge Patch of ManagedUserGroupIntegrationUpdateInputBody.
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedUserGroupIntegration'
+          description: The managedUserGroupIntegrationPatch result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Patch User Group Integration
+      tags:
+        - Managed Users
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-upstream: none
+    put:
+      description: >-
+        Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+      operationId: managedUserGroupIntegrationUpdate
+      x-infraweave-feature: managed-users
+      x-infraweave-action: MANAGED_USER_GROUP_UPDATE
+      x-infraweave-subject: account
+      parameters:
+        - description: Globally unique, immutable ID of ManagedUserGroupIntegration.
+          in: path
+          name: managedUserGroupIntegrationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: input.id
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/json:
+            example:
+              accessRules:
+                - space: root
+                  spaceAccessLevel: READ
+              integrationName: updated-integration
+              slackChannelID: SLACK_CHANNEL_ID_HERE
+            schema:
+              $ref: '#/components/schemas/ManagedUserGroupIntegrationUpdateInputBody'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedUserGroupIntegration'
+          description: The managedUserGroupIntegrationUpdate result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Update User Group Integration
+      tags:
+        - Managed Users
+      x-bruno: Managed Users/User Groups/Update User Group Integration.bru
+      x-graphql:
+        field: managedUserGroupIntegrationUpdate
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-rest-style: update
   /managed-user-groups:
     get:
       description: >-
@@ -10046,7 +10393,7 @@ paths:
       x-upstream: none
     put:
       description: >-
-        Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+        Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
       operationId: managedUserUpdate
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_UPDATE
@@ -37488,6 +37835,10 @@ components:
           type: integer
         status:
           $ref: '#/components/schemas/UserStatus'
+        teamsUserID:
+          description: The Microsoft Teams user, by their Entra object ID, that acts with this managed user's permissions through the Microsoft Teams integration.
+          nullable: true
+          type: string
         username:
           description: Username from account's identity provider.
           type: string
@@ -37580,6 +37931,104 @@ components:
         - roleBindings
       type: object
       x-graphql-type: ManagedUserGroupCreateInputV2
+    ManagedUserGroupIntegration:
+      description: What everybody in one Slack or Microsoft Teams channel may do in the account from that channel.
+      properties:
+        accessRules:
+          description: The access level everybody in the channel has in each space, and in the spaces below it.
+          items:
+            $ref: '#/components/schemas/SpaceAccessRule'
+          type: array
+        id:
+          description: Globally unique, immutable ID of ManagedUserGroupIntegration.
+          type: string
+        integrationName:
+          description: Human-readable name of the integration.
+          type: string
+        integrationType:
+          $ref: '#/components/schemas/ManagedUserGroupIntegrationType'
+        slackChannelID:
+          description: ID of the Slack channel the integration gives access to; set for type SLACK.
+          nullable: true
+          type: string
+        teamsChannelID:
+          description: ID of the Microsoft Teams channel the integration gives access to; set for type MICROSOFT_TEAMS.
+          nullable: true
+          type: string
+      required:
+        - accessRules
+        - id
+        - integrationName
+        - integrationType
+      type: object
+      x-graphql-type: ManagedUserGroupIntegration
+    ManagedUserGroupIntegrationCreateInput:
+      additionalProperties: false
+      properties:
+        accessRules:
+          description: The access level everybody in the channel has in each space.
+          items:
+            $ref: '#/components/schemas/SpaceAccessRuleInput'
+          type: array
+        integrationName:
+          description: User-picked name of the integration, for display.
+          type: string
+        integrationType:
+          $ref: '#/components/schemas/ManagedUserGroupIntegrationType'
+        slackChannelID:
+          description: ID of the Slack channel; required for type SLACK and refused for another.
+          type: string
+        teamsChannelID:
+          description: ID of the Microsoft Teams channel; required for type MICROSOFT_TEAMS and refused for another.
+          type: string
+      required:
+        - accessRules
+        - integrationName
+        - integrationType
+      type: object
+      x-graphql-type: ManagedUserGroupIntegrationCreateInput
+    ManagedUserGroupIntegrationPage:
+      description: One page of a cursor-paginated list.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ManagedUserGroupIntegration'
+          type: array
+        nextCursor:
+          description: Pass as cursor to fetch the next page. Absent on the last page.
+          type: string
+      required:
+        - items
+      type: object
+    ManagedUserGroupIntegrationType:
+      enum:
+        - SLACK
+        - MICROSOFT_TEAMS
+      type: string
+      x-graphql-type: ManagedUserGroupIntegrationType
+    ManagedUserGroupIntegrationUpdateInputBody:
+      additionalProperties: false
+      properties:
+        accessRules:
+          description: The access level everybody in the channel has in each space, in place of those it had.
+          items:
+            $ref: '#/components/schemas/SpaceAccessRuleInput'
+          type: array
+        integrationName:
+          description: User-picked name of the integration, for display.
+          type: string
+        slackChannelID:
+          description: ID of the Slack channel; required for type SLACK and refused for another.
+          type: string
+        teamsChannelID:
+          description: ID of the Microsoft Teams channel; required for type MICROSOFT_TEAMS and refused for another.
+          type: string
+      required:
+        - accessRules
+        - integrationName
+      type: object
+      x-graphql-in-path: id
+      x-graphql-type: ManagedUserGroupIntegrationUpdateInput
     ManagedUserGroupPage:
       description: One page of a cursor-paginated list.
       properties:
@@ -37640,6 +38089,10 @@ components:
           type: array
         slackMemberID:
           description: new slack member ID
+          nullable: true
+          type: string
+        teamsUserID:
+          description: The Entra object ID of the managed user in Microsoft Teams.
           nullable: true
           type: string
         username:
@@ -37705,6 +38158,10 @@ components:
           type: array
         slackMemberID:
           description: new slack member ID
+          nullable: true
+          type: string
+        teamsUserID:
+          description: The Entra object ID of the managed user in Microsoft Teams.
           nullable: true
           type: string
       required:
