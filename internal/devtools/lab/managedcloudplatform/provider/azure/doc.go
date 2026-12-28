@@ -11,9 +11,9 @@
 // token for the Entra ID token exchange to the token file kubelogin's
 // workloadidentity login reads, and signs the CLI in again with it when
 // the last sign-in is half an hour old: the CLI caches the assertion it
-// was given and fails once that and its access token have both expired.
-// Outside a job it does nothing and the CLI keeps the operator's own
-// sign-in.
+// was given and, once that has expired, is refused every token it has not
+// cached. A command refused so signs in again and runs once more. Outside
+// a job neither happens and the CLI keeps the operator's own sign-in.
 //
 // The provider is also a provider.Reaper: LabResources lists every group and
 // resource that carries the owner tag whatever its owner, DeletionOrder names
