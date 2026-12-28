@@ -221,6 +221,8 @@ the owning record beside it.
 | `vcs_integrations` | `credentials_sealed` (tokens, app private keys, passwords), `webhook_secret_sealed`, `previous_webhook_secret_sealed` | provider settings | [0012](0012-vcs-integration-model.md) |
 | `webhooks` | `secret_sealed` | endpoint | decision 0015 |
 | `webhook_secret_headers` | `value_sealed` | header name | decision 0015 |
+| `webhook_deliveries` | `exchange_sealed`, the request's and the answer's headers and the failure | webhook, status, time | decision 0015 |
+| `routed_events` | `occurrence_sealed`, what an event's messages are written from | event, time | decision 0015 |
 | `slack_app_config` | `client_secret_sealed`, `signing_secret_sealed` | client ID | decision 0015 |
 | `slack_integrations` | `tokens_sealed` | team | decision 0015 |
 | `teams_app_config` | `client_secret_sealed` | tenant, app ID, cloud | decision 0015 |
