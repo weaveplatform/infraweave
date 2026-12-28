@@ -14,7 +14,8 @@
 // retention and account purge return body keys for deferred blob deletion.
 // Pull request comment mappings retain native IDs, Azure thread IDs and Data
 // Center versions. Bind, current-head holds, native-reference acknowledgement
-// and minimization bookkeeping join the caller's transaction. Account purge
+// and minimization bookkeeping join the caller's transaction.
+// OpenPullRequests finds the open requests of one repository. Account purge
 // removes these credential-free records in bounded batches.
 // Repository tag lists carry a revision, which a provider's listing must
 // still match to be written, so it never undoes a push it did not see;

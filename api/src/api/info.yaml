@@ -43,6 +43,11 @@ tags:
       The inbox of the account: what went wrong while infraweave talked to
       other systems, and what notification policies put there. Only the
       account's admins read it.
+  - name: Webhooks
+    description: >-
+      Named webhooks: HTTP endpoints of a space that notification policies send
+      events to, each with a signing secret and secret headers that cannot be
+      read back. The webhooks of one stack are under Stacks.
   - name: Runs
     description: >-
       The run lifecycle: trigger, confirm, discard, cancel, stop and retry

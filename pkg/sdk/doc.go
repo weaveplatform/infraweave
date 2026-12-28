@@ -14,6 +14,9 @@
 //     tested with errors.As; Check makes one from an answer of the
 //     generated client;
 //   - Iterate, a Go iterator over a list operation that follows nextCursor;
+//   - RunLogsStream, RunStream, StackRunsStream, WorkerPoolStream and
+//     PublicWorkerPoolStream, Go iterators over the typed messages of a
+//     server-sent event stream, which connect again and go on after the last;
 //   - the operator's Pages of organizations and of an organization's
 //     contents, and DeleteOrganizationItem, which deletes one of its
 //     stacks or integrations.

@@ -154,7 +154,12 @@ func (w eventWorld) consume(t *testing.T, event outbox.Event) (func(context.Cont
 		t.Fatal("real feedback target lost its event identity or job")
 	}
 	sinks, err := eventsassembly.New(eventsassembly.Deps{
-		DB: w.q, Feedback: feedback, Settings: eventsassembly.Defaults(), Usage: eventsassembly.DefaultUsage(), Inbox: eventsassembly.DefaultInbox(),
+		DB:       w.q,
+		Feedback: feedback,
+		Settings: eventsassembly.Defaults(),
+		Usage:    eventsassembly.DefaultUsage(),
+		Inbox:    eventsassembly.DefaultInbox(),
+		Webhooks: eventsassembly.DefaultWebhooks(), Streams: eventsassembly.DefaultStreams(),
 	})
 	if err != nil {
 		t.Fatal(err)

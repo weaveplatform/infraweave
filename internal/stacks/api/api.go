@@ -25,6 +25,8 @@ type Stack struct {
 	Slug    string
 	Name    string
 	Space   kernel.ULID
+	// Description is empty without one.
+	Description string
 }
 
 // AttachedPolicy is the readable policy projection of an effective attachment.
@@ -50,6 +52,21 @@ type PolicyEvaluationRecord struct {
 // caller's principal confines policy projections to readable source spaces.
 type StackPolicies interface {
 	AttachedPolicies(context.Context, kernel.Principal, []kernel.ULID) (map[kernel.ULID][]AttachedPolicy, error)
+}
+
+// Webhook is an endpoint called at every change of state of the runs of one
+// stack or module. Its secret is never read.
+type Webhook struct {
+	ID             kernel.ULID
+	Endpoint       string
+	Enabled, Retry bool
+}
+
+// WebhookReader reads the webhooks of acct's stacks and modules owners, keyed
+// by owner, for their views. The events domain, constructed after them,
+// implements it.
+type WebhookReader interface {
+	Webhooks(ctx context.Context, acct kernel.AccountID, owners []kernel.ULID) (map[kernel.ULID][]Webhook, error)
 }
 
 // AttachmentTarget includes only the fields needed by an autoattachment preview.

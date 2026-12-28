@@ -121,7 +121,7 @@ flowchart LR
 | Cloud credentials | OIDC federation for AWS, Google Cloud, Azure, Vault and Kubernetes, with per-account subject templates and rotating signing keys | In progress |
 | More infrastructure tools | Pulumi, AWS CloudFormation, Kubernetes and Ansible runs | In progress |
 | Module and provider registry | Private Terraform modules and providers, with versions and GPG keys | Planned |
-| Notifications and audit | Webhooks, Slack, Microsoft Teams, event streams and a full audit trail | Planned |
+| Notifications and audit | Notification policies with an inbox, signed webhooks and pull request comments; live streams of run logs, run states and worker pool queues; Slack, Microsoft Teams and a full audit trail | In progress |
 | Blueprints and templates | Self-service stack creation from approved patterns | Planned |
 | Resources and search | Every managed resource across stacks, searchable, with scans | Planned |
 | Flows | Visual, event-driven automation built on the same events as runs | Planned |

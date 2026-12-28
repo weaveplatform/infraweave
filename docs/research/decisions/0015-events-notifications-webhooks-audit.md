@@ -75,7 +75,7 @@ shipper. Decision 0004 owns their placement.
 | `module_version` | A module version leaves `PENDING` for `ACTIVE` or `FAILED` ([0014](0014-module-and-provider-registry.md)) | version | yes |
 | `internal_error` | infraweave fails while talking to another system (VCS, cloud, Slack, Teams, a webhook), or a policy evaluation fails | the component | yes, except one a delivery or a notification policy caused |
 | `worker_usage` | The daily worker usage assessment crosses 60% of the configured limit (below) | account | yes |
-| `worker_updated` | A worker registers, goes offline, drains or leaves its pool (decision 0008) | worker | no |
+| `worker_updated` | A private pool's worker registers, goes offline or comes back, is drained or undrained, or leaves its pool (decision 0008) | worker | no |
 | `flows.event` | A Flows block emits an event ([0018](0018-flows-runtime.md)) | flow | no |
 
 - **Kinds are typed.** Each kind's document has a JSON Schema, served as a
@@ -87,10 +87,8 @@ shipper. Decision 0004 owns their placement.
 - **Outbox.** `outbox.Append(ctx, ev)` inserts a row into `events` in the
   transaction on `ctx`, the change's, and refuses to run outside one. In the
   same transaction it enqueues an `events.fanout` job on decision 0011's
-  `events` queue, keyed by the event's ULID with policy `Ignore`, and
-  issues `pg_notify('infraweave_events', '<account>:<id>')`, which
-  PostgreSQL delivers at commit. An event therefore exists exactly when its
-  change commits. Flows events use the same call and land in `flow_events`
+  `events` queue, keyed by the event's ULID with policy `Ignore`. An event
+  therefore exists exactly when its change commits. Flows events use the same call and land in `flow_events`
   with their lineage ([0018](0018-flows-runtime.md)).
 - **The event row** holds `account`, `id` (ULID), `kind`,
   `schema_version`, `space`, `subject_kind`, `subject_id`, `sequence` (the
@@ -112,7 +110,9 @@ shipper. Decision 0004 owns their placement.
   and the Flows trigger consumer. The `events.fanout` job enqueues one
   `events.consume` job per consumer of the event's kind, keyed
   `<event>:<consumer>` and recorded in `event_consumptions`, then marks the
-  event fanned out, all in one transaction, so a fan-out that runs twice
+  event fanned out and gives it its `position`, the next among its
+  account's events, and issues `pg_notify('infraweave_events',
+  '<account>:<id>')`, all in one transaction, so a fan-out that runs twice
   reaches no consumer twice and a failing consumer retries alone. The
   sinks' consumer computes every delivery the event causes and enqueues one
   `events.deliver` job per target. Each delivery job carries the idempotency key
@@ -191,19 +191,27 @@ no capability needs a stream.
   Notifications carry identifiers only; a replica reads the row before it
   sends.
 - **Resume.** A client reconnects with `Last-Event-ID`, and the stream
-  replays from the row after it. When that ID is older than
-  `events.retention`, the stream sends `reset` and the client refetches by
-  polling before it continues.
+  replays from the row after it, in the order of `position`. IDs are made
+  before their transactions commit, so their order would skip an event that
+  commits late. When that ID is older than `events.retention`, the stream
+  sends `reset` and the client refetches by polling before it continues. A
+  comment carries the `id:` of the last event read when the stream left it
+  out, so a quiet stream's client does not fall behind the retention. A log's
+  position is its continuation token, which never expires; one that is not
+  of the run's log is refused with `invalid-cursor`.
 - **Authorization.** A stream authorizes as its polling equivalent when it
   opens, and checks each message's subject against the caller's
-  permissions when it sends, so a revoked permission stops messages. When
-  the caller's token expires the stream sends `end` with reason
-  `unauthenticated` and closes.
+  permissions when it sends, so a revoked permission stops messages: they
+  wait, and go on if the permission returns. When the caller's token expires
+  or is revoked the stream sends `end` with reason `unauthenticated` and
+  closes. A run's own API token opens no stream.
 - **Limits.** `events.streams.max_per_identity` (default 20) and
-  `events.streams.max_per_replica` (default 10,000) open streams; over
-  either, the open answers `429 rate-limited` (decision 0003). A client that
-  falls behind by more than `events.streams.buffer` (default 1 MiB) is sent
-  `end` with reason `slow-consumer` and resumes from its last ID.
+  `events.streams.max_per_replica` (default 10,000) bound the open streams
+  of one replica; over either, the open answers `429 rate-limited`
+  (decision 0003). A client that falls behind by more than
+  `events.streams.buffer` (default 1 MiB) for 10 s is sent `end` with reason
+  `slow-consumer` and resumes from its last ID. A complete run log ends with
+  reason `finished`.
 - **Shutdown.** A `serve` replica that is shutting down sends `end` with
   reason `shutdown` to every stream within `server.shutdown.timeout`
   ([0017](0017-observability-and-health.md)), and clients reconnect to
@@ -249,7 +257,7 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
 | Retries | Only with `retryOnFailure`: up to 3, after 10s, 60s and 300s with ±20% jitter. A `Retry-After` on 429 or 503 is honoured up to 300s |
 | Failure | A delivery whose last attempt fails |
 | Auto-disable | 10 consecutive failed deliveries set `enabled = false` and raise an `internal_error` with severity `ERROR` |
-| Egress guard | Loopback, link-local and unspecified addresses are always refused, cloud metadata among them (`169.254.169.254`, `fd00:ec2::254`), IPv4-mapped forms included, and no setting allows them. `events.webhooks.blocked_cidrs`, default empty, refuses further ranges. The check is on the address the connection is made to, so a name that resolves differently the second time gains nothing, and `HTTP_PROXY` is ignored |
+| Egress guard | Loopback, link-local and unspecified addresses are always refused, cloud metadata among them (`169.254.169.254`, `fd00:ec2::254`, Azure's `168.63.129.16`), IPv4-mapped forms included, and no setting allows them. `events.webhooks.blocked_cidrs`, default empty, refuses further ranges. The check is on the address the connection is made to, so a name that resolves differently the second time gains nothing, and `HTTP_PROXY` is ignored |
 
 - **What is infraweave's.** Spacelift documents the signature headers, up
   to 3 retries on a 5xx with `retryOnFailure`, and auto-disable after 10
@@ -264,6 +272,7 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   | Input | Answer |
   |---|---|
   | An endpoint that is no `http` or `https` URL | `endpoint must be a valid URL`; `http` is accepted |
+  | An endpoint with a user name or a password | `endpoint must not hold a user name or a password; set a secret header named Authorization instead` |
   | An empty endpoint | `endpoint must not be empty` |
   | A named webhook's name in use | `webhook integration with this name already exists for this account` |
   | A stack or module webhook's endpoint in use | `webhook integration with this endpoint already exists for this stack/module` |
@@ -273,7 +282,10 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   renamed. Secret header names keep their case and are distinct by it, and
   deleting a header that is not there succeeds. An empty name is refused by
   name, where Spacelift answers `internal error`, and `ftp`, which Spacelift
-  accepts, is refused, because no delivery to it can succeed.
+  accepts, is refused, because no delivery to it can succeed. An endpoint's
+  user name and password are refused because the endpoint is answered and
+  audited, while a secret header never is; what Spacelift does with them has
+  not been observed.
 - **Message text.** Every string a notification policy returns (a Slack or
   Teams `message`, an inbox `title` or `body`, a webhook `payload` string, a pull
   request `body`) is a text template of
@@ -584,20 +596,21 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 | `event_deliveries` | `(account, event, sink, target, rule_index)` | Fan-out idempotency, the rule to deliver, and its state and reason |
 | `worker_usage_assessments` | `account` | The day last assessed and whether usage was over the threshold |
 | `notifications` | `(account, id)` | The inbox |
+| `webhooks` | `(account, id)` | The endpoints: kind `named`, `stack` or `audit`, with its sealed signing secret |
+| `webhook_secret_headers` | `(account, webhook, name)` | A webhook's sealed header values |
+| `webhook_deliveries` | `(account, id)` | One row per request to a webhook: status, and sealed headers and error. Its bodies are in the `deliveries` store |
+| `webhook_failure_counts` | `(account, webhook)` | Consecutive failures for auto-disable |
 | `audit_trail_entries` | `(account, id)` | The account's trail |
 | `organization_audit_trail_entries` | `(organization, id)` | The organization's trail: entries with an organization and no account |
 | `vcs_pr_comments` | `(integration, repository, pull request, deduplication key)` | Comment ID to edit; decision [0012](0012-vcs-integration-model.md) owns it |
 
 The sinks' tables are planned with the sinks, in P18 and P18b of the
 [implementation plan](../../implementation/plan.md): report 28's
-`webhooks` (kind `named`, `stack` or `audit`), `webhook_secret_headers`,
-`webhook_deliveries`, `slack_integrations` and
-`stack_slack_subscriptions`
+`slack_integrations` and `stack_slack_subscriptions`
 ([28 section 12.9](../reference/28-data-model.md#129-events)), plus:
 
 | Table | Key | Purpose |
 |---|---|---|
-| `webhook_failure_counts` | `webhook` | Consecutive failures for auto-disable |
 | `slack_app_config` | `account` | The account's own Slack app: its ID in the inbound address, client ID, and sealed client and signing secrets |
 | `slack_messages` | `(channel, run or thread key)` | `ts` and `last_state_version` |
 | `teams_app_config` | `account` | The account's own bot: its ID in the inbound address, tenant, app ID, sealed client secret and cloud |

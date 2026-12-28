@@ -62,6 +62,8 @@ func (c *commentSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^run "(\w+)" has no native comment on request (\d+)$`, c.noRunComment)
 	sc.Step(`^comment requests "([^"]+)" have no native comments$`, c.absent)
 	harness.ProcessOnly(sc, `^unlabelled run "(\w+)" has real stored planning output and no native comment$`, c.silent)
+	sc.Step(`^comment request (\d+) eventually has the comments "([^"]*)"$`, c.eventually)
+	sc.Step(`^comment request (\d+) eventually has a comment of (\d+) characters that says its rest is left out$`, c.shortened)
 	sc.Step(`^run "(\w+)" has an oversized native comment tail on request (\d+)$`, c.oversized)
 }
 
@@ -510,6 +512,32 @@ func (c *commentSteps) noRunComment(run string, pr int) error {
 		}
 	}
 	return nil
+}
+
+// eventually waits until the request has comments of the texts want lists,
+// oldest first, each without the marker infraweave ends it with.
+func (c *commentSteps) eventually(ctx context.Context, pr int, want string) error {
+	var got []string
+	err := deps.Eventually(ctx, fmt.Sprintf("the comments of request %d", pr), func(context.Context) (bool, error) {
+		records := c.records(strconv.Itoa(pr))
+		got = make([]string, 0, len(records))
+		for _, record := range records {
+			text, _, _ := strings.Cut(record.Body, "\n\n<!-- infraweave:notification:")
+			got = append(got, text)
+		}
+		return slices.Equal(got, strings.Split(c.w.Resolve(want), "; ")), nil
+	})
+	if err != nil {
+		return fmt.Errorf("request %d has the comments %q: %w", pr, got, err)
+	}
+	return nil
+}
+
+func (c *commentSteps) shortened(ctx context.Context, pr, size int) error {
+	return deps.Eventually(ctx, fmt.Sprintf("a shortened comment on request %d", pr), func(context.Context) (bool, error) {
+		records := c.records(strconv.Itoa(pr))
+		return len(records) == 1 && utf8.RuneCountInString(records[0].Body) == size && strings.Contains(records[0].Body, "The rest of this comment is left out"), nil
+	})
 }
 
 func (c *commentSteps) absent(requests string) error {

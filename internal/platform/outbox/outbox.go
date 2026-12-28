@@ -124,10 +124,8 @@ INSERT INTO events (account_id, id, kind, schema_version, space, subject_kind, s
 VALUES ($1, $2, $3, $4, nullif($5, ''), $6, $7, $8, $9, $10)`
 
 // Append writes ev in the transaction on ctx, with an events.fanout job
-// keyed by its ID and a notification on infraweave_events carrying
-// <account>:<id>, which PostgreSQL delivers at commit; so the event, its
-// fan-out and its notification exist exactly when the change does. It
-// returns the event as stored. A kind and version with no schema, or a
+// keyed by its ID, so the event and its fan-out exist exactly when the
+// change does. It returns the event as stored. A kind and version with no schema, or a
 // document its schema rejects, is refused before anything is written.
 func (o *Outbox) Append(ctx context.Context, ev Event) (Event, error) {
 	if ev.Account.IsZero() || ev.Kind == "" || ev.Subject.Kind == "" || ev.Subject.ID == "" {
@@ -156,14 +154,6 @@ func (o *Outbox) Append(ctx context.Context, ev Event) (Event, error) {
 		queue.Account(ev.Account), queue.UniqueKey(ev.ID.String())); err != nil {
 		return Event{}, fmt.Errorf("append %s event: %w", ev.Kind, err)
 	}
-	if err := notify.Notify(
-		ctx,
-		q,
-		notify.Events,
-		ev.Account.String()+":"+ev.ID.String(),
-	); err != nil {
-		return Event{}, fmt.Errorf("append %s event: %w", ev.Kind, sql.Unavailable(err))
-	}
 	return ev, nil
 }
 
@@ -179,8 +169,8 @@ func (o *Outbox) Register(reg *queue.Registry) error {
 }
 
 // fanout enqueues one events.consume job per consumer of the event's kind
-// that has none yet, records each in event_consumptions, marks the event
-// fanned out and completes its own job, all in one transaction; a fan-out
+// that has none yet, records each in event_consumptions, completes its own
+// job and gives the event its position, all in one transaction; a fan-out
 // that runs twice therefore enqueues no consumer twice.
 func (o *Outbox) fanout(ctx context.Context, job queue.Job) error {
 	var r ref
@@ -229,18 +219,29 @@ VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
 					return fmt.Errorf("fan out %s to %s: %w", r.ID, c, err)
 				}
 			}
-			if _, err := q.Exec(
-				ctx,
-				`UPDATE events SET fanned_out_at = coalesce(fanned_out_at, now())
-WHERE account_id = $1 AND id = $2`,
-				r.Account,
-				r.ID,
-			); err != nil {
-				return fmt.Errorf("fan out %s: %w", r.ID, sql.Unavailable(err))
+			if err := o.queue.CompleteTx(ctx, job); err != nil {
+				return err //nolint:wrapcheck // the queue names the job
 			}
-			return o.queue.CompleteTx(ctx, job)
+			return place(ctx, q, r)
 		},
 	)
+}
+
+// place gives the event the next position of its account, once, and
+// notifies infraweave_events with <account>:<id>. The account's lock is held
+// until the commit, which follows at once.
+func place(ctx context.Context, q tx.Querier, r ref) error {
+	if _, err := q.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('event_positions'), hashtext($1::text))`, r.Account.String()); err != nil {
+		return fmt.Errorf("place %s: %w", r.ID, sql.Unavailable(err))
+	}
+	if _, err := q.Exec(ctx, `UPDATE events SET fanned_out_at = clock_timestamp(), position = nextval('event_positions')
+WHERE account_id = $1 AND id = $2 AND position IS NULL`, r.Account, r.ID); err != nil {
+		return fmt.Errorf("place %s: %w", r.ID, sql.Unavailable(err))
+	}
+	if err := notify.Notify(ctx, q, notify.Events, r.Account.String()+":"+r.ID.String()); err != nil {
+		return fmt.Errorf("place %s: %w", r.ID, sql.Unavailable(err))
+	}
+	return nil
 }
 
 // permanent makes a job dead at once: its event or payload cannot be read
@@ -286,28 +287,35 @@ func (o *Outbox) consume(ctx context.Context, job queue.Job) error {
 }
 
 func (o *Outbox) read(ctx context.Context, r ref) (Event, error) {
-	var (
-		ev    Event
-		space *string
-		nanos int64
-	)
-	err := tx.Q(ctx, o.db).QueryRow(ctx, `
+	ev, err := scan(tx.Q(ctx, o.db).QueryRow(ctx, `
 SELECT account_id, id, kind, schema_version, space, subject_kind, subject_id, sequence,
     occurred_at, document
-FROM events WHERE account_id = $1 AND id = $2`, r.Account, r.ID).Scan(&ev.Account, &ev.ID,
-		&ev.Kind, &ev.SchemaVersion, &space, &ev.Subject.Kind, &ev.Subject.ID, &ev.Sequence, &nanos,
-		&ev.Document)
+FROM events WHERE account_id = $1 AND id = $2`, r.Account, r.ID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Event{}, permanent(fmt.Errorf("read event %s: %w", r.ID, errGone))
 	}
 	if err != nil {
 		return Event{}, fmt.Errorf("read event %s: %w", r.ID, sql.Unavailable(err))
 	}
+	return ev, nil
+}
+
+// scan reads an event's columns, and then more.
+func scan(row pgx.Row, more ...any) (Event, error) {
+	var (
+		ev    Event
+		space *string
+		nanos int64
+	)
+	err := row.Scan(append([]any{
+		&ev.Account, &ev.ID, &ev.Kind, &ev.SchemaVersion, &space, &ev.Subject.Kind, &ev.Subject.ID,
+		&ev.Sequence, &nanos, &ev.Document,
+	}, more...)...)
 	if space != nil {
 		ev.Space = *space
 	}
 	ev.OccurredAt = time.Unix(0, nanos)
-	return ev, nil
+	return ev, err //nolint:wrapcheck // the caller names the read
 }
 
 // Prune deletes events fanned out more than retention ago, with their

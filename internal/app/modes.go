@@ -155,10 +155,15 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger, m Mode) error {
 		wg.Go(func() { domains.Features.WatchEntitlements(background, entitlements) })
 		polls, _ := l.Subscribe(notify.Runs) // one of notify.Channels, so never an error
 		wg.Go(func() { domains.Workers.WatchPolls(background, polls) })
-		// A held poll would hold the drain for its whole wait.
+		happened, _ := l.Subscribe(notify.Events) // one of notify.Channels, so never an error
+		logged, _ := l.Subscribe(notify.Logs)     // one of notify.Channels, so never an error
+		wg.Go(func() { domains.Events.WatchStreams(background, happened, logged) })
+		// A held poll would hold the drain for its whole wait, and a stream
+		// for as long as its client stays.
 		wg.Go(func() {
 			<-ctx.Done()
 			domains.Workers.StopPolls()
+			domains.Events.StopStreams()
 		})
 	}
 	stopScheduler := func() {}

@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
+	"github.com/weaveplatform/infraweave/internal/platform/sql/notify"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/changes"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
@@ -69,6 +70,10 @@ func (s *Store) IndexChunk(ctx context.Context, run lifecycle.Run, c report.Chun
 		run.Account, run.ID, c.Version); err != nil {
 		return fmt.Errorf("runs: mark run %s's state %d as having logs: %w", run.ID, c.Version,
 			sql.Unavailable(err))
+	}
+	// Followers of the log on every replica read on once the chunk commits.
+	if err := notify.Notify(ctx, q, notify.Logs, fmt.Sprintf("%s:%s:%d", run.ID, c.State, c.Version)); err != nil {
+		return fmt.Errorf("runs: tell of run %s's log chunk %d: %w", run.ID, c.Seq, sql.Unavailable(err))
 	}
 	return nil
 }

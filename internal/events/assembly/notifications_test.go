@@ -18,7 +18,6 @@ import (
 
 	eventsapi "github.com/weaveplatform/infraweave/internal/events/api"
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/pg"
-	"github.com/weaveplatform/infraweave/internal/events/internal/core/inbox"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/routing"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/sending"
@@ -48,6 +47,8 @@ type server struct {
 type world struct {
 	// inbox has the servers run the inbox itself in place of a recorder.
 	inbox bool
+	// webhooks has them run every sink of the domain.
+	webhooks bool
 
 	t       *testing.T
 	db      *pgxpool.Pool
@@ -55,6 +56,7 @@ type world struct {
 	jobs    *queue.Queue
 	account kernel.AccountID
 	policy  kernel.ULID
+	objects *objects
 
 	mu        sync.Mutex
 	evaluated []string
@@ -77,7 +79,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	return &world{
-		t: t, db: db, keys: keys, jobs: queue.New(db), account: kernel.NewAccountID(), policy: kernel.NewULID(), now: time.Now(),
+		t: t, db: db, keys: keys, jobs: queue.New(db), account: kernel.NewAccountID(), policy: kernel.NewULID(), now: time.Now(), objects: &objects{kept: map[string][]byte{}},
 		headers: map[string]string{"X-Token": "header-secret of ${{ event.account.name }}"},
 	}
 }
@@ -143,13 +145,18 @@ func (w *world) server(webhook error) server {
 	d, err := build(Deps{
 		Expressions: registry,
 		DB:          w.db, Keys: w.keys, Events: box, Feedback: feedback{}, Settings: Defaults(), Usage: UsageSettings{Limit: 10, Percentile: 95}, Inbox: DefaultInbox(),
-		Policies: w, PolicyInputs: w, Accounts: w, Samples: w,
+		Webhooks: DefaultWebhooks(), Streams: DefaultStreams(), Objects: w.objects, Spaces: spaces{}, Identities: w,
+		WebhooksAllowed: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
+		Policies:        w, PolicyInputs: w, Accounts: w, Samples: w,
 		Now:                  func() time.Time { return w.now },
 		NotificationsAllowed: func(context.Context, kernel.AccountID) (bool, error) { return true, nil },
-	}, func(in *inbox.Service) []port.Sink {
+	}, func(own ...port.Sink) []port.Sink {
 		sinks := []port.Sink{sink{routing.Webhook, w, webhook}}
+		if w.webhooks {
+			return own
+		}
 		if w.inbox {
-			return append(sinks, in)
+			return append(sinks, own[0])
 		}
 		return append(sinks, sink{routing.Inbox, w, nil})
 	})

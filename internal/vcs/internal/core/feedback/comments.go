@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
@@ -47,6 +48,7 @@ type CommentPullRequest struct {
 // Comment retains the first credential-free native binding. PlanVersion names
 // the exact PLANNING transition, rather than a later targeted replan's log.
 // Body is supplied only by Upsert callers; plan bodies read worker-masked logs.
+// Policy and Space are what a failure to post such a body is reported for.
 type Comment struct {
 	Account      kernel.AccountID      `json:"account"`
 	ID           kernel.ULID           `json:"id"`
@@ -61,6 +63,8 @@ type Comment struct {
 	State        kernel.RunState       `json:"state,omitempty"`
 	RunCreatedAt time.Time             `json:"runCreatedAt,omitempty"`
 	Body         string                `json:"body,omitempty"`
+	Policy       kernel.ULID           `json:"policy,omitzero"`
+	Space        kernel.ULID           `json:"space,omitzero"`
 	Revision     int64                 `json:"revision"`
 	Reported     int64                 `json:"-"`
 	Reference    port.CommentReference `json:"-"`
@@ -72,6 +76,7 @@ type Comment struct {
 type CommentStore interface {
 	CommentPullRequests(context.Context, kernel.AccountID, kernel.ULID, string, string, string) ([]CommentPullRequest, error)
 	CommentPullRequest(context.Context, kernel.AccountID, kernel.ULID) (CommentPullRequest, error)
+	OpenPullRequests(context.Context, kernel.AccountID, PullRequestFilter) ([]kernel.ULID, error)
 	BindComment(context.Context, Comment) (Comment, error)
 	HoldComment(context.Context, kernel.AccountID, kernel.ULID) (Comment, error)
 	RecordComment(context.Context, Comment, port.CommentReference) error
@@ -86,6 +91,7 @@ type CommentDeps struct {
 	Store        CommentStore
 	Histories    runsapi.RunHistories
 	Stacks       stacksapi.Stacks
+	Modules      registryapi.Modules
 	Integrations DeploymentBindings
 	Providers    map[string]port.Comments
 	Logs         runsapi.PlanningLogs

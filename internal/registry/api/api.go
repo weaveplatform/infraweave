@@ -26,14 +26,16 @@ var ErrLocalPreview = errors.New("registry: the module does not enable local pre
 // space it lives in, its labels, sorted, the worker pool it names, if
 // any, and whether it is disabled, so it creates no run.
 type Module struct {
-	ID         kernel.ULID
-	Slug       string
-	Name       string
-	Provider   string
-	Space      kernel.ULID
-	Labels     []string
-	WorkerPool *kernel.ULID
-	Disabled   bool
+	ID   kernel.ULID
+	Slug string
+	Name string
+	// Description is empty without one.
+	Description string
+	Provider    string
+	Space       kernel.ULID
+	Labels      []string
+	WorkerPool  *kernel.ULID
+	Disabled    bool
 }
 
 // Modules reads an account's modules. Each method joins the transaction
@@ -44,6 +46,10 @@ type Modules interface {
 	Get(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (Module, error)
 	// BySlug reads acct's module slug.
 	BySlug(ctx context.Context, acct kernel.AccountID, slug string) (Module, error)
+	// Hold locks acct's module id in the context's transaction until it ends,
+	// as stacksapi.Stacks.Hold does a stack, for a domain about to store the
+	// module's ID.
+	Hold(ctx context.Context, acct kernel.AccountID, id kernel.ULID) error
 	// Source reads where acct's module id's source lives.
 	Source(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (ModuleSource, error)
 	// DetachVCS detaches acct's modules bound to integration, in the
@@ -325,3 +331,9 @@ type PushRefused struct {
 }
 
 func (e *PushRefused) Error() string { return e.Reason }
+
+// ModuleDeletes hears of a module's delete in the delete's transaction, for a
+// domain whose rows of it mean nothing without it.
+type ModuleDeletes interface {
+	DeletingModule(ctx context.Context, acct kernel.AccountID, module kernel.ULID) error
+}

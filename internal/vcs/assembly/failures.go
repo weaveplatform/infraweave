@@ -35,7 +35,13 @@ type failures struct {
 // when the job concerns the account, and the run it was for.
 type failed struct {
 	stack, module, run kernel.ULID
+	notification       *notification
 }
+
+// notification is the policy and space of a comment that a notification
+// policy asked for. Its failure is the notification's, which no policy reads,
+// so that a policy that comments on errors can't cause the next one.
+type notification struct{ policy, space kernel.ULID }
 
 // reporting is handler with its last failure reported under code and text.
 // subject reads what the job worked on from its payload, in the report's
@@ -73,6 +79,10 @@ func (f failures) ended(ctx context.Context, job queue.Job, err error, code, tex
 		}
 		// The space of a stack or a module that is gone stays unknown.
 		switch {
+		case on.notification != nil:
+			report.Space, report.Cause, report.Code = on.notification.space, internalerror.Delivery, "delivery.pull_request"
+			report.Error = "A notification to pull_request could not be sent."
+			report.Component = internalerror.Component{Kind: internalerror.PolicyComponent, ID: on.notification.policy}
 		case !on.stack.IsZero():
 			report.Component = internalerror.Component{Kind: internalerror.Stack, ID: on.stack}
 			st, rerr := f.stacks.Get(ctx, account, on.stack)
@@ -132,6 +142,9 @@ func commentFailed(read func(context.Context, kernel.AccountID, kernel.ULID) (fe
 		c, err := read(ctx, r.Account, r.ID)
 		if errors.Is(err, feedback.ErrNoComment) {
 			return failed{}, nil
+		}
+		if err == nil && c.Run.IsZero() {
+			return failed{notification: &notification{policy: c.Policy, space: c.Space}}, nil
 		}
 		return failed{stack: c.Stack, run: c.Run}, err
 	}

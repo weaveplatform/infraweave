@@ -11,6 +11,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	eventsapi "github.com/weaveplatform/infraweave/internal/events/api"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
@@ -20,6 +21,7 @@ import (
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
+	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 )
 
 // Consumer is the router's stable outbox name. It is not the commit
@@ -34,6 +36,9 @@ const (
 	PullRequest = "pull_request"
 )
 
+// NoPullRequest is the reason of a delivery to a pull request nobody finds.
+const NoPullRequest = "The run's repository has no open pull request that the rule names."
+
 // NoSink is the reason of a delivery whose sink is not running.
 const NoSink = "This installation does not send notifications to this destination."
 
@@ -43,22 +48,30 @@ func Kinds() []string {
 }
 
 // Deps are the router's. Allowed reports whether an account has
-// notification policies. Enqueue enqueues a delivery's job in the
+// notification policies and Hooked whether it has webhooks. Webhooks answers
+// the named webhooks a policy in a space may send to, and Owned the enabled
+// webhooks of a stack or module. PullRequests finds open pull requests in the
+// repository of a stack or module. Enqueue enqueues a delivery's job in the
 // transaction on its context.
 type Deps struct {
-	Store     port.Occurrences
-	Evaluator policyapi.Evaluator
-	Inputs    policyapi.NotificationInputBuilder
-	Runs      policyapi.EventRuns
-	Accounts  accessapi.Accounts
-	Allowed   func(context.Context, kernel.AccountID) (bool, error)
-	Sinks     []string
-	Enqueue   func(context.Context, port.Key) error
-	Atomic    func(context.Context, func(context.Context) error) error
-	Complete  func(context.Context, queue.Job) error
-	Metrics   port.Metrics
-	Public    string
-	Now       func() time.Time
+	Store        port.Occurrences
+	Evaluator    policyapi.Evaluator
+	Inputs       policyapi.NotificationInputBuilder
+	Runs         policyapi.EventRuns
+	Accounts     accessapi.Accounts
+	Webhooks     func(ctx context.Context, account kernel.AccountID, space kernel.ULID) ([]webhooks.Labelled, error)
+	Allowed      func(context.Context, kernel.AccountID) (bool, error)
+	Hooked       func(context.Context, kernel.AccountID) (bool, error)
+	Owned        func(ctx context.Context, account kernel.AccountID, owner kernel.ULID) ([]kernel.ULID, error)
+	Modules      registryapi.Modules
+	PullRequests func(ctx context.Context, account kernel.AccountID, match vcsapi.PullRequestMatch) ([]kernel.ULID, error)
+	Sinks        []string
+	Enqueue      func(context.Context, port.Key) error
+	Atomic       func(context.Context, func(context.Context) error) error
+	Complete     func(context.Context, queue.Job) error
+	Metrics      port.Metrics
+	Public       string
+	Now          func() time.Time
 }
 
 // Service routes events.
@@ -85,13 +98,19 @@ func (s *Service) Consume(ctx context.Context, event outbox.Event, job queue.Job
 			return fmt.Errorf("read the notification policies' entitlement: %w", err)
 		}
 	}
+	hooked := false
+	if facts.changed() {
+		if hooked, err = s.d.Hooked(ctx, kernel.AccountID{ULID: event.Account}); err != nil {
+			return fmt.Errorf("read the webhooks' entitlement: %w", err)
+		}
+	}
 	return s.d.Atomic(ctx, func(ctx context.Context) error {
 		first, err := s.d.Store.Route(ctx, event, s.d.Now())
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
 		if first {
-			if err := s.route(ctx, event, facts, allowed); err != nil {
+			if err := s.route(ctx, event, facts, allowed, hooked); err != nil {
 				return err
 			}
 		}
@@ -102,7 +121,7 @@ func (s *Service) Consume(ctx context.Context, event outbox.Event, job queue.Job
 	})
 }
 
-func (s *Service) route(ctx context.Context, event outbox.Event, facts facts, allowed bool) error {
+func (s *Service) route(ctx context.Context, event outbox.Event, facts facts, allowed, hooked bool) error {
 	input := &lazyInput{service: s, event: event, facts: facts}
 	var deliveries []port.Delivery
 	if event.Kind == internalerror.Kind {
@@ -114,6 +133,13 @@ func (s *Service) route(ctx context.Context, event outbox.Event, facts facts, al
 			return err
 		}
 		deliveries = change(deliveries, rules)
+	}
+	if hooked {
+		own, err := s.owned(ctx, event, facts)
+		if err != nil {
+			return err
+		}
+		deliveries = append(deliveries, own...)
 	}
 	if len(deliveries) == 0 {
 		return nil
@@ -131,7 +157,10 @@ func (s *Service) route(ctx context.Context, event outbox.Event, facts facts, al
 	for _, d := range deliveries {
 		d.Account, d.EventID, d.CreatedAt, d.State = event.Account, event.ID, s.d.Now(), port.Enqueued
 		if !slices.Contains(s.d.Sinks, d.Sink) {
-			d.State, d.Reason = port.Skipped, NoSink
+			d.Reason = NoSink
+		}
+		if d.Reason != "" {
+			d.State = port.Skipped
 		}
 		inserted, err := s.d.Store.Insert(ctx, d)
 		if err != nil {
@@ -148,6 +177,20 @@ func (s *Service) route(ctx context.Context, event outbox.Event, facts facts, al
 		}
 	}
 	return nil
+}
+
+// owned is one delivery to each enabled webhook of the stack or module whose
+// run changed.
+func (s *Service) owned(ctx context.Context, event outbox.Event, facts facts) ([]port.Delivery, error) {
+	ids, err := s.d.Owned(ctx, kernel.AccountID{ULID: event.Account}, facts.updated.Stack.ULID)
+	if err != nil {
+		return nil, fmt.Errorf("list the webhooks of the run's stack: %w", err)
+	}
+	out := make([]port.Delivery, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, port.Delivery{Key: port.Key{Sink: Webhook, Target: id.String()}})
+	}
+	return out, nil
 }
 
 // change is own, an internal error's own entry when there is one, and rules.
@@ -195,7 +238,57 @@ func (s *Service) evaluate(ctx context.Context, event outbox.Event, facts facts,
 	if err != nil {
 		return nil, nil //nolint:nilerr // every policy has failed on this input
 	}
-	return rules(*out.Notification, literals)
+	own, err := rules(*out.Notification, literals)
+	if err != nil {
+		return nil, err
+	}
+	comments, err := s.pullRequests(ctx, account, facts, out.Notification.PullRequest, literals)
+	return append(own, comments...), err
+}
+
+// pullRequests is one delivery for each pull request a rule names. They are
+// looked for only in the repository of the event's own stack or module, so a
+// policy can't comment anywhere else.
+func (s *Service) pullRequests(ctx context.Context, account kernel.AccountID, facts facts, rules []policyapi.PullRequestMessage, literals expr.Literals) ([]port.Delivery, error) {
+	if len(rules) == 0 {
+		return nil, nil
+	}
+	match, err := s.repository(ctx, account, facts)
+	if err != nil {
+		return nil, fmt.Errorf("find the repository of an event: %w", err)
+	}
+	var out []port.Delivery
+	for _, r := range rules {
+		d, err := delivery(PullRequest, r.RuleOf, "", r)
+		if err != nil {
+			return nil, err
+		}
+		match.ID, match.Commit, match.Branch = r.ID, text(literals, r.Commit), text(literals, r.Branch)
+		var found []kernel.ULID
+		if !match.Owner.IsZero() {
+			if found, err = s.d.PullRequests(ctx, account, match); err != nil {
+				return nil, fmt.Errorf("find the pull requests of a rule: %w", err)
+			}
+		}
+		if len(found) == 0 {
+			d.Reason = NoPullRequest
+			out = append(out, d)
+		}
+		for _, id := range found {
+			one := d
+			one.Target += "/" + id.String()
+			out = append(out, one)
+		}
+	}
+	return out, nil
+}
+
+// text is what p's text says, without the marks of the event's own.
+func text(literals expr.Literals, p *string) string {
+	if p == nil {
+		return ""
+	}
+	return literals.Restore(*p)
 }
 
 // Space is where the policies that read event are looked for: its own
@@ -213,24 +306,28 @@ func Space(event outbox.Event) kernel.ULID {
 	return space
 }
 
-// rules is one delivery for each route. A target names the policy, because
-// two policies may ask for the same destination, and the destination. The
-// rules keep the marks of the event's text for the rendering.
+// delivery is one route's. Its target names the policy, because two policies
+// may ask for the same destination, and the destination. The rule keeps the
+// marks of the event's text for the rendering.
+func delivery(sink string, of policyapi.RuleOf, destination string, rule any) (port.Delivery, error) {
+	raw, err := json.Marshal(rule)
+	if err != nil {
+		return port.Delivery{}, fmt.Errorf("encode a %s rule: %w", sink, err)
+	}
+	target := of.Policy.String()
+	if destination != "" {
+		target += "/" + destination
+	}
+	return port.Delivery{Key: port.Key{Sink: sink, Target: target, RuleIndex: of.Index}, Policy: of.Policy, Rule: raw}, nil
+}
+
+// rules is one delivery for each route that names its own destination.
 func rules(n policyapi.NotificationDecision, literals expr.Literals) ([]port.Delivery, error) {
 	var out []port.Delivery
 	add := func(sink string, of policyapi.RuleOf, destination string, rule any) error {
-		raw, err := json.Marshal(rule)
-		if err != nil {
-			return fmt.Errorf("encode a %s rule: %w", sink, err)
-		}
-		target := of.Policy.String()
-		if destination != "" {
-			target += "/" + literals.Restore(destination)
-		}
-		out = append(out, port.Delivery{
-			Key: port.Key{Sink: sink, Target: target, RuleIndex: of.Index}, Policy: of.Policy, Rule: raw,
-		})
-		return nil
+		d, err := delivery(sink, of, literals.Restore(destination), rule)
+		out = append(out, d)
+		return err
 	}
 	for _, r := range n.Inbox {
 		if err := add(Inbox, r.RuleOf, "", r); err != nil {
@@ -244,11 +341,6 @@ func rules(n policyapi.NotificationDecision, literals expr.Literals) ([]port.Del
 	}
 	for _, r := range n.Webhook {
 		if err := add(Webhook, r.RuleOf, r.EndpointID, r); err != nil {
-			return nil, err
-		}
-	}
-	for _, r := range n.PullRequest {
-		if err := add(PullRequest, r.RuleOf, "", r); err != nil {
 			return nil, err
 		}
 	}

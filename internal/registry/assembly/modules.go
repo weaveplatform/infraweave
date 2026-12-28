@@ -31,6 +31,14 @@ func (m modules) BySlug(ctx context.Context, acct kernel.AccountID, slug string)
 	return moduleOf(m.store.BySlug(ctx, acct, slug, port.NoLock))
 }
 
+func (m modules) Hold(ctx context.Context, acct kernel.AccountID, id kernel.ULID) error {
+	err := m.store.Hold(ctx, acct, id)
+	if errors.Is(err, port.ErrNotFound) {
+		return registryapi.ErrNotFound
+	}
+	return err //nolint:wrapcheck // the store names the lock
+}
+
 // moduleOf is a store read as the port answers it.
 func moduleOf(m port.Module, err error) (registryapi.Module, error) {
 	if errors.Is(err, port.ErrNotFound) {
@@ -39,8 +47,12 @@ func moduleOf(m port.Module, err error) (registryapi.Module, error) {
 	if err != nil {
 		return registryapi.Module{}, err //nolint:wrapcheck // the store names the read
 	}
+	var description string
+	if m.Description != nil {
+		description = *m.Description
+	}
 	return registryapi.Module{
-		ID: m.ID, Slug: m.Slug, Name: m.Name, Provider: m.TerraformProvider, Space: m.Space,
+		ID: m.ID, Slug: m.Slug, Name: m.Name, Description: description, Provider: m.TerraformProvider, Space: m.Space,
 		Labels: slices.Clone(m.Labels), WorkerPool: m.WorkerPool, Disabled: m.Disabled,
 	}, nil
 }

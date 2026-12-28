@@ -36,12 +36,14 @@ func (i *integrations) Effective(_ context.Context, _ kernel.Principal, id kerne
 	return cloudapi.ModuleEffective{}, cloudapi.ErrNoModule
 }
 
-// withIntegrations rebinds f's server with the module view reading i.
-func (f *fixture) withIntegrations(i *integrations) {
+// withIntegrations rebinds f's server with the module view reading i, over
+// the service it answers.
+func (f *fixture) withIntegrations(i *integrations) *module.Service {
 	svc := module.New(module.Deps{Store: f.store, DB: db{}, Spaces: f.access, Authz: f.access, Pools: pools{}})
 	f.srv = http.New(svc, f.access, f.access, f.accounts, http.Attached{
 		Contexts: f.contexts, Environment: f.environment, Policies: f.policies, Integrations: i,
 	}, "registry.example.com")
+	return svc
 }
 
 // TestUnitModuleDeleteAnswersNoIntegrations checks that a module's

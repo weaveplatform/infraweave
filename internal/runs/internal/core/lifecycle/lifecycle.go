@@ -1029,6 +1029,7 @@ func (l *Lifecycle) updated(ctx context.Context, run Run, step Step, timer runsa
 			Flags: snapshot.Flags,
 		},
 		Stack: owner, IsModule: run.Module != nil,
+		WorkerPool: &runsapi.UpdatedPool{ID: run.WorkerPool, Public: run.WorkerPool == nil},
 	})
 	if err != nil {
 		return fmt.Errorf("runs: encode the run_updated of run %s: %w", run.ID, err)

@@ -29,7 +29,8 @@
 // PlanningLogs reads a bounded raw masked log tail of an exact PLANNING
 // transition without execution configuration or signed object URLs.
 // PhaseLogs reads the end of the masked log a run wrote when it was last in
-// a state, as far as the transition its caller knows.
+// a state, as far as the transition its caller knows. LogFollower reads a
+// run's whole masked log step by step, through each state it entered.
 // RuntimeConfigs checks a custom runtime configuration as a run trigger
 // does, answering it as a CheckedRuntimeConfig whose Variable values its
 // caller keeps sealed, and shows a stored one as the API does, for a
@@ -49,5 +50,5 @@
 // RunSources, the schedules domain DriftHook, internal/app StateOutputs
 // over the state domain, and the runs domain implements StateAccess,
 // StackRuns and RunEnds, CommitRuns, CheckFacts, PlanningLogs, PhaseLogs,
-// RuntimeConfigs and DriftedResources.
+// LogFollower, RuntimeConfigs and DriftedResources.
 package api

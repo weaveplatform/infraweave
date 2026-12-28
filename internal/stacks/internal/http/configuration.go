@@ -108,6 +108,10 @@ func (unbound) ModuleVersionsUsed(context.Context, kernel.Principal, []kernel.UL
 	return map[kernel.ULID][]stacksapi.ModuleVersion{}, nil
 }
 
+func (unbound) Webhooks(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]stacksapi.Webhook, error) {
+	return map[kernel.ULID][]stacksapi.Webhook{}, nil
+}
+
 // edges holds the server's back edges. Every copy of a Server shares
 // one, so a binding made after the server was handed out reaches it.
 type edges struct {
@@ -122,6 +126,7 @@ type edges struct {
 	schedules   stacksapi.StackSchedules
 	versions    stacksapi.ModuleVersionsUsed
 	counts      kernel.NotificationCounts
+	webhooks    stacksapi.WebhookReader
 }
 
 // BindPolicies binds the policy projections without a stacks-to-policies import.
@@ -235,6 +240,10 @@ func (s Server) BindModuleVersions(m stacksapi.ModuleVersionsUsed) { s.edges.ver
 // serves a request.
 func (s Server) BindNotificationCounts(n kernel.NotificationCounts) { s.edges.counts = n }
 
+// BindWebhooks makes w what every copy of s reads a stack's webhooks through.
+// It runs during construction, before the server serves a request.
+func (s Server) BindWebhooks(w stacksapi.WebhookReader) { s.edges.webhooks = w }
+
 // moduleVersions reads the module versions each of p's account's stacks
 // ids uses as the API answers them, an entry for every stack; one that does
 // not decode is a fault of the server's.
@@ -304,16 +313,19 @@ func scheduleViews(v *api.Stack, slug string, ss []stacksapi.Schedule) error {
 
 // integrationsView is a stack's integrations as the API answers them:
 // awsV2 and azure its attachments aws and azure, aws its legacy AWS role,
-// gcp its Google Cloud integration, inactive when nil, and its drift
-// detection d; slack and webhooks are empty, as no domain keeps them.
+// gcp its Google Cloud integration, inactive when nil, its drift
+// detection d and its webhooks hooks; slack is empty, as no domain keeps it.
 func integrationsView(aws []api.StackAwsIntegrationAttachment, azure []api.StackAzureIntegrationAttachment, legacy stacksapi.LegacyAws,
-	d *stacksapi.DriftDetection, gcp *stacksapi.GCPIntegration,
+	d *stacksapi.DriftDetection, gcp *stacksapi.GCPIntegration, hooks []stacksapi.Webhook,
 ) *api.StackIntegrations {
 	v := &api.StackIntegrations{
 		AwsV2: aws, Azure: azure, Aws: legacyAwsView(legacy),
 		Gcp:      api.StackIntegrationGcp{TokenScopes: []string{}},
 		Slack:    api.StackIntegrationSlack{ChannelNames: []string{}},
-		Webhooks: []api.WebhooksIntegration{},
+		Webhooks: make([]api.WebhooksIntegration, 0, len(hooks)),
+	}
+	for _, w := range hooks {
+		v.Webhooks = append(v.Webhooks, api.WebhooksIntegration{Id: w.ID.String(), Endpoint: w.Endpoint, Enabled: w.Enabled, RetryOnFailure: w.Retry})
 	}
 	if gcp != nil {
 		v.Gcp = api.StackIntegrationGcp{

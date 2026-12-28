@@ -61,9 +61,7 @@ func Leftovers(ctx context.Context, c Config, keyFile, runSpace string) ([]strin
 		}
 	}
 	for _, k := range leftoverKinds {
-		items, err := listNamed(b, "leftover "+k.name+" list", func(cursor *string) (*http.Response, error) {
-			return k.list(ctx, b, cursor, bearer(token))
-		})
+		items, err := k.members(ctx, b, "leftover "+k.name+" list", bearer(token))
 		if err != nil {
 			return nil, err
 		}

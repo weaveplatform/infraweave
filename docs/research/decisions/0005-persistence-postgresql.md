@@ -97,7 +97,7 @@ Every stateful feature needs a store, and several records wait on this one:
   | `infraweave_runs` | worker pool ID | [0008](0008-run-execution-and-worker-protocol.md): wakes held worker polls |
   | `infraweave_vcs_agent` | VCS agent pool ID for a new request, or the request ID for its response | [0012](0012-vcs-integration-model.md): hands proxied agent requests and responses between replicas |
   | `infraweave_invalidate` | cache key | in-process caches (rules below) |
-  | `infraweave_events` | event ID | [0015](0015-events-notifications-webhooks-audit.md): wakes server-sent-event streams |
+  | `infraweave_events` | account and event ID, once the event is fanned out | [0015](0015-events-notifications-webhooks-audit.md): wakes server-sent-event streams |
   | `infraweave_logs` | run ID, state and state version | [0015](0015-events-notifications-webhooks-audit.md): wakes run log streams |
 
 ### Schema conventions

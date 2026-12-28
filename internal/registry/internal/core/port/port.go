@@ -146,6 +146,9 @@ type Store interface {
 	Suggest(ctx context.Context, acct kernel.AccountID, in search.SuggestionsInput, scope Scope) (search.Suggestions, error)
 	// ByID reads acct's module id; ErrNotFound when acct lacks it.
 	ByID(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (Module, error)
+	// Hold locks acct's module id against a delete until the context's
+	// transaction ends; ErrNotFound when acct lacks it.
+	Hold(ctx context.Context, acct kernel.AccountID, id kernel.ULID) error
 	// ContextDeleted deletes every module attachment of acct's context.
 	ContextDeleted(ctx context.Context, acct kernel.AccountID, context kernel.ULID) error
 	// HandAttached lists acct's module context attachments made by hand,

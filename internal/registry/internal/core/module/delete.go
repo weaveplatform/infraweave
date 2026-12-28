@@ -46,6 +46,11 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 				return err //nolint:wrapcheck // the version service names the write
 			}
 		}
+		if s.deletes != nil {
+			if err := s.deletes.DeletingModule(ctx, m.Account, m.ID); err != nil {
+				return err //nolint:wrapcheck // the events domain names the write
+			}
+		}
 		if err := s.store.Delete(ctx, m.Account, m.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}

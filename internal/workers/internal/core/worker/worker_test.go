@@ -211,30 +211,30 @@ func (s *store) Remove(_ context.Context, id kernel.ULID) error {
 }
 
 // MarkOffline fails on "MarkOffline".
-func (s *store) MarkOffline(_ context.Context, before time.Time) (int, error) {
+func (s *store) MarkOffline(_ context.Context, before time.Time, limit int) ([]worker.Worker, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.down("MarkOffline"); err != nil {
-		return 0, err
+		return nil, err
 	}
-	n := 0
+	var out []worker.Worker
 	for id, w := range s.workers {
-		if w.LastSeenAt.Before(before) && !w.Offline {
+		if w.LastSeenAt.Before(before) && !w.Offline && len(out) < limit {
 			w.Offline = true
 			s.workers[id] = w
-			n++
+			out = append(out, w)
 		}
 	}
-	return n, nil
+	return out, nil
 }
 
 // Lost deletes the longest unseen worker last seen before before; it
 // fails on "Lost".
-func (s *store) Lost(_ context.Context, before time.Time) (kernel.ULID, bool, error) {
+func (s *store) Lost(_ context.Context, before time.Time) (worker.Worker, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.down("Lost"); err != nil {
-		return kernel.ULID{}, false, err
+		return worker.Worker{}, false, err
 	}
 	var (
 		oldest worker.Worker
@@ -248,21 +248,22 @@ func (s *store) Lost(_ context.Context, before time.Time) (kernel.ULID, bool, er
 	if found {
 		delete(s.workers, oldest.ID)
 	}
-	return oldest.ID, found, nil
+	return oldest, found, nil
 }
 
-func (s *store) Drain(_ context.Context, acct kernel.AccountID, p, id kernel.ULID, drain bool) (worker.Worker, error) {
+func (s *store) Drain(_ context.Context, acct kernel.AccountID, p, id kernel.ULID, drain bool) (worker.Worker, bool, error) {
 	s.mu.Lock()
 	w, ok := s.workers[id]
 	if !ok || w.Account != acct || w.Pool != p {
 		s.mu.Unlock()
-		return w, worker.ErrNotFound
+		return w, false, worker.ErrNotFound
 	}
+	changed := w.Drained != drain
 	w.Drained = drain
 	s.workers[id] = w
 	s.mu.Unlock()
 	s.wake(p)
-	return w, nil
+	return w, changed, nil
 }
 
 func (s *store) Cycle(_ context.Context, acct kernel.AccountID, p kernel.ULID) error {

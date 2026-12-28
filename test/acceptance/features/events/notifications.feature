@@ -204,3 +204,80 @@ Feature: Events reach the notification policies of their space
       Examples:
         | case | title | shown |
         | unless its template fails | ${{ event.nothing }} | A commit check could not be reported to the VCS provider. |
+
+  Rule: A policy comments on the pull requests of a run's own repository
+
+    Background:
+      Given two infraweave servers, A and B, on one database
+      And the accountAdmin key is exchanged through A for token "h"
+      And token "h" eventually reads the Terraform versions through A as the fixture's stable releases newest first
+      And a certificate signing request for a P-256 key is kept as "csr"
+      And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"acme","certificateSigningRequest":"{csr}"}' through A
+      And the answer's id names "pool"
+
+    @op:policyCreatev2 @case:success @github @gitlab @bitbucket-cloud @bitbucket-data-center @azure-devops
+    Scenario Outline: A pull request found by number, head or base on <provider> gets one comment for each run or one that follows them
+      Given a "<provider>" plan-comment stack "infra" using "terraform" with labels '[]'
+      And the comment fixture sends shared, moved and closed requests through A
+      And token "h" sends "POST /api/v1/policies" with '{"name":"Reviewer","type":"NOTIFICATION","space":"acme","body":"package infraweave\nready := input.run_updated.run.id if input.run_updated.state == \"READY\"\npull_request contains {\"id\": 12, \"deduplication_key\": \"status of the plan\", \"body\": sprintf(\"${{ event.run_updated.stack.name }} waits for %s\", [ready])}\npull_request contains {\"branch\": \"target-13\", \"body\": sprintf(\"by base %s\", [ready])}\npull_request contains {\"commit\": \"{commentMoved}\", \"body\": sprintf(\"by head %s\", [ready])}\npull_request contains {\"id\": 15, \"body\": sprintf(\"closed %s\", [ready])}\n"}' through B
+      And it answers 201
+      When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"PROPOSED"}' through A
+      Then it answers 200
+      And the answer's id names "first"
+      And comment request 12 eventually has the comments "infra waits for {first}"
+      And comment request 13 eventually has the comments "by base {first}"
+      And comment request 14 eventually has the comments "by head {first}"
+      When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{commentBase}","runType":"PROPOSED"}' through B
+      Then it answers 200
+      And the answer's id names "second"
+      And comment request 12 eventually has the comments "infra waits for {second}"
+      And comment request 13 eventually has the comments "by base {first}; by base {second}"
+      And comment request 14 eventually has the comments "by head {first}; by head {second}"
+      And the 2 deliveries to pull_requests are eventually skipped because "The run's repository has no open pull request that the rule names."
+      And comment requests "15" have no native comments
+
+      Examples:
+        | provider |
+        | GitHub |
+        | GitLab |
+        | Bitbucket Cloud |
+        | Bitbucket DC |
+        | Azure DevOps |
+
+    @op:policyCreatev2 @op:searchNotifications @case:failure @github
+    Scenario: A comment that is too long is cut when its rule allows that and otherwise says why it is missing
+      Given a "GitHub" plan-comment stack "infra" using "terraform" with labels '[]'
+      And the comment fixture sends shared, moved and closed requests through A
+      And token "h" sends "POST /api/v1/policies" with '{"name":"Cut","type":"NOTIFICATION","space":"acme","body":"package infraweave\npull_request contains {\"id\": 12, \"truncate_body\": true, \"body\": concat(\"\", [\"0123456789\" | numbers.range(1, 7000)[_]])} if input.run_updated.state == \"READY\"\n"}' through B
+      And it answers 201
+      And token "h" sends "POST /api/v1/policies" with '{"name":"Whole","type":"NOTIFICATION","space":"acme","body":"package infraweave\npull_request contains {\"id\": 13, \"body\": concat(\"\", [\"0123456789\" | numbers.range(1, 7000)[_]])} if input.run_updated.state == \"READY\"\n"}' through B
+      And it answers 201
+      And the answer's id names "whole"
+      When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"PROPOSED"}' through A
+      Then it answers 200
+      And comment request 12 eventually has a comment of 60000 characters that says its rest is left out
+      And token "h" eventually finds 1 open notification of "policy/{whole}", kept as "entry", through B
+      And the notification "entry" has the title "A notification to pull_request could not be sent." and occurred 1 time
+      And the notification "entry" has the body:
+        """
+        comment on the pull request: the comment is longer than the repository host accepts
+        """
+      And comment requests "13" have no native comments
+
+    @op:policyCreatev2 @op:searchNotifications @case:failure @gitlab
+    Scenario: A comment the provider refuses is an entry of the policy's that starts no other comment
+      Given a "GitLab" plan-comment stack "infra" using "terraform" with labels '[]'
+      And the comment fixture opens request 12 at the current head through A
+      And token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"PROPOSED"}' through A
+      And it answers 200
+      And the answer's id names "run"
+      And token "h" eventually reads the run "run" in the state "READY" through B
+      And every commit check of the account has been reported or given up
+      And token "h" sends "POST /api/v1/policies" with '{"name":"Reviewer","type":"NOTIFICATION","space":"acme","body":"package infraweave\npull_request contains {\"id\": 12, \"body\": \"canceled\"} if input.run_updated.state == \"CANCELED\"\npull_request contains {\"id\": 12, \"body\": \"an error\"} if input.internal_error\n"}' through B
+      And it answers 201
+      And the answer's id names "reviewer"
+      And GitLab source requests fail before event run creation
+      When token "h" sends "POST /api/v1/stacks/infra/runs/{run}/cancel" with '{}' through A
+      Then it answers 200
+      And token "h" eventually finds 1 open notification of "policy/{reviewer}", kept as "entry", through B
+      And the notification "entry" has the title "A notification to pull_request could not be sent." and occurred 1 time

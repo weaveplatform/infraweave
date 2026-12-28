@@ -107,7 +107,8 @@ func (w *World) Client(replica, token string) (*sdk.Client, error) {
 	return c, nil
 }
 
-// Do sends a request through replica with the named token.
+// Do sends a request through replica with the named token. The path may name
+// the scenario's IDs as Resolve reads them.
 func (w *World) Do(ctx context.Context, replica, name, method, path string, body any, headers ...sdk.Header) (Response, error) {
 	tok, ok := w.Tokens[name]
 	if !ok && name != "" {
@@ -117,7 +118,7 @@ func (w *World) Do(ctx context.Context, replica, name, method, path string, body
 	if err != nil {
 		return Response{}, err
 	}
-	resp, err := c.Do(ctx, method, path, body, headers...)
+	resp, err := c.Do(ctx, method, w.Resolve(path), body, headers...)
 	if resp == nil {
 		return Response{}, err
 	}

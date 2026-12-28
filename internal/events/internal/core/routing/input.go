@@ -16,6 +16,7 @@ import (
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
+	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 )
 
 var errKind = errors.New("no notification policy reads this kind")
@@ -27,7 +28,13 @@ type facts struct {
 	document  json.RawMessage
 	run       *kernel.ULID
 	inboxOnly bool
+	// module is the slug of the module whose version the event is about.
+	module string
 }
+
+// changed reports whether a run entered another state, which a timer that ran
+// out does not mean.
+func (f facts) changed() bool { return f.updated != nil && f.updated.Timer == "" }
 
 func (*Service) facts(event outbox.Event) (facts, error) {
 	out := facts{document: event.Document}
@@ -42,11 +49,35 @@ func (*Service) facts(event outbox.Event) (facts, error) {
 			return facts{}, fmt.Errorf("decode: %w", err)
 		}
 		out.inboxOnly, out.run = out.failure.Cause.InboxOnly(), out.failure.Run
-	case registryapi.VersionUpdatedKind, eventsapi.WorkerUsageKind:
+	case registryapi.VersionUpdatedKind:
+		var version registryapi.VersionUpdated
+		if err := json.Unmarshal(event.Document, &version); err != nil {
+			return facts{}, fmt.Errorf("decode: %w", err)
+		}
+		out.module = version.Module.ID
+	case eventsapi.WorkerUsageKind:
 	default:
 		return facts{}, errKind
 	}
 	return out, nil
+}
+
+// repository names the stack or module whose repository the event is about,
+// none for one that concerns neither.
+func (s *Service) repository(ctx context.Context, account kernel.AccountID, f facts) (vcsapi.PullRequestMatch, error) {
+	switch {
+	case f.module != "":
+		m, err := s.d.Modules.BySlug(ctx, account, f.module)
+		if errors.Is(err, registryapi.ErrNotFound) {
+			return vcsapi.PullRequestMatch{}, nil
+		}
+		return vcsapi.PullRequestMatch{Owner: m.ID, Module: true}, err //nolint:wrapcheck // the caller names what it is for
+	case f.updated != nil:
+		return vcsapi.PullRequestMatch{Owner: f.updated.Stack.ULID, Module: f.updated.IsModule}, nil
+	case f.failure != nil && (f.failure.Component.Kind == internalerror.Stack || f.failure.Component.Kind == internalerror.Module):
+		return vcsapi.PullRequestMatch{Owner: f.failure.Component.ID, Module: f.failure.Component.Kind == internalerror.Module}, nil
+	}
+	return vcsapi.PullRequestMatch{}, nil
 }
 
 // lazyInput builds an event's policy input at most once: the evaluator
@@ -78,7 +109,14 @@ func (s *Service) input(ctx context.Context, event outbox.Event, f facts) (polic
 	if err != nil {
 		return policyapi.NotificationFacts{}, fmt.Errorf("name the account: %w", err)
 	}
+	hooks, err := s.d.Webhooks(ctx, account, Space(event))
+	if err != nil {
+		return policyapi.NotificationFacts{}, fmt.Errorf("list the webhooks the event reaches: %w", err)
+	}
 	out := policyapi.NotificationFacts{AccountName: name}
+	for _, h := range hooks {
+		out.Webhooks = append(out.Webhooks, policyapi.WebhookFacts{ID: h.Slug, Labels: h.Labels})
+	}
 	switch event.Kind {
 	case runsapi.UpdatedKind:
 		out.Run, err = s.runUpdated(ctx, account, event.Sequence, *f.updated)

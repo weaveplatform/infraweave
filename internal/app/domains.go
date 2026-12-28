@@ -86,6 +86,7 @@ type Objects interface {
 	vcsassembly.Objects
 	policiesassembly.Objects
 	registryassembly.Objects
+	eventsassembly.Objects
 }
 
 // newDomains constructs every domain on db, sealing under keys and signing
@@ -128,6 +129,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Tokens:           access.Tokens(),
 		Features:         features.Entitlements(),
 		Quotas:           features.Entitlements(),
+		Events:           events,
 		Version:          buildinfo.Version(),
 		PollMax:          c.Worker.PollTimeoutMax,
 		OfflineAfter:     c.Worker.OfflineAfter,
@@ -439,11 +441,34 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 	stacks.BindSchedules(schedules.Schedules())
 	runs.BindDriftHooks(schedules.DriftHook())
 	eventSinks, err := eventsassembly.New(eventsassembly.Deps{
-		DB: db.Primary(), Keys: keys, Events: events, Feedback: vcs.Feedback(), Log: log,
-		Settings: c.Events.Deliveries, Usage: c.Events.WorkerUsage, Inbox: c.Events.Notifications, Public: c.Server.PublicURL,
-		Policies: policies.Evaluator(), PolicyInputs: policies.NotificationInputBuilder(),
-		Runs: runs.EventRuns(), Logs: runs.PhaseLogs(), Expressions: registry, Accounts: access.Accounts(), Authz: access.Authorizer(),
-		Stacks: stacks.Stacks(), Modules: registryDomain.Modules(), Samples: workers.AccountSamples(),
+		DB:           db.Primary(),
+		Keys:         keys,
+		Events:       events,
+		Feedback:     vcs.Feedback(),
+		Comments:     vcs.Comments(),
+		Log:          log,
+		Settings:     c.Events.Deliveries,
+		Usage:        c.Events.WorkerUsage,
+		Inbox:        c.Events.Notifications,
+		Webhooks:     c.Events.Webhooks,
+		Streams:      c.Events.Streams,
+		Retention:    c.Events.Retention,
+		Public:       c.Server.PublicURL,
+		Objects:      objects,
+		Policies:     policies.Evaluator(),
+		Identities:   policies.Identities(),
+		PolicyInputs: policies.NotificationInputBuilder(),
+		Runs:         runs.EventRuns(),
+		RunFacts:     runs.CheckFacts(),
+		Logs:         runs.PhaseLogs(),
+		RunLogs:      runs.FollowLogs(),
+		Expressions:  registry,
+		Accounts:     access.Accounts(),
+		Authz:        access.Authorizer(),
+		Spaces:       access.Spaces(),
+		Stacks:       stacks.Stacks(),
+		Modules:      registryDomain.Modules(),
+		Samples:      workers.AccountSamples(),
 		NotificationsAllowed: func(ctx context.Context, account kernel.AccountID) (bool, error) {
 			org, err := access.AccountOrganization(ctx, account)
 			if err != nil {
@@ -455,10 +480,22 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 			}
 			return features.Allowed(ctx, org, account, "notification-policies")
 		},
+		WebhooksAllowed: func(ctx context.Context, account kernel.AccountID) (bool, error) {
+			org, err := access.AccountOrganization(ctx, account)
+			if err != nil {
+				return false, fmt.Errorf("webhook account organization: %w", err)
+			}
+			return features.Allowed(ctx, org, account, "webhooks") //nolint:wrapcheck // names the feature
+		},
 	})
 	if err != nil {
 		return Domains{}, err //nolint:wrapcheck // names the event setting or instrument
 	}
+	access.GuardSpaces(eventSinks.SpaceGuard())
+	access.ResolveSubjects(eventsassembly.WebhookEntity, eventSinks.WebhookSpaceOf())
+	stacks.GuardStacks(eventSinks.WebhookOwner())
+	stacks.BindWebhooks(eventSinks.WebhookReader())
+	registryDomain.BindWebhooks(eventSinks.WebhookReader(), eventSinks.WebhookOwner())
 	counts := eventSinks.NotificationCounts()
 	stacks.BindNotificationCounts(counts)
 	policies.BindNotificationCounts(counts)
@@ -537,6 +574,7 @@ func newKinds() *outbox.Kinds {
 	_ = stacksassembly.RegisterEvents(kinds)
 	_ = configurationassembly.RegisterEvents(kinds)
 	_ = policiesassembly.RegisterEvents(kinds)
+	_ = workersassembly.RegisterEvents(kinds)
 	_ = runsassembly.RegisterEvents(kinds)
 	_ = registryassembly.RegisterEvents(kinds)
 	_ = eventsassembly.RegisterEvents(kinds)

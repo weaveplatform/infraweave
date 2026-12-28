@@ -1,13 +1,13 @@
 <mxfile host="localhost">
   <diagram id="integration-context" name="System context">
-    <mxGraphModel dx="4075" dy="2670" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2560" pageHeight="2240" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="3260" dy="2136" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2560" pageHeight="2240" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="infraweave integration architecture: system context" vertex="1">
           <mxGeometry height="24" width="2500" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;" value="Page 1 of 2. infraweave as one system, with every system it talks to, the protocol, and which side starts the connection. Workers, VCS webhooks, identity providers and clouds all call in; infraweave calls out to VCS and cloud APIs, release indexes and, once built, webhook subscribers, Slack, Microsoft Teams and AI providers. Dashed cards are planned." vertex="1">
+        <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Page 1 of 2. infraweave as one system, with every system it talks to, the protocol, and which side starts the connection. Workers, VCS webhooks, identity providers and clouds all call in; infraweave calls out to VCS and cloud APIs, release indexes, webhook subscribers and, once built, Slack, Microsoft Teams and AI providers. Dashed cards are planned." vertex="1">
           <mxGeometry height="36" width="2500" x="30" y="56" as="geometry" />
         </mxCell>
         <mxCell id="z-id" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;html=1;fillColor=#1b1e2b;strokeColor=#94a3b8;strokeWidth=1.2;" value="" vertex="1">
@@ -115,7 +115,7 @@
             <mxPoint x="1850" y="466" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="iw-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="one binary: &lt;font color=&quot;#9aa0b4&quot;&gt;infraweave; serve answers the API, scheduler runs queued and periodic jobs, all runs both&lt;/font&gt;&lt;br&gt;API listener :8080: &lt;font color=&quot;#9aa0b4&quot;&gt;/api/v1 REST · /operator/v1 · /worker/v1 · /state/v1 · /registry/modules/v1 · /scim/v2 · /auth · /oauth · /webhooks/vcs · /.well-known; each prefix has its own authenticator&lt;/font&gt;&lt;br&gt;admin listener :9090: &lt;font color=&quot;#9aa0b4&quot;&gt;/livez, /readyz, /startupz&lt;/font&gt;&lt;br&gt;PostgreSQL: &lt;font color=&quot;#9aa0b4&quot;&gt;every domain row, the work queue and cron, the outbox, sessions, the audit trail, sealed secrets and the keyring&lt;/font&gt;&lt;br&gt;object store: &lt;font color=&quot;#9aa0b4&quot;&gt;logs, artifacts, workspaces, sealed state, run sources, module archives, uploads; workers, runners and Terraform use signed URLs&lt;/font&gt;&lt;br&gt;source: &lt;font color=&quot;#9aa0b4&quot;&gt;the server fetches each run&#39;s commit with the integration&#39;s credential; a run holds no Git credential&lt;/font&gt;&lt;br&gt;policies: &lt;font color=&quot;#9aa0b4&quot;&gt;OPA runs in-process, in the server and in the launcher, with no network built-ins&lt;/font&gt;&lt;br&gt;keys: &lt;font color=&quot;#9aa0b4&quot;&gt;JWTs signed with installation keys, local or in a KMS; secrets sealed with a data key wrapped by the KEK&lt;/font&gt;&lt;br&gt;page 2 shows the services inside" vertex="1">
+        <mxCell id="iw-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="one binary: &lt;font color=&quot;#9aa0b4&quot;&gt;infraweave; serve answers the API, scheduler runs queued and periodic jobs, all runs both&lt;/font&gt;&lt;br&gt;API listener :8080: &lt;font color=&quot;#9aa0b4&quot;&gt;/api/v1 REST · /operator/v1 · /worker/v1 · /state/v1 · /registry/modules/v1 · /scim/v2 · /auth · /oauth · /webhooks/vcs · /.well-known; each prefix has its own authenticator&lt;/font&gt;&lt;br&gt;event streams: &lt;font color=&quot;#9aa0b4&quot;&gt;server-sent events under /api/v1 follow a run&#39;s log and state, a stack&#39;s runs and a worker pool&#39;s queue&lt;/font&gt;&lt;br&gt;admin listener :9090: &lt;font color=&quot;#9aa0b4&quot;&gt;/livez, /readyz, /startupz&lt;/font&gt;&lt;br&gt;PostgreSQL: &lt;font color=&quot;#9aa0b4&quot;&gt;every domain row, the work queue and cron, the outbox, sessions, the audit trail, sealed secrets and the keyring&lt;/font&gt;&lt;br&gt;object store: &lt;font color=&quot;#9aa0b4&quot;&gt;logs, artifacts, workspaces, sealed state, run sources, module archives, uploads, webhook delivery bodies; workers, runners and Terraform use signed URLs&lt;/font&gt;&lt;br&gt;source: &lt;font color=&quot;#9aa0b4&quot;&gt;the server fetches each run&#39;s commit with the integration&#39;s credential; a run holds no Git credential&lt;/font&gt;&lt;br&gt;policies: &lt;font color=&quot;#9aa0b4&quot;&gt;OPA runs in-process, in the server and in the launcher, with no network built-ins&lt;/font&gt;&lt;br&gt;keys: &lt;font color=&quot;#9aa0b4&quot;&gt;JWTs signed with installation keys, local or in a KMS; secrets sealed with a data key wrapped by the KEK&lt;/font&gt;&lt;br&gt;page 2 shows the services inside" vertex="1">
           <mxGeometry height="1260" width="1196" x="654" y="472" as="geometry" />
         </mxCell>
         <mxCell id="z-cl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;html=1;fillColor=#1a2228;strokeColor=#2ee6c5;strokeWidth=1.2;" value="" vertex="1">
@@ -139,8 +139,8 @@
             <mxPoint x="330" y="466" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="ctl-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="profiles, whoami, api, operator&lt;br&gt;auth: &lt;font color=&quot;#9aa0b4&quot;&gt;API key exchanged for a bearer JWT&lt;/font&gt;" vertex="1">
-          <mxGeometry height="36" width="256" x="74" y="472" as="geometry" />
+        <mxCell id="ctl-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="profiles, whoami, api, operator; event streams in the SDK&lt;br&gt;auth: &lt;font color=&quot;#9aa0b4&quot;&gt;API key exchanged for a bearer JWT&lt;/font&gt;" vertex="1">
+          <mxGeometry height="36" width="262" x="74" y="472" as="geometry" />
         </mxCell>
         <mxCell id="tf" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#2ee6c5;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="84" width="280" x="60" y="530" as="geometry" />
@@ -535,7 +535,7 @@
         <mxCell id="rel-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="HashiCorp, OpenTofu and Terragrunt releases&lt;br&gt;launcher: &lt;font color=&quot;#9aa0b4&quot;&gt;tool binaries, or a tool_mirror&lt;/font&gt;" vertex="1">
           <mxGeometry height="42" width="316" x="2174" y="1462" as="geometry" />
         </mxCell>
-        <mxCell id="hooks" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;dashed=1;dashPattern=6 4;" value="" vertex="1">
+        <mxCell id="hooks" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;" value="" vertex="1">
           <mxGeometry height="72" width="340" x="2160" y="1522" as="geometry" />
         </mxCell>
         <mxCell id="hooks-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtd2ViaG9vayIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjZWM0ODk5IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTE4IDE2Ljk4aC01Ljk5Yy0xLjEgMC0xLjk1Ljk0LTIuNDggMS45QTQgNCAwIDAgMSAyIDE3Yy4wMS0uNy4yLTEuNC41Ny0yIiAvPgogIDxwYXRoIGQ9Im02IDE3IDMuMTMtNS43OGMuNTMtLjk3LjEtMi4xOC0uNS0zLjFhNCA0IDAgMSAxIDYuODktNC4wNiIgLz4KICA8cGF0aCBkPSJtMTIgNiAzLjEzIDUuNzNDMTUuNjYgMTIuNyAxNi45IDEzIDE4IDEzYTQgNCAwIDAgMSAwIDgiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
@@ -550,8 +550,8 @@
             <mxPoint x="2490" y="1556" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="hooks-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="named, stack and module, and audit webhooks&lt;br&gt;signed: &lt;font color=&quot;#9aa0b4&quot;&gt;HMAC, retried from the outbox&lt;/font&gt;" vertex="1">
-          <mxGeometry height="28" width="316" x="2174" y="1562" as="geometry" />
+        <mxCell id="hooks-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="named, stack and module webhooks; planned: &lt;font color=&quot;#9aa0b4&quot;&gt;audit&lt;/font&gt;&lt;br&gt;signed: &lt;font color=&quot;#9aa0b4&quot;&gt;HMAC, retried by the work queue, never to loopback&lt;/font&gt;" vertex="1">
+          <mxGeometry height="28" width="320" x="2174" y="1562" as="geometry" />
         </mxCell>
         <mxCell id="ai" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;dashed=1;dashPattern=6 4;" value="" vertex="1">
           <mxGeometry height="72" width="340" x="2160" y="1686" as="geometry" />
@@ -574,7 +574,7 @@
         <mxCell id="e-rel" edge="1" parent="1" source="iw" style="edgeStyle=none;html=1;strokeColor=#ec4899;strokeWidth=1.5;startArrow=oval;startFill=1;startSize=5;endArrow=block;endFill=1;endSize=6;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.7913;entryX=0;entryY=0.5000;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="rel" value="hourly vendors.refresh">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="e-hooks" edge="1" parent="1" source="iw" style="edgeStyle=none;html=1;strokeColor=#ec4899;strokeWidth=1.5;startArrow=oval;startFill=1;startSize=5;endArrow=block;endFill=1;endSize=6;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.8609;entryX=0;entryY=0.5000;exitDx=0;exitDy=0;entryDx=0;entryDy=0;dashed=1;" target="hooks" value="HTTPS POST">
+        <mxCell id="e-hooks" edge="1" parent="1" source="iw" style="edgeStyle=none;html=1;strokeColor=#ec4899;strokeWidth=1.5;startArrow=oval;startFill=1;startSize=5;endArrow=block;endFill=1;endSize=6;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.8609;entryX=0;entryY=0.5000;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="hooks" value="HTTPS POST">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e-ai" edge="1" parent="1" source="iw" style="edgeStyle=none;html=1;strokeColor=#ec4899;strokeWidth=1.5;startArrow=oval;startFill=1;startSize=5;endArrow=block;endFill=1;endSize=6;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.9862;entryX=0;entryY=0.5000;exitDx=0;exitDy=0;entryDx=0;entryDy=0;dashed=1;" target="ai" value="HTTPS">

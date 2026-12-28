@@ -51,6 +51,23 @@ func (s *Store) CommentPullRequests(ctx context.Context, acct kernel.AccountID, 
 	return out, nil
 }
 
+// OpenPullRequests reads the IDs of the open pull requests f selects, found
+// under the repository's current name as CommentPullRequests finds them.
+func (s *Store) OpenPullRequests(ctx context.Context, acct kernel.AccountID, f feedback.PullRequestFilter) ([]kernel.ULID, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT r.id`+commentRequestFrom+`
+		WHERE r.account_id=$1 AND r.integration_id=$2 AND coalesce(m.namespace,r.namespace)=$3 AND coalesce(m.name,r.repository)=$4 AND r.state='open'
+		AND $5 IN ('',r.provider_id) AND $6 IN ('',r.head_sha) AND $7 IN ('',r.base_branch) ORDER BY r.id`,
+		acct, f.Integration, f.Namespace, f.Repository, f.Number, f.Head, f.Base)
+	if err != nil {
+		return nil, fmt.Errorf("VCS open pull requests: %w", sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[kernel.ULID])
+	if err != nil {
+		return nil, fmt.Errorf("VCS open pull requests: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}
+
 // CommentPullRequest resolves a local target only within its owning account.
 func (s *Store) CommentPullRequest(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (feedback.CommentPullRequest, error) {
 	return commentRequest(tx.Q(ctx, s.db).QueryRow(ctx, `SELECT `+commentRequestColumns+commentRequestFrom+`
@@ -72,7 +89,8 @@ func (s *Store) BindComment(ctx context.Context, c feedback.Comment) (feedback.C
 		(account_id,id,integration_id,repository_id,pull_request,request_id,dedup_key,stack_id,run_id,run_created_at,binding)
 		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
 		ON CONFLICT(account_id,integration_id,repository_id,pull_request,dedup_key) DO UPDATE SET
-		binding=jsonb_set(CASE WHEN vcs_pr_comments.run_id IS NULL THEN jsonb_set(vcs_pr_comments.binding,'{body}',excluded.binding->'body') ELSE vcs_pr_comments.binding END,
+		binding=jsonb_set(CASE WHEN vcs_pr_comments.run_id IS NULL THEN (vcs_pr_comments.binding-'policy'-'space')||
+		jsonb_strip_nulls(jsonb_build_object('body',excluded.binding->'body','policy',excluded.binding->'policy','space',excluded.binding->'space')) ELSE vcs_pr_comments.binding END,
 		'{target,mapped}',to_jsonb(coalesce((vcs_pr_comments.binding#>>'{target,mapped}')::boolean,false) OR (excluded.binding#>>'{target,mapped}')::boolean)),
 		revision=vcs_pr_comments.revision+CASE WHEN vcs_pr_comments.run_id IS NULL AND
 		vcs_pr_comments.binding->>'body' IS DISTINCT FROM excluded.binding->>'body' THEN 1 ELSE 0 END

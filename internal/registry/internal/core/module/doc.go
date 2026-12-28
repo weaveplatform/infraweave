@@ -17,5 +17,6 @@
 // api packages, internal/kernel and platform/tx. ContextAttachments and
 // PolicyAttachments keep the contexts and policies attached to a module
 // for the configuration and policies domains; each module write tells
-// their Changes, and a move of a module asks their Guards.
+// their Changes, and a move of a module asks their Guards. BindWebhooks binds
+// the domain that keeps a module's webhooks, which a delete tells.
 package module

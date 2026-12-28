@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/kernel"
 )
 
 func TestUnitASkipSaysWhyThroughAWrap(t *testing.T) {
@@ -16,5 +17,17 @@ func TestUnitASkipSaysWhyThroughAWrap(t *testing.T) {
 	}
 	if got := err.Error(); got != "send: delivery skipped: Slack isn't connected" {
 		t.Errorf("a skip reads %q", got)
+	}
+}
+
+func TestUnitADeliverysIDIsMadeFromWhatItNames(t *testing.T) {
+	key := port.Key{Account: kernel.NewULID(), EventID: kernel.NewULID(), Sink: "webhook", Target: "pager"}
+	id := key.DeliveryID()
+	if id != key.DeliveryID() || !id.Time().Equal(key.EventID.Time()) {
+		t.Errorf("one delivery has the IDs %s and %s", id, key.DeliveryID())
+	}
+	key.RuleIndex = 1
+	if id == key.DeliveryID() {
+		t.Error("two rules' deliveries have one ID")
 	}
 }

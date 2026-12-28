@@ -21,11 +21,11 @@ Feature: Idempotency keys across replicas
 
   Scenario: A key in flight answers 409 on both replicas until its lock lapses
     Given the accountAdmin tenant holds the stack "probe"
-    And "POST /api/v1/stacks/probe/webhooks-integrations" with body '{"enabled":true,"endpoint":"https://hooks.example.com/infraweave"}' under key "k2" is in flight
-    Then "POST /api/v1/stacks/probe/webhooks-integrations" with body '{"enabled":true,"endpoint":"https://hooks.example.com/infraweave"}' and key "k2" through A answers a 409 problem "idempotency-key-in-flight"
-    And "POST /api/v1/stacks/probe/webhooks-integrations" with body '{"enabled":true,"endpoint":"https://hooks.example.com/infraweave"}' and key "k2" through B answers a 409 problem "idempotency-key-in-flight"
+    And "POST /api/v1/stacks/probe/migrate-vendor" with body '{"targetVendor":"OpenTofu"}' under key "k2" is in flight
+    Then "POST /api/v1/stacks/probe/migrate-vendor" with body '{"targetVendor":"OpenTofu"}' and key "k2" through A answers a 409 problem "idempotency-key-in-flight"
+    And "POST /api/v1/stacks/probe/migrate-vendor" with body '{"targetVendor":"OpenTofu"}' and key "k2" through B answers a 409 problem "idempotency-key-in-flight"
     When the lock of key "k2" lapses
-    Then "POST /api/v1/stacks/probe/webhooks-integrations" with body '{"enabled":true,"endpoint":"https://hooks.example.com/infraweave"}' and key "k2" through B answers a 501 problem "not-implemented"
+    Then "POST /api/v1/stacks/probe/migrate-vendor" with body '{"targetVendor":"OpenTofu"}' and key "k2" through B answers a 501 problem "not-implemented"
     And key "k2" is no longer stored
 
   Scenario: A key reused with another request answers 422 on both replicas

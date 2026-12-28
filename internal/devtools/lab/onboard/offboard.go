@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/weaveplatform/infraweave/pkg/client/api"
 )
 
 // readyInterval is the wait between readiness probes.
@@ -215,13 +217,31 @@ func (c *Config) removeLeftovers(ctx context.Context, b *browser, account, runSp
 // those a gherkin feature scenario left: the ones it named, and the ones in
 // the run space or below it.
 func listLeftovers(ctx context.Context, b *browser, k leftoverKind, tree spaceTree) ([]named, error) {
-	all, err := listNamed(b, k.name+" list", func(cursor *string) (*http.Response, error) { return k.list(ctx, b, cursor) })
+	all, err := k.members(ctx, b, k.name+" list")
 	if err != nil {
 		return nil, err
 	}
 	return slices.DeleteFunc(all, func(item named) bool {
 		return !scenarios(item.called()) && !tree.holds(k, item)
 	}), nil
+}
+
+// members reads every page of k's list, and each member the list only names.
+func (k leftoverKind) members(ctx context.Context, b *browser, step string, as ...api.RequestEditorFn) ([]named, error) {
+	all, err := listNamed(b, step, func(cursor *string) (*http.Response, error) { return k.list(ctx, b, cursor, as...) })
+	if err != nil || k.whole == nil {
+		return all, err
+	}
+	for i, item := range all {
+		a, err := b.call(step, func() (*http.Response, error) { return k.whole(ctx, b, item.ID, as...) }, http.StatusOK)
+		if err != nil {
+			return nil, err
+		}
+		if err := a.decode(step, &all[i]); err != nil {
+			return nil, err
+		}
+	}
+	return all, nil
 }
 
 // listNamed reads every page list answers for step.
@@ -236,11 +256,25 @@ func listNamed(b *browser, step string, list func(cursor *string) (*http.Respons
 		var page struct {
 			Items      []named `json:"items"`
 			NextCursor *string `json:"nextCursor"`
+			// A search answers these in their place.
+			Edges []struct {
+				Node named `json:"node"`
+			} `json:"edges"`
+			PageInfo struct {
+				EndCursor   string `json:"endCursor"`
+				HasNextPage bool   `json:"hasNextPage"`
+			} `json:"pageInfo"`
 		}
 		if err := a.decode(step, &page); err != nil {
 			return nil, err
 		}
 		all = append(all, page.Items...)
+		for _, e := range page.Edges {
+			all = append(all, e.Node)
+		}
+		if page.PageInfo.HasNextPage {
+			page.NextCursor = &page.PageInfo.EndCursor
+		}
 		if page.NextCursor == nil || *page.NextCursor == "" {
 			return all, nil
 		}

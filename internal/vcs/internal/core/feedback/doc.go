@@ -63,7 +63,15 @@
 // acknowledgement commit together. Run creation time and ID order previous
 // plans even when a delayed older run reports after a newer one. Non-GitHub
 // providers acknowledge minimization as a no-op and keep all native comments.
-// Notification Upsert keys cannot use the reserved plan: namespace.
+//
+// # Notification comments
+//
+// Find answers the open pull requests of a stack's or module's current
+// repository by number, head and base, and none when its source names no
+// native integration, so a policy reaches no other repository. Upsert keeps
+// the policy a comment is from for its failure's report, and its keys cannot
+// use the reserved plan: namespace. A body over the provider's limit is
+// refused, or cut at its end with a note that says so when the rule allows it.
 //
 // # Dependencies
 //

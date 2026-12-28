@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"log/slog"
 	"math"
 	"time"
 
@@ -24,10 +25,35 @@ type Inbox interface {
 }
 
 // Server is the events domain's partial of the API's strict server.
-type Server struct{ inbox Inbox }
+type Server struct {
+	inbox    Inbox
+	webhooks Webhooks
+	attempts Attempts
+	spaces   Spaces
+	streams  Streams
+	stacks   Stacks
+	log      *slog.Logger
+}
 
-// New returns the partial over in.
-func New(in Inbox) Server { return Server{inbox: in} }
+// Deps are what the operations call. Spaces names the spaces of webhooks,
+// and Log takes what stopped a stream that was already open.
+type Deps struct {
+	Inbox    Inbox
+	Webhooks Webhooks
+	Attempts Attempts
+	Spaces   Spaces
+	Streams  Streams
+	Stacks   Stacks
+	Log      *slog.Logger
+}
+
+// New returns the partial over d.
+func New(d Deps) Server {
+	if d.Log == nil {
+		d.Log = slog.New(slog.DiscardHandler)
+	}
+	return Server{inbox: d.Inbox, webhooks: d.Webhooks, attempts: d.Attempts, spaces: d.Spaces, streams: d.Streams, stacks: d.Stacks, log: d.Log}
+}
 
 // NotificationCount counts the open entries of the caller's account.
 func (s Server) NotificationCount(ctx context.Context, _ api.NotificationCountRequestObject) (api.NotificationCountResponseObject, error) {

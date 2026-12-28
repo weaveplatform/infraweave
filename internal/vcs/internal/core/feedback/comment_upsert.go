@@ -19,8 +19,10 @@ func (s *Service) Upsert(ctx context.Context, acct kernel.AccountID, input vcsap
 	if !tx.In(ctx) {
 		return queue.ErrNoTransaction
 	}
-	marker, err := port.CommentMarker(input.DedupKey)
-	if err != nil || acct.IsZero() || input.PullRequest.IsZero() || input.Body == "" || strings.HasPrefix(input.DedupKey, "plan:") || s.comments == nil {
+	if _, err := port.CommentMarker(
+		input.DedupKey,
+	); err != nil || acct.IsZero() || input.PullRequest.IsZero() || input.Body == "" || strings.HasPrefix(input.DedupKey, "plan:") ||
+		s.comments == nil {
 		return vcsapi.ErrCommentInput
 	}
 	if s.hold == nil {
@@ -36,16 +38,16 @@ func (s *Service) Upsert(ctx context.Context, acct kernel.AccountID, input vcsap
 	if err != nil {
 		return err //nolint:wrapcheck // store names its read
 	}
+	if !pr.Open {
+		return vcsapi.ErrCommentNotFound
+	}
 	provider := s.comments.Providers[pr.Provider]
 	if provider == nil {
 		return vcsapi.ErrCommentInput
 	}
-	body := input.Body
-	if !port.HasCommentMarker(body, input.DedupKey) {
-		body = strings.TrimRight(body, "\n") + "\n\n" + marker
-	}
-	if port.ValidateCommentRequest(port.CommentRequest{PullRequest: pr.Number, DedupKey: input.DedupKey, Body: body}, provider.Presentation()) != nil {
-		return vcsapi.ErrCommentInput
+	body, err := fitComment(input.Body, input.DedupKey, input.Truncate, provider.Presentation())
+	if err != nil {
+		return err
 	}
 	in, found, err := s.comments.Integrations.Binding(ctx, acct, pr.Provider, &pr.Integration)
 	if err != nil {
@@ -56,7 +58,7 @@ func (s *Service) Upsert(ctx context.Context, acct kernel.AccountID, input vcsap
 	}
 	c := Comment{
 		Account: acct, ID: kernel.NewULID(), Target: pr, DedupKey: input.DedupKey,
-		NativeHost: commentHost(in.Settings), Body: body, Revision: 1,
+		NativeHost: commentHost(in.Settings), Body: body, Revision: 1, Policy: input.Policy, Space: input.Space,
 	}
 	return s.queueComment(ctx, c)
 }

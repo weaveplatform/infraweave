@@ -284,7 +284,11 @@ func (f *fake) platformRoutes() http.Handler {
 		r.Delete("/api-keys/{key}", f.keyDelete)
 		for _, k := range leftoverKinds {
 			route := k.collection
-			r.Get("/"+route, f.entityList(route))
+			if k.whole != nil {
+				r.Post("/"+route+"/search", f.entitySearch(route))
+			} else {
+				r.Get("/"+route, f.entityList(route))
+			}
 			r.Get("/"+route+"/{id}", f.entityRead(route))
 			r.Delete("/"+route+"/{id}", f.entityDelete(route))
 		}
@@ -687,6 +691,11 @@ func (f *fake) inAccount(w http.ResponseWriter, r *http.Request) string {
 		f.answer(w, http.StatusForbidden, nil)
 		return ""
 	}
+	// A search reads: it needs no idempotency key, and the Origin only with a
+	// cookie.
+	if strings.HasSuffix(r.URL.Path, "/search") && (r.Header.Get("Authorization") != "" || f.writeOrigin(r)) {
+		return s.account
+	}
 	if r.Method != http.MethodGet && f.write(w, r, "account") == nil {
 		return ""
 	}
@@ -841,6 +850,32 @@ func (f *fake) entityList(route string) http.HandlerFunc {
 	}
 }
 
+// entitySearch answers the IDs of the account's entities of route a page of
+// one at a time, as entityList does the whole entities.
+func (f *fake) entitySearch(route string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			After string `json:"after"`
+		}
+		account := f.inAccount(w, r)
+		if account == "" || !decodeBody(r, &in) {
+			return
+		}
+		var ids []string
+		for key, e := range f.entities {
+			if id, ok := strings.CutPrefix(key, route+"/"); ok && e.account == account && id > in.After {
+				ids = append(ids, id)
+			}
+		}
+		slices.Sort(ids)
+		edges, info := []map[string]any{}, map[string]any{"endCursor": "", "hasNextPage": len(ids) > 1}
+		if len(ids) > 0 {
+			edges, info["endCursor"] = append(edges, map[string]any{"node": map[string]string{"id": ids[0]}}), ids[0]
+		}
+		f.answer(w, http.StatusOK, map[string]any{"edges": edges, "pageInfo": info})
+	}
+}
+
 // entity answers the account's entity of route the request names, or nil
 // after answering 404.
 func (f *fake) entity(w http.ResponseWriter, r *http.Request, route, account string) *fakeEntity {
@@ -859,7 +894,7 @@ func (f *fake) entityRead(route string) http.HandlerFunc {
 			return
 		}
 		if e := f.entity(w, r, route, account); e != nil {
-			f.answer(w, http.StatusOK, map[string]string{"id": chi.URLParam(r, "id"), "name": e.name})
+			f.answer(w, http.StatusOK, map[string]string{"id": chi.URLParam(r, "id"), "name": e.name, "space": e.space})
 		}
 	}
 }

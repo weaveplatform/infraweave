@@ -151,7 +151,7 @@ func TestUnitADeliveryEndsAsItsSinkAnswers(t *testing.T) {
 			if err != nil || w.state != tt.state || w.reason != tt.reason || w.completed != 1 || w.counted[tt.sink+" "+string(tt.state)] != 1 {
 				t.Errorf("%v, settled %q for %q, counted %v", err, w.state, w.reason, w.counted)
 			}
-			if (w.remember == 1) != (tt.state == port.Delivered) {
+			if (w.remember == 1) != (tt.state != port.Skipped) {
 				t.Errorf("remembered %d times", w.remember)
 			}
 			if !tt.report {

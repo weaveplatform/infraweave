@@ -203,8 +203,9 @@ func (a Authenticator) Middleware(access func(*http.Request) accessapi.Access) f
 			}
 			reach := reaches[acc]
 			var (
-				p   kernel.Principal
-				err error
+				p     kernel.Principal
+				again accessapi.Reauthenticate
+				err   error
 			)
 			if a.state {
 				var c token.Claims
@@ -218,10 +219,20 @@ func (a Authenticator) Middleware(access func(*http.Request) accessapi.Access) f
 					p, c, err = a.token(r.Context(), raw, reach)
 				}
 				rec.token, rec.expiry, rec.workerSerial = raw, c.Expiry, c.WorkerSerial
+				if acc != accessapi.Runner {
+					again = func(ctx context.Context) (kernel.Principal, time.Time, error) {
+						p, c, err := a.token(ctx, raw, reach)
+						return p, c.Expiry, ended(err)
+					}
+				}
 			} else if secret, ok := a.cookie(r); ok {
 				var ss session.Session
 				p, ss, err = a.browser(r.Context(), secret, reach)
 				rec.browser, rec.expiry = true, ss.ExpiresAt
+				again = func(ctx context.Context) (kernel.Principal, time.Time, error) {
+					p, ss, err := a.browser(ctx, secret, reach)
+					return p, ss.ExpiresAt, ended(err)
+				}
 			} else {
 				err = authn.ErrUnauthenticated
 			}
@@ -234,6 +245,9 @@ func (a Authenticator) Middleware(access func(*http.Request) accessapi.Access) f
 				return
 			}
 			ctx := kernel.WithPrincipal(context.WithValue(base, requestKey{}, rec), p)
+			if again != nil {
+				ctx = accessapi.WithReauthenticate(ctx, again)
+			}
 			if a.worker {
 				ctx = accessapi.WithBearer(
 					ctx,
@@ -243,6 +257,15 @@ func (a Authenticator) Middleware(access func(*http.Request) accessapi.Access) f
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+// ended is err as accessapi.Recheck reports a credential that no longer
+// authenticates.
+func ended(err error) error {
+	if errors.Is(err, authn.ErrUnauthenticated) {
+		return accessapi.ErrCredentialEnded
+	}
+	return err
 }
 
 // basic authenticates the state backend's HTTP Basic credentials sent

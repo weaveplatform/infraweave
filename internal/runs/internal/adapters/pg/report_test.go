@@ -200,6 +200,7 @@ func TestAccReportStore(t *testing.T) {
 	db.Close()
 	for name, err := range map[string]error{
 		"StateAt":    func() error { _, err := s.StateAt(ctx, acct, id, 1); return err }(),
+		"After":      func() error { _, _, err := s.After(ctx, acct, id, 1); return err }(),
 		"Indexed":    func() error { _, err := s.Indexed(ctx, run, 1, 0); return err }(),
 		"IndexChunk": s.IndexChunk(ctx, run, report.Chunk{FirstAt: at, LastAt: at}),
 		"Recorded": func() error {

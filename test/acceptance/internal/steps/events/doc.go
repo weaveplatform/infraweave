@@ -1,5 +1,5 @@
 // Package events checks what an account is told of its events by the real
-// server: its policies' evaluations and its notification inbox.
+// server: its policies' evaluations, its notification inbox and its webhooks.
 //
 // # Input and output
 //

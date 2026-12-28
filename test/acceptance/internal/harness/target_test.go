@@ -78,6 +78,16 @@ func (a *deployedAPI) router() http.Handler {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"items": items})
 	})
+	r.Post("/api/v1/{collection}/search", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		ids := a.kept[chi.URLParam(r, "collection")]
+		edges := make([]map[string]any, 0, len(ids))
+		for _, id := range ids {
+			edges = append(edges, map[string]any{"node": map[string]string{"id": id}})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"edges": edges})
+	})
 	r.Post("/api/v1/{collection}", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Name string `json:"name"`
@@ -262,6 +272,7 @@ func TestUnitADeployedTargetDeletesWhatAScenarioCreatedNewestFirst(t *testing.T)
 	for _, send := range []struct{ path, body string }{
 		{"/api/v1/spaces", `{"name":"{prefix}team"}`},
 		{"/api/v1/gitlab-integrations", `{"name":"{prefix}lab"}`},
+		{"/api/v1/named-webhooks-integrations", `{"name":"{prefix}hook"}`},
 		{"/api/v1/stacks", `{"name":"{prefix}infra"}`},
 		{"/api/v1/spaces/x", `{"name":"not a collection"}`},
 	} {
@@ -271,18 +282,27 @@ func TestUnitADeployedTargetDeletesWhatAScenarioCreatedNewestFirst(t *testing.T)
 	}
 	prefix := w.IDs[PrefixID]
 	if got, want := paths(w.created()), []string{
-		"/api/v1/spaces/" + prefix + "team", "/api/v1/gitlab-integrations/" + prefix + "lab", "/api/v1/stacks/" + prefix + "infra",
+		"/api/v1/spaces/" + prefix + "team", "/api/v1/gitlab-integrations/" + prefix + "lab",
+		"/api/v1/named-webhooks-integrations/" + prefix + "hook", "/api/v1/stacks/" + prefix + "infra",
 	}; !slices.Equal(got, want) {
 		t.Errorf("created %v; want %v", got, want)
 	}
 	left, err := d.Leftovers(t.Context())
-	if err != nil || len(left) != 2 {
+	if err != nil || len(left) != 3 {
 		t.Errorf("before cleanup, leftovers %v, %v", left, err)
 	}
 	if err := d.end(t.Context(), w); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"stacks/" + prefix + "infra", "gitlab-integrations/" + prefix + "lab", "spaces/" + prefix + "team"}; !slices.Equal(api.deletes, want) {
+	if want := []string{
+		"stacks/" + prefix + "infra",
+		"named-webhooks-integrations/" + prefix + "hook",
+		"gitlab-integrations/" + prefix + "lab",
+		"spaces/" + prefix + "team",
+	}; !slices.Equal(
+		api.deletes,
+		want,
+	) {
 		t.Errorf("deleted %v; want %v", api.deletes, want)
 	}
 	if left, err := d.Leftovers(t.Context()); err != nil || len(left) != 0 {

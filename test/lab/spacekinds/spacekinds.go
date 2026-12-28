@@ -7,8 +7,10 @@ type Kind struct {
 	// Collections are the REST collections below /api/v1/ whose members a
 	// POST creates and a DELETE of /<collection>/<id> removes.
 	Collections []string
-	// Lists are the REST collections below /api/v1/ whose GET lists them.
-	Lists []string
+	// Lists are the REST collections below /api/v1/ whose GET lists them, or,
+	// when Searched, whose /search does.
+	Lists    []string
+	Searched bool
 	// Attaches is whether other kinds are attached to a member, which
 	// keeps those from being deleted before it.
 	Attaches bool
@@ -35,5 +37,6 @@ var All = []Kind{
 		},
 		Lists: []string{"vcs-integrations"},
 	},
+	{Guard: "webhooks", Collections: []string{"named-webhooks-integrations"}, Lists: []string{"named-webhooks-integrations"}, Searched: true},
 	{Guard: "worker pools", Collections: []string{"worker-pools"}, Lists: []string{"worker-pools"}},
 }

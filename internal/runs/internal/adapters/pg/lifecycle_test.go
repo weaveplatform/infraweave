@@ -486,6 +486,7 @@ func TestAccLifecycleCreate(t *testing.T) {
 	if doc.State != kernel.RunStateQueued || doc.Run.ID != run.ID ||
 		doc.Run.Commit.Hash != "abc123" || doc.Run.Commit.Author != "Alice" ||
 		doc.Run.CreatedAt != run.CreatedAt.UnixNano() || doc.Stack.ID != "network" ||
+		doc.WorkerPool == nil || !doc.WorkerPool.Public || doc.WorkerPool.ID != nil ||
 		doc.Stack.ULID != w.stack || doc.Note != nil || *doc.Run.TriggeredBy != "alice" {
 		t.Errorf("document %+v", doc)
 	}

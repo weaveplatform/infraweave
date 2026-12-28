@@ -938,6 +938,50 @@ func (UnimplementedStrict) Name(context.Context, NameRequestObject) (NameRespons
 	return nil, &problem.NotImplementedError{OperationID: "name", Route: "GET /name"}
 }
 
+func (UnimplementedStrict) NamedWebhooksIntegrationCreate(context.Context, NamedWebhooksIntegrationCreateRequestObject) (NamedWebhooksIntegrationCreateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationCreate", Route: "POST /named-webhooks-integrations"}
+}
+
+func (UnimplementedStrict) SearchNamedWebhooksIntegrations(context.Context, SearchNamedWebhooksIntegrationsRequestObject) (SearchNamedWebhooksIntegrationsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "searchNamedWebhooksIntegrations", Route: "POST /named-webhooks-integrations/search"}
+}
+
+func (UnimplementedStrict) SearchNamedWebhooksIntegrationsSuggestions(context.Context, SearchNamedWebhooksIntegrationsSuggestionsRequestObject) (SearchNamedWebhooksIntegrationsSuggestionsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "searchNamedWebhooksIntegrationsSuggestions", Route: "POST /named-webhooks-integrations/search/suggestions"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegrationDelete(context.Context, NamedWebhooksIntegrationDeleteRequestObject) (NamedWebhooksIntegrationDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationDelete", Route: "DELETE /named-webhooks-integrations/{namedWebhooksIntegrationId}"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegration(context.Context, NamedWebhooksIntegrationRequestObject) (NamedWebhooksIntegrationResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegration", Route: "GET /named-webhooks-integrations/{namedWebhooksIntegrationId}"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegrationPatch(context.Context, NamedWebhooksIntegrationPatchRequestObject) (NamedWebhooksIntegrationPatchResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationPatch", Route: "PATCH /named-webhooks-integrations/{namedWebhooksIntegrationId}"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegrationUpdate(context.Context, NamedWebhooksIntegrationUpdateRequestObject) (NamedWebhooksIntegrationUpdateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationUpdate", Route: "PUT /named-webhooks-integrations/{namedWebhooksIntegrationId}"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegrationDeleteHeaders(context.Context, NamedWebhooksIntegrationDeleteHeadersRequestObject) (NamedWebhooksIntegrationDeleteHeadersResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationDeleteHeaders", Route: "POST /named-webhooks-integrations/{namedWebhooksIntegrationId}/delete-headers"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegrationDeliveries(context.Context, NamedWebhooksIntegrationDeliveriesRequestObject) (NamedWebhooksIntegrationDeliveriesResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationDeliveries", Route: "GET /named-webhooks-integrations/{namedWebhooksIntegrationId}/deliveries"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegrationDeliveryDetails(context.Context, NamedWebhooksIntegrationDeliveryDetailsRequestObject) (NamedWebhooksIntegrationDeliveryDetailsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationDeliveryDetails", Route: "GET /named-webhooks-integrations/{namedWebhooksIntegrationId}/delivery-details"}
+}
+
+func (UnimplementedStrict) NamedWebhooksIntegrationSetHeaders(context.Context, NamedWebhooksIntegrationSetHeadersRequestObject) (NamedWebhooksIntegrationSetHeadersResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "namedWebhooksIntegrationSetHeaders", Route: "POST /named-webhooks-integrations/{namedWebhooksIntegrationId}/set-headers"}
+}
+
 func (UnimplementedStrict) NotificationCount(context.Context, NotificationCountRequestObject) (NotificationCountResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "notificationCount", Route: "GET /notification-count"}
 }
@@ -1222,6 +1266,10 @@ func (UnimplementedStrict) PublicWorkerPool(context.Context, PublicWorkerPoolReq
 	return nil, &problem.NotImplementedError{OperationID: "publicWorkerPool", Route: "GET /public-worker-pool"}
 }
 
+func (UnimplementedStrict) PublicWorkerPoolStream(context.Context, PublicWorkerPoolStreamRequestObject) (PublicWorkerPoolStreamResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "publicWorkerPoolStream", Route: "GET /public-worker-pool/stream"}
+}
+
 func (UnimplementedStrict) Repositories(context.Context, RepositoriesRequestObject) (RepositoriesResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "repositories", Route: "GET /repositories"}
 }
@@ -1294,12 +1342,20 @@ func (UnimplementedStrict) RunLogsDownloadURL(context.Context, RunLogsDownloadUR
 	return nil, &problem.NotImplementedError{OperationID: "runLogsDownloadURL", Route: "GET /runs/{runId}/logs-download-url"}
 }
 
+func (UnimplementedStrict) RunLogsStream(context.Context, RunLogsStreamRequestObject) (RunLogsStreamResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "runLogsStream", Route: "GET /runs/{runId}/logs/stream"}
+}
+
 func (UnimplementedStrict) RunPolicyReceiptSample(context.Context, RunPolicyReceiptSampleRequestObject) (RunPolicyReceiptSampleResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "runPolicyReceiptSample", Route: "GET /runs/{runId}/policy-receipt-sample"}
 }
 
 func (UnimplementedStrict) RunStack(context.Context, RunStackRequestObject) (RunStackResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "runStack", Route: "GET /runs/{runId}/stack"}
+}
+
+func (UnimplementedStrict) RunStream(context.Context, RunStreamRequestObject) (RunStreamResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "runStream", Route: "GET /runs/{runId}/stream"}
 }
 
 func (UnimplementedStrict) SamlDelete(context.Context, SamlDeleteRequestObject) (SamlDeleteResponseObject, error) {
@@ -1714,6 +1770,10 @@ func (UnimplementedStrict) RunReview(context.Context, RunReviewRequestObject) (R
 	return nil, &problem.NotImplementedError{OperationID: "runReview", Route: "POST /stacks/{stackId}/runs/review"}
 }
 
+func (UnimplementedStrict) StackRunsStream(context.Context, StackRunsStreamRequestObject) (StackRunsStreamResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "stackRunsStream", Route: "GET /stacks/{stackId}/runs/stream"}
+}
+
 func (UnimplementedStrict) RunCancel(context.Context, RunCancelRequestObject) (RunCancelResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "runCancel", Route: "POST /stacks/{stackId}/runs/{runId}/cancel"}
 }
@@ -1878,12 +1938,24 @@ func (UnimplementedStrict) WebhooksIntegrationDelete(context.Context, WebhooksIn
 	return nil, &problem.NotImplementedError{OperationID: "webhooksIntegrationDelete", Route: "DELETE /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}"}
 }
 
+func (UnimplementedStrict) WebhooksIntegration(context.Context, WebhooksIntegrationRequestObject) (WebhooksIntegrationResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "webhooksIntegration", Route: "GET /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}"}
+}
+
 func (UnimplementedStrict) WebhooksIntegrationPatch(context.Context, WebhooksIntegrationPatchRequestObject) (WebhooksIntegrationPatchResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "webhooksIntegrationPatch", Route: "PATCH /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}"}
 }
 
 func (UnimplementedStrict) WebhooksIntegrationUpdate(context.Context, WebhooksIntegrationUpdateRequestObject) (WebhooksIntegrationUpdateResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "webhooksIntegrationUpdate", Route: "PUT /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}"}
+}
+
+func (UnimplementedStrict) WebhooksIntegrationDeliveries(context.Context, WebhooksIntegrationDeliveriesRequestObject) (WebhooksIntegrationDeliveriesResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "webhooksIntegrationDeliveries", Route: "GET /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}/deliveries"}
+}
+
+func (UnimplementedStrict) WebhooksIntegrationDeliveryDetails(context.Context, WebhooksIntegrationDeliveryDetailsRequestObject) (WebhooksIntegrationDeliveryDetailsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "webhooksIntegrationDeliveryDetails", Route: "GET /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}/delivery-details"}
 }
 
 func (UnimplementedStrict) StateUploadUrl(context.Context, StateUploadUrlRequestObject) (StateUploadUrlResponseObject, error) {
@@ -2208,6 +2280,10 @@ func (UnimplementedStrict) WorkerPoolSearchWorkers(context.Context, WorkerPoolSe
 
 func (UnimplementedStrict) WorkerPoolSearchWorkersSuggestions(context.Context, WorkerPoolSearchWorkersSuggestionsRequestObject) (WorkerPoolSearchWorkersSuggestionsResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "workerPoolSearchWorkersSuggestions", Route: "GET /worker-pools/{workerPoolId}/search-workers-suggestions"}
+}
+
+func (UnimplementedStrict) WorkerPoolStream(context.Context, WorkerPoolStreamRequestObject) (WorkerPoolStreamResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "workerPoolStream", Route: "GET /worker-pools/{workerPoolId}/stream"}
 }
 
 func (UnimplementedStrict) WorkerDrainSet(context.Context, WorkerDrainSetRequestObject) (WorkerDrainSetResponseObject, error) {

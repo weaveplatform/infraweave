@@ -174,16 +174,18 @@ type Store interface {
 	Claimed(ctx context.Context, id kernel.ULID) error
 	// Remove deletes the worker id; ErrNotFound when none.
 	Remove(ctx context.Context, id kernel.ULID) error
-	// MarkOffline marks the workers last seen before before offline, of
-	// every account, and answers how many it marked.
-	MarkOffline(ctx context.Context, before time.Time) (int, error)
+	// MarkOffline marks up to limit workers last seen before before offline,
+	// of every account, skipping workers another transaction locks, and
+	// answers them.
+	MarkOffline(ctx context.Context, before time.Time, limit int) ([]Worker, error)
 	// Lost deletes the worker longest unseen of those last seen before
 	// before, of every account, skipping workers another transaction
-	// locks, and answers its ID; false when none is left.
-	Lost(ctx context.Context, before time.Time) (kernel.ULID, bool, error)
-	// Drain sets the drain flag of acct's worker id of pool and wakes the
-	// pool's held polls; ErrNotFound when the pool has no such worker.
-	Drain(ctx context.Context, acct kernel.AccountID, pool, id kernel.ULID, drain bool) (Worker, error)
+	// locks, and answers it; false when none is left.
+	Lost(ctx context.Context, before time.Time) (Worker, bool, error)
+	// Drain sets the drain flag of acct's worker id of pool, wakes the pool's
+	// held polls, and answers the worker and whether its flag was another;
+	// ErrNotFound when the pool has no such worker.
+	Drain(ctx context.Context, acct kernel.AccountID, pool, id kernel.ULID, drain bool) (Worker, bool, error)
 	// Cycle marks every worker of acct's pool to cycle and wakes the
 	// pool's held polls.
 	Cycle(ctx context.Context, acct kernel.AccountID, pool kernel.ULID) error
@@ -235,7 +237,8 @@ type Limits interface {
 
 // Deps are what the service is constructed over: the store, the pool its
 // registrations begin transactions on, the tokens it mints, the limits a
-// new worker is checked against (none when nil), Version, the server's
+// new worker is checked against (none when nil), Events, which a private
+// worker's changes are appended to (none when nil), Version, the server's
 // version, which a launcher's must match to its minor version or the
 // one before, PollMax, the longest a poll is held, MaxWait when zero,
 // and the reap's clocks: OfflineAfter, worker.offline_after,
@@ -250,6 +253,7 @@ type Deps struct {
 	DB                     tx.Beginner
 	Tokens                 Tokens
 	Limits                 Limits
+	Events                 Events
 	Version                string
 	PollMax                time.Duration
 	OfflineAfter           time.Duration
@@ -267,6 +271,7 @@ type Service struct {
 	db                tx.Beginner
 	tokens            Tokens
 	limits            Limits
+	events            Events
 	scheduler         workersapi.Scheduler
 	reports           workersapi.Reports
 	liveness          workersapi.Liveness
@@ -292,7 +297,7 @@ func New(d Deps) *Service {
 	return &Service{
 		publicRegistries:  slices.Clone(d.PublicRegistries),
 		publicPoolEnabled: d.PublicPoolEnabled,
-		store:             d.Store, db: d.DB, tokens: d.Tokens, limits: d.Limits, version: d.Version,
+		store:             d.Store, db: d.DB, tokens: d.Tokens, limits: d.Limits, events: d.Events, version: d.Version,
 		pollMax: pollMax, clocks: newClocks(d), now: now, hub: newHub(),
 	}
 }
@@ -391,9 +396,12 @@ func (s *Service) Register(ctx context.Context, raw string) (Registration, error
 		if err != nil {
 			return err
 		}
-		if !resumed.IsZero() {
-			out.Worker = resumed
-			out.Token, err = s.tokens.WorkerToken(ctx, resumed, p.Serial)
+		if !resumed.ID.IsZero() {
+			out.Worker = resumed.ID
+			if err := s.tell(ctx, workersapi.WorkerRegistered, resumed); err != nil {
+				return err
+			}
+			out.Token, err = s.tokens.WorkerToken(ctx, resumed.ID, p.Serial)
 			return err //nolint:wrapcheck // access names token issuance
 		}
 		if s.limits != nil && !p.Public {
@@ -409,6 +417,9 @@ func (s *Service) Register(ctx context.Context, raw string) (Registration, error
 		out.Worker = w.ID
 		if err := s.store.CreateWorker(ctx, w); err != nil {
 			return err //nolint:wrapcheck // the store names the write
+		}
+		if err := s.tell(ctx, workersapi.WorkerRegistered, w); err != nil {
+			return err
 		}
 		out.Token, err = s.tokens.WorkerToken(ctx, w.ID, p.Serial)
 		return err //nolint:wrapcheck // access names token issuance
@@ -492,38 +503,42 @@ func (s *Service) admit(ctx context.Context, c claims, leaf *x509.Certificate, i
 }
 
 // resume rewrites the worker named, when it is one of w's pool, with w's
-// registration, and answers its ID; the zero ID when there is none to
-// resume, which registers a new worker. A controller's registration
+// registration, and answers it; the zero Worker when there is none to
+// resume, which registers a new one. A controller's registration
 // resumes the worker of its slot instead, so a retry after a lost response
 // never registers a second worker for one slot. A resumed worker keeps its run
 // and its flags, and is not counted against private-workers again.
-func (s *Service) resume(ctx context.Context, named string, w Worker) (kernel.ULID, error) {
+func (s *Service) resume(ctx context.Context, named string, w Worker) (Worker, error) {
 	if w.Slot != nil {
 		old, err := s.store.SlotWorker(ctx, w.Pool, *w.Slot)
 		if errors.Is(err, ErrNotFound) {
-			return kernel.ULID{}, nil
+			return Worker{}, nil
 		}
 		if err != nil {
-			return kernel.ULID{}, err //nolint:wrapcheck // the store names the read
+			return Worker{}, err //nolint:wrapcheck // the store names the read
 		}
-		w.ID = old.ID
-		return old.ID, s.store.Resume(ctx, w) //nolint:wrapcheck // the store names the write
+		return s.rewrite(ctx, old, w)
 	}
 	id, err := kernel.ParseULID(named)
 	if named == "" || err != nil {
-		return kernel.ULID{}, nil
+		return Worker{}, nil
 	}
 	old, _, err := s.store.Worker(ctx, id, true)
 	switch {
 	case errors.Is(err, ErrNotFound):
-		return kernel.ULID{}, nil
+		return Worker{}, nil
 	case err != nil:
-		return kernel.ULID{}, err //nolint:wrapcheck // the store names the read
+		return Worker{}, err //nolint:wrapcheck // the store names the read
 	case old.Account != w.Account || old.Pool != w.Pool || old.Public && old.Serial != w.Serial:
-		return kernel.ULID{}, nil
+		return Worker{}, nil
 	}
-	w.ID = id
-	return id, s.store.Resume(ctx, w) //nolint:wrapcheck // the store names the write
+	return s.rewrite(ctx, old, w)
+}
+
+// rewrite gives old the registration w.
+func (s *Service) rewrite(ctx context.Context, old, w Worker) (Worker, error) {
+	w.ID, w.Busy, w.Drained = old.ID, old.Busy, old.Drained
+	return w, s.store.Resume(ctx, w) //nolint:wrapcheck // the store names the write
 }
 
 // verify checks that jws's x5c certificate chains to the pool CA ca, a

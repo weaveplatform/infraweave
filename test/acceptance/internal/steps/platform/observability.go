@@ -51,7 +51,7 @@ func (s *observeSteps) register(sc *godog.ScenarioContext) {
 		s.postAnswers,
 	)
 	sc.Step(
-		`^"POST ([^"]+)" with an Idempotency-Key eventually answers a (\d+) problem "([a-z-]+)"$`,
+		`^"POST ([^"]+)" with an Idempotency-Key eventually answers (\d+)$`,
 		s.postEventuallyAnswers,
 	)
 	sc.Step(
@@ -59,8 +59,7 @@ func (s *observeSteps) register(sc *godog.ScenarioContext) {
 		s.postRetrying,
 	)
 	sc.Step(`^the server logs a (\d+) for a POST$`, s.loggedStatus)
-	sc.Step(`^the request sent with the default retries is answered a (\d+) problem "([a-z-]+)"$`,
-		s.retriedAnswer)
+	sc.Step(`^the request sent with the default retries is answered (\d+)$`, s.retriedAnswer)
 	harness.ProcessOnly(sc, `^"GET ([^"]+)" on the admin listener eventually answers (\d+)$`, s.eventuallyAnswers)
 	harness.ProcessOnly(sc,
 		`^"GET ([^"]+)" on the admin listener eventually reports the check "([^"]+)" as (ok|fail)$`,
@@ -373,9 +372,7 @@ func (s *observeSteps) stopPostgres(ctx context.Context) error  { return s.w.Own
 func (s *observeSteps) startPostgres(ctx context.Context) error { return s.w.OwnPG.Start(ctx) }
 
 // probeBody is the body of every POST these scenarios send: a valid
-// webhooks integration, whose operation answers 501 once its stack is
-// found, so a request that reaches its handler is told apart from one
-// refused earlier.
+// webhook of a stack, which one request of a scenario creates.
 const probeBody = `{"enabled":true,"endpoint":"https://hooks.example.com/infraweave"}`
 
 // unavailableKey is the Idempotency-Key of every POST of the unavailability
@@ -408,22 +405,24 @@ func (s *observeSteps) postAnswers(ctx context.Context, path, code, slug string)
 	return nil
 }
 
-func (s *observeSteps) postEventuallyAnswers(ctx context.Context, path, code, slug string) error {
+func (s *observeSteps) postEventuallyAnswers(ctx context.Context, path string, code int) error {
 	return deps.Eventually(
 		ctx,
-		"POST "+path+" to answer "+code,
+		fmt.Sprintf("POST %s to answer %d", path, code),
 		func(ctx context.Context) (bool, error) {
-			if err := harness.IsProblem(
-				post(ctx, s.w.API, path),
-				"POST "+path,
-				code,
-				slug,
-			); err != nil {
+			if err := answered(post(ctx, s.w.API, path), "POST "+path, code); err != nil {
 				return false, err
 			}
 			return true, nil
 		},
 	)
+}
+
+func answered(resp harness.Response, what string, code int) error {
+	if resp.Status != code {
+		return fmt.Errorf("%w: %s answered %d, want %d: %w: %s", harness.ErrStep, what, resp.Status, code, resp.Err, resp.Body)
+	}
+	return nil
 }
 
 // postRetrying sends the POST through a client with pkg/sdk's DefaultRetry
@@ -470,10 +469,10 @@ func (s *observeSteps) loggedStatus(ctx context.Context, status int) error {
 	)
 }
 
-func (s *observeSteps) retriedAnswer(ctx context.Context, code, slug string) error {
+func (s *observeSteps) retriedAnswer(ctx context.Context, code int) error {
 	select {
 	case resp := <-s.retried:
-		return harness.IsProblem(resp, "the retried POST", code, slug)
+		return answered(resp, "the retried POST", code)
 	case <-time.After(deps.WaitLimit):
 		return fmt.Errorf("%w: the retried POST got no answer", harness.ErrStep)
 	case <-ctx.Done():

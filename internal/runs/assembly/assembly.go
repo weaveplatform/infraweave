@@ -363,6 +363,9 @@ func New(d Deps) *Domain {
 	}
 }
 
+// FollowLogs reads a run's whole log step by step, for the event streams.
+func (d *Domain) FollowLogs() runsapi.LogFollower { return http.NewFollower(d.logs) }
+
 // PoolAssignments supplies the ownership release and reset guard of pools.
 func (d *Domain) PoolAssignments() workersapi.PoolAssignments { return d.store }
 

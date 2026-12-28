@@ -37,3 +37,36 @@ func TestUnitEventDeliverySettingsRefusals(t *testing.T) {
 		})
 	}
 }
+
+func TestUnitWebhookDeliverySettings(t *testing.T) {
+	t.Setenv("INFRAWEAVE_EVENTS_WEBHOOKS_TIMEOUT", "5s")
+	c, err := loadArgs(t, "--config", writeFile(t, "events:\n  webhooks:\n    fips: true\n    blocked_cidrs: [10.0.0.0/8]\n"))
+	if got := c.Events.Webhooks; err != nil || !got.FIPS || got.Timeout != 5*time.Second || got.MaxBody != 5<<20 || len(got.BlockedCIDRs) != 1 ||
+		got.BlockedCIDRs[0] != "10.0.0.0/8" {
+		t.Errorf("load = %+v, %v", c.Events.Webhooks, err)
+	}
+	if _, err := loadArgs(
+		t,
+		"--config",
+		writeFile(t, "events:\n  webhooks:\n    blocked_cidrs: [everything]\n"),
+	); err == nil ||
+		!strings.Contains(err.Error(), "events.webhooks.blocked_cidrs") {
+		t.Errorf("a range that is none: %v", err)
+	}
+}
+
+func TestUnitStreamSettings(t *testing.T) {
+	t.Setenv("INFRAWEAVE_EVENTS_STREAMS_BUFFER", "2048")
+	c, err := loadArgs(t, "--config", writeFile(t, "events:\n  streams:\n    max_per_identity: 3\n"))
+	if got := c.Events.Streams; err != nil || got.MaxPerIdentity != 3 || got.MaxPerReplica != 10_000 || got.Buffer != 2048 {
+		t.Errorf("load = %+v, %v", c.Events.Streams, err)
+	}
+	if _, err := loadArgs(
+		t,
+		"--config",
+		writeFile(t, "events:\n  streams:\n    max_per_replica: 0\n"),
+	); err == nil ||
+		!strings.Contains(err.Error(), "events.streams.max_per_replica") {
+		t.Errorf("no stream at all: %v", err)
+	}
+}

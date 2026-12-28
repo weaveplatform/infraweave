@@ -77,3 +77,84 @@ COMMENT ON COLUMN notifications.component_id IS
     'The entity the entry concerns, which target names for people, null when the event names none; a deleted entity keeps its entries.';
 COMMENT ON COLUMN notifications.text_hash IS
     'SHA-256 of title and body, which are too long for an index together.';
+
+CREATE TABLE webhooks (
+    account_id uuid NOT NULL,
+    id uuid NOT NULL,
+    kind text NOT NULL CHECK (kind IN ('named', 'stack', 'audit')),
+    space_id uuid,
+    stack_id uuid,
+    module_id uuid,
+    slug text,
+    name text,
+    endpoint text NOT NULL CHECK (endpoint <> ''),
+    secret_sealed bytea,
+    enabled boolean NOT NULL,
+    retry_on_failure boolean NOT NULL DEFAULT false,
+    labels text[] NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL,
+    version bigint NOT NULL DEFAULT 1,
+    PRIMARY KEY (account_id, id),
+    CHECK ((kind = 'named') = (space_id IS NOT NULL AND slug IS NOT NULL AND name IS NOT NULL)),
+    CHECK ((kind = 'stack') = (num_nonnulls(stack_id, module_id) = 1))
+);
+
+CREATE UNIQUE INDEX webhooks_name ON webhooks (account_id, name) WHERE kind = 'named';
+CREATE UNIQUE INDEX webhooks_slug ON webhooks (account_id, slug) WHERE kind = 'named';
+CREATE UNIQUE INDEX webhooks_stack_endpoint ON webhooks (account_id, stack_id, endpoint) WHERE stack_id IS NOT NULL;
+CREATE UNIQUE INDEX webhooks_module_endpoint ON webhooks (account_id, module_id, endpoint) WHERE module_id IS NOT NULL;
+CREATE UNIQUE INDEX webhooks_audit ON webhooks (account_id) WHERE kind = 'audit';
+CREATE INDEX webhooks_space ON webhooks (account_id, space_id) WHERE space_id IS NOT NULL;
+
+COMMENT ON COLUMN webhooks.kind IS
+    'named lives in a space and is named by policies, stack belongs to one stack or module, audit is the account''s own.';
+COMMENT ON COLUMN webhooks.slug IS
+    'The ID of a named webhook, made from its first name and kept when it is renamed.';
+
+-- A name keeps its case, and two that differ in case are two headers.
+CREATE TABLE webhook_secret_headers (
+    account_id uuid NOT NULL,
+    webhook_id uuid NOT NULL,
+    name text NOT NULL CHECK (name <> ''),
+    value_sealed bytea NOT NULL,
+    PRIMARY KEY (account_id, webhook_id, name),
+    FOREIGN KEY (account_id, webhook_id) REFERENCES webhooks (account_id, id) ON DELETE CASCADE
+);
+
+-- One row per request sent. It outlives its webhook, so that retention finds
+-- and deletes the bodies it names.
+CREATE TABLE webhook_deliveries (
+    account_id uuid NOT NULL,
+    id uuid NOT NULL,
+    webhook_id uuid NOT NULL,
+    delivery_id uuid NOT NULL,
+    status integer NOT NULL CHECK (status >= 0),
+    exchange_sealed bytea NOT NULL,
+    request_kept boolean NOT NULL,
+    response_kept boolean NOT NULL,
+    created_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, id)
+);
+
+CREATE INDEX webhook_deliveries_latest ON webhook_deliveries (account_id, webhook_id, created_at DESC, id DESC);
+CREATE INDEX webhook_deliveries_delivery ON webhook_deliveries (account_id, delivery_id);
+CREATE INDEX webhook_deliveries_created_at ON webhook_deliveries (created_at);
+
+COMMENT ON COLUMN webhook_deliveries.delivery_id IS
+    'The ID the receiver was given, which every attempt of one delivery shares.';
+COMMENT ON COLUMN webhook_deliveries.status IS
+    'The answer''s HTTP status, 0 without an answer.';
+COMMENT ON COLUMN webhook_deliveries.exchange_sealed IS
+    'The headers sent and answered, with the webhook''s secrets left out, and why there is no answer.';
+
+CREATE TABLE webhook_failure_counts (
+    account_id uuid NOT NULL,
+    webhook_id uuid NOT NULL,
+    failures integer NOT NULL CHECK (failures > 0),
+    PRIMARY KEY (account_id, webhook_id),
+    FOREIGN KEY (account_id, webhook_id) REFERENCES webhooks (account_id, id) ON DELETE CASCADE
+);
+
+COMMENT ON COLUMN webhook_failure_counts.failures IS
+    'Deliveries that failed since the last one that did not; no row when there are none.';

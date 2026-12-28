@@ -235,7 +235,7 @@ func TestAccModuleRunCreation(t *testing.T) {
 		`"commit": {"tag": "", "url": "", "hash": "4f1c2d3", "author": "Alice", "message": "bump", `+
 		`"created_at": %d}, "created_at": %d, "updated_at": %d, "triggered_by": "alice", `+
 		`"drift_detection": false}, "note": null, "stack": {"id": "network", "name": "Network", `+
-		`"ulid": "%s"}, "state": "QUEUED", "username": "alice", "policy_receipts": [], `+
+		`"ulid": "%s"}, "state": "QUEUED", "username": "alice", "worker_pool": {"public": true}, "policy_receipts": [], `+
 		`"plan_policy_decision": null}`, stackRun.ID, ns, at, at, w.stack)
 	if len(stackDocs) != 1 || stackDocs[0] != wantDoc {
 		t.Errorf("the stack's task's documents are\n%q\nwant\n%s", stackDocs, wantDoc)
