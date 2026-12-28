@@ -348,7 +348,7 @@ Feature: Named webhooks
 
     @op:stackDelete @op:webhooksIntegrationCreate @case:success
     Scenario: Deleting a stack deletes its webhooks and what waits for them is not sent
-      Given the receiver "hook" always answers 503 with the Retry-After "3"
+      Given the receiver "hook" always answers 503 with the Retry-After "20"
       And token "h" sends "POST /api/v1/stacks/infra/webhooks-integrations" with '{"endpoint":"{hook}","enabled":true,"retryOnFailure":true}' through A
       And it answers 201
       And the answer's id names "own"
@@ -358,6 +358,7 @@ Feature: Named webhooks
       And token "h" eventually reads the run "run" in the state "READY" through B
       And token "h" sends "POST /api/v1/stacks/infra/runs/{run}/cancel" with '{}' through B
       And it answers 200
+      And the receiver "hook" is eventually told once each that the run "run" is "CANCELED,QUEUED,READY"
       When token "h" sends "DELETE /api/v1/stacks/infra" through A
       Then it answers 200
       And the 3 deliveries to webhooks are eventually skipped because "The webhook was deleted."
