@@ -9,7 +9,7 @@ terraform {
   required_providers {
     bitbucket = {
       source  = "DrFaust92/bitbucket"
-      version = "2.57.1"
+      version = "2.58.0"
     }
   }
 }
