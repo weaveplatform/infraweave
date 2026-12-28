@@ -47,7 +47,7 @@ Feature: Observability and health
     Then "GET /readyz" on the admin listener eventually answers 503
     And the API listener eventually refuses connections
     When the rest of the body arrives
-    Then the request in flight is answered 501
+    Then the request in flight is answered 201
     And the server exits 0
 
   Scenario: A second signal exits at once
@@ -69,7 +69,7 @@ Feature: Observability and health
     When its PostgreSQL stops
     Then "POST /api/v1/stacks/probe/webhooks-integrations" with an Idempotency-Key answers a 503 problem "service-unavailable" with Retry-After
     When its PostgreSQL starts again
-    Then "POST /api/v1/stacks/probe/webhooks-integrations" with an Idempotency-Key eventually answers a 501 problem "not-implemented"
+    Then "POST /api/v1/stacks/probe/webhooks-integrations" with an Idempotency-Key eventually answers 201
 
   Scenario: pkg/sdk's default retries ride out a short PostgreSQL outage
     Given a running infraweave server on a PostgreSQL of its own
@@ -78,4 +78,4 @@ Feature: Observability and health
     And "POST /api/v1/stacks/probe/webhooks-integrations" with an Idempotency-Key is sent with the SDK's default retries
     And the server logs a 503 for a POST
     And its PostgreSQL starts again
-    Then the request sent with the default retries is answered a 501 problem "not-implemented"
+    Then the request sent with the default retries is answered 201
