@@ -26501,6 +26501,7 @@ paths:
         - Stacks
       x-infraweave-cost: standard
       x-infraweave-divergence:
+        - if-match
         - rate-limit
       x-upstream: none
   /stacks/{stackId}/webhooks-integrations/{webhooksIntegrationId}/deliveries:
