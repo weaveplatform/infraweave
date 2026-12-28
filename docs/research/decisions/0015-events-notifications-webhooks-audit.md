@@ -272,6 +272,7 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   | Input | Answer |
   |---|---|
   | An endpoint that is no `http` or `https` URL | `endpoint must be a valid URL`; `http` is accepted |
+  | An endpoint with a user name or a password | `endpoint must not hold a user name or a password; set a secret header named Authorization instead` |
   | An empty endpoint | `endpoint must not be empty` |
   | A named webhook's name in use | `webhook integration with this name already exists for this account` |
   | A stack or module webhook's endpoint in use | `webhook integration with this endpoint already exists for this stack/module` |
@@ -281,7 +282,10 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   renamed. Secret header names keep their case and are distinct by it, and
   deleting a header that is not there succeeds. An empty name is refused by
   name, where Spacelift answers `internal error`, and `ftp`, which Spacelift
-  accepts, is refused, because no delivery to it can succeed.
+  accepts, is refused, because no delivery to it can succeed. An endpoint's
+  user name and password are refused because the endpoint is answered and
+  audited, while a secret header never is; what Spacelift does with them has
+  not been observed.
 - **Message text.** Every string a notification policy returns (a Slack or
   Teams `message`, an inbox `title` or `body`, a webhook `payload` string, a pull
   request `body`) is a text template of

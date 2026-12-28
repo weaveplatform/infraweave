@@ -267,6 +267,8 @@ func TestUnitWhatAWebhookCannotHold(t *testing.T) {
 		"no scheme":       {func(in *webhooks.Input) { in.Endpoint = "example.com" }, "/endpoint", `endpoint must be a valid URL (parse "example.com": invalid URI for request)`},
 		"ftp":             {func(in *webhooks.Input) { in.Endpoint = "ftp://example.com" }, "/endpoint", `endpoint must be a valid URL (the scheme "ftp" is not http or https)`},
 		"no host":         {func(in *webhooks.Input) { in.Endpoint = "https:///path" }, "/endpoint", "endpoint must be a valid URL (the host is missing)"},
+		"password":        {func(in *webhooks.Input) { in.Endpoint = "https://user:hidden@example.com" }, "/endpoint", "endpoint must not hold a user name or a password; set a secret header named Authorization instead"},
+		"user name":       {func(in *webhooks.Input) { in.Endpoint = "https://token@example.com" }, "/endpoint", "endpoint must not hold a user name or a password; set a secret header named Authorization instead"},
 		"an accepted one": {func(in *webhooks.Input) { in.Endpoint = "http://example.com" }, "", ""},
 	} {
 		f := newFixture()

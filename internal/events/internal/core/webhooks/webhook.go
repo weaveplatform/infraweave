@@ -190,6 +190,9 @@ func CheckEndpoint(endpoint string) *kernel.FieldError {
 		return refuse(kernel.ReasonFormat, fmt.Sprintf("endpoint must be a valid URL (%s)", err))
 	case u.Scheme != "http" && u.Scheme != "https":
 		return refuse(kernel.ReasonFormat, fmt.Sprintf("endpoint must be a valid URL (the scheme %q is not http or https)", u.Scheme))
+	case u.User != nil:
+		// An endpoint is answered and audited as it is.
+		return refuse(kernel.ReasonFormat, "endpoint must not hold a user name or a password; set a secret header named Authorization instead")
 	case u.Hostname() == "":
 		return refuse(kernel.ReasonFormat, "endpoint must be a valid URL (the host is missing)")
 	}

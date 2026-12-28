@@ -1,7 +1,6 @@
 package calling
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"net/url"
 	"slices"
@@ -42,12 +41,6 @@ func redactorOf(ep Endpoint) redactor {
 		add(value)
 		if _, credential, ok := strings.Cut(value, " "); ok && len(credential) >= minCredential {
 			add(credential)
-		}
-	}
-	if u, err := url.Parse(ep.URL); err == nil && u.User != nil {
-		if password, ok := u.User.Password(); ok {
-			add(password)
-			add(base64.StdEncoding.EncodeToString([]byte(u.User.Username() + ":" + password)))
 		}
 	}
 	return out

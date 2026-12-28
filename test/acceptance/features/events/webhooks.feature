@@ -69,6 +69,9 @@ Feature: Named webhooks
       When token "h" sends "POST /api/v1/named-webhooks-integrations" with '{"name":"New","space":"legacy","endpoint":"ftp://hooks.example.com","enabled":true,"labels":[]}' through A
       Then it answers a 422 problem "validation-failed"
       And the problem refuses the field "/endpoint" saying 'endpoint must be a valid URL (the scheme "ftp" is not http or https)'
+      When token "h" sends "POST /api/v1/named-webhooks-integrations" with '{"name":"New","space":"legacy","endpoint":"https://user:hidden@hooks.example.com","enabled":true,"labels":[]}' through A
+      Then it answers a 422 problem "validation-failed"
+      And the problem refuses the field "/endpoint" saying 'endpoint must not hold a user name or a password; set a secret header named Authorization instead'
       When token "h" sends "POST /api/v1/named-webhooks-integrations" with '{"name":" ","space":"legacy","endpoint":"https://hooks.example.com","enabled":true,"labels":[]}' through A
       Then it answers a 422 problem "validation-failed"
       And the problem refuses the field "/name" saying 'name must not be empty'
