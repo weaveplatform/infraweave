@@ -295,7 +295,8 @@ once by three rules.
 ### Shutdown
 
 On `SIGTERM` a replica:
-1. stops claiming;
+1. stops claiming; a claim it is making gets up to 5 seconds to answer, and the
+   jobs it took go back to `pending` without counting the attempt;
 2. lets running handlers finish for up to `queue.shutdown_grace` (default 30
    seconds);
 3. cancels the rest and returns their jobs to `pending` without counting the
