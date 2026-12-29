@@ -17,7 +17,9 @@ const threadPolicy = `package infraweave
 teams contains {"channel_id": %q, "thread_key": "chat-check"} if input.run_updated
 `
 
-// slow is longer than Teams waits for the answer to a button.
+// slow is meant to be longer than Teams waits for the answer to a button.
+// Microsoft documents a wait for the answer to a dialog, five seconds and two
+// more attempts, and none for a button.
 //
 // ref: https://learn.microsoft.com/en-us/microsoftteams/platform/messaging-extensions/how-to/action-commands/respond-to-task-module-submit
 const slow = 15 * time.Second
@@ -28,7 +30,7 @@ func teamsOwnSteps(w *walk) []step {
 		{"An answer inside a thread is private", false, w.privateReply},
 		{"Where Teams refuses a private answer, a reply takes its place", false, w.fallback},
 		{"A reply in a thread changes in place", false, w.editedReply},
-		{"A button that Teams stops waiting for counts once", false, w.slowPress},
+		{"A button that is answered late counts once", false, w.slowPress},
 	}
 }
 
@@ -81,7 +83,7 @@ func (w *walk) slowPress(ctx context.Context) (result, string, error) {
 	w.in.Hold(slow)
 	w.op.Say(
 		fmt.Sprintf(
-			"On the reply about the second run, choose Discard, once. infraweave does it at once, but the answer reaches Teams only after %s, which is longer than Teams waits.",
+			"On the reply about the second run, choose Discard, once. infraweave does it at once, but the answer reaches Teams only after %s.",
 			slow,
 		),
 	)

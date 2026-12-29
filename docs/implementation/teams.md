@@ -16,6 +16,7 @@ To make the account's own bot, you need:
   sends messages and buttons to it.
 - **A Microsoft 365 tenant with Teams** and a licence that has it:
   [Microsoft 365 Basic, Standard, E1, E3, E5, Developer or Education](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/build-and-test/prepare-your-o365-tenant).
+  A plan whose name says "no Teams" needs the add-on Microsoft Teams Enterprise.
   A
   [developer sandbox](https://learn.microsoft.com/en-us/office/developer-program/microsoft-365-developer-program-faq)
   is only for Visual Studio subscribers and Microsoft partners, among others.

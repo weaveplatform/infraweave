@@ -2940,7 +2940,7 @@ fails.
 | The channel stops following the stack | yes | yes |
 | An answer inside a thread is private, or a reply where Teams refuses that | – | yes |
 | A reply in a thread changes in place | – | yes |
-| A button whose answer comes later than Teams waits counts once | – | yes |
+| A button that is answered after 15 seconds counts once | – | yes |
 | Removing the app disconnects infraweave | yes | yes |
 
 Microsoft documents nothing that makes Teams refuse a private answer to a

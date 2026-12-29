@@ -26,6 +26,9 @@ type service struct {
 	waiting string
 	// person begins what a run's history calls somebody of the service.
 	person string
+	// fallsBack says that an answer for one person becomes one for the channel
+	// where the service refuses the first.
+	fallsBack bool
 	// remove says how to remove the app.
 	remove string
 	// left is what of the check stays at the service.
@@ -54,7 +57,7 @@ var services = map[string]service{
 	"teams": {
 		name: "Microsoft Teams", kind: "MICROSOFT_TEAMS", channelField: "teamsChannelID", mention: "@infraweave", path: "/teams-integration",
 		follows: func(s api.Stack) bool { return s.Integrations.Teams.Activated },
-		waiting: "a yellow or amber heading", person: "Teams user ",
+		waiting: "a yellow or amber heading", person: "Teams user ", fallsBack: true,
 		remove: "Remove the app from the team: in Teams choose Apps, then Manage your apps, open the row of infraweave, and choose the bin beside the team.",
 		left:   "Delete the custom app in Teams, and in Azure the Azure Bot and its app registration, unless you keep them for another check.",
 		before: teamsSteps, after: teamsOwnSteps,
@@ -100,9 +103,8 @@ func (w *walk) refused(ctx context.Context) (result, string, error) {
 		return failed, refusedByAPI, nil
 	case follows:
 		return failed, "The channel follows the stack without access.", nil
-	case w.public:
-		// The refusal itself is right. Who saw it is a step of its own where
-		// the service may refuse to send it to one person.
+	case w.public && w.service.fallsBack:
+		// The refusal itself is right, and who saw it is a step of its own.
 		return passed, note, nil
 	}
 	return how, note, nil
