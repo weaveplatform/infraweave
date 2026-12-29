@@ -61,12 +61,12 @@ var Terraform = Tool{
 // OpenTofu serves @tofu, from its GitHub releases.
 var OpenTofu = Tool{
 	Name:      "tofu",
-	Version:   "1.13.13",
+	Version:   "1.13.14",
 	Download:  "https://github.com/opentofu/opentofu/releases/download/v%s/",
 	Signature: ".gpgsig",
 	SHA256: map[string]string{
-		"tofu_1.13.13_linux_amd64.zip": "fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068",
-		"tofu_1.13.13_linux_arm64.zip": "166c14e6ac6f13425a17f6167a2871f319ce6064c010d80b20138cc9047da235",
+		"tofu_1.13.14_linux_amd64.zip": "0d0db2d476be176904cb4f3052560ee9ca2c85cf6c8d707186988ffd4ef18bea",
+		"tofu_1.13.14_linux_arm64.zip": "fe9bfdd04b2dc8cd54ed840f19a8fb0fdd174f7a16f174a281c03f1bfaeb23f7",
 	},
 }
 
