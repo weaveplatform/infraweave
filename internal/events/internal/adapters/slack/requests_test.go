@@ -160,18 +160,19 @@ func TestUnitAPersonIsOfTheConnectedWorkspaceWhenSlackSaysSo(t *testing.T) {
 	for what, one := range map[string]struct {
 		user string
 		want bool
+		team string
 	}{
-		"of the workspace":                        {`{"team_id":"T1"}`, true},
-		"of a Grid organization with it":          {`{"team_id":"T9","enterprise_user":{"teams":["T8","T1"]}}`, true},
-		"of a Grid organization without it":       {`{"team_id":"T9","enterprise_user":{"teams":["T9"]}}`, false},
-		"of another company in a shared channel":  {`{"team_id":"T9","is_stranger":false}`, false},
-		"in a profile that names the workspace":   {`{"profile":{"team":"T1"}}`, false},
-		"of whom Slack says nothing":              {`{"id":"U1"}`, false},
-		"of whom Slack says it with empty values": {`{"team_id":"","enterprise_user":{"teams":[""]}}`, false},
+		"of the workspace":                        {`{"team_id":"T1"}`, true, "T1"},
+		"of a Grid organization with it":          {`{"team_id":"T9","enterprise_user":{"teams":["T8","T1"]}}`, true, "T9"},
+		"of a Grid organization without it":       {`{"team_id":"T9","enterprise_user":{"teams":["T9"]}}`, false, "T9"},
+		"of another company in a shared channel":  {`{"team_id":"T9","is_stranger":false}`, false, "T9"},
+		"in a profile that names the workspace":   {`{"profile":{"team":"T1"}}`, false, ""},
+		"of whom Slack says nothing":              {`{"id":"U1"}`, false, ""},
+		"of whom Slack says it with empty values": {`{"team_id":"","enterprise_user":{"teams":[""]}}`, false, ""},
 	} {
 		s.User("U1", json.RawMessage(one.user))
-		if got, err := c.Person(t.Context(), kernel.NewAccountID(), "U1"); err != nil || got.InTeam != one.want {
-			t.Errorf("a person %s: %v, %v", what, got.InTeam, err)
+		if got, err := c.Person(t.Context(), kernel.NewAccountID(), "U1"); err != nil || got.InTeam != one.want || got.Team != one.team {
+			t.Errorf("a person %s: %v of %q, %v", what, got.InTeam, got.Team, err)
 		}
 	}
 	s, client := fake(t)

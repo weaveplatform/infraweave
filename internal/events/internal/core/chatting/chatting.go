@@ -374,6 +374,11 @@ func (s *Service) admit(ctx context.Context, r *Request) (*Answer, *target, acce
 	}
 	person.ID, person.DisplayName = r.Chat.User.ID, cmp.Or(person.DisplayName, r.Chat.User.DisplayName)
 	r.Chat.User = person
+	// A button comes with the connected workspace whoever pressed it. A policy is
+	// asked about the person's own, and one that is not stated is refused.
+	if !person.InTeam {
+		r.Chat.Team = accessapi.ChatPlace{ID: person.Team}
+	}
 	access, err = s.d.Access.AuthorizeChat(ctx, r.Chat)
 	if errors.Is(err, kernel.ErrUnavailable) || ctx.Err() != nil {
 		return nil, nil, access, err //nolint:wrapcheck // the access domain names the read

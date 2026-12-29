@@ -26,8 +26,10 @@ type ChatRequest struct {
 	At      time.Time
 	Command string
 	Channel ChatPlace
-	Team    ChatPlace
-	User    ChatUser
+	// Team is the connected workspace or team for a person who belongs to it,
+	// and their own for anybody else, with an empty ID when it is not stated.
+	Team ChatPlace
+	User ChatUser
 }
 
 // ChatPlace names a channel, or the workspace or team it is in.
@@ -41,6 +43,9 @@ type ChatUser struct {
 	Deleted, HasTwoFactor, Admin, Owner, PrimaryOwner *bool
 	Restricted, UltraRestricted, Stranger             *bool
 
+	// Team is the ID of the workspace or team the person belongs to, empty when
+	// the chat system does not state it.
+	Team string
 	// InTeam is set when the chat system states that the person belongs to the
 	// workspace or team the account is connected to. Everybody else is an
 	// outsider, also one of whom nothing is stated: a channel can be shared with

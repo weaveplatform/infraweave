@@ -305,7 +305,7 @@ or applied changes, which needs read access **[D]** [slack][d-slack]. Two mechan
 
 | Mechanism | How | Source |
 |---|---|---|
-| Login policy | A login policy evaluated on every Slack read or mutation, with input `request.timestamp_ns`, `slack.channel` (`id`, `name`), `slack.command`, `slack.team` (`id`, `name`), `slack.user` (Slack's user object: `id`, `display_name`, `real_name`, `is_admin`, `is_owner`, `is_primary_owner`, `is_restricted`, `is_ultra_restricted`, `is_stranger`, `has_2fa`, `deleted`, `tz`, `enterprise`, `teams`) and `spaces[]`. The default for Slack requests is deny all; if any login policy fails or denies, the result is deny | **[D]** [slack][d-slack] [login policy][d-login] |
+| Login policy | A login policy evaluated on every Slack read or mutation, with input `request.timestamp_ns`, `slack.channel` (`id`, `name`), `slack.command`, `slack.team` (`id`, `name`; the workspace the person belongs to), `slack.user` (Slack's user object: `id`, `display_name`, `real_name`, `is_admin`, `is_owner`, `is_primary_owner`, `is_restricted`, `is_ultra_restricted`, `is_stranger`, `has_2fa`, `deleted`, `tz`, `enterprise`, `teams`) and `spaces[]`. The default for Slack requests is deny all; if any login policy fails or denies, the result is deny | **[D]** [slack][d-slack] [login policy][d-login] |
 | IAM user and channel grants | A user's Slack ID gives them their web permissions in Slack; a `ManagedUserGroupIntegration` of type `SLACK` grants space access rules to a whole Slack channel | **[D]** [IAM admin][d-iam-admin] **[G]** |
 
 `ManagedUserGroupIntegration` **[G]**: `id`, `integrationName`, `integrationType`

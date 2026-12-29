@@ -34,7 +34,20 @@ ways:
 - **A managed user's Slack member ID.** `slackMemberID` on the managed user
   gives that person their own permissions in every channel.
 - **A login policy.** In an account that uses login policies, the policy
-  alone decides, on `input.slack`. A policy that fails refuses.
+  alone decides, on `input.slack`. A policy that fails refuses. `input.slack.team.id`
+  is the workspace the person belongs to, so a policy that requires yours
+  refuses people of another company in a shared channel:
+
+  ```rego
+  package infraweave
+
+  allow if input.slack.team.id == "T0123456789"
+
+  roles["platform"]["space-writer"] if input.slack.team.id == "T0123456789"
+  ```
+
+  `is_stranger` does not tell them apart: Slack sets it to false for somebody
+  who shares a channel with the app.
 
 ## Commands
 

@@ -212,6 +212,19 @@ Feature: Acting on runs from Slack
       Then the person is told 'Sorry, we could not find the stack or Slack integration' as answer 2
       And every Slack request is done and 2 were answered
 
+    @op:runConfirm @case:denial
+    Scenario: A login policy that asks for the workspace refuses a person of another company
+      Given token "h" sends "POST /api/v1/policies" with '{"name":"Login","type":"LOGIN","body":"package infraweave\nallow if input.slack.team.id == \"T0ONE\"\nroles[\"legacy\"][\"space-writer\"] if input.slack.team.id == \"T0ONE\"\n"}' through A
+      And it answers 201
+      And token "h" sends "POST /api/v1/account/update-authorization-scheme" with '{"schema":"LOGIN_POLICIES"}' through B
+      And it answers 200
+      And Slack knows "U0EVE" of the workspace "T0OTHER" as "eve"
+      When "U0EVE" of the workspace "T0ONE" presses "run.confirm" on message 1 of the channel "C0OPS" through B
+      Then the person is told 'You are not allowed to write to this Stack, please adjust Slack permissions in your login policy or user management' as answer 1
+      And token "h" eventually reads the run "run" in the state "UNCONFIRMED" through A
+      When "U0GRACE" of the workspace "T0ONE" presses "run.confirm" on message 1 of the channel "C0OPS" through A
+      Then every Slack request is done and 1 was answered
+
     @op:managedUserGroupIntegrationCreate @op:runConfirm @case:denial
     Scenario: A person of another company in a shared channel does not confirm a run
       Given token "h" sends "POST /api/v1/managed-user-group-integrations" with '{"integrationName":"ops","integrationType":"SLACK","slackChannelID":"C0OPS","accessRules":[{"space":"legacy","spaceAccessLevel":"WRITE"}]}' through A

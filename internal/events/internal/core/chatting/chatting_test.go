@@ -52,6 +52,8 @@ type world struct {
 	fail    string
 	err     error
 	pruned  time.Time
+	// person says where the person belongs.
+	person accessapi.ChatUser
 	// other is the answer another job commits before this one holds a request.
 	other *chatting.Answer
 }
@@ -120,7 +122,7 @@ func (w *world) Audit(_ context.Context, e kernel.AuditEntry) error {
 }
 
 func (w *world) Person(_ context.Context, _ kernel.AccountID, id string) (accessapi.ChatUser, error) {
-	return accessapi.ChatUser{ID: id, DisplayName: "grace\u202e", Admin: new(true)}, w.at("person")
+	return accessapi.ChatUser{ID: id, DisplayName: "grace\u202e", Admin: new(true), Team: w.person.Team, InTeam: w.person.InTeam}, w.at("person")
 }
 
 func (w *world) Channel(_ context.Context, _ kernel.AccountID, id string) (posting.Channel, error) {
@@ -392,6 +394,33 @@ func TestUnitAChangeNamesThePersonAndTheManagedUser(t *testing.T) {
 	}
 	if w.asked.Account != account || w.asked.Channel.ID != "C1" || w.asked.User.Admin == nil || !w.asked.At.Equal(now) {
 		t.Errorf("asked %+v", w.asked)
+	}
+}
+
+// TestUnitThePolicyIsAskedAboutThePersonsWorkspace has a button in a shared
+// channel, which Slack sends with the connected workspace whoever pressed it.
+func TestUnitThePolicyIsAskedAboutThePersonsWorkspace(t *testing.T) {
+	connected := accessapi.ChatPlace{ID: "T1", Name: "acme"}
+	for name, tc := range map[string]struct {
+		person accessapi.ChatUser
+		want   accessapi.ChatPlace
+	}{
+		"of the connected workspace": {accessapi.ChatUser{Team: "T1", InTeam: true}, connected},
+		"of its organization":        {accessapi.ChatUser{Team: "T8", InTeam: true}, connected},
+		"of another company":         {accessapi.ChatUser{Team: "T9"}, accessapi.ChatPlace{ID: "T9"}},
+		"of no stated workspace":     {accessapi.ChatUser{}, accessapi.ChatPlace{}},
+	} {
+		w, s := newWorld()
+		w.everything()
+		w.person = tc.person
+		r := request(chatting.Confirm, run.String())
+		r.Chat.Team = connected
+		if err := w.ask(t, s, r); err != nil {
+			t.Fatal(err)
+		}
+		if w.asked.Team != tc.want {
+			t.Errorf("a person %s is asked about with the workspace %+v, want %+v", name, w.asked.Team, tc.want)
+		}
 	}
 }
 

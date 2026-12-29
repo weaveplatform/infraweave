@@ -72,7 +72,7 @@ func (c *Chat) Person(ctx context.Context, account kernel.AccountID, id string) 
 	user := accessapi.ChatUser{
 		ID: id, DisplayName: u.Profile.DisplayName, RealName: u.RealName, TimeZone: u.TZ, Deleted: u.Deleted, HasTwoFactor: u.TwoFactor,
 		Admin: u.Admin, Owner: u.Owner, PrimaryOwner: u.Primary, Restricted: u.Restricted, UltraRestricted: u.Ultra, Stranger: u.Stranger,
-		InTeam: w.TeamID != "" && u.Team == w.TeamID,
+		Team: u.Team, InTeam: w.TeamID != "" && u.Team == w.TeamID,
 	}
 	if e := u.Enterprise; e != nil {
 		user.InTeam = user.InTeam || w.TeamID != "" && slices.Contains(e.Teams, w.TeamID)
