@@ -54,13 +54,13 @@ const (
 	// and commit statuses, in place of hosted VCS providers.
 	//
 	// ref: decision 0016
-	ImageGitea = "gitea/gitea:28.5.0@sha256:619803f3608fee9d3689e7747343f09ca341230a0c32122740802609b097fa3d"
+	ImageGitea = "gitea/gitea:29.0.0@sha256:33bc0c980fc8e4b4760f14b4c0beeed6c0539127f8c14d7b1a474091b54b2605"
 	// ImageOAuth2Mock is navikt's mock-oauth2-server, the third-party
 	// OpenID Provider @oidc signs browsers in through: its issuers are path
 	// segments, and its sign-in form takes the subject and claims.
 	//
 	// ref: decision 0016
-	ImageOAuth2Mock = "ghcr.io/navikt/mock-oauth2-server:8.1.0@sha256:67da92438a93d4a79d5b7104c3bca6c150a12c21d8f5de154269bec741a2d531"
+	ImageOAuth2Mock = "ghcr.io/navikt/mock-oauth2-server:8.1.1@sha256:36b58904552c07891e57abd710b8e8423c227b89510744107f10369dcebdaee5"
 	// ImageDex is the OpenID Connect provider the runner's services root
 	// runs, so an organization onboards through a real provider: beside a
 	// deployed server, and for a cloud run behind the run's tunnel at a
