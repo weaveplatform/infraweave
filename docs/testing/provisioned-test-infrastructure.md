@@ -680,7 +680,8 @@ the time the others need:
 | `worker-cluster` on aws | 15 minutes | 4m58s |
 | `worker-cluster` on azure | 20 minutes | 6m49s |
 | `worker-cluster` on gcp, and on any other cloud | 40 minutes | more than 28 minutes; a regional GKE cluster with its node pool, NAT, router, subnet and network takes about 30 to 35 |
-| `hosting-deployment` | 25 minutes | 5m43s on aws, whose README allows 10 to 15 minutes; about 10 on gcp, by its README |
+| `hosting-deployment` on azure | 40 minutes | about 27 minutes, 25m29s of them the Container Apps environment |
+| `hosting-deployment` elsewhere | 25 minutes | 5m43s on aws, whose README allows 10 to 15 minutes; about 10 on gcp, by its README |
 
 `cleanupSeconds`, 3000, covers the longest chain: about 3 minutes of owner
 checks and added stages, the pool deployments, gcp's 40-minute cluster

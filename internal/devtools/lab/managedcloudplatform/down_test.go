@@ -1052,6 +1052,16 @@ func TestUnitEachStageDestroysWithinItsSizedBound(t *testing.T) {
 	}
 }
 
+// Azure deletes a Container Apps environment in more than 25 minutes, and the
+// hosting deployment's network goes only after it.
+func TestUnitAzuresHostingDeploymentIsDestroyedWithinABoundOfItsOwn(t *testing.T) {
+	for cloud, want := range map[string]time.Duration{"aws": 25 * time.Minute, "azure": 40 * time.Minute, "gcp": 25 * time.Minute} {
+		if got := destroyBound(capabilityprofile.RootHostingDeployment, cloud); got != want {
+			t.Errorf("%s destroys its hosting deployment within %s, want %s", cloud, got, want)
+		}
+	}
+}
+
 // Each cloud hosting environment's cleanup bound holds the longest
 // teardown its stages' destroy bounds allow, so raising one of them past
 // the cleanup bound fails here before a live run finds it.
