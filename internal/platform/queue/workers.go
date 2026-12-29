@@ -183,6 +183,12 @@ var errPanic = errors.New("handler panicked")
 // until its lease lapses instead of retrying on its backoff.
 const settleTimeout = 30 * time.Second
 
+// claimGrace bounds the claim a replica is making when it is told to stop. The
+// claim can be committed already, and a caller that gives up on it at once
+// never learns which jobs are its own: they stay running until their lease
+// lapses.
+const claimGrace = 5 * time.Second
+
 // Workers runs the registered kinds' jobs: a pool per logical queue with
 // that queue's worker count.
 type Workers struct {
@@ -276,6 +282,31 @@ func (w *Workers) Run(ctx context.Context) {
 	w.log.Info("queue workers stopped")
 }
 
+// claim takes up to n of p's jobs. When ctx ends meanwhile, it waits up to
+// claimGrace for the answer and hands the jobs back, so that a stopping replica
+// starts none and keeps none.
+func (w *Workers) claim(ctx context.Context, p *pool, n int) ([]Job, error) {
+	asking, giveUp := context.WithCancel(context.WithoutCancel(ctx))
+	defer giveUp()
+	defer context.AfterFunc(ctx, func() {
+		select {
+		case <-asking.Done():
+		case <-time.After(claimGrace):
+			giveUp()
+		}
+	})()
+	jobs, err := w.q.Claim(asking, p.name, p.kinds, n, w.cfg.Lease, w.owner)
+	if err != nil || ctx.Err() == nil {
+		return jobs, err
+	}
+	settle, cancel := w.settle(ctx)
+	defer cancel()
+	for _, j := range jobs {
+		w.record(w.log.With("kind", j.Kind, "job", j.ID, "attempt", j.Attempt), "released", w.q.Release(settle, j))
+	}
+	return nil, nil
+}
+
 // poll claims as many jobs as p has free slots, then waits for a
 // notification, a freed slot or the poll interval.
 func (w *Workers) poll(ctx, base context.Context, p *pool, running *sync.WaitGroup) {
@@ -283,8 +314,11 @@ func (w *Workers) poll(ctx, base context.Context, p *pool, running *sync.WaitGro
 	defer timer.Stop()
 	failing := false
 	for {
+		if ctx.Err() != nil {
+			return
+		}
 		if free := cap(p.slots) - len(p.slots); free > 0 {
-			jobs, err := w.q.Claim(ctx, p.name, p.kinds, free, w.cfg.Lease, w.owner)
+			jobs, err := w.claim(ctx, p, free)
 			switch {
 			case err != nil && ctx.Err() == nil && !failing:
 				failing = true
