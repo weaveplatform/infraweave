@@ -255,6 +255,8 @@ Feature: Repository runs report native checks and deployments
       | Azure DevOps    | succeeded  | failed  |
 
   # ref: decision 0012 § "Checks, comments and deployments"; Spacelift as observed, 2026-12-19 and 2026-12-23 (C382)
+  # GitLab has no way to change the text of a status that stays pending, so its
+  # examples name none for a waiting run.
   @case:module-checks
   Scenario Outline: A module's test cases report one check each
     Given a "<provider>" check module "vpc" using "<vendor>" with mode "INDIVIDUAL" and the cases:
@@ -271,10 +273,10 @@ Feature: Repository runs report native checks and deployments
     And the answer's run 2 is kept as "applyfail"
     And the answer's run 3 is kept as "negapply"
     And the commit "checkCommit" of the check repository eventually has the checks:
-      | name                                   | state    | text   | link                                         |
-      | infraweave/terraform-aws-vpc/default   | <queued> | READY  | /modules/terraform-aws-vpc/run?id={default}   |
-      | infraweave/terraform-aws-vpc/applyfail | <queued> | READY  | /modules/terraform-aws-vpc/run?id={applyfail} |
-      | infraweave/terraform-aws-vpc/negapply  | <queued> | READY  | /modules/terraform-aws-vpc/run?id={negapply}  |
+      | name                                   | state    | text      | link                                         |
+      | infraweave/terraform-aws-vpc/default   | <queued> | <waiting> | /modules/terraform-aws-vpc/run?id={default}   |
+      | infraweave/terraform-aws-vpc/applyfail | <queued> | <waiting> | /modules/terraform-aws-vpc/run?id={applyfail} |
+      | infraweave/terraform-aws-vpc/negapply  | <queued> | <waiting> | /modules/terraform-aws-vpc/run?id={negapply}  |
     And the commit "checkCommit" of the check repository has no check named "infraweave/terraform-aws-vpc"
     When the launcher "l" starts again and resumes its worker
     Then token "h" eventually reads the version "failing" of "terraform-aws-vpc" as "FAILED" through A
@@ -305,17 +307,17 @@ Feature: Repository runs report native checks and deployments
 
     @terraform @terraform-vcs
     Examples:
-      | provider        | vendor    | queued     | success    | neutral    | failure |
-      | GitHub          | terraform | queued     | success    | neutral    | failure |
-      | GitLab          | terraform | pending    | success    | success    | failed  |
-      | Bitbucket Cloud | terraform | INPROGRESS | SUCCESSFUL | SUCCESSFUL | FAILED  |
-      | Bitbucket DC    | terraform | INPROGRESS | SUCCESSFUL | SUCCESSFUL | FAILED  |
-      | Azure DevOps    | terraform | pending    | succeeded  | succeeded  | failed  |
+      | provider        | vendor    | queued     | waiting | success    | neutral    | failure |
+      | GitHub          | terraform | queued     | READY   | success    | neutral    | failure |
+      | GitLab          | terraform | pending    |         | success    | success    | failed  |
+      | Bitbucket Cloud | terraform | INPROGRESS | READY   | SUCCESSFUL | SUCCESSFUL | FAILED  |
+      | Bitbucket DC    | terraform | INPROGRESS | READY   | SUCCESSFUL | SUCCESSFUL | FAILED  |
+      | Azure DevOps    | terraform | pending    | READY   | succeeded  | succeeded  | failed  |
 
     @tofu
     Examples:
-      | provider | vendor   | queued  | success | neutral | failure |
-      | GitLab   | opentofu | pending | success | success | failed  |
+      | provider | vendor   | queued  | waiting | success | neutral | failure |
+      | GitLab   | opentofu | pending |         | success | success | failed  |
 
   # ref: Spacelift as observed, 2026-12-19: a proposed commit has the test cases' checks and no version check
   @tofu
