@@ -552,6 +552,7 @@ absence again.
 | [`identifiers check`](#infraweave-lab-identifiers-check) | fails when a file about to be uploaded holds an account identifier, whole or truncated | no | no | no |
 | [`issue`](#infraweave-lab-issue) | opens or comments on the issue that tracks a scheduled job's failures | no | no | `gh`, for the issue |
 | [`publications choose`](#infraweave-lab-publications-choose) | chooses the published worker artifacts and server image a cloud run installs, refusing an older publication whose image's inputs changed since, or with `--plan` says whether the run publishes its commit itself | no | no | the GitHub API, for the publishing runs and the run's artifacts |
+| [`chat`](#infraweave-lab-chat) | leads a person through a check of the Slack or Teams integration against the real service | containers, two processes and a tunnel on this machine | what it started, on every exit | the service, Cloudflare for the tunnel, image pulls, and HashiCorp for Terraform |
 
 Every command exits 0 when it succeeds and 1 when it fails, after printing
 `infraweave-lab: <error>` to standard error; an unknown command, a missing
@@ -2896,6 +2897,87 @@ infraweave-lab publications choose --commit "$GITHUB_SHA" --branch "$GITHUB_REF_
   --run "$GITHUB_RUN_ID" --output "$GITHUB_OUTPUT"
 ```
 
+### `infraweave-lab chat`
+
+Checks the Slack or Microsoft Teams integration against the real service.
+A maintainer starts it by hand on their own machine: it needs somebody who
+signs in to the service and sees what a channel shows, so it fails without
+a terminal and no workflow runs it. The fakes `test/slackapi` and
+`test/teamsapi` prove the same steps on every pull request that touches
+them; this command proves that the services behave as the fakes do.
+
+It needs Docker, Go and internet access on the machine, and at the service
+what [Slack](../implementation/slack.md#connect-a-workspace) or
+[Teams](../implementation/teams.md#connect-a-team) needs. The public
+address and infraweave are the command's own.
+
+It builds infraweave from the checkout and runs it with PostgreSQL, object
+storage and a Git server in containers, and a worker. The stack it creates
+holds one `terraform_data` resource that changes with every run, so every
+run waits for confirmation and none touches a cloud. The services come from
+`test/deps` rather than from `local-docker-services`, because nothing of
+the run needs a Terraform root, a journal or a deployment manifest, and
+because testcontainers removes them even when the command is killed.
+
+A quick tunnel gives infraweave its public address, which is another one
+each time; [`--public-url`](#infraweave-lab-chat) takes one of your own in
+its place. Only the addresses the service calls are public: the API and
+the console are not.
+
+The command then gives one instruction at a time and checks the result
+through infraweave's API and the requests that came in. It asks only about
+what a person alone can see, such as a message that only you see or its
+colour. When it waited five minutes for something, it asks whether to go on
+waiting. A step without which no later one can pass ends the check when it
+fails.
+
+| Step | Slack | Teams |
+|---|---|---|
+| Set up the app, enter its credentials, connect | yes | yes, with the upload of the app package |
+| A channel without access is refused, with read access it follows the stack | yes | yes |
+| One message follows a run, changes in place, shows and hides the planned changes | yes | yes |
+| Confirm is refused with read access, and applies the run with write access | yes | yes |
+| The channel stops following the stack | yes | yes |
+| An answer inside a thread is private, or a reply where Teams refuses that | – | yes |
+| A reply in a thread changes in place | – | yes |
+| A button that is answered after 15 seconds counts once | – | yes |
+| Removing the app disconnects infraweave | yes | yes |
+
+Microsoft documents nothing that makes Teams refuse a private answer to a
+member of the channel, so that step is `not seen` when Teams takes them all.
+
+The credentials are no setting. They come from the terminal, which does not
+show the secrets, or from these variables, and go to infraweave's API alone:
+`LAB_SLACK_CLIENT_ID`, `LAB_SLACK_CLIENT_SECRET`,
+`LAB_SLACK_SIGNING_SECRET`, `LAB_TEAMS_TENANT_ID`, `LAB_TEAMS_APP_ID` and
+`LAB_TEAMS_CLIENT_SECRET`.
+
+The result file is a Markdown table with each step as `passed`, `failed`,
+`not seen` or `not run`. Apart from the commit and the date, every word in
+it is written in the command, so it names no workspace, tenant, team,
+channel or person and can be pasted into a public issue. The command exits
+1 when a step failed or did not run.
+
+Everything the command started is removed when it ends, also after a failure
+or Ctrl-C: its containers, its processes, the tunnel and its files, but not
+the result. What you made at the service stays. Only a command that is killed outright, as with
+`kill -9`, leaves its `infraweave all` and `infraweave launcher` processes and
+`infraweave-chat-*` in the temporary directory; stop and remove those by hand. Afterwards, delete the app
+at `api.slack.com/apps`, or the custom app in Teams, the Azure Bot and its
+app registration.
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--service` | `chat.service` | Service to check. | `slack` or `teams`. | none; the command refuses to run without it. | always. |
+| `--public-url` | `chat.public-url` | Public address of your own that leads to `--listen`, in place of a quick tunnel. | an https origin without a path. | none: a quick tunnel. | to keep one address between checks, or where quick tunnels are blocked. |
+| `--listen` | `chat.listen` | Address of this machine that `--public-url` leads to. | `127.0.0.1` with a port. | none: a free port, for the quick tunnel. | with `--public-url`, and only then. |
+| `--result-directory` | `chat.result-directory` | Directory the result file is written to, as `<service>-<UTC time>.md`. | a directory, made when it does not exist. | `test/acceptance/out/chat` in the checkout, which Git ignores. | to keep the result elsewhere. |
+
+```sh
+go run ./tools/infraweave-lab chat --service slack
+go run ./tools/infraweave-lab chat --service teams
+```
+
 ### Commands that do not exist
 
 | Command | Why |
@@ -2916,7 +2998,7 @@ setting. A command binds only its own flags, so a file may hold every
 command's settings. The file holds `fips` at the top and one section each
 for `test-selection`, `matrix`, `run`, `tunnel`, `app`, `tls`, `password`, `maps`,
 `misses`, `bootstrap`, `unit`, `fips-gate`, `changed`, `baseline`,
-`gocache`, `issue`, `status` and `reap`, in the order `Config` in
+`gocache`, `issue`, `status`, `reap` and `chat`, in the order `Config` in
 `internal/devtools/lab` declares them; a section's keys are its
 commands' flag names. Flags that are no setting are never bound:
 `--config`, `--help`, `--version`, `test selection --explain`, `progress --once` and
@@ -3046,6 +3128,10 @@ and default.
 | `publications.branch` | `--branch` | `INFRAWEAVE_LAB_PUBLICATIONS_BRANCH` | `publications choose` |
 | `publications.run` | `--run` | `INFRAWEAVE_LAB_PUBLICATIONS_RUN` | `publications choose` |
 | `publications.plan` | `--plan` | `INFRAWEAVE_LAB_PUBLICATIONS_PLAN` | `publications choose` |
+| `chat.service` | `--service` | `INFRAWEAVE_LAB_CHAT_SERVICE` | `chat` |
+| `chat.public-url` | `--public-url` | `INFRAWEAVE_LAB_CHAT_PUBLIC_URL` | `chat` |
+| `chat.listen` | `--listen` | `INFRAWEAVE_LAB_CHAT_LISTEN` | `chat` |
+| `chat.result-directory` | `--result-directory` | `INFRAWEAVE_LAB_CHAT_RESULT_DIRECTORY` | `chat` |
 
 A file that keeps a local deployment's settings:
 
@@ -3089,6 +3175,8 @@ infraweave-lab down --config lab.yaml
   never reach each other's resources.
 - `infraweave-lab progress <directory>` in a second terminal while a long
   acceptance run runs.
+- `infraweave-lab chat --service <slack or teams>` after changing how
+  infraweave talks to that service, and before a release that does.
 
 **CI on a pull request.** Go's cache, restored from `main`, decides the
 packages: `make test` on three systems and `run --hosting-environment
