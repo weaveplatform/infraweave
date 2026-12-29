@@ -4,13 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/pkg/sdk"
+	"github.com/weaveplatform/infraweave/test/lab/tenant"
 )
 
 // Tenant is an account with one secret API key. On the process target it
@@ -109,43 +109,14 @@ type Querier interface {
 // its key with its binding, or leaves them as they are, so every
 // replica's launch may seed.
 func (t Tenant) Seed(ctx context.Context, db Querier) error {
-	digest := sha256.Sum256([]byte(t.Secret()))
-	binding := fmt.Sprintf(`
-		INSERT INTO role_bindings (account_id, id, actor_kind, actor_id, role_id, space_id, origin,
-				created_by)
-			SELECT '%[1]s', gen_random_uuid(), 'api_key', '%[2]s', id, '%[1]s', 'binding', 'acceptance'
-			FROM roles WHERE account_id = '%[1]s' AND slug = 'space-admin'
-			ON CONFLICT DO NOTHING;%[3]s`, UUIDOf(t.Account), UUIDOf(t.Key), AuthzChanged(t.Account))
-	if t.noRole {
-		binding = ""
+	sql := tenant.Seed{
+		Organization: UUIDOf(t.Org), OrganizationSlug: t.OrgSlug, Account: UUIDOf(t.Account), AccountSlug: t.Slug,
+		Key: UUIDOf(t.Key), Secret: t.Secret(), Creator: "acceptance", Unbound: t.noRole,
+	}.SQL()
+	if !t.noRole {
+		sql += AuthzChanged(t.Account)
 	}
-	_, err := db.Query(ctx, fmt.Sprintf(`
-		INSERT INTO organizations (id, slug, name) VALUES ('%[1]s', '%[2]s', '%[2]s')
-			ON CONFLICT DO NOTHING;
-		INSERT INTO organization_entitlements (organization_id, tier) VALUES ('%[1]s', 'Enterprise')
-			ON CONFLICT DO NOTHING;
-		INSERT INTO accounts (organization_id, id, slug, name)
-			VALUES ('%[1]s', '%[3]s', '%[4]s', '%[4]s') ON CONFLICT DO NOTHING;
-		INSERT INTO spaces (account_id, id, slug, name, parent_id)
-			VALUES ('%[3]s', '%[3]s', '%[4]s', '%[4]s', NULL),
-				('%[3]s', gen_random_uuid(), 'legacy', 'legacy', '%[3]s')
-			ON CONFLICT DO NOTHING;
-		INSERT INTO space_closure (account_id, ancestor_id, descendant_id, depth)
-			SELECT account_id, id, id, 0 FROM spaces WHERE account_id = '%[3]s'
-			UNION ALL SELECT account_id, parent_id, id, 1 FROM spaces
-				WHERE account_id = '%[3]s' AND parent_id IS NOT NULL
-			ON CONFLICT DO NOTHING;
-		INSERT INTO roles (account_id, id, slug, name, description, is_system)
-			SELECT '%[3]s', gen_random_uuid(), slug, name, '', true FROM (VALUES
-				('space-reader', 'Space reader'), ('space-writer', 'Space writer'),
-				('space-admin', 'Space admin'), ('worker-pool-controller', 'Worker pool controller'),
-				('drift-detection-manager', 'Drift detection manager')) AS r (slug, name)
-			ON CONFLICT DO NOTHING;
-		INSERT INTO api_keys (account_id, id, name, type, secret_hash, teams, creator)
-			VALUES ('%[3]s', '%[5]s', 'acceptance', 'SECRET', '\x%[6]s', '{acceptance}', 'acceptance')
-			ON CONFLICT DO NOTHING;%[7]s`,
-		UUIDOf(t.Org), t.OrgSlug, UUIDOf(t.Account), t.Slug, UUIDOf(t.Key),
-		hex.EncodeToString(digest[:]), binding))
+	_, err := db.Query(ctx, sql)
 	return err
 }
 

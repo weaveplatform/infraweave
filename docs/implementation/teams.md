@@ -9,19 +9,81 @@ The bot belongs either to the installation (`teams.app_id` and its neighbours
 in the [configuration reference](configuration.md)) or to the account. An
 account's own bot is used in place of the installation's.
 
-To make the account's own bot:
+To make the account's own bot, you need:
+
+- **An account admin** of infraweave, with an API token or key.
+- **A public HTTPS address** of infraweave, set as `server.public_url`. Teams
+  sends messages and buttons to it.
+- **A Microsoft 365 tenant with Teams** and a licence that has it:
+  [Microsoft 365 Basic, Standard, E1, E3, E5, Developer or Education](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/build-and-test/prepare-your-o365-tenant).
+  A plan whose name says "no Teams" needs the add-on Microsoft Teams Enterprise.
+  A
+  [developer sandbox](https://learn.microsoft.com/en-us/office/developer-program/microsoft-365-developer-program-faq)
+  is only for Visual Studio subscribers and Microsoft partners, among others.
+- **An Azure subscription** in which you may create resources, and the right to
+  register an app in the Microsoft Entra tenant of the teams. The Azure Bot is
+  created in the subscription, and its app is registered in a tenant.
+- **A Teams admin**, to allow the upload of a custom app or to do it.
+
+Register the bot's app in the same tenant as the teams. infraweave refuses a
+request from any other tenant than the one you enter, and Microsoft
+[no longer creates](https://learn.microsoft.com/en-us/azure/bot-service/bot-service-quickstart-registration)
+bots that serve more than one.
+
+Then, in this order:
 
 1. `GET /api/v1/teams-app-config` answers `messagingEndpoint`, which is the
    account's before it has a bot.
-2. In Azure, register a single-tenant bot in your tenant with that address as
-   its messaging endpoint, add the Microsoft Teams channel, and make a client
-   secret for its app.
-3. `POST /api/v1/teams-app-config/set` takes the tenant's ID, the app's ID and
-   the client secret, and `cloud` with `GCC` for a tenant in Microsoft's GCC.
-4. `GET /api/v1/teams-app-package` answers a ZIP file. A Teams admin uploads it
-   under **Manage apps**.
+2. In the [Azure portal](https://portal.azure.com), choose **Create a
+   resource**, look for `bot`, and choose **Azure Bot** and **Create**. Choose
+   **Single Tenant** as the type of app, and let Azure create the Microsoft App
+   ID. If the subscription belongs to another tenant than the teams, register an
+   app in the teams' tenant first and choose the existing registration
+   ([Microsoft's description](https://learn.microsoft.com/en-us/azure/bot-service/abs-quickstart)).
+3. On the bot's page **Configuration**, enter `messagingEndpoint` as the
+   **Messaging endpoint** and choose **Apply**. The page also has the
+   **Microsoft App ID** and the **App Tenant ID**.
+4. Beside the Microsoft App ID, choose **Manage Password**, then **Certificates
+   & secrets** and **New client secret**. Copy its **Value** at once: Azure
+   shows it only now. The **Secret ID** is something else.
+5. On the bot's page **Channels**, choose **Microsoft Teams**, agree to the
+   terms, choose the commercial cloud, or GCC for a tenant in Microsoft's GCC,
+   and choose **Apply**
+   ([Microsoft's description](https://learn.microsoft.com/en-us/azure/bot-service/channel-connect-teams)).
+6. `POST /api/v1/teams-app-config/set` takes them as `tenantID`, `appID` and
+   `clientSecret`, and `cloud` with `GCC` for a tenant in Microsoft's GCC.
+7. `GET /api/v1/teams-app-package` answers the app as a ZIP file. It only does
+   so once infraweave has the bot, because the package names it.
 
-Then add the app to a team:
+The bot needs no permission in Microsoft Graph and nobody's consent there.
+
+### Bring the app to Teams
+
+A Teams admin does one of these two, in the
+[Teams admin center](https://admin.teams.microsoft.com):
+
+- **Upload the app for everybody.** Under **Teams apps**, **Manage apps**,
+  choose **Actions** and **Upload new app**, and choose the ZIP file. It can
+  take some hours until people see the app.
+- **Let people upload custom apps.** Under **Teams apps**, **Setup policies**,
+  choose the policy of those people, such as **Global**, and turn on **Upload
+  custom apps**. Under **Manage apps**, **Actions**, **Org-wide app settings**,
+  turn on the settings under **Custom apps**. The change can take up to a day.
+  In the team, **Manage team**, **Settings**, **Member permissions** has **Allow
+  members to upload custom apps**. Then, in Teams, choose **Apps**, **Manage
+  your apps**, **Upload an app** and **Upload a custom app**, and choose the ZIP
+  file.
+
+Microsoft describes
+[the settings](https://learn.microsoft.com/en-us/microsoftteams/teams-custom-app-policies-and-settings)
+and
+[the upload](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/deploy-and-publish/apps-upload).
+When a later version of infraweave answers another package, upload it in place
+of the first one.
+
+### Add the app to a team
+
+Choose the app, **Add**, a channel of the team, and **Go**:
 
 - **The account's own bot** connects each team it is added to.
 - **The installation's bot** needs a code, because it serves several accounts.
