@@ -563,12 +563,15 @@ linters:
             - "**/internal/devtools/lab/**"
           deny:
             - pkg: github.com/weaveplatform/infraweave/test
-              desc: infraweave-lab imports only test/deps, test/lab and test/repofiles from test/
+              desc: infraweave-lab imports only test/buildinputs, test/deps, test/lab, test/repofiles and the fakes of Slack and Teams from test/
           allow:
             - github.com/weaveplatform/infraweave/internal/app$
+            - github.com/weaveplatform/infraweave/test/buildinputs$
             - github.com/weaveplatform/infraweave/test/deps$
             - github.com/weaveplatform/infraweave/test/lab/
             - github.com/weaveplatform/infraweave/test/repofiles$
+            - github.com/weaveplatform/infraweave/test/slackapi$
+            - github.com/weaveplatform/infraweave/test/teamsapi$
         lab-data:
           files:
             - "**/test/lab/**"
