@@ -274,10 +274,19 @@ type message struct {
 	Format      string       `json:"textFormat,omitempty"`
 	Summary     string       `json:"summary,omitempty"`
 	Attachments []attachment `json:"attachments,omitempty"`
+	Recipient   *recipient   `json:"recipient,omitempty"`
+}
+
+// recipient is the one person who sees a private message.
+type recipient struct {
+	ID string `json:"id"`
 }
 
 // markdown is the format of a text with Markdown and no HTML.
 const markdown = "extendedmarkdown"
+
+// plainText is the format of a text that is shown as it is.
+const plainText = "plain"
 
 // post writes m to channel, in the thread of the message root unless it is "",
 // and answers its ID.
@@ -296,23 +305,8 @@ func (c *Client) post(ctx context.Context, app joining.App, address, channel, ro
 // Say writes text to channel, in the thread of the message root unless it is "".
 // Teams shows the text as it is.
 func (c *Client) Say(ctx context.Context, app joining.App, address, channel, root, text string) error {
-	_, err := c.post(ctx, app, address, channel, root, message{Type: "message", Text: text, Format: "plain"})
+	_, err := c.post(ctx, app, address, channel, root, message{Type: "message", Text: text, Format: plainText})
 	return err
-}
-
-// member is a person in a channel, as Teams describes them.
-type member struct {
-	Name string `json:"name"`
-}
-
-// person describes the person id in channel, who may be named by the bot's ID
-// for them, by Entra's or by their principal name.
-func (c *Client) person(ctx context.Context, app joining.App, address, channel, id string) (member, error) {
-	var out member
-	err := c.call(ctx, app, address, request{
-		name: "a person", method: http.MethodGet, path: "conversations/" + url.PathEscape(channel) + "/members/" + url.PathEscape(id),
-	}, &out)
-	return out, err
 }
 
 var _ joining.Microsoft = (*Client)(nil)

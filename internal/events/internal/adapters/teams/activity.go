@@ -2,7 +2,9 @@ package teams
 
 import (
 	"cmp"
+	"encoding/json"
 	"html"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -43,9 +45,14 @@ type (
 			Tenant     place  `json:"tenant"`
 			ReplyChain place  `json:"replyChain"`
 		} `json:"channelData"`
-		Added    []person `json:"membersAdded"`
-		Removed  []person `json:"membersRemoved"`
-		Text     string   `json:"text"`
+		Added   []person `json:"membersAdded"`
+		Removed []person `json:"membersRemoved"`
+		Text    string   `json:"text"`
+		// Name and Value are of what a client asks for, such as a pressed
+		// button, and ReplyTo is the message the button is on.
+		Name     string          `json:"name"`
+		Value    json.RawMessage `json:"value"`
+		ReplyTo  string          `json:"replyToId"`
 		Entities []struct {
 			Type      string `json:"type"`
 			Text      string `json:"text"`
@@ -114,24 +121,43 @@ func (a activity) mentioned() []person {
 	return out
 }
 
-// said is the text of a without the mentions of the bot.
+var (
+	tag     = regexp.MustCompile(`</?[a-zA-Z][^<>]*>`)
+	mention = regexp.MustCompile(`(?is)<at[^<>]*>.*?</at>`)
+)
+
+// said is the text of a without the mentions of the bot and without formatting,
+// which Teams sends as HTML or Markdown around the words. No command, slug or
+// code starts or ends with one of the characters that is cut off a word.
 func (a activity) said() string {
 	text := a.Text
 	for _, e := range a.Entities {
-		if e.Type == "mention" && e.Mentioned.ID == a.Bot.ID && e.Text != "" {
+		if e.Type != "mention" || e.Mentioned.ID != a.Bot.ID {
+			continue
+		}
+		if e.Text != "" && strings.Contains(text, e.Text) {
 			text = strings.ReplaceAll(text, e.Text, " ")
+		} else if at := mention.FindStringIndex(text); at != nil {
+			text = text[:at[0]] + " " + text[at[1]:]
 		}
 	}
-	return strings.Join(strings.Fields(html.UnescapeString(text)), " ")
+	words := strings.Fields(html.UnescapeString(tag.ReplaceAllString(text, " ")))
+	for i, w := range words {
+		words[i] = strings.Trim(w, "*_~`")
+	}
+	return strings.Join(slices.DeleteFunc(words, func(w string) bool { return w == "" }), " ")
 }
+
+// threaded is what follows a channel's ID, before the ID of a message, in the
+// name of the thread that the message starts.
+const threaded = ";messageid="
 
 // root is the message that a's thread starts with, "" for what is no message.
 func (a activity) root() string {
 	if a.Type != "message" {
 		return ""
 	}
-	_, named, _ := strings.Cut(a.Conversation.ID, ";messageid=")
-	return cmp.Or(a.Data.ReplyChain.ID, named, a.ID)
+	return a.thread()
 }
 
 // channel is where a was sent: a channel, or the team's first one, whose ID is

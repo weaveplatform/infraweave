@@ -135,3 +135,16 @@ func TestAccATeamsChannelSubscribesOnceUnderItsPresentName(t *testing.T) {
 		t.Errorf("%d rows outlive the account", n)
 	}
 }
+
+func TestAccATeamsRequestIsItsAccounts(t *testing.T) {
+	f, store := slackApps(t)
+	tm := joined(t, f, store, "one")
+	for _, c := range []struct {
+		app, team string
+		want      kernel.AccountID
+	}{{"default", tm.ID, tm.Account}, {"another", tm.ID, kernel.AccountID{}}, {"default", "two", kernel.AccountID{}}} {
+		if got, ok, err := store.TeamsChat().Account(t.Context(), c.app, c.team); err != nil || got != c.want || ok == c.want.IsZero() {
+			t.Errorf("%s of %s is %v, %t, %v", c.team, c.app, got, ok, err)
+		}
+	}
+}

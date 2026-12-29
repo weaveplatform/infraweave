@@ -22,14 +22,16 @@ type Apps interface {
 	Hear(ctx context.Context, app joining.App, e joining.Event) (string, error)
 }
 
-// ReceiverDeps are the receiver's. Without Apps every answer is 503. Client
-// writes what a bot says.
+// ReceiverDeps are the receiver's. Without Apps every answer is 503. Chat
+// writes what a bot says and lays out what Runs shows.
 type ReceiverDeps struct {
-	Apps   Apps
-	Client *Client
-	Hosts  Hosts
-	Now    func() time.Time
-	Log    *slog.Logger
+	Apps     Apps
+	Requests Requests
+	Runs     Runs
+	Chat     *Chat
+	Hosts    Hosts
+	Now      func() time.Time
+	Log      *slog.Logger
 }
 
 // Receiver answers what Teams sends to a bot's address, joining.InboundPattern.
@@ -79,7 +81,7 @@ func (v *Receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "appConfigId")
-	err = v.receive(r.Context(), id, r.Header.Get("Authorization"), body)
+	answer, err := v.receive(r.Context(), id, r.Header.Get("Authorization"), body)
 	switch {
 	case errors.Is(err, errBot), errors.Is(err, ErrToken):
 		w.WriteHeader(http.StatusUnauthorized)
@@ -90,41 +92,54 @@ func (v *Receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		v.d.Log.ErrorContext(r.Context(), "a request from Teams was not handled", "app", id, "error", err)
 		w.WriteHeader(http.StatusServiceUnavailable)
+	case answer != nil:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_ = json.NewEncoder(w).Encode(answer) //nolint:errcheck,errchkjson // Teams has gone
 	default:
 		w.WriteHeader(http.StatusOK)
 	}
 }
 
-func (v *Receiver) receive(ctx context.Context, id, header string, body []byte) error {
+// receive takes one request, and answers a pressed button.
+func (v *Receiver) receive(ctx context.Context, id, header string, body []byte) (*response, error) {
 	app, ok, err := v.d.Apps.Inbound(ctx, id)
 	if err != nil {
-		return err //nolint:wrapcheck // the service names the read
+		return nil, err //nolint:wrapcheck // the service names the read
 	}
 	if !ok {
-		return errBot
+		return nil, errBot
 	}
 	signed, err := v.senders.Verify(ctx, header, app.AppID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var a activity
 	if json.Unmarshal(body, &a) != nil {
-		return errBody
+		return nil, errBody
 	}
 	address, err := signed.Vouches(a.Service, a.Address)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !a.of(app.Tenant) {
-		return fmt.Errorf("%w: it is from another tenant", ErrOrigin)
+		return nil, fmt.Errorf("%w: it is from another tenant", ErrOrigin)
+	}
+	if a.Type == "invoke" && a.Name == execute {
+		return v.press(ctx, app, a, body)
 	}
 	kind := a.happened()
 	if kind == "" || a.Data.Team.ID == "" {
-		return nil
+		return nil, nil //nolint:nilnil // the status says all
 	}
 	says, err := v.d.Apps.Hear(ctx, app, a.event(kind, address, v.d.Now()))
-	if err != nil || says == "" {
-		return err //nolint:wrapcheck // the service names the step
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the service names the step
 	}
-	return v.d.Client.Say(ctx, app, address, a.channel(), a.root(), says)
+	if says != "" {
+		return nil, v.d.Chat.client.Say(ctx, app, address, a.channel(), a.root(), says)
+	}
+	if kind != joining.Said {
+		return nil, nil //nolint:nilnil // as above
+	}
+	return nil, v.command(ctx, app, address, a, body)
 }

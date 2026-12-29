@@ -15,19 +15,26 @@ import (
 )
 
 // Connections finds the bot and the team by which an account reaches a
-// channel, false when it reaches it by none.
+// channel, false when it reaches it by none; *joining.Service is one.
 type Connections interface {
 	Reach(ctx context.Context, account kernel.AccountID, channel string) (joining.App, joining.Team, bool, error)
+	// Read asks Microsoft for the channels of a team anew.
+	Read(ctx context.Context, team joining.Key) ([]joining.Channel, error)
 }
 
-// Chat writes messages to the channels of accounts.
+// Chat writes messages to the channels of accounts, and describes who asks for
+// something there.
 type Chat struct {
 	client *Client
 	of     Connections
+	keys   Keys
 }
 
-// NewChat writes with c to the channels of answers.
-func NewChat(c *Client, of Connections) *Chat { return &Chat{client: c, of: of} }
+// NewChat writes with c to the channels of answers. The buttons it makes hold
+// proofs by keys.
+func NewChat(c *Client, of Connections, keys Keys) *Chat {
+	return &Chat{client: c, of: of, keys: keys}
+}
 
 func (c *Chat) reach(ctx context.Context, account kernel.AccountID, channel string) (joining.App, string, error) {
 	app, team, ok, err := c.of.Reach(ctx, account, channel)
@@ -43,7 +50,7 @@ func (c *Chat) Post(ctx context.Context, to posting.Destination, content posting
 	if err != nil {
 		return "", err
 	}
-	m, err := c.lay(ctx, app, address, to.Channel, content)
+	m, err := c.lay(ctx, app, address, to, content)
 	if err != nil {
 		return "", err
 	}
@@ -56,7 +63,7 @@ func (c *Chat) Edit(ctx context.Context, to posting.Destination, id string, cont
 	if err != nil {
 		return err
 	}
-	m, err := c.lay(ctx, app, address, to.Channel, content)
+	m, err := c.lay(ctx, app, address, to, content)
 	if err != nil {
 		return err
 	}
@@ -72,7 +79,7 @@ func (c *Chat) Edit(ctx context.Context, to posting.Destination, id string, cont
 
 // lay is content as Teams shows it. Only what a policy's author wrote is
 // Markdown. All else is a card that shows its text as it is.
-func (c *Chat) lay(ctx context.Context, app joining.App, address, channel string, content posting.Content) (message, error) {
+func (c *Chat) lay(ctx context.Context, app joining.App, address string, to posting.Destination, content posting.Content) (message, error) {
 	if content.Written {
 		text := content.Text
 		if room := longest - units(message{Type: "message", Text: ellipsis, Format: markdown}); units(text) > room {
@@ -82,7 +89,7 @@ func (c *Chat) lay(ctx context.Context, app joining.App, address, channel string
 	}
 	words, entities := make([]string, 0, len(content.Mentions.Users)), make([]entity, 0, len(content.Mentions.Users))
 	for _, id := range content.Mentions.Users {
-		name, err := c.name(ctx, app, address, channel, id)
+		name, err := c.name(ctx, app, address, to.Channel, id)
 		if err != nil {
 			return message{}, err
 		}
@@ -100,7 +107,11 @@ func (c *Chat) lay(ctx context.Context, app joining.App, address, channel string
 	room := longest - units(m) - units(called) - units(entities) - 7*clipped
 	var shown card
 	if content.Run != nil {
-		m.Summary, shown = clip(content.Run.Title), runCard(*content.Run, room)
+		buttons, err := c.buttons(to.Account, *content.Run)
+		if err != nil {
+			return message{}, err
+		}
+		m.Summary, shown = clip(content.Run.Title), runCard(*content.Run, buttons, room)
 	} else {
 		m.Summary, shown = clip(content.Text), textCard(content.Text, room)
 	}

@@ -153,6 +153,16 @@ func TestUnitMessagesAreKeptByChannel(t *testing.T) {
 		got[0].App != "app" {
 		t.Errorf("the channel holds %+v", got)
 	}
+	status, _, _ := do(
+		t,
+		http.MethodPost,
+		s.ServiceURL()+"v3/conversations/C1;messageid="+root+"/activities?isTargetedActivity=true",
+		token,
+		`{"text":"four","recipient":{"id":"29:ada"}}`,
+	)
+	if got = s.Messages("C1"); status != http.StatusCreated || len(got) != 4 || got[3].Root != root || got[3].Recipient != "29:ada" {
+		t.Errorf("a private message in a thread is answered %d and kept as %+v", status, got)
+	}
 	if len(s.Messages("T1")) != 0 {
 		t.Error("another channel holds a message")
 	}

@@ -84,5 +84,8 @@ func (s TeamsSettings) hosts() teams.Hosts {
 	return teams.Hosts{Login: s.LoginURL, Metadata: s.MetadataURL}
 }
 
+// teamsDocs is where the answer to help sends a person.
+const teamsDocs = "https://github.com/weaveplatform/infraweave/blob/main/docs/implementation/teams.md"
+
 // TeamsInboundPattern is the route beside the API that Teams calls.
 const TeamsInboundPattern = joining.InboundPattern

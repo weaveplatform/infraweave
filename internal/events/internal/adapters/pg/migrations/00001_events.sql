@@ -346,6 +346,26 @@ COMMENT ON COLUMN teams_messages.run_id IS
 COMMENT ON COLUMN teams_messages.message_id IS
     'Teams'' ID of the message, null until it is posted.';
 
+CREATE TABLE teams_requests (
+    account_id uuid NOT NULL,
+    digest text NOT NULL CHECK (digest <> ''),
+    request_sealed bytea NOT NULL,
+    done boolean NOT NULL DEFAULT false,
+    answer text NOT NULL DEFAULT '',
+    answer_public boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, digest)
+);
+
+CREATE INDEX teams_requests_created_at ON teams_requests (created_at);
+
+COMMENT ON TABLE teams_requests IS
+    'Commands and buttons Teams sent, each once however often it was sent.';
+COMMENT ON COLUMN teams_requests.digest IS
+    'SHA-256 of what names the command or press in Teams.';
+COMMENT ON COLUMN teams_requests.request_sealed IS
+    'What was asked, by whom, and where it is answered.';
+
 CREATE TABLE stack_teams_subscriptions (
     account_id uuid NOT NULL,
     channel_id text NOT NULL,

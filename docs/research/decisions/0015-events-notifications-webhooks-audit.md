@@ -510,6 +510,13 @@ are Spacelift's (C396):
 
 Teams answers the same with its own name. An answer for one person is a
 private reply where Teams supports it and otherwise a reply in the thread.
+A private reply lasts 24 hours. The command is what is left of the message
+without the bot's mention and without formatting.
+
+A button in Teams is answered in the response to its request: with the card as
+the run is now, or with the text of the table for the person. Teams waits a few
+seconds only, so what takes longer than five continues in the queue and the
+person is told so.
 
 - **Access** from chat is refused until an admin grants it (C397): through a
   channel grant (`ManagedUserGroupIntegration`), the managed user holding
@@ -526,9 +533,25 @@ private reply where Teams supports it and otherwise a reply in the thread.
   same. The run's history and the audit entry committed with the change name
   the chat user, `Slack user <ID> (<name>)`, after the managed user who holds
   that chat ID (C401). The ID comes first because people choose the name.
+- **Who belongs to a Teams team** is what Microsoft's member list of the
+  channel says when the request is made: the person's tenant is the bot's, their
+  principal name has no `#EXT#`, and their role, where one is stated, is `user`.
+  A guest and a person of another tenant in a shared channel are outsiders, and
+  so is anybody of whom this isn't stated. The login input's `teams.team.id` is
+  the person's own tenant. Microsoft states none for a guest, so a login policy
+  is not asked about one and the guest is refused.
+- **A Teams card's buttons hold a proof.** Anybody can post a card that names
+  the bot, with any data in its buttons. So each button holds the run and an
+  HMAC of the account and the run, under a key derived for `teams-button`
+  ([0013](0013-secrets-at-rest.md)). A press for another run or account is
+  answered like an unknown stack. The proof only ties a button to its run: a
+  card copied to another channel works there with that channel's grant and the
+  person's own permissions.
 - **One request acts once.** A request is kept under the SHA-256 of its body
   and Slack is answered at once, well within its three seconds; a job on the
-  deliveries queue acts on it. The change, its audit entry and the answer
+  deliveries queue acts on it. In Teams it is kept under the SHA-256 of the bot,
+  the conversation and Microsoft's ID of the message or press. The change, its
+  audit entry and the answer
   commit together, so a repeated job only answers again. Slack describes the
   person (`users.info`) for the login policy at every request, and a person it
   does not describe is refused: a missing fact could keep a deny rule from
@@ -680,6 +703,7 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 | `teams_channels` | `(account, team, channel)` | A team's channels, their names and when Microsoft says each last changed |
 | `teams_connect_codes` | code hash | The account a code connects and its expiry; using it deletes it |
 | `teams_messages` | `(account, channel, run or thread key)` | The message's ID, `last_state_version`, whether it shows the planned changes, and whom it mentions; pruned 90 days after its last change. Channel IDs are unique in all of Teams, so no team is named |
+| `teams_requests` | `(account, SHA-256 of the message's or press's ID)` | A command or button once however often Teams sends it: the sealed request and the answer once it is done; pruned after a day |
 | `stack_teams_subscriptions` | `(owner, channel)` | The Teams channels subscribed to a stack or module, whose names are those in `teams_channels` |
 
 The table of the audit shipper is planned with it, in the
@@ -880,7 +904,8 @@ failure remains an event/evaluation fact rather than creating a synthetic run.
 - `test/acceptance/features/events/teams.feature` (`@postgres`) covers the
   same against a chi server modelling Microsoft's login, signing keys and
   bot REST API, and each token check. `teams_messages.feature` covers what
-  `slack_messages.feature` does.
+  `slack_messages.feature` does, and `teams_actions.feature` what
+  `slack_actions.feature` does, with copied and changed cards besides.
 - `test/acceptance/features/events/chat_access.feature` (`@postgres`): channel
   grants for both apps, and one grant per channel.
 - `flows/deploy.feature` of [0018](0018-flows-runtime.md) covers Deploy

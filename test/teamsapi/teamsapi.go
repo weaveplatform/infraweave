@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf16"
@@ -338,11 +339,12 @@ func (s *Server) keep(w http.ResponseWriter, app App, m Message, private bool) {
 func private(r *http.Request) bool { return r.URL.Query().Get("isTargetedActivity") == "true" }
 
 func (s *Server) post(w http.ResponseWriter, app App, path func(string) string, r *http.Request) {
-	if !s.of(w, app, path("channel")) {
+	channel, root, _ := strings.Cut(path("channel"), ";messageid=")
+	if !s.of(w, app, channel) {
 		return
 	}
 	if body, ok := read(w, r); ok {
-		s.keep(w, app, Message{Channel: path("channel"), Body: body}, private(r))
+		s.keep(w, app, Message{Channel: channel, Root: root, Body: body}, private(r))
 	}
 }
 

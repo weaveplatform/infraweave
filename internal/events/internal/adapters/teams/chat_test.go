@@ -32,11 +32,33 @@ func (r reached) Reach(context.Context, kernel.AccountID, string) (joining.App, 
 	return bot(), joining.Team{ID: general, Address: r.address}, !r.gone, r.err
 }
 
+func (r reached) Read(context.Context, joining.Key) ([]joining.Channel, error) { return nil, r.err }
+
+// keys derive a key from the data key id, of which active is in use and one that
+// is gone answers fail.
+type keys struct {
+	active uint32
+	gone   map[uint32]bool
+	fail   error
+}
+
+func (k *keys) DeriveKey(purpose string) ([]byte, uint32, error) {
+	key, err := k.DerivedKey(purpose, k.active)
+	return key, k.active, errors.Join(err, k.fail)
+}
+
+func (k *keys) DerivedKey(purpose string, id uint32) ([]byte, error) {
+	if k.gone[id] {
+		return nil, errDown
+	}
+	return []byte(fmt.Sprintf("the key %d for %s", id, purpose)), nil
+}
+
 func chat(t *testing.T) (*teamsapi.Server, *teams.Chat) {
 	t.Helper()
 	s := microsoft(t)
 	platform(s)
-	return s, teams.NewChat(teams.New(hosts(s), nil), reached{address: s.ServiceURL()})
+	return s, teams.NewChat(teams.New(hosts(s), nil), reached{address: s.ServiceURL()}, &keys{})
 }
 
 func latest(t *testing.T, s *teamsapi.Server) teamsapi.Message {
@@ -87,6 +109,10 @@ func TestUnitARunsMessageIsACard(t *testing.T) {
 	if err != nil || id == "" {
 		t.Fatal(id, err)
 	}
+	proof := buttons(t, latest(t, s).Body)[0].Data["proof"]
+	if !c.Genuine(kernel.AccountID{}, run, proof) {
+		t.Errorf("the proof %q of a button is not genuine", proof)
+	}
 	same(
 		t,
 		latest(t, s).Body,
@@ -106,9 +132,9 @@ func TestUnitARunsMessageIsACard(t *testing.T) {
 			{"type":"RichTextBlock","spacing":"None","inlines":[{"type":"TextRun","text":"+ c[\"**x**\"]","fontType":"Monospace"}]},
 			{"type":"RichTextBlock","inlines":[{"type":"TextRun","text":"and 1 more"}]}],
 		"actions":[
-			{"type":"Action.Execute","title":"Confirm","verb":"run.confirm","style":"positive","data":{"run":"`+run.String()+`"}},
-			{"type":"Action.Execute","title":"Discard","verb":"run.discard","style":"destructive","data":{"run":"`+run.String()+`"}},
-			{"type":"Action.Execute","title":"Hide planned changes","verb":"run.hide_changes","data":{"run":"`+run.String()+`"}}]}}]}`,
+			{"type":"Action.Execute","title":"Confirm","verb":"run.confirm","style":"positive","data":{"run":"`+run.String()+`","proof":"`+proof+`"}},
+			{"type":"Action.Execute","title":"Discard","verb":"run.discard","style":"destructive","data":{"run":"`+run.String()+`","proof":"`+proof+`"}},
+			{"type":"Action.Execute","title":"Hide planned changes","verb":"run.hide_changes","data":{"run":"`+run.String()+`","proof":"`+proof+`"}}]}}]}`,
 	)
 
 	for colour, style := range map[runmessage.Colour]string{runmessage.Blue: "accent", runmessage.Red: "attention", "": "default"} {
@@ -237,7 +263,7 @@ func TestUnitTeamsRefusalOfAMessage(t *testing.T) {
 		of   reached
 		want error
 	}{{reached{gone: true}, posting.ErrNoChannel}, {reached{err: context.Canceled}, context.Canceled}} {
-		if _, err := teams.NewChat(teams.New(hosts(s), nil), tc.of).Post(t.Context(), to, posting.Content{}); !errors.Is(err, tc.want) {
+		if _, err := teams.NewChat(teams.New(hosts(s), nil), tc.of, &keys{}).Post(t.Context(), to, posting.Content{}); !errors.Is(err, tc.want) {
 			t.Errorf("%+v: %v", tc.of, err)
 		}
 	}

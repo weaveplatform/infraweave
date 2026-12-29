@@ -201,7 +201,7 @@ var AssessUsage = queue.Kind{Name: "events.worker_usage", Queue: queue.Maintenan
 // TeamsAllowed whether it has those chat systems. Public is the address the links in notifications start with.
 type Deps struct {
 	DB       queue.DB
-	Keys     pg.Sealer
+	Keys     Keys
 	Events   *outbox.Outbox
 	Feedback vcsapi.Feedback
 	Comments vcsapi.Comments
@@ -244,6 +244,13 @@ type Deps struct {
 	Public               string
 }
 
+// Keys seal what the domain stores and derive the key of what it signs;
+// crypt.Keyring is one.
+type Keys interface {
+	pg.Sealer
+	teams.Keys
+}
+
 // Objects keeps the bodies of webhooks' requests and answers; blobs.Objects
 // is one.
 type Objects = calling.Bodies
@@ -265,6 +272,7 @@ type Domain struct {
 	fromSlack *slack.Receiver
 	teams     *joining.Service
 	teamsChat *posting.Service
+	teamsActs *chatting.Service
 	fromTeams *teams.Receiver
 	log       *slog.Logger
 	spaces    accessapi.Spaces
@@ -338,13 +346,16 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		Name: routing.Slack, System: "Slack", Store: store.SlackChat(), Chat: slackCalls, Runs: d.RunCards, Stacks: d.Stacks, Modules: d.Modules,
 		Allowed: d.SlackAllowed, Public: d.Public, Now: d.Now, Atomic: once,
 	})
+	asks := func(kind queue.Kind) func(context.Context, chatting.Key) error {
+		return func(ctx context.Context, key chatting.Key) error {
+			_, err := q.EnqueueTx(ctx, kind, key, queue.Account(key.Account.ULID), queue.UniqueKey(key.Digest))
+			return err //nolint:wrapcheck // the queue names the kind
+		}
+	}
 	slackActs := chatting.New(chatting.Deps{
 		Name: "Slack", Docs: slackDocs, Store: store.SlackChat(), System: slackCalls, Messages: slackChat, Access: d.ChatAccess, Runs: d.RunActions, Cards: d.RunCards,
 		Stacks: d.Stacks, Modules: d.Modules, Allowed: d.SlackAllowed, Atomic: atomic, Now: d.Now, Log: d.Log,
-		Enqueue: func(ctx context.Context, key chatting.Key) error {
-			_, err := q.EnqueueTx(ctx, chatting.Kind, key, queue.Account(key.Account.ULID), queue.UniqueKey(key.Digest))
-			return err //nolint:wrapcheck // the queue names the kind
-		},
+		Enqueue: asks(chatting.Kind),
 	})
 	teamsClient := teams.New(d.Teams.hosts(), d.Now)
 	teamsApps := joining.New(joining.Deps{
@@ -354,9 +365,15 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 			return err //nolint:wrapcheck // the queue names the kind
 		},
 	})
+	teamsCalls := teams.NewChat(teamsClient, teamsApps, d.Keys)
 	teamsChat := posting.New(posting.Deps{
-		Name: routing.Teams, System: "Microsoft Teams", Store: store.TeamsChat(), Chat: teams.NewChat(teamsClient, teamsApps), Runs: d.RunCards,
+		Name: routing.Teams, System: "Microsoft Teams", Store: store.TeamsChat(), Chat: teamsCalls, Runs: d.RunCards,
 		Stacks: d.Stacks, Modules: d.Modules, Allowed: d.TeamsAllowed, Public: d.Public, Now: d.Now, Atomic: once,
+	})
+	teamsActs := chatting.New(chatting.Deps{
+		Name: "Teams", Docs: teamsDocs, Store: store.TeamsChat(), System: teamsCalls, Messages: teamsChat, Access: d.ChatAccess, Runs: d.RunActions, Cards: d.RunCards,
+		Stacks: d.Stacks, Modules: d.Modules, Genuine: teamsCalls.Genuine, Allowed: d.TeamsAllowed, Atomic: atomic, Now: d.Now, Log: d.Log,
+		Enqueue: asks(chatting.TeamsKind),
 	})
 	comments := commenting.New(commenting.Deps{Comments: d.Comments, Atomic: atomic})
 	sinks := running(entries, calls, comments, slackChat, teamsChat)
@@ -414,7 +431,8 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		fromSlack: slack.NewReceiver(slack.ReceiverDeps{Apps: slackApps, Requests: slackActs, Hosts: d.Slack.hosts(), Now: d.Now, Log: d.Log}),
 		teams:     teamsApps,
 		teamsChat: teamsChat,
-		fromTeams: teams.NewReceiver(teams.ReceiverDeps{Apps: teamsApps, Client: teamsClient, Hosts: d.Teams.hosts(), Now: d.Now, Log: d.Log}),
+		teamsActs: teamsActs,
+		fromTeams: teams.NewReceiver(teams.ReceiverDeps{Apps: teamsApps, Requests: teamsActs, Runs: teamsChat, Chat: teamsCalls, Hosts: d.Teams.hosts(), Now: d.Now, Log: d.Log}),
 		log:       d.Log,
 		feedback:  d.Feedback,
 		retention: d.Settings.Retention,
@@ -444,7 +462,10 @@ func Surfaces() []expr.Surface { return []expr.Surface{rendering.Surface()} }
 // Jobs are the domain's job handlers, which the scheduler registers.
 func (d *Domain) Jobs() []queue.Registration {
 	return []queue.Registration{
-		{Kind: sending.Kind, Handler: d.sender.Deliver}, {Kind: chatting.Kind, Handler: d.slackActs.Act}, {Kind: joining.Reading, Handler: d.teams.Refresh},
+		{Kind: sending.Kind, Handler: d.sender.Deliver},
+		{Kind: chatting.Kind, Handler: d.slackActs.Act},
+		{Kind: joining.Reading, Handler: d.teams.Refresh},
+		{Kind: chatting.TeamsKind, Handler: d.teamsActs.Act},
 	}
 }
 
@@ -566,7 +587,10 @@ func (d *Domain) Cron() []cron.Task {
 	return []cron.Task{{
 		Kind: Prune, Every: time.Hour,
 		Handler: func(ctx context.Context, _ queue.Job) error {
-			return errors.Join(d.sinks.Prune(ctx, d.retention), d.attempts.Prune(ctx, d.retention), d.slackChat.Prune(ctx), d.teamsChat.Prune(ctx), d.slackActs.Prune(ctx))
+			return errors.Join(
+				d.sinks.Prune(ctx, d.retention), d.attempts.Prune(ctx, d.retention),
+				d.slackChat.Prune(ctx), d.teamsChat.Prune(ctx), d.slackActs.Prune(ctx), d.teamsActs.Prune(ctx),
+			)
 		},
 	}, {
 		Kind: AssessUsage, Every: 24 * time.Hour,

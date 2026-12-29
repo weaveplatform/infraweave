@@ -43,6 +43,12 @@ type teams struct {
 	// message.
 	sent     int
 	channels channels
+	// asked is the last request of somebody, and answered what the last one was
+	// answered with.
+	asked object
+	// first is the data of the first button that was pressed.
+	first    object
+	answered string
 }
 
 func registerTeams(sc *godog.ScenarioContext, w *harness.World) {
@@ -54,6 +60,7 @@ func registerTeams(sc *godog.ScenarioContext, w *harness.World) {
 		return ctx, nil
 	})
 	s.registerMessages(sc)
+	s.registerActions(sc)
 	harness.ProcessOnly(sc, `^Microsoft Teams and two infraweave servers, A and B, with (a|no) bot of the installation's$`, s.start)
 	harness.ProcessOnly(sc, `^the tenant of the bot "(\w+)" has the team "(\w+)" with the channels "([^"]+)"$`, s.team)
 	harness.ProcessOnly(sc, `^token "(\w+)" enters the Teams bot "(\w+)" through ([AB]), and its address is kept as "(\w+)"$`, s.enter)
@@ -266,6 +273,7 @@ func (s *teams) send(ctx context.Context, address, replica, bot string, token te
 	if res.StatusCode != want {
 		return fmt.Errorf("%w: Teams was answered %d %s", harness.ErrStep, res.StatusCode, body)
 	}
+	s.answered = string(body)
 	return nil
 }
 

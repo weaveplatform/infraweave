@@ -84,13 +84,35 @@ func (s *Store) SlackChat() *ChatStore {
 // has the channel, whose present name teams_channels holds. Nothing mentions a
 // group there.
 func (s *Store) TeamsChat() *ChatStore {
-	return &ChatStore{s: s, system: "Microsoft Teams", none: posting.ErrNoChannel, names: strings.NewReplacer(
-		"{messages}", "teams_messages", "{subscriptions}", "stack_teams_subscriptions", "{id}", "message_id", "{team}", "",
-		"{place}", "teams_channels WHERE account_id = @account AND channel_id = @channel",
-		"{connected}", "EXISTS (SELECT FROM teams_channels w WHERE w.account_id = m.account_id AND w.channel_id = m.channel_id)",
-		"{groups}", "'{}'::text[]", "{keep groups}", "",
-		"{label}", "", "{name}", "", "{rename}", "created_at = m.created_at",
-		"{label of}", "(SELECT min(w.name) FROM teams_channels w WHERE w.account_id = m.account_id AND w.channel_id = m.channel_id)",
+	return &ChatStore{s: s, system: "Microsoft Teams", requests: teamsRequest, none: posting.ErrNoChannel, names: strings.NewReplacer(
+		"{integrations}",
+		"teams_integrations",
+		"{requests}",
+		"teams_requests",
+		"{messages}",
+		"teams_messages",
+		"{subscriptions}",
+		"stack_teams_subscriptions",
+		"{id}",
+		"message_id",
+		"{team}",
+		"",
+		"{place}",
+		"teams_channels WHERE account_id = @account AND channel_id = @channel",
+		"{connected}",
+		"EXISTS (SELECT FROM teams_channels w WHERE w.account_id = m.account_id AND w.channel_id = m.channel_id)",
+		"{groups}",
+		"'{}'::text[]",
+		"{keep groups}",
+		"",
+		"{label}",
+		"",
+		"{name}",
+		"",
+		"{rename}",
+		"created_at = m.created_at",
+		"{label of}",
+		"(SELECT min(w.name) FROM teams_channels w WHERE w.account_id = m.account_id AND w.channel_id = m.channel_id)",
 	)}
 }
 

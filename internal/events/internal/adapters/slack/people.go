@@ -28,7 +28,7 @@ func (c *Chat) ask(ctx context.Context, account kernel.AccountID, method string,
 	return w, c.client.call(ctx, w.Environment, method, formType, []byte(form.Encode()), out, bearer(w))
 }
 
-// Person is what Slack says of the person id. They are in the team when the
+// Person is what Slack says of who sent r. They are in the team when the
 // connected workspace is the one they belong to, or one of those they belong to
 // in their Enterprise organization. Slack's is_stranger does not tell: it is
 // false for a person of another company in a channel shared with the app.
@@ -36,7 +36,8 @@ func (c *Chat) ask(ctx context.Context, account kernel.AccountID, method string,
 // ref: https://docs.slack.dev/apis/slack-connect#external
 // ref: https://docs.slack.dev/enterprise/developing-for-enterprise-orgs#user_object_changes
 // ref: https://docs.slack.dev/reference/objects/user-object
-func (c *Chat) Person(ctx context.Context, account kernel.AccountID, id string) (accessapi.ChatUser, error) {
+func (c *Chat) Person(ctx context.Context, r accessapi.ChatRequest) (accessapi.ChatUser, error) {
+	id := r.User.ID
 	//nolint:tagliatelle // Slack's names
 	var out struct {
 		User struct {
@@ -64,7 +65,7 @@ func (c *Chat) Person(ctx context.Context, account kernel.AccountID, id string) 
 			} `json:"enterprise_user"`
 		} `json:"user"`
 	}
-	w, err := c.ask(ctx, account, "users.info", url.Values{"user": {id}}, &out)
+	w, err := c.ask(ctx, r.Account, "users.info", url.Values{"user": {id}}, &out)
 	if err != nil {
 		return accessapi.ChatUser{}, err
 	}
@@ -81,15 +82,16 @@ func (c *Chat) Person(ctx context.Context, account kernel.AccountID, id string) 
 	return user, nil
 }
 
-// Channel is the channel id, chatting.ErrNoChannel when it is a private one
+// Channel is where r was sent, chatting.ErrNoChannel when it is a private one
 // the app is not in.
-func (c *Chat) Channel(ctx context.Context, account kernel.AccountID, id string) (posting.Channel, error) {
+func (c *Chat) Channel(ctx context.Context, r accessapi.ChatRequest) (posting.Channel, error) {
+	id := r.Channel.ID
 	var out struct {
 		Channel struct {
 			Name string `json:"name"`
 		} `json:"channel"`
 	}
-	_, err := c.ask(ctx, account, "conversations.info", url.Values{"channel": {id}}, &out)
+	_, err := c.ask(ctx, r.Account, "conversations.info", url.Values{"channel": {id}}, &out)
 	if refusal, ok := errors.AsType[*port.ChatError](err); ok && refusal.Code == "channel_not_found" {
 		return posting.Channel{}, chatting.ErrNoChannel
 	}

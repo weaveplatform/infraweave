@@ -17,11 +17,13 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
 
-// slackRequest is a kept request. The address in it takes answers from
-// anybody.
+// The kept requests. The address in one of Slack's takes answers from anybody.
 //
 // ref: decision 0013
-var slackRequest = crypt.Column{Table: "slack_requests", Name: "request_sealed", Key: []string{"account_id", "digest"}}
+var (
+	slackRequest = crypt.Column{Table: "slack_requests", Name: "request_sealed", Key: []string{"account_id", "digest"}}
+	teamsRequest = crypt.Column{Table: "teams_requests", Name: "request_sealed", Key: []string{"account_id", "digest"}}
+)
 
 func requestKey(key chatting.Key) []string { return []string{key.Account.UUID(), key.Digest} }
 

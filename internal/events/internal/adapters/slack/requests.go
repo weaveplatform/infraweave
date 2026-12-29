@@ -11,18 +11,12 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/chatting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
-	"github.com/weaveplatform/infraweave/internal/events/internal/core/runmessage"
 )
 
 // Requests takes the commands and buttons Slack sent; *chatting.Service is
 // one.
 type Requests interface {
 	Receive(ctx context.Context, app, digest string, r chatting.Request) (string, error)
-}
-
-// verbs are what the buttons ask for.
-var verbs = map[string]chatting.Verb{
-	runmessage.Confirm: chatting.Confirm, runmessage.Discard: chatting.Discard, runmessage.ShowChanges: chatting.Show, runmessage.HideChanges: chatting.Hide,
 }
 
 // interactive handles a command, or a button, which comes as JSON in the
@@ -105,7 +99,7 @@ func pressed(form url.Values) (chatting.Request, string, error) {
 		return chatting.Request{}, "", nil
 	}
 	button := in.Actions[0]
-	return chatting.Request{Verb: verbs[button.ID], Subject: button.Value, Message: in.Message.TS, Chat: accessapi.ChatRequest{
+	return chatting.Request{Verb: chatting.Buttons[button.ID], Subject: button.Value, Message: in.Message.TS, Chat: accessapi.ChatRequest{
 		Command: button.ID, Channel: accessapi.ChatPlace{ID: in.Channel.ID, Name: in.Channel.Name},
 		Team: accessapi.ChatPlace{ID: in.Team.ID, Name: in.Team.Domain}, User: accessapi.ChatUser{ID: in.User.ID, DisplayName: in.User.Username},
 	}}, in.ResponseURL, nil

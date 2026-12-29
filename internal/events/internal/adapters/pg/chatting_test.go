@@ -28,29 +28,36 @@ func keep(ctx context.Context, store *pg.Store, key chatting.Key) error {
 
 func TestAccARequestIsKeptOnceWithItsAnswer(t *testing.T) {
 	f, store := slackApps(t)
+	for table, chat := range map[string]*pg.ChatStore{"slack_requests": store.SlackChat(), "teams_requests": store.TeamsChat()} {
+		t.Run(table, func(t *testing.T) { keepsRequests(t, f, chat, table) })
+	}
+}
+
+func keepsRequests(t *testing.T, f *fixture, chat *pg.ChatStore, table string) {
+	t.Helper()
 	key := chatting.Key{Account: kernel.NewAccountID(), Digest: "d"}
-	if _, _, found, err := store.SlackChat().Request(t.Context(), key); err != nil || found {
+	if _, _, found, err := chat.Request(t.Context(), key); err != nil || found {
 		t.Fatalf("a request nobody made is found: %v, %v", found, err)
 	}
 	for _, want := range []bool{true, false} {
 		f.must(t, func(ctx context.Context) error {
-			fresh, err := store.SlackChat().KeepRequest(ctx, key, pressed, then)
+			fresh, err := chat.KeepRequest(ctx, key, pressed, then)
 			if fresh != want {
 				t.Errorf("kept %v, want %v", fresh, want)
 			}
 			return err
 		})
 	}
-	if r, a, found, err := store.SlackChat().Request(t.Context(), key); err != nil || !found || a != nil || !reflect.DeepEqual(r, pressed) {
+	if r, a, found, err := chat.Request(t.Context(), key); err != nil || !found || a != nil || !reflect.DeepEqual(r, pressed) {
 		t.Errorf("read %+v, %v, %v, %v", r, a, found, err)
 	}
 	for _, want := range []chatting.Answer{{Text: "Subscribed to infra", Public: true}, {}} {
-		f.must(t, func(ctx context.Context) error { return store.SlackChat().AnswerRequest(ctx, key, want) })
-		if _, a, _, err := store.SlackChat().Request(t.Context(), key); err != nil || a == nil || *a != want {
+		f.must(t, func(ctx context.Context) error { return chat.AnswerRequest(ctx, key, want) })
+		if _, a, _, err := chat.Request(t.Context(), key); err != nil || a == nil || *a != want {
 			t.Errorf("the answer is %v, %v", a, err)
 		}
 		f.must(t, func(ctx context.Context) error {
-			a, err := store.SlackChat().HoldRequest(ctx, key)
+			a, err := chat.HoldRequest(ctx, key)
 			if a == nil || *a != want {
 				t.Errorf("held with %v", a)
 			}
@@ -58,13 +65,13 @@ func TestAccARequestIsKeptOnceWithItsAnswer(t *testing.T) {
 		})
 	}
 	var sealed []byte
-	if err := f.pool.QueryRow(t.Context(), `SELECT request_sealed FROM slack_requests`).Scan(&sealed); err != nil || bytes.Contains(sealed, []byte("actions")) {
+	if err := f.pool.QueryRow(t.Context(), `SELECT request_sealed FROM `+table).Scan(&sealed); err != nil || bytes.Contains(sealed, []byte("actions")) {
 		t.Errorf("the address of the answer is readable: %q, %v", sealed, err)
 	}
-	if err := store.SlackChat().PruneRequests(t.Context(), then); err != nil || f.count(t, `SELECT count(*) FROM slack_requests`) != 1 {
+	if err := chat.PruneRequests(t.Context(), then); err != nil || f.count(t, `SELECT count(*) FROM `+table) != 1 {
 		t.Errorf("a new request is forgotten: %v", err)
 	}
-	if err := store.SlackChat().PruneRequests(t.Context(), then.Add(time.Second)); err != nil || f.count(t, `SELECT count(*) FROM slack_requests`) != 0 {
+	if err := chat.PruneRequests(t.Context(), then.Add(time.Second)); err != nil || f.count(t, `SELECT count(*) FROM `+table) != 0 {
 		t.Errorf("an old request is kept: %v", err)
 	}
 }

@@ -132,7 +132,7 @@ func onTeams(t *testing.T, w *world) connection {
 		Store: store.Teams(), Microsoft: client, Installation: &joining.Credentials{Tenant: "tenant", AppID: "bot", Secret: crypt.NewValue([]byte("bot-secret"))},
 	})
 	return connection{
-		name: "teams", channel: channel, store: store.TeamsChat(), chat: teams.NewChat(client, apps), kept: "teams_messages",
+		name: "teams", channel: channel, store: store.TeamsChat(), chat: teams.NewChat(client, apps, w.keys), kept: "teams_messages",
 		shown: func() (out []json.RawMessage) {
 			for _, m := range fake.Messages(channel) {
 				out = append(out, m.Body)

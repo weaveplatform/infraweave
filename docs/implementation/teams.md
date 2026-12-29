@@ -44,6 +44,67 @@ request from a tenant other than the bot's is refused. infraweave needs to
 reach `login.microsoftonline.com`, `login.botframework.com` and the bot API,
 such as `smba.trafficmanager.net`. Teams must reach the messaging endpoint.
 
+## Give access
+
+Nobody can do anything from Teams until an admin allows it, in one of three
+ways:
+
+- **A channel grant.** `POST /api/v1/managed-user-group-integrations` with the
+  type `MICROSOFT_TEAMS` and `teamsChannelID` gives the people in a channel
+  `READ`, `WRITE` or `ADMIN` on a space and the spaces below it. It covers
+  people of the connected tenant only. Guests, and people of another tenant who
+  share the channel, get nothing from it.
+- **A managed user's Entra object ID.** `teamsUserID` on the managed user gives
+  that person their own permissions in every channel, also a guest. A guest's
+  object ID is the one in the tenant of the team.
+- **A login policy.** In an account that uses login policies, the policy alone
+  decides, on `input.teams`. A policy that fails refuses. `input.teams.team.id`
+  is the Entra tenant the person belongs to:
+
+  ```rego
+  package infraweave
+
+  allow if input.teams.team.id == "11111111-1111-4111-8111-111111111111"
+
+  roles["platform"]["space-writer"] if input.teams.channel.id == "19:0123456789abcdef@thread.tacv2"
+  ```
+
+  Guests are refused before a login policy is asked, because Microsoft doesn't
+  say which organization they come from. Name channels by their ID: Teams
+  usually sends no name.
+
+## Commands
+
+Mention the bot in a channel of a connected team:
+
+| Command | What it does | Needs |
+|---|---|---|
+| `@infraweave subscribe <stack>` | Shows the stack's runs in the channel | read |
+| `@infraweave unsubscribe <stack>` | Stops showing them | read |
+| `@infraweave trigger <stack>` | Triggers a tracked run | write |
+| `@infraweave help` | Lists the commands | nothing |
+
+`<stack>` is the stack's slug. In a private or shared channel, add the app to the
+channel first. Commands don't work in personal or group chats, because access
+belongs to a channel.
+
+An answer that is only for you is a private message, which Teams deletes after a
+day. Where Teams can't send one, the answer is a reply that the channel can see.
+
+## Buttons
+
+A run's message shows its planned changes to people who can read the stack,
+with **Show planned changes** and **Hide planned changes**. **Confirm** and
+**Discard** need write access, and follow the same rules as in infraweave: a
+run that lacks an approval cannot be confirmed, and one that was already
+confirmed, discarded or replaced does not change.
+
+A copy of the message in another channel works with the access of that channel. A
+card whose data was changed does nothing.
+
+The run's history and the audit trail name the person by their Entra object ID,
+and the managed user who has that ID.
+
 ## Show runs in a channel
 
 A notification policy with a `teams` rule puts one message about each run in a

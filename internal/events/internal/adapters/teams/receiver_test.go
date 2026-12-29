@@ -15,7 +15,11 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/teams"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/chatting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/joining"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/posting"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/runmessage"
+	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/test/teamsapi"
 )
 
@@ -26,6 +30,28 @@ type apps struct {
 	inbound, hear error
 	says          string
 	heard         []joining.Event
+
+	// What a command or a button answers, and what was asked for.
+	told    string
+	pressed chatting.Pressed
+	acts    error
+	asked   []chatting.Request
+	digests []string
+	look    error
+}
+
+func (a *apps) Receive(_ context.Context, app, digest string, r chatting.Request) (string, error) {
+	a.asked, a.digests = append(a.asked, r), append(a.digests, app+" "+digest)
+	return a.told, a.acts
+}
+
+func (a *apps) Press(_ context.Context, app, digest string, r chatting.Request) (chatting.Pressed, error) {
+	a.asked, a.digests = append(a.asked, r), append(a.digests, app+" "+digest)
+	return a.pressed, a.acts
+}
+
+func (a *apps) Look(_ context.Context, _ kernel.AccountID, channel string, run kernel.ULID) (posting.Content, error) {
+	return posting.Content{Run: &runmessage.Message{Run: run, Title: "Seen in " + channel, State: "UNCONFIRMED", Decide: true}}, a.look
 }
 
 const elsewhere = "44444444-4444-4444-8444-444444444444"
@@ -94,7 +120,8 @@ func received(t *testing.T, s *teamsapi.Server, a *apps, app string, token teams
 func served(s *teamsapi.Server, a *apps, log slog.Handler) http.Handler {
 	h := chi.NewRouter()
 	h.Method(http.MethodPost, joining.InboundPattern, teams.NewReceiver(teams.ReceiverDeps{
-		Apps: a, Client: teams.New(hosts(s), nil), Hosts: hosts(s), Log: slog.New(log),
+		Apps: a, Requests: a, Runs: a, Hosts: hosts(s),
+		Chat: teams.NewChat(teams.New(hosts(s), nil), reached{address: s.ServiceURL()}, &keys{}), Log: slog.New(log),
 	}))
 	return h
 }
@@ -252,6 +279,8 @@ func TestUnitTeamsIsAskedToRepeatWhatWasNotHandled(t *testing.T) {
 		"the event is not kept":   {&apps{hear: errDown}, ""},
 		"the keys can't be read":  {&apps{}, teamsapi.Keys},
 		"the answer is not taken": {&apps{says: "Hello"}, teamsapi.Reply},
+		"a command is not kept":   {&apps{acts: errDown}, ""},
+		"help is not taken":       {&apps{told: "Help"}, teamsapi.Private},
 	} {
 		fresh := s
 		if tc.fail != "" {

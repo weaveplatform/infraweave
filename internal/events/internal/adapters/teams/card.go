@@ -66,10 +66,6 @@ type (
 		Data  *data  `json:"data,omitempty"`
 		URL   string `json:"url,omitempty"`
 	}
-	// data is what a pressed button sends back.
-	data struct {
-		Run string `json:"run"`
-	}
 )
 
 const cardType = "application/vnd.microsoft.card.adaptive"
@@ -109,16 +105,14 @@ var (
 	styles     = map[string]string{runmessage.Confirm: "positive", runmessage.Discard: "destructive"}
 )
 
-// runCard shows m in at most room code units. The resources that don't fit are
+// runCard shows m with its buttons in at most room code units. The resources that don't fit are
 // counted.
-func runCard(m runmessage.Message, room int) card {
+func runCard(m runmessage.Message, buttons []action, room int) card {
 	c := cardOf(element{Type: "Container", Style: containers[m.Colour], Items: []element{line("", strong(m.Title)), line(none, leading(m.Commit))}})
 	for _, f := range m.Facts() {
 		c.Body = append(c.Body, line("", strong(f.Name+": "), leading(f.Value)))
 	}
-	for _, b := range m.Buttons() {
-		c.Actions = append(c.Actions, action{Type: "Action.Execute", Title: b.Label, Verb: b.Action, Style: styles[b.Action], Data: &data{Run: m.Run.String()}})
-	}
+	c.Actions = buttons
 	if m.Planned != runmessage.Shown {
 		return c
 	}

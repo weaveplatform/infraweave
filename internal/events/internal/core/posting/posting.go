@@ -283,8 +283,9 @@ func (s *Service) show(ctx context.Context, thread Key, run kernel.ULID, change 
 }
 
 // hold runs do with the message key names, which no other delivery can
-// change meanwhile, and saves what do made of it. A message that could not
-// be posted at all is forgotten.
+// change meanwhile, and saves what do made of it. A message that was never
+// posted from here is forgotten when do fails for good, so that its channel
+// does not follow the run.
 func (s *Service) hold(ctx context.Context, key Key, do func(context.Context, *Posted) error) error {
 	if err := s.d.Store.OpenMessage(ctx, key, s.d.Now()); err != nil {
 		return err //nolint:wrapcheck // the store names the write
@@ -303,7 +304,7 @@ func (s *Service) hold(ctx context.Context, key Key, do func(context.Context, *P
 		}
 		return s.d.Store.SaveMessage(ctx, key, p, s.d.Now()) //nolint:wrapcheck // the store names the write
 	})
-	if refusal, ok := errors.AsType[*port.ChatError](err); ok && !refusal.Later {
+	if refusal, ok := errors.AsType[*port.ChatError](err); ok && !refusal.Later || errors.Is(err, ErrDeleted) {
 		return errors.Join(err, s.d.Store.ForgetMessage(ctx, key))
 	}
 	return err

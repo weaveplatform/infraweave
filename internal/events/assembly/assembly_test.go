@@ -75,6 +75,7 @@ func TestUnitDomainBindings(t *testing.T) {
 		"account teams_integrations account_id",
 		"account teams_channels account_id",
 		"account teams_messages account_id",
+		"account teams_requests account_id",
 		"account stack_teams_subscriptions account_id",
 		"space webhooks account_id,space_id",
 		"stack webhooks account_id,stack_id",
@@ -86,7 +87,7 @@ func TestUnitDomainBindings(t *testing.T) {
 	}; !slices.Equal(held, want) {
 		t.Fatalf("held %q, want %q", held, want)
 	}
-	if len(SealedColumns()) != 9 || len(d.Jobs()) != 3 {
+	if len(SealedColumns()) != 10 || len(d.Jobs()) != 4 {
 		t.Fatalf("sealed %+v, jobs %+v", SealedColumns(), d.Jobs())
 	}
 }

@@ -121,12 +121,12 @@ func (w *world) Audit(_ context.Context, e kernel.AuditEntry) error {
 	return w.at("audit")
 }
 
-func (w *world) Person(_ context.Context, _ kernel.AccountID, id string) (accessapi.ChatUser, error) {
-	return accessapi.ChatUser{ID: id, DisplayName: "grace\u202e", Admin: new(true), Team: w.person.Team, InTeam: w.person.InTeam}, w.at("person")
+func (w *world) Person(_ context.Context, r accessapi.ChatRequest) (accessapi.ChatUser, error) {
+	return accessapi.ChatUser{ID: r.User.ID, DisplayName: "grace\u202e", Admin: new(true), Team: w.person.Team, InTeam: w.person.InTeam}, w.at("person")
 }
 
-func (w *world) Channel(_ context.Context, _ kernel.AccountID, id string) (posting.Channel, error) {
-	return posting.Channel{ID: id, Name: "ops"}, w.at("channel")
+func (w *world) Channel(_ context.Context, r accessapi.ChatRequest) (posting.Channel, error) {
+	return posting.Channel{ID: r.Channel.ID, Name: "ops"}, w.at("channel")
 }
 
 func (w *world) Answer(_ context.Context, _ kernel.AccountID, address string, a chatting.Answer) error {
@@ -212,7 +212,11 @@ func (modules) Get(context.Context, kernel.AccountID, kernel.ULID) (registryapi.
 
 func newWorld() (*world, *chatting.Service) {
 	w := &world{rows: map[string]kept{}, may: map[accessapi.Action]bool{}, clock: now, err: errStop}
-	return w, chatting.New(chatting.Deps{
+	return w, chatting.New(w.deps())
+}
+
+func (w *world) deps() chatting.Deps {
+	return chatting.Deps{
 		Name: "Slack", Docs: "https://docs.example.com/slack", Store: w, System: w, Messages: w, Access: w, Runs: w, Cards: w,
 		Stacks: stacks{w: w}, Modules: modules{},
 		Allowed: func(context.Context, kernel.AccountID) (bool, error) { return !w.denied, w.at("allowed") },
@@ -230,7 +234,7 @@ func newWorld() (*world, *chatting.Service) {
 			return w.at("enqueue")
 		},
 		Now: func() time.Time { return w.clock },
-	})
+	}
 }
 
 const (

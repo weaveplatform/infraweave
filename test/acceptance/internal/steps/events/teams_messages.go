@@ -1,10 +1,12 @@
 package events
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/cucumber/godog"
 
@@ -14,10 +16,11 @@ import (
 
 func (s *teams) registerMessages(sc *godog.ScenarioContext) {
 	s.channels = channels{w: s.w, read: func(channel string) []posted {
-		all := s.fake.Messages(teamsID(channel))
-		out := make([]posted, len(all))
-		for i, m := range all {
-			out[i] = posted{id: m.ID, root: m.Root, edits: m.Edits, body: m.Body}
+		var out []posted
+		for _, m := range s.fake.Messages(teamsID(channel)) {
+			if !spoken(m) {
+				out = append(out, posted{id: m.ID, root: m.Root, edits: m.Edits, body: m.Body})
+			}
 		}
 		return out
 	}}
@@ -67,5 +70,7 @@ func (s *teams) connect(ctx context.Context, token, team, names string) error {
 	if err := s.send(ctx, address, "B", bot, teamsapi.Token{}, s.said(bot, team, team, "connect "+s.w.IDs["code"]), http.StatusOK); err != nil {
 		return err
 	}
-	return s.are(ctx, token, team+": "+names+", General")
+	channels := append(strings.Split(names, ", "), "General")
+	slices.SortFunc(channels, func(a, b string) int { return cmp.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	return s.are(ctx, token, team+": "+strings.Join(channels, ", "))
 }
