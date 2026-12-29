@@ -810,6 +810,17 @@ covers owned applications alone, and a replica that does not hold the
 ownership yet may refuse as it would without the permission. On an older
 application both are answered at once.
 
+A new client secret takes a moment to reach every replica too, and Entra
+answers `AADSTS7000215`, as for a wrong secret, until it does. For two minutes
+after it adds a secret, at creation, a change of type or a rotation, the
+server signs in as the application before each handover and retries that
+answer every 2 seconds for up to 20, less than the 30 seconds a worker gives a
+handover. Any other answer, such as that of a tenant without consent, ends the
+wait. The run is handed the secret either way, and a secret Entra still
+refuses fails it with Entra's own error. One replica that knows the secret
+does not prove that all do, so the wait makes the refusal rare, not
+impossible.
+
 A private worker pool declares the platform identity its workers hold in
 `identity`, through the worker pool API or, for a Managed Kubernetes pool,
 its WorkerPool's `spec.identity`:
