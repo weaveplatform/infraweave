@@ -185,3 +185,28 @@ func TestUnitAReleaseIsPublishedOnlyFromMainAndAPreviewAlsoFromACloudRunBranch(t
 		})
 	}
 }
+
+// TestUnitAPreviewVersionNamesItsRun checks that two runs publishing the same
+// commit publish different versions. An installation pins the chart's version
+// and digest, so a second chart under the same version breaks the first run's.
+func TestUnitAPreviewVersionNamesItsRun(t *testing.T) {
+	for name := range publishingWorkflows {
+		t.Run(name, func(t *testing.T) {
+			step := one(t, name, "name the preview version", readPublishingWorkflow(t, name).runs(`preview="`))
+			previews := 0
+			for line := range strings.Lines(step.Run) {
+				line = strings.TrimSpace(line)
+				if !strings.HasPrefix(line, "preview=") {
+					continue
+				}
+				previews++
+				if !strings.HasSuffix(line, `.${revision:0:12}.$GITHUB_RUN_ID"`) {
+					t.Errorf("%s does not name the commit and the run", line)
+				}
+			}
+			if previews != 2 {
+				t.Errorf("%d preview versions; want main's and a cloud-run branch's", previews)
+			}
+		})
+	}
+}

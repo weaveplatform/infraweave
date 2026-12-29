@@ -84,10 +84,12 @@ jobs:
           RELEASE: ${{ inputs.version }}
         run: |
           revision=$(git rev-parse HEAD)
+          # The run ID gives each publication of a commit a tag of its own, and the
+          # same form of version as worker-artifacts.yml.
           if [ "$GITHUB_REF" = refs/heads/main ]; then
-            preview="0.0.0-main.${revision:0:12}"
+            preview="0.0.0-main.${revision:0:12}.$GITHUB_RUN_ID"
           elif [[ "$GITHUB_REF" == refs/heads/cloud-run/* ]]; then
-            preview="0.0.0-cloud-run.${revision:0:12}"
+            preview="0.0.0-cloud-run.${revision:0:12}.$GITHUB_RUN_ID"
           else
             echo "::error::a publication runs on main or on a cloud-run/* branch, not on $GITHUB_REF"
             exit 1
