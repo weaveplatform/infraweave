@@ -3,6 +3,8 @@ package bitbucketcloud
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,11 +38,11 @@ func (p *Provider) Set(ctx context.Context, repo port.Repository, sha string, r 
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	rel := rp + "/commit/" + url.PathEscape(sha) + "/statuses/build"
-	wanted := checkStatus{Key: r.Name, Name: r.Name, State: state, URL: r.URL, Description: port.CheckText(r.Summary, 255)}
+	wanted := checkStatus{Key: checkKey(r.Name), Name: r.Name, State: state, URL: r.URL, Description: port.CheckText(r.Summary, 255)}
 	var current checkStatus
-	err = p.decode(ctx, *repo.Integration, p.api+rel+"/"+url.PathEscape(r.Name), "recover commit status", &current)
+	err = p.decode(ctx, *repo.Integration, p.api+rel+"/"+url.PathEscape(wanted.Key), "recover commit status", &current)
 	if err == nil && current == wanted {
-		return r.Name, nil
+		return wanted.Key, nil
 	}
 	if err != nil && !errors.Is(err, port.ErrNotFound) {
 		return "", err
@@ -48,7 +50,24 @@ func (p *Provider) Set(ctx context.Context, repo port.Repository, sha string, r 
 	if err := p.checkPost(ctx, *repo.Integration, rel, wanted); err != nil {
 		return "", err
 	}
-	return r.Name, nil
+	return wanted.Key, nil
+}
+
+// maxCheckKey is the longest key, in characters, Bitbucket Cloud takes for a
+// build status; it answers a longer one 400.
+const maxCheckKey = 40
+
+// checkKey is the key of the check called name: name itself, or for a name
+// longer than a key its start and a digest of the whole, so two long names
+// that begin alike keep a status each. The status shows the whole name.
+func checkKey(name string) string {
+	chars := []rune(name)
+	if len(chars) <= maxCheckKey {
+		return name
+	}
+	sum := sha256.Sum256([]byte(name))
+	digest := hex.EncodeToString(sum[:6])
+	return string(chars[:maxCheckKey-len(digest)-1]) + "-" + digest
 }
 
 func (p *Provider) checkPost(ctx context.Context, in port.Integration, rel string, body checkStatus) error {
