@@ -2831,8 +2831,9 @@ job runs [`publications choose --plan`](#infraweave-lab-publications-choose)
 to decide whether the run publishes its own commit first. The
 `publish-server-image` and `publish-worker-artifacts` jobs then call the
 two workflows with no version, which publishes a preview of the run's
-branch with its `-cover` twin. They also run on `main` when the run
-collects coverage. The platform job runs `publications choose` before it
+branch with its `-cover` twin. The preview's version names the commit and
+the run, so two runs of one commit never publish over each other. The jobs
+also run on `main` when the run collects coverage. The platform job runs `publications choose` before it
 provisions anything, and it fails there when no publication can be
 installed.
 
