@@ -823,6 +823,10 @@ request runs is the test selection's decision alone.
   anything, or cannot read a cloud, fails and opens or comments on the issue
   `cloud resource reaper left resources`. GitHub disables a schedule after 60
   days without repository activity.
+- **By hand.** `infraweave-lab chat` checks the Slack and Microsoft Teams
+  integrations against the real services with a person at a terminal, and
+  no workflow runs it
+  ([infraweave-lab.md](infraweave-lab.md#infraweave-lab-chat)).
 - **Weekly, before each release, and on dispatch.** The cloud hosting
   environments' capability profiles: `object-storage-drivers`,
   `key-encryption-keys`, `cloud-credential-federation`,
