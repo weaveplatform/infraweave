@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="integration-containers" name="Containers">
-    <mxGraphModel dx="2329" dy="1526" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2560" pageHeight="1500" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="4075" dy="2670" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2560" pageHeight="1500" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -25,7 +25,7 @@
             <mxPoint x="270" y="234" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="callers-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="clients, SDK, Terraform backend&lt;br&gt;IdP callbacks and SCIM pushes&lt;br&gt;VCS webhooks, clouds fetching JWKS&lt;br&gt;Slack commands, buttons and events" vertex="1">
+        <mxCell id="callers-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="clients, SDK, Terraform backend&lt;br&gt;IdP callbacks and SCIM pushes&lt;br&gt;VCS webhooks, clouds fetching JWKS&lt;br&gt;Slack and Teams: commands, buttons, events" vertex="1">
           <mxGeometry height="72" width="216" x="54" y="240" as="geometry" />
         </mxCell>
         <mxCell id="edge" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#fb923c;strokeWidth=1.5;" value="" vertex="1">
@@ -190,7 +190,7 @@
         <mxCell id="hook-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtd2ViaG9vayIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjZjg3MTcxIgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTE4IDE2Ljk4aC01Ljk5Yy0xLjEgMC0xLjk1Ljk0LTIuNDggMS45QTQgNCAwIDAgMSAyIDE3Yy4wMS0uNy4yLTEuNC41Ny0yIiAvPgogIDxwYXRoIGQ9Im02IDE3IDMuMTMtNS43OGMuNTMtLjk3LjEtMi4xOC0uNS0zLjFhNCA0IDAgMSAxIDYuODktNC4wNiIgLz4KICA8cGF0aCBkPSJtMTIgNiAzLjEzIDUuNzNDMTUuNjYgMTIuNyAxNi45IDEzIDE4IDEzYTQgNCAwIDAgMSAwIDgiIC8+Cjwvc3ZnPgo=;imageAspect=1;" value="" vertex="1">
           <mxGeometry height="18" width="18" x="862" y="730" as="geometry" />
         </mxCell>
-        <mxCell id="hook-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="Webhooks · /webhooks/vcs, /webhooks/slack" vertex="1">
+        <mxCell id="hook-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="Webhooks · /webhooks/vcs, /slack, /teams" vertex="1">
           <mxGeometry height="18" width="340" x="888" y="731" as="geometry" />
         </mxCell>
         <mxCell id="hook-hr" edge="1" parent="1" style="endArrow=none;html=1;strokeColor=#3a3f55;strokeWidth=1;" value="">
@@ -199,7 +199,7 @@
             <mxPoint x="1230" y="754" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="hook-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="verifies the sender&#39;s signature; stores each VCS delivery, Slack command and button before the 2xx&lt;br&gt;planned: &lt;font color=&quot;#9aa0b4&quot;&gt;/webhooks/teams&lt;/font&gt;" vertex="1">
+        <mxCell id="hook-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="verifies the sender&#39;s signature, or Microsoft&#39;s token from Teams; stores each VCS delivery, chat command and button before the 2xx" vertex="1">
           <mxGeometry height="40" width="366" x="864" y="760" as="geometry" />
         </mxCell>
         <mxCell id="e-l-hook" edge="1" parent="1" source="lsn" style="edgeStyle=none;html=1;strokeColor=#f87171;strokeWidth=1.5;startArrow=oval;startFill=1;startSize=5;endArrow=block;endFill=1;endSize=6;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.6775;entryX=0;entryY=0.5000;exitDx=0;exitDy=0;entryDx=0;entryDy=0;" target="hook" value="">
@@ -310,7 +310,7 @@
             <mxPoint x="2210" y="354" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="ob-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="events.fanout, events.consume; events.deliver: &lt;font color=&quot;#9aa0b4&quot;&gt;the inbox, webhooks, pull request comments and Slack&lt;/font&gt;&lt;br&gt;events.chat.act: &lt;font color=&quot;#9aa0b4&quot;&gt;a command or button from Slack&lt;/font&gt;&lt;br&gt;account.deleted purges in every domain" vertex="1">
+        <mxCell id="ob-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="events.fanout, events.consume; events.deliver: &lt;font color=&quot;#9aa0b4&quot;&gt;the inbox, webhooks, pull request comments, Slack and Teams&lt;/font&gt;&lt;br&gt;events.chat.act, events.teams.act: &lt;font color=&quot;#9aa0b4&quot;&gt;a command or button&lt;/font&gt; · events.teams.read: &lt;font color=&quot;#9aa0b4&quot;&gt;a team&#39;s name and channels&lt;/font&gt;&lt;br&gt;account.deleted purges in every domain" vertex="1">
           <mxGeometry height="42" width="596" x="1614" y="360" as="geometry" />
         </mxCell>
         <mxCell id="vr" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#f87171;strokeWidth=1.5;" value="" vertex="1">
@@ -799,7 +799,7 @@
         <mxCell id="x-chat-i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNlYzQ4OTkiIHN0cm9rZS13aWR0aD0iMS42IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0yMSAxNWEyIDIgMCAwIDEtMiAySDdsLTQgNFY1YTIgMiAwIDAgMSAyLTJoMTRhMiAyIDAgMCAxIDIgMnoiLz48L3N2Zz4=;imageAspect=1;html=1;" value="" vertex="1">
           <mxGeometry height="18" width="18" x="2312" y="300" as="geometry" />
         </mxCell>
-        <mxCell id="x-chat-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="Slack" vertex="1">
+        <mxCell id="x-chat-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="Slack, Microsoft Teams" vertex="1">
           <mxGeometry height="18" width="180" x="2338" y="301" as="geometry" />
         </mxCell>
         <mxCell id="x-chat-hr" edge="1" parent="1" style="endArrow=none;html=1;strokeColor=#3a3f55;strokeWidth=1;" value="">
@@ -808,7 +808,7 @@
             <mxPoint x="2520" y="324" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="x-chat-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Slack Web API&lt;br&gt;one message per run, edited in place&lt;br&gt;planned: &lt;font color=&quot;#9aa0b4&quot;&gt;Microsoft Teams, bot REST API&lt;/font&gt;" vertex="1">
+        <mxCell id="x-chat-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Slack Web API&lt;br&gt;Teams bot REST API, Entra ID login&lt;br&gt;one message per run, edited in place" vertex="1">
           <mxGeometry height="42" width="212" x="2314" y="330" as="geometry" />
         </mxCell>
         <mxCell id="e-ob" edge="1" parent="1" source="ob" style="edgeStyle=none;strokeColor=#ec4899;strokeWidth=1.5;startArrow=oval;startFill=1;startSize=5;endArrow=block;endFill=1;endSize=6;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.3095;entryX=0;entryY=0.6222;exitDx=0;exitDy=0;entryDx=0;entryDy=0;html=1;" target="x-chat" value="HTTPS">
