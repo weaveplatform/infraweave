@@ -117,7 +117,7 @@ has no counterpart, because workers report over HTTP straight to the API
 
   | Policy | Pending duplicate | Running duplicate | Used for |
   |---|---|---|---|
-  | `Coalesce` | Keeps the earlier `run_at`, takes the newer payload | Sets `rerun`; the job returns to `pending` once the current attempt ends | Recalculations, such as refreshing a PR check from current state |
+  | `Coalesce` | Keeps the earlier `run_at`, takes the newer payload | Sets `rerun`; the job returns to `pending` once the current attempt ends, even when that was its last | Recalculations, such as refreshing a PR check from current state |
   | `Ignore` | Dropped | Dropped | Cron fires, periodic tasks, event deduplication on commit and run type ([08 section 4](../reference/08-run-lifecycle.md#4-queueing-the-stack-lock-and-scheduling)) |
 
 ### Claiming, leases and fencing

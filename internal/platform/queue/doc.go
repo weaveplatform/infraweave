@@ -7,7 +7,8 @@
 // transaction, so the job exists exactly when the change does; Enqueue runs
 // it in a transaction of its own. A duplicate kind and unique key resolves
 // by the kind's policy: Coalesce keeps one pending job with the newest
-// payload, or marks a running one to run again; Ignore drops it.
+// payload, or marks a running one to run again however its attempt ends;
+// Ignore drops it.
 //
 // Claim takes due jobs of one queue with FOR UPDATE SKIP LOCKED, so
 // replicas never wait on each other, in priority, run time and insertion

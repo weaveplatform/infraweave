@@ -425,8 +425,8 @@ func (w *Workers) run(base context.Context, j Job) {
 		case errors.As(err, &s):
 			w.record(log, "snoozed", w.q.Snooze(settle, j, s.d))
 		case errors.As(err, &p):
-			log.Warn("job dead: permanent failure", "error", p.err)
-			w.record(log, "dead", w.q.Kill(settle, j, p.err))
+			dead, kerr := w.q.kill(settle, j, p.err)
+			w.failed(log, "permanent failure", p.err, dead, kerr)
 		default:
 			if errors.Is(cause, errTimeout) {
 				err = fmt.Errorf("%w after %s: %w", errTimeout, r.timeout, err)
@@ -491,8 +491,14 @@ func (w *Workers) keep(
 
 func (w *Workers) fail(ctx context.Context, log *slog.Logger, r registered, j Job, cause error) {
 	dead, err := w.q.FailAfter(ctx, j, cause, r.retry(j.Attempt))
+	w.failed(log, "attempts exhausted", cause, dead, err)
+}
+
+// failed logs a failed attempt whose outcome, recorded with err, is that
+// its job is dead for reason, or runs again.
+func (w *Workers) failed(log *slog.Logger, reason string, cause error, dead bool, err error) {
 	if dead {
-		log.Warn("job dead: attempts exhausted", "error", cause)
+		log.Warn("job dead: "+reason, "error", cause)
 		w.record(log, "dead", err)
 		return
 	}

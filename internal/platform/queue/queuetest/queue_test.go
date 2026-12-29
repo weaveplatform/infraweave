@@ -279,6 +279,50 @@ func TestAccQueueCoalesce(t *testing.T) {
 	}
 }
 
+// TestAccQueueCoalesceOutlivesTheAttempt checks that a duplicate that arrives
+// while a job runs is still worked on when that attempt is the job's last:
+// however it ends, the job is pending with the newer payload and all its
+// attempts. The next claim takes that payload, so without another duplicate
+// the job then dies as any other does.
+func TestAccQueueCoalesceOutlivesTheAttempt(t *testing.T) {
+	q, pool := open(t)
+	for name, end := range map[string]func(queue.Job) error{
+		"fail": func(j queue.Job) error {
+			dead, err := q.Fail(t.Context(), j, errors.New("refused"))
+			if dead {
+				t.Error("fail: reported dead with a newer payload to run")
+			}
+			return err
+		},
+		"kill": func(j queue.Job) error { return q.Kill(t.Context(), j, errors.New("refused")) },
+		"lapse": func(j queue.Job) error {
+			exec(t, pool, "UPDATE jobs SET lease_until = now() - interval '1 second' WHERE id = $1", j.ID)
+			_, err := q.Recover(t.Context())
+			return err
+		},
+	} {
+		id := enqueue(t, q, refresh, map[string]int{"n": 1}, queue.UniqueKey(name), queue.MaxAttempts(1))
+		j := claimOne(t, q)
+		enqueue(t, q, refresh, map[string]int{"n": 2}, queue.UniqueKey(name), queue.MaxAttempts(1))
+		if err := end(j); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if r := read(t, pool, id); r.State != "pending" || r.Attempt != 0 || !r.Due {
+			t.Fatalf("%s: the newer payload is lost: %+v", name, r)
+		}
+		j = claimOne(t, q)
+		if string(j.Payload) != `{"n": 2}` || j.Attempt != 1 {
+			t.Errorf("%s: claimed payload %s, attempt %d", name, j.Payload, j.Attempt)
+		}
+		if dead, err := q.Fail(t.Context(), j, errors.New("refused")); err != nil || !dead {
+			t.Errorf("%s: the last attempt without a duplicate = %v, %v", name, dead, err)
+		}
+		if r := read(t, pool, id); r.State != "dead" {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+}
+
 func TestAccQueueIgnore(t *testing.T) {
 	q, pool := open(t)
 	id := enqueue(t, q, work, map[string]int{"n": 1}, queue.UniqueKey("x"))
