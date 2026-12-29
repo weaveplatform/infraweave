@@ -63,6 +63,8 @@ func TestUnitOnlyAFailureALaterAttemptCanPassIsRetryable(t *testing.T) {
 		{"a rate limit with a retry after", "Error: HTTP 429: Retry-After: 40\n", true, 40 * time.Second},
 		{"a rate limit without a wait", "Error: ThrottlingException: Rate exceeded\n", true, 0},
 		{"a server error", "Error: 503 Service Unavailable\n", true, 0},
+		{"a Cloud Run service whose healthy instances Google did not count", "Error: Error waiting to create Service: Error waiting for Creating Service: Error code 9, message: Container failed to become healthy. Startup probes timed out after 4m (24 attempts with a period of 10s each).\n", true, 0},
+		{"a Cloud Run container that exits", "Error: Error waiting to create Service: Error waiting for Creating Service: Error code 9, message: The user-provided container failed to start and listen on the port.\n", false, 0},
 		{"a role that has yet to propagate", "Error: InvalidParameterValueException: The role cannot be assumed by Lambda\n", true, 0},
 		{"a retryable error beside a final one", createdThen404 + "\nError: Unsupported argument\n", false, 0},
 		{"two retryable errors take the longer wait", "Error: 502 Bad Gateway\n\nError: HTTP 429: retry after 50s\n", true, 50 * time.Second},

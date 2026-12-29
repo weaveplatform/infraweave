@@ -486,6 +486,7 @@ progress line with its reason.
 | a server error, a dropped or timed out connection | retry |
 | a 404 for a resource the same apply was creating, on a request other than its create | retry |
 | a new role, principal or application the cloud has yet to replicate | retry |
+| a Cloud Run service whose startup probes timed out, which Google also reports when every instance passed its probe | retry; Terraform replaces the service |
 | any other 400, 401, 403, 404 or 422 | fail at once |
 
 A stage whose state could not be saved is not attempted again. A version
