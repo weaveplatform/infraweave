@@ -1,0 +1,12 @@
+name: Teams Channels with Labels
+source: teams-channels-with-labels.rego
+type: notification
+description: |
+  This policy sends the runs of a stack to the Microsoft Teams channels that the stack's labels name.
+labels:
+  - notification
+  - teams
+  - channels
+  - labels
+  - stack
+  - routing

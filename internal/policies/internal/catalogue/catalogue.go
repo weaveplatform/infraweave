@@ -18,7 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
 )
 
-// Revision is updated only by an explicit source/inventory/corpus refresh.
+// Revision is of the pinned library, updated only by an explicit source/inventory/corpus refresh.
 const Revision = "8e8894fbd4cefffa3c261746bcdd70ef9fbb53a8"
 
 // ErrMissing reports a template absent from the supported, served catalogue.
@@ -29,6 +29,14 @@ var ErrPin = errors.New("invalid policy catalogue pin")
 
 //go:embed upstream
 var upstream embed.FS
+
+// own holds the templates for what Spacelift does not have.
+//
+//go:embed own
+var own embed.FS
+
+// ownServed is how many templates own holds.
+const ownServed = 1
 
 // Template preserves the source metadata and captured stable public identity.
 // Engine is the dialect the adapted body parses under; it is explicit for old
@@ -42,7 +50,35 @@ type Template struct {
 	Rewrites                          int
 }
 
-var library = sync.OnceValues(func() ([]Template, error) { return load(upstream) })
+var library = sync.OnceValues(func() ([]Template, error) {
+	return join(
+		func() ([]Template, error) { return load(upstream) },
+		func() ([]Template, error) {
+			return read(own, "own", ownServed, ownServed, func(_, body string) (string, int, error) { return body, 0, nil })
+		},
+	)
+})
+
+// join is the templates of every source, by slug.
+func join(sources ...func() ([]Template, error)) ([]Template, error) {
+	var out []Template
+	known := map[string]bool{}
+	for _, source := range sources {
+		rows, err := source()
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if known[row.ID] || known[row.Slug] {
+				return nil, fmt.Errorf("%w: two templates are %s", ErrPin, row.Slug)
+			}
+			known[row.ID], known[row.Slug] = true, true
+		}
+		out = append(out, rows...)
+	}
+	slices.SortFunc(out, func(a, b Template) int { return strings.Compare(a.Slug, b.Slug) })
+	return out, nil
+}
 
 // All returns independent metadata slices, so consumers cannot mutate the pin.
 func All() ([]Template, error) {
@@ -71,14 +107,19 @@ func Get(id string) (Template, error) {
 	return Template{}, ErrMissing
 }
 
-func load(source fs.FS) ([]Template, error) {
+// load reads the pinned library, 62 of whose 68 templates are served.
+func load(source fs.FS) ([]Template, error) { return read(source, "upstream", 68, 62, Rewrite) }
+
+// read reads the templates below root, whose bodies adapt changes, and refuses
+// any other number of them.
+func read(source fs.FS, root string, sources, served int, adapt func(name, body string) (string, int, error)) ([]Template, error) {
 	var identities []struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
 		Slug string `json:"slug"`
 		Type string `json:"type"`
 	}
-	raw, err := fs.ReadFile(source, "upstream/CATALOGUE.json")
+	raw, err := fs.ReadFile(source, root+"/CATALOGUE.json")
 	if err != nil {
 		return nil, fmt.Errorf("catalogue: read identities: %w", err)
 	}
@@ -89,7 +130,7 @@ func load(source fs.FS) ([]Template, error) {
 	for i, row := range identities {
 		byName[row.Type+":"+row.Name] = i
 	}
-	files, err := fs.Glob(source, "upstream/examples/*/*.yml")
+	files, err := fs.Glob(source, root+"/examples/*/*.yml")
 	if err != nil {
 		return nil, fmt.Errorf("catalogue: discover templates: %w", err)
 	}
@@ -127,7 +168,7 @@ func load(source fs.FS) ([]Template, error) {
 		if err != nil {
 			return nil, fmt.Errorf("catalogue: read %s: %w", origin, err)
 		}
-		body, changes, err := Rewrite(origin, string(raw))
+		body, changes, err := adapt(origin, string(raw))
 		if err != nil {
 			return nil, err
 		}
@@ -147,15 +188,14 @@ func load(source fs.FS) ([]Template, error) {
 				Type:        rego.Type(kind),
 				Engine:      engine,
 				Labels:      meta.Labels,
-				Source:      strings.TrimPrefix(origin, "upstream/"),
+				Source:      strings.TrimPrefix(origin, root+"/"),
 				Rewrites:    changes,
 			},
 		)
 		delete(byName, kind+":"+meta.Name)
 	}
-	if len(files) != 68 || len(rows) != 62 || len(identities) != 62 || len(byName) != 0 {
+	if len(files) != sources || len(rows) != served || len(identities) != served || len(byName) != 0 {
 		return nil, fmt.Errorf("%w: %d sources, %d served, %d unmatched", ErrPin, len(files), len(rows), len(byName))
 	}
-	slices.SortFunc(rows, func(a, b Template) int { return strings.Compare(a.Slug, b.Slug) })
 	return rows, nil
 }

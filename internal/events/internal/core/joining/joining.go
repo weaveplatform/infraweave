@@ -85,6 +85,8 @@ type Store interface {
 	// TeamOf is the team id that the bot app connects, without its channels,
 	// and false when it connects none.
 	TeamOf(ctx context.Context, app, id string) (Team, bool, error)
+	// TeamWith is a team of account's that has channel, false for none.
+	TeamWith(ctx context.Context, account kernel.AccountID, channel string) (Team, bool, error)
 	// HoldTeam reads a team for the caller's transaction, until whose end
 	// nothing else changes its channels.
 	HoldTeam(ctx context.Context, key Key) (Team, bool, error)
@@ -211,6 +213,17 @@ func (s *Service) Inbound(ctx context.Context, id string) (App, bool, error) {
 		return App{ID: DefaultApp, Credentials: *s.d.Installation}, true, nil
 	}
 	return s.own.Inbound(ctx, id) //nolint:wrapcheck // the store names the read
+}
+
+// Reach is the team of account's that has channel and the bot that is in it,
+// false for a channel no bot of the account's reaches.
+func (s *Service) Reach(ctx context.Context, account kernel.AccountID, channel string) (App, Team, bool, error) {
+	t, ok, err := s.d.Store.TeamWith(ctx, account, channel)
+	if err != nil || !ok {
+		return App{}, Team{}, false, err //nolint:wrapcheck // the store names the read
+	}
+	app, ok, err := s.Inbound(ctx, t.App)
+	return app, t, ok, err
 }
 
 // Input is a bot's credentials as an admin enters them.

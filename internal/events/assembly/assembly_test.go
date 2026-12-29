@@ -74,11 +74,15 @@ func TestUnitDomainBindings(t *testing.T) {
 		"account teams_connect_codes account_id",
 		"account teams_integrations account_id",
 		"account teams_channels account_id",
+		"account teams_messages account_id",
+		"account stack_teams_subscriptions account_id",
 		"space webhooks account_id,space_id",
 		"stack webhooks account_id,stack_id",
 		"module webhooks account_id,module_id",
 		"stack stack_slack_subscriptions account_id,stack_id",
 		"module stack_slack_subscriptions account_id,module_id",
+		"stack stack_teams_subscriptions account_id,stack_id",
+		"module stack_teams_subscriptions account_id,module_id",
 	}; !slices.Equal(held, want) {
 		t.Fatalf("held %q, want %q", held, want)
 	}

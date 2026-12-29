@@ -12,14 +12,16 @@
 // refuses a tenant other than the bot's. A refusal is status-only.
 //
 // Client calls the bot API at such an address as a bot, with the bot's own token,
-// which it keeps until shortly before it ends. A refusal of Microsoft's is a
+// which it keeps until shortly before it ends. Chat writes to an account's
+// channels: a run's message as an Adaptive Card and a policy's own words as
+// Markdown, cut to what Teams takes. A refusal of Microsoft's is a
 // port.ChatError with Microsoft's code and message. No secret, token or text of a
 // message is in an error or the log.
 //
 // # Dependencies
 //
-// It imports the joining core, whose Microsoft it implements, the events port,
-// chi, golang-jwt and internal/platform packages. The events domain's assembly
+// It imports the joining core, whose Microsoft it implements, the posting core,
+// whose Chat it implements, the run message, the events port, kernel, chi, golang-jwt and internal/platform packages. The events domain's assembly
 // constructs it.
 //
 // ref: decision 0015 § "Slack, Teams and pull requests"

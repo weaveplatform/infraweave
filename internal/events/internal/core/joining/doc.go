@@ -9,6 +9,7 @@
 // team: a team that the account's own bot is added to is the account's, and one of
 // the installation's bot becomes an account's with a code of CreateCode, sent in
 // the team once and within ten minutes. A team belongs to one account per bot.
+// Reach is the bot and the team by which an account writes to a channel.
 // Hear keeps the names of teams and channels as they change and answers what the
 // bot says. Refresh is the job, and Read the call, that reads a team from
 // Microsoft. No secret or code is in an audit entry or an error.

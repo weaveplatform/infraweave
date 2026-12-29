@@ -28,15 +28,6 @@ type Chat struct {
 // NewChat writes with c to the workspaces of answers.
 func NewChat(c *Client, of Connections) *Chat { return &Chat{client: c, of: of} }
 
-// The buttons' names, which Slack sends back with the run's ID when one is
-// pressed.
-const (
-	Confirm     = "run.confirm"
-	Discard     = "run.discard"
-	ShowChanges = "run.show_changes"
-	HideChanges = "run.hide_changes"
-)
-
 // Slack's JSON of a message.
 //
 //nolint:tagliatelle // Slack's names
@@ -152,45 +143,31 @@ func lay(c posting.Content) payload {
 var colours = map[runmessage.Colour]string{runmessage.Yellow: "#ECB22E", runmessage.Blue: "#36C5F0", runmessage.Red: "#E01E5A"}
 
 func card(m runmessage.Message) attachment {
-	owner := "Stack"
-	if m.IsModule {
-		owner = "Module"
+	fields := make([]text, 0, 3)
+	for _, f := range m.Facts() {
+		value := escape(f.Value.Text)
+		if f.Value.URL != "" {
+			value = link(f.Value)
+		}
+		fields = append(fields, markup("*"+f.Name+"*\n"+value))
 	}
-	fields := []text{markup("*Current state*\n" + escape(m.State))}
-	if m.Delta != "" {
-		fields = append(fields, markup("*Delta*\n"+escape(m.Delta)))
-	}
-	fields = append(fields, markup("*"+owner+"*\n"+link(m.Stack)))
 	head := markup("*" + escape(m.Title) + "*\n" + link(m.Commit))
 	blocks := []block{{Type: "section", Text: &head}, {Type: "section", Fields: fields}}
 	if m.Planned == runmessage.Shown {
 		listed := markup(resources(m.Resources))
 		blocks = append(blocks, block{Type: "section", Text: &listed})
 	}
-	if buttons := buttonsOf(m); len(buttons) > 0 {
+	buttons := make([]button, 0, 3)
+	for _, b := range m.Buttons() {
+		buttons = append(buttons, button{Type: "button", Action: b.Action, Style: styles[b.Action], Value: m.Run.String(), Text: text{Type: "plain_text", Text: b.Label}})
+	}
+	if len(buttons) > 0 {
 		blocks = append(blocks, block{Type: "actions", Elements: buttons})
 	}
 	return attachment{Colour: colours[m.Colour], Fallback: escape(m.Title), Blocks: blocks}
 }
 
-func buttonsOf(m runmessage.Message) []button {
-	var out []button
-	add := func(action, style, label string) {
-		out = append(out, button{Type: "button", Action: action, Style: style, Value: m.Run.String(), Text: text{Type: "plain_text", Text: label}})
-	}
-	if m.Decide {
-		add(Confirm, "primary", "Confirm")
-		add(Discard, "danger", "Discard")
-	}
-	switch m.Planned {
-	case runmessage.Hidden:
-		add(ShowChanges, "", "Show planned changes")
-	case runmessage.Shown:
-		add(HideChanges, "", "Hide planned changes")
-	case runmessage.None:
-	}
-	return out
-}
+var styles = map[string]string{runmessage.Confirm: "primary", runmessage.Discard: "danger"}
 
 // longest is how much of a list of resources is sent. Slack takes 3,000
 // characters in a section, of which the summary and the count need some.
@@ -200,17 +177,15 @@ const fence = "```"
 
 // resources is r as a block of code. A fence in an address would end it.
 func resources(r runmessage.Resources) string {
-	out, kept := "*"+escape(r.Summary)+"*", ""
-	for i, line := range r.Lines {
-		line = escape(strings.ReplaceAll(line, "`", "'")) + "\n"
-		if len(kept)+len(line) > longest {
-			r.More += len(r.Lines) - i
-			break
+	line := func(s string) string { return escape(strings.ReplaceAll(s, "`", "'")) + "\n" }
+	r = r.Within(longest, func(s string) int { return len(line(s)) })
+	out := "*" + escape(r.Summary) + "*"
+	if len(r.Lines) > 0 {
+		out += "\n" + fence + "\n"
+		for _, one := range r.Lines {
+			out += line(one)
 		}
-		kept += line
-	}
-	if kept != "" {
-		out += "\n" + fence + "\n" + kept + fence
+		out += fence
 	}
 	if r.More > 0 {
 		out += "\n" + runmessage.More(r.More)

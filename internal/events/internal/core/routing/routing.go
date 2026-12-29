@@ -34,6 +34,7 @@ const Consumer = "events.notifications"
 const (
 	Inbox       = "inbox"
 	Slack       = "slack"
+	Teams       = "teams"
 	Webhook     = "webhook"
 	PullRequest = "pull_request"
 )
@@ -380,6 +381,11 @@ func rules(n policyapi.NotificationDecision, literals expr.Literals) ([]port.Del
 	}
 	for _, r := range n.Slack {
 		if err := add(Slack, r.RuleOf, r.ChannelID, r); err != nil {
+			return nil, err
+		}
+	}
+	for _, r := range n.Teams {
+		if err := add(Teams, r.RuleOf, r.ChannelID, r); err != nil {
 			return nil, err
 		}
 	}

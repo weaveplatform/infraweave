@@ -9,7 +9,7 @@
 // ContextAttachments and PolicyAttachments keep a module's attached
 // contexts and policies, and GuardModules binds the domains asked before a
 // module moves. BindEventIntegrations binds the events domain, which a
-// module's view reads its webhooks and Slack channels from and its delete deletes them through. RunModules, ModuleVersionsUsed and StackGuard are the back
+// module's view reads its webhooks and chat channels from and its delete deletes them through. RunModules, ModuleVersionsUsed and StackGuard are the back
 // edges the runs and stacks domains record, read and delete stacks' use of
 // module versions through.
 //

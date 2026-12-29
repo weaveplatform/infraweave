@@ -773,6 +773,7 @@ type NotificationDecision struct {
 	ResetFlag   Field[[]string]             `json:"reset_flag,omitzero"   contract:""`
 	Sample      Field[bool]                 `json:"sample,omitzero"       contract:""`
 	Slack       Field[[]SlackMessage]       `json:"slack,omitzero"        contract:""`
+	Teams       Field[[]TeamsMessage]       `json:"teams,omitzero"        contract:""`
 	Webhook     Field[[]WebhookMessage]     `json:"webhook,omitzero"      contract:""`
 }
 
@@ -800,6 +801,15 @@ type SlackMessage struct {
 	MentionUsers  Field[[]string] `json:"mention_users,omitzero"  contract:""`
 	Message       Field[string]   `json:"message,omitzero"        contract:""`
 	ThreadKey     Field[string]   `json:"thread_key,omitzero"     contract:""`
+}
+
+// TeamsMessage is a typed policy contract object. A bot can't mention a group
+// in Microsoft Teams, so it has no member for one.
+type TeamsMessage struct {
+	ChannelID    Field[string]   `json:"channel_id,omitzero"    contract:"required"`
+	MentionUsers Field[[]string] `json:"mention_users,omitzero" contract:""`
+	Message      Field[string]   `json:"message,omitzero"       contract:""`
+	ThreadKey    Field[string]   `json:"thread_key,omitzero"    contract:""`
 }
 
 // WebhookMessage is a typed policy contract object.

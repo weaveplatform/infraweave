@@ -40,10 +40,10 @@ func TestAccCatalogueSharedTypedSearchPreservesCompletePinnedMembership(t *testi
 		}
 		in.After = out.End
 	}
-	if len(seen) != 62 {
+	if len(seen) != 63 {
 		t.Fatalf("template pagination lost membership: %d", len(seen))
 	}
-	for kind, want := range map[string]int{"PLAN": 28, "GIT_PUSH": 14, "APPROVAL": 8, "NOTIFICATION": 7, "TRIGGER": 5, "LOGIN": 0, "TASK": 0, "INITIALIZATION": 0} {
+	for kind, want := range map[string]int{"PLAN": 28, "GIT_PUSH": 14, "APPROVAL": 8, "NOTIFICATION": 8, "TRIGGER": 5, "LOGIN": 0, "TASK": 0, "INITIALIZATION": 0} {
 		out, err := f.store.SuggestTemplates(
 			t.Context(),
 			f.principal.AccountID,
@@ -74,7 +74,7 @@ func TestAccCatalogueSharedTypedSearchPreservesCompletePinnedMembership(t *testi
 	// Identical global membership is visible to each authorized account; no
 	// account-owned mutable policy row or raw source enters the query dataset.
 	other, err := f.store.SuggestTemplates(t.Context(), kernel.NewAccountID(), rows, search.SuggestionsInput{})
-	if err != nil || other.Count != 62 {
+	if err != nil || other.Count != 63 {
 		t.Fatalf("account scope adapter lost public membership: %d %v", other.Count, err)
 	}
 	if _, err := f.store.SearchTemplates(t.Context(), f.principal.AccountID, rows, search.Input{After: "bad"}); err == nil {

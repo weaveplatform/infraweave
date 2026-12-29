@@ -11,6 +11,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/chatting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/runmessage"
 )
 
 // Requests takes the commands and buttons Slack sent; *chatting.Service is
@@ -20,7 +21,9 @@ type Requests interface {
 }
 
 // verbs are what the buttons ask for.
-var verbs = map[string]chatting.Verb{Confirm: chatting.Confirm, Discard: chatting.Discard, ShowChanges: chatting.Show, HideChanges: chatting.Hide}
+var verbs = map[string]chatting.Verb{
+	runmessage.Confirm: chatting.Confirm, runmessage.Discard: chatting.Discard, runmessage.ShowChanges: chatting.Show, runmessage.HideChanges: chatting.Hide,
+}
 
 // interactive handles a command, or a button, which comes as JSON in the
 // form's payload.

@@ -417,6 +417,8 @@ evaluation rather than leaving a rule undefined.
 - **The `teams` notification rule** routes to a Microsoft Teams channel: `channel_id`
   (required), `message`, `mention_users` and `thread_key`, with the meaning `slack`
   gives them. It has no `mention_groups`, because a bot cannot mention a Teams group.
+  A policy that defines no `teams` has none in its decision, which is then the one
+  Spacelift gives.
 - infraweave publishes the JSON Schema it generates from those structs at
   `GET /.well-known/policy-contract.json`, in the shape of Spacelift's contract.
 - **Recorded inputs.** `test/fixtures/policy-inputs` holds eighteen documents Spacelift

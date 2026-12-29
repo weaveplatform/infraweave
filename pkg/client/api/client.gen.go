@@ -11493,6 +11493,18 @@ type StackIntegrationSlack struct {
 	ChannelNames []string `json:"channelNames"`
 }
 
+// StackIntegrationTeams Microsoft Teams integration - with that set up, a Stack or Module can send
+// notifications about various events to a number of Teams channels.
+type StackIntegrationTeams struct {
+	// Activated Is this integration activated. If not, channelNames are expected to be
+	// empty.
+	Activated bool `json:"activated"`
+
+	// ChannelNames List of names of Teams channels which are subscribed to events in this
+	// Module or Stack.
+	ChannelNames []string `json:"channelNames"`
+}
+
 // StackIntegrations StackIntegrations represents external integrations for an individual Stack.
 type StackIntegrations struct {
 	// Aws AWS integration - with that set up, a Stack can assume an arbitrary AWS IAM
@@ -11516,6 +11528,10 @@ type StackIntegrations struct {
 	// Slack Slack integration - with that set up, a Stack or Module can send notifications
 	// about various events to a number of Slack channels.
 	Slack StackIntegrationSlack `json:"slack"`
+
+	// Teams Microsoft Teams integration - with that set up, a Stack or Module can send
+	// notifications about various events to a number of Teams channels.
+	Teams StackIntegrationTeams `json:"teams"`
 
 	// Webhooks List of webhooks integrations.
 	Webhooks []WebhooksIntegration `json:"webhooks"`

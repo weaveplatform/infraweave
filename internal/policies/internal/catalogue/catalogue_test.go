@@ -37,7 +37,7 @@ func TestUnitCatalogueRefusesIncompleteOrCorruptEmbeddedPin(t *testing.T) {
 
 func TestUnitCatalogueMatchesEveryCapturedMetadataAndProductionCompiler(t *testing.T) {
 	rows, err := All()
-	if err != nil || len(rows) != 62 {
+	if err != nil || len(rows) != 62+ownServed {
 		t.Fatalf("complete catalogue: %d %v", len(rows), err)
 	}
 	var capture struct {

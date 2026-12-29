@@ -112,8 +112,8 @@ func (unbound) Webhooks(context.Context, kernel.AccountID, []kernel.ULID) (map[k
 	return map[kernel.ULID][]stacksapi.Webhook{}, nil
 }
 
-func (unbound) SlackChannels(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]string, error) {
-	return map[kernel.ULID][]string{}, nil
+func (unbound) ChatChannels(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]stacksapi.ChatChannels, error) {
+	return map[kernel.ULID]stacksapi.ChatChannels{}, nil
 }
 
 // edges holds the server's back edges. Every copy of a Server shares
@@ -245,7 +245,7 @@ func (s Server) BindModuleVersions(m stacksapi.ModuleVersionsUsed) { s.edges.ver
 func (s Server) BindNotificationCounts(n kernel.NotificationCounts) { s.edges.counts = n }
 
 // BindEventIntegrations makes w what every copy of s reads a stack's webhooks
-// and Slack channels through. It runs during construction, before the server serves a request.
+// and chat channels through. It runs during construction, before the server serves a request.
 func (s Server) BindEventIntegrations(w stacksapi.EventIntegrations) { s.edges.events = w }
 
 // moduleVersions reads the module versions each of p's account's stacks
@@ -315,15 +315,19 @@ func scheduleViews(v *api.Stack, slug string, ss []stacksapi.Schedule) error {
 	return nil
 }
 
-// eventIntegrations reads the webhooks and subscribed Slack channels of ids.
-func (s Server) eventIntegrations(ctx context.Context, account kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID][]stacksapi.Webhook, map[kernel.ULID][]string, error) {
+// eventIntegrations reads the webhooks and subscribed chat channels of ids.
+func (s Server) eventIntegrations(
+	ctx context.Context,
+	account kernel.AccountID,
+	ids []kernel.ULID,
+) (map[kernel.ULID][]stacksapi.Webhook, map[kernel.ULID]stacksapi.ChatChannels, error) {
 	hooks, err := s.edges.events.Webhooks(ctx, account, ids)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read webhooks: %w", err)
 	}
-	channels, err := s.edges.events.SlackChannels(ctx, account, ids)
+	channels, err := s.edges.events.ChatChannels(ctx, account, ids)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read Slack subscriptions: %w", err)
+		return nil, nil, fmt.Errorf("read chat subscriptions: %w", err)
 	}
 	return hooks, channels, nil
 }
@@ -331,14 +335,15 @@ func (s Server) eventIntegrations(ctx context.Context, account kernel.AccountID,
 // integrationsView is a stack's integrations as the API answers them:
 // awsV2 and azure its attachments aws and azure, aws its legacy AWS role,
 // gcp its Google Cloud integration, inactive when nil, its drift
-// detection d, its webhooks hooks and its subscribed Slack channels.
+// detection d, its webhooks hooks and its subscribed chat channels.
 func integrationsView(aws []api.StackAwsIntegrationAttachment, azure []api.StackAzureIntegrationAttachment, legacy stacksapi.LegacyAws,
-	d *stacksapi.DriftDetection, gcp *stacksapi.GCPIntegration, hooks []stacksapi.Webhook, channels []string,
+	d *stacksapi.DriftDetection, gcp *stacksapi.GCPIntegration, hooks []stacksapi.Webhook, channels stacksapi.ChatChannels,
 ) *api.StackIntegrations {
 	v := &api.StackIntegrations{
 		AwsV2: aws, Azure: azure, Aws: legacyAwsView(legacy),
 		Gcp:      api.StackIntegrationGcp{TokenScopes: []string{}},
-		Slack:    api.StackIntegrationSlack{Activated: len(channels) > 0, ChannelNames: append([]string{}, channels...)},
+		Slack:    api.StackIntegrationSlack{Activated: len(channels.Slack) > 0, ChannelNames: append([]string{}, channels.Slack...)},
+		Teams:    api.StackIntegrationTeams{Activated: len(channels.Teams) > 0, ChannelNames: append([]string{}, channels.Teams...)},
 		Webhooks: make([]api.WebhooksIntegration, 0, len(hooks)),
 	}
 	for _, w := range hooks {

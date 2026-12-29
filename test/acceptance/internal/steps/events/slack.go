@@ -34,6 +34,7 @@ type slack struct {
 	// request was answered with.
 	asked    request
 	answered string
+	channels channels
 }
 
 func registerSlack(sc *godog.ScenarioContext, w *harness.World) {

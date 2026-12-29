@@ -76,7 +76,8 @@ type Chat interface {
 // Store keeps what was posted.
 type Store interface {
 	// OpenMessage makes the message key names known, unless it is.
-	// ErrNotConnected is an account without a chat system.
+	// ErrNotConnected is an account without a chat system, and ErrNoChannel a
+	// channel in no team of the account's, where it can have several.
 	OpenMessage(ctx context.Context, key Key, now time.Time) error
 	// HoldMessage reads the message for the caller's transaction, which no
 	// other can then hold. ErrBusy reports that another does.
@@ -96,6 +97,7 @@ type Store interface {
 // The errors of the store and the chat system.
 var (
 	ErrNotConnected = errors.New("the account is not connected to a workspace")
+	ErrNoChannel    = errors.New("no team connected to the account has the channel")
 	ErrBusy         = errors.New("another delivery holds the message")
 	ErrDeleted      = errors.New("the message was deleted")
 )
@@ -174,6 +176,7 @@ func (s *Service) Deliver(ctx context.Context, m port.Message) (func(context.Con
 	if channel == "" {
 		return nil, permanent(errTarget)
 	}
+	// A rule of any chat system: the others' have some of Slack's members.
 	var rule policyapi.SlackMessage
 	if m.Rule != nil && json.Unmarshal(m.Rule, &rule) != nil {
 		return nil, permanent(errRule)
@@ -348,7 +351,7 @@ func (s *Service) outcome(err error) error {
 		return &port.Skip{Reason: "The message was deleted in " + s.d.System + "."}
 	case errors.Is(err, runsapi.ErrCheckRunNotFound), errors.Is(err, stacksapi.ErrNotFound), errors.Is(err, registryapi.ErrNotFound):
 		return &port.Skip{Reason: "The run is gone."}
-	case errors.Is(err, ErrNotConnected), refused && !refusal.Later:
+	case errors.Is(err, ErrNotConnected), errors.Is(err, ErrNoChannel), refused && !refusal.Later:
 		return permanent(err)
 	case refused && refusal.After > 0:
 		return queue.Snooze(min(refusal.After, longestWait)) //nolint:wrapcheck // queue control classification

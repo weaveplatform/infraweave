@@ -1,8 +1,8 @@
 // Package pg stores event deliveries, the routed events they send, each
 // account's worker usage assessment, its notification inbox, its
-// webhooks, its Slack app and workspace, the messages posted there, the
-// channels subscribed to a stack or module and what was asked from them, and its
-// Teams bot and teams, in PostgreSQL.
+// webhooks, its Slack app and workspace, its Teams bot and teams, and of each
+// chat system the messages posted there, the channels subscribed to a stack or
+// module and what was asked from them, in PostgreSQL.
 //
 // # Input and output
 //
@@ -19,7 +19,8 @@
 // RecordAttempt and its reads keep what was sent and answered, sealed, and
 // CountFailure and SwitchOff keep a webhook's failures in a row. The
 // Slack methods keep an account's app and workspace with their secrets sealed,
-// and TakeState answers an attempt to connect once. OpenMessage makes
+// and TakeState answers an attempt to connect once. SlackChat and TeamsChat
+// answer the store of one chat system's channels, in its own tables: OpenMessage makes
 // sure of a message's row and HoldMessage locks it for one delivery, and
 // Subscribe, Unsubscribe and Channels keep the channels that follow a stack or
 // module. KeepRequest keeps a command or button once, sealed, HoldRequest locks

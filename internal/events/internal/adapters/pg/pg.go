@@ -49,11 +49,15 @@ func Held() []integrity.Held {
 		{Entity: "account", Table: "teams_connect_codes", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "teams_integrations", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "teams_channels", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "teams_messages", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "stack_teams_subscriptions", Columns: []string{"account_id"}},
 		{Entity: "space", Table: "webhooks", Columns: []string{"account_id", "space_id"}},
 		{Entity: "stack", Table: "webhooks", Columns: []string{"account_id", "stack_id"}},
 		{Entity: "module", Table: "webhooks", Columns: []string{"account_id", "module_id"}},
 		{Entity: "stack", Table: "stack_slack_subscriptions", Columns: []string{"account_id", "stack_id"}},
 		{Entity: "module", Table: "stack_slack_subscriptions", Columns: []string{"account_id", "module_id"}},
+		{Entity: "stack", Table: "stack_teams_subscriptions", Columns: []string{"account_id", "stack_id"}},
+		{Entity: "module", Table: "stack_teams_subscriptions", Columns: []string{"account_id", "module_id"}},
 	}
 }
 
@@ -141,7 +145,7 @@ func (s *Store) Purge(ctx context.Context, account kernel.ULID, limit int) (int6
 	for _, table := range append([]string{
 		"worker_usage_assessments", "notifications", "webhook_secret_headers", "webhook_failure_counts", "webhooks",
 		"slack_messages", "slack_requests", "stack_slack_subscriptions", "slack_oauth_states", "slack_integrations", "slack_app_config",
-		"teams_connect_codes", "teams_channels", "teams_integrations", "teams_app_config",
+		"teams_messages", "stack_teams_subscriptions", "teams_connect_codes", "teams_channels", "teams_integrations", "teams_app_config",
 	}, tables...) {
 		tag, err := tx.Q(ctx, s.db).Exec(ctx, `
 WITH old AS (

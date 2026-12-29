@@ -229,7 +229,8 @@ func (s Server) integrations(ctx context.Context, p kernel.Principal, m port.Mod
 	v.Integrations = &api.StackIntegrations{
 		AwsV2: slices.Clone(aws), Azure: slices.Clone(azure),
 		Gcp:      api.StackIntegrationGcp{TokenScopes: []string{}},
-		Slack:    api.StackIntegrationSlack{Activated: len(channels) > 0, ChannelNames: append([]string{}, channels...)},
+		Slack:    api.StackIntegrationSlack{Activated: len(channels.Slack) > 0, ChannelNames: append([]string{}, channels.Slack...)},
+		Teams:    api.StackIntegrationTeams{Activated: len(channels.Teams) > 0, ChannelNames: append([]string{}, channels.Teams...)},
 		Webhooks: webhooks,
 	}
 	return nil

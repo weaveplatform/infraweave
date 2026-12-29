@@ -46648,6 +46648,27 @@ components:
         - channelNames
       type: object
       x-graphql-type: StackIntegrationSlack
+    StackIntegrationTeams:
+      description: |-
+        Microsoft Teams integration - with that set up, a Stack or Module can send
+        notifications about various events to a number of Teams channels.
+      properties:
+        activated:
+          description: |-
+            Is this integration activated. If not, channelNames are expected to be
+            empty.
+          type: boolean
+        channelNames:
+          description: |-
+            List of names of Teams channels which are subscribed to events in this
+            Module or Stack.
+          items:
+            type: string
+          type: array
+      required:
+        - activated
+        - channelNames
+      type: object
     StackIntegrations:
       description: StackIntegrations represents external integrations for an individual Stack.
       properties:
@@ -46669,6 +46690,8 @@ components:
           $ref: '#/components/schemas/StackIntegrationGcp'
         slack:
           $ref: '#/components/schemas/StackIntegrationSlack'
+        teams:
+          $ref: '#/components/schemas/StackIntegrationTeams'
         webhooks:
           description: List of webhooks integrations.
           items:
@@ -46680,6 +46703,7 @@ components:
         - azure
         - gcp
         - slack
+        - teams
         - webhooks
       type: object
       x-graphql-omitted:

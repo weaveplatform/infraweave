@@ -312,6 +312,7 @@ func TestUnitWhatADeliveryComesTo(t *testing.T) {
 		{"a stack that is gone", "stack", stacksapi.ErrNotFound, nil, skipped, "run is gone"},
 		{"a module that is gone", "module", registryapi.ErrNotFound, func(w *world, _ *port.Message) { w.card.IsModule = true }, skipped, "run is gone"},
 		{"no workspace", "open", posting.ErrNotConnected, nil, lasting, "not connected"},
+		{"no team with the channel", "open", posting.ErrNoChannel, nil, lasting, "has the channel"},
 		{"a message another delivery holds", "hold", posting.ErrBusy, nil, waiting, "1s"},
 		{"a store that is away", "hold", errStop, nil, again, "stop"},
 		{"a row that can't be written", "save", errStop, nil, again, "stop"},

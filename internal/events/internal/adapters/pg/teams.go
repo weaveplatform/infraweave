@@ -158,6 +158,13 @@ func (t *TeamsStore) TeamOf(ctx context.Context, app, id string) (joining.Team, 
 	return t.team(ctx, `WHERE app_id = $1 AND team_id = $2`, app, id)
 }
 
+// TeamWith is the first team of account's that has channel, without its
+// channels.
+func (t *TeamsStore) TeamWith(ctx context.Context, account kernel.AccountID, channel string) (joining.Team, bool, error) {
+	return t.team(ctx, `WHERE account_id = $1 AND team_id IN (SELECT team_id FROM teams_channels WHERE account_id = $1 AND channel_id = $2)
+ORDER BY team_id LIMIT 1`, account, channel)
+}
+
 // HoldTeam reads a team and keeps others from changing its channels until the
 // caller's transaction ends.
 func (t *TeamsStore) HoldTeam(ctx context.Context, key joining.Key) (joining.Team, bool, error) {

@@ -1503,7 +1503,7 @@
       "id": "DV-152",
       "group": "Events: decision 0015",
       "spacelift": "Notification policies have no Teams rule",
-      "infraweave": "A notification policy has a `teams` rule with `channel_id`, `message`, `mention_users` and `thread_key`, and no `mention_groups`",
+      "infraweave": "A notification policy has a `teams` rule with `channel_id`, `message`, `mention_users` and `thread_key`, and no `mention_groups`; the policy template library has a template for it",
       "why": "A policy routes to Teams as it does to Slack; a bot cannot mention a Teams group",
       "impact": "None for existing policies; a policy that mentions a group in Slack names its people in Teams",
       "source": "[0015 Slack, Teams and pull requests](../research/decisions/0015-events-notifications-webhooks-audit.md#slack-teams-and-pull-requests), [0009 Input documents](../research/decisions/0009-policy-engine-opa.md#input-documents)"

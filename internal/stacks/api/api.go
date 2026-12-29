@@ -62,12 +62,15 @@ type Webhook struct {
 	Enabled, Retry bool
 }
 
+// ChatChannels are the names of the channels subscribed to a stack or module,
+// by chat system.
+type ChatChannels struct{ Slack, Teams []string }
+
 // EventIntegrations reads what acct's stacks and modules owners are
 // integrated with, keyed by owner, for their views. The events domain,
 // constructed after them, implements it.
 type EventIntegrations interface {
-	// SlackChannels are the names of the Slack channels subscribed to each.
-	SlackChannels(ctx context.Context, acct kernel.AccountID, owners []kernel.ULID) (map[kernel.ULID][]string, error)
+	ChatChannels(ctx context.Context, acct kernel.AccountID, owners []kernel.ULID) (map[kernel.ULID]ChatChannels, error)
 	Webhooks(ctx context.Context, acct kernel.AccountID, owners []kernel.ULID) (map[kernel.ULID][]Webhook, error)
 }
 

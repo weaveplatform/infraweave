@@ -626,7 +626,8 @@ deployment or blueprint as a nullable column on `stacks` (section 12.3).
 | `teams_integrations` | `(account, team)` | bot, name, service address, connected at | none | unique `(bot, team)` | Decision 0015 |
 | `teams_channels` | `(account, team, channel)` | name, changed at | `teams_integrations` | `(account, team)` | Decision 0015 |
 | `teams_connect_codes` | SHA-256 of the code | account, expiry | none | `(expiry)`; `(account)` | Decision 0015 |
-| `stack_teams_subscriptions` | `(owner, channel)` | activated | owner | none beyond the key | Decision 0015 |
+| `teams_messages` | `(account, channel, run or thread key)` | Teams' message ID, last run transition shown, whether planned changes show, mentions, updated at | none | `(account, run)`; `(updated at)` | Decision 0015 |
+| `stack_teams_subscriptions` | `(stack or module, channel)` | created at | `stack`, `module` | none beyond the key | Decision 0015 |
 
 ### 12.10 Intent
 

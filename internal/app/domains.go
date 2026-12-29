@@ -499,6 +499,13 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 			}
 			return features.Allowed(ctx, org, account, "slack") //nolint:wrapcheck // names the feature
 		},
+		TeamsAllowed: func(ctx context.Context, account kernel.AccountID) (bool, error) {
+			org, err := access.AccountOrganization(ctx, account)
+			if err != nil {
+				return false, fmt.Errorf("Teams account organization: %w", err) //nolint:staticcheck // a name
+			}
+			return features.Allowed(ctx, org, account, "teams") //nolint:wrapcheck // names the feature
+		},
 	})
 	if err != nil {
 		return Domains{}, err //nolint:wrapcheck // names the event setting or instrument

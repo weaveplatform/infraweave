@@ -2,6 +2,7 @@ package rego
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 )
@@ -31,7 +32,7 @@ const (
 )
 
 // preambleVersion participates in every prepared-query identity.
-const preambleVersion = "3"
+const preambleVersion = "4"
 
 type ruleKind uint8
 
@@ -84,8 +85,19 @@ func rules(kind Type) map[string]ruleKind {
 	return out
 }
 
+// additions are the rules of kind that Spacelift does not have. The result
+// holds one only where a policy uses it, so that any other policy answers
+// exactly what it does there.
+func additions(kind Type) map[string]ruleKind {
+	if kind == Notification {
+		return map[string]ruleKind{"teams": objectSet}
+	}
+	return nil
+}
+
 func preamble(kind Type) string {
-	known := rules(kind)
+	known, added := rules(kind), additions(kind)
+	maps.Copy(known, added)
 	names := make([]string, 0, len(known))
 	for name := range known {
 		names = append(names, name)
@@ -113,13 +125,15 @@ func preamble(kind Type) string {
 			b.WriteString("roles.nothing.nothing := true if false\n")
 		}
 	}
-	b.WriteString("result := {")
-	for i, name := range names {
-		if i > 0 {
-			b.WriteByte(',')
+	b.WriteString("result := object.union_n([")
+	answer := []string{}
+	for _, name := range names {
+		if _, ok := added[name]; ok {
+			fmt.Fprintf(&b, "{%q: %s | count(%s) > 0},", name, name, name)
+			continue
 		}
-		fmt.Fprintf(&b, "%q:%s", name, name)
+		answer = append(answer, fmt.Sprintf("%q:%s", name, name))
 	}
-	b.WriteString("}\n")
+	b.WriteString("{" + strings.Join(answer, ",") + "}])\n")
 	return b.String()
 }

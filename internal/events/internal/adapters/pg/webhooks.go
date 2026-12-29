@@ -206,25 +206,21 @@ WHERE w.account_id = $1 AND (w.stack_id = ANY($2) OR w.module_id = ANY($2)) ORDE
 	return out, nil
 }
 
-// DeleteOwned deletes every webhook and Slack subscription of account's stack
-// or module owner.
+// DeleteOwned deletes every webhook and chat subscription of account's stack or
+// module owner.
 func (s *Store) DeleteOwned(ctx context.Context, account kernel.AccountID, owner kernel.ULID) error {
-	if err := s.write(
-		ctx,
-		"delete the webhooks of a stack or module",
-		`DELETE FROM webhooks WHERE account_id = $1 AND (stack_id = $2 OR module_id = $2)`,
-		account,
-		owner,
-	); err != nil {
-		return err
+	for _, table := range []string{"webhooks", "stack_slack_subscriptions", "stack_teams_subscriptions"} {
+		if err := s.write(
+			ctx,
+			"delete the "+table+" of a stack or module",
+			`DELETE FROM `+table+` WHERE account_id = $1 AND (stack_id = $2 OR module_id = $2)`,
+			account,
+			owner,
+		); err != nil {
+			return err
+		}
 	}
-	return s.write(
-		ctx,
-		"delete the Slack subscriptions of a stack or module",
-		`DELETE FROM stack_slack_subscriptions WHERE account_id = $1 AND (stack_id = $2 OR module_id = $2)`,
-		account,
-		owner,
-	)
+	return nil
 }
 
 // SetWebhookHeaders seals headers onto w and records its new version.

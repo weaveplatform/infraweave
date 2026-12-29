@@ -43,3 +43,54 @@ address, that has not expired, and that names the address of the bot API. A
 request from a tenant other than the bot's is refused. infraweave needs to
 reach `login.microsoftonline.com`, `login.botframework.com` and the bot API,
 such as `smba.trafficmanager.net`. Teams must reach the messaging endpoint.
+
+## Show runs in a channel
+
+A notification policy with a `teams` rule puts one message about each run in a
+channel. The message changes as the run goes on:
+
+```rego
+teams contains {
+  "channel_id": "19:0123456789abcdef@thread.tacv2",
+  "mention_users": ["11111111-1111-4111-8111-111111111111"],
+} if input.run_updated.state == "QUEUED"
+```
+
+| Field | Value |
+|---|---|
+| `channel_id` | The channel's ID, from `GET /api/v1/teams-integration`. Required |
+| `mention_users` | People to mention in the message of a run, by their Entra object ID or user principal name |
+| `message` | Text of the policy's own in place of the run's message, posted each time |
+| `thread_key` | Any text. Messages with the same key are replies to the first one |
+
+A bot can't mention a group in Teams. The policy template "Teams Channels with
+Labels" sends the runs of each stack to the channels that its labels name, such
+as `teams:19:0123456789abcdef@thread.tacv2`.
+
+When a message can't be delivered, the notification inbox says so with
+Microsoft's code, such as `BotNotInConversationRoster` when the app was removed
+from the team.
+
+## A policy's own message
+
+A `message` is written in Markdown. HTML is not supported:
+
+```rego
+teams contains {
+  "channel_id": "19:0123456789abcdef@thread.tacv2",
+  "message": "**Ready**: ${{ event.run_updated.run.commit.message }}",
+} if input.run_updated.state == "READY"
+```
+
+Put text from the event in a `${{ … }}` placeholder. infraweave escapes what a
+placeholder inserts, so a commit message that holds `[a link](https://example.com)`
+arrives as plain text. Write Markdown outside the placeholder, because Markdown
+inside one is escaped too.
+
+**Warning:** text that the policy joins into the message in Rego, as
+`sprintf("Ready: %s", [input.run_updated.run.commit.message])` does, is sent
+as it is. Whoever writes the commit message can then hide an address behind other
+words.
+
+A bare web address still becomes a link that shows the address itself. A
+`message` can't mention anybody.

@@ -111,7 +111,7 @@ func (s *slack) command(ctx context.Context, user, team, text, channel, replica 
 func (s *slack) press(ctx context.Context, user, team, action string, n int, channel, replica, run string) error {
 	all := s.fake.Messages(channel)
 	if len(all) < n {
-		return fmt.Errorf("%w: the channel has %s", harness.ErrStep, texts(all))
+		return fmt.Errorf("%w: the channel has %s", harness.ErrStep, texts(s.channels.read(channel)))
 	}
 	value, ok := valueOf(all[n-1].Body, action)
 	if run != "" {

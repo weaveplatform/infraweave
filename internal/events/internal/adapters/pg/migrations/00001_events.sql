@@ -322,3 +322,41 @@ CREATE INDEX teams_channels_team ON teams_channels (account_id, team_id);
 
 COMMENT ON COLUMN teams_channels.changed_at IS
     'When Microsoft says the name last changed, so that events that arrive out of order leave the last one.';
+
+CREATE TABLE teams_messages (
+    account_id uuid NOT NULL,
+    channel_id text NOT NULL,
+    subject text NOT NULL CHECK (subject <> ''),
+    run_id uuid,
+    message_id text CHECK (message_id <> ''),
+    last_state_version bigint NOT NULL DEFAULT 0,
+    show_changes boolean NOT NULL DEFAULT false,
+    mention_users text[] NOT NULL DEFAULT '{}',
+    updated_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, channel_id, subject)
+);
+
+CREATE INDEX teams_messages_run ON teams_messages (account_id, run_id) WHERE run_id IS NOT NULL;
+CREATE INDEX teams_messages_updated_at ON teams_messages (updated_at);
+
+COMMENT ON COLUMN teams_messages.subject IS
+    'run: and the run''s ID, or thread: and the SHA-256 of a policy''s thread key.';
+COMMENT ON COLUMN teams_messages.run_id IS
+    'The run the message shows, null for the first message of a thread; a deleted run keeps its message.';
+COMMENT ON COLUMN teams_messages.message_id IS
+    'Teams'' ID of the message, null until it is posted.';
+
+CREATE TABLE stack_teams_subscriptions (
+    account_id uuid NOT NULL,
+    channel_id text NOT NULL,
+    stack_id uuid,
+    module_id uuid,
+    created_at timestamptz NOT NULL,
+    CHECK (num_nonnulls(stack_id, module_id) = 1)
+);
+
+CREATE UNIQUE INDEX stack_teams_subscriptions_stack ON stack_teams_subscriptions (account_id, stack_id, channel_id) WHERE stack_id IS NOT NULL;
+CREATE UNIQUE INDEX stack_teams_subscriptions_module ON stack_teams_subscriptions (account_id, module_id, channel_id) WHERE module_id IS NOT NULL;
+
+COMMENT ON COLUMN stack_teams_subscriptions.channel_id IS
+    'Counts only while a team connected to the account has the channel, which names it.';

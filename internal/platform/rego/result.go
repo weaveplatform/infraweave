@@ -8,6 +8,11 @@ func boundDecision(kind Type, value map[string]any) error {
 
 func boundDecisionRedacted(kind Type, value map[string]any, redact func(string) string) error {
 	known := rules(kind)
+	for name, k := range additions(kind) {
+		if _, answered := value[name]; answered {
+			known[name] = k
+		}
+	}
 	if len(value) != len(known) {
 		return ErrResult
 	}

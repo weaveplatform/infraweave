@@ -117,6 +117,16 @@ func (m *memory) TeamOf(_ context.Context, app, id string) (joining.Team, bool, 
 	return joining.Team{}, false, m.fails("TeamOf")
 }
 
+func (m *memory) TeamWith(_ context.Context, account kernel.AccountID, channel string) (joining.Team, bool, error) {
+	i := slices.IndexFunc(m.teams, func(t joining.Team) bool {
+		return t.Account == account && slices.ContainsFunc(t.Channels, func(c joining.Channel) bool { return c.ID == channel })
+	})
+	if i < 0 {
+		return joining.Team{}, false, m.fails("TeamWith")
+	}
+	return m.teams[i], true, m.fails("TeamWith")
+}
+
 func (m *memory) HoldTeam(_ context.Context, key joining.Key) (joining.Team, bool, error) {
 	i := slices.IndexFunc(m.teams, func(t joining.Team) bool { return t.Account == key.Account && t.ID == key.Team })
 	if i < 0 {

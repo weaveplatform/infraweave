@@ -266,21 +266,53 @@ func (c *Client) Channels(ctx context.Context, app joining.App, address, team st
 	return channels, nil
 }
 
-// message is an activity a bot sends.
+// message is an activity a bot sends. Summary is what a notification of it
+// says, where the message is a card.
 type message struct {
-	Type   string `json:"type"`
-	Text   string `json:"text,omitempty"`
-	Format string `json:"textFormat,omitempty"`
+	Type        string       `json:"type"`
+	Text        string       `json:"text,omitempty"`
+	Format      string       `json:"textFormat,omitempty"`
+	Summary     string       `json:"summary,omitempty"`
+	Attachments []attachment `json:"attachments,omitempty"`
+}
+
+// markdown is the format of a text with Markdown and no HTML.
+const markdown = "extendedmarkdown"
+
+// post writes m to channel, in the thread of the message root unless it is "",
+// and answers its ID.
+func (c *Client) post(ctx context.Context, app joining.App, address, channel, root string, m message) (string, error) {
+	path := "conversations/" + url.PathEscape(channel) + "/activities"
+	if root != "" {
+		path = "conversations/" + url.PathEscape(channel) + "/replyChains/" + url.PathEscape(root)
+	}
+	var out struct {
+		ID string `json:"id"`
+	}
+	err := c.call(ctx, app, address, request{name: "a message", method: http.MethodPost, path: path, body: m}, &out)
+	return out.ID, err
 }
 
 // Say writes text to channel, in the thread of the message root unless it is "".
 // Teams shows the text as it is.
 func (c *Client) Say(ctx context.Context, app joining.App, address, channel, root, text string) error {
-	path := "conversations/" + url.PathEscape(channel) + "/activities"
-	if root != "" {
-		path = "conversations/" + url.PathEscape(channel) + "/replyChains/" + url.PathEscape(root)
-	}
-	return c.call(ctx, app, address, request{name: "a message", method: http.MethodPost, path: path, body: message{Type: "message", Text: text, Format: "plain"}}, nil)
+	_, err := c.post(ctx, app, address, channel, root, message{Type: "message", Text: text, Format: "plain"})
+	return err
+}
+
+// member is a person in a channel, as Teams describes them.
+type member struct {
+	Name string `json:"name"`
+}
+
+// person describes the person id in channel, who may be named by the bot's ID
+// for them, by Entra's or by their principal name.
+func (c *Client) person(ctx context.Context, app joining.App, address, channel, id string) (member, error) {
+	var out member
+	err := c.call(ctx, app, address, request{
+		name: "a person", method: http.MethodGet, path: "conversations/" + url.PathEscape(channel) + "/members/" + url.PathEscape(id),
+	}, &out)
+	return out, err
 }
 
 var _ joining.Microsoft = (*Client)(nil)

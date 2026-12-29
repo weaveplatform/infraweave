@@ -41,7 +41,8 @@ type teams struct {
 	teams map[string]*teamsapi.Team
 	// sent is how many requests Teams has made, the number of the last
 	// message.
-	sent int
+	sent     int
+	channels channels
 }
 
 func registerTeams(sc *godog.ScenarioContext, w *harness.World) {
@@ -52,6 +53,7 @@ func registerTeams(sc *godog.ScenarioContext, w *harness.World) {
 		}
 		return ctx, nil
 	})
+	s.registerMessages(sc)
 	harness.ProcessOnly(sc, `^Microsoft Teams and two infraweave servers, A and B, with (a|no) bot of the installation's$`, s.start)
 	harness.ProcessOnly(sc, `^the tenant of the bot "(\w+)" has the team "(\w+)" with the channels "([^"]+)"$`, s.team)
 	harness.ProcessOnly(sc, `^token "(\w+)" enters the Teams bot "(\w+)" through ([AB]), and its address is kept as "(\w+)"$`, s.enter)
