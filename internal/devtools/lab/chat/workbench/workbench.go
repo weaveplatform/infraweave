@@ -248,7 +248,13 @@ func (b *Bench) join(ctx context.Context) error {
 		b.network = "host"
 		return nil
 	}
-	c, err := testcontainers.Run(ctx, runnerimages.Terraform, forwarder(b.forward, b.frontPort, b.serverPort, store.Port())...)
+	return b.share(ctx, b.frontPort, b.serverPort, store.Port())
+}
+
+// share starts the container that has ports of this machine at its own
+// loopback address, and makes its network the runs'.
+func (b *Bench) share(ctx context.Context, ports ...string) error {
+	c, err := testcontainers.Run(ctx, runnerimages.Terraform, forwarder(b.forward, ports...)...)
 	if c != nil {
 		b.undo(func(ctx context.Context) error {
 			return testcontainers.TerminateContainer(c, testcontainers.StopContext(ctx))

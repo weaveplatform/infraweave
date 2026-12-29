@@ -1,15 +1,20 @@
 package workbench
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/moby/moby/client"
 	"github.com/testcontainers/testcontainers-go"
+
+	"github.com/weaveplatform/infraweave/test/deps"
 )
 
 func TestUnitATunnelIsProvenAndEndsWithItsContainer(t *testing.T) {
@@ -84,5 +89,46 @@ func TestAccTheTunnelsContainerHasALabelToBeReapedByAndNoSecret(t *testing.T) {
 	}
 	if _, err := q.Process(ctx, "cloudflared", "http://127.0.0.1:1", dir); err == nil {
 		t.Error("a tunnel started while an earlier container may be left")
+	}
+}
+
+// TestAccRunsShareTheForwardersNetwork starts the forwarder on every system,
+// though a Bench needs it only where Docker runs in a virtual machine.
+func TestAccRunsShareTheForwardersNetwork(t *testing.T) {
+	o := options(t, nil)
+	engine, err := testcontainers.NewDockerClientWithOpts(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = engine.Close() }()
+	b := &Bench{o: o, forward: filepath.Join(t.TempDir(), "forward")}
+	defer func() {
+		if err := b.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := b.run(t.Context(), "go", []string{"GOWORK=off", "GOOS=linux", "CGO_ENABLED=0"}, "build", "-o", b.forward, "./test/acceptance/testdata/forward"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.share(t.Context(), "8080", "9000"); err != nil {
+		t.Fatal(err)
+	}
+	id, joined := strings.CutPrefix(b.network, "container:")
+	if !joined {
+		t.Fatalf("the runs' network is %q", b.network)
+	}
+	// 1F90 and 2328 are the ports as the kernel lists its listeners, which
+	// may take a moment to be there.
+	if err := deps.Eventually(t.Context(), "the forwarder to listen", func(ctx context.Context) (bool, error) {
+		out, err := exec.CommandContext(ctx, "docker", "exec", id, "cat", "/proc/net/tcp").Output()
+		return bytes.Contains(out, []byte("0100007F:1F90")) && bytes.Contains(out, []byte("0100007F:2328")), err
+	}); err != nil {
+		t.Error(err)
+	}
+	if err := discard(t.Context(), engine, "id", id); err != nil {
+		t.Error(err)
+	}
+	if _, err := engine.ContainerInspect(t.Context(), id, client.ContainerInspectOptions{}); err == nil {
+		t.Error("the forwarder is left")
 	}
 }
