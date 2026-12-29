@@ -488,9 +488,7 @@ func (s *Service) azurePhase(ctx context.Context, acct kernel.AccountID, tg phas
 	} else if err != nil {
 		return nil, nil, err //nolint:wrapcheck // the store names the read
 	}
-	if i.ServicePrincipal == nil {
-		s.recordServicePrincipal(ctx, i, secret)
-	}
+	s.awaitSecret(ctx, i, secret)
 	return append(out, cloudapi.Variable{Name: cloudapi.ARMClientSecret, Value: string(secret), Secret: true}), nil, nil
 }
 
@@ -536,25 +534,44 @@ func (s *Service) workerExchange(ctx context.Context, i AzureIntegration, tg pha
 	}, nil
 }
 
-// servicePrincipalTimeout bounds reading an application's service
-// principal at a handover, which the run does not wait on beyond it.
+// servicePrincipalTimeout bounds one sign-in as an application at a
+// handover, which the run does not wait on beyond it.
 const servicePrincipalTimeout = 10 * time.Second
+
+// awaitSecret signs in as i's application with secret, its current one,
+// before a run is handed it, and tries again while Entra does not know a
+// secret added within azurePropagation, for up to secretRetryFor. It reports
+// nothing: a run handed a secret Entra still refuses fails with Entra's own
+// error. The sign-in also reads the service principal, stored when i names
+// none; an older secret whose service principal is stored needs neither.
+func (s *Service) awaitSecret(ctx context.Context, i AzureIntegration, secret Secret) {
+	young := func() bool { return i.SecretAt != nil && s.now().Sub(*i.SecretAt) < azurePropagation }
+	if s.apps == nil || (i.ServicePrincipal != nil && !young()) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, secretRetryFor)
+	defer cancel()
+	start := s.now()
+	for {
+		err := s.recordServicePrincipal(ctx, i, secret)
+		if !secretUnknown(err) || !young() || s.now().Sub(start) >= secretRetryFor || s.wait(ctx, azureRetryEvery) != nil {
+			return
+		}
+	}
+}
 
 // recordServicePrincipal reads the object ID of i's application's service
 // principal in its customer's tenant, signing in there with secret, and
-// stores it. A tenant whose admin has not consented has none, and any
-// failure leaves it unread for the next handover to try.
-func (s *Service) recordServicePrincipal(ctx context.Context, i AzureIntegration, secret Secret) {
-	if s.apps == nil {
-		return
-	}
+// stores it when i names none. A tenant whose admin has not consented has
+// none, and any failure leaves it unread for the next handover to try.
+func (s *Service) recordServicePrincipal(ctx context.Context, i AzureIntegration, secret Secret) error {
 	ctx, cancel := context.WithTimeout(ctx, servicePrincipalTimeout)
 	defer cancel()
 	id, err := s.apps.ServicePrincipal(ctx, i.TenantID, i.ApplicationID, secret)
-	if err != nil || id == "" {
-		return
+	if err != nil || id == "" || i.ServicePrincipal != nil {
+		return err //nolint:wrapcheck // the adapter's errors are the answers
 	}
-	_ = s.azure.SetServicePrincipal(ctx, i.Account, i.ID, id) // read again at the next handover
+	return s.azure.SetServicePrincipal(ctx, i.Account, i.ID, id) //nolint:wrapcheck // the store names the write
 }
 
 // azureVariables are the computed variables the runs of each of stacks

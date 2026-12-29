@@ -42,6 +42,7 @@ const (
 	reasonService     = "the service or the connection failed"
 	reasonCreated     = "a resource this apply created is not readable yet"
 	reasonPropagation = "a new identity has not propagated yet"
+	reasonStartup     = "Cloud Run did not count the service's instances as started"
 )
 
 // serviceMarks are the marks of a failure a service or the network causes:
@@ -64,6 +65,13 @@ var propagationMarks = []string{
 	"cannot be assumed by", "Invalid principal in policy",
 	"PrincipalNotFound", "NoBackingApplicationObject", "Request_ResourceNotFound",
 }
+
+// startupMark is Cloud Run's answer when a new service's startup probes time
+// out. Cloud Run also gives it for a service whose every instance passed its
+// probe, when it started more instances than the service allows, and the next
+// create usually passes. A container that exits or never listens gets another
+// message, which is final.
+const startupMark = "Container failed to become healthy. Startup probes timed out"
 
 var (
 	rateLimit = regexp.MustCompile(`(?i)(?:: |error |status(?: code)?[ :=]+|http )429\b|rate limit|too many requests|throttling|RequestLimitExceeded`)
@@ -123,6 +131,8 @@ func retryable(text string, creating bool) (Retry, bool) {
 		return Retry{Reason: reasonCreated}, true
 	case marked(text, propagationMarks):
 		return Retry{Reason: reasonPropagation}, true
+	case strings.Contains(text, startupMark):
+		return Retry{Reason: reasonStartup}, true
 	}
 	return Retry{}, false
 }

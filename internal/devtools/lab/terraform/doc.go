@@ -25,8 +25,9 @@
 // Retryable is the one policy of which failures a later attempt can pass:
 // a rate limit, for as long as the service asks, a service's or the
 // network's failure, a resource the same command created that is not
-// readable yet, and a new identity that has not propagated. Retrier runs
-// an operation again by it within the operation's bound.
+// readable yet, a new identity that has not propagated, and a Cloud Run
+// service whose instances were not counted as started. Retrier runs an
+// operation again by it within the operation's bound.
 //
 // # Input and output
 //

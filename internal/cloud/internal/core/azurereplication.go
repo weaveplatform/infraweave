@@ -39,6 +39,21 @@ func replicating(err error) bool {
 		(f.Status == http.StatusNotFound || f.Status == http.StatusForbidden && f.Code == graphDenied)
 }
 
+// secretRetryFor is how long a handover waits for Entra to know a new client
+// secret. The worker gives up on a handover after 30 seconds, and the role a
+// stack's AWS integration assumes is still to come within them.
+const secretRetryFor = 20 * time.Second
+
+// secretUnknown reports whether err is Entra refusing a client secret as one
+// it does not hold, which a replica also answers before a secret Graph just
+// added reaches it.
+//
+// ref: https://learn.microsoft.com/en-us/entra/architecture/architecture § "Data consistency"
+func secretUnknown(err error) bool {
+	f, ok := errors.AsType[*GraphFailure](err)
+	return ok && f.Code == "AADSTS7000215"
+}
+
 // youngApplications is the Graph client for one application created at
 // created: each call on it waits out Entra's replication of it.
 type youngApplications struct {
