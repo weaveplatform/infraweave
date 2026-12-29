@@ -104,18 +104,8 @@ type Installed struct {
 // Store keeps apps, attempts to connect and connected workspaces. Its writes
 // join the caller's transaction.
 type Store interface {
-	// AppID is the ID of account's own app, which it keeps from then on. It
-	// is fresh for an account that had none.
-	AppID(ctx context.Context, account kernel.AccountID, fresh kernel.ULID) (kernel.ULID, error)
-	// OwnApp is account's own app, false when it has entered none.
-	OwnApp(ctx context.Context, account kernel.AccountID) (App, bool, error)
-	// AppByID is the app an inbound address names, false when it has no
-	// credentials.
-	AppByID(ctx context.Context, id kernel.ULID) (App, bool, error)
-	// SetApp sets the credentials of the app AppID answered.
-	SetApp(ctx context.Context, account kernel.AccountID, c Credentials) error
-	// ClearApp forgets the credentials and keeps the ID.
-	ClearApp(ctx context.Context, account kernel.AccountID) error
+	OwnStore[App, Credentials]
+
 	SaveState(ctx context.Context, s State) error
 	// TakeState answers the attempt hash names once, and false for one that
 	// was finished, has expired by now or is not actor's in account.
@@ -129,10 +119,6 @@ type Store interface {
 	Connection(ctx context.Context, account kernel.AccountID) (Connected, error)
 	// Disconnect forgets the workspace connected with app before at.
 	Disconnect(ctx context.Context, app, team string, at time.Time) error
-	// DisconnectOwn forgets account's workspace when it was connected with
-	// app.
-	DisconnectOwn(ctx context.Context, account kernel.AccountID, app string) error
-	Audit(ctx context.Context, e kernel.AuditEntry) error
 }
 
 // Slack is the part of Slack that connects a workspace.
@@ -173,7 +159,10 @@ type Deps struct {
 }
 
 // Service connects accounts to Slack workspaces.
-type Service struct{ d Deps }
+type Service struct {
+	d   Deps
+	own Own[App, Credentials]
+}
 
 // New constructs the service on d. Its clock defaults to the process clock.
 func New(d Deps) *Service {
@@ -181,7 +170,7 @@ func New(d Deps) *Service {
 		d.Now = time.Now
 	}
 	d.Public = strings.TrimSuffix(d.Public, "/")
-	return &Service{d: d}
+	return &Service{d: d, own: Own[App, Credentials]{Store: d.Store, Atomic: d.Atomic, Action: "slack_app_config", Missing: ErrNoApp}}
 }
 
 // Config is the Slack app an account uses. ClientID is empty without one.
@@ -231,11 +220,7 @@ func (s *Service) Inbound(ctx context.Context, id string) (App, bool, error) {
 	if app, ok := s.d.Installation.app(id); ok {
 		return app, true, nil
 	}
-	own, err := kernel.ParseULID(id)
-	if err != nil {
-		return App{}, false, nil //nolint:nilerr // an address nobody was given
-	}
-	return s.d.Store.AppByID(ctx, own) //nolint:wrapcheck // the store names the read
+	return s.own.Inbound(ctx, id)
 }
 
 // stateLife is how long an admin may take to accept the app in Slack.
@@ -316,7 +301,7 @@ func (s *Service) Connect(ctx context.Context, p kernel.Principal, in Callback) 
 		if err := s.d.Store.Connect(ctx, w, got.Token); err != nil {
 			return err //nolint:wrapcheck // the store names the write, or ErrTaken
 		}
-		return s.audit(ctx, p, "slack_integration.connect", "CREATE", w.TeamID, w.TeamName)
+		return s.d.Store.Audit(ctx, Entry(p, "slack_integration.connect", "CREATE", w.TeamID, w.TeamName)) //nolint:wrapcheck // the store names the write
 	})
 }
 

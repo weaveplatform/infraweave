@@ -2479,16 +2479,16 @@ func (e SessionGrantOrigin) Valid() bool {
 
 // Defines values for SlackEnvironment.
 const (
-	COMMERCIAL SlackEnvironment = "COMMERCIAL"
-	GOVSLACK   SlackEnvironment = "GOVSLACK"
+	SlackEnvironmentCOMMERCIAL SlackEnvironment = "COMMERCIAL"
+	SlackEnvironmentGOVSLACK   SlackEnvironment = "GOVSLACK"
 )
 
 // Valid indicates whether the value is a known member of the SlackEnvironment enum.
 func (e SlackEnvironment) Valid() bool {
 	switch e {
-	case COMMERCIAL:
+	case SlackEnvironmentCOMMERCIAL:
 		return true
-	case GOVSLACK:
+	case SlackEnvironmentGOVSLACK:
 		return true
 	default:
 		return false
@@ -2852,6 +2852,24 @@ func (e StripeSubscriptionStatus) Valid() bool {
 	case Unknown:
 		return true
 	case Unpaid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TeamsCloud.
+const (
+	TeamsCloudCOMMERCIAL TeamsCloud = "COMMERCIAL"
+	TeamsCloudGCC        TeamsCloud = "GCC"
+)
+
+// Valid indicates whether the value is a known member of the TeamsCloud enum.
+func (e TeamsCloud) Valid() bool {
+	switch e {
+	case TeamsCloudCOMMERCIAL:
+		return true
+	case TeamsCloudGCC:
 		return true
 	default:
 		return false
@@ -11846,6 +11864,78 @@ type TaskCreateRequest struct {
 	SkipInitialization *bool  `json:"skipInitialization,omitempty"`
 }
 
+// TeamsAppConfig The Teams bot an account's teams are connected with, which is the account's own or else the installation's.
+type TeamsAppConfig struct {
+	// AppID The ID of the bot's Entra app, null when there is none.
+	AppID *string `json:"appID,omitempty"`
+
+	// CanDelete Whether the account has a bot of its own, which teamsAppConfigDelete removes.
+	CanDelete bool `json:"canDelete"`
+
+	// CanUpdate Whether the account's own bot can be changed. False while the account uses the bot of the installation's settings; a bot the account enters with teamsAppConfigSet then takes its place.
+	CanUpdate bool `json:"canUpdate"`
+
+	// Cloud Which of Microsoft's clouds the tenant is in, null when there is no bot.
+	Cloud *string `json:"cloud,omitempty"`
+
+	// MessagingEndpoint The address to register as the messaging endpoint of the account's own bot. It is the account's before it enters a bot, and stays the same afterwards.
+	MessagingEndpoint string `json:"messagingEndpoint"`
+
+	// TenantID The Entra tenant the bot is registered in, null when there is none.
+	TenantID *string `json:"tenantID,omitempty"`
+}
+
+// TeamsAppConfigInput The registration of a bot in Entra. The client secret can't be read back.
+type TeamsAppConfigInput struct {
+	// AppID The ID of the bot's Entra app, also called its client ID.
+	AppID        string `json:"appID"`
+	ClientSecret string `json:"clientSecret"`
+
+	// Cloud Which of Microsoft's clouds the tenant is in.
+	Cloud *TeamsCloud `json:"cloud,omitempty"`
+
+	// TenantID The Entra tenant the bot is registered in. The bot takes part in this tenant's teams only.
+	TenantID string `json:"tenantID"`
+}
+
+// TeamsChannel A channel of a team.
+type TeamsChannel struct {
+	// Id Microsoft's ID of the channel, which a notification policy names it by.
+	Id   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// TeamsCloud Which of Microsoft's clouds a tenant is in: the commercial one, or the US government's GCC. Tenants in GCC High and DoD are not supported.
+type TeamsCloud string
+
+// TeamsConnectCode A code that connects one team to the account, once.
+type TeamsConnectCode struct {
+	// Code The code. It can't be read back.
+	Code string `json:"code"`
+
+	// Command What somebody sends in a channel of the team, where the mention is chosen from Teams' list.
+	Command string `json:"command"`
+
+	// ExpiresAt Unix timestamp of when the code can no longer be used.
+	ExpiresAt int32 `json:"expiresAt"`
+}
+
+// TeamsIntegration The teams an account is connected to.
+type TeamsIntegration struct {
+	// Teams The teams, by name.
+	Teams []TeamsTeam `json:"teams"`
+}
+
+// TeamsTeam A team an account is connected to.
+type TeamsTeam struct {
+	// Channels The team's channels, by name.
+	Channels []TeamsChannel `json:"channels"`
+
+	// TeamID Microsoft's ID of the team.
+	TeamID   string `json:"teamID"`
+	TeamName string `json:"teamName"`
+}
+
 // TemplateDeploymentRef A reference to a TemplateDeployment; fetch it with GET /templates/{templateId}/deployments/{deploymentId}.
 type TemplateDeploymentRef struct {
 	Id string `json:"id"`
@@ -15695,6 +15785,18 @@ type WebhooksIntegrationDeliveryDetailsParams struct {
 	Key string `form:"key" json:"key"`
 }
 
+// TeamsAppConfigSetParams defines parameters for TeamsAppConfigSet.
+type TeamsAppConfigSetParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// TeamsConnectCodeCreateParams defines parameters for TeamsConnectCodeCreate.
+type TeamsConnectCodeCreateParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // TerraformEffectiveVersionParams defines parameters for TerraformEffectiveVersion.
 type TerraformEffectiveVersionParams struct {
 	Constraints string `form:"constraints" json:"constraints"`
@@ -16717,6 +16819,9 @@ type WebhooksIntegrationPatchApplicationMergePatchPlusJSONRequestBody = MergePat
 
 // WebhooksIntegrationUpdateJSONRequestBody defines body for WebhooksIntegrationUpdate for application/json ContentType.
 type WebhooksIntegrationUpdateJSONRequestBody = WebhooksIntegrationInput
+
+// TeamsAppConfigSetJSONRequestBody defines body for TeamsAppConfigSet for application/json ContentType.
+type TeamsAppConfigSetJSONRequestBody = TeamsAppConfigInput
 
 // TerraformProviderVersionCreateJSONRequestBody defines body for TerraformProviderVersionCreate for application/json ContentType.
 type TerraformProviderVersionCreateJSONRequestBody = TerraformProviderVersionCreateRequest
@@ -24693,6 +24798,59 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /state/upload-url (the `StateUploadUrl` operationId).
 	StateUploadUrl(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TeamsAppConfigDelete Delete the Teams Bot
+	//
+	// Deletes the account's own Teams bot and the connections to the teams that were made with it, and answers the bot the account uses from then on. The messaging endpoint stays the account's.
+	//
+	// Corresponds with DELETE /teams-app-config (the `TeamsAppConfigDelete` operationId).
+	TeamsAppConfigDelete(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TeamsAppConfig Get the Teams Bot
+	//
+	// Answers the Teams bot the account's teams are connected with, and the messaging endpoint for a bot of the account's own. The account's own bot comes first and the installation's second; without either, appID is null.
+	//
+	// Corresponds with GET /teams-app-config (the `TeamsAppConfig` operationId).
+	TeamsAppConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TeamsAppConfigSetWithBody Set the Teams Bot
+	//
+	// Enters the account's own Teams bot, which was registered in Entra with the messaging endpoint that teamsAppConfig answers. It then takes the place of the installation's for this account. Another app ID than before ends the connections to the teams.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /teams-app-config/set (the `TeamsAppConfigSet` operationId).
+	TeamsAppConfigSetWithBody(ctx context.Context, params *TeamsAppConfigSetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TeamsAppConfigSet Set the Teams Bot
+	//
+	// Enters the account's own Teams bot, which was registered in Entra with the messaging endpoint that teamsAppConfig answers. It then takes the place of the installation's for this account. Another app ID than before ends the connections to the teams.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /teams-app-config/set (the `TeamsAppConfigSet` operationId).
+	TeamsAppConfigSet(ctx context.Context, params *TeamsAppConfigSetParams, body TeamsAppConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TeamsAppPackage Get the Teams App Package
+	//
+	// Answers the ZIP file that an admin of Teams uploads to offer the bot the account uses: a manifest, which names the bot, its commands and this server, and two icons. It holds no secret. Without a bot of the account's or the installation's the answer is 409 invalid-state.
+	//
+	// Corresponds with GET /teams-app-package (the `TeamsAppPackage` operationId).
+	TeamsAppPackage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TeamsIntegration Get the Teams
+	//
+	// Answers the teams the account is connected to with their channels, and 404 when it is connected to none. The channels follow the team as they are made, renamed and deleted.
+	//
+	// Corresponds with GET /teams-integration (the `TeamsIntegration` operationId).
+	TeamsIntegration(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TeamsConnectCodeCreate Connect a Team
+	//
+	// Makes a code that connects one team of the installation's bot to the account, once and within 10 minutes: add the app to the team and send the command that the answer holds in one of its channels. A team belongs to one account per bot. A bot of the account's own needs no code, because each team it is added to is the account's; then, and without any bot, the answer is 409 invalid-state.
+	//
+	// Corresponds with POST /teams-integration/connect-code (the `TeamsConnectCodeCreate` operationId).
+	TeamsConnectCodeCreate(ctx context.Context, params *TeamsConnectCodeCreateParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TerraformEffectiveVersion Get Terraform Effective Version
 	//
@@ -38597,6 +38755,129 @@ func (c *Client) WebhooksIntegrationDeliveryDetails(ctx context.Context, stackId
 // Corresponds with POST /state/upload-url (the `StateUploadUrl` operationId).
 func (c *Client) StateUploadUrl(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewStateUploadUrlRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TeamsAppConfigDelete Delete the Teams Bot
+//
+// Deletes the account's own Teams bot and the connections to the teams that were made with it, and answers the bot the account uses from then on. The messaging endpoint stays the account's.
+//
+// Corresponds with DELETE /teams-app-config (the `TeamsAppConfigDelete` operationId).
+func (c *Client) TeamsAppConfigDelete(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTeamsAppConfigDeleteRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TeamsAppConfig Get the Teams Bot
+//
+// Answers the Teams bot the account's teams are connected with, and the messaging endpoint for a bot of the account's own. The account's own bot comes first and the installation's second; without either, appID is null.
+//
+// Corresponds with GET /teams-app-config (the `TeamsAppConfig` operationId).
+func (c *Client) TeamsAppConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTeamsAppConfigRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TeamsAppConfigSetWithBody Set the Teams Bot
+//
+// Enters the account's own Teams bot, which was registered in Entra with the messaging endpoint that teamsAppConfig answers. It then takes the place of the installation's for this account. Another app ID than before ends the connections to the teams.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /teams-app-config/set (the `TeamsAppConfigSet` operationId).
+func (c *Client) TeamsAppConfigSetWithBody(ctx context.Context, params *TeamsAppConfigSetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTeamsAppConfigSetRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TeamsAppConfigSet Set the Teams Bot
+//
+// Enters the account's own Teams bot, which was registered in Entra with the messaging endpoint that teamsAppConfig answers. It then takes the place of the installation's for this account. Another app ID than before ends the connections to the teams.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /teams-app-config/set (the `TeamsAppConfigSet` operationId).
+func (c *Client) TeamsAppConfigSet(ctx context.Context, params *TeamsAppConfigSetParams, body TeamsAppConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTeamsAppConfigSetRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TeamsAppPackage Get the Teams App Package
+//
+// Answers the ZIP file that an admin of Teams uploads to offer the bot the account uses: a manifest, which names the bot, its commands and this server, and two icons. It holds no secret. Without a bot of the account's or the installation's the answer is 409 invalid-state.
+//
+// Corresponds with GET /teams-app-package (the `TeamsAppPackage` operationId).
+func (c *Client) TeamsAppPackage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTeamsAppPackageRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TeamsIntegration Get the Teams
+//
+// Answers the teams the account is connected to with their channels, and 404 when it is connected to none. The channels follow the team as they are made, renamed and deleted.
+//
+// Corresponds with GET /teams-integration (the `TeamsIntegration` operationId).
+func (c *Client) TeamsIntegration(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTeamsIntegrationRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TeamsConnectCodeCreate Connect a Team
+//
+// Makes a code that connects one team of the installation's bot to the account, once and within 10 minutes: add the app to the team and send the command that the answer holds in one of its channels. A team belongs to one account per bot. A bot of the account's own needs no code, because each team it is added to is the account's; then, and without any bot, the answer is 409 invalid-state.
+//
+// Corresponds with POST /teams-integration/connect-code (the `TeamsConnectCodeCreate` operationId).
+func (c *Client) TeamsConnectCodeCreate(ctx context.Context, params *TeamsConnectCodeCreateParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTeamsConnectCodeCreateRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -66940,6 +67221,211 @@ func NewStateUploadUrlRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewTeamsAppConfigDeleteRequest constructs an http.Request for the TeamsAppConfigDelete method
+func NewTeamsAppConfigDeleteRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/teams-app-config"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTeamsAppConfigRequest constructs an http.Request for the TeamsAppConfig method
+func NewTeamsAppConfigRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/teams-app-config"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTeamsAppConfigSetRequest calls the generic TeamsAppConfigSet builder with application/json body
+func NewTeamsAppConfigSetRequest(server string, params *TeamsAppConfigSetParams, body TeamsAppConfigSetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTeamsAppConfigSetRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewTeamsAppConfigSetRequestWithBody constructs an http.Request for the TeamsAppConfigSet method, with any body, and a specified content type
+func NewTeamsAppConfigSetRequestWithBody(server string, params *TeamsAppConfigSetParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/teams-app-config/set"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTeamsAppPackageRequest constructs an http.Request for the TeamsAppPackage method
+func NewTeamsAppPackageRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/teams-app-package"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTeamsIntegrationRequest constructs an http.Request for the TeamsIntegration method
+func NewTeamsIntegrationRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/teams-integration"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTeamsConnectCodeCreateRequest constructs an http.Request for the TeamsConnectCodeCreate method
+func NewTeamsConnectCodeCreateRequest(server string, params *TeamsConnectCodeCreateParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/teams-integration/connect-code"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewTerraformEffectiveVersionRequest constructs an http.Request for the TerraformEffectiveVersion method
 func NewTerraformEffectiveVersionRequest(server string, params *TerraformEffectiveVersionParams) (*http.Request, error) {
 	var err error
@@ -77993,6 +78479,69 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /state/upload-url (the `StateUploadUrl` operationId).
 	StateUploadUrlWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StateUploadUrlResponse, error)
+
+	// TeamsAppConfigDeleteWithResponse Delete the Teams Bot
+	//
+	// Deletes the account's own Teams bot and the connections to the teams that were made with it, and answers the bot the account uses from then on. The messaging endpoint stays the account's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /teams-app-config (the `TeamsAppConfigDelete` operationId).
+	TeamsAppConfigDeleteWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*TeamsAppConfigDeleteResponse, error)
+
+	// TeamsAppConfigWithResponse Get the Teams Bot
+	//
+	// Answers the Teams bot the account's teams are connected with, and the messaging endpoint for a bot of the account's own. The account's own bot comes first and the installation's second; without either, appID is null.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /teams-app-config (the `TeamsAppConfig` operationId).
+	TeamsAppConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*TeamsAppConfigResponse, error)
+
+	// TeamsAppConfigSetWithBodyWithResponse Set the Teams Bot
+	//
+	// Enters the account's own Teams bot, which was registered in Entra with the messaging endpoint that teamsAppConfig answers. It then takes the place of the installation's for this account. Another app ID than before ends the connections to the teams.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /teams-app-config/set (the `TeamsAppConfigSet` operationId).
+	TeamsAppConfigSetWithBodyWithResponse(ctx context.Context, params *TeamsAppConfigSetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TeamsAppConfigSetResponse, error)
+
+	// TeamsAppConfigSetWithResponse Set the Teams Bot
+	//
+	// Enters the account's own Teams bot, which was registered in Entra with the messaging endpoint that teamsAppConfig answers. It then takes the place of the installation's for this account. Another app ID than before ends the connections to the teams.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /teams-app-config/set (the `TeamsAppConfigSet` operationId).
+	TeamsAppConfigSetWithResponse(ctx context.Context, params *TeamsAppConfigSetParams, body TeamsAppConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*TeamsAppConfigSetResponse, error)
+
+	// TeamsAppPackageWithResponse Get the Teams App Package
+	//
+	// Answers the ZIP file that an admin of Teams uploads to offer the bot the account uses: a manifest, which names the bot, its commands and this server, and two icons. It holds no secret. Without a bot of the account's or the installation's the answer is 409 invalid-state.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /teams-app-package (the `TeamsAppPackage` operationId).
+	TeamsAppPackageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*TeamsAppPackageResponse, error)
+
+	// TeamsIntegrationWithResponse Get the Teams
+	//
+	// Answers the teams the account is connected to with their channels, and 404 when it is connected to none. The channels follow the team as they are made, renamed and deleted.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /teams-integration (the `TeamsIntegration` operationId).
+	TeamsIntegrationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*TeamsIntegrationResponse, error)
+
+	// TeamsConnectCodeCreateWithResponse Connect a Team
+	//
+	// Makes a code that connects one team of the installation's bot to the account, once and within 10 minutes: add the app to the team and send the command that the answer holds in one of its channels. A team belongs to one account per bot. A bot of the account's own needs no code, because each team it is added to is the account's; then, and without any bot, the answer is 409 invalid-state.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /teams-integration/connect-code (the `TeamsConnectCodeCreate` operationId).
+	TeamsConnectCodeCreateWithResponse(ctx context.Context, params *TeamsConnectCodeCreateParams, reqEditors ...RequestEditorFn) (*TeamsConnectCodeCreateResponse, error)
 
 	// TerraformEffectiveVersionWithResponse Get Terraform Effective Version
 	//
@@ -129329,6 +129878,555 @@ func (r StateUploadUrlResponse) ContentType() string {
 	return ""
 }
 
+// TeamsAppConfigDeleteResponse200Headers the declared response headers of an HTTP 200 response for TeamsAppConfigDelete
+type TeamsAppConfigDeleteResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TeamsAppConfigDeleteResponse429Headers the declared response headers of an HTTP 429 response for TeamsAppConfigDelete
+type TeamsAppConfigDeleteResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TeamsAppConfigDeleteResponse503Headers the declared response headers of an HTTP 503 response for TeamsAppConfigDelete
+type TeamsAppConfigDeleteResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TeamsAppConfigDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TeamsAppConfig
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TeamsAppConfigDeleteResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TeamsAppConfigDeleteResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TeamsAppConfigDeleteResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TeamsAppConfigDeleteResponse) GetJSON200() *TeamsAppConfig {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TeamsAppConfigDeleteResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TeamsAppConfigDeleteResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TeamsAppConfigDeleteResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TeamsAppConfigDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TeamsAppConfigDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TeamsAppConfigDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TeamsAppConfigDeleteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TeamsAppConfigResponse200Headers the declared response headers of an HTTP 200 response for TeamsAppConfig
+type TeamsAppConfigResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TeamsAppConfigResponse429Headers the declared response headers of an HTTP 429 response for TeamsAppConfig
+type TeamsAppConfigResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TeamsAppConfigResponse503Headers the declared response headers of an HTTP 503 response for TeamsAppConfig
+type TeamsAppConfigResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TeamsAppConfigResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TeamsAppConfig
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TeamsAppConfigResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TeamsAppConfigResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TeamsAppConfigResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TeamsAppConfigResponse) GetJSON200() *TeamsAppConfig {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TeamsAppConfigResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TeamsAppConfigResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TeamsAppConfigResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TeamsAppConfigResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TeamsAppConfigResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TeamsAppConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TeamsAppConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TeamsAppConfigSetResponse200Headers the declared response headers of an HTTP 200 response for TeamsAppConfigSet
+type TeamsAppConfigSetResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TeamsAppConfigSetResponse429Headers the declared response headers of an HTTP 429 response for TeamsAppConfigSet
+type TeamsAppConfigSetResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TeamsAppConfigSetResponse503Headers the declared response headers of an HTTP 503 response for TeamsAppConfigSet
+type TeamsAppConfigSetResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TeamsAppConfigSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TeamsAppConfig
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TeamsAppConfigSetResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TeamsAppConfigSetResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TeamsAppConfigSetResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TeamsAppConfigSetResponse) GetJSON200() *TeamsAppConfig {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TeamsAppConfigSetResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r TeamsAppConfigSetResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TeamsAppConfigSetResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TeamsAppConfigSetResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TeamsAppConfigSetResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TeamsAppConfigSetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TeamsAppConfigSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TeamsAppConfigSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TeamsAppConfigSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TeamsAppPackageResponse200Headers the declared response headers of an HTTP 200 response for TeamsAppPackage
+type TeamsAppPackageResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TeamsAppPackageResponse429Headers the declared response headers of an HTTP 429 response for TeamsAppPackage
+type TeamsAppPackageResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TeamsAppPackageResponse503Headers the declared response headers of an HTTP 503 response for TeamsAppPackage
+type TeamsAppPackageResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TeamsAppPackageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TeamsAppPackageResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TeamsAppPackageResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TeamsAppPackageResponse503Headers
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TeamsAppPackageResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TeamsAppPackageResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TeamsAppPackageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TeamsAppPackageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TeamsAppPackageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TeamsAppPackageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TeamsAppPackageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TeamsIntegrationResponse200Headers the declared response headers of an HTTP 200 response for TeamsIntegration
+type TeamsIntegrationResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TeamsIntegrationResponse429Headers the declared response headers of an HTTP 429 response for TeamsIntegration
+type TeamsIntegrationResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TeamsIntegrationResponse503Headers the declared response headers of an HTTP 503 response for TeamsIntegration
+type TeamsIntegrationResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TeamsIntegrationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TeamsIntegration
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TeamsIntegrationResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TeamsIntegrationResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TeamsIntegrationResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TeamsIntegrationResponse) GetJSON200() *TeamsIntegration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TeamsIntegrationResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TeamsIntegrationResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TeamsIntegrationResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TeamsIntegrationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TeamsIntegrationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TeamsIntegrationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TeamsIntegrationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TeamsConnectCodeCreateResponse200Headers the declared response headers of an HTTP 200 response for TeamsConnectCodeCreate
+type TeamsConnectCodeCreateResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TeamsConnectCodeCreateResponse429Headers the declared response headers of an HTTP 429 response for TeamsConnectCodeCreate
+type TeamsConnectCodeCreateResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// TeamsConnectCodeCreateResponse503Headers the declared response headers of an HTTP 503 response for TeamsConnectCodeCreate
+type TeamsConnectCodeCreateResponse503Headers struct {
+	RetryAfter *int
+}
+
+type TeamsConnectCodeCreateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TeamsConnectCode
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *TeamsConnectCodeCreateResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TeamsConnectCodeCreateResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *TeamsConnectCodeCreateResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TeamsConnectCodeCreateResponse) GetJSON200() *TeamsConnectCode {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r TeamsConnectCodeCreateResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r TeamsConnectCodeCreateResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TeamsConnectCodeCreateResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TeamsConnectCodeCreateResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r TeamsConnectCodeCreateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r TeamsConnectCodeCreateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TeamsConnectCodeCreateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TeamsConnectCodeCreateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TeamsConnectCodeCreateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // TerraformEffectiveVersionResponse200Headers the declared response headers of an HTTP 200 response for TerraformEffectiveVersion
 type TerraformEffectiveVersionResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -148263,6 +149361,111 @@ func (c *ClientWithResponses) StateUploadUrlWithResponse(ctx context.Context, re
 		return nil, err
 	}
 	return ParseStateUploadUrlResponse(rsp)
+}
+
+// TeamsAppConfigDeleteWithResponse Delete the Teams Bot
+//
+// Deletes the account's own Teams bot and the connections to the teams that were made with it, and answers the bot the account uses from then on. The messaging endpoint stays the account's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /teams-app-config (the `TeamsAppConfigDelete` operationId).
+func (c *ClientWithResponses) TeamsAppConfigDeleteWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*TeamsAppConfigDeleteResponse, error) {
+	rsp, err := c.TeamsAppConfigDelete(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTeamsAppConfigDeleteResponse(rsp)
+}
+
+// TeamsAppConfigWithResponse Get the Teams Bot
+//
+// Answers the Teams bot the account's teams are connected with, and the messaging endpoint for a bot of the account's own. The account's own bot comes first and the installation's second; without either, appID is null.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /teams-app-config (the `TeamsAppConfig` operationId).
+func (c *ClientWithResponses) TeamsAppConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*TeamsAppConfigResponse, error) {
+	rsp, err := c.TeamsAppConfig(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTeamsAppConfigResponse(rsp)
+}
+
+// TeamsAppConfigSetWithBodyWithResponse Set the Teams Bot
+//
+// Enters the account's own Teams bot, which was registered in Entra with the messaging endpoint that teamsAppConfig answers. It then takes the place of the installation's for this account. Another app ID than before ends the connections to the teams.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /teams-app-config/set (the `TeamsAppConfigSet` operationId).
+func (c *ClientWithResponses) TeamsAppConfigSetWithBodyWithResponse(ctx context.Context, params *TeamsAppConfigSetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TeamsAppConfigSetResponse, error) {
+	rsp, err := c.TeamsAppConfigSetWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTeamsAppConfigSetResponse(rsp)
+}
+
+// TeamsAppConfigSetWithResponse Set the Teams Bot
+//
+// Enters the account's own Teams bot, which was registered in Entra with the messaging endpoint that teamsAppConfig answers. It then takes the place of the installation's for this account. Another app ID than before ends the connections to the teams.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /teams-app-config/set (the `TeamsAppConfigSet` operationId).
+func (c *ClientWithResponses) TeamsAppConfigSetWithResponse(ctx context.Context, params *TeamsAppConfigSetParams, body TeamsAppConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*TeamsAppConfigSetResponse, error) {
+	rsp, err := c.TeamsAppConfigSet(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTeamsAppConfigSetResponse(rsp)
+}
+
+// TeamsAppPackageWithResponse Get the Teams App Package
+//
+// Answers the ZIP file that an admin of Teams uploads to offer the bot the account uses: a manifest, which names the bot, its commands and this server, and two icons. It holds no secret. Without a bot of the account's or the installation's the answer is 409 invalid-state.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /teams-app-package (the `TeamsAppPackage` operationId).
+func (c *ClientWithResponses) TeamsAppPackageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*TeamsAppPackageResponse, error) {
+	rsp, err := c.TeamsAppPackage(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTeamsAppPackageResponse(rsp)
+}
+
+// TeamsIntegrationWithResponse Get the Teams
+//
+// Answers the teams the account is connected to with their channels, and 404 when it is connected to none. The channels follow the team as they are made, renamed and deleted.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /teams-integration (the `TeamsIntegration` operationId).
+func (c *ClientWithResponses) TeamsIntegrationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*TeamsIntegrationResponse, error) {
+	rsp, err := c.TeamsIntegration(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTeamsIntegrationResponse(rsp)
+}
+
+// TeamsConnectCodeCreateWithResponse Connect a Team
+//
+// Makes a code that connects one team of the installation's bot to the account, once and within 10 minutes: add the app to the team and send the command that the answer holds in one of its channels. A team belongs to one account per bot. A bot of the account's own needs no code, because each team it is added to is the account's; then, and without any bot, the answer is 409 invalid-state.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /teams-integration/connect-code (the `TeamsConnectCodeCreate` operationId).
+func (c *ClientWithResponses) TeamsConnectCodeCreateWithResponse(ctx context.Context, params *TeamsConnectCodeCreateParams, reqEditors ...RequestEditorFn) (*TeamsConnectCodeCreateResponse, error) {
+	rsp, err := c.TeamsConnectCodeCreate(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTeamsConnectCodeCreateResponse(rsp)
 }
 
 // TerraformEffectiveVersionWithResponse Get Terraform Effective Version
@@ -214226,6 +215429,717 @@ func ParseStateUploadUrlResponse(rsp *http.Response) (*StateUploadUrlResponse, e
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers StateUploadUrlResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTeamsAppConfigDeleteResponse parses an HTTP response from a TeamsAppConfigDeleteWithResponse call
+func ParseTeamsAppConfigDeleteResponse(rsp *http.Response) (*TeamsAppConfigDeleteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TeamsAppConfigDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TeamsAppConfig
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TeamsAppConfigDeleteResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TeamsAppConfigDeleteResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TeamsAppConfigDeleteResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTeamsAppConfigResponse parses an HTTP response from a TeamsAppConfigWithResponse call
+func ParseTeamsAppConfigResponse(rsp *http.Response) (*TeamsAppConfigResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TeamsAppConfigResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TeamsAppConfig
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TeamsAppConfigResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TeamsAppConfigResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TeamsAppConfigResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTeamsAppConfigSetResponse parses an HTTP response from a TeamsAppConfigSetWithResponse call
+func ParseTeamsAppConfigSetResponse(rsp *http.Response) (*TeamsAppConfigSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TeamsAppConfigSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TeamsAppConfig
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TeamsAppConfigSetResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TeamsAppConfigSetResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TeamsAppConfigSetResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTeamsAppPackageResponse parses an HTTP response from a TeamsAppPackageWithResponse call
+func ParseTeamsAppPackageResponse(rsp *http.Response) (*TeamsAppPackageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TeamsAppPackageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TeamsAppPackageResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TeamsAppPackageResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TeamsAppPackageResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTeamsIntegrationResponse parses an HTTP response from a TeamsIntegrationWithResponse call
+func ParseTeamsIntegrationResponse(rsp *http.Response) (*TeamsIntegrationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TeamsIntegrationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TeamsIntegration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TeamsIntegrationResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TeamsIntegrationResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TeamsIntegrationResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTeamsConnectCodeCreateResponse parses an HTTP response from a TeamsConnectCodeCreateWithResponse call
+func ParseTeamsConnectCodeCreateResponse(rsp *http.Response) (*TeamsConnectCodeCreateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TeamsConnectCodeCreateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TeamsConnectCode
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers TeamsConnectCodeCreateResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers TeamsConnectCodeCreateResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers TeamsConnectCodeCreateResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

@@ -15,7 +15,7 @@
 // entities read their open notifications through. WebhookSpaceOf and
 // SpaceGuard are what the access domain decides named webhooks and space
 // deletes with, and Count the numbers of named webhooks and of Slack workspaces. Routes mounts the
-// address Slack calls and the page it sends a browser back to. EventIntegrations and
+// addresses Slack and Teams call and the page Slack sends a browser back to. EventIntegrations and
 // WebhookOwner are what the stacks and registry domains show a stack's or
 // module's webhooks and Slack channels with and delete them with. Jobs, Cron and Subscribe
 // hand the process what it runs. Stream, Held and SealedColumns describe the owned

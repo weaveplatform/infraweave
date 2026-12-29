@@ -30,7 +30,7 @@ func TestUnitDomainBindings(t *testing.T) {
 			Inbox:    DefaultInbox(),
 			Webhooks: DefaultWebhooks(),
 			Streams:  DefaultStreams(),
-			Slack:    DefaultSlack(),
+			Slack:    DefaultSlack(), Teams: DefaultTeams(),
 		},
 	)
 	if err != nil {
@@ -70,6 +70,10 @@ func TestUnitDomainBindings(t *testing.T) {
 		"account slack_messages account_id",
 		"account stack_slack_subscriptions account_id",
 		"account slack_requests account_id",
+		"account teams_app_config account_id",
+		"account teams_connect_codes account_id",
+		"account teams_integrations account_id",
+		"account teams_channels account_id",
 		"space webhooks account_id,space_id",
 		"stack webhooks account_id,stack_id",
 		"module webhooks account_id,module_id",
@@ -78,7 +82,7 @@ func TestUnitDomainBindings(t *testing.T) {
 	}; !slices.Equal(held, want) {
 		t.Fatalf("held %q, want %q", held, want)
 	}
-	if len(SealedColumns()) != 8 || len(d.Jobs()) != 2 {
+	if len(SealedColumns()) != 9 || len(d.Jobs()) != 3 {
 		t.Fatalf("sealed %+v, jobs %+v", SealedColumns(), d.Jobs())
 	}
 }
@@ -103,8 +107,8 @@ func TestUnitDomainConstructionRefusals(t *testing.T) {
 			Inbox:    DefaultInbox(),
 			Webhooks: DefaultWebhooks(),
 			Streams:  DefaultStreams(),
-			Slack:    DefaultSlack(),
-			Meter:    brokenMeter{},
+			Slack:    DefaultSlack(), Teams: DefaultTeams(),
+			Meter: brokenMeter{},
 		},
 	); !errors.Is(
 		err,

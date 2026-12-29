@@ -47,12 +47,7 @@ type (
 // addresses is the account's from then on, so an app made from a manifest
 // that was read before its credentials were entered works once they are.
 func (s *Service) Manifest(ctx context.Context, account kernel.AccountID) (string, error) {
-	var id kernel.ULID
-	err := s.d.Atomic(ctx, func(ctx context.Context) error {
-		var err error
-		id, err = s.d.Store.AppID(ctx, account, kernel.NewULID())
-		return err //nolint:wrapcheck // the store names the write
-	})
+	id, err := s.own.ID(ctx, account)
 	if err != nil {
 		return "", err
 	}
@@ -104,8 +99,7 @@ func (in Input) check() error {
 }
 
 // SetApp enters the account's own app, which replaces the installation's for
-// it. A workspace connected with another app than in's is forgotten: the
-// secrets of the new one check nothing that the old one sends.
+// it.
 func (s *Service) SetApp(ctx context.Context, p kernel.Principal, in Input) (Config, error) {
 	if err := in.check(); err != nil {
 		return Config{}, err
@@ -115,26 +109,7 @@ func (s *Service) SetApp(ctx context.Context, p kernel.Principal, in Input) (Con
 		ClientSecret:  crypt.NewValue([]byte(strings.TrimSpace(in.ClientSecret))),
 		SigningSecret: crypt.NewValue([]byte(strings.TrimSpace(in.SigningSecret))),
 	}
-	err := s.d.Atomic(ctx, func(ctx context.Context) error {
-		id, err := s.d.Store.AppID(ctx, p.AccountID, kernel.NewULID())
-		if err != nil {
-			return err //nolint:wrapcheck // the store names the write
-		}
-		before, had, err := s.d.Store.OwnApp(ctx, p.AccountID)
-		if err != nil {
-			return err //nolint:wrapcheck // as above
-		}
-		if had && before.ClientID != credentials.ClientID {
-			if err := s.d.Store.DisconnectOwn(ctx, p.AccountID, before.ID); err != nil {
-				return err //nolint:wrapcheck // as above
-			}
-		}
-		if err := s.d.Store.SetApp(ctx, p.AccountID, credentials); err != nil {
-			return err //nolint:wrapcheck // as above
-		}
-		return s.audit(ctx, p, "slack_app_config.set", "UPDATE", id.String(), credentials.ClientID)
-	})
-	if err != nil {
+	if err := s.own.Set(ctx, p, credentials.ClientID, credentials); err != nil {
 		return Config{}, err
 	}
 	return s.Config(ctx, p.AccountID)
@@ -143,37 +118,22 @@ func (s *Service) SetApp(ctx context.Context, p kernel.Principal, in Input) (Con
 // DeleteApp forgets the account's own app and the workspace connected with
 // it, and answers the app the account uses from now on.
 func (s *Service) DeleteApp(ctx context.Context, p kernel.Principal) (Config, error) {
-	err := s.d.Atomic(ctx, func(ctx context.Context) error {
-		own, ok, err := s.d.Store.OwnApp(ctx, p.AccountID)
-		if err != nil {
-			return err //nolint:wrapcheck // the store names the read
-		}
-		if !ok {
-			return ErrNoApp
-		}
-		if err := s.d.Store.DisconnectOwn(ctx, p.AccountID, own.ID); err != nil {
-			return err //nolint:wrapcheck // as above
-		}
-		if err := s.d.Store.ClearApp(ctx, p.AccountID); err != nil {
-			return err //nolint:wrapcheck // as above
-		}
-		return s.audit(ctx, p, "slack_app_config.delete", "DELETE", own.ID, own.ClientID)
-	})
-	if err != nil {
+	if err := s.own.Delete(ctx, p); err != nil {
 		return Config{}, err
 	}
 	return s.Config(ctx, p.AccountID)
 }
 
-// ResourceType is the audit trail's type of the Slack app and its
-// connection.
+// ResourceType is the audit trail's type of a chat system's app and of what
+// is connected with it.
 const ResourceType = "EXTERNAL_INTEGRATION"
 
-func (s *Service) audit(ctx context.Context, p kernel.Principal, action, event, id, name string) error {
+// Entry is the audit entry of what p did to the app or connection id, which
+// people know as name.
+func Entry(p kernel.Principal, action, event, id, name string) kernel.AuditEntry {
 	metadata, _ := json.Marshal(map[string]string{"id": id, "name": name}) //nolint:errchkjson // strings always encode
-	//nolint:wrapcheck // the store names the write
-	return s.d.Store.Audit(ctx, kernel.AuditEntry{
+	return kernel.AuditEntry{
 		AccountID: p.AccountID.ULID, Actor: webhooks.ActorOf(p), Action: action, EventType: event,
 		AffectedResource: kernel.AuditResource{Type: ResourceType, ID: id, Metadata: metadata},
-	})
+	}
 }

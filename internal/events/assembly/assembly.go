@@ -18,12 +18,14 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/metrics"
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/slack"
+	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/teams"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/calling"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/chatting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/commenting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/delivery"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/inbox"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/joining"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/posting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/rendering"
@@ -209,6 +211,7 @@ type Deps struct {
 	Webhooks WebhookSettings
 	Streams  StreamSettings
 	Slack    SlackSettings
+	Teams    TeamsSettings
 	// Retention is how long the outbox keeps an event, and so how far back a
 	// stream goes on.
 	Retention time.Duration
@@ -259,6 +262,8 @@ type Domain struct {
 	slackChat *posting.Service
 	slackActs *chatting.Service
 	fromSlack *slack.Receiver
+	teams     *joining.Service
+	fromTeams *teams.Receiver
 	log       *slog.Logger
 	spaces    accessapi.Spaces
 	feedback  vcsapi.Feedback
@@ -273,7 +278,15 @@ func New(d Deps) (*Domain, error) {
 // build constructs the domain with the sinks a notification policy's rules
 // may name, which running picks given the domain's own.
 func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
-	if err := errors.Join(d.Settings.Validate(), d.Usage.Validate(), d.Inbox.Validate(), d.Webhooks.Validate(), d.Streams.Validate(), d.Slack.Validate()); err != nil {
+	if err := errors.Join(
+		d.Settings.Validate(),
+		d.Usage.Validate(),
+		d.Inbox.Validate(),
+		d.Webhooks.Validate(),
+		d.Streams.Validate(),
+		d.Slack.Validate(),
+		d.Teams.Validate(),
+	); err != nil {
 		return nil, err
 	}
 	guard, err := egress.New(d.Webhooks.BlockedCIDRs)
@@ -331,6 +344,14 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 			return err //nolint:wrapcheck // the queue names the kind
 		},
 	})
+	teamsClient := teams.New(d.Teams.hosts(), d.Now)
+	teamsApps := joining.New(joining.Deps{
+		Store: store.Teams(), Microsoft: teamsClient, Installation: d.Teams.credentials(), Public: d.Public, Version: buildinfo.Version(), Atomic: atomic, Now: d.Now,
+		Enqueue: func(ctx context.Context, key joining.Key) error {
+			_, err := q.EnqueueTx(ctx, joining.Reading, key, queue.Account(key.Account.ULID))
+			return err //nolint:wrapcheck // the queue names the kind
+		},
+	})
 	comments := commenting.New(commenting.Deps{Comments: d.Comments, Atomic: atomic})
 	sinks := running(entries, calls, comments, slackChat)
 	names := make([]string, 0, len(sinks))
@@ -385,6 +406,8 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		slackChat: slackChat,
 		slackActs: slackActs,
 		fromSlack: slack.NewReceiver(slack.ReceiverDeps{Apps: slackApps, Requests: slackActs, Hosts: d.Slack.hosts(), Now: d.Now, Log: d.Log}),
+		teams:     teamsApps,
+		fromTeams: teams.NewReceiver(teams.ReceiverDeps{Apps: teamsApps, Client: teamsClient, Hosts: d.Teams.hosts(), Now: d.Now, Log: d.Log}),
 		log:       d.Log,
 		feedback:  d.Feedback,
 		retention: d.Settings.Retention,
@@ -413,7 +436,9 @@ func Surfaces() []expr.Surface { return []expr.Surface{rendering.Surface()} }
 
 // Jobs are the domain's job handlers, which the scheduler registers.
 func (d *Domain) Jobs() []queue.Registration {
-	return []queue.Registration{{Kind: sending.Kind, Handler: d.sender.Deliver}, {Kind: chatting.Kind, Handler: d.slackActs.Act}}
+	return []queue.Registration{
+		{Kind: sending.Kind, Handler: d.sender.Deliver}, {Kind: chatting.Kind, Handler: d.slackActs.Act}, {Kind: joining.Reading, Handler: d.teams.Refresh},
+	}
 }
 
 // EventsAPI is the domain's partial of the API's strict server, which
@@ -426,7 +451,9 @@ func (d *Domain) API() EventsAPI {
 	if d == nil {
 		return EventsAPI{}
 	}
-	return http.New(http.Deps{Inbox: d.inbox, Webhooks: d.webhooks, Attempts: d.attempts, Spaces: d.spaces, Streams: d.streams, Stacks: d.stacks, Slack: d.slack, Log: d.log})
+	return http.New(
+		http.Deps{Inbox: d.inbox, Webhooks: d.webhooks, Attempts: d.attempts, Spaces: d.spaces, Streams: d.streams, Stacks: d.stacks, Slack: d.slack, Teams: d.teams, Log: d.log},
+	)
 }
 
 // WatchStreams wakes the open streams that a message on notify.Events or

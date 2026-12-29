@@ -93,10 +93,10 @@ func TestUnitTheSlackOperationsAnswerWhatTheServiceSays(t *testing.T) {
 		t.Errorf("IsGovSlackAvailable = %+v, %v", res, err)
 	}
 	if res, err := s.SlackIntegration(ctx, api.SlackIntegrationRequestObject{}); err != nil ||
-		res.(api.SlackIntegration200JSONResponse).Body != (api.SlackIntegration{TeamID: "T1", TeamName: "One", SlackEnvironment: api.GOVSLACK}) {
+		res.(api.SlackIntegration200JSONResponse).Body != (api.SlackIntegration{TeamID: "T1", TeamName: "One", SlackEnvironment: api.SlackEnvironmentGOVSLACK}) {
 		t.Errorf("SlackIntegration = %+v, %v", res, err)
 	}
-	gov := api.GOVSLACK
+	gov := api.SlackEnvironmentGOVSLACK
 	for want, body := range map[connecting.Environment]*api.SlackOauthRedirectRequest{
 		connecting.Commercial: nil, connecting.GovSlack: {SlackEnvironment: &gov},
 	} {

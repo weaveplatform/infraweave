@@ -40,16 +40,21 @@ func (s *Store) write(ctx context.Context, what, query string, args ...any) erro
 
 // AppID is the ID of account's Slack app, fresh when it had none.
 func (s *Store) AppID(ctx context.Context, account kernel.AccountID, fresh kernel.ULID) (kernel.ULID, error) {
+	return s.nameApp(ctx, "slack_app_config", account, fresh)
+}
+
+// nameApp is the ID of account's row in table, fresh when it had none.
+func (s *Store) nameApp(ctx context.Context, table string, account kernel.AccountID, fresh kernel.ULID) (kernel.ULID, error) {
 	if !tx.In(ctx) {
 		return kernel.ULID{}, queue.ErrNoTransaction
 	}
 	var id kernel.ULID
 	// The update changes nothing: without it a conflict would return no row.
 	err := tx.Q(ctx, s.db).QueryRow(ctx, `
-INSERT INTO slack_app_config (account_id, id) VALUES ($1, $2)
+INSERT INTO `+table+` (account_id, id) VALUES ($1, $2)
 ON CONFLICT (account_id) DO UPDATE SET account_id = excluded.account_id RETURNING id`, account, fresh).Scan(&id)
 	if err != nil {
-		return kernel.ULID{}, fmt.Errorf("name the Slack app of an account: %w", sql.Unavailable(err))
+		return kernel.ULID{}, fmt.Errorf("name the app of an account in %s: %w", table, sql.Unavailable(err))
 	}
 	return id, nil
 }

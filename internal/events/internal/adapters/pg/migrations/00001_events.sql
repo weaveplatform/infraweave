@@ -263,3 +263,62 @@ COMMENT ON COLUMN slack_requests.digest IS
     'SHA-256 of the request''s body, which names each command and press.';
 COMMENT ON COLUMN slack_requests.request_sealed IS
     'What was asked, by whom, and the address that takes the answer, which anybody who knows it can write to.';
+
+CREATE TABLE teams_app_config (
+    account_id uuid PRIMARY KEY,
+    id uuid NOT NULL UNIQUE,
+    tenant_id text CHECK (tenant_id <> ''),
+    app_id text CHECK (app_id <> ''),
+    client_secret_sealed bytea,
+    cloud text CHECK (cloud IN ('COMMERCIAL', 'GCC')),
+    CHECK (num_nonnulls(tenant_id, app_id, client_secret_sealed, cloud) IN (0, 4))
+);
+
+COMMENT ON COLUMN teams_app_config.id IS
+    'Names the bot in the address Teams sends requests to. It outlives the credentials, because a bot is registered with an address before they are entered here.';
+COMMENT ON COLUMN teams_app_config.app_id IS
+    'Microsoft''s ID of the bot, which the token of each request is for.';
+
+CREATE TABLE teams_connect_codes (
+    code_hash bytea PRIMARY KEY,
+    account_id uuid NOT NULL,
+    expires_at timestamptz NOT NULL
+);
+
+CREATE INDEX teams_connect_codes_expires_at ON teams_connect_codes (expires_at);
+CREATE INDEX teams_connect_codes_account ON teams_connect_codes (account_id);
+
+COMMENT ON TABLE teams_connect_codes IS
+    'Codes that connect a team of the installation''s bot to an account, by their SHA-256. Using one deletes it.';
+
+CREATE TABLE teams_integrations (
+    account_id uuid NOT NULL,
+    team_id text NOT NULL CHECK (team_id <> ''),
+    app_id text NOT NULL,
+    name text NOT NULL,
+    renamed_at timestamptz NOT NULL,
+    service_url text NOT NULL CHECK (service_url <> ''),
+    connected_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, team_id),
+    CONSTRAINT teams_integrations_team UNIQUE (app_id, team_id)
+);
+
+COMMENT ON COLUMN teams_integrations.app_id IS
+    'The bot''s name in its inbound address: default, or teams_app_config.id. With the team it names one account, so that a request of a bot that several accounts share acts in one of them only.';
+COMMENT ON COLUMN teams_integrations.service_url IS
+    'Where the team''s bot API is. The bot''s token goes there, so only an address that a token of Microsoft''s named is stored.';
+
+CREATE TABLE teams_channels (
+    account_id uuid NOT NULL,
+    team_id text NOT NULL,
+    channel_id text NOT NULL CHECK (channel_id <> ''),
+    name text NOT NULL,
+    changed_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, channel_id, team_id),
+    FOREIGN KEY (account_id, team_id) REFERENCES teams_integrations (account_id, team_id) ON DELETE CASCADE
+);
+
+CREATE INDEX teams_channels_team ON teams_channels (account_id, team_id);
+
+COMMENT ON COLUMN teams_channels.changed_at IS
+    'When Microsoft says the name last changed, so that events that arrive out of order leave the last one.';

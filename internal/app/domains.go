@@ -453,6 +453,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Webhooks:     c.Events.Webhooks,
 		Streams:      c.Events.Streams,
 		Slack:        c.Slack,
+		Teams:        c.Teams,
 		Retention:    c.Events.Retention,
 		Public:       c.Server.PublicURL,
 		Objects:      objects,

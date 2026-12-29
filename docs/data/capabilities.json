@@ -538,6 +538,19 @@
       }
     },
     {
+      "id": "tag:Microsoft Teams",
+      "kind": "tag",
+      "product": "infraweave",
+      "ops": 6,
+      "infraweave": {
+        "feature": "`teams`",
+        "lowestTier": "Free",
+        "phase": "P18",
+        "state": "implemented",
+        "notes": "infraweave's own (decision 0015): an account's Teams bot, or the installation's for accounts without one, the app package a Teams admin uploads, the codes that connect a team, and the connected teams with their channels"
+      }
+    },
+    {
       "id": "tag:Modules",
       "kind": "tag",
       "product": "deploy",

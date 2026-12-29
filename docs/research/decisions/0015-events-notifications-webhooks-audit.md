@@ -423,13 +423,27 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   from `https://api.botframework.com` for the bot's app ID, signed with a key
   endorsed for `msteams`, unexpired within five minutes, whose `serviceurl`
   claim equals the request's, from the configured tenant. Only an address
-  checked this way is stored and called. Teams works in Microsoft's
-  commercial cloud and GCC; GCC High and DoD do not let a customer upload an
-  app.
+  checked this way is stored and called, and only over TLS. The algorithm is
+  RS256 whatever the token says. The keys come from the host that names them
+  (`teams.metadata_url`) and are read again after 12 hours; for a key that is
+  not known they are read once a minute at most, so that made-up key IDs cause
+  no traffic. The bot's address (`teamsAppConfig.messagingEndpoint`) exists
+  before the bot does. Teams works in Microsoft's commercial cloud and GCC,
+  which have the same login and keys; GCC High and DoD do not let a customer
+  upload an app.
+- **The app package** is manifest 1.25 with `supportsChannelFeatures`, so a
+  team's owner can also add the bot to a shared or private channel. It holds
+  the bot's ID, the server's name and version, four commands and no secret.
+- **A team's channels** are read from Microsoft in a job after the team is
+  connected or the bot is added to a channel, because an event names one
+  channel at most. Events then change the list, each only when it is newer than
+  what is kept.
 - **Connecting a team on the default bot** takes a one-time code: an admin
   gets it from `teamsConnectCodeCreate` (10 minutes, stored as a hash) and
   sends `@infraweave connect <code>` in the team. Until then the bot answers
   only how to connect.
+  A code that connects nothing, because the team is taken or the account has a
+  bot of its own, stays unused.
 
 **The run message.** A run has one message per channel, posted once and
 edited at every state (Slack's `chat.update`, a Teams activity update), the
@@ -648,16 +662,16 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 | `slack_messages` | `(account, workspace, channel, run or thread key)` | `ts`, `last_state_version`, whether it shows the planned changes, and whom it mentions; pruned 90 days after its last change |
 | `stack_slack_subscriptions` | `(owner, workspace, channel)` | The Slack channels subscribed to a stack or module, and their names |
 | `slack_requests` | `(account, SHA-256 of the body)` | A command or button once however often Slack sends it: the sealed request, which holds the address of its answer, and the answer once given; pruned after 24 hours |
+| `teams_app_config` | `account` | The account's own bot: its ID in the inbound address, tenant, app ID, sealed client secret and cloud |
+| `teams_integrations` | `(account, team)` | A connected team, its name, the bot in it and the checked address its messages go to; unique per bot and team |
+| `teams_channels` | `(account, team, channel)` | A team's channels, their names and when Microsoft says each last changed |
+| `teams_connect_codes` | code hash | The account a code connects and its expiry; using it deletes it |
 
-The tables of Teams and of the audit shipper are planned with them, in the
+The tables of the messages in Teams and of the audit shipper are planned with them, in the
 [implementation plan](../../implementation/plan.md):
 
 | Table | Key | Purpose |
 |---|---|---|
-| `teams_app_config` | `account` | The account's own bot: its ID in the inbound address, tenant, app ID, sealed client secret and cloud |
-| `teams_integrations` | `(account, team)` | A connected team and the checked address its messages go to |
-| `teams_channels` | `(account, team, channel)` | The channels the bot was added to, and their names |
-| `teams_connect_codes` | code hash | The account a code connects, its expiry and its use |
 | `teams_messages` | `(channel, run or thread key)` | The activity's ID and `last_state_version` |
 | `stack_teams_subscriptions` | `(owner, channel)` | The Teams channels subscribed to a stack or module |
 | `audit_ship_cursors` | `account` | The audit shipper's position |
