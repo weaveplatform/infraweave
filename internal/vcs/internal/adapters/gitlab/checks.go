@@ -11,6 +11,9 @@ import (
 
 // Set uses GitLab's external status context. It never creates a CI pipeline;
 // GitLab itself chooses the native history for repeated terminal statuses.
+// It refuses to move a live status to its own state or back to pending, and
+// has no way to change its description or link alone, so such a report keeps
+// the live status: the next state it can enter brings both up to date.
 func (p *Provider) Set(ctx context.Context, repo port.Repository, sha string, r port.CheckReport) (string, error) {
 	state, ok := nativeCheckState(r.State)
 	if !ok || !port.ValidCommit(sha) || r.Name == "" || r.URL == "" {
@@ -24,6 +27,7 @@ func (p *Provider) Set(ctx context.Context, repo port.Repository, sha string, r 
 	}
 	desc := port.CheckText(r.Summary, 255)
 	opts := &gitlab.GetCommitStatusesOptions{Name: new(r.Name), ListOptions: gitlab.ListOptions{PerPage: 100}}
+	var live *gitlab.CommitStatus
 	for {
 		list, resp, err := c.Commits.GetCommitStatuses(project, sha, opts, gitlab.WithContext(ctx))
 		if err != nil {
@@ -33,11 +37,17 @@ func (p *Provider) Set(ctx context.Context, repo port.Repository, sha string, r 
 			if v != nil && v.ID > 0 && v.SHA == sha && v.Name == r.Name && v.Status == string(state) && v.TargetURL == r.URL && v.Description == desc {
 				return strconv.FormatInt(v.ID, 10), nil
 			}
+			if v != nil && v.SHA == sha && v.Name == r.Name && (live == nil || v.ID > live.ID) {
+				live = v
+			}
 		}
 		if resp.NextPage == 0 {
 			break
 		}
 		opts.Page = resp.NextPage
+	}
+	if live != nil && keepsStatus(live.Status, string(state)) {
+		return strconv.FormatInt(live.ID, 10), nil
 	}
 	v, resp, err := c.Commits.SetCommitStatus(
 		project,
@@ -52,6 +62,20 @@ func (p *Provider) Set(ctx context.Context, repo port.Repository, sha string, r 
 		return "", port.ErrCheckInput
 	}
 	return strconv.FormatInt(v.ID, 10), nil
+}
+
+// keepsStatus reports whether a status in state current stays as it is when
+// a report asks for state wanted, which GitLab would refuse to move it to.
+//
+// ref: https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/models/commit_status.rb
+func keepsStatus(current, wanted string) bool {
+	switch current {
+	case "pending":
+		return wanted == "pending"
+	case "running":
+		return wanted == "pending" || wanted == "running"
+	}
+	return false
 }
 
 func nativeCheckState(state port.CheckState) (gitlab.BuildStateValue, bool) {

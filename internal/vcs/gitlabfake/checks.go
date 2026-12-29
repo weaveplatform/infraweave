@@ -2,6 +2,7 @@ package gitlabfake
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 
@@ -108,6 +109,20 @@ func (f *Fake) setCheck(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
+	if index >= 0 && refusesTransition(f.checks.records[key][index].Status, next.Status) {
+		answer(
+			w,
+			400,
+			message(
+				fmt.Sprintf(
+					"Cannot transition status via :%s from :%s",
+					map[string]string{"pending": "enqueue", "running": "run", "skipped": "skip"}[next.Status],
+					f.checks.records[key][index].Status,
+				),
+			),
+		)
+		return
+	}
 	if index < 0 {
 		f.nextID++
 		next.ID = f.nextID
@@ -122,4 +137,13 @@ func (f *Fake) setCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer(w, 201, next)
+}
+
+// refusesTransition reports whether GitLab has no transition from the live
+// status old to next: pending is entered only by a new status, running only
+// from pending, and a running status is no longer skipped.
+//
+// ref: https://gitlab.com/gitlab-org/gitlab/-/blob/master/app/models/commit_status.rb
+func refusesTransition(old, next string) bool {
+	return next == "pending" || old == "running" && (next == "running" || next == "skipped")
 }
