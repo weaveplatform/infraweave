@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -1093,6 +1094,53 @@ func TestUnitLauncherFetchesTheRunsSource(t *testing.T) {
 		if err != nil || len(entries) != 0 || len(w.exec.Jobs()) != 2 {
 			t.Fatalf("workspaces left: %v, %v", entries, err)
 		}
+		r.stop(t)
+	})
+}
+
+// TestUnitLauncherAsksAgainForASpecification checks that a specification the
+// server fails to answer is asked for again, that one it refuses is not, and
+// that a server that keeps failing for two minutes fails the run with its
+// answer.
+func TestUnitLauncherAsksAgainForASpecification(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		r := w.start(t)
+		w.srv.Refuse("spec", http.StatusInternalServerError, 2)
+		w.assign(t, "run-1", wire.AssignmentStatePREPARING, "")
+		<-time.After(3 * time.Second)
+		synctest.Wait()
+		if len(w.exec.Jobs()) != 1 || len(w.srv.Reports()) != 0 {
+			t.Fatalf("started %d jobs, reported %+v", len(w.exec.Jobs()), w.srv.Reports())
+		}
+		w.exec.Container("worker-1").End(ended(0, wire.Exited))
+		synctest.Wait()
+		w.answer(wire.PollResult{})
+
+		for i, status := range []int{http.StatusConflict, http.StatusBadGateway} {
+			w.srv.Refuse("spec", status, 1)
+			w.assign(t, fmt.Sprintf("refused-%d", i), wire.AssignmentStatePREPARING, "")
+			synctest.Wait()
+			if reps := w.srv.Reports(); len(reps) != i+1 {
+				t.Fatalf("%d: reported %+v", status, reps)
+			}
+			w.answer(wire.PollResult{})
+		}
+
+		w.srv.Refuse("spec", http.StatusInternalServerError, 1000)
+		w.assign(t, "run-2", wire.AssignmentStatePREPARING, "")
+		<-time.After(time.Minute)
+		synctest.Wait()
+		if reps := w.srv.Reports(); len(reps) != 2 {
+			t.Fatalf("gave up within a minute: %+v", reps)
+		}
+		<-time.After(2 * time.Minute)
+		synctest.Wait()
+		reps := w.srv.Reports()
+		if len(reps) != 3 || !strings.Contains(*reps[2].Report.Details, "fetch the run's specification: 500") {
+			t.Fatalf("a server failing for two minutes: %+v", reps)
+		}
+		w.srv.Refuse("spec", 0, 0)
 		r.stop(t)
 	})
 }

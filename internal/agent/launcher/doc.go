@@ -142,7 +142,8 @@
 // issuer and audience, each
 // run's start and what its container executes, signals, drain changes, timeout kills and end, each line of the runner's output
 // as "runner output", each workspace it cannot remove, each failed call
-// with its retry, and each signed URL the store refuses with its retry.
+// with its retry, each specification the server fails to answer with its
+// retry, and each signed URL the store refuses with its retry.
 //
 // # Dependencies
 //

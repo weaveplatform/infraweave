@@ -131,11 +131,14 @@ const toolOS = "linux"
 // retried after a backoff that doubles up to maxBackoff. A workspace whose
 // pre-signed URL the store refuses is fetched again from a URL signed
 // afresh for up to transferRetry, the ten minutes the runner's uploads
-// take.
+// take. A specification the server fails to answer is asked for again for up
+// to specRetry, long enough for a server's restart or its database's
+// failover and short enough that a lasting fault soon reaches the run's note.
 const (
 	callTimeout   = 30 * time.Second
 	maxBackoff    = 30 * time.Second
 	transferRetry = 10 * time.Minute
+	specRetry     = 2 * time.Minute
 )
 
 // maxDetails is the longest details a report carries, the worker API's
@@ -827,11 +830,9 @@ func (l *Launcher) prepare(ctx context.Context, a wire.Assignment, out *lines) (
 	if err != nil {
 		return nil, err //nolint:wrapcheck // signedrun's text is one fixed reason that names no token
 	}
-	cctx, cancel := context.WithTimeout(ctx, callTimeout)
-	spec, err := l.api.Spec(cctx, a.RunToken, a.Run)
-	cancel()
+	spec, err := l.specification(ctx, a)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // client names the call
+		return nil, err
 	}
 	plain, err := seal.OpenEnvelope(l.id.open, a.Run, a.StateVersion, spec.Sealed)
 	if err != nil {
@@ -881,6 +882,37 @@ func (l *Launcher) prepare(ctx context.Context, a wire.Assignment, out *lines) (
 		l.dropWorkspace(ctx, a.Run, nil)
 	}
 	return c, err
+}
+
+// specification fetches a's specification, asking again after a backoff, for
+// up to specRetry, while the server does not answer or fails to: every
+// handover of a run in one state answers the same specification. A refusal
+// is final, and so is 502, which carries another service's refusal, such as
+// the version control provider's.
+func (l *Launcher) specification(ctx context.Context, a wire.Assignment) (wire.RunSpec, error) {
+	deadline := l.d.Now().Add(specRetry)
+	var backoff time.Duration
+	for {
+		cctx, cancel := context.WithTimeout(ctx, callTimeout)
+		spec, err := l.api.Spec(cctx, a.RunToken, a.Run)
+		cancel()
+		backoff = min(max(2*backoff, time.Second), maxBackoff)
+		if err == nil || !unanswered(client.Status(err)) || l.d.Now().Add(backoff).After(deadline) {
+			return spec, err //nolint:wrapcheck // client names the call
+		}
+		l.d.Log.WarnContext(ctx, "the run's specification was not answered", "run", a.Run,
+			"error", err, "retry_in", backoff)
+		if !sleep(ctx, backoff) {
+			return wire.RunSpec{}, err //nolint:wrapcheck // as above
+		}
+	}
+}
+
+// unanswered reports whether status, 0 when no response came, says the
+// server did not decide about the request, so the same one may succeed.
+func unanswered(status int) bool {
+	return status == 0 || status == http.StatusTooManyRequests ||
+		status >= http.StatusInternalServerError && status != http.StatusBadGateway
 }
 
 // errRun marks a run ID that cannot name a directory.
@@ -946,9 +978,7 @@ func (l *Launcher) workspace(ctx context.Context, a wire.Assignment, spec wire.R
 			break
 		}
 		if a.State == wire.AssignmentStatePREPARING {
-			cctx, cancel := context.WithTimeout(ctx, callTimeout)
-			spec, err = l.api.Spec(cctx, a.RunToken, a.Run)
-			cancel()
+			spec, err = l.specification(ctx, a)
 			if err != nil {
 				break
 			}
