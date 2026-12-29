@@ -7,18 +7,65 @@ people there can trigger, confirm and discard runs.
 
 An admin of the account connects it to one workspace. Either the installation
 has a Slack app (`slack.client_id` and its neighbours in the
-[configuration reference](configuration.md)), or the account enters its own:
+[configuration reference](configuration.md)), and you start at step 5, or the
+account enters its own.
 
-1. `GET /api/v1/slack-app-manifest` answers the manifest. Create an app from
-   it at `api.slack.com/apps`.
-2. `POST /api/v1/slack-app-config/set` takes the app's client ID, client
-   secret and signing secret.
-3. In the app's settings, let Slack verify the request address. Slack can
-   only do so once infraweave has the signing secret.
-4. `POST /api/v1/slack-integration/oauth/redirect` answers the address at
-   which a Slack admin accepts the app.
+You need:
 
-To disconnect the workspace, remove the app in Slack.
+- **An account admin** of infraweave, with an API token or key.
+- **A public HTTPS address** of infraweave, set as `server.public_url`. Slack
+  sends commands, buttons and events to it, and only accepts
+  [an HTTPS address](https://docs.slack.dev/authentication/installing-with-oauth)
+  to return to.
+- **Somebody who may install apps** in the workspace. Workspace owners can
+  [restrict that](https://slack.com/help/articles/360003125231) to people they
+  approve.
+
+Then, in this order:
+
+1. `GET /api/v1/slack-app-manifest` answers the manifest: a JSON string whose
+   value is the JSON to paste. `jq -r .` turns one into the other.
+2. Open [api.slack.com/apps](https://api.slack.com/apps), choose **Create New
+   App**, then **From a manifest**. Choose the workspace, choose **JSON**,
+   replace what is there with the manifest, and choose **Next** and
+   **Create**
+   ([Slack's description](https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests)).
+   An app that isn't distributed can only be installed in the workspace it was
+   created in, so choose the one to connect.
+3. On the app's page **Basic Information**, under **App Credentials**, are the
+   client ID, the client secret and the signing secret.
+   `POST /api/v1/slack-app-config/set` takes them as `clientId`,
+   `clientSecret` and `signingSecret`.
+4. On the app's page **App Manifest**, let Slack
+   [verify the request URL](https://docs.slack.dev/reference/app-manifest).
+   Where the page doesn't offer it, open **Event Subscriptions** and choose
+   **Retry** beside the request URL. infraweave can only answer Slack once it
+   has the signing secret, so this fails before step 3. Without it, infraweave
+   never learns that the app was removed.
+5. `POST /api/v1/slack-integration/oauth/redirect` answers `providerUrl`. Open
+   it within ten minutes in a browser that is signed in to Slack and to
+   infraweave, and choose **Allow**. The browser has to be signed in to
+   infraweave as the user who made the request: a request made with an API key
+   can't be finished in a browser that is signed in as somebody else.
+6. `GET /api/v1/slack-integration` answers the workspace once it is
+   connected, and 404 before.
+
+The app asks for these
+[permissions](https://docs.slack.dev/reference/scopes), and reads no messages:
+
+| Permission | Why |
+|---|---|
+| `channels:read` | Names the public channels |
+| `chat:write`, `chat:write.public` | Writes messages, also in public channels that the app is no member of |
+| `links:write` | Allows previews of addresses in messages, which infraweave turns off |
+| `commands` | Offers `/infraweave` |
+| `users:read` | Tells who sent a command or chose a button |
+| `team:read` | Names the workspace |
+
+To disconnect the workspace, remove the app in Slack: choose the workspace's
+name, **Tools & settings**, **Manage apps**, **Installed apps**, the app, **App
+details** and
+[**Remove app**](https://slack.com/help/articles/360003125231).
 
 ## Give access
 
