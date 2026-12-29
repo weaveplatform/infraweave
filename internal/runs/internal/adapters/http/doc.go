@@ -23,10 +23,13 @@
 // RunTargetedReplanRequest.targets' to kernel.MaxTargets and
 // kernel.MaxTarget. It searches and suggests a private pool's and the
 // public pool's queues of runs waiting for a worker.
+// NewActions gives another domain the same trigger, confirm and discard, with
+// the same words for a refusal.
 //
 // # Input and output
 //
-// None: the router passes it each request.
+// The router passes it each request, and NewActions takes the services the
+// operations use.
 //
 // # Dependencies
 //

@@ -12,7 +12,8 @@
 // settings of platform/observe; Queue holds the work queue's queue.*
 // settings of platform/queue; Events composes the events.* settings of
 // platform/outbox and the events domain's deliveries.retention,
-// notifications.retention and worker_usage settings; Secrets holds the secrets.* settings of platform/crypt:
+// notifications.retention and worker_usage settings; Slack holds the slack.*
+// apps of the installation, the events domain's too; Secrets holds the secrets.* settings of platform/crypt:
 // secrets.rotation_interval, and the KEK provider and each provider's
 // settings under secrets.kek, as in secrets.kek.vault.auth.method;
 // Expressions holds the expressions.* limits of platform/expr;

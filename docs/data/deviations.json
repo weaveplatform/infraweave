@@ -1597,6 +1597,15 @@
       "why": "Accounts of one installation can be different companies with their own workspaces and admins",
       "impact": "`slackAppConfigSet` works in every account; without an app of either kind, connecting Slack says so",
       "source": "[0015 Rationale](../research/decisions/0015-events-notifications-webhooks-audit.md#rationale)"
+    },
+    {
+      "id": "DV-163",
+      "group": "Events: decision 0015",
+      "spacelift": "Not stated whether a channel's access rules cover people of another company who share the channel",
+      "infraweave": "A channel grant covers members of the connected workspace or team only; other people need a managed user with their chat ID or a login policy that allows them",
+      "why": "Another company decides who joins a shared channel from its side, so a grant would let people act whom no admin of the account chose",
+      "impact": "A partner in a Slack Connect channel is refused until an admin allows them by name",
+      "source": "[0007 Schemes and login](../research/decisions/0007-authorization-spaces-and-roles.md#schemes-and-login)"
     }
   ]
 }

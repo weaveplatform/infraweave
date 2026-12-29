@@ -70,11 +70,21 @@ type Occurrence struct {
 
 // Message is one delivery as its sink receives it: Rule is rendered, and
 // Text renders the text the sink itself writes when the rule has none,
-// with the same templates.
+// with the same templates. Escape, unless nil, is the sink's, for the values
+// that templates insert into Rule.
 type Message struct {
 	Delivery
 	Occurrence
-	Text func(ctx context.Context, template string) (string, error)
+	Text   func(ctx context.Context, template string) (string, error)
+	Escape func(member, value string) string
+}
+
+// Escaper is a Sink some of whose rule is markup, where a value from an event
+// must not become any. Escape is value as plain text where the member of the
+// rule is markup, such as message or payload.items[0], and value itself
+// elsewhere. The markup a policy wrote around a template stays.
+type Escaper interface {
+	Escape(member, value string) string
 }
 
 // Sink sends one kind of delivery. Deliver sends m. When it answers no
@@ -140,4 +150,21 @@ type Metrics interface {
 	Add(ctx context.Context, sink, outcome string, count int64)
 	// Took records how long sink took to send one delivery.
 	Took(ctx context.Context, sink string, took time.Duration)
+}
+
+// ChatError is a refusal by a chat system. Code and Detail are its own
+// words, Call what it was asked. Later is set for one that may pass, and
+// After is how long the system asked to wait, zero when it did not say.
+type ChatError struct {
+	System, Call, Code, Detail string
+	Later                      bool
+	After                      time.Duration
+}
+
+func (e *ChatError) Error() string {
+	out := e.System + " answered " + e.Code + " to " + e.Call
+	if e.Detail != "" {
+		out += ": " + e.Detail
+	}
+	return out
 }

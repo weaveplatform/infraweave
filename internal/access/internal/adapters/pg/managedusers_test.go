@@ -122,25 +122,25 @@ func TestAccManagedUserChanges(t *testing.T) {
 	db := pool(t)
 	x := seed(t, db, "hooli-xyz")
 	at := time.Now().UTC().Truncate(time.Second)
-	bob, err := x.s.Invite(ctx, x.org, x.acct, user.Invite{Login: "bob", SlackMemberID: "U1"},
+	bob, err := x.s.Invite(ctx, x.org, x.acct, user.Invite{Login: "bob", ChatIDs: user.ChatIDs{SlackMemberID: "U1", TeamsUserID: "e1"}},
 		invitation("", at), onTrail(x, user.ActionInvite))
-	if err != nil || bob.SlackMemberID != "U1" {
+	if err != nil || bob.SlackMemberID != "U1" || bob.TeamsUserID != "e1" {
 		t.Fatalf("invite = %+v, %v", bob, err)
 	}
 	id := bob.Member.ID
 
-	if u, err := x.s.SetSlackMemberID(
+	if u, err := x.s.SetChatIDs(
 		ctx,
 		x.acct,
 		id,
 		kernel.Expect{},
-		"",
+		user.ChatIDs{},
 		onTrail(x, user.ActionUpdate),
 	); err != nil ||
 		u.SlackMemberID != "" {
 		t.Errorf("clear Slack member = %+v, %v", u, err)
 	}
-	if _, err := x.s.SetSlackMemberID(ctx, x.acct, x.member, kernel.Expect{}, "U2",
+	if _, err := x.s.SetChatIDs(ctx, x.acct, x.member, kernel.Expect{}, user.ChatIDs{SlackMemberID: "U2"},
 		onTrail(x, user.ActionUpdate)); !errors.Is(err, port.ErrNotFound) {
 		t.Errorf("update of no admission: %v", err)
 	}

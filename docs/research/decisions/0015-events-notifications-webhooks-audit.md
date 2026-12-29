@@ -400,6 +400,14 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   fixed IDs `default` and, for GovSlack, `default-gov`. An account's ID
   exists before its credentials do: `slackAppManifest` puts it in the
   manifest and `slackAppConfigSet` keeps it.
+- **Connecting a Slack workspace.** `slackOauthRedirect` starts it and
+  `/slack_oauth` finishes it, for the same member of the same account, once
+  and within 10 minutes; the state is stored as a hash. The hosts called are
+  settings (`slack.url`, `slack.answers_url`), never a value a request holds.
+  Another client ID, or deleting the account's app, ends the connection made
+  with it, since the new app's secret cannot check what the old one sends.
+  Slack checks an address's `url_verification` when the app's credentials are
+  in infraweave, so an admin enters them first and then lets Slack check it.
 - **One account per workspace or team on the default app.** A request to the
   installation's app says which workspace or team it comes from and nothing
   about an account, so with that app a Slack workspace or a Teams team
@@ -441,7 +449,23 @@ same in both apps and as Spacelift's reads (C175):
 With `thread_key`, the first message starts a thread and later ones reply in
 it. A custom `message` without `thread_key` posts anew each time, and
 `mention_users` and `mention_groups` apply only to the default message.
+A custom Slack `message` is the policy's own markup. A value that a `${{ … }}`
+placeholder inserts, from the event or from `logs()`, is escaped for Slack
+(`&`, `<` and `>`), so it makes no mention and no labelled link; markup that
+an expression builds is escaped with it. Text the policy joins into the
+message in Rego cannot be told from its own words and is sent as it is. The
+message is sent without `link_names`, so a bare `@channel` or `#general` stays
+text, and without `parse`, so a bare address becomes a link to itself. The
+other members of a rule, and every other sink, take values unescaped.
 Slack's and Microsoft's 429 `Retry-After` is honoured.
+
+Once a run has a message, every later change of the run edits it, also one that
+no policy routes, so the message ends in the run's final state. An edit shows
+the run as it is when the edit is made. One delivery at a time holds a
+message's row while Slack is called; a server that dies between posting and
+recording posts a second message (at least once, below). A message a person
+deleted is not posted again. A disconnected workspace keeps its rows, which
+count again when the same workspace is connected.
 
 **Commands.** `/infraweave` in Slack and `@infraweave` in Teams take `help`,
 and `subscribe`, `unsubscribe` and `trigger` with a stack's slug. The answers
@@ -463,11 +487,26 @@ private reply where Teams supports it and otherwise a reply in the thread.
 - **Access** from chat is refused until an admin grants it (C397): through a
   channel grant (`ManagedUserGroupIntegration`), the managed user holding
   that chat ID, or the login policy's `slack` or `teams` input (decisions
-  0007 and 0009). Read allows `subscribe` and showing planned changes; write
-  allows `trigger`, Confirm and Discard. The person is the verified
-  request's, never a value a button carries. Such a change runs through the
-  runs domain's own operation, so locks, approvals and audit entries are the
-  same, and the run's history names the chat user (C401).
+  0007 and 0009). A grant is for members of the connected workspace or team
+  only. A person is one when `users.info` names the workspace of the stored
+  connection in `team_id` or in `enterprise_user.teams`, whatever
+  `is_stranger` says: Slack answers `false` there for a person of another
+  company in a channel shared with the app. Read allows `subscribe`, `unsubscribe` and showing planned
+  changes; write allows `trigger`, Confirm and Discard. The person is the
+  verified request's, never a value a button carries, and the stack or run is
+  looked up in the account the workspace is connected to. Such a change runs
+  through the runs domain's own operation, so locks and approvals are the
+  same. The run's history and the audit entry committed with the change name
+  the chat user, `Slack user <ID> (<name>)`, after the managed user who holds
+  that chat ID (C401). The ID comes first because people choose the name.
+- **One request acts once.** A request is kept under the SHA-256 of its body
+  and Slack is answered at once, well within its three seconds; a job on the
+  deliveries queue acts on it. The change, its audit entry and the answer
+  commit together, so a repeated job only answers again. Slack describes the
+  person (`users.info`) for the login policy at every request, and a person it
+  does not describe is refused: a missing fact could keep a deny rule from
+  firing. Slack takes answers for 30 minutes, and an older request is not
+  acted on.
 - **Subscriptions.** In scope: they are not superseded
   ([0021](0021-capability-scope-and-supersession.md)). `subscribe` and
   `unsubscribe` maintain `stack_slack_subscriptions` and
@@ -603,16 +642,18 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 | `audit_trail_entries` | `(account, id)` | The account's trail |
 | `organization_audit_trail_entries` | `(organization, id)` | The organization's trail: entries with an organization and no account |
 | `vcs_pr_comments` | `(integration, repository, pull request, deduplication key)` | Comment ID to edit; decision [0012](0012-vcs-integration-model.md) owns it |
+| `slack_integrations` | `account` | The connected workspace, with its sealed bot token |
+| `slack_app_config` | `account` | The account's own Slack app: its ID in the inbound address, client ID, and sealed client and signing secrets |
+| `slack_oauth_states` | state hash | An attempt to connect a workspace: who started it, with which app, and its expiry |
+| `slack_messages` | `(account, workspace, channel, run or thread key)` | `ts`, `last_state_version`, whether it shows the planned changes, and whom it mentions; pruned 90 days after its last change |
+| `stack_slack_subscriptions` | `(owner, workspace, channel)` | The Slack channels subscribed to a stack or module, and their names |
+| `slack_requests` | `(account, SHA-256 of the body)` | A command or button once however often Slack sends it: the sealed request, which holds the address of its answer, and the answer once given; pruned after 24 hours |
 
-The sinks' tables are planned with the sinks, in P18 and P18b of the
-[implementation plan](../../implementation/plan.md): report 28's
-`slack_integrations` and `stack_slack_subscriptions`
-([28 section 12.9](../reference/28-data-model.md#129-events)), plus:
+The tables of Teams and of the audit shipper are planned with them, in the
+[implementation plan](../../implementation/plan.md):
 
 | Table | Key | Purpose |
 |---|---|---|
-| `slack_app_config` | `account` | The account's own Slack app: its ID in the inbound address, client ID, and sealed client and signing secrets |
-| `slack_messages` | `(channel, run or thread key)` | `ts` and `last_state_version` |
 | `teams_app_config` | `account` | The account's own bot: its ID in the inbound address, tenant, app ID, sealed client secret and cloud |
 | `teams_integrations` | `(account, team)` | A connected team and the checked address its messages go to |
 | `teams_channels` | `(account, team, channel)` | The channels the bot was added to, and their names |
@@ -804,9 +845,11 @@ failure remains an event/evaluation fact rather than creating a synthetic run.
   `auditTrailSetWebhook`, and ordered shipping across a receiver that fails
   three times.
 - `test/acceptance/features/events/slack.feature` (`@postgres`) runs against a
-  chi server modelling Slack's Web API. It covers inbound signature checks,
-  message editing per run, threading, stale-update suppression, and every
-  command and button with its answer.
+  chi server modelling Slack's Web API. It covers inbound signature checks
+  and connecting. `slack_messages.feature` (`@postgres @objectstore @vcs`)
+  covers message editing per run, threading and stale-update suppression, and
+  `slack_actions.feature`, with the same tags, every command and button with
+  its answer and each way a channel or person gets access.
 - `test/acceptance/features/events/teams.feature` (`@postgres`) covers the
   same against a chi server modelling Microsoft's login, signing keys and
   bot REST API, and each token check.

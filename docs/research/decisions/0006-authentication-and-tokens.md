@@ -512,7 +512,7 @@ assertion.
 
 | Field | Meaning |
 |---|---|
-| `Kind` | `user`, `api_key`, `run`, `organization`, `break_glass`, `operator`, `scim`, `worker`, `runner`, `anonymous` |
+| `Kind` | `user`, `api_key`, `run`, `organization`, `break_glass`, `operator`, `scim`, `worker`, `runner`, `anonymous`; `chat`, for a person who acts from a chat channel and is no managed user, is given by no credential |
 | `ActorID` | user ULID, API key ULID, organization key ULID, organization ULID for `break_glass`, SCIM client ULID for `scim`, run ULID for `run` and `runner`, or worker ULID |
 | `SessionID` | the session ULID |
 | `OrganizationID`, `AccountID`, `MemberID` | from the session; `AccountID` is empty for an organization or break-glass principal and for a member session no account admits; `MemberID` is empty for both of the first two |

@@ -31,3 +31,14 @@ func TestUnitADeliverysIDIsMadeFromWhatItNames(t *testing.T) {
 		t.Error("two rules' deliveries have one ID")
 	}
 }
+
+func TestUnitAChatErrorKeepsTheSystemsOwnWords(t *testing.T) {
+	err := &port.ChatError{System: "Slack", Call: "chat.postMessage", Code: "channel_not_found"}
+	if got := err.Error(); got != "Slack answered channel_not_found to chat.postMessage" {
+		t.Errorf("a refusal reads %q", got)
+	}
+	err.Detail = "[ERROR] no such channel"
+	if got := err.Error(); got != "Slack answered channel_not_found to chat.postMessage: [ERROR] no such channel" {
+		t.Errorf("a refusal with a detail reads %q", got)
+	}
+}

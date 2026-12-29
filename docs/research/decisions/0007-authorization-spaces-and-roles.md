@@ -294,8 +294,8 @@ glossary's sense ([GLOSSARY](../../../GLOSSARY.md)).
 - **Table** `role_bindings(account_id, id, actor_kind, actor_id, role_id,
   space_id, origin, created_at, created_by)`, unique `(actor_kind, actor_id,
   role_id, space_id)`, indexes `(space_id)` and `(actor_kind, actor_id)`.
-- **Actor kinds:** `user`, `group`, `api_key`, `stack`, `flows_project`. A
-  `group` binding names a row of `managed_user_groups`, matched to session teams by
+- **Actor kinds:** `user`, `group`, `api_key`, `stack`, `flows_project`,
+  `chat_channel`, a row of `chat_channel_grants`. A `group` binding names a row of `managed_user_groups`, matched to session teams by
   exact string, as Spacelift matches IdP groups.
 - **Origin** is `binding` for role bindings and `access_rule` for the legacy
   `SpaceAccessRule` inputs (V1 user, group and API key inputs, Terraform
@@ -412,7 +412,7 @@ kind.
   (parent, `inherit_entities`), the roles with their actions, and the
   bindings indexed by actor. A check walks at most the depth of the tree.
 - Every write to the space tree or a space's inheritance, `roles`,
-  `role_actions`, `role_bindings`, `managed_user_groups`, an admission or
+  `role_actions`, `role_bindings`, `managed_user_groups`, `chat_channel_grants`, an admission or
   the scheme bumps `accounts.authz_version` in the same transaction and
   sends `authz:<account>` on `infraweave_invalidate`
   ([0005](0005-persistence-postgresql.md)). A replica rebuilds the snapshot
@@ -483,6 +483,17 @@ so that member sees an empty list.
   the account's snapshot, so a removed grant ends the access at the next
   request on every replica, and they hold in the account whose app received
   it: the same channel ID in another account gives nothing.
+- A channel grant gives nothing to an outsider: a person of whom the chat
+  system does not state that they belong to the workspace or team the account
+  is connected to. Slack Connect shares channels with other companies, whose
+  people the admin of an account cannot choose. An outsider still acts with
+  the permissions of the managed user who holds their chat ID, and under login
+  policies the policy alone decides. Its input names the workspace or team the
+  person belongs to (`slack.team`, `teams.team`), as Spacelift's does, and not
+  the one the button was pressed in; a request without it is refused.
+- A channel grant holds in the space it names and those below it. Unlike a
+  person's binding it reads none of the spaces above. A chat ID that two
+  active managed users of the account hold names neither of them.
 
 ### Enforcement point
 

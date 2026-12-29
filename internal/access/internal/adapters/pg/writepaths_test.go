@@ -19,6 +19,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/account"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/authz"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/binding"
+	"github.com/weaveplatform/infraweave/internal/access/internal/core/chat"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/group"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/linking"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/oauth"
@@ -38,7 +39,7 @@ import (
 // authzWrite matches a statement that writes a table an authorization
 // snapshot reads, or an admission's account_users row.
 var authzWrite = regexp.MustCompile(`(?is)\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+` +
-	`(?:spaces|space_closure|roles|role_actions|role_bindings|managed_user_groups|account_users|session_grants)\b`)
+	`(?:spaces|space_closure|roles|role_actions|role_bindings|managed_user_groups|chat_channel_grants|account_users|session_grants)\b`)
 
 // writePath is one of the store's methods that writes what authzWrite
 // matches, and a call of it that reports the accounts whose
@@ -62,6 +63,7 @@ type auditWorld struct {
 	org     organization.Organization
 	first   account.Account
 	source  kernel.ULID
+	grant   chat.Grant
 	// grouped is the browser session of a member that only a bound group
 	// of the account admits.
 	grouped session.Session
@@ -270,6 +272,15 @@ func writePaths(w *auditWorld) []writePath {
 			return one(w.x.s.ReplaceAccessRules(ctx, w.x.acct, binding.ActorUser,
 				w.x.member.ULID, []binding.Binding{rule}))
 		}},
+		{"CreateChatGrant", func(ctx context.Context) ([]kernel.AccountID, error) {
+			return one(w.x.s.CreateChatGrant(ctx, w.grant, onTrail(w.x, chat.ActionCreate)))
+		}},
+		{"UpdateChatGrant", func(ctx context.Context) ([]kernel.AccountID, error) {
+			return one(w.x.s.UpdateChatGrant(ctx, w.grant, kernel.Expect{}, onTrail(w.x, chat.ActionUpdate)))
+		}},
+		{"DeleteChatGrant", func(ctx context.Context) ([]kernel.AccountID, error) {
+			return one(w.x.s.DeleteChatGrant(ctx, w.x.acct, w.grant.ID, kernel.Expect{}, onTrail(w.x, chat.ActionDelete)))
+		}},
 		{"DeleteActorBindings", func(ctx context.Context) ([]kernel.AccountID, error) {
 			return one(w.x.s.DeleteActorBindings(ctx, w.x.acct, binding.ActorUser, w.x.member.ULID))
 		}},
@@ -298,9 +309,9 @@ func writePaths(w *auditWorld) []writePath {
 				invitation("bob@example.com", spacesAt), onTrail(w.x, user.ActionInvite))
 			return one(err)
 		}},
-		{"SetSlackMemberID", func(ctx context.Context) ([]kernel.AccountID, error) {
-			_, err := w.x.s.SetSlackMemberID(ctx, w.x.acct, w.invited.Member.ID, kernel.Expect{},
-				"U123", onTrail(w.x, user.ActionUpdate))
+		{"SetChatIDs", func(ctx context.Context) ([]kernel.AccountID, error) {
+			_, err := w.x.s.SetChatIDs(ctx, w.x.acct, w.invited.Member.ID, kernel.Expect{},
+				user.ChatIDs{SlackMemberID: "U123"}, onTrail(w.x, user.ActionUpdate))
 			return nil, err
 		}},
 		{"Remove", func(ctx context.Context) ([]kernel.AccountID, error) {
@@ -577,6 +588,7 @@ func TestAccAuthzWritePaths(t *testing.T) {
 	x.s.WithSnapshots(func(a kernel.AccountID) { forgot = append(forgot, a) })
 	c := listen(t, x.db)
 	w := &auditWorld{x: x, tree: treeOf(x.s)}
+	w.grant = chat.Grant{Account: x.acct, ID: kernel.NewULID(), Name: "ops", System: accessapi.Slack, Channel: "C1", CreatedAt: time.Now()}
 	w.bound = binding.Binding{
 		AccountID: x.acct,
 		ID:        kernel.NewULID(),

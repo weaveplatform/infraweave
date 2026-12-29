@@ -15,6 +15,8 @@ const (
 	ActorAPIKey       ActorKind = "api_key"
 	ActorStack        ActorKind = "stack"
 	ActorFlowsProject ActorKind = "flows_project"
+	// ActorChatChannel is a grant to the people of one chat channel.
+	ActorChatChannel ActorKind = "chat_channel"
 )
 
 // Origin records an IAM binding's provenance or the distinct provenance of a

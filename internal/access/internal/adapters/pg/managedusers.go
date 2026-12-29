@@ -28,7 +28,7 @@ import (
 // administers the organization; the caller adds the WHERE.
 const userSelect = `SELECT u.account_id, m.organization_id, m.id, m.login, m.name, m.email,
 	m.status, m.created_at, m.last_seen_at, coalesce(m.last_sign_in_kind, ''),
-	coalesce(u.slack_member_id, ''), u.latest_groups,
+	coalesce(u.slack_member_id, ''), coalesce(u.teams_user_id, ''), u.latest_groups,
 	(SELECT count(*) FROM managed_user_groups g
 		WHERE g.account_id = u.account_id AND g.name = ANY(u.latest_groups)),
 	i.id, i.email, i.created_at, i.sent_at, u.version,
@@ -72,7 +72,7 @@ func scanUser(r pgx.Row) (user.User, error) {
 	)
 	err := r.Scan(&u.AccountID, &u.Member.OrganizationID, &u.Member.ID, &u.Member.Login,
 		&u.Member.Name, &u.Member.Email, &u.Member.Status, &u.Member.CreatedAt,
-		&u.Member.LastSeenAt, &u.Member.LastSignInKind, &u.SlackMemberID, &u.LatestGroups, &groups,
+		&u.Member.LastSeenAt, &u.Member.LastSignInKind, &u.SlackMemberID, &u.TeamsUserID, &u.LatestGroups, &groups,
 		&invID, &invMail, &created, &sent, &u.Version,
 		&scimID, &sc.ExternalID, &given, &family, &format, &display, &email, &since, &u.SCIMGroups,
 		&u.Admin, &u.Owner)
@@ -167,8 +167,8 @@ func (s *Store) Invite(ctx context.Context, org kernel.OrganizationID, acct kern
 			return err
 		}
 		if _, err := q.Exec(ctx, `INSERT INTO account_users
-				(account_id, organization_id, member_id, slack_member_id)
-				VALUES ($1, $2, $3, nullif($4, ''))`, acct, org, id, in.SlackMemberID); err != nil {
+				(account_id, organization_id, member_id, slack_member_id, teams_user_id)
+				VALUES ($1, $2, $3, nullif($4, ''), nullif($5, ''))`, acct, org, id, in.SlackMemberID, in.TeamsUserID); err != nil {
 			return fmt.Errorf("access: admit member %s: %w", id, sql.Unavailable(err))
 		}
 		if _, err := q.Exec(ctx, `INSERT INTO account_invitations
@@ -228,17 +228,17 @@ func invitee(ctx context.Context, q tx.Querier, org kernel.OrganizationID, in us
 	return id, nil
 }
 
-// SetSlackMemberID sets the managed user's Slack member, none when empty,
+// SetChatIDs sets the managed user's chat users, none where empty,
 // and records e, unless expect does not accept the admission's version.
-func (s *Store) SetSlackMemberID(ctx context.Context, acct kernel.AccountID, id kernel.MemberID, expect kernel.Expect, slack string, e kernel.AuditEntry) (user.User, error) {
+func (s *Store) SetChatIDs(ctx context.Context, acct kernel.AccountID, id kernel.MemberID, expect kernel.Expect, chat user.ChatIDs, e kernel.AuditEntry) (user.User, error) {
 	err := s.recordAccount(ctx, e, func(ctx context.Context, q tx.Querier) error {
 		if err := lockUser(ctx, q, acct, id, expect); err != nil {
 			return err
 		}
 		if _, err := q.Exec(ctx, `UPDATE account_users
-			SET slack_member_id = nullif($3, ''), version = version + 1
-			WHERE account_id = $1 AND member_id = $2`, acct, id, slack); err != nil {
-			return fmt.Errorf("access: set Slack member: %w", sql.Unavailable(err))
+			SET slack_member_id = nullif($3, ''), teams_user_id = nullif($4, ''), version = version + 1
+			WHERE account_id = $1 AND member_id = $2`, acct, id, chat.SlackMemberID, chat.TeamsUserID); err != nil {
+			return fmt.Errorf("access: set chat users: %w", sql.Unavailable(err))
 		}
 		return nil
 	})

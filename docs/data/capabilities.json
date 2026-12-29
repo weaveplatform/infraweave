@@ -533,8 +533,8 @@
         "lowestTier": "Free; `seats` 2 on Free and Starter",
         "phase": "P3b",
         "also": "P4b (role bindings), P18 (group integrations)",
-        "state": "partial",
-        "notes": "A managed user is an organization member as one account sees it; the role bindings and access rules an invitation, a group or an update carries are stored as role bindings (P4b); group integrations give a Slack or Microsoft Teams channel access rules (report 14 section 4.3); users and groups answer `spaceCount`, and groups their latest sign-in, provider kind and status"
+        "state": "implemented",
+        "notes": "A managed user is an organization member as one account sees it; the role bindings and access rules an invitation, a group or an update carries are stored as role bindings (P4b); group integrations give a Slack or Microsoft Teams channel access rules (report 14 section 4.3), and a managed user's `slackMemberID` or `teamsUserID` gives them their own permissions there; users and groups answer `spaceCount`, and groups their latest sign-in, provider kind and status"
       }
     },
     {
@@ -589,7 +589,8 @@
         "feature": "`slack`",
         "lowestTier": "Free",
         "phase": "P18",
-        "state": "missing"
+        "state": "implemented",
+        "notes": "`slackOauthRedirect` starts connecting a Slack workspace, which `/slack_oauth` finishes"
       }
     },
     {
@@ -891,8 +892,8 @@
         "lowestTier": "Free",
         "phase": "P18",
         "also": "P12 (`githubAppGenerateManifest`, `githubAppCreateFromManifest`)",
-        "state": "partial",
-        "notes": "`githubAppGenerateManifest` and `githubAppCreateFromManifest` are served (P12); the Slack app's configuration, manifest and integration are not. infraweave adds Microsoft Teams beside Slack, as the feature `teams` with a tag of its own (decision 0015)"
+        "state": "implemented",
+        "notes": "`githubAppGenerateManifest` and `githubAppCreateFromManifest` are served (P12). An account's own Slack app, its manifest and the connected workspace are served; an installation can set an app for accounts without one. `/infraweave` and the buttons of a run's message act on runs with the access of the channel or person. infraweave adds Microsoft Teams beside Slack, as the feature `teams` with a tag of its own (decision 0015)"
       }
     },
     {

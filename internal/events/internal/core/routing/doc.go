@@ -7,7 +7,8 @@
 // worker_usage event and its claimed events.consume job. In one transaction
 // it evaluates the policies, records their rules, enqueues a delivery job
 // for each and completes the job. A run that changed its state also goes to
-// each enabled webhook of its stack or module, whatever the policies say. A
+// each enabled webhook of its stack or module, whatever the policies say, and to
+// each chat channel that has a message about the run. A
 // pull request rule is a delivery for each open pull request it names in the
 // repository of the event's own stack or module, and a skipped one when it
 // names none. An internal error always has a delivery to

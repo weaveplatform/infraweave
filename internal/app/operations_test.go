@@ -19,6 +19,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/app/config"
+	eventsassembly "github.com/weaveplatform/infraweave/internal/events/assembly"
 	"github.com/weaveplatform/infraweave/internal/features"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -130,6 +131,10 @@ func TestUnitAPIOperations(t *testing.T) {
 	// Blob/state transfers and webhook intake enforce their protocol's own
 	// body bounds; the state URLs' routes are public.
 	// ref: decision 0003 § "API surfaces"
+	inbound := map[string]bool{
+		http.MethodPost + " " + vcsassembly.WebhookPattern:         true,
+		http.MethodPost + " " + eventsassembly.SlackInboundPattern: true,
+	}
 	signedState := map[string]bool{
 		http.MethodGet + " " + stateapi.DownloadPattern: true,
 		http.MethodPut + " " + stateapi.UploadPattern:   true,
@@ -140,7 +145,7 @@ func TestUnitAPIOperations(t *testing.T) {
 			t.Errorf("%s: State %v", key, op.State)
 		}
 		ownBound := key == http.MethodPut+" "+fs.Pattern ||
-			key == http.MethodPut+" "+stateapi.UploadPattern || state || key == http.MethodPost+" "+vcsassembly.WebhookPattern
+			key == http.MethodPut+" "+stateapi.UploadPattern || state || inbound[key]
 		if op.OwnBodyBound != ownBound {
 			t.Errorf("%s: OwnBodyBound %v; only blob/state transfers and webhook intake bound their own bodies", key, op.OwnBodyBound)
 		}
@@ -164,7 +169,7 @@ func TestUnitAPIOperations(t *testing.T) {
 	// State URL operations and provider-delivery identities ignore Idempotency-Key.
 	for key, op := range ops {
 		want := key == "POST "+BaseURL+"/state/upload-url" ||
-			key == "POST "+BaseURL+"/stacks/{stackId}/state/download-url" || key == http.MethodPost+" "+vcsassembly.WebhookPattern
+			key == "POST "+BaseURL+"/stacks/{stackId}/state/download-url" || inbound[key]
 		if op.Unkeyed != want {
 			t.Errorf("%s: Unkeyed %v", key, op.Unkeyed)
 		}
@@ -173,6 +178,9 @@ func TestUnitAPIOperations(t *testing.T) {
 	if required := ops["GET "+policiesassembly.ContractPattern].Required; required == nil || required.Action != accessapi.ActionAuthenticated ||
 		required.Subject.Kind != accessapi.SubjectAccount {
 		t.Errorf("policy contract requires %+v", required)
+	}
+	if r := ops["GET "+eventsassembly.SlackCallbackPattern].Required; r == nil || r.Action != accessapi.ActionAccountAdmin || r.Subject.Kind != accessapi.SubjectAccount {
+		t.Errorf("the page Slack sends an admin back to requires %+v", r)
 	}
 	if r := ops["POST "+BaseURL+"/stacks"].Required; r == nil ||
 		r.Action != accessapi.ActionStackCreate || r.Subject.Field != "input.space" {
@@ -185,7 +193,8 @@ func TestUnitAPIOperations(t *testing.T) {
 		t.Fatalf("ignored-trigger search controls: %+v", r)
 	}
 	for key, op := range ops {
-		if api := strings.Contains(key, " "+BaseURL+"/") || key == "GET "+policiesassembly.ContractPattern; api != (op.Required != nil) {
+		if api := strings.Contains(key, " "+BaseURL+"/") || key == "GET "+policiesassembly.ContractPattern ||
+			key == "GET "+eventsassembly.SlackCallbackPattern; api != (op.Required != nil) {
 			t.Errorf("%s requires %+v", key, op.Required)
 		}
 	}
@@ -193,7 +202,7 @@ func TestUnitAPIOperations(t *testing.T) {
 		f, known := features.Lookup(op.Gate.Feature)
 		switch {
 		case strings.HasSuffix(key, " "+accessapi.LoginPattern),
-			key == http.MethodPost+" "+vcsassembly.WebhookPattern,
+			inbound[key],
 			strings.HasSuffix(key, " "+fs.Pattern), strings.HasSuffix(key, " "+fs.NamedPattern), signedState[key],
 			key == "GET "+DiscoveryPattern,
 			key == "GET "+registryassembly.FilesPattern,

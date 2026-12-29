@@ -179,6 +179,8 @@ var deleteOrganization = []string{
 		WHERE account_id IN (SELECT id FROM accounts WHERE organization_id = $1)`,
 	`DELETE FROM managed_user_groups
 		WHERE account_id IN (SELECT id FROM accounts WHERE organization_id = $1)`,
+	`DELETE FROM chat_channel_grants
+		WHERE account_id IN (SELECT id FROM accounts WHERE organization_id = $1)`,
 	`DELETE FROM account_users WHERE organization_id = $1`,
 	`DELETE FROM account_logins WHERE organization_id = $1`,
 	`DELETE FROM account_settings

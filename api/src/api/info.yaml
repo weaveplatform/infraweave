@@ -48,6 +48,14 @@ tags:
       Named webhooks: HTTP endpoints of a space that notification policies send
       events to, each with a signing secret and secret headers that cannot be
       read back. The webhooks of one stack are under Stacks.
+  - name: Slack
+    description: >-
+      The Slack workspace of the account, the app it is connected with, which
+      may be the account's own or the installation's, and the manifest to make
+      an app from.
+  - name: OAuth
+    description: >-
+      The start of connecting a service that asks its own admins for consent.
   - name: Runs
     description: >-
       The run lifecycle: trigger, confirm, discard, cancel, stop and retry

@@ -200,7 +200,7 @@ func constraints(t reflect.Type, s *Schema) {
 			{OneOf: exclusive([]string{"stack"}, []string{"module"})},
 		}
 	case reflect.TypeFor[LoginInput]():
-		s.OneOf = exclusive([]string{"session"}, []string{"slack"})
+		s.OneOf = exclusive([]string{"session"}, []string{"slack"}, []string{"teams"})
 	case reflect.TypeFor[PushInput](), reflect.TypeFor[TaskInput](), reflect.TypeFor[PlanContext](), reflect.TypeFor[InitializationInput]():
 		s.OneOf = exclusive([]string{"stack"}, []string{"module"})
 	case reflect.TypeFor[TriggerInput]():

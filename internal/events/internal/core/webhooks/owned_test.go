@@ -78,7 +78,7 @@ func (s *store) OwnedWebhooks(_ context.Context, _ kernel.AccountID, owners []ke
 	return out, s.err("list")
 }
 
-func (s *store) DeleteOwnedWebhooks(_ context.Context, _ kernel.AccountID, owner kernel.ULID) error {
+func (s *store) DeleteOwned(_ context.Context, _ kernel.AccountID, owner kernel.ULID) error {
 	for key, w := range s.hooks {
 		if w.Owner.ID == owner {
 			delete(s.hooks, key)

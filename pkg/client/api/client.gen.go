@@ -1604,6 +1604,24 @@ func (e ManagedEntitiesGroupedByTypesKind) Valid() bool {
 	}
 }
 
+// Defines values for ManagedUserGroupIntegrationType.
+const (
+	MICROSOFTTEAMS ManagedUserGroupIntegrationType = "MICROSOFT_TEAMS"
+	SLACK          ManagedUserGroupIntegrationType = "SLACK"
+)
+
+// Valid indicates whether the value is a known member of the ManagedUserGroupIntegrationType enum.
+func (e ManagedUserGroupIntegrationType) Valid() bool {
+	switch e {
+	case MICROSOFTTEAMS:
+		return true
+	case SLACK:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationSeverity.
 const (
 	NotificationSeverityERROR   NotificationSeverity = "ERROR"
@@ -2453,6 +2471,24 @@ func (e SessionGrantOrigin) Valid() bool {
 	case ASSIGNEDROLE:
 		return true
 	case SCHEMESWITCH:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SlackEnvironment.
+const (
+	COMMERCIAL SlackEnvironment = "COMMERCIAL"
+	GOVSLACK   SlackEnvironment = "GOVSLACK"
+)
+
+// Valid indicates whether the value is a known member of the SlackEnvironment enum.
+func (e SlackEnvironment) Valid() bool {
+	switch e {
+	case COMMERCIAL:
+		return true
+	case GOVSLACK:
 		return true
 	default:
 		return false
@@ -6419,6 +6455,9 @@ type ManagedUser struct {
 	SpaceCount int32      `json:"spaceCount"`
 	Status     UserStatus `json:"status"`
 
+	// TeamsUserID The Microsoft Teams user, by their Entra object ID, that acts with this managed user's permissions through the Microsoft Teams integration.
+	TeamsUserID *string `json:"teamsUserID,omitempty"`
+
 	// Username Username from account's identity provider.
 	Username string `json:"username"`
 }
@@ -6460,6 +6499,67 @@ type ManagedUserGroupCreateInputV2 struct {
 	RoleBindings []RoleBindingInput `json:"roleBindings"`
 }
 
+// ManagedUserGroupIntegration What the people in one Slack or Microsoft Teams channel may do in the account from that channel. It counts only for members of the workspace or team the account is connected to, not for people of another company who share the channel.
+type ManagedUserGroupIntegration struct {
+	// AccessRules The access level the connected workspace's or team's members in the channel have in each space, and in the spaces below it.
+	AccessRules []SpaceAccessRule `json:"accessRules"`
+
+	// Id Globally unique, immutable ID of ManagedUserGroupIntegration.
+	Id string `json:"id"`
+
+	// IntegrationName Human-readable name of the integration.
+	IntegrationName string                          `json:"integrationName"`
+	IntegrationType ManagedUserGroupIntegrationType `json:"integrationType"`
+
+	// SlackChannelID ID of the Slack channel the integration gives access to; set for type SLACK.
+	SlackChannelID *string `json:"slackChannelID,omitempty"`
+
+	// TeamsChannelID ID of the Microsoft Teams channel the integration gives access to; set for type MICROSOFT_TEAMS.
+	TeamsChannelID *string `json:"teamsChannelID,omitempty"`
+}
+
+// ManagedUserGroupIntegrationCreateInput defines model for ManagedUserGroupIntegrationCreateInput.
+type ManagedUserGroupIntegrationCreateInput struct {
+	// AccessRules The access level the connected workspace's or team's members in the channel have in each space.
+	AccessRules []SpaceAccessRuleInput `json:"accessRules"`
+
+	// IntegrationName User-picked name of the integration, for display.
+	IntegrationName string                          `json:"integrationName"`
+	IntegrationType ManagedUserGroupIntegrationType `json:"integrationType"`
+
+	// SlackChannelID ID of the Slack channel; required for type SLACK and refused for another.
+	SlackChannelID *string `json:"slackChannelID,omitempty"`
+
+	// TeamsChannelID ID of the Microsoft Teams channel; required for type MICROSOFT_TEAMS and refused for another.
+	TeamsChannelID *string `json:"teamsChannelID,omitempty"`
+}
+
+// ManagedUserGroupIntegrationPage One page of a cursor-paginated list.
+type ManagedUserGroupIntegrationPage struct {
+	Items []ManagedUserGroupIntegration `json:"items"`
+
+	// NextCursor Pass as cursor to fetch the next page. Absent on the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// ManagedUserGroupIntegrationType defines model for ManagedUserGroupIntegrationType.
+type ManagedUserGroupIntegrationType string
+
+// ManagedUserGroupIntegrationUpdateInputBody defines model for ManagedUserGroupIntegrationUpdateInputBody.
+type ManagedUserGroupIntegrationUpdateInputBody struct {
+	// AccessRules The access level the connected workspace's or team's members in the channel have in each space, in place of those it had.
+	AccessRules []SpaceAccessRuleInput `json:"accessRules"`
+
+	// IntegrationName User-picked name of the integration, for display.
+	IntegrationName string `json:"integrationName"`
+
+	// SlackChannelID ID of the Slack channel; required for type SLACK and refused for another.
+	SlackChannelID *string `json:"slackChannelID,omitempty"`
+
+	// TeamsChannelID ID of the Microsoft Teams channel; required for type MICROSOFT_TEAMS and refused for another.
+	TeamsChannelID *string `json:"teamsChannelID,omitempty"`
+}
+
 // ManagedUserGroupPage One page of a cursor-paginated list.
 type ManagedUserGroupPage struct {
 	Items []ManagedUserGroup `json:"items"`
@@ -6498,6 +6598,9 @@ type ManagedUserInviteInputV2 struct {
 	// SlackMemberID new slack member ID
 	SlackMemberID *string `json:"slackMemberID,omitempty"`
 
+	// TeamsUserID The Entra object ID of the managed user in Microsoft Teams.
+	TeamsUserID *string `json:"teamsUserID,omitempty"`
+
 	// Username Unique identifier of a user within an identity provider.
 	Username string `json:"username"`
 }
@@ -6534,6 +6637,9 @@ type ManagedUserUpdateInputBody struct {
 
 	// SlackMemberID new slack member ID
 	SlackMemberID *string `json:"slackMemberID,omitempty"`
+
+	// TeamsUserID The Entra object ID of the managed user in Microsoft Teams.
+	TeamsUserID *string `json:"teamsUserID,omitempty"`
 }
 
 // MergePatch A JSON Merge Patch (RFC 7396) of an update's input. Each member it names replaces the input's, an object member merges into the input's object, an array replaces the input's whole, and null resets the member to its default. Members it does not name keep their values.
@@ -7174,15 +7280,15 @@ type NotificationSeverity string
 // NotificationType defines model for NotificationType.
 type NotificationType string
 
-// OAuthRedirect Where a client sends a browser to sign in through the organization's GitHub OAuth provider.
+// OAuthRedirect Where a client sends a browser to continue at another service: to sign in through the organization's GitHub OAuth provider, or to accept a Slack app.
 type OAuthRedirect struct {
-	// Enabled Whether the organization has an enabled GitHub OAuth provider to sign in through; when false, providerUrl and temporaryToken are empty.
+	// Enabled Whether there is a service to continue at, for a sign-in an enabled GitHub OAuth provider of the organization; when false, providerUrl and temporaryToken are empty.
 	Enabled bool `json:"enabled"`
 
-	// ProviderUrl GitHub's authorization URL, with a PKCE S256 challenge, the state and the scopes read:org and user:email.
+	// ProviderUrl The service's authorization URL with the state and the scopes; GitHub's holds a PKCE S256 challenge too.
 	ProviderUrl string `json:"providerUrl"`
 
-	// TemporaryToken The value that binds the sign-in to the client for 10 minutes, which oauthToken takes back beside GitHub's code and state.
+	// TemporaryToken The value that binds the sign-in to the client for 10 minutes, which oauthToken takes back beside GitHub's code and state; empty for Slack.
 	TemporaryToken string `json:"temporaryToken"`
 }
 
@@ -10002,6 +10108,50 @@ type SharedVersion struct {
 
 	// YankedBy Login of the user who marked the version as "bad", if it has been marked
 	YankedBy *string `json:"yankedBy,omitempty"`
+}
+
+// SlackAppConfig The Slack app an account's workspace is connected with, which is the account's own or else the installation's.
+type SlackAppConfig struct {
+	// CanDelete Whether the account has an app of its own, which slackAppConfigDelete removes.
+	CanDelete bool `json:"canDelete"`
+
+	// CanUpdate Whether the account's own app can be changed. False while the account uses the app of the installation's settings; an app the account enters with slackAppConfigSet then takes its place.
+	CanUpdate bool `json:"canUpdate"`
+
+	// ClientId The client ID of the Slack app, null when there is none.
+	ClientId *string `json:"clientId,omitempty"`
+
+	// IsGovSlackAvailable Whether the installation has an app for GovSlack workspaces. Use isGovSlackAvailable.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	IsGovSlackAvailable bool `json:"isGovSlackAvailable"`
+}
+
+// SlackAppConfigInput The credentials Slack shows under the app's basic information. None of the secrets can be read back.
+type SlackAppConfigInput struct {
+	ClientId      string `json:"clientId"`
+	ClientSecret  string `json:"clientSecret"`
+	SigningSecret string `json:"signingSecret"`
+}
+
+// SlackEnvironment Which Slack a workspace is in, commercial Slack or GovSlack.
+type SlackEnvironment string
+
+// SlackIntegration The Slack workspace an account is connected to.
+type SlackIntegration struct {
+	// SlackEnvironment Which Slack a workspace is in, commercial Slack or GovSlack.
+	SlackEnvironment SlackEnvironment `json:"slackEnvironment"`
+
+	// TeamID ID of the Slack workspace
+	TeamID string `json:"teamID"`
+
+	// TeamName Name of the Slack workspace
+	TeamName string `json:"teamName"`
+}
+
+// SlackOauthRedirectRequest The arguments of slackOauthRedirect.
+type SlackOauthRedirectRequest struct {
+	// SlackEnvironment Which Slack the workspace is in.
+	SlackEnvironment *SlackEnvironment `json:"slackEnvironment,omitempty"`
 }
 
 // SourcePosition A place in source text. Lines and columns are counted from 1, and a column counts Unicode code points.
@@ -13989,6 +14139,44 @@ type GpgKeyRevokeParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// ManagedUserGroupIntegrationsParams defines parameters for ManagedUserGroupIntegrations.
+type ManagedUserGroupIntegrationsParams struct {
+	IntegrationType *ManagedUserGroupIntegrationType `form:"integrationType,omitempty" json:"integrationType,omitempty"`
+
+	// Cursor The nextCursor of the previous page. Leave it out for the first page. Cursors are opaque and never expire.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size. Values outside 1–100 are clamped.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ManagedUserGroupIntegrationCreateParams defines parameters for ManagedUserGroupIntegrationCreate.
+type ManagedUserGroupIntegrationCreateParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ManagedUserGroupIntegrationDeleteParams defines parameters for ManagedUserGroupIntegrationDelete.
+type ManagedUserGroupIntegrationDeleteParams struct {
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// ManagedUserGroupIntegrationPatchParams defines parameters for ManagedUserGroupIntegrationPatch.
+type ManagedUserGroupIntegrationPatchParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// ManagedUserGroupIntegrationUpdateParams defines parameters for ManagedUserGroupIntegrationUpdate.
+type ManagedUserGroupIntegrationUpdateParams struct {
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
 // ManagedUserGroupsParams defines parameters for ManagedUserGroups.
 type ManagedUserGroupsParams struct {
 	// Cursor The nextCursor of the previous page. Leave it out for the first page. Cursors are opaque and never expire.
@@ -14791,6 +14979,18 @@ type SharedModulesV2Params struct {
 
 	// Limit Page size. Values outside 1–100 are clamped.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SlackAppConfigSetParams defines parameters for SlackAppConfigSet.
+type SlackAppConfigSetParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// SlackOauthRedirectParams defines parameters for SlackOauthRedirect.
+type SlackOauthRedirectParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
 // SpacesParams defines parameters for Spaces.
@@ -16112,6 +16312,15 @@ type GpgKeyPatchApplicationMergePatchPlusJSONRequestBody = MergePatch
 // GpgKeyUpdateJSONRequestBody defines body for GpgKeyUpdate for application/json ContentType.
 type GpgKeyUpdateJSONRequestBody = GpgKeyUpdateRequest
 
+// ManagedUserGroupIntegrationCreateJSONRequestBody defines body for ManagedUserGroupIntegrationCreate for application/json ContentType.
+type ManagedUserGroupIntegrationCreateJSONRequestBody = ManagedUserGroupIntegrationCreateInput
+
+// ManagedUserGroupIntegrationPatchApplicationMergePatchPlusJSONRequestBody defines body for ManagedUserGroupIntegrationPatch for application/merge-patch+json ContentType.
+type ManagedUserGroupIntegrationPatchApplicationMergePatchPlusJSONRequestBody = MergePatch
+
+// ManagedUserGroupIntegrationUpdateJSONRequestBody defines body for ManagedUserGroupIntegrationUpdate for application/json ContentType.
+type ManagedUserGroupIntegrationUpdateJSONRequestBody = ManagedUserGroupIntegrationUpdateInputBody
+
 // ManagedUserGroupCreateV2JSONRequestBody defines body for ManagedUserGroupCreateV2 for application/json ContentType.
 type ManagedUserGroupCreateV2JSONRequestBody = ManagedUserGroupCreateInputV2
 
@@ -16285,6 +16494,12 @@ type SamlCreateJSONRequestBody = SamlCreateRequest
 
 // SamlUpdateJSONRequestBody defines body for SamlUpdate for application/json ContentType.
 type SamlUpdateJSONRequestBody = SAMLUpdateInput
+
+// SlackAppConfigSetJSONRequestBody defines body for SlackAppConfigSet for application/json ContentType.
+type SlackAppConfigSetJSONRequestBody = SlackAppConfigInput
+
+// SlackOauthRedirectJSONRequestBody defines body for SlackOauthRedirect for application/json ContentType.
+type SlackOauthRedirectJSONRequestBody = SlackOauthRedirectRequest
 
 // SearchSpaceContextsJSONRequestBody defines body for SearchSpaceContexts for application/json ContentType.
 type SearchSpaceContextsJSONRequestBody = SearchSpaceContextsRequest
@@ -20475,6 +20690,88 @@ type ClientInterface interface {
 	// Corresponds with GET /integrations-count (the `IntegrationsCount` operationId).
 	IntegrationsCount(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// IsGovSlackAvailable Is GovSlack Available
+	//
+	// Answers whether the installation has an app for GovSlack workspaces. An account with an app of its own connects to either.
+	//
+	// Corresponds with GET /is-gov-slack-available (the `IsGovSlackAvailable` operationId).
+	IsGovSlackAvailable(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrations List User Group Integrations
+	//
+	// The account's grants to Slack and Microsoft Teams channels, oldest first, of one type when integrationType names it.
+	//
+	// Corresponds with GET /managed-user-group-integrations (the `ManagedUserGroupIntegrations` operationId).
+	ManagedUserGroupIntegrations(ctx context.Context, params *ManagedUserGroupIntegrationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrationCreateWithBody Create User Group Integration
+	//
+	// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+	ManagedUserGroupIntegrationCreateWithBody(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrationCreate Create User Group Integration
+	//
+	// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+	ManagedUserGroupIntegrationCreate(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, body ManagedUserGroupIntegrationCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrationDelete Delete User Group Integration
+	//
+	// Delete the integration and answer it as it was. The people in the channel lose what it gave them at their next request.
+	//
+	// Corresponds with DELETE /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationDelete` operationId).
+	ManagedUserGroupIntegrationDelete(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegration Get User Group Integration
+	//
+	// The account's grant to one channel; one of another account answers 404.
+	//
+	// Corresponds with GET /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegration` operationId).
+	ManagedUserGroupIntegration(ctx context.Context, managedUserGroupIntegrationId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrationPatchWithBody Patch User Group Integration
+	//
+	// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+	ManagedUserGroupIntegrationPatchWithBody(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBody Patch User Group Integration
+	//
+	// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes a body of the `application/merge-patch+json` content type.
+	//
+	// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+	ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBody(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, body ManagedUserGroupIntegrationPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrationUpdateWithBody Update User Group Integration
+	//
+	// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+	ManagedUserGroupIntegrationUpdateWithBody(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ManagedUserGroupIntegrationUpdate Update User Group Integration
+	//
+	// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+	ManagedUserGroupIntegrationUpdate(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, body ManagedUserGroupIntegrationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ManagedUserGroups List User Groups
 	//
 	// The account's managed user groups, oldest first. A group is the account's: its members are the account's managed users whose latest sign-in reported its name, and it reaches no other account.
@@ -20641,7 +20938,7 @@ type ClientInterface interface {
 
 	// ManagedUserUpdateWithBody Update Managed User
 	//
-	// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+	// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -20650,7 +20947,7 @@ type ClientInterface interface {
 
 	// ManagedUserUpdate Update Managed User
 	//
-	// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+	// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -22559,6 +22856,70 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /shared-modules-v2 (the `SharedModulesV2` operationId).
 	SharedModulesV2(ctx context.Context, params *SharedModulesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SlackAppConfigDelete Delete the Slack App
+	//
+	// Deletes the account's own Slack app and the connection to the workspace that was made with it, and answers the app the account uses from then on. The address in the app's manifest stays the account's.
+	//
+	// Corresponds with DELETE /slack-app-config (the `SlackAppConfigDelete` operationId).
+	SlackAppConfigDelete(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SlackAppConfig Get the Slack App
+	//
+	// Answers the Slack app the account's workspace is connected with. The account's own app comes first and the installation's second; without either, clientId is null.
+	//
+	// Corresponds with GET /slack-app-config (the `SlackAppConfig` operationId).
+	SlackAppConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SlackAppConfigSetWithBody Set the Slack App
+	//
+	// Enters the account's own Slack app, made in Slack from slackAppManifest, which then takes the place of the installation's for this account. Another client ID than before ends the connection to the workspace.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /slack-app-config/set (the `SlackAppConfigSet` operationId).
+	SlackAppConfigSetWithBody(ctx context.Context, params *SlackAppConfigSetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SlackAppConfigSet Set the Slack App
+	//
+	// Enters the account's own Slack app, made in Slack from slackAppManifest, which then takes the place of the installation's for this account. Another client ID than before ends the connection to the workspace.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /slack-app-config/set (the `SlackAppConfigSet` operationId).
+	SlackAppConfigSet(ctx context.Context, params *SlackAppConfigSetParams, body SlackAppConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SlackAppManifest Get the Slack App Manifest
+	//
+	// Answers the manifest, as JSON, that Slack makes the account's own app from. Its addresses name the account, so the app works as soon as its credentials are entered with slackAppConfigSet.
+	//
+	// Corresponds with GET /slack-app-manifest (the `SlackAppManifest` operationId).
+	SlackAppManifest(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SlackIntegration Get the Slack Workspace
+	//
+	// Answers the Slack workspace the account is connected to, and 404 when it is connected to none.
+	//
+	// Corresponds with GET /slack-integration (the `SlackIntegration` operationId).
+	SlackIntegration(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SlackOauthRedirectWithBody Connect a Slack Workspace
+	//
+	// Starts connecting a Slack workspace: answers the address in Slack where one of the workspace's admins accepts the app. Slack then sends the browser back, which must still hold the caller's session, within 10 minutes and once. A workspace belongs to one account per app; connecting another replaces the account's. temporaryToken is always empty. Without an app of the account's or the installation's the answer is 409 invalid-state.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /slack-integration/oauth/redirect (the `SlackOauthRedirect` operationId).
+	SlackOauthRedirectWithBody(ctx context.Context, params *SlackOauthRedirectParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SlackOauthRedirect Connect a Slack Workspace
+	//
+	// Starts connecting a Slack workspace: answers the address in Slack where one of the workspace's admins accepts the app. Slack then sends the browser back, which must still hold the caller's session, within 10 minutes and once. A workspace belongs to one account per app; connecting another replaces the account's. temporaryToken is always empty. Without an app of the account's or the installation's the answer is 409 invalid-state.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /slack-integration/oauth/redirect (the `SlackOauthRedirect` operationId).
+	SlackOauthRedirect(ctx context.Context, params *SlackOauthRedirectParams, body SlackOauthRedirectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SearchSpaceContextsWithBody Search Space Contexts
 	//
@@ -29638,6 +29999,188 @@ func (c *Client) IntegrationsCount(ctx context.Context, reqEditors ...RequestEdi
 	return c.Client.Do(req)
 }
 
+// IsGovSlackAvailable Is GovSlack Available
+//
+// Answers whether the installation has an app for GovSlack workspaces. An account with an app of its own connects to either.
+//
+// Corresponds with GET /is-gov-slack-available (the `IsGovSlackAvailable` operationId).
+func (c *Client) IsGovSlackAvailable(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewIsGovSlackAvailableRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrations List User Group Integrations
+//
+// The account's grants to Slack and Microsoft Teams channels, oldest first, of one type when integrationType names it.
+//
+// Corresponds with GET /managed-user-group-integrations (the `ManagedUserGroupIntegrations` operationId).
+func (c *Client) ManagedUserGroupIntegrations(ctx context.Context, params *ManagedUserGroupIntegrationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrationCreateWithBody Create User Group Integration
+//
+// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+func (c *Client) ManagedUserGroupIntegrationCreateWithBody(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationCreateRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrationCreate Create User Group Integration
+//
+// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+func (c *Client) ManagedUserGroupIntegrationCreate(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, body ManagedUserGroupIntegrationCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationCreateRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrationDelete Delete User Group Integration
+//
+// Delete the integration and answer it as it was. The people in the channel lose what it gave them at their next request.
+//
+// Corresponds with DELETE /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationDelete` operationId).
+func (c *Client) ManagedUserGroupIntegrationDelete(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationDeleteRequest(c.Server, managedUserGroupIntegrationId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegration Get User Group Integration
+//
+// The account's grant to one channel; one of another account answers 404.
+//
+// Corresponds with GET /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegration` operationId).
+func (c *Client) ManagedUserGroupIntegration(ctx context.Context, managedUserGroupIntegrationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationRequest(c.Server, managedUserGroupIntegrationId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrationPatchWithBody Patch User Group Integration
+//
+// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+func (c *Client) ManagedUserGroupIntegrationPatchWithBody(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationPatchRequestWithBody(c.Server, managedUserGroupIntegrationId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBody Patch User Group Integration
+//
+// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+//
+// Takes a body of the `application/merge-patch+json` content type.
+//
+// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+func (c *Client) ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBody(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, body ManagedUserGroupIntegrationPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationPatchRequestWithApplicationMergePatchPlusJSONBody(c.Server, managedUserGroupIntegrationId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrationUpdateWithBody Update User Group Integration
+//
+// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+func (c *Client) ManagedUserGroupIntegrationUpdateWithBody(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationUpdateRequestWithBody(c.Server, managedUserGroupIntegrationId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ManagedUserGroupIntegrationUpdate Update User Group Integration
+//
+// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+func (c *Client) ManagedUserGroupIntegrationUpdate(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, body ManagedUserGroupIntegrationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewManagedUserGroupIntegrationUpdateRequest(c.Server, managedUserGroupIntegrationId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ManagedUserGroups List User Groups
 //
 // The account's managed user groups, oldest first. A group is the account's: its members are the account's managed users whose latest sign-in reported its name, and it reaches no other account.
@@ -30004,7 +30547,7 @@ func (c *Client) ManagedUserPatchWithApplicationMergePatchPlusJSONBody(ctx conte
 
 // ManagedUserUpdateWithBody Update Managed User
 //
-// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 //
 // Takes any type of body and a specified content type.
 //
@@ -30023,7 +30566,7 @@ func (c *Client) ManagedUserUpdateWithBody(ctx context.Context, managedUserId st
 
 // ManagedUserUpdate Update Managed User
 //
-// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -34093,6 +34636,150 @@ func (c *Client) SessionDelete(ctx context.Context, sessionId string, reqEditors
 // Corresponds with GET /shared-modules-v2 (the `SharedModulesV2` operationId).
 func (c *Client) SharedModulesV2(ctx context.Context, params *SharedModulesV2Params, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSharedModulesV2Request(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SlackAppConfigDelete Delete the Slack App
+//
+// Deletes the account's own Slack app and the connection to the workspace that was made with it, and answers the app the account uses from then on. The address in the app's manifest stays the account's.
+//
+// Corresponds with DELETE /slack-app-config (the `SlackAppConfigDelete` operationId).
+func (c *Client) SlackAppConfigDelete(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSlackAppConfigDeleteRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SlackAppConfig Get the Slack App
+//
+// Answers the Slack app the account's workspace is connected with. The account's own app comes first and the installation's second; without either, clientId is null.
+//
+// Corresponds with GET /slack-app-config (the `SlackAppConfig` operationId).
+func (c *Client) SlackAppConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSlackAppConfigRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SlackAppConfigSetWithBody Set the Slack App
+//
+// Enters the account's own Slack app, made in Slack from slackAppManifest, which then takes the place of the installation's for this account. Another client ID than before ends the connection to the workspace.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /slack-app-config/set (the `SlackAppConfigSet` operationId).
+func (c *Client) SlackAppConfigSetWithBody(ctx context.Context, params *SlackAppConfigSetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSlackAppConfigSetRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SlackAppConfigSet Set the Slack App
+//
+// Enters the account's own Slack app, made in Slack from slackAppManifest, which then takes the place of the installation's for this account. Another client ID than before ends the connection to the workspace.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /slack-app-config/set (the `SlackAppConfigSet` operationId).
+func (c *Client) SlackAppConfigSet(ctx context.Context, params *SlackAppConfigSetParams, body SlackAppConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSlackAppConfigSetRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SlackAppManifest Get the Slack App Manifest
+//
+// Answers the manifest, as JSON, that Slack makes the account's own app from. Its addresses name the account, so the app works as soon as its credentials are entered with slackAppConfigSet.
+//
+// Corresponds with GET /slack-app-manifest (the `SlackAppManifest` operationId).
+func (c *Client) SlackAppManifest(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSlackAppManifestRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SlackIntegration Get the Slack Workspace
+//
+// Answers the Slack workspace the account is connected to, and 404 when it is connected to none.
+//
+// Corresponds with GET /slack-integration (the `SlackIntegration` operationId).
+func (c *Client) SlackIntegration(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSlackIntegrationRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SlackOauthRedirectWithBody Connect a Slack Workspace
+//
+// Starts connecting a Slack workspace: answers the address in Slack where one of the workspace's admins accepts the app. Slack then sends the browser back, which must still hold the caller's session, within 10 minutes and once. A workspace belongs to one account per app; connecting another replaces the account's. temporaryToken is always empty. Without an app of the account's or the installation's the answer is 409 invalid-state.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /slack-integration/oauth/redirect (the `SlackOauthRedirect` operationId).
+func (c *Client) SlackOauthRedirectWithBody(ctx context.Context, params *SlackOauthRedirectParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSlackOauthRedirectRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SlackOauthRedirect Connect a Slack Workspace
+//
+// Starts connecting a Slack workspace: answers the address in Slack where one of the workspace's admins accepts the app. Slack then sends the browser back, which must still hold the caller's session, within 10 minutes and once. A workspace belongs to one account per app; connecting another replaces the account's. temporaryToken is always empty. Without an app of the account's or the installation's the answer is 409 invalid-state.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /slack-integration/oauth/redirect (the `SlackOauthRedirect` operationId).
+func (c *Client) SlackOauthRedirect(ctx context.Context, params *SlackOauthRedirectParams, body SlackOauthRedirectJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSlackOauthRedirectRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -48659,6 +49346,384 @@ func NewIntegrationsCountRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewIsGovSlackAvailableRequest constructs an http.Request for the IsGovSlackAvailable method
+func NewIsGovSlackAvailableRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/is-gov-slack-available"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewManagedUserGroupIntegrationsRequest constructs an http.Request for the ManagedUserGroupIntegrations method
+func NewManagedUserGroupIntegrationsRequest(server string, params *ManagedUserGroupIntegrationsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/managed-user-group-integrations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.IntegrationType != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "integrationType", *params.IntegrationType, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewManagedUserGroupIntegrationCreateRequest calls the generic ManagedUserGroupIntegrationCreate builder with application/json body
+func NewManagedUserGroupIntegrationCreateRequest(server string, params *ManagedUserGroupIntegrationCreateParams, body ManagedUserGroupIntegrationCreateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewManagedUserGroupIntegrationCreateRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewManagedUserGroupIntegrationCreateRequestWithBody constructs an http.Request for the ManagedUserGroupIntegrationCreate method, with any body, and a specified content type
+func NewManagedUserGroupIntegrationCreateRequestWithBody(server string, params *ManagedUserGroupIntegrationCreateParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/managed-user-group-integrations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewManagedUserGroupIntegrationDeleteRequest constructs an http.Request for the ManagedUserGroupIntegrationDelete method
+func NewManagedUserGroupIntegrationDeleteRequest(server string, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationDeleteParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "managedUserGroupIntegrationId", managedUserGroupIntegrationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/managed-user-group-integrations/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewManagedUserGroupIntegrationRequest constructs an http.Request for the ManagedUserGroupIntegration method
+func NewManagedUserGroupIntegrationRequest(server string, managedUserGroupIntegrationId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "managedUserGroupIntegrationId", managedUserGroupIntegrationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/managed-user-group-integrations/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewManagedUserGroupIntegrationPatchRequestWithApplicationMergePatchPlusJSONBody calls the generic ManagedUserGroupIntegrationPatch builder with application/merge-patch+json body
+func NewManagedUserGroupIntegrationPatchRequestWithApplicationMergePatchPlusJSONBody(server string, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, body ManagedUserGroupIntegrationPatchApplicationMergePatchPlusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewManagedUserGroupIntegrationPatchRequestWithBody(server, managedUserGroupIntegrationId, params, "application/merge-patch+json", bodyReader)
+}
+
+// NewManagedUserGroupIntegrationPatchRequestWithBody constructs an http.Request for the ManagedUserGroupIntegrationPatch method, with any body, and a specified content type
+func NewManagedUserGroupIntegrationPatchRequestWithBody(server string, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "managedUserGroupIntegrationId", managedUserGroupIntegrationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/managed-user-group-integrations/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+		if params.IfMatch != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewManagedUserGroupIntegrationUpdateRequest calls the generic ManagedUserGroupIntegrationUpdate builder with application/json body
+func NewManagedUserGroupIntegrationUpdateRequest(server string, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, body ManagedUserGroupIntegrationUpdateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewManagedUserGroupIntegrationUpdateRequestWithBody(server, managedUserGroupIntegrationId, params, "application/json", bodyReader)
+}
+
+// NewManagedUserGroupIntegrationUpdateRequestWithBody constructs an http.Request for the ManagedUserGroupIntegrationUpdate method, with any body, and a specified content type
+func NewManagedUserGroupIntegrationUpdateRequestWithBody(server string, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "managedUserGroupIntegrationId", managedUserGroupIntegrationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/managed-user-group-integrations/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewManagedUserGroupsRequest constructs an http.Request for the ManagedUserGroups method
 func NewManagedUserGroupsRequest(server string, params *ManagedUserGroupsParams) (*http.Request, error) {
 	var err error
@@ -57830,6 +58895,224 @@ func NewSharedModulesV2Request(server string, params *SharedModulesV2Params) (*h
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSlackAppConfigDeleteRequest constructs an http.Request for the SlackAppConfigDelete method
+func NewSlackAppConfigDeleteRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/slack-app-config"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSlackAppConfigRequest constructs an http.Request for the SlackAppConfig method
+func NewSlackAppConfigRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/slack-app-config"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSlackAppConfigSetRequest calls the generic SlackAppConfigSet builder with application/json body
+func NewSlackAppConfigSetRequest(server string, params *SlackAppConfigSetParams, body SlackAppConfigSetJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSlackAppConfigSetRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewSlackAppConfigSetRequestWithBody constructs an http.Request for the SlackAppConfigSet method, with any body, and a specified content type
+func NewSlackAppConfigSetRequestWithBody(server string, params *SlackAppConfigSetParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/slack-app-config/set"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSlackAppManifestRequest constructs an http.Request for the SlackAppManifest method
+func NewSlackAppManifestRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/slack-app-manifest"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSlackIntegrationRequest constructs an http.Request for the SlackIntegration method
+func NewSlackIntegrationRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/slack-integration"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSlackOauthRedirectRequest calls the generic SlackOauthRedirect builder with application/json body
+func NewSlackOauthRedirectRequest(server string, params *SlackOauthRedirectParams, body SlackOauthRedirectJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSlackOauthRedirectRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewSlackOauthRedirectRequestWithBody constructs an http.Request for the SlackOauthRedirect method, with any body, and a specified content type
+func NewSlackOauthRedirectRequestWithBody(server string, params *SlackOauthRedirectParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/slack-integration/oauth/redirect"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
 	}
 
 	return req, nil
@@ -72321,6 +73604,96 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /integrations-count (the `IntegrationsCount` operationId).
 	IntegrationsCountWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*IntegrationsCountResponse, error)
 
+	// IsGovSlackAvailableWithResponse Is GovSlack Available
+	//
+	// Answers whether the installation has an app for GovSlack workspaces. An account with an app of its own connects to either.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /is-gov-slack-available (the `IsGovSlackAvailable` operationId).
+	IsGovSlackAvailableWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*IsGovSlackAvailableResponse, error)
+
+	// ManagedUserGroupIntegrationsWithResponse List User Group Integrations
+	//
+	// The account's grants to Slack and Microsoft Teams channels, oldest first, of one type when integrationType names it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /managed-user-group-integrations (the `ManagedUserGroupIntegrations` operationId).
+	ManagedUserGroupIntegrationsWithResponse(ctx context.Context, params *ManagedUserGroupIntegrationsParams, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationsResponse, error)
+
+	// ManagedUserGroupIntegrationCreateWithBodyWithResponse Create User Group Integration
+	//
+	// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+	ManagedUserGroupIntegrationCreateWithBodyWithResponse(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationCreateResponse, error)
+
+	// ManagedUserGroupIntegrationCreateWithResponse Create User Group Integration
+	//
+	// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+	ManagedUserGroupIntegrationCreateWithResponse(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, body ManagedUserGroupIntegrationCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationCreateResponse, error)
+
+	// ManagedUserGroupIntegrationDeleteWithResponse Delete User Group Integration
+	//
+	// Delete the integration and answer it as it was. The people in the channel lose what it gave them at their next request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationDelete` operationId).
+	ManagedUserGroupIntegrationDeleteWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationDeleteParams, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationDeleteResponse, error)
+
+	// ManagedUserGroupIntegrationWithResponse Get User Group Integration
+	//
+	// The account's grant to one channel; one of another account answers 404.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegration` operationId).
+	ManagedUserGroupIntegrationWithResponse(ctx context.Context, managedUserGroupIntegrationId string, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationResponse, error)
+
+	// ManagedUserGroupIntegrationPatchWithBodyWithResponse Patch User Group Integration
+	//
+	// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+	ManagedUserGroupIntegrationPatchWithBodyWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationPatchResponse, error)
+
+	// ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBodyWithResponse Patch User Group Integration
+	//
+	// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+	//
+	// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+	ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBodyWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, body ManagedUserGroupIntegrationPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationPatchResponse, error)
+
+	// ManagedUserGroupIntegrationUpdateWithBodyWithResponse Update User Group Integration
+	//
+	// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+	ManagedUserGroupIntegrationUpdateWithBodyWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationUpdateResponse, error)
+
+	// ManagedUserGroupIntegrationUpdateWithResponse Update User Group Integration
+	//
+	// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+	ManagedUserGroupIntegrationUpdateWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, body ManagedUserGroupIntegrationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationUpdateResponse, error)
+
 	// ManagedUserGroupsWithResponse List User Groups
 	//
 	// The account's managed user groups, oldest first. A group is the account's: its members are the account's managed users whose latest sign-in reported its name, and it reaches no other account.
@@ -72503,7 +73876,7 @@ type ClientWithResponsesInterface interface {
 
 	// ManagedUserUpdateWithBodyWithResponse Update Managed User
 	//
-	// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+	// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -72512,7 +73885,7 @@ type ClientWithResponsesInterface interface {
 
 	// ManagedUserUpdateWithResponse Update Managed User
 	//
-	// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+	// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -74649,6 +76022,78 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /shared-modules-v2 (the `SharedModulesV2` operationId).
 	SharedModulesV2WithResponse(ctx context.Context, params *SharedModulesV2Params, reqEditors ...RequestEditorFn) (*SharedModulesV2Response, error)
+
+	// SlackAppConfigDeleteWithResponse Delete the Slack App
+	//
+	// Deletes the account's own Slack app and the connection to the workspace that was made with it, and answers the app the account uses from then on. The address in the app's manifest stays the account's.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /slack-app-config (the `SlackAppConfigDelete` operationId).
+	SlackAppConfigDeleteWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SlackAppConfigDeleteResponse, error)
+
+	// SlackAppConfigWithResponse Get the Slack App
+	//
+	// Answers the Slack app the account's workspace is connected with. The account's own app comes first and the installation's second; without either, clientId is null.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /slack-app-config (the `SlackAppConfig` operationId).
+	SlackAppConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SlackAppConfigResponse, error)
+
+	// SlackAppConfigSetWithBodyWithResponse Set the Slack App
+	//
+	// Enters the account's own Slack app, made in Slack from slackAppManifest, which then takes the place of the installation's for this account. Another client ID than before ends the connection to the workspace.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /slack-app-config/set (the `SlackAppConfigSet` operationId).
+	SlackAppConfigSetWithBodyWithResponse(ctx context.Context, params *SlackAppConfigSetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SlackAppConfigSetResponse, error)
+
+	// SlackAppConfigSetWithResponse Set the Slack App
+	//
+	// Enters the account's own Slack app, made in Slack from slackAppManifest, which then takes the place of the installation's for this account. Another client ID than before ends the connection to the workspace.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /slack-app-config/set (the `SlackAppConfigSet` operationId).
+	SlackAppConfigSetWithResponse(ctx context.Context, params *SlackAppConfigSetParams, body SlackAppConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*SlackAppConfigSetResponse, error)
+
+	// SlackAppManifestWithResponse Get the Slack App Manifest
+	//
+	// Answers the manifest, as JSON, that Slack makes the account's own app from. Its addresses name the account, so the app works as soon as its credentials are entered with slackAppConfigSet.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /slack-app-manifest (the `SlackAppManifest` operationId).
+	SlackAppManifestWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SlackAppManifestResponse, error)
+
+	// SlackIntegrationWithResponse Get the Slack Workspace
+	//
+	// Answers the Slack workspace the account is connected to, and 404 when it is connected to none.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /slack-integration (the `SlackIntegration` operationId).
+	SlackIntegrationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SlackIntegrationResponse, error)
+
+	// SlackOauthRedirectWithBodyWithResponse Connect a Slack Workspace
+	//
+	// Starts connecting a Slack workspace: answers the address in Slack where one of the workspace's admins accepts the app. Slack then sends the browser back, which must still hold the caller's session, within 10 minutes and once. A workspace belongs to one account per app; connecting another replaces the account's. temporaryToken is always empty. Without an app of the account's or the installation's the answer is 409 invalid-state.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /slack-integration/oauth/redirect (the `SlackOauthRedirect` operationId).
+	SlackOauthRedirectWithBodyWithResponse(ctx context.Context, params *SlackOauthRedirectParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SlackOauthRedirectResponse, error)
+
+	// SlackOauthRedirectWithResponse Connect a Slack Workspace
+	//
+	// Starts connecting a Slack workspace: answers the address in Slack where one of the workspace's admins accepts the app. Slack then sends the browser back, which must still hold the caller's session, within 10 minutes and once. A workspace belongs to one account per app; connecting another replaces the account's. temporaryToken is always empty. Without an app of the account's or the installation's the answer is 409 invalid-state.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /slack-integration/oauth/redirect (the `SlackOauthRedirect` operationId).
+	SlackOauthRedirectWithResponse(ctx context.Context, params *SlackOauthRedirectParams, body SlackOauthRedirectJSONRequestBody, reqEditors ...RequestEditorFn) (*SlackOauthRedirectResponse, error)
 
 	// SearchSpaceContextsWithBodyWithResponse Search Space Contexts
 	//
@@ -94711,6 +96156,709 @@ func (r IntegrationsCountResponse) ContentType() string {
 	return ""
 }
 
+// IsGovSlackAvailableResponse200Headers the declared response headers of an HTTP 200 response for IsGovSlackAvailable
+type IsGovSlackAvailableResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// IsGovSlackAvailableResponse429Headers the declared response headers of an HTTP 429 response for IsGovSlackAvailable
+type IsGovSlackAvailableResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// IsGovSlackAvailableResponse503Headers the declared response headers of an HTTP 503 response for IsGovSlackAvailable
+type IsGovSlackAvailableResponse503Headers struct {
+	RetryAfter *int
+}
+
+type IsGovSlackAvailableResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *bool
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *IsGovSlackAvailableResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *IsGovSlackAvailableResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *IsGovSlackAvailableResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r IsGovSlackAvailableResponse) GetJSON200() *bool {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r IsGovSlackAvailableResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r IsGovSlackAvailableResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r IsGovSlackAvailableResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r IsGovSlackAvailableResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r IsGovSlackAvailableResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r IsGovSlackAvailableResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r IsGovSlackAvailableResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ManagedUserGroupIntegrationsResponse200Headers the declared response headers of an HTTP 200 response for ManagedUserGroupIntegrations
+type ManagedUserGroupIntegrationsResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationsResponse429Headers the declared response headers of an HTTP 429 response for ManagedUserGroupIntegrations
+type ManagedUserGroupIntegrationsResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationsResponse503Headers the declared response headers of an HTTP 503 response for ManagedUserGroupIntegrations
+type ManagedUserGroupIntegrationsResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ManagedUserGroupIntegrationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedUserGroupIntegrationPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *InvalidCursor
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ManagedUserGroupIntegrationsResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ManagedUserGroupIntegrationsResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ManagedUserGroupIntegrationsResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ManagedUserGroupIntegrationsResponse) GetJSON200() *ManagedUserGroupIntegrationPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ManagedUserGroupIntegrationsResponse) GetApplicationproblemJSON400() *InvalidCursor {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ManagedUserGroupIntegrationsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ManagedUserGroupIntegrationsResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ManagedUserGroupIntegrationsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ManagedUserGroupIntegrationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ManagedUserGroupIntegrationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ManagedUserGroupIntegrationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ManagedUserGroupIntegrationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ManagedUserGroupIntegrationCreateResponse201Headers the declared response headers of an HTTP 201 response for ManagedUserGroupIntegrationCreate
+type ManagedUserGroupIntegrationCreateResponse201Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationCreateResponse429Headers the declared response headers of an HTTP 429 response for ManagedUserGroupIntegrationCreate
+type ManagedUserGroupIntegrationCreateResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationCreateResponse503Headers the declared response headers of an HTTP 503 response for ManagedUserGroupIntegrationCreate
+type ManagedUserGroupIntegrationCreateResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ManagedUserGroupIntegrationCreateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ManagedUserGroupIntegration
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *ManagedUserGroupIntegrationCreateResponse201Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ManagedUserGroupIntegrationCreateResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ManagedUserGroupIntegrationCreateResponse503Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r ManagedUserGroupIntegrationCreateResponse) GetJSON201() *ManagedUserGroupIntegration {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ManagedUserGroupIntegrationCreateResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ManagedUserGroupIntegrationCreateResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ManagedUserGroupIntegrationCreateResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ManagedUserGroupIntegrationCreateResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ManagedUserGroupIntegrationCreateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ManagedUserGroupIntegrationCreateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ManagedUserGroupIntegrationCreateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ManagedUserGroupIntegrationCreateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ManagedUserGroupIntegrationCreateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ManagedUserGroupIntegrationDeleteResponse200Headers the declared response headers of an HTTP 200 response for ManagedUserGroupIntegrationDelete
+type ManagedUserGroupIntegrationDeleteResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationDeleteResponse429Headers the declared response headers of an HTTP 429 response for ManagedUserGroupIntegrationDelete
+type ManagedUserGroupIntegrationDeleteResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationDeleteResponse503Headers the declared response headers of an HTTP 503 response for ManagedUserGroupIntegrationDelete
+type ManagedUserGroupIntegrationDeleteResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ManagedUserGroupIntegrationDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedUserGroupIntegration
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ManagedUserGroupIntegrationDeleteResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ManagedUserGroupIntegrationDeleteResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ManagedUserGroupIntegrationDeleteResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ManagedUserGroupIntegrationDeleteResponse) GetJSON200() *ManagedUserGroupIntegration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ManagedUserGroupIntegrationDeleteResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ManagedUserGroupIntegrationDeleteResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ManagedUserGroupIntegrationDeleteResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ManagedUserGroupIntegrationDeleteResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ManagedUserGroupIntegrationDeleteResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ManagedUserGroupIntegrationDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ManagedUserGroupIntegrationDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ManagedUserGroupIntegrationDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ManagedUserGroupIntegrationDeleteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ManagedUserGroupIntegrationResponse200Headers the declared response headers of an HTTP 200 response for ManagedUserGroupIntegration
+type ManagedUserGroupIntegrationResponse200Headers struct {
+	ETag                *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationResponse429Headers the declared response headers of an HTTP 429 response for ManagedUserGroupIntegration
+type ManagedUserGroupIntegrationResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationResponse503Headers the declared response headers of an HTTP 503 response for ManagedUserGroupIntegration
+type ManagedUserGroupIntegrationResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ManagedUserGroupIntegrationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedUserGroupIntegration
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ManagedUserGroupIntegrationResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ManagedUserGroupIntegrationResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ManagedUserGroupIntegrationResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ManagedUserGroupIntegrationResponse) GetJSON200() *ManagedUserGroupIntegration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ManagedUserGroupIntegrationResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ManagedUserGroupIntegrationResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ManagedUserGroupIntegrationResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ManagedUserGroupIntegrationResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ManagedUserGroupIntegrationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ManagedUserGroupIntegrationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ManagedUserGroupIntegrationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ManagedUserGroupIntegrationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ManagedUserGroupIntegrationPatchResponse200Headers the declared response headers of an HTTP 200 response for ManagedUserGroupIntegrationPatch
+type ManagedUserGroupIntegrationPatchResponse200Headers struct {
+	ETag                *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationPatchResponse429Headers the declared response headers of an HTTP 429 response for ManagedUserGroupIntegrationPatch
+type ManagedUserGroupIntegrationPatchResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationPatchResponse503Headers the declared response headers of an HTTP 503 response for ManagedUserGroupIntegrationPatch
+type ManagedUserGroupIntegrationPatchResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ManagedUserGroupIntegrationPatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedUserGroupIntegration
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ManagedUserGroupIntegrationPatchResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ManagedUserGroupIntegrationPatchResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ManagedUserGroupIntegrationPatchResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetJSON200() *ManagedUserGroupIntegration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ManagedUserGroupIntegrationPatchResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ManagedUserGroupIntegrationPatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ManagedUserGroupIntegrationPatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ManagedUserGroupIntegrationPatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ManagedUserGroupIntegrationPatchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ManagedUserGroupIntegrationUpdateResponse200Headers the declared response headers of an HTTP 200 response for ManagedUserGroupIntegrationUpdate
+type ManagedUserGroupIntegrationUpdateResponse200Headers struct {
+	ETag                *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationUpdateResponse429Headers the declared response headers of an HTTP 429 response for ManagedUserGroupIntegrationUpdate
+type ManagedUserGroupIntegrationUpdateResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// ManagedUserGroupIntegrationUpdateResponse503Headers the declared response headers of an HTTP 503 response for ManagedUserGroupIntegrationUpdate
+type ManagedUserGroupIntegrationUpdateResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ManagedUserGroupIntegrationUpdateResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedUserGroupIntegration
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ManagedUserGroupIntegrationUpdateResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ManagedUserGroupIntegrationUpdateResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ManagedUserGroupIntegrationUpdateResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ManagedUserGroupIntegrationUpdateResponse) GetJSON200() *ManagedUserGroupIntegration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ManagedUserGroupIntegrationUpdateResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ManagedUserGroupIntegrationUpdateResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ManagedUserGroupIntegrationUpdateResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ManagedUserGroupIntegrationUpdateResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ManagedUserGroupIntegrationUpdateResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ManagedUserGroupIntegrationUpdateResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ManagedUserGroupIntegrationUpdateResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ManagedUserGroupIntegrationUpdateResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ManagedUserGroupIntegrationUpdateResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // ManagedUserGroupsResponse200Headers the declared response headers of an HTTP 200 response for ManagedUserGroups
 type ManagedUserGroupsResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -112963,6 +115111,562 @@ func (r SharedModulesV2Response) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SharedModulesV2Response) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SlackAppConfigDeleteResponse200Headers the declared response headers of an HTTP 200 response for SlackAppConfigDelete
+type SlackAppConfigDeleteResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SlackAppConfigDeleteResponse429Headers the declared response headers of an HTTP 429 response for SlackAppConfigDelete
+type SlackAppConfigDeleteResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SlackAppConfigDeleteResponse503Headers the declared response headers of an HTTP 503 response for SlackAppConfigDelete
+type SlackAppConfigDeleteResponse503Headers struct {
+	RetryAfter *int
+}
+
+type SlackAppConfigDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SlackAppConfig
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SlackAppConfigDeleteResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SlackAppConfigDeleteResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *SlackAppConfigDeleteResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SlackAppConfigDeleteResponse) GetJSON200() *SlackAppConfig {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SlackAppConfigDeleteResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SlackAppConfigDeleteResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SlackAppConfigDeleteResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SlackAppConfigDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SlackAppConfigDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SlackAppConfigDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SlackAppConfigDeleteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SlackAppConfigResponse200Headers the declared response headers of an HTTP 200 response for SlackAppConfig
+type SlackAppConfigResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SlackAppConfigResponse429Headers the declared response headers of an HTTP 429 response for SlackAppConfig
+type SlackAppConfigResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SlackAppConfigResponse503Headers the declared response headers of an HTTP 503 response for SlackAppConfig
+type SlackAppConfigResponse503Headers struct {
+	RetryAfter *int
+}
+
+type SlackAppConfigResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SlackAppConfig
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SlackAppConfigResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SlackAppConfigResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *SlackAppConfigResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SlackAppConfigResponse) GetJSON200() *SlackAppConfig {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SlackAppConfigResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SlackAppConfigResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SlackAppConfigResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SlackAppConfigResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SlackAppConfigResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SlackAppConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SlackAppConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SlackAppConfigSetResponse200Headers the declared response headers of an HTTP 200 response for SlackAppConfigSet
+type SlackAppConfigSetResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SlackAppConfigSetResponse429Headers the declared response headers of an HTTP 429 response for SlackAppConfigSet
+type SlackAppConfigSetResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SlackAppConfigSetResponse503Headers the declared response headers of an HTTP 503 response for SlackAppConfigSet
+type SlackAppConfigSetResponse503Headers struct {
+	RetryAfter *int
+}
+
+type SlackAppConfigSetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SlackAppConfig
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SlackAppConfigSetResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SlackAppConfigSetResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *SlackAppConfigSetResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SlackAppConfigSetResponse) GetJSON200() *SlackAppConfig {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SlackAppConfigSetResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SlackAppConfigSetResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SlackAppConfigSetResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SlackAppConfigSetResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SlackAppConfigSetResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SlackAppConfigSetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SlackAppConfigSetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SlackAppConfigSetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SlackAppConfigSetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SlackAppManifestResponse200Headers the declared response headers of an HTTP 200 response for SlackAppManifest
+type SlackAppManifestResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SlackAppManifestResponse429Headers the declared response headers of an HTTP 429 response for SlackAppManifest
+type SlackAppManifestResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SlackAppManifestResponse503Headers the declared response headers of an HTTP 503 response for SlackAppManifest
+type SlackAppManifestResponse503Headers struct {
+	RetryAfter *int
+}
+
+type SlackAppManifestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *string
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SlackAppManifestResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SlackAppManifestResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *SlackAppManifestResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SlackAppManifestResponse) GetJSON200() *string {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SlackAppManifestResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SlackAppManifestResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SlackAppManifestResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SlackAppManifestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SlackAppManifestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SlackAppManifestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SlackAppManifestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SlackIntegrationResponse200Headers the declared response headers of an HTTP 200 response for SlackIntegration
+type SlackIntegrationResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SlackIntegrationResponse429Headers the declared response headers of an HTTP 429 response for SlackIntegration
+type SlackIntegrationResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SlackIntegrationResponse503Headers the declared response headers of an HTTP 503 response for SlackIntegration
+type SlackIntegrationResponse503Headers struct {
+	RetryAfter *int
+}
+
+type SlackIntegrationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SlackIntegration
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SlackIntegrationResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SlackIntegrationResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *SlackIntegrationResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SlackIntegrationResponse) GetJSON200() *SlackIntegration {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SlackIntegrationResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SlackIntegrationResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SlackIntegrationResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SlackIntegrationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SlackIntegrationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SlackIntegrationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SlackIntegrationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SlackOauthRedirectResponse200Headers the declared response headers of an HTTP 200 response for SlackOauthRedirect
+type SlackOauthRedirectResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SlackOauthRedirectResponse429Headers the declared response headers of an HTTP 429 response for SlackOauthRedirect
+type SlackOauthRedirectResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// SlackOauthRedirectResponse503Headers the declared response headers of an HTTP 503 response for SlackOauthRedirect
+type SlackOauthRedirectResponse503Headers struct {
+	RetryAfter *int
+}
+
+type SlackOauthRedirectResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OAuthRedirect
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SlackOauthRedirectResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *SlackOauthRedirectResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *SlackOauthRedirectResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SlackOauthRedirectResponse) GetJSON200() *OAuthRedirect {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SlackOauthRedirectResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SlackOauthRedirectResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SlackOauthRedirectResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SlackOauthRedirectResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SlackOauthRedirectResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SlackOauthRedirectResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SlackOauthRedirectResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SlackOauthRedirectResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SlackOauthRedirectResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -138407,6 +141111,156 @@ func (c *ClientWithResponses) IntegrationsCountWithResponse(ctx context.Context,
 	return ParseIntegrationsCountResponse(rsp)
 }
 
+// IsGovSlackAvailableWithResponse Is GovSlack Available
+//
+// Answers whether the installation has an app for GovSlack workspaces. An account with an app of its own connects to either.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /is-gov-slack-available (the `IsGovSlackAvailable` operationId).
+func (c *ClientWithResponses) IsGovSlackAvailableWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*IsGovSlackAvailableResponse, error) {
+	rsp, err := c.IsGovSlackAvailable(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseIsGovSlackAvailableResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationsWithResponse List User Group Integrations
+//
+// The account's grants to Slack and Microsoft Teams channels, oldest first, of one type when integrationType names it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /managed-user-group-integrations (the `ManagedUserGroupIntegrations` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationsWithResponse(ctx context.Context, params *ManagedUserGroupIntegrationsParams, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationsResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrations(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationsResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationCreateWithBodyWithResponse Create User Group Integration
+//
+// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationCreateWithBodyWithResponse(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationCreateResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrationCreateWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationCreateResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationCreateWithResponse Create User Group Integration
+//
+// Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /managed-user-group-integrations (the `ManagedUserGroupIntegrationCreate` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationCreateWithResponse(ctx context.Context, params *ManagedUserGroupIntegrationCreateParams, body ManagedUserGroupIntegrationCreateJSONRequestBody, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationCreateResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrationCreate(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationCreateResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationDeleteWithResponse Delete User Group Integration
+//
+// Delete the integration and answer it as it was. The people in the channel lose what it gave them at their next request.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationDelete` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationDeleteWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationDeleteParams, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationDeleteResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrationDelete(ctx, managedUserGroupIntegrationId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationDeleteResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationWithResponse Get User Group Integration
+//
+// The account's grant to one channel; one of another account answers 404.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegration` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationWithResponse(ctx context.Context, managedUserGroupIntegrationId string, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegration(ctx, managedUserGroupIntegrationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationPatchWithBodyWithResponse Patch User Group Integration
+//
+// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationPatchWithBodyWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationPatchResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrationPatchWithBody(ctx, managedUserGroupIntegrationId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationPatchResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBodyWithResponse Patch User Group Integration
+//
+// Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
+//
+// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationPatch` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBodyWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationPatchParams, body ManagedUserGroupIntegrationPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationPatchResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrationPatchWithApplicationMergePatchPlusJSONBody(ctx, managedUserGroupIntegrationId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationPatchResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationUpdateWithBodyWithResponse Update User Group Integration
+//
+// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationUpdateWithBodyWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationUpdateResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrationUpdateWithBody(ctx, managedUserGroupIntegrationId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationUpdateResponse(rsp)
+}
+
+// ManagedUserGroupIntegrationUpdateWithResponse Update User Group Integration
+//
+// Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /managed-user-group-integrations/{managedUserGroupIntegrationId} (the `ManagedUserGroupIntegrationUpdate` operationId).
+func (c *ClientWithResponses) ManagedUserGroupIntegrationUpdateWithResponse(ctx context.Context, managedUserGroupIntegrationId string, params *ManagedUserGroupIntegrationUpdateParams, body ManagedUserGroupIntegrationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*ManagedUserGroupIntegrationUpdateResponse, error) {
+	rsp, err := c.ManagedUserGroupIntegrationUpdate(ctx, managedUserGroupIntegrationId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseManagedUserGroupIntegrationUpdateResponse(rsp)
+}
+
 // ManagedUserGroupsWithResponse List User Groups
 //
 // The account's managed user groups, oldest first. A group is the account's: its members are the account's managed users whose latest sign-in reported its name, and it reaches no other account.
@@ -138709,7 +141563,7 @@ func (c *ClientWithResponses) ManagedUserPatchWithApplicationMergePatchPlusJSONB
 
 // ManagedUserUpdateWithBodyWithResponse Update Managed User
 //
-// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -138724,7 +141578,7 @@ func (c *ClientWithResponses) ManagedUserUpdateWithBodyWithResponse(ctx context.
 
 // ManagedUserUpdateWithResponse Update Managed User
 //
-// Set the managed user's slackMemberID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
+// Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -142162,6 +145016,126 @@ func (c *ClientWithResponses) SharedModulesV2WithResponse(ctx context.Context, p
 		return nil, err
 	}
 	return ParseSharedModulesV2Response(rsp)
+}
+
+// SlackAppConfigDeleteWithResponse Delete the Slack App
+//
+// Deletes the account's own Slack app and the connection to the workspace that was made with it, and answers the app the account uses from then on. The address in the app's manifest stays the account's.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /slack-app-config (the `SlackAppConfigDelete` operationId).
+func (c *ClientWithResponses) SlackAppConfigDeleteWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SlackAppConfigDeleteResponse, error) {
+	rsp, err := c.SlackAppConfigDelete(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSlackAppConfigDeleteResponse(rsp)
+}
+
+// SlackAppConfigWithResponse Get the Slack App
+//
+// Answers the Slack app the account's workspace is connected with. The account's own app comes first and the installation's second; without either, clientId is null.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /slack-app-config (the `SlackAppConfig` operationId).
+func (c *ClientWithResponses) SlackAppConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SlackAppConfigResponse, error) {
+	rsp, err := c.SlackAppConfig(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSlackAppConfigResponse(rsp)
+}
+
+// SlackAppConfigSetWithBodyWithResponse Set the Slack App
+//
+// Enters the account's own Slack app, made in Slack from slackAppManifest, which then takes the place of the installation's for this account. Another client ID than before ends the connection to the workspace.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /slack-app-config/set (the `SlackAppConfigSet` operationId).
+func (c *ClientWithResponses) SlackAppConfigSetWithBodyWithResponse(ctx context.Context, params *SlackAppConfigSetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SlackAppConfigSetResponse, error) {
+	rsp, err := c.SlackAppConfigSetWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSlackAppConfigSetResponse(rsp)
+}
+
+// SlackAppConfigSetWithResponse Set the Slack App
+//
+// Enters the account's own Slack app, made in Slack from slackAppManifest, which then takes the place of the installation's for this account. Another client ID than before ends the connection to the workspace.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /slack-app-config/set (the `SlackAppConfigSet` operationId).
+func (c *ClientWithResponses) SlackAppConfigSetWithResponse(ctx context.Context, params *SlackAppConfigSetParams, body SlackAppConfigSetJSONRequestBody, reqEditors ...RequestEditorFn) (*SlackAppConfigSetResponse, error) {
+	rsp, err := c.SlackAppConfigSet(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSlackAppConfigSetResponse(rsp)
+}
+
+// SlackAppManifestWithResponse Get the Slack App Manifest
+//
+// Answers the manifest, as JSON, that Slack makes the account's own app from. Its addresses name the account, so the app works as soon as its credentials are entered with slackAppConfigSet.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /slack-app-manifest (the `SlackAppManifest` operationId).
+func (c *ClientWithResponses) SlackAppManifestWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SlackAppManifestResponse, error) {
+	rsp, err := c.SlackAppManifest(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSlackAppManifestResponse(rsp)
+}
+
+// SlackIntegrationWithResponse Get the Slack Workspace
+//
+// Answers the Slack workspace the account is connected to, and 404 when it is connected to none.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /slack-integration (the `SlackIntegration` operationId).
+func (c *ClientWithResponses) SlackIntegrationWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SlackIntegrationResponse, error) {
+	rsp, err := c.SlackIntegration(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSlackIntegrationResponse(rsp)
+}
+
+// SlackOauthRedirectWithBodyWithResponse Connect a Slack Workspace
+//
+// Starts connecting a Slack workspace: answers the address in Slack where one of the workspace's admins accepts the app. Slack then sends the browser back, which must still hold the caller's session, within 10 minutes and once. A workspace belongs to one account per app; connecting another replaces the account's. temporaryToken is always empty. Without an app of the account's or the installation's the answer is 409 invalid-state.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /slack-integration/oauth/redirect (the `SlackOauthRedirect` operationId).
+func (c *ClientWithResponses) SlackOauthRedirectWithBodyWithResponse(ctx context.Context, params *SlackOauthRedirectParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SlackOauthRedirectResponse, error) {
+	rsp, err := c.SlackOauthRedirectWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSlackOauthRedirectResponse(rsp)
+}
+
+// SlackOauthRedirectWithResponse Connect a Slack Workspace
+//
+// Starts connecting a Slack workspace: answers the address in Slack where one of the workspace's admins accepts the app. Slack then sends the browser back, which must still hold the caller's session, within 10 minutes and once. A workspace belongs to one account per app; connecting another replaces the account's. temporaryToken is always empty. Without an app of the account's or the installation's the answer is 409 invalid-state.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /slack-integration/oauth/redirect (the `SlackOauthRedirect` operationId).
+func (c *ClientWithResponses) SlackOauthRedirectWithResponse(ctx context.Context, params *SlackOauthRedirectParams, body SlackOauthRedirectJSONRequestBody, reqEditors ...RequestEditorFn) (*SlackOauthRedirectResponse, error) {
+	rsp, err := c.SlackOauthRedirect(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSlackOauthRedirectResponse(rsp)
 }
 
 // SearchSpaceContextsWithBodyWithResponse Search Space Contexts
@@ -169041,6 +172015,916 @@ func ParseIntegrationsCountResponse(rsp *http.Response) (*IntegrationsCountRespo
 	return response, nil
 }
 
+// ParseIsGovSlackAvailableResponse parses an HTTP response from a IsGovSlackAvailableWithResponse call
+func ParseIsGovSlackAvailableResponse(rsp *http.Response) (*IsGovSlackAvailableResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &IsGovSlackAvailableResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest bool
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers IsGovSlackAvailableResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers IsGovSlackAvailableResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers IsGovSlackAvailableResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseManagedUserGroupIntegrationsResponse parses an HTTP response from a ManagedUserGroupIntegrationsWithResponse call
+func ParseManagedUserGroupIntegrationsResponse(rsp *http.Response) (*ManagedUserGroupIntegrationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ManagedUserGroupIntegrationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedUserGroupIntegrationPage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest InvalidCursor
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ManagedUserGroupIntegrationsResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers ManagedUserGroupIntegrationsResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ManagedUserGroupIntegrationsResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseManagedUserGroupIntegrationCreateResponse parses an HTTP response from a ManagedUserGroupIntegrationCreateWithResponse call
+func ParseManagedUserGroupIntegrationCreateResponse(rsp *http.Response) (*ManagedUserGroupIntegrationCreateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ManagedUserGroupIntegrationCreateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ManagedUserGroupIntegration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers ManagedUserGroupIntegrationCreateResponse201Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers201 = &headers
+	case rsp.StatusCode == 429:
+		var headers ManagedUserGroupIntegrationCreateResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ManagedUserGroupIntegrationCreateResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseManagedUserGroupIntegrationDeleteResponse parses an HTTP response from a ManagedUserGroupIntegrationDeleteWithResponse call
+func ParseManagedUserGroupIntegrationDeleteResponse(rsp *http.Response) (*ManagedUserGroupIntegrationDeleteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ManagedUserGroupIntegrationDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedUserGroupIntegration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ManagedUserGroupIntegrationDeleteResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers ManagedUserGroupIntegrationDeleteResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ManagedUserGroupIntegrationDeleteResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseManagedUserGroupIntegrationResponse parses an HTTP response from a ManagedUserGroupIntegrationWithResponse call
+func ParseManagedUserGroupIntegrationResponse(rsp *http.Response) (*ManagedUserGroupIntegrationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ManagedUserGroupIntegrationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedUserGroupIntegration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ManagedUserGroupIntegrationResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers ManagedUserGroupIntegrationResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ManagedUserGroupIntegrationResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseManagedUserGroupIntegrationPatchResponse parses an HTTP response from a ManagedUserGroupIntegrationPatchWithResponse call
+func ParseManagedUserGroupIntegrationPatchResponse(rsp *http.Response) (*ManagedUserGroupIntegrationPatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ManagedUserGroupIntegrationPatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedUserGroupIntegration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ManagedUserGroupIntegrationPatchResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers ManagedUserGroupIntegrationPatchResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ManagedUserGroupIntegrationPatchResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseManagedUserGroupIntegrationUpdateResponse parses an HTTP response from a ManagedUserGroupIntegrationUpdateWithResponse call
+func ParseManagedUserGroupIntegrationUpdateResponse(rsp *http.Response) (*ManagedUserGroupIntegrationUpdateResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ManagedUserGroupIntegrationUpdateResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedUserGroupIntegration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ManagedUserGroupIntegrationUpdateResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers ManagedUserGroupIntegrationUpdateResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers ManagedUserGroupIntegrationUpdateResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseManagedUserGroupsResponse parses an HTTP response from a ManagedUserGroupsWithResponse call
 func ParseManagedUserGroupsResponse(rsp *http.Response) (*ManagedUserGroupsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -192206,6 +196090,724 @@ func ParseSharedModulesV2Response(rsp *http.Response) (*SharedModulesV2Response,
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers SharedModulesV2Response503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSlackAppConfigDeleteResponse parses an HTTP response from a SlackAppConfigDeleteWithResponse call
+func ParseSlackAppConfigDeleteResponse(rsp *http.Response) (*SlackAppConfigDeleteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SlackAppConfigDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SlackAppConfig
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SlackAppConfigDeleteResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers SlackAppConfigDeleteResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers SlackAppConfigDeleteResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSlackAppConfigResponse parses an HTTP response from a SlackAppConfigWithResponse call
+func ParseSlackAppConfigResponse(rsp *http.Response) (*SlackAppConfigResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SlackAppConfigResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SlackAppConfig
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SlackAppConfigResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers SlackAppConfigResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers SlackAppConfigResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSlackAppConfigSetResponse parses an HTTP response from a SlackAppConfigSetWithResponse call
+func ParseSlackAppConfigSetResponse(rsp *http.Response) (*SlackAppConfigSetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SlackAppConfigSetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SlackAppConfig
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SlackAppConfigSetResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers SlackAppConfigSetResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers SlackAppConfigSetResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSlackAppManifestResponse parses an HTTP response from a SlackAppManifestWithResponse call
+func ParseSlackAppManifestResponse(rsp *http.Response) (*SlackAppManifestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SlackAppManifestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest string
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SlackAppManifestResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers SlackAppManifestResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers SlackAppManifestResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSlackIntegrationResponse parses an HTTP response from a SlackIntegrationWithResponse call
+func ParseSlackIntegrationResponse(rsp *http.Response) (*SlackIntegrationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SlackIntegrationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SlackIntegration
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SlackIntegrationResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers SlackIntegrationResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers SlackIntegrationResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSlackOauthRedirectResponse parses an HTTP response from a SlackOauthRedirectWithResponse call
+func ParseSlackOauthRedirectResponse(rsp *http.Response) (*SlackOauthRedirectResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SlackOauthRedirectResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OAuthRedirect
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SlackOauthRedirectResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers SlackOauthRedirectResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers SlackOauthRedirectResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

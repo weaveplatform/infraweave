@@ -99,7 +99,7 @@ type Store interface {
 	OwnedWebhook(ctx context.Context, account kernel.AccountID, owner, id kernel.ULID, lock Lock) (Webhook, error)
 	// OwnedWebhooks reads those of every one of owners, by age.
 	OwnedWebhooks(ctx context.Context, account kernel.AccountID, owners []kernel.ULID) ([]Webhook, error)
-	DeleteOwnedWebhooks(ctx context.Context, account kernel.AccountID, owner kernel.ULID) error
+	DeleteOwned(ctx context.Context, account kernel.AccountID, owner kernel.ULID) error
 	SetWebhookHeaders(ctx context.Context, w Webhook, headers []Header) error
 	// DeleteWebhookHeaders answers the names it removed.
 	DeleteWebhookHeaders(ctx context.Context, w Webhook, names []string) ([]string, error)

@@ -336,8 +336,8 @@ func (s *Store) merge(ctx context.Context, q tx.Querier, l linking.Link) error {
 			[]any{keep, gone},
 		},
 		{"account users", `INSERT INTO account_users (account_id, organization_id, member_id,
-				created_at, latest_groups, slack_member_id)
-			SELECT account_id, organization_id, $2, created_at, latest_groups, slack_member_id
+				created_at, latest_groups, slack_member_id, teams_user_id)
+			SELECT account_id, organization_id, $2, created_at, latest_groups, slack_member_id, teams_user_id
 			FROM account_users WHERE organization_id = $1 AND member_id = $3
 			ON CONFLICT (account_id, member_id) DO NOTHING`, []any{org, keep, gone}},
 		{

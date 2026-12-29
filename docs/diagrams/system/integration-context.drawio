@@ -1,13 +1,13 @@
 <mxfile host="localhost">
   <diagram id="integration-context" name="System context">
-    <mxGraphModel dx="3260" dy="2136" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2560" pageHeight="2240" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="2329" dy="1526" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="2560" pageHeight="2240" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="title" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=18;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="infraweave integration architecture: system context" vertex="1">
           <mxGeometry height="24" width="2500" x="30" y="24" as="geometry" />
         </mxCell>
-        <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Page 1 of 2. infraweave as one system, with every system it talks to, the protocol, and which side starts the connection. Workers, VCS webhooks, identity providers and clouds all call in; infraweave calls out to VCS and cloud APIs, release indexes, webhook subscribers and, once built, Slack, Microsoft Teams and AI providers. Dashed cards are planned." vertex="1">
+        <mxCell id="sub" parent="1" style="text;fontFamily=Helvetica;fontSize=11;fontColor=#9aa0b4;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="Page 1 of 2. infraweave as one system, with every system it talks to, the protocol, and which side starts the connection. Workers, VCS webhooks, Slack, identity providers and clouds all call in; infraweave calls out to VCS and cloud APIs, release indexes, webhook subscribers, Slack and, once built, Microsoft Teams and AI providers. Dashed cards are planned." vertex="1">
           <mxGeometry height="36" width="2500" x="30" y="56" as="geometry" />
         </mxCell>
         <mxCell id="z-id" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;html=1;fillColor=#1b1e2b;strokeColor=#94a3b8;strokeWidth=1.2;" value="" vertex="1">
@@ -115,7 +115,7 @@
             <mxPoint x="1850" y="466" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="iw-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="one binary: &lt;font color=&quot;#9aa0b4&quot;&gt;infraweave; serve answers the API, scheduler runs queued and periodic jobs, all runs both&lt;/font&gt;&lt;br&gt;API listener :8080: &lt;font color=&quot;#9aa0b4&quot;&gt;/api/v1 REST · /operator/v1 · /worker/v1 · /state/v1 · /registry/modules/v1 · /scim/v2 · /auth · /oauth · /webhooks/vcs · /.well-known; each prefix has its own authenticator&lt;/font&gt;&lt;br&gt;event streams: &lt;font color=&quot;#9aa0b4&quot;&gt;server-sent events under /api/v1 follow a run&#39;s log and state, a stack&#39;s runs and a worker pool&#39;s queue&lt;/font&gt;&lt;br&gt;admin listener :9090: &lt;font color=&quot;#9aa0b4&quot;&gt;/livez, /readyz, /startupz&lt;/font&gt;&lt;br&gt;PostgreSQL: &lt;font color=&quot;#9aa0b4&quot;&gt;every domain row, the work queue and cron, the outbox, sessions, the audit trail, sealed secrets and the keyring&lt;/font&gt;&lt;br&gt;object store: &lt;font color=&quot;#9aa0b4&quot;&gt;logs, artifacts, workspaces, sealed state, run sources, module archives, uploads, webhook delivery bodies; workers, runners and Terraform use signed URLs&lt;/font&gt;&lt;br&gt;source: &lt;font color=&quot;#9aa0b4&quot;&gt;the server fetches each run&#39;s commit with the integration&#39;s credential; a run holds no Git credential&lt;/font&gt;&lt;br&gt;policies: &lt;font color=&quot;#9aa0b4&quot;&gt;OPA runs in-process, in the server and in the launcher, with no network built-ins&lt;/font&gt;&lt;br&gt;keys: &lt;font color=&quot;#9aa0b4&quot;&gt;JWTs signed with installation keys, local or in a KMS; secrets sealed with a data key wrapped by the KEK&lt;/font&gt;&lt;br&gt;page 2 shows the services inside" vertex="1">
+        <mxCell id="iw-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="one binary: &lt;font color=&quot;#9aa0b4&quot;&gt;infraweave; serve answers the API, scheduler runs queued and periodic jobs, all runs both&lt;/font&gt;&lt;br&gt;API listener :8080: &lt;font color=&quot;#9aa0b4&quot;&gt;/api/v1 REST · /operator/v1 · /worker/v1 · /state/v1 · /registry/modules/v1 · /scim/v2 · /auth · /oauth · /webhooks/vcs · /webhooks/slack · /.well-known; each prefix has its own authenticator&lt;/font&gt;&lt;br&gt;event streams: &lt;font color=&quot;#9aa0b4&quot;&gt;server-sent events under /api/v1 follow a run&#39;s log and state, a stack&#39;s runs and a worker pool&#39;s queue&lt;/font&gt;&lt;br&gt;admin listener :9090: &lt;font color=&quot;#9aa0b4&quot;&gt;/livez, /readyz, /startupz&lt;/font&gt;&lt;br&gt;PostgreSQL: &lt;font color=&quot;#9aa0b4&quot;&gt;every domain row, the work queue and cron, the outbox, sessions, the audit trail, sealed secrets and the keyring&lt;/font&gt;&lt;br&gt;object store: &lt;font color=&quot;#9aa0b4&quot;&gt;logs, artifacts, workspaces, sealed state, run sources, module archives, uploads, webhook delivery bodies; workers, runners and Terraform use signed URLs&lt;/font&gt;&lt;br&gt;source: &lt;font color=&quot;#9aa0b4&quot;&gt;the server fetches each run&#39;s commit with the integration&#39;s credential; a run holds no Git credential&lt;/font&gt;&lt;br&gt;policies: &lt;font color=&quot;#9aa0b4&quot;&gt;OPA runs in-process, in the server and in the launcher, with no network built-ins&lt;/font&gt;&lt;br&gt;keys: &lt;font color=&quot;#9aa0b4&quot;&gt;JWTs signed with installation keys, local or in a KMS; secrets sealed with a data key wrapped by the KEK&lt;/font&gt;&lt;br&gt;page 2 shows the services inside" vertex="1">
           <mxGeometry height="1260" width="1196" x="654" y="472" as="geometry" />
         </mxCell>
         <mxCell id="z-cl" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;html=1;fillColor=#1a2228;strokeColor=#2ee6c5;strokeWidth=1.2;" value="" vertex="1">
@@ -802,13 +802,13 @@
         <mxCell id="lgC" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="two-way" vertex="1">
           <mxGeometry height="16" width="120" x="1846" y="2214" as="geometry" />
         </mxCell>
-        <mxCell id="chat" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;dashed=1;dashPattern=6 4;whiteSpace=wrap;html=1;" value="" vertex="1">
+        <mxCell id="chat" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#ec4899;strokeWidth=1.5;whiteSpace=wrap;html=1;" value="" vertex="1">
           <mxGeometry height="72" width="340" x="2160" y="1604" as="geometry" />
         </mxCell>
         <mxCell id="chat-i" parent="1" style="shape=image;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2U9IiNlYzQ4OTkiIHN0cm9rZS13aWR0aD0iMS42IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0yMSAxNWEyIDIgMCAwIDEtMiAySDdsLTQgNFY1YTIgMiAwIDAgMSAyLTJoMTRhMiAyIDAgMCAxIDIgMnoiLz48L3N2Zz4=;imageAspect=1;html=1;" value="" vertex="1">
           <mxGeometry height="18" width="18" x="2172" y="1614" as="geometry" />
         </mxCell>
-        <mxCell id="chat-n" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;" value="Slack &amp;amp; Microsoft Teams" vertex="1">
+        <mxCell id="chat-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="Slack; planned: Microsoft Teams" vertex="1">
           <mxGeometry height="18" width="290" x="2198" y="1615" as="geometry" />
         </mxCell>
         <mxCell id="chat-hr" edge="1" parent="1" style="endArrow=none;html=1;strokeColor=#3a3f55;strokeWidth=1;" value="">
@@ -820,7 +820,7 @@
         <mxCell id="chat-f" parent="1" style="text;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;" value="out: &lt;font color=&quot;#9aa0b4&quot;&gt;run messages, edited at each state&lt;/font&gt;&lt;br&gt;in: &lt;font color=&quot;#9aa0b4&quot;&gt;signed commands and button presses&lt;/font&gt;" vertex="1">
           <mxGeometry height="28" width="316" x="2174" y="1644" as="geometry" />
         </mxCell>
-        <mxCell id="e-chat" edge="1" parent="1" source="iw" style="edgeStyle=none;html=1;strokeColor=#ec4899;strokeWidth=1.5;startArrow=block;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=6;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.9235;entryX=0;entryY=0.5000;exitDx=0;exitDy=0;entryDx=0;entryDy=0;dashed=1;" target="chat" value="messages out · commands in">
+        <mxCell id="e-chat" edge="1" parent="1" source="iw" style="edgeStyle=none;strokeColor=#ec4899;strokeWidth=1.5;startArrow=block;startFill=1;startSize=6;endArrow=block;endFill=1;endSize=6;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;labelBackgroundColor=#161823;exitX=1;exitY=0.9235;entryX=0;entryY=0.5000;exitDx=0;exitDy=0;entryDx=0;entryDy=0;html=1;" target="chat" value="messages out · commands in">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>

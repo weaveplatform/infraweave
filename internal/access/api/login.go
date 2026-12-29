@@ -17,11 +17,13 @@ type LoginEvaluator interface {
 
 // LoginRequest contains account-owned metadata and original authentication
 // facts. It carries no credential or a previous account's policy-produced teams.
+// A chat request has Chat in place of Session.
 type LoginRequest struct {
 	Account  kernel.AccountID
 	At       time.Time
 	RemoteIP *string
 	Session  LoginSession
+	Chat     *ChatRequest
 	Spaces   []PolicySpace
 	Roles    []PolicyRole
 }

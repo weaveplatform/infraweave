@@ -21,6 +21,7 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	registerInbox(sc, w)
 	registerDeliveries(sc, w)
 	registerStreams(sc, w)
+	registerSlack(sc, w)
 	sc.Step(`^token "(\w+)" eventually reads that an evaluation of the policy "(\w+)" failed with "([^"]+)" through ([AB])$`,
 		func(ctx context.Context, token, policy, message, replica string) error {
 			// The searches and the samples spend one small budget of expensive
@@ -65,6 +66,16 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 				(SELECT count(*) FROM jobs WHERE account_id = $1 AND kind = 'events.consume' AND payload->>'consumer' = 'events.notifications' AND state = 'succeeded')`,
 				[]any{harness.UUIDOf(harness.AccountAdmin.Account)}, &waiting, &routed)
 			return waiting == 0 && routed > 0, err
+		})
+	})
+	// A server that stops while it claims a job leaves the job to its lease,
+	// which outlasts a scenario.
+	harness.ProcessOnly(sc, `^no event of the account is being routed$`, func(ctx context.Context) error {
+		return deps.Eventually(ctx, "no event of the account is being routed", func(ctx context.Context) (bool, error) {
+			var waiting int
+			err := w.Row(ctx, `SELECT count(*) FROM jobs WHERE account_id = $1 AND kind IN ('events.fanout', 'events.consume') AND state IN ('pending', 'running')`,
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account)}, &waiting)
+			return waiting == 0, err
 		})
 	})
 	harness.ProcessOnly(sc, `^both servers restart with the features "([^"]+)" switched off$`, w.RestartWithout)

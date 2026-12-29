@@ -32,3 +32,18 @@ CREATE TABLE managed_user_groups (
     version     bigint      NOT NULL DEFAULT 1,
     UNIQUE (account_id, name)
 );
+
+-- An account's grants to chat channels, which the API calls managed user
+-- group integrations. The role_bindings of a grant are what the people in
+-- its channel may do in the account, those of another company excepted. The
+-- same channel in another account has a grant of its own.
+CREATE TABLE chat_channel_grants (
+    account_id  uuid        NOT NULL REFERENCES accounts ON DELETE RESTRICT,
+    id          uuid        PRIMARY KEY,
+    name        text        NOT NULL,
+    system      text        NOT NULL CHECK (system IN ('SLACK', 'MICROSOFT_TEAMS')),
+    channel_id  text        NOT NULL,
+    created_at  timestamptz NOT NULL,
+    version     bigint      NOT NULL DEFAULT 1,
+    CONSTRAINT chat_channel_grants_one UNIQUE (account_id, system, channel_id)
+);

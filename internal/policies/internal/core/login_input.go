@@ -45,9 +45,39 @@ func buildLoginInput(ctx context.Context, request accessapi.LoginRequest) (json.
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("build login input: %w", err)
 	}
-	subject := request.Session
-	if request.Account.IsZero() || request.At.IsZero() || subject.Member == nil || !subject.TeamsKnown {
+	if request.Account.IsZero() || request.At.IsZero() {
 		return nil, policyapi.ErrInput
+	}
+	spaces, roles, err := loginTargets(request)
+	if err != nil {
+		return nil, err
+	}
+	input := inputs.LoginInput{
+		Request: inputs.Value(inputs.Request{TimestampNS: inputs.Value(request.At.UnixNano()), RemoteIP: loginOptional(request.RemoteIP)}),
+		Spaces:  inputs.Value(spaces), Roles: inputs.Value(roles),
+	}
+	if request.Chat != nil {
+		err = chatInput(&input, request)
+	} else {
+		input.Session, err = loginSession(request.Session)
+	}
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(input)
+	if err != nil {
+		return nil, fmt.Errorf("encode login input: %w", policyapi.ErrInput)
+	}
+	if err := inputs.Validate(string(policyapi.Login), raw); err != nil {
+		return nil, policyapi.ErrInput
+	}
+	return raw, nil
+}
+
+func loginSession(subject accessapi.LoginSession) (inputs.Field[inputs.LoginSession], error) {
+	var none inputs.Field[inputs.LoginSession]
+	if subject.Member == nil || !subject.TeamsKnown {
+		return none, policyapi.ErrInput
 	}
 	session := inputs.LoginSession{
 		Machine: inputs.Value(subject.Machine), Member: inputs.Value(*subject.Member),
@@ -68,18 +98,18 @@ func buildLoginInput(ctx context.Context, request accessapi.LoginRequest) (json.
 		}
 		var admin inputs.Admin
 		if err := json.Unmarshal(raw, &admin); err != nil {
-			return nil, policyapi.ErrInput
+			return none, policyapi.ErrInput
 		}
 		session.Admin = inputs.Value(admin)
 	}
 	if identity := subject.Identity; identity != nil {
 		if identity.Member.IsZero() {
-			return nil, policyapi.ErrInput
+			return none, policyapi.ErrInput
 		}
 		federations := make(map[string]inputs.Federation, len(identity.Federations))
 		for _, federation := range identity.Federations {
 			if federation.Provider.IsZero() {
-				return nil, policyapi.ErrInput
+				return none, policyapi.ErrInput
 			}
 			federations[federation.Provider.String()] = inputs.Federation{ID: inputs.Value(federation.Subject)}
 		}
@@ -87,36 +117,30 @@ func buildLoginInput(ctx context.Context, request accessapi.LoginRequest) (json.
 			ULID: inputs.Value(identity.Member.String()), Federations: inputs.Value(federations),
 		})
 	}
+	return inputs.Value(session), nil
+}
+
+func loginTargets(request accessapi.LoginRequest) ([]inputs.Space, []inputs.Role, error) {
 	spaces := make([]inputs.Space, len(request.Spaces))
 	for i, space := range request.Spaces {
 		if space.ID.IsZero() || space.Slug == "" {
-			return nil, policyapi.ErrInput
+			return nil, nil, policyapi.ErrInput
 		}
 		spaces[i] = inputs.Space{ID: inputs.Value(space.Slug), Name: inputs.Value(space.Name), Labels: inputs.Value(slices.Clone(space.Labels))}
 	}
 	roles := make([]inputs.Role, len(request.Roles))
 	for i, role := range request.Roles {
 		if role.ID.IsZero() || role.Slug == "" {
-			return nil, policyapi.ErrInput
+			return nil, nil, policyapi.ErrInput
 		}
 		roles[i] = inputs.Role{ID: inputs.Value(role.Slug), Slug: inputs.Value(role.Slug), Name: inputs.Value(role.Name), ULID: inputs.Value(role.ID.String())}
 	}
-	raw, err := json.Marshal(inputs.LoginInput{
-		Request: inputs.Value(inputs.Request{TimestampNS: inputs.Value(request.At.UnixNano()), RemoteIP: loginOptional(request.RemoteIP)}),
-		Session: inputs.Value(session), Spaces: inputs.Value(spaces), Roles: inputs.Value(roles),
-	})
-	if err != nil {
-		return nil, fmt.Errorf("encode login input: %w", policyapi.ErrInput)
-	}
-	if err := inputs.Validate(string(policyapi.Login), raw); err != nil {
-		return nil, policyapi.ErrInput
-	}
-	return raw, nil
+	return spaces, roles, nil
 }
 
-func loginOptional(value *string) inputs.Field[string] {
+func loginOptional[T any](value *T) inputs.Field[T] {
 	if value == nil {
-		return inputs.Field[string]{}
+		return inputs.Field[T]{}
 	}
 	return inputs.Value(*value)
 }

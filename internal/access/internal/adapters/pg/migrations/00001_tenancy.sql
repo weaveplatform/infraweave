@@ -91,6 +91,9 @@ CREATE TABLE account_users (
     latest_groups   text[]      NOT NULL DEFAULT '{}',
     -- The Slack user that acts as the member in the account.
     slack_member_id text,
+    -- The Microsoft Teams user, by their Entra object ID, that acts as the
+    -- member in the account.
+    teams_user_id   text,
     -- Raised by every change of the row; the API serves it as the managed
     -- user's ETag.
     version         bigint      NOT NULL DEFAULT 1,
@@ -102,6 +105,8 @@ CREATE TABLE account_users (
 );
 CREATE INDEX account_users_account ON account_users (organization_id, account_id);
 CREATE INDEX account_users_member ON account_users (organization_id, member_id);
+CREATE INDEX account_users_slack ON account_users (account_id, slack_member_id) WHERE slack_member_id IS NOT NULL;
+CREATE INDEX account_users_teams ON account_users (account_id, lower(teams_user_id)) WHERE teams_user_id IS NOT NULL;
 
 -- The first time each member entered each account. It outlives the
 -- member's admission and sessions, so a member removed and admitted again

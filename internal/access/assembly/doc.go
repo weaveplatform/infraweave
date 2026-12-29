@@ -70,7 +70,8 @@
 // replica's session cache in step with infraweave_invalidate.
 // Authorizer is the authorization evaluator for every domain, from the
 // replica's per-account snapshots, and StateReader its decision on a read
-// of a stack's state from outside the stack's runs; Requirer is the middleware deciding
+// of a stack's state from outside the stack's runs; ChatAuthorizer decides
+// the requests of Slack and Microsoft Teams; Requirer is the middleware deciding
 // each API operation's action on its subject, finding a space by its slug,
 // a role binding's by its ID under its actor's kind, and another domain's
 // entity through the lookup ResolveSubjects
@@ -99,7 +100,7 @@
 // carries for the organization's entitlement, the account limits and the
 // features identity provider kinds need, the
 // access domain's adapters (oidc among them) and
-// its apikey, authn, authz, breakglass, group, linking, operator, orgadmin, scim, session,
+// its apikey, authn, authz, breakglass, chat, group, linking, operator, orgadmin, scim, session,
 // settings, space, sso, token and user packages, platform/cron and platform/queue for its
 // tasks, platform/outbox for its event, platform/crypt and
 // platform/crypt/signer, platform/sql/integrity, platform/sql/migrate,

@@ -32,6 +32,7 @@ type Server struct {
 	spaces   Spaces
 	streams  Streams
 	stacks   Stacks
+	slack    Slack
 	log      *slog.Logger
 }
 
@@ -44,6 +45,7 @@ type Deps struct {
 	Spaces   Spaces
 	Streams  Streams
 	Stacks   Stacks
+	Slack    Slack
 	Log      *slog.Logger
 }
 
@@ -52,7 +54,7 @@ func New(d Deps) Server {
 	if d.Log == nil {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
-	return Server{inbox: d.Inbox, webhooks: d.Webhooks, attempts: d.Attempts, spaces: d.Spaces, streams: d.Streams, stacks: d.Stacks, log: d.Log}
+	return Server{inbox: d.Inbox, webhooks: d.Webhooks, attempts: d.Attempts, spaces: d.Spaces, streams: d.Streams, stacks: d.Stacks, slack: d.Slack, log: d.Log}
 }
 
 // NotificationCount counts the open entries of the caller's account.

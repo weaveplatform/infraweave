@@ -158,3 +158,108 @@ CREATE TABLE webhook_failure_counts (
 
 COMMENT ON COLUMN webhook_failure_counts.failures IS
     'Deliveries that failed since the last one that did not; no row when there are none.';
+
+CREATE TABLE slack_app_config (
+    account_id uuid PRIMARY KEY,
+    id uuid NOT NULL UNIQUE,
+    client_id text CHECK (client_id <> ''),
+    client_secret_sealed bytea,
+    signing_secret_sealed bytea,
+    CHECK (num_nonnulls(client_id, client_secret_sealed, signing_secret_sealed) IN (0, 3))
+);
+
+COMMENT ON COLUMN slack_app_config.id IS
+    'Names the app in the address Slack sends requests to. It outlives the credentials, because an app is made from an address before it has any.';
+
+CREATE TABLE slack_oauth_states (
+    state_hash bytea PRIMARY KEY,
+    account_id uuid NOT NULL,
+    actor_id uuid NOT NULL,
+    app_id text NOT NULL,
+    environment text NOT NULL CHECK (environment IN ('COMMERCIAL', 'GOVSLACK')),
+    expires_at timestamptz NOT NULL
+);
+
+CREATE INDEX slack_oauth_states_expires_at ON slack_oauth_states (expires_at);
+CREATE INDEX slack_oauth_states_account ON slack_oauth_states (account_id);
+
+COMMENT ON TABLE slack_oauth_states IS
+    'Attempts to connect a workspace, by the SHA-256 of the state Slack sends back. Finishing one deletes it.';
+
+CREATE TABLE slack_integrations (
+    account_id uuid PRIMARY KEY,
+    app_id text NOT NULL,
+    environment text NOT NULL CHECK (environment IN ('COMMERCIAL', 'GOVSLACK')),
+    team_id text NOT NULL CHECK (team_id <> ''),
+    team_name text NOT NULL,
+    bot_token_sealed bytea NOT NULL,
+    connected_at timestamptz NOT NULL,
+    CONSTRAINT slack_integrations_workspace UNIQUE (app_id, team_id)
+);
+
+COMMENT ON COLUMN slack_integrations.app_id IS
+    'The app''s name in its inbound address: default, default-gov, or slack_app_config.id. With the workspace it names one account, so that a request of an app that several accounts share acts in one of them only.';
+
+CREATE TABLE slack_messages (
+    account_id uuid NOT NULL,
+    team_id text NOT NULL,
+    channel_id text NOT NULL,
+    subject text NOT NULL CHECK (subject <> ''),
+    run_id uuid,
+    ts text CHECK (ts <> ''),
+    last_state_version bigint NOT NULL DEFAULT 0,
+    show_changes boolean NOT NULL DEFAULT false,
+    mention_users text[] NOT NULL DEFAULT '{}',
+    mention_groups text[] NOT NULL DEFAULT '{}',
+    updated_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, team_id, channel_id, subject)
+);
+
+CREATE INDEX slack_messages_run ON slack_messages (account_id, run_id) WHERE run_id IS NOT NULL;
+CREATE INDEX slack_messages_updated_at ON slack_messages (updated_at);
+
+COMMENT ON COLUMN slack_messages.team_id IS
+    'The workspace the message is in, so that an account that connects another one starts anew there.';
+COMMENT ON COLUMN slack_messages.subject IS
+    'run: and the run''s ID, or thread: and the SHA-256 of a policy''s thread key.';
+COMMENT ON COLUMN slack_messages.run_id IS
+    'The run the message shows, null for the first message of a thread; a deleted run keeps its message.';
+COMMENT ON COLUMN slack_messages.ts IS
+    'Slack''s ID of the message, null until it is posted.';
+
+CREATE TABLE stack_slack_subscriptions (
+    account_id uuid NOT NULL,
+    team_id text NOT NULL,
+    channel_id text NOT NULL,
+    channel_name text NOT NULL,
+    stack_id uuid,
+    module_id uuid,
+    created_at timestamptz NOT NULL,
+    CHECK (num_nonnulls(stack_id, module_id) = 1)
+);
+
+CREATE UNIQUE INDEX stack_slack_subscriptions_stack ON stack_slack_subscriptions (account_id, stack_id, team_id, channel_id) WHERE stack_id IS NOT NULL;
+CREATE UNIQUE INDEX stack_slack_subscriptions_module ON stack_slack_subscriptions (account_id, module_id, team_id, channel_id) WHERE module_id IS NOT NULL;
+
+COMMENT ON COLUMN stack_slack_subscriptions.team_id IS
+    'The workspace the channel is in: a subscription counts only while the account is connected to it.';
+
+CREATE TABLE slack_requests (
+    account_id uuid NOT NULL,
+    digest text NOT NULL CHECK (digest <> ''),
+    request_sealed bytea NOT NULL,
+    done boolean NOT NULL DEFAULT false,
+    answer text NOT NULL DEFAULT '',
+    answer_public boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, digest)
+);
+
+CREATE INDEX slack_requests_created_at ON slack_requests (created_at);
+
+COMMENT ON TABLE slack_requests IS
+    'Commands and buttons Slack sent, each once however often it was sent.';
+COMMENT ON COLUMN slack_requests.digest IS
+    'SHA-256 of the request''s body, which names each command and press.';
+COMMENT ON COLUMN slack_requests.request_sealed IS
+    'What was asked, by whom, and the address that takes the answer, which anybody who knows it can write to.';

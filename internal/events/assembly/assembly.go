@@ -17,11 +17,15 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/http"
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/metrics"
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/pg"
+	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/slack"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/calling"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/chatting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/commenting"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/delivery"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/inbox"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/posting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/rendering"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/routing"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/sending"
@@ -191,7 +195,8 @@ var AssessUsage = queue.Kind{Name: "events.worker_usage", Queue: queue.Maintenan
 
 // Deps binds the platform and the other domains to the events domain.
 // NotificationsAllowed reports whether an account has notification
-// policies, and WebhooksAllowed whether it has webhooks. Public is the address the links in notifications start with.
+// policies, WebhooksAllowed whether it has webhooks and SlackAllowed whether
+// it has Slack. Public is the address the links in notifications start with.
 type Deps struct {
 	DB       queue.DB
 	Keys     pg.Sealer
@@ -203,6 +208,7 @@ type Deps struct {
 	Inbox    InboxSettings
 	Webhooks WebhookSettings
 	Streams  StreamSettings
+	Slack    SlackSettings
 	// Retention is how long the outbox keeps an event, and so how far back a
 	// stream goes on.
 	Retention time.Duration
@@ -216,17 +222,21 @@ type Deps struct {
 	PolicyInputs         policyapi.NotificationInputBuilder
 	Runs                 policyapi.EventRuns
 	RunFacts             runsapi.CheckFacts
+	RunCards             runsapi.RunCards
+	RunActions           runsapi.Actions
 	Logs                 runsapi.PhaseLogs
 	RunLogs              runsapi.LogFollower
 	Expressions          rendering.Expressions
 	Accounts             accessapi.Accounts
 	Authz                accessapi.Authorizer
+	ChatAccess           accessapi.ChatAuthorizer
 	Spaces               accessapi.Spaces
 	Stacks               stacksapi.Stacks
 	Modules              registryapi.Modules
 	Samples              workersapi.AccountSamples
 	NotificationsAllowed func(context.Context, kernel.AccountID) (bool, error)
 	WebhooksAllowed      func(context.Context, kernel.AccountID) (bool, error)
+	SlackAllowed         func(context.Context, kernel.AccountID) (bool, error)
 	Public               string
 }
 
@@ -245,6 +255,10 @@ type Domain struct {
 	attempts  *calling.Log
 	streams   *streaming.Service
 	stacks    stacksapi.Stacks
+	slack     *connecting.Service
+	slackChat *posting.Service
+	slackActs *chatting.Service
+	fromSlack *slack.Receiver
 	log       *slog.Logger
 	spaces    accessapi.Spaces
 	feedback  vcsapi.Feedback
@@ -259,7 +273,7 @@ func New(d Deps) (*Domain, error) {
 // build constructs the domain with the sinks a notification policy's rules
 // may name, which running picks given the domain's own.
 func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
-	if err := errors.Join(d.Settings.Validate(), d.Usage.Validate(), d.Inbox.Validate(), d.Webhooks.Validate(), d.Streams.Validate()); err != nil {
+	if err := errors.Join(d.Settings.Validate(), d.Usage.Validate(), d.Inbox.Validate(), d.Webhooks.Validate(), d.Streams.Validate(), d.Slack.Validate()); err != nil {
 		return nil, err
 	}
 	guard, err := egress.New(d.Webhooks.BlockedCIDRs)
@@ -295,8 +309,30 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		Events: d.Events, Logs: d.RunLogs, Authz: d.Authz, Recheck: accessapi.Recheck, Metrics: observed, Now: d.Now,
 		Settings: streaming.Settings{PerIdentity: d.Streams.MaxPerIdentity, PerReplica: d.Streams.MaxPerReplica, Buffer: d.Streams.Buffer, Retention: d.Retention},
 	})
+	slackClient := slack.New(d.Slack.hosts())
+	slackApps := connecting.New(connecting.Deps{
+		Store: store, Slack: slackClient, Installation: connecting.Installation{Commercial: d.Slack.credentials(), Gov: d.Slack.GovSlack.credentials()},
+		Public: d.Public, Atomic: atomic, Now: d.Now,
+	})
+	slackCalls := slack.NewChat(slackClient, store)
+	slackChat := posting.New(posting.Deps{
+		Name: routing.Slack, System: "Slack", Store: store, Chat: slackCalls, Runs: d.RunCards, Stacks: d.Stacks, Modules: d.Modules,
+		Allowed: d.SlackAllowed, Public: d.Public, Now: d.Now,
+		// A replay would post the message again.
+		Atomic: func(ctx context.Context, run func(context.Context) error) error {
+			return tx.Do(ctx, d.DB, tx.Options{NoRetry: true}, run) //nolint:wrapcheck // each step names itself
+		},
+	})
+	slackActs := chatting.New(chatting.Deps{
+		Name: "Slack", Docs: slackDocs, Store: store, System: slackCalls, Messages: slackChat, Access: d.ChatAccess, Runs: d.RunActions, Cards: d.RunCards,
+		Stacks: d.Stacks, Modules: d.Modules, Allowed: d.SlackAllowed, Atomic: atomic, Now: d.Now, Log: d.Log,
+		Enqueue: func(ctx context.Context, key chatting.Key) error {
+			_, err := q.EnqueueTx(ctx, chatting.Kind, key, queue.Account(key.Account.ULID), queue.UniqueKey(key.Digest))
+			return err //nolint:wrapcheck // the queue names the kind
+		},
+	})
 	comments := commenting.New(commenting.Deps{Comments: d.Comments, Atomic: atomic})
-	sinks := running(entries, calls, comments)
+	sinks := running(entries, calls, comments, slackChat)
 	names := make([]string, 0, len(sinks))
 	for _, sink := range sinks {
 		names = append(names, sink.Name())
@@ -306,9 +342,24 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 			Store: store, Feedback: d.Feedback, Complete: q.CompleteTx, Metrics: observed, Now: d.Now, Atomic: atomic,
 		}),
 		router: routing.New(routing.Deps{
-			Store: store, Evaluator: d.Policies, Inputs: d.PolicyInputs, Runs: d.Runs, Accounts: d.Accounts, Webhooks: hooks.ReachableFrom,
-			Allowed: d.NotificationsAllowed, Hooked: d.WebhooksAllowed, Owned: hooks.Called, Modules: d.Modules, Sinks: names, Metrics: observed, Public: d.Public, Now: d.Now,
-			Atomic: atomic, Complete: q.CompleteTx, PullRequests: func(ctx context.Context, account kernel.AccountID, match vcsapi.PullRequestMatch) ([]kernel.ULID, error) {
+			Store:     store,
+			Evaluator: d.Policies,
+			Inputs:    d.PolicyInputs,
+			Runs:      d.Runs,
+			Accounts:  d.Accounts,
+			Webhooks:  hooks.ReachableFrom,
+			Allowed:   d.NotificationsAllowed,
+			Hooked:    d.WebhooksAllowed,
+			Owned:     hooks.Called,
+			Chats:     map[string]routing.Follow{routing.Slack: slackChat.Follow},
+			Modules:   d.Modules,
+			Sinks:     names,
+			Metrics:   observed,
+			Public:    d.Public,
+			Now:       d.Now,
+			Atomic:    atomic,
+			Complete:  q.CompleteTx,
+			PullRequests: func(ctx context.Context, account kernel.AccountID, match vcsapi.PullRequestMatch) ([]kernel.ULID, error) {
 				return d.Comments.Find(ctx, account, match) //nolint:wrapcheck // the VCS domain names the read
 			},
 			Enqueue: func(ctx context.Context, key port.Key) error {
@@ -330,6 +381,10 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		spaces:    d.Spaces,
 		streams:   streams,
 		stacks:    d.Stacks,
+		slack:     slackApps,
+		slackChat: slackChat,
+		slackActs: slackActs,
+		fromSlack: slack.NewReceiver(slack.ReceiverDeps{Apps: slackApps, Requests: slackActs, Hosts: d.Slack.hosts(), Now: d.Now, Log: d.Log}),
 		log:       d.Log,
 		feedback:  d.Feedback,
 		retention: d.Settings.Retention,
@@ -358,7 +413,7 @@ func Surfaces() []expr.Surface { return []expr.Surface{rendering.Surface()} }
 
 // Jobs are the domain's job handlers, which the scheduler registers.
 func (d *Domain) Jobs() []queue.Registration {
-	return []queue.Registration{{Kind: sending.Kind, Handler: d.sender.Deliver}}
+	return []queue.Registration{{Kind: sending.Kind, Handler: d.sender.Deliver}, {Kind: chatting.Kind, Handler: d.slackActs.Act}}
 }
 
 // EventsAPI is the domain's partial of the API's strict server, which
@@ -371,7 +426,7 @@ func (d *Domain) API() EventsAPI {
 	if d == nil {
 		return EventsAPI{}
 	}
-	return http.New(http.Deps{Inbox: d.inbox, Webhooks: d.webhooks, Attempts: d.attempts, Spaces: d.spaces, Streams: d.streams, Stacks: d.stacks, Log: d.log})
+	return http.New(http.Deps{Inbox: d.inbox, Webhooks: d.webhooks, Attempts: d.attempts, Spaces: d.spaces, Streams: d.streams, Stacks: d.stacks, Slack: d.slack, Log: d.log})
 }
 
 // WatchStreams wakes the open streams that a message on notify.Events or
@@ -398,9 +453,22 @@ func (d *Domain) WebhookSpaceOf() accessapi.SpaceOf { return d.webhooks.SpaceOf 
 // SpaceGuard refuses deleting a space a webhook lives in.
 func (d *Domain) SpaceGuard() accessapi.SpaceGuard { return d.webhooks.SpaceGuard() }
 
-// WebhookReader reads the webhooks of stacks and modules for their views,
-// back edges internal/app binds after it constructs this domain.
-func (d *Domain) WebhookReader() stacksapi.WebhookReader { return d.webhooks.Reader() }
+// EventIntegrations reads the webhooks and Slack channels of stacks and modules
+// for their views, back edges internal/app binds after it constructs this
+// domain.
+func (d *Domain) EventIntegrations() stacksapi.EventIntegrations {
+	return integrations{Reader: d.webhooks.Reader(), slack: d.slackChat}
+}
+
+type integrations struct {
+	webhooks.Reader
+
+	slack *posting.Service
+}
+
+func (i integrations) SlackChannels(ctx context.Context, account kernel.AccountID, owners []kernel.ULID) (map[kernel.ULID][]string, error) {
+	return i.slack.Subscribed(ctx, account, owners) //nolint:wrapcheck // the store names the read
+}
 
 // WebhookOwner deletes the webhooks of a stack or module with it.
 type WebhookOwner interface {
@@ -411,11 +479,16 @@ type WebhookOwner interface {
 // WebhookOwner is the domain's part in deletes of stacks and modules.
 func (d *Domain) WebhookOwner() WebhookOwner { return d.webhooks.OwnerGuard() }
 
-// Count sets the count of account's named webhooks on into.
+// Count sets the counts of account's named webhooks and of its Slack
+// workspace on into.
 func (d *Domain) Count(ctx context.Context, account kernel.AccountID, into *api.IntegrationsCount) error {
 	n, err := d.webhooks.Count(ctx, account)
+	if err != nil {
+		return err //nolint:wrapcheck // the store names the read
+	}
 	into.Webhooks = n
-	return err //nolint:wrapcheck // the store names the read
+	into.Slack, err = d.slack.Count(ctx, account)
+	return err //nolint:wrapcheck // as above
 }
 
 // Subscribe binds the commit checks' consumer to VCS feedback's event
@@ -441,13 +514,13 @@ func (d *Domain) Consume(ctx context.Context, event outbox.Event, job queue.Job)
 }
 
 // Cron is the hourly retention of the delivery records, with the webhooks'
-// requests, and of the inbox and
-// the daily worker usage assessment.
+// requests and the chat messages, and of the inbox, and the daily worker usage
+// assessment.
 func (d *Domain) Cron() []cron.Task {
 	return []cron.Task{{
 		Kind: Prune, Every: time.Hour,
 		Handler: func(ctx context.Context, _ queue.Job) error {
-			return errors.Join(d.sinks.Prune(ctx, d.retention), d.attempts.Prune(ctx, d.retention))
+			return errors.Join(d.sinks.Prune(ctx, d.retention), d.attempts.Prune(ctx, d.retention), d.slackChat.Prune(ctx), d.slackActs.Prune(ctx))
 		},
 	}, {
 		Kind: AssessUsage, Every: 24 * time.Hour,

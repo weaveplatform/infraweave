@@ -33,6 +33,11 @@ const (
 	PrincipalAnonymous    PrincipalKind = "anonymous"
 )
 
+// PrincipalChat is a person who acts from a chat channel and is no managed
+// user. No credential stands for them, so no request authenticates as one, and
+// PrincipalKinds leaves it out.
+const PrincipalChat PrincipalKind = "chat"
+
 // PrincipalKinds are every kind, in the order the authentication design
 // lists them.
 //

@@ -706,6 +706,34 @@ func (UnimplementedStrict) IntegrationsCount(context.Context, IntegrationsCountR
 	return nil, &problem.NotImplementedError{OperationID: "integrationsCount", Route: "GET /integrations-count"}
 }
 
+func (UnimplementedStrict) IsGovSlackAvailable(context.Context, IsGovSlackAvailableRequestObject) (IsGovSlackAvailableResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "isGovSlackAvailable", Route: "GET /is-gov-slack-available"}
+}
+
+func (UnimplementedStrict) ManagedUserGroupIntegrations(context.Context, ManagedUserGroupIntegrationsRequestObject) (ManagedUserGroupIntegrationsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "managedUserGroupIntegrations", Route: "GET /managed-user-group-integrations"}
+}
+
+func (UnimplementedStrict) ManagedUserGroupIntegrationCreate(context.Context, ManagedUserGroupIntegrationCreateRequestObject) (ManagedUserGroupIntegrationCreateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "managedUserGroupIntegrationCreate", Route: "POST /managed-user-group-integrations"}
+}
+
+func (UnimplementedStrict) ManagedUserGroupIntegrationDelete(context.Context, ManagedUserGroupIntegrationDeleteRequestObject) (ManagedUserGroupIntegrationDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "managedUserGroupIntegrationDelete", Route: "DELETE /managed-user-group-integrations/{managedUserGroupIntegrationId}"}
+}
+
+func (UnimplementedStrict) ManagedUserGroupIntegration(context.Context, ManagedUserGroupIntegrationRequestObject) (ManagedUserGroupIntegrationResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "managedUserGroupIntegration", Route: "GET /managed-user-group-integrations/{managedUserGroupIntegrationId}"}
+}
+
+func (UnimplementedStrict) ManagedUserGroupIntegrationPatch(context.Context, ManagedUserGroupIntegrationPatchRequestObject) (ManagedUserGroupIntegrationPatchResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "managedUserGroupIntegrationPatch", Route: "PATCH /managed-user-group-integrations/{managedUserGroupIntegrationId}"}
+}
+
+func (UnimplementedStrict) ManagedUserGroupIntegrationUpdate(context.Context, ManagedUserGroupIntegrationUpdateRequestObject) (ManagedUserGroupIntegrationUpdateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "managedUserGroupIntegrationUpdate", Route: "PUT /managed-user-group-integrations/{managedUserGroupIntegrationId}"}
+}
+
 func (UnimplementedStrict) ManagedUserGroups(context.Context, ManagedUserGroupsRequestObject) (ManagedUserGroupsResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "managedUserGroups", Route: "GET /managed-user-groups"}
 }
@@ -1424,6 +1452,30 @@ func (UnimplementedStrict) SessionDelete(context.Context, SessionDeleteRequestOb
 
 func (UnimplementedStrict) SharedModulesV2(context.Context, SharedModulesV2RequestObject) (SharedModulesV2ResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "sharedModulesV2", Route: "GET /shared-modules-v2"}
+}
+
+func (UnimplementedStrict) SlackAppConfigDelete(context.Context, SlackAppConfigDeleteRequestObject) (SlackAppConfigDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "slackAppConfigDelete", Route: "DELETE /slack-app-config"}
+}
+
+func (UnimplementedStrict) SlackAppConfig(context.Context, SlackAppConfigRequestObject) (SlackAppConfigResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "slackAppConfig", Route: "GET /slack-app-config"}
+}
+
+func (UnimplementedStrict) SlackAppConfigSet(context.Context, SlackAppConfigSetRequestObject) (SlackAppConfigSetResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "slackAppConfigSet", Route: "POST /slack-app-config/set"}
+}
+
+func (UnimplementedStrict) SlackAppManifest(context.Context, SlackAppManifestRequestObject) (SlackAppManifestResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "slackAppManifest", Route: "GET /slack-app-manifest"}
+}
+
+func (UnimplementedStrict) SlackIntegration(context.Context, SlackIntegrationRequestObject) (SlackIntegrationResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "slackIntegration", Route: "GET /slack-integration"}
+}
+
+func (UnimplementedStrict) SlackOauthRedirect(context.Context, SlackOauthRedirectRequestObject) (SlackOauthRedirectResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "slackOauthRedirect", Route: "POST /slack-integration/oauth/redirect"}
 }
 
 func (UnimplementedStrict) SearchSpaceContexts(context.Context, SearchSpaceContextsRequestObject) (SearchSpaceContextsResponseObject, error) {

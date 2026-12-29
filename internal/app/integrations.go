@@ -14,7 +14,7 @@ type Counter func(ctx context.Context, acct kernel.AccountID, into *api.Integrat
 
 // counters are the domains' Counters: the cloud domain's counts aws and
 // azure, the vcs domain's github, gitlab, bitbucketCloud,
-// bitbucketDatacenter and azureDevOps, the events domain's webhooks. A kind no domain counts answers
+// bitbucketDatacenter and azureDevOps, the events domain's webhooks and slack. A kind no domain counts answers
 // 0. A nil domain, in a test that constructs none, counts nothing.
 func counters(d Domains) []Counter {
 	var out []Counter

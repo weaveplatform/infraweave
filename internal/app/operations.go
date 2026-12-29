@@ -24,6 +24,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/app/config"
+	eventsassembly "github.com/weaveplatform/infraweave/internal/events/assembly"
 	"github.com/weaveplatform/infraweave/internal/features"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -709,6 +710,22 @@ var apiOperations = sync.OnceValue(func() Operations {
 	// ref: decision 0003 § "API surfaces"; decision 0012
 	ops[http.MethodPost+" "+vcsassembly.WebhookPattern] = Operation{
 		Public: true, Unkeyed: true, OwnBodyBound: true, Cost: ratelimit.Expensive,
+	}
+	// What Slack sends is as a provider's webhook is: the signature of the app
+	// in its address is the credential, which the handler checks over the raw
+	// body, and Slack's own IDs deduplicate. All of Slack sends from a few
+	// addresses, so it is a standard draw on them, not an expensive one.
+	// ref: decision 0015 § "Slack, Teams and pull requests"
+	ops[http.MethodPost+" "+eventsassembly.SlackInboundPattern] = Operation{
+		Public: true, Unkeyed: true, OwnBodyBound: true, Cost: ratelimit.Standard,
+	}
+	// Slack sends the browser of the admin who connects a workspace back here,
+	// so the page needs the session that slackOauthRedirect was called with and
+	// the same access.
+	ops[http.MethodGet+" "+eventsassembly.SlackCallbackPattern] = Operation{
+		Cost:     ratelimit.Standard,
+		Gate:     featuresapi.Gate{Feature: "slack"},
+		Required: &accessapi.Required{Action: accessapi.ActionAccountAdmin, Subject: accessapi.Subject{Kind: accessapi.SubjectAccount}},
 	}
 	// The break-glass login is a page, not an operation of either API, but
 	// the same controls stand in front of it: no credential, and each

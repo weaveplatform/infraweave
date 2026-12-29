@@ -224,7 +224,7 @@ the owning record beside it.
 | `webhook_deliveries` | `exchange_sealed`, the request's and the answer's headers and the failure | webhook, status, time | decision 0015 |
 | `routed_events` | `occurrence_sealed`, what an event's messages are written from | event, time | decision 0015 |
 | `slack_app_config` | `client_secret_sealed`, `signing_secret_sealed` | client ID | decision 0015 |
-| `slack_integrations` | `tokens_sealed` | team | decision 0015 |
+| `slack_integrations` | `bot_token_sealed` | team, environment and app | decision 0015 |
 | `teams_app_config` | `client_secret_sealed` | tenant, app ID, cloud | decision 0015 |
 | `identity_providers` | `secret_sealed` (an OIDC client secret, a SAML SP private key or a GitHub OAuth secret) | kind, name and the rest of the settings | [0006](0006-authentication-and-tokens.md) |
 | `signing_keys` | `private_key_sealed` | public key, `kid`, state | [0006](0006-authentication-and-tokens.md) |

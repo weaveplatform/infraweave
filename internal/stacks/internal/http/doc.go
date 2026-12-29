@@ -39,9 +39,9 @@
 // from the stacksapi.StackSchedules BindSchedules binds, read once for a
 // whole page and empty until one is bound; integrations is answered for
 // every stack. Its notificationCount comes from the kernel.NotificationCounts
-// BindNotificationCounts binds, 0 until one is bound, and the webhooks among
-// its integrations from the stacksapi.WebhookReader BindWebhooks binds,
-// without their secrets. The run that set its state and when, its last apply, its
+// BindNotificationCounts binds, 0 until one is bound, and the webhooks and
+// Slack channels among its integrations from the stacksapi.EventIntegrations
+// BindEventIntegrations binds, without the webhooks' secrets. The run that set its state and when, its last apply, its
 // failed destroy run and, while it is disabled, the run that destroyed it
 // come from the same StackStatus, and its apiHost from the
 // stacksapi.PullRequestReader. Unbound

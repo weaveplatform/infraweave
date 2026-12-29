@@ -209,7 +209,7 @@ func TestAccAStacksAndAModulesWebhooksAreShownAndGoWithThem(t *testing.T) {
 	}
 	shown := func() int {
 		t.Helper()
-		all, err := s.domain.WebhookReader().Webhooks(t.Context(), w.account, []kernel.ULID{stack.ID, module.ID})
+		all, err := s.domain.EventIntegrations().Webhooks(t.Context(), w.account, []kernel.ULID{stack.ID, module.ID})
 		if err != nil {
 			t.Fatal(err)
 		}

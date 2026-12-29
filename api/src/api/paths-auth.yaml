@@ -175,16 +175,17 @@ components:
       type: object
       x-graphql-type: IdentityFederation
     OAuthRedirect:
-      description: Where a client sends a browser to sign in through the organization's GitHub OAuth provider.
+      description: >-
+        Where a client sends a browser to continue at another service: to sign in through the organization's GitHub OAuth provider, or to accept a Slack app.
       properties:
         enabled:
-          description: Whether the organization has an enabled GitHub OAuth provider to sign in through; when false, providerUrl and temporaryToken are empty.
+          description: Whether there is a service to continue at, for a sign-in an enabled GitHub OAuth provider of the organization; when false, providerUrl and temporaryToken are empty.
           type: boolean
         providerUrl:
-          description: GitHub's authorization URL, with a PKCE S256 challenge, the state and the scopes read:org and user:email.
+          description: The service's authorization URL with the state and the scopes; GitHub's holds a PKCE S256 challenge too.
           type: string
         temporaryToken:
-          description: The value that binds the sign-in to the client for 10 minutes, which oauthToken takes back beside GitHub's code and state.
+          description: The value that binds the sign-in to the client for 10 minutes, which oauthToken takes back beside GitHub's code and state; empty for Slack.
           type: string
       required:
         - enabled

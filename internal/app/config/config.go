@@ -13,6 +13,7 @@ import (
 
 	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
 	cloudassembly "github.com/weaveplatform/infraweave/internal/cloud/assembly"
+	eventsassembly "github.com/weaveplatform/infraweave/internal/events/assembly"
 	featuresassembly "github.com/weaveplatform/infraweave/internal/features/assembly"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
@@ -70,8 +71,13 @@ type Config struct {
 	// repository's host and provider API locations.
 	//
 	// ref: decision 0012
-	VCS    vcsassembly.Settings `mapstructure:"vcs"`
-	Policy PolicySettings       `mapstructure:"policy"`
+	VCS vcsassembly.Settings `mapstructure:"vcs"`
+	// Slack is the events domain's: the Slack apps of the installation, which
+	// accounts without an app of their own use, and where Slack is.
+	//
+	// ref: decision 0015
+	Slack  eventsassembly.SlackSettings `mapstructure:"slack"`
+	Policy PolicySettings               `mapstructure:"policy"`
 	// Worker is the workers domain's: the longest a worker's poll is
 	// held, and how long a worker goes unseen before it is offline.
 	//
@@ -144,6 +150,7 @@ func Defaults() Config {
 		Log:         observe.LogDefaults(),
 		Queue:       queue.Defaults(),
 		Events:      defaultEventsSettings(),
+		Slack:       eventsassembly.DefaultSlack(),
 		Secrets:     crypt.Defaults(),
 		Expressions: expr.Defaults(),
 
@@ -294,6 +301,7 @@ func Load(fs *pflag.FlagSet) (*Config, error) {
 		c.Log.Validate(),
 		c.Queue.Validate(),
 		c.Events.Validate(),
+		c.Slack.Validate(),
 		c.Secrets.Validate(),
 		c.Expressions.Validate(),
 		c.ObjectStore.Validate(),

@@ -159,7 +159,7 @@ func TestAccManagedVersions(t *testing.T) {
 	if u := alice(); u.Version != 1 {
 		t.Fatalf("an admission's version = %d", u.Version)
 	}
-	if _, err := x.s.SetSlackMemberID(ctx, x.acct, x.member, stale, "U1",
+	if _, err := x.s.SetChatIDs(ctx, x.acct, x.member, stale, user.ChatIDs{SlackMemberID: "U1"},
 		onTrail(x, user.ActionUpdate)); !errors.Is(err, kernel.ErrStale) {
 		t.Errorf("a stale update = %v", err)
 	}
@@ -173,7 +173,7 @@ func TestAccManagedVersions(t *testing.T) {
 	if n := accountTrail(t, x, user.ActionUpdate) + accountTrail(t, x, user.ActionDelete); n != 0 {
 		t.Errorf("the stale writes left %d trail entries", n)
 	}
-	u, err := x.s.SetSlackMemberID(ctx, x.acct, x.member, kernel.ExpectVersions(1), "U1",
+	u, err := x.s.SetChatIDs(ctx, x.acct, x.member, kernel.ExpectVersions(1), user.ChatIDs{SlackMemberID: "U1"},
 		onTrail(x, user.ActionUpdate))
 	if err != nil || u.SlackMemberID != "U1" || u.Version != 2 {
 		t.Errorf("an update naming the version = %+v, %v", u, err)

@@ -39,9 +39,17 @@ func Held() []integrity.Held {
 		{Entity: "account", Table: "webhook_secret_headers", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "webhook_deliveries", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "webhook_failure_counts", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "slack_app_config", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "slack_oauth_states", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "slack_integrations", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "slack_messages", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "stack_slack_subscriptions", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "slack_requests", Columns: []string{"account_id"}},
 		{Entity: "space", Table: "webhooks", Columns: []string{"account_id", "space_id"}},
 		{Entity: "stack", Table: "webhooks", Columns: []string{"account_id", "stack_id"}},
 		{Entity: "module", Table: "webhooks", Columns: []string{"account_id", "module_id"}},
+		{Entity: "stack", Table: "stack_slack_subscriptions", Columns: []string{"account_id", "stack_id"}},
+		{Entity: "module", Table: "stack_slack_subscriptions", Columns: []string{"account_id", "module_id"}},
 	}
 }
 
@@ -54,7 +62,7 @@ var occurrence = crypt.Column{Table: "routed_events", Name: "occurrence_sealed",
 
 // SealedColumns are the events stream's sealed columns.
 func SealedColumns() []crypt.Column {
-	return []crypt.Column{occurrence, webhookSecret, webhookHeader, webhookExchange}
+	return []crypt.Column{occurrence, webhookSecret, webhookHeader, webhookExchange, slackClientSecret, slackSigningSecret, slackBotToken, slackRequest}
 }
 
 // Sealer seals a column's values and opens them; crypt.Keyring is one.
@@ -126,7 +134,10 @@ DELETE FROM `+table+` d USING old WHERE d.ctid = old.ctid`, before, limit)
 // and answers the larger count, as Prune does.
 func (s *Store) Purge(ctx context.Context, account kernel.ULID, limit int) (int64, error) {
 	var most int64
-	for _, table := range append([]string{"worker_usage_assessments", "notifications", "webhook_secret_headers", "webhook_failure_counts", "webhooks"}, tables...) {
+	for _, table := range append([]string{
+		"worker_usage_assessments", "notifications", "webhook_secret_headers", "webhook_failure_counts", "webhooks",
+		"slack_messages", "slack_requests", "stack_slack_subscriptions", "slack_oauth_states", "slack_integrations", "slack_app_config",
+	}, tables...) {
 		tag, err := tx.Q(ctx, s.db).Exec(ctx, `
 WITH old AS (
     SELECT ctid FROM `+table+` WHERE account_id = $1
