@@ -41,26 +41,28 @@ type destroyKey struct {
 
 // gcpWorkerClusterDestroyBound bounds the destroy of gcp's worker cluster,
 // a regional GKE cluster whose node pool, cluster, router and NAT, subnet
-// and network go one after another: the slowest stage of any teardown,
-// more than 28 minutes in a live run. It sets LongestTeardown, and so the
-// cleanupSeconds each environment.yaml must reach.
+// and network go one after another: more than 28 minutes in a live run. No
+// bound is longer, so it sets LongestTeardown, and so the cleanupSeconds each environment.yaml must reach.
 const gcpWorkerClusterDestroyBound = 40 * time.Minute
 
 // destroyBounds bound each stage's destroy, sized from the destroys of
-// live aws runs: a worker pool deployment 19 seconds; worker clusters
+// live runs: a worker pool deployment 19 seconds; worker clusters
 // 4m58s on aws and 6m49s on azure, and gcp's as its own bound says; the
 // aws hosting deployment 5m43s, where its README allows 10 to 15 minutes
-// and the gcp one's about 10; the run-sources stage 7 seconds. Each leaves
-// room above the slowest seen, and a worker cluster on a cloud without its
-// own bound takes gcp's, the longest. A destroy past its bound is stuck,
-// and waiting longer only spends the cleanup bound the other stages need.
+// and the gcp one's about 10; the azure one about 27 minutes, 25m29s
+// of them its Container Apps environment, which Azure deletes in one
+// operation; the run-sources stage 7 seconds. Each leaves room above the
+// slowest seen, and a worker cluster on a cloud without its own bound takes
+// gcp's, the longest. A destroy past its bound is stuck, and waiting longer
+// only spends the cleanup bound the other stages need.
 var destroyBounds = map[destroyKey]time.Duration{
-	{capabilityprofile.RootWorkerPoolDeployment, ""}: 10 * time.Minute,
-	{capabilityprofile.RootWorkerCluster, "aws"}:     15 * time.Minute,
-	{capabilityprofile.RootWorkerCluster, "azure"}:   20 * time.Minute,
-	{capabilityprofile.RootWorkerCluster, "gcp"}:     gcpWorkerClusterDestroyBound,
-	{capabilityprofile.RootWorkerCluster, ""}:        gcpWorkerClusterDestroyBound,
-	{capabilityprofile.RootHostingDeployment, ""}:    25 * time.Minute,
+	{capabilityprofile.RootWorkerPoolDeployment, ""}:   10 * time.Minute,
+	{capabilityprofile.RootWorkerCluster, "aws"}:       15 * time.Minute,
+	{capabilityprofile.RootWorkerCluster, "azure"}:     20 * time.Minute,
+	{capabilityprofile.RootWorkerCluster, "gcp"}:       gcpWorkerClusterDestroyBound,
+	{capabilityprofile.RootWorkerCluster, ""}:          gcpWorkerClusterDestroyBound,
+	{capabilityprofile.RootHostingDeployment, "azure"}: 40 * time.Minute,
+	{capabilityprofile.RootHostingDeployment, ""}:      25 * time.Minute,
 }
 
 // teardownOverhead is what a teardown spends outside its longest destroy:

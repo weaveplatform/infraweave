@@ -169,5 +169,5 @@ Destroy needs the same `az` sign-in as apply. It first removes the hostname
 from the app, because Container Apps refuses to delete a certificate that a
 hostname uses. It then deletes the rest and purges the vault, so a later
 apply can reuse the name. Deleting the environment and the server takes
-10 to 20 minutes. Container Apps deletes the infrastructure group with the
+about 27 minutes. Container Apps deletes the infrastructure group with the
 environment.
