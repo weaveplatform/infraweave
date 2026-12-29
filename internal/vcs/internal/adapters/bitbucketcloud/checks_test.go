@@ -115,3 +115,33 @@ func TestUnitCommitCheckLostCreate(t *testing.T) {
 		t.Fatal("zero commit accepted")
 	}
 }
+
+// TestUnitCommitCheckLongName checks that checks whose names are longer than
+// Bitbucket Cloud's keys keep their whole names, and that two names alike
+// to the length of a key stay two statuses, each updated in place.
+func TestUnitCommitCheckLongName(t *testing.T) {
+	t.Parallel()
+	l := newLab(t)
+	names := []string{
+		"infraweave/production-network-eu-north-1/tracked",
+		"infraweave/production-network-eu-north-1/tracked-2",
+	}
+	r := port.CheckReport{Summary: "Planning.", URL: "https://infra.example/runs/one"}
+	for _, state := range []port.CheckState{port.CheckInProgress, port.CheckSuccess} {
+		for _, name := range names {
+			r.Name, r.State = name, state
+			if _, err := l.bb.Set(t.Context(), l.repo.Repo, l.repo.Head, r); err != nil {
+				t.Fatalf("%s %s: %v", name, state, err)
+			}
+		}
+	}
+	checks := l.fake.Checks("acme", "infra")
+	if len(checks) != 2 {
+		t.Fatalf("native statuses %+v", checks)
+	}
+	for i, c := range checks {
+		if c.Name != names[i] || c.State != "SUCCESSFUL" {
+			t.Errorf("native status %+v, want %s succeeded", c, names[i])
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -351,21 +352,41 @@ const StatusClientClosedRequest = 499
 // and Failure's 503, 502 or 500 otherwise, whose details are generic so internal errors never reach the
 // client.
 func ResponseError(w http.ResponseWriter, r *http.Request, err error) {
+	if !answered(w, r, err) {
+		Failure(w, err)
+	}
+}
+
+// LoggedResponseError is ResponseError that logs to log each error Failure
+// answers, whose cause the answer hides from the client and so only the log
+// can tell. The request's context gives the line its request ID.
+func LoggedResponseError(log *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
+	return func(w http.ResponseWriter, r *http.Request, err error) {
+		if !answered(w, r, err) {
+			log.ErrorContext(r.Context(), "request failed", "error", err)
+			Failure(w, err)
+		}
+	}
+}
+
+// answered answers err when it is an outcome a client may know, and reports
+// whether it was.
+func answered(w http.ResponseWriter, r *http.Request, err error) bool {
 	if errors.Is(err, context.Canceled) && errors.Is(r.Context().Err(), context.Canceled) {
 		w.WriteHeader(StatusClientClosedRequest)
-		return
+		return true
 	}
 	if pe, ok := errors.AsType[*Error](err); ok {
 		Write(w, pe.Problem)
-		return
+		return true
 	}
 	if nie, ok := errors.AsType[*NotImplementedError](err); ok {
 		Write(w, NotImplemented.New(nie.Error()))
-		return
+		return true
 	}
 	if inv, ok := errors.AsType[*kernel.Invalid](err); ok {
 		Write(w, refused(inv))
-		return
+		return true
 	}
 	if errors.Is(err, kernel.ErrStale) {
 		Write(
@@ -374,9 +395,9 @@ func ResponseError(w http.ResponseWriter, r *http.Request, err error) {
 				"The If-Match names no version the entity has now; read it again.",
 			),
 		)
-		return
+		return true
 	}
-	Failure(w, err)
+	return false
 }
 
 // refused is validation-failed naming each field the rules of inv refused,

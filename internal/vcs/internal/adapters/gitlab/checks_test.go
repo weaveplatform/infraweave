@@ -135,3 +135,43 @@ func TestUnitCommitCheckSkippedNativeState(t *testing.T) {
 		t.Fatal("native skipped aggregate became ordinary success", writes)
 	}
 }
+
+// TestUnitCommitCheckKeepsALiveStatus checks that a report GitLab has no
+// transition for, a live status asked for its own state or for pending
+// again, keeps the status there is, and that the run's outcome still ends it.
+func TestUnitCommitCheckKeepsALiveStatus(t *testing.T) {
+	t.Parallel()
+	l := newLab(t)
+	r := port.CheckReport{Name: "infraweave/infra", URL: "https://infra.example/runs/one", RecoveryID: "infraweave/run:one"}
+	set := func(state port.CheckState, summary string) string {
+		t.Helper()
+		r.State, r.Summary = state, summary
+		id, err := l.gl.Set(t.Context(), l.repo.Repo, l.repo.Head, r)
+		if err != nil {
+			t.Fatalf("%s %q: %v", state, summary, err)
+		}
+		return id
+	}
+	first := set(port.CheckQueued, "Waiting for a worker.")
+	for _, step := range []struct {
+		state   port.CheckState
+		summary string
+	}{
+		{port.CheckQueued, "Waiting for a slot."},
+		{port.CheckInProgress, "Planning."},
+		{port.CheckInProgress, "1 add, 0 change, 0 delete"},
+		{port.CheckQueued, "Waiting for a slot."},
+		{port.CheckFailure, "Discarded."},
+	} {
+		if id := set(step.state, step.summary); id != first {
+			t.Fatalf("%s %q reported status %s, want %s", step.state, step.summary, id, first)
+		}
+	}
+	checks := l.fake.Checks("acme/platform", "infra")
+	if len(checks) != 1 || checks[0].Status != "failed" || checks[0].Description != "Discarded." {
+		t.Fatalf("native statuses %+v", checks)
+	}
+	if again := set(port.CheckInProgress, "Planning."); again == first {
+		t.Fatal("a new run reopened the ended status")
+	}
+}

@@ -185,7 +185,7 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 		[]api.StrictMiddlewareFunc{responseHeaders},
 		api.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  problem.RequestError,
-			ResponseErrorHandlerFunc: problem.ResponseError,
+			ResponseErrorHandlerFunc: problem.LoggedResponseError(log),
 		},
 	)
 	api.HandlerWithOptions(strict, api.ChiServerOptions{
@@ -204,7 +204,7 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 		nil,
 		operatorapi.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  problem.RequestError,
-			ResponseErrorHandlerFunc: problem.ResponseError,
+			ResponseErrorHandlerFunc: problem.LoggedResponseError(log),
 		},
 	)
 	operatorapi.HandlerWithOptions(operator, operatorapi.ChiServerOptions{
@@ -217,7 +217,7 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 		nil,
 		workerapi.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  problem.RequestError,
-			ResponseErrorHandlerFunc: problem.ResponseError,
+			ResponseErrorHandlerFunc: problem.LoggedResponseError(log),
 		},
 	)
 	workerapi.HandlerWithOptions(worker, workerapi.ChiServerOptions{

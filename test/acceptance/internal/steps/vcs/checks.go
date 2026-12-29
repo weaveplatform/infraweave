@@ -728,11 +728,12 @@ func (s *checkSteps) capFailures(ctx context.Context, limit, count int) error {
 		if runs != 1 {
 			return false, fmt.Errorf("%w: capped event created %d runs", harness.ErrStep, runs)
 		}
+		// The summary is not asserted: GitLab has no way to change a running
+		// status, so it keeps the text it entered that state with.
 		admitted := false
 		for _, r := range s.snapshots(true) {
 			if r.Name == "infraweave/"+s.w.IDs["checkPushStack"]+"/tracked" && r.SHA == s.w.IDs["checkPushCommit"] && strings.HasSuffix(r.URL, "/runs/"+s.pushRun) &&
-				r.State == "running" &&
-				strings.Contains(r.Summary, "1 added") {
+				r.State == "running" {
 				admitted = true
 			}
 		}

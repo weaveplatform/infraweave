@@ -2,12 +2,17 @@ package bitbucketcloudfake
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 )
+
+// maxKey is the longest build status key Bitbucket Cloud takes.
+const maxKey = 40
 
 // CheckRecord is a native build status keyed by immutable commit and visible key.
 type (
@@ -66,6 +71,10 @@ func (f *Fake) setCheck(w http.ResponseWriter, r *http.Request) {
 	var body CheckRecord
 	if json.NewDecoder(r.Body).Decode(&body) != nil || body.Key == "" || body.URL == "" || !slices.Contains([]string{"INPROGRESS", "SUCCESSFUL", "FAILED", "STOPPED"}, body.State) {
 		answer(w, 400, problem("Invalid build status"))
+		return
+	}
+	if n := utf8.RuneCountInString(body.Key); n > maxKey {
+		answer(w, 400, problem(fmt.Sprintf("key: Ensure this value has at most %d characters (it has %d)", maxKey, n)))
 		return
 	}
 	repo := r.Context().Value(repoKey).(*repository) //nolint:forcetypeassert // member sets it

@@ -563,6 +563,11 @@ ref: [0015, fan-out](0015-events-notifications-webhooks-audit.md#one-event-model
   retains its individual name. GitHub keeps distinct individual and aggregate
   identities even when their visible names coincide. No run ID is appended
   to visible names or status keys, and no provider pipeline API is called.
+  Bitbucket Cloud takes keys of at most 40 characters, so a longer name's key
+  is its start and a digest of the whole, and the status still shows the whole
+  name. GitLab refuses to move a live status to its own state or back to
+  pending, so such a report keeps the live status, and the next state it can
+  enter updates its description and link.
   GitLab and Azure DevOps append native terminal-status history through POST;
   they do not physically retain one status row per infraweave run. A new run
   owns the named native context while the prior run's history remains native.

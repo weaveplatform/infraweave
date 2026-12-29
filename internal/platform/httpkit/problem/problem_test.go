@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -62,6 +63,31 @@ func TestUnitResponseErrorInternal(t *testing.T) {
 	p := decode(t, rec)
 	if rec.Code != http.StatusInternalServerError || strings.Contains(p.Detail, "hunter2") {
 		t.Errorf("internal error leaked or wrong status: %d %+v", rec.Code, p)
+	}
+}
+
+// TestUnitLoggedResponseError checks that the cause of a failure whose answer
+// hides it is logged, and that an error the answer already names is not.
+func TestUnitLoggedResponseError(t *testing.T) {
+	for name, tt := range map[string]struct {
+		err    error
+		status int
+		logged string
+	}{
+		"internal":    {errors.New("no such column"), http.StatusInternalServerError, "no such column"},
+		"unavailable": {fmt.Errorf("dial db: %w", kernel.ErrUnavailable), http.StatusServiceUnavailable, "dial db"},
+		"stale":       {fmt.Errorf("update: %w", kernel.ErrStale), http.StatusPreconditionFailed, ""},
+	} {
+		var log strings.Builder
+		rec := httptest.NewRecorder()
+		LoggedResponseError(slog.New(slog.NewTextHandler(&log, nil)))(
+			rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), tt.err)
+		if rec.Code != tt.status {
+			t.Errorf("%s: answered %d", name, rec.Code)
+		}
+		if tt.logged == "" && log.Len() != 0 || !strings.Contains(log.String(), tt.logged) {
+			t.Errorf("%s: logged %q", name, log.String())
+		}
 	}
 }
 

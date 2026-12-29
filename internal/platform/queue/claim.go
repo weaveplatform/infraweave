@@ -60,7 +60,7 @@ WITH due AS (
     LIMIT $4
     FOR UPDATE SKIP LOCKED)
 UPDATE jobs j SET state = 'running', attempt = j.attempt + 1, generation = j.generation + 1,
-    lease_until = now() + $5 * interval '1 microsecond', lease_owner = $3
+    lease_until = now() + $5 * interval '1 microsecond', lease_owner = $3, rerun = false
 FROM due WHERE j.id = due.id
 RETURNING j.id, j.kind, j.queue, j.payload, j.account_id, j.attempt, j.max_attempts, j.generation`
 
@@ -140,7 +140,8 @@ func (q *Queue) CompleteTx(ctx context.Context, j Job) error {
 }
 
 // Fail records j's failed attempt: the job is retried after Backoff, or is
-// dead once it has made MaxAttempts attempts. It reports whether j is dead.
+// dead once it has made MaxAttempts attempts, as Kill makes it. It reports
+// whether j is dead.
 func (q *Queue) Fail(ctx context.Context, j Job, cause error) (dead bool, err error) {
 	return q.FailAfter(ctx, j, cause, Backoff(j.Attempt))
 }
@@ -149,7 +150,7 @@ func (q *Queue) Fail(ctx context.Context, j Job, cause error) (dead bool, err er
 func (q *Queue) FailAfter(ctx context.Context, j Job, cause error, delay time.Duration) (dead bool, err error) {
 	dead = j.Attempt >= j.MaxAttempts
 	if dead {
-		return true, q.Kill(ctx, j, cause)
+		return q.kill(ctx, j, cause)
 	}
 	return false, q.transition(
 		ctx,
@@ -161,10 +162,34 @@ func (q *Queue) FailAfter(ctx context.Context, j Job, cause error, delay time.Du
 	)
 }
 
-// Kill makes j dead at once, for a failure no retry can mend.
+// died makes a job dead, or pending again from attempt zero when a duplicate
+// arrived while it ran: the failure is the older payload's, and nothing else
+// would run the newer one.
+const died = `state = CASE WHEN rerun THEN 'pending' ELSE 'dead' END,
+    attempt = CASE WHEN rerun THEN 0 ELSE attempt END,
+    run_at = CASE WHEN rerun THEN now() ELSE run_at END,
+    finished_at = CASE WHEN rerun THEN NULL ELSE now() END,
+    rerun = false`
+
+// Kill makes j dead at once, for a failure no retry can mend, unless a
+// duplicate arrived while j ran, whose payload then runs.
 func (q *Queue) Kill(ctx context.Context, j Job, cause error) error {
-	return q.transition(ctx, "kill", j,
-		"state = 'dead', finished_at = now(), last_error = $3"+released, lastError(cause))
+	_, err := q.kill(ctx, j, cause)
+	return err
+}
+
+// kill is Kill, and reports whether j is dead.
+func (q *Queue) kill(ctx context.Context, j Job, cause error) (dead bool, err error) {
+	err = tx.Q(ctx, q.q).QueryRow(ctx, "UPDATE jobs SET "+died+", last_error = $3"+released+
+		" WHERE id = $1 AND generation = $2 AND state = 'running' RETURNING state = 'dead'",
+		j.ID, j.Generation, lastError(cause)).Scan(&dead)
+	if noRows(err) {
+		return false, fmt.Errorf("kill job %d: %w", j.ID, ErrLeaseLost)
+	}
+	if err != nil {
+		return false, fmt.Errorf("kill job %d: %w", j.ID, sql.Unavailable(err))
+	}
+	return dead, nil
 }
 
 // Snooze returns j to pending for d without counting the attempt.
@@ -183,15 +208,16 @@ func (q *Queue) Release(ctx context.Context, j Job) error {
 }
 
 // Recover returns every running job whose lease has lapsed to pending, the
-// lapsed attempt counted, or makes it dead when that was its last. Every
+// lapsed attempt counted, or ends it as Kill does when that was its last. Every
 // replica's poll runs it, so a crashed replica's work is taken over within
 // one lease. It returns how many jobs it recovered.
 func (q *Queue) Recover(ctx context.Context) (int64, error) {
 	tag, err := tx.Q(ctx, q.q).Exec(ctx, `
 UPDATE jobs SET
-    state = CASE WHEN attempt >= max_attempts THEN 'dead' ELSE 'pending' END,
-    finished_at = CASE WHEN attempt >= max_attempts THEN now() END,
-    run_at = now(), last_error = 'lease lapsed', lease_until = NULL, lease_owner = NULL
+    state = CASE WHEN attempt >= max_attempts AND NOT rerun THEN 'dead' ELSE 'pending' END,
+    attempt = CASE WHEN attempt >= max_attempts AND rerun THEN 0 ELSE attempt END,
+    finished_at = CASE WHEN attempt >= max_attempts AND NOT rerun THEN now() END,
+    run_at = now(), rerun = false, last_error = 'lease lapsed', lease_until = NULL, lease_owner = NULL
 WHERE state = 'running' AND lease_until < now()`)
 	if err != nil {
 		return 0, fmt.Errorf("recover lapsed jobs: %w", sql.Unavailable(err))
