@@ -207,6 +207,7 @@ key, such as an HMAC key.
   | `state-download-url` | Tokens of the state download URLs | [0010](0010-state-backend.md) |
   | `registry-file-url` | Tokens of the registry's `proxy` file URLs | [0014](0014-module-and-provider-registry.md) |
   | `audit-secret-sha` | The `SecretSHA` that stands in for write-only fields in audit entries and webhook payloads | decision 0015 |
+  | `teams-button` | The proof in a run message's button that it was made for that run | decision 0015 |
 
   A rotation changes every derived key. So a `SecretSHA` computed before a
   rotation differs from one computed after it for the same value.
@@ -226,6 +227,7 @@ the owning record beside it.
 | `slack_app_config` | `client_secret_sealed`, `signing_secret_sealed` | client ID | decision 0015 |
 | `slack_integrations` | `bot_token_sealed` | team, environment and app | decision 0015 |
 | `teams_app_config` | `client_secret_sealed` | tenant, app ID, cloud | decision 0015 |
+| `teams_requests` | `request_sealed`, what was asked and by whom | answer, time | decision 0015 |
 | `identity_providers` | `secret_sealed` (an OIDC client secret, a SAML SP private key or a GitHub OAuth secret) | kind, name and the rest of the settings | [0006](0006-authentication-and-tokens.md) |
 | `signing_keys` | `private_key_sealed` | public key, `kid`, state | [0006](0006-authentication-and-tokens.md) |
 | `sso_requests` | `pkce_verifier_sealed`, a started sign-in's PKCE verifier | organization, provider, purpose, the state's and the browser cookie's SHA-256, expiry | [0006](0006-authentication-and-tokens.md) |

@@ -714,10 +714,13 @@ var apiOperations = sync.OnceValue(func() Operations {
 	// What Slack sends is as a provider's webhook is: the signature of the app
 	// in its address is the credential, which the handler checks over the raw
 	// body, and Slack's own IDs deduplicate. All of Slack sends from a few
-	// addresses, so it is a standard draw on them, not an expensive one.
+	// addresses, so it is a standard draw on them, not an expensive one. What
+	// Teams sends is the same with a token of Microsoft's as the credential.
 	// ref: decision 0015 § "Slack, Teams and pull requests"
-	ops[http.MethodPost+" "+eventsassembly.SlackInboundPattern] = Operation{
-		Public: true, Unkeyed: true, OwnBodyBound: true, Cost: ratelimit.Standard,
+	for _, pattern := range []string{eventsassembly.SlackInboundPattern, eventsassembly.TeamsInboundPattern} {
+		ops[http.MethodPost+" "+pattern] = Operation{
+			Public: true, Unkeyed: true, OwnBodyBound: true, Cost: ratelimit.Standard,
+		}
 	}
 	// Slack sends the browser of the admin who connects a workspace back here,
 	// so the page needs the session that slackOauthRedirect was called with and

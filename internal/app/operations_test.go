@@ -134,6 +134,7 @@ func TestUnitAPIOperations(t *testing.T) {
 	inbound := map[string]bool{
 		http.MethodPost + " " + vcsassembly.WebhookPattern:         true,
 		http.MethodPost + " " + eventsassembly.SlackInboundPattern: true,
+		http.MethodPost + " " + eventsassembly.TeamsInboundPattern: true,
 	}
 	signedState := map[string]bool{
 		http.MethodGet + " " + stateapi.DownloadPattern: true,

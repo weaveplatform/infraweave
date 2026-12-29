@@ -53,6 +53,11 @@ tags:
       The Slack workspace of the account, the app it is connected with, which
       may be the account's own or the installation's, and the manifest to make
       an app from.
+  - name: Microsoft Teams
+    description: >-
+      The Microsoft Teams bot of the account, which may be its own or the
+      installation's, the app package that offers it, and the teams the
+      account is connected to.
   - name: OAuth
     description: >-
       The start of connecting a service that asks its own admins for consent.

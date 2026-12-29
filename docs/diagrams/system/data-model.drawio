@@ -1,6 +1,6 @@
 <mxfile host="localhost">
   <diagram id="data-model" name="Data model">
-    <mxGraphModel dx="2329" dy="1526" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="4460" pageHeight="1210" background="#161823" math="0" shadow="0" adaptiveColors="none">
+    <mxGraphModel dx="4075" dy="2670" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="4460" pageHeight="1210" background="#161823" math="0" shadow="0" adaptiveColors="none">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -1643,7 +1643,7 @@
           <mxGeometry height="30" width="276" x="3794" y="1096" as="geometry" />
         </mxCell>
         <mxCell id="zc16" parent="1" style="rounded=1;arcSize=3;absoluteArcSize=1;fillColor=#211f35;strokeColor=#8b5cf6;strokeWidth=1.2;whiteSpace=wrap;html=1;" value="" vertex="1">
-          <mxGeometry height="628" width="972" x="5468" y="300" as="geometry" />
+          <mxGeometry height="628" width="1620" x="5468" y="300" as="geometry" />
         </mxCell>
         <mxCell id="zc16-l" parent="1" style="rounded=1;arcSize=20;html=1;whiteSpace=wrap;fontFamily=Helvetica;fontSize=11;fontColor=#e6e8f0;fillColor=#161823;strokeColor=#8b5cf6;align=center;verticalAlign=middle;" value="events" vertex="1">
           <mxGeometry height="22" width="60" x="5486" y="289" as="geometry" />
@@ -1899,6 +1899,132 @@
         </mxCell>
         <mxCell id="c16-12-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="account → Account, digest: &lt;font color=&quot;#9aa0b4&quot;&gt;each command or press once&lt;/font&gt;&lt;br&gt;request: &lt;font color=&quot;#9aa0b4&quot;&gt;sealed&lt;/font&gt;&lt;br&gt;done, answer; kept for a day" vertex="1">
           <mxGeometry height="44" width="276" x="6142" y="854" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-13" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="106" width="300" x="6452" y="330" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-13-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtd2ViaG9vayIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjOGI1Y2Y2IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTE4IDE2Ljk4aC01Ljk5Yy0xLjEgMC0xLjk1Ljk0LTIuNDggMS45QTQgNCAwIDAgMSAyIDE3Yy4wMS0uNy4yLTEuNC41Ny0yIiAvPgogIDxwYXRoIGQ9Im02IDE3IDMuMTMtNS43OGMuNTMtLjk3LjEtMi4xOC0uNS0zLjFhNCA0IDAgMSAxIDYuODktNC4wNiIgLz4KICA8cGF0aCBkPSJtMTIgNiAzLjEzIDUuNzNDMTUuNjYgMTIuNyAxNi45IDEzIDE4IDEzYTQgNCAwIDAgMSAwIDgiIC8+Cjwvc3ZnPgo=;imageAspect=1;html=1;" value="" vertex="1">
+          <mxGeometry height="18" width="18" x="6464" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-13-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="TeamsApp" vertex="1">
+          <mxGeometry height="18" width="250" x="6490" y="341" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-13-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="6462" y="364" as="sourcePoint" />
+            <mxPoint x="6742" y="364" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c16-13-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="account → Account, a bot of its own&lt;br&gt;tenant_id, app_id&lt;br&gt;client secret: &lt;font color=&quot;#9aa0b4&quot;&gt;sealed&lt;/font&gt;&lt;br&gt;cloud: &lt;font color=&quot;#9aa0b4&quot;&gt;COMMERCIAL | GCC&lt;/font&gt;" vertex="1">
+          <mxGeometry height="58" width="276" x="6466" y="370" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-14" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="78" width="300" x="6452" y="458" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-14-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtd2ViaG9vayIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjOGI1Y2Y2IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTE4IDE2Ljk4aC01Ljk5Yy0xLjEgMC0xLjk1Ljk0LTIuNDggMS45QTQgNCAwIDAgMSAyIDE3Yy4wMS0uNy4yLTEuNC41Ny0yIiAvPgogIDxwYXRoIGQ9Im02IDE3IDMuMTMtNS43OGMuNTMtLjk3LjEtMi4xOC0uNS0zLjFhNCA0IDAgMSAxIDYuODktNC4wNiIgLz4KICA8cGF0aCBkPSJtMTIgNiAzLjEzIDUuNzNDMTUuNjYgMTIuNyAxNi45IDEzIDE4IDEzYTQgNCAwIDAgMSAwIDgiIC8+Cjwvc3ZnPgo=;imageAspect=1;html=1;" value="" vertex="1">
+          <mxGeometry height="18" width="18" x="6464" y="468" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-14-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="TeamsConnectCode" vertex="1">
+          <mxGeometry height="18" width="250" x="6490" y="469" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-14-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="6462" y="492" as="sourcePoint" />
+            <mxPoint x="6742" y="492" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c16-14-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="account → Account, for the installation&#39;s bot&lt;br&gt;code: &lt;font color=&quot;#9aa0b4&quot;&gt;hashed, used once within ten minutes&lt;/font&gt;" vertex="1">
+          <mxGeometry height="30" width="276" x="6466" y="498" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-15" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="106" width="300" x="6452" y="558" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-15-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtd2ViaG9vayIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjOGI1Y2Y2IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTE4IDE2Ljk4aC01Ljk5Yy0xLjEgMC0xLjk1Ljk0LTIuNDggMS45QTQgNCAwIDAgMSAyIDE3Yy4wMS0uNy4yLTEuNC41Ny0yIiAvPgogIDxwYXRoIGQ9Im02IDE3IDMuMTMtNS43OGMuNTMtLjk3LjEtMi4xOC0uNS0zLjFhNCA0IDAgMSAxIDYuODktNC4wNiIgLz4KICA8cGF0aCBkPSJtMTIgNiAzLjEzIDUuNzNDMTUuNjYgMTIuNyAxNi45IDEzIDE4IDEzYTQgNCAwIDAgMSAwIDgiIC8+Cjwvc3ZnPgo=;imageAspect=1;html=1;" value="" vertex="1">
+          <mxGeometry height="18" width="18" x="6464" y="568" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-15-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="TeamsIntegration" vertex="1">
+          <mxGeometry height="18" width="250" x="6490" y="569" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-15-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="6462" y="592" as="sourcePoint" />
+            <mxPoint x="6742" y="592" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c16-15-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="account → Account, one or more teams&lt;br&gt;app: &lt;font color=&quot;#9aa0b4&quot;&gt;the installation&#39;s | → TeamsApp&lt;/font&gt;&lt;br&gt;team_id: &lt;font color=&quot;#9aa0b4&quot;&gt;one account per app&lt;/font&gt;&lt;br&gt;name, service_url, connected_at" vertex="1">
+          <mxGeometry height="58" width="276" x="6466" y="598" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-16" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="78" width="300" x="6452" y="686" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-16-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtd2ViaG9vayIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjOGI1Y2Y2IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTE4IDE2Ljk4aC01Ljk5Yy0xLjEgMC0xLjk1Ljk0LTIuNDggMS45QTQgNCAwIDAgMSAyIDE3Yy4wMS0uNy4yLTEuNC41Ny0yIiAvPgogIDxwYXRoIGQ9Im02IDE3IDMuMTMtNS43OGMuNTMtLjk3LjEtMi4xOC0uNS0zLjFhNCA0IDAgMSAxIDYuODktNC4wNiIgLz4KICA8cGF0aCBkPSJtMTIgNiAzLjEzIDUuNzNDMTUuNjYgMTIuNyAxNi45IDEzIDE4IDEzYTQgNCAwIDAgMSAwIDgiIC8+Cjwvc3ZnPgo=;imageAspect=1;html=1;" value="" vertex="1">
+          <mxGeometry height="18" width="18" x="6464" y="696" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-16-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="TeamsChannel" vertex="1">
+          <mxGeometry height="18" width="250" x="6490" y="697" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-16-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="6462" y="720" as="sourcePoint" />
+            <mxPoint x="6742" y="720" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c16-16-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="team → TeamsIntegration, deleted with it&lt;br&gt;channel_id, name, changed_at" vertex="1">
+          <mxGeometry height="30" width="276" x="6466" y="726" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-17" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="106" width="300" x="6776" y="330" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-17-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtd2ViaG9vayIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjOGI1Y2Y2IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTE4IDE2Ljk4aC01Ljk5Yy0xLjEgMC0xLjk1Ljk0LTIuNDggMS45QTQgNCAwIDAgMSAyIDE3Yy4wMS0uNy4yLTEuNC41Ny0yIiAvPgogIDxwYXRoIGQ9Im02IDE3IDMuMTMtNS43OGMuNTMtLjk3LjEtMi4xOC0uNS0zLjFhNCA0IDAgMSAxIDYuODktNC4wNiIgLz4KICA8cGF0aCBkPSJtMTIgNiAzLjEzIDUuNzNDMTUuNjYgMTIuNyAxNi45IDEzIDE4IDEzYTQgNCAwIDAgMSAwIDgiIC8+Cjwvc3ZnPgo=;imageAspect=1;html=1;" value="" vertex="1">
+          <mxGeometry height="18" width="18" x="6788" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-17-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="TeamsMessage" vertex="1">
+          <mxGeometry height="18" width="250" x="6814" y="341" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-17-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="6786" y="364" as="sourcePoint" />
+            <mxPoint x="7066" y="364" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c16-17-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="account → Account, channel_id&lt;br&gt;subject: &lt;font color=&quot;#9aa0b4&quot;&gt;run → Run | a policy&#39;s thread&lt;/font&gt;&lt;br&gt;message_id, last_state_version&lt;br&gt;show_changes, mention_users" vertex="1">
+          <mxGeometry height="58" width="276" x="6790" y="370" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-18" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="78" width="300" x="6776" y="458" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-18-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtd2ViaG9vayIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjOGI1Y2Y2IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTE4IDE2Ljk4aC01Ljk5Yy0xLjEgMC0xLjk1Ljk0LTIuNDggMS45QTQgNCAwIDAgMSAyIDE3Yy4wMS0uNy4yLTEuNC41Ny0yIiAvPgogIDxwYXRoIGQ9Im02IDE3IDMuMTMtNS43OGMuNTMtLjk3LjEtMi4xOC0uNS0zLjFhNCA0IDAgMSAxIDYuODktNC4wNiIgLz4KICA8cGF0aCBkPSJtMTIgNiAzLjEzIDUuNzNDMTUuNjYgMTIuNyAxNi45IDEzIDE4IDEzYTQgNCAwIDAgMSAwIDgiIC8+Cjwvc3ZnPgo=;imageAspect=1;html=1;" value="" vertex="1">
+          <mxGeometry height="18" width="18" x="6788" y="468" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-18-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="StackTeamsSubscription" vertex="1">
+          <mxGeometry height="18" width="250" x="6814" y="469" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-18-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="6786" y="492" as="sourcePoint" />
+            <mxPoint x="7066" y="492" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c16-18-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="one of: stack → Stack | module → Module&lt;br&gt;channel_id" vertex="1">
+          <mxGeometry height="30" width="276" x="6790" y="498" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-19" parent="1" style="rounded=1;absoluteArcSize=1;arcSize=14;fillColor=#1d2030;strokeColor=#8b5cf6;strokeWidth=1.5;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="92" width="300" x="6776" y="558" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-19-i" parent="1" style="shape=image;image=data:image/svg+xml,PCEtLSBAbGljZW5zZSBsdWNpZGUtc3RhdGljIHYwLjQ2MC4wIC0gSVNDIC0tPgo8c3ZnCiAgY2xhc3M9Imx1Y2lkZSBsdWNpZGUtd2ViaG9vayIKICB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciCiAgd2lkdGg9IjI0IgogIGhlaWdodD0iMjQiCiAgdmlld0JveD0iMCAwIDI0IDI0IgogIGZpbGw9Im5vbmUiCiAgc3Ryb2tlPSIjOGI1Y2Y2IgogIHN0cm9rZS13aWR0aD0iMS42IgogIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIKICBzdHJva2UtbGluZWpvaW49InJvdW5kIgo+CiAgPHBhdGggZD0iTTE4IDE2Ljk4aC01Ljk5Yy0xLjEgMC0xLjk1Ljk0LTIuNDggMS45QTQgNCAwIDAgMSAyIDE3Yy4wMS0uNy4yLTEuNC41Ny0yIiAvPgogIDxwYXRoIGQ9Im02IDE3IDMuMTMtNS43OGMuNTMtLjk3LjEtMi4xOC0uNS0zLjFhNCA0IDAgMSAxIDYuODktNC4wNiIgLz4KICA8cGF0aCBkPSJtMTIgNiAzLjEzIDUuNzNDMTUuNjYgMTIuNyAxNi45IDEzIDE4IDEzYTQgNCAwIDAgMSAwIDgiIC8+Cjwvc3ZnPgo=;imageAspect=1;html=1;" value="" vertex="1">
+          <mxGeometry height="18" width="18" x="6788" y="568" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-19-n" parent="1" style="text;fontFamily=Helvetica;fontSize=12;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;fontStyle=1;whiteSpace=wrap;html=1;" value="TeamsRequest" vertex="1">
+          <mxGeometry height="18" width="250" x="6814" y="569" as="geometry" />
+        </mxCell>
+        <mxCell id="c16-19-hr" edge="1" parent="1" style="endArrow=none;strokeColor=#3a3f55;strokeWidth=1;html=1;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="6786" y="592" as="sourcePoint" />
+            <mxPoint x="7066" y="592" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="c16-19-f" parent="1" style="text;fontFamily=Helvetica;fontSize=10;fontColor=#e6e8f0;align=left;verticalAlign=top;spacing=0;whiteSpace=wrap;html=1;" value="account → Account, digest: &lt;font color=&quot;#9aa0b4&quot;&gt;each command or press once&lt;/font&gt;&lt;br&gt;request: &lt;font color=&quot;#9aa0b4&quot;&gt;sealed&lt;/font&gt;&lt;br&gt;done, answer; kept for a day" vertex="1">
+          <mxGeometry height="44" width="276" x="6790" y="598" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

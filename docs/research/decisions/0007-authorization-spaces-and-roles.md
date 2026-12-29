@@ -488,9 +488,12 @@ so that member sees an empty list.
   is connected to. Slack Connect shares channels with other companies, whose
   people the admin of an account cannot choose. An outsider still acts with
   the permissions of the managed user who holds their chat ID, and under login
-  policies the policy alone decides. Its input names the workspace or team the
-  person belongs to (`slack.team`, `teams.team`), as Spacelift's does, and not
-  the one the button was pressed in; a request without it is refused.
+  policies the policy alone decides. Its input names the organization the
+  person belongs to, as Spacelift's does, and not the place the button was
+  pressed in: `slack.team` is their workspace and `teams.team` their Entra
+  tenant. A request without it is refused. In Teams that is every guest's,
+  because Microsoft doesn't state which organization a guest comes from
+  ([0015](0015-events-notifications-webhooks-audit.md#slack-teams-and-pull-requests)).
 - A channel grant holds in the space it names and those below it. Unlike a
   person's binding it reads none of the spaces above. A chat ID that two
   active managed users of the account hold names neither of them.

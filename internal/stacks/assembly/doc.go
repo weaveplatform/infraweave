@@ -31,7 +31,7 @@
 // runs, tasks and deletes through; BindNotificationCounts binds the events
 // domain's count of each stack's open notifications, and
 // BindEventIntegrations its stacksapi.EventIntegrations, which the stack view
-// reads its webhooks and Slack channels through; SpaceOf is the accessapi.SpaceOf internal/app
+// reads its webhooks and chat channels through; SpaceOf is the accessapi.SpaceOf internal/app
 // registers
 // for the entity "stack", so the
 // access domain decides a stack's operations in the stack's space, and

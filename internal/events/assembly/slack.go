@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/slack"
+	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/teams"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
@@ -95,14 +96,15 @@ const (
 	SlackCallbackPattern = connecting.CallbackPattern
 )
 
-// Routes mounts what is served beside the API on r. A nil domain's receiver
-// answers 503.
+// Routes mounts what is served beside the API on r. A nil domain's receivers
+// answer 503.
 func (d *Domain) Routes(r chi.Router) {
-	inbound := slack.NewReceiver(slack.ReceiverDeps{})
+	inbound, bots := slack.NewReceiver(slack.ReceiverDeps{}), teams.NewReceiver(teams.ReceiverDeps{})
 	if d != nil {
-		inbound = d.fromSlack
+		inbound, bots = d.fromSlack, d.fromTeams
 	}
 	r.Method(http.MethodPost, SlackInboundPattern, inbound)
+	r.Method(http.MethodPost, TeamsInboundPattern, bots)
 	r.Method(http.MethodGet, SlackCallbackPattern, d.API().SlackCallback())
 }
 

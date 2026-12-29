@@ -6,7 +6,12 @@ attribution and per-file SHA-256 inventory are under
 `internal/policies/internal/catalogue/upstream`. This includes 68 YAML templates,
 74 Rego programs and 62 upstream test files. No upstream file is overwritten by
 namespace adaptation. Six LOGIN templates and six non-template legacy ACCESS
-programs remain compatibility-only; the served catalogue contains 62 templates.
+programs remain compatibility-only; the library serves 62 templates.
+
+The catalogue serves one more, which `internal/policies/internal/catalogue/own`
+holds with its own Rego tests: "Teams Channels with Labels" sends a stack's runs
+to the Microsoft Teams channels its labels name. The library has no example of
+the `teams` rule, which Spacelift does not have.
 
 ## Source and capture comparison
 
@@ -58,7 +63,7 @@ LOGIN and other valid-but-unserved policy types return empty filtered results.
 
 ## Real service proof
 
-- Real PostgreSQL tests page all 62 stable IDs, check the exact five served type
+- Real PostgreSQL tests page all 63 stable IDs, check the exact five served type
   counts, label/text filters, matching facets, invalid cursors/fields and empty
   LOGIN/TASK/INITIALIZATION results.
 - Public HTTP: 9 scenarios and 42 passing steps through two actual servers and

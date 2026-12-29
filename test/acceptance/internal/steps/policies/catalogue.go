@@ -54,13 +54,17 @@ func recordedTemplates(tb testing.TB) (map[string]string, error) {
 	return rows, nil
 }
 
+// ownTemplate is the template for Microsoft Teams, which the captured
+// catalogue does not hold.
+const ownTemplate = "01KDJ8Q4M7T3E5A9M2SC4H6A7N"
+
 func registerCatalogue(sc *godog.ScenarioContext, w *harness.World) {
 	sc.Step(`^token "(\w+)" pages all captured policy templates through ([AB])$`, func(ctx context.Context, token, replica string) error {
 		expected, err := recordedTemplates(w.Suite.T)
 		if err != nil {
 			return err
 		}
-		ids := map[string]bool{}
+		ids := map[string]bool{ownTemplate: true}
 		for _, id := range expected {
 			ids[id] = true
 		}
@@ -89,8 +93,8 @@ func registerCatalogue(sc *godog.ScenarioContext, w *harness.World) {
 			}
 			cursor = out.PageInfo.EndCursor
 		}
-		if len(seen) != 62 {
-			return fmt.Errorf("%w: catalogue paging lost %d captured members", harness.ErrStep, 62-len(seen))
+		if len(seen) != len(ids) {
+			return fmt.Errorf("%w: catalogue paging lost %d members", harness.ErrStep, len(ids)-len(seen))
 		}
 		return nil
 	})

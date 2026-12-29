@@ -263,3 +263,120 @@ COMMENT ON COLUMN slack_requests.digest IS
     'SHA-256 of the request''s body, which names each command and press.';
 COMMENT ON COLUMN slack_requests.request_sealed IS
     'What was asked, by whom, and the address that takes the answer, which anybody who knows it can write to.';
+
+CREATE TABLE teams_app_config (
+    account_id uuid PRIMARY KEY,
+    id uuid NOT NULL UNIQUE,
+    tenant_id text CHECK (tenant_id <> ''),
+    app_id text CHECK (app_id <> ''),
+    client_secret_sealed bytea,
+    cloud text CHECK (cloud IN ('COMMERCIAL', 'GCC')),
+    CHECK (num_nonnulls(tenant_id, app_id, client_secret_sealed, cloud) IN (0, 4))
+);
+
+COMMENT ON COLUMN teams_app_config.id IS
+    'Names the bot in the address Teams sends requests to. It outlives the credentials, because a bot is registered with an address before they are entered here.';
+COMMENT ON COLUMN teams_app_config.app_id IS
+    'Microsoft''s ID of the bot, which the token of each request is for.';
+
+CREATE TABLE teams_connect_codes (
+    code_hash bytea PRIMARY KEY,
+    account_id uuid NOT NULL,
+    expires_at timestamptz NOT NULL
+);
+
+CREATE INDEX teams_connect_codes_expires_at ON teams_connect_codes (expires_at);
+CREATE INDEX teams_connect_codes_account ON teams_connect_codes (account_id);
+
+COMMENT ON TABLE teams_connect_codes IS
+    'Codes that connect a team of the installation''s bot to an account, by their SHA-256. Using one deletes it.';
+
+CREATE TABLE teams_integrations (
+    account_id uuid NOT NULL,
+    team_id text NOT NULL CHECK (team_id <> ''),
+    app_id text NOT NULL,
+    name text NOT NULL,
+    renamed_at timestamptz NOT NULL,
+    service_url text NOT NULL CHECK (service_url <> ''),
+    connected_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, team_id),
+    CONSTRAINT teams_integrations_team UNIQUE (app_id, team_id)
+);
+
+COMMENT ON COLUMN teams_integrations.app_id IS
+    'The bot''s name in its inbound address: default, or teams_app_config.id. With the team it names one account, so that a request of a bot that several accounts share acts in one of them only.';
+COMMENT ON COLUMN teams_integrations.service_url IS
+    'Where the team''s bot API is. The bot''s token goes there, so only an address that a token of Microsoft''s named is stored.';
+
+CREATE TABLE teams_channels (
+    account_id uuid NOT NULL,
+    team_id text NOT NULL,
+    channel_id text NOT NULL CHECK (channel_id <> ''),
+    name text NOT NULL,
+    changed_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, channel_id, team_id),
+    FOREIGN KEY (account_id, team_id) REFERENCES teams_integrations (account_id, team_id) ON DELETE CASCADE
+);
+
+CREATE INDEX teams_channels_team ON teams_channels (account_id, team_id);
+
+COMMENT ON COLUMN teams_channels.changed_at IS
+    'When Microsoft says the name last changed, so that events that arrive out of order leave the last one.';
+
+CREATE TABLE teams_messages (
+    account_id uuid NOT NULL,
+    channel_id text NOT NULL,
+    subject text NOT NULL CHECK (subject <> ''),
+    run_id uuid,
+    message_id text CHECK (message_id <> ''),
+    last_state_version bigint NOT NULL DEFAULT 0,
+    show_changes boolean NOT NULL DEFAULT false,
+    mention_users text[] NOT NULL DEFAULT '{}',
+    updated_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, channel_id, subject)
+);
+
+CREATE INDEX teams_messages_run ON teams_messages (account_id, run_id) WHERE run_id IS NOT NULL;
+CREATE INDEX teams_messages_updated_at ON teams_messages (updated_at);
+
+COMMENT ON COLUMN teams_messages.subject IS
+    'run: and the run''s ID, or thread: and the SHA-256 of a policy''s thread key.';
+COMMENT ON COLUMN teams_messages.run_id IS
+    'The run the message shows, null for the first message of a thread; a deleted run keeps its message.';
+COMMENT ON COLUMN teams_messages.message_id IS
+    'Teams'' ID of the message, null until it is posted.';
+
+CREATE TABLE teams_requests (
+    account_id uuid NOT NULL,
+    digest text NOT NULL CHECK (digest <> ''),
+    request_sealed bytea NOT NULL,
+    done boolean NOT NULL DEFAULT false,
+    answer text NOT NULL DEFAULT '',
+    answer_public boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, digest)
+);
+
+CREATE INDEX teams_requests_created_at ON teams_requests (created_at);
+
+COMMENT ON TABLE teams_requests IS
+    'Commands and buttons Teams sent, each once however often it was sent.';
+COMMENT ON COLUMN teams_requests.digest IS
+    'SHA-256 of what names the command or press in Teams.';
+COMMENT ON COLUMN teams_requests.request_sealed IS
+    'What was asked, by whom, and where it is answered.';
+
+CREATE TABLE stack_teams_subscriptions (
+    account_id uuid NOT NULL,
+    channel_id text NOT NULL,
+    stack_id uuid,
+    module_id uuid,
+    created_at timestamptz NOT NULL,
+    CHECK (num_nonnulls(stack_id, module_id) = 1)
+);
+
+CREATE UNIQUE INDEX stack_teams_subscriptions_stack ON stack_teams_subscriptions (account_id, stack_id, channel_id) WHERE stack_id IS NOT NULL;
+CREATE UNIQUE INDEX stack_teams_subscriptions_module ON stack_teams_subscriptions (account_id, module_id, channel_id) WHERE module_id IS NOT NULL;
+
+COMMENT ON COLUMN stack_teams_subscriptions.channel_id IS
+    'Counts only while a team connected to the account has the channel, which names it.';

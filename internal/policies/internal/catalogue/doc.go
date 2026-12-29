@@ -1,6 +1,7 @@
 // Package catalogue loads the pinned MIT policy example library and adapts its
 // parsed namespaces for public templates and compatibility tests. The embedded
-// original sources, identities, license and digest inventory are immutable.
+// original sources, identities, license and digest inventory are immutable. The
+// templates in own are written here, for what the library has no example of.
 //
 // # Input and output
 //

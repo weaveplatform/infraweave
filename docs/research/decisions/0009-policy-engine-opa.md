@@ -411,12 +411,15 @@ evaluation rather than leaving a rule undefined.
 - **Chat in the login input.** A request from Slack replaces `session` with `slack`
   (`channel`, `command`, `team`, `user`), as Spacelift's contract does; a request from
   Microsoft Teams replaces it with `teams`, of the same shape, whose `user.id` is the
-  person's Entra object ID. The two and `session` never appear together. A chat request
+  person's Entra object ID and whose `team.id` is their Entra tenant's. Of the
+  user, Teams gives `id`, `display_name` and `real_name`. The two and `session` never appear together. A chat request
   is denied by default, and a policy that fails denies it
   ([0007](0007-authorization-spaces-and-roles.md#schemes-and-login)).
 - **The `teams` notification rule** routes to a Microsoft Teams channel: `channel_id`
   (required), `message`, `mention_users` and `thread_key`, with the meaning `slack`
   gives them. It has no `mention_groups`, because a bot cannot mention a Teams group.
+  A policy that defines no `teams` has none in its decision, which is then the one
+  Spacelift gives.
 - infraweave publishes the JSON Schema it generates from those structs at
   `GET /.well-known/policy-contract.json`, in the shape of Spacelift's contract.
 - **Recorded inputs.** `test/fixtures/policy-inputs` holds eighteen documents Spacelift

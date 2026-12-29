@@ -19,9 +19,6 @@ type Requests interface {
 	Receive(ctx context.Context, app, digest string, r chatting.Request) (string, error)
 }
 
-// verbs are what the buttons ask for.
-var verbs = map[string]chatting.Verb{Confirm: chatting.Confirm, Discard: chatting.Discard, ShowChanges: chatting.Show, HideChanges: chatting.Hide}
-
 // interactive handles a command, or a button, which comes as JSON in the
 // form's payload.
 //
@@ -102,7 +99,7 @@ func pressed(form url.Values) (chatting.Request, string, error) {
 		return chatting.Request{}, "", nil
 	}
 	button := in.Actions[0]
-	return chatting.Request{Verb: verbs[button.ID], Subject: button.Value, Message: in.Message.TS, Chat: accessapi.ChatRequest{
+	return chatting.Request{Verb: chatting.Buttons[button.ID], Subject: button.Value, Message: in.Message.TS, Chat: accessapi.ChatRequest{
 		Command: button.ID, Channel: accessapi.ChatPlace{ID: in.Channel.ID, Name: in.Channel.Name},
 		Team: accessapi.ChatPlace{ID: in.Team.ID, Name: in.Team.Domain}, User: accessapi.ChatUser{ID: in.User.ID, DisplayName: in.User.Username},
 	}}, in.ResponseURL, nil

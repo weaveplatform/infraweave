@@ -584,7 +584,7 @@ func (d *Domain) BindPullRequests(r registryapi.PullRequestReader) { d.svc.BindP
 func (d *Domain) BindRepositoryTags(r registryapi.RepositoryTagReader) { d.svc.BindRepositoryTags(r) }
 
 // BindEventIntegrations binds the events domain: r reads modules' webhooks and
-// Slack channels and g deletes a module's with it.
+// chat channels and g deletes a module's with it.
 func (d *Domain) BindEventIntegrations(r stacksapi.EventIntegrations, g registryapi.ModuleDeletes) {
 	d.svc.BindEventIntegrations(r, g)
 }

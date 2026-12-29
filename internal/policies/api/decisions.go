@@ -72,6 +72,7 @@ type NegativeDecision struct {
 type NotificationDecision struct {
 	Inbox       []InboxMessage       `json:"inbox"`
 	Slack       []SlackMessage       `json:"slack"`
+	Teams       []TeamsMessage       `json:"teams"`
 	Webhook     []WebhookMessage     `json:"webhook"`
 	PullRequest []PullRequestMessage `json:"pull_request"`
 }
@@ -99,6 +100,17 @@ type SlackMessage struct {
 	MentionUsers  []string `json:"mention_users,omitempty"`
 	MentionGroups []string `json:"mention_groups,omitempty"`
 	ThreadKey     *string  `json:"thread_key,omitempty"`
+}
+
+// TeamsMessage is a message to a channel of Microsoft Teams, where a bot can
+// mention people and no groups.
+type TeamsMessage struct {
+	RuleOf `json:"-"`
+
+	ChannelID    string   `json:"channel_id"`
+	Message      *string  `json:"message,omitempty"`
+	MentionUsers []string `json:"mention_users,omitempty"`
+	ThreadKey    *string  `json:"thread_key,omitempty"`
 }
 
 type WebhookMessage struct {

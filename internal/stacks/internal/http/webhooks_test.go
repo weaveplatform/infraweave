@@ -16,12 +16,12 @@ import (
 type webhookReader struct {
 	hooks   map[kernel.ULID][]stacksapi.Webhook
 	err     error
-	slack   map[kernel.ULID][]string
-	noSlack error
+	chats   map[kernel.ULID]stacksapi.ChatChannels
+	noChats error
 }
 
-func (r webhookReader) SlackChannels(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]string, error) {
-	return r.slack, r.noSlack
+func (r webhookReader) ChatChannels(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]stacksapi.ChatChannels, error) {
+	return r.chats, r.noChats
 }
 
 func (r webhookReader) Webhooks(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]stacksapi.Webhook, error) {
@@ -40,7 +40,12 @@ func TestUnitAStackShowsItsWebhooksAndChannels(t *testing.T) {
 		stacks[i] = core.Stack{Settings: stacksapi.Settings{Stack: stacksapi.Stack{ID: kernel.NewULID(), Slug: "web", Space: p.AccountID.ULID}, VendorConfig: []byte(`{}`)}}
 	}
 	hook := stacksapi.Webhook{ID: kernel.NewULID(), Endpoint: "https://hooks.example.com", Enabled: true, Retry: true}
-	server.BindEventIntegrations(webhookReader{hooks: map[kernel.ULID][]stacksapi.Webhook{stacks[0].ID: {hook}}, slack: map[kernel.ULID][]string{stacks[0].ID: {"ops"}}})
+	server.BindEventIntegrations(
+		webhookReader{
+			hooks: map[kernel.ULID][]stacksapi.Webhook{stacks[0].ID: {hook}},
+			chats: map[kernel.ULID]stacksapi.ChatChannels{stacks[0].ID: {Slack: []string{"ops"}, Teams: []string{"Deploys"}}},
+		},
+	)
 	views, err := server.views(t.Context(), p, stacks...)
 	if err != nil {
 		t.Fatal(err)
@@ -56,12 +61,16 @@ func TestUnitAStackShowsItsWebhooksAndChannels(t *testing.T) {
 		none.ChannelNames == nil {
 		t.Errorf("the subscribed channels are %+v and %+v", got, none)
 	}
+	if got, none := views[0].Integrations.Teams, views[1].Integrations.Teams; !got.Activated || !slices.Equal(got.ChannelNames, []string{"Deploys"}) || none.Activated ||
+		none.ChannelNames == nil {
+		t.Errorf("the subscribed channels of Teams are %+v and %+v", got, none)
+	}
 	broken := errors.New("the webhooks are away")
 	server.BindEventIntegrations(webhookReader{err: broken})
 	if _, err := server.views(t.Context(), p, stacks...); !errors.Is(err, broken) {
 		t.Errorf("without its webhooks: %v", err)
 	}
-	server.BindEventIntegrations(webhookReader{noSlack: broken})
+	server.BindEventIntegrations(webhookReader{noChats: broken})
 	if _, err := server.views(t.Context(), p, stacks...); !errors.Is(err, broken) {
 		t.Errorf("without its channels: %v", err)
 	}

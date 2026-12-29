@@ -225,7 +225,7 @@ func (d *Domain) BindSchedules(s stacksapi.StackSchedules) { d.api.BindSchedules
 // constructs that domain.
 func (d *Domain) BindModuleVersions(m stacksapi.ModuleVersionsUsed) { d.api.BindModuleVersions(m) }
 
-// BindEventIntegrations binds the events domain's webhooks and Slack channels of
+// BindEventIntegrations binds the events domain's webhooks and chat channels of
 // stacks, which a stack's integrations show.
 func (d *Domain) BindEventIntegrations(w stacksapi.EventIntegrations) { d.api.BindEventIntegrations(w) }
 

@@ -16,14 +16,16 @@
 // header's value.
 //
 // The Slack operations manage the account's Slack app and its workspace, and
-// SlackCallback is the page Slack sends an admin's browser back to.
+// SlackCallback is the page Slack sends an admin's browser back to. The Teams operations
+// manage the account's Teams bot, its app package and the codes that connect
+// teams, and read the connected ones.
 //
 // The stream operations follow a run's log, a run, a stack's runs or a pool's
 // queue as server-sent events, for as long as the streaming core sends them.
 //
 // # Dependencies
 //
-// It imports the inbox, webhooks, calling, connecting and streaming cores, the access and stacks APIs, internal/kernel,
+// It imports the inbox, webhooks, calling, connecting, joining and streaming cores, the access and stacks APIs, internal/kernel,
 // platform/crypt, the generated API and platform/httpkit's apisearch, moving,
 // page, problem and strict. The events domain's assembly constructs it.
 //

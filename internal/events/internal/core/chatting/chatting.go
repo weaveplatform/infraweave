@@ -14,6 +14,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/posting"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/runmessage"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
@@ -38,6 +39,11 @@ const (
 	Hide        Verb = "hide"
 )
 
+// Buttons are what the buttons of a run's message ask for.
+var Buttons = map[string]Verb{
+	runmessage.Confirm: Confirm, runmessage.Discard: Discard, runmessage.ShowChanges: Show, runmessage.HideChanges: Hide,
+}
+
 // Command is the verb and the stack that text asks for, Help for any text
 // that is no command.
 func Command(text string) (Verb, string) {
@@ -54,12 +60,14 @@ func Command(text string) (Verb, string) {
 }
 
 // Request is one command or button. Subject is the stack's slug or the run's
-// ID, Message the message a button is on, and Address where the chat system
-// takes the answer, as Answer gets it. Chat says who asks and where; its
-// account is set when the request is kept.
+// ID, Proof what the button holds to show that it was made for that run, Message
+// the message a button is on, and Address where the chat system takes the
+// answer, as Answer gets it. Chat says who asks and where; its account is set
+// when the request is kept.
 type Request struct {
 	Verb             Verb
 	Subject, Message string
+	Proof            string
 	Address          string
 	Chat             accessapi.ChatRequest
 }
@@ -103,8 +111,10 @@ var ErrNoChannel = errors.New("the channel is not visible to the app")
 
 // System is the chat system. Its refusals are *port.ChatError.
 type System interface {
-	Person(ctx context.Context, account kernel.AccountID, id string) (accessapi.ChatUser, error)
-	Channel(ctx context.Context, account kernel.AccountID, id string) (posting.Channel, error)
+	// Person describes who sent r, and Channel where it was sent. Either
+	// answers ErrNoChannel for a channel the app is not in.
+	Person(ctx context.Context, r accessapi.ChatRequest) (accessapi.ChatUser, error)
+	Channel(ctx context.Context, r accessapi.ChatRequest) (posting.Channel, error)
 	Answer(ctx context.Context, account kernel.AccountID, address string, a Answer) error
 }
 
@@ -115,7 +125,9 @@ type Messages interface {
 
 // Deps are the service's. Name is what people call the chat system, Docs the
 // address of its documentation, and Enqueue has Act handle key once the
-// caller's transaction commits.
+// caller's transaction commits. Genuine reports whether proof was made for the
+// button of account's run; it is nil for a chat system in which only the app
+// writes buttons.
 type Deps struct {
 	Name, Docs string
 	Store      Store
@@ -126,6 +138,7 @@ type Deps struct {
 	Cards      runsapi.RunCards
 	Stacks     stacksapi.Stacks
 	Modules    registryapi.Modules
+	Genuine    func(account kernel.AccountID, run kernel.ULID, proof string) bool
 	Allowed    func(context.Context, kernel.AccountID) (bool, error)
 	Atomic     func(context.Context, func(context.Context) error) error
 	Enqueue    func(context.Context, Key) error
@@ -148,8 +161,11 @@ func New(d Deps) *Service {
 	return &Service{d: d}
 }
 
-// Kind is the job that acts on one request of Slack's.
-var Kind = queue.Kind{Name: "events.chat.act", Queue: queue.Deliveries, Policy: queue.Ignore}
+// The jobs that act on one request, of Slack and of Teams.
+var (
+	Kind      = queue.Kind{Name: "events.chat.act", Queue: queue.Deliveries, Policy: queue.Ignore}
+	TeamsKind = queue.Kind{Name: "events.teams.act", Queue: queue.Deliveries, Policy: queue.Ignore}
+)
 
 // answerable is how long after a request it can be answered, and so acted
 // on: nobody expects a run to be confirmed by a button pressed long ago.
@@ -287,7 +303,7 @@ func (s *Service) find(ctx context.Context, r Request) (*target, error) {
 		return &target{owner: webhooks.Owner{ID: st.ID}, slug: st.Slug, space: st.Space}, err //nolint:wrapcheck // the stacks domain names the read
 	}
 	id, err := kernel.ParseULID(r.Subject)
-	if err != nil {
+	if err != nil || s.d.Genuine != nil && !s.d.Genuine(account, id, r.Proof) {
 		return nil, runsapi.ErrCheckRunNotFound
 	}
 	card, err := s.d.Cards.Card(ctx, account, id)
@@ -330,11 +346,8 @@ func (s *Service) act(ctx context.Context, key Key, r Request) (*Answer, error) 
 	case Show, Hide:
 		return s.show(ctx, key, r, t)
 	case Subscribe, Unsubscribe, Trigger:
-		channel, err := s.d.System.Channel(ctx, key.Account, r.Chat.Channel.ID)
-		if errors.Is(err, ErrNoChannel) {
-			return s.settle(ctx, key, Answer{Text: fmt.Sprintf(hidden, r.Chat.Channel.ID)})
-		}
-		if a, err := said(err); a != nil || err != nil {
+		channel, err := s.d.System.Channel(ctx, r.Chat)
+		if a, err := said(err, r); a != nil || err != nil {
 			return s.answered(ctx, key, a, err)
 		}
 		r.Chat.Channel.Name = cmp.Or(channel.Name, r.Chat.Channel.Name)
@@ -368,20 +381,21 @@ func (s *Service) admit(ctx context.Context, r *Request) (*Answer, *target, acce
 	}
 	// A login policy may refuse on any of these facts, so a request whose
 	// sender the chat system does not describe is not decided at all.
-	person, err := s.d.System.Person(ctx, account, r.Chat.User.ID)
-	if a, err := said(err); a != nil || err != nil {
+	person, err := s.d.System.Person(ctx, r.Chat)
+	if a, err := said(err, *r); a != nil || err != nil {
 		return a, nil, access, err
 	}
 	person.ID, person.DisplayName = r.Chat.User.ID, cmp.Or(person.DisplayName, r.Chat.User.DisplayName)
 	r.Chat.User = person
 	// A button comes with the connected workspace whoever pressed it. A policy is
-	// asked about the person's own, and one that is not stated is refused.
-	if !person.InTeam {
+	// asked about the person's own, and one that is not stated is refused. A team
+	// of Microsoft's is no organization, so there it is always their tenant.
+	if !person.InTeam || r.Chat.System == accessapi.MicrosoftTeams {
 		r.Chat.Team = accessapi.ChatPlace{ID: person.Team}
 	}
 	access, err = s.d.Access.AuthorizeChat(ctx, r.Chat)
 	if errors.Is(err, kernel.ErrUnavailable) || ctx.Err() != nil {
-		return nil, nil, access, err //nolint:wrapcheck // the access domain names the read
+		return nil, nil, access, cmp.Or(err, ctx.Err()) //nolint:wrapcheck // the access domain names the read
 	}
 	if err != nil {
 		s.d.Log.WarnContext(ctx, "a chat request was refused because its access could not be decided", "account", account, "error", err)
@@ -392,9 +406,12 @@ func (s *Service) admit(ctx context.Context, r *Request) (*Answer, *target, acce
 	return nil, t, access, nil
 }
 
-// said is a lasting refusal of the chat system's as an answer, and any other
-// error for the queue.
-func said(err error) (*Answer, error) {
+// said is a lasting refusal of the chat system's as an answer to r, and any
+// other error for the queue.
+func said(err error, r Request) (*Answer, error) {
+	if errors.Is(err, ErrNoChannel) {
+		return &Answer{Text: fmt.Sprintf(hidden, r.Chat.Channel.ID)}, nil
+	}
 	if r, ok := errors.AsType[*port.ChatError](err); ok && !r.Later {
 		return &Answer{Text: r.Error()}, nil
 	}
@@ -441,7 +458,7 @@ func (s *Service) show(ctx context.Context, key Key, r Request, t *target) (*Ans
 	if skip, ok := errors.AsType[*port.Skip](err); ok {
 		return s.settle(ctx, key, Answer{Text: skip.Reason})
 	}
-	a, err := said(err)
+	a, err := said(err, r)
 	if a == nil {
 		a = &Answer{}
 	}

@@ -453,6 +453,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Webhooks:     c.Events.Webhooks,
 		Streams:      c.Events.Streams,
 		Slack:        c.Slack,
+		Teams:        c.Teams,
 		Retention:    c.Events.Retention,
 		Public:       c.Server.PublicURL,
 		Objects:      objects,
@@ -497,6 +498,13 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 				return false, fmt.Errorf("Slack account organization: %w", err) //nolint:staticcheck // a name
 			}
 			return features.Allowed(ctx, org, account, "slack") //nolint:wrapcheck // names the feature
+		},
+		TeamsAllowed: func(ctx context.Context, account kernel.AccountID) (bool, error) {
+			org, err := access.AccountOrganization(ctx, account)
+			if err != nil {
+				return false, fmt.Errorf("Teams account organization: %w", err) //nolint:staticcheck // a name
+			}
+			return features.Allowed(ctx, org, account, "teams") //nolint:wrapcheck // names the feature
 		},
 	})
 	if err != nil {

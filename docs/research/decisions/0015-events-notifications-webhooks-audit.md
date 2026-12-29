@@ -423,13 +423,27 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   from `https://api.botframework.com` for the bot's app ID, signed with a key
   endorsed for `msteams`, unexpired within five minutes, whose `serviceurl`
   claim equals the request's, from the configured tenant. Only an address
-  checked this way is stored and called. Teams works in Microsoft's
-  commercial cloud and GCC; GCC High and DoD do not let a customer upload an
-  app.
+  checked this way is stored and called, and only over TLS. The algorithm is
+  RS256 whatever the token says. The keys come from the host that names them
+  (`teams.metadata_url`) and are read again after 12 hours; for a key that is
+  not known they are read once a minute at most, so that made-up key IDs cause
+  no traffic. The bot's address (`teamsAppConfig.messagingEndpoint`) exists
+  before the bot does. Teams works in Microsoft's commercial cloud and GCC,
+  which have the same login and keys; GCC High and DoD do not let a customer
+  upload an app.
+- **The app package** is manifest 1.25 with `supportsChannelFeatures`, so a
+  team's owner can also add the bot to a shared or private channel. It holds
+  the bot's ID, the server's name and version, four commands and no secret.
+- **A team's channels** are read from Microsoft in a job after the team is
+  connected or the bot is added to a channel, because an event names one
+  channel at most. Events then change the list, each only when it is newer than
+  what is kept.
 - **Connecting a team on the default bot** takes a one-time code: an admin
   gets it from `teamsConnectCodeCreate` (10 minutes, stored as a hash) and
   sends `@infraweave connect <code>` in the team. Until then the bot answers
   only how to connect.
+  A code that connects nothing, because the team is taken or the account has a
+  bot of its own, stays unused.
 
 **The run message.** A run has one message per channel, posted once and
 edited at every state (Slack's `chat.update`, a Teams activity update), the
@@ -457,7 +471,20 @@ message in Rego cannot be told from its own words and is sent as it is. The
 message is sent without `link_names`, so a bare `@channel` or `#general` stays
 text, and without `parse`, so a bare address becomes a link to itself. The
 other members of a rule, and every other sink, take values unescaped.
-Slack's and Microsoft's 429 `Retry-After` is honoured.
+Slack's and Microsoft's 429 `Retry-After` is honoured. Microsoft's 412, 502,
+503 and 504 are tried again too, and any other refusal ends the delivery with
+Microsoft's code.
+
+In Teams the message is an Adaptive Card, sent by itself, since Teams splits a
+message that has a text and a card. What people wrote is in text runs, which
+show Markdown and mentions as they are written. A mention names the person as
+the channel's member list does; somebody who is not in the channel is named by
+the ID in the rule and called by nobody. A list of resources is cut to what
+fits in the 80 KB that Teams is sure to take. A custom Teams `message` is
+[extended Markdown](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/format-your-bot-messages),
+which takes no HTML. A placeholder's value has its Markdown characters written
+as character references there. Such a message can't mention anybody, since a
+mention in Teams needs more than text; Slack's markup can.
 
 Once a run has a message, every later change of the run edits it, also one that
 no policy routes, so the message ends in the run's final state. An edit shows
@@ -483,6 +510,13 @@ are Spacelift's (C396):
 
 Teams answers the same with its own name. An answer for one person is a
 private reply where Teams supports it and otherwise a reply in the thread.
+A private reply lasts 24 hours. The command is what is left of the message
+without the bot's mention and without formatting.
+
+A button in Teams is answered in the response to its request: with the card as
+the run is now, or with the text of the table for the person. Teams waits a few
+seconds only, so what takes longer than five continues in the queue and the
+person is told so.
 
 - **Access** from chat is refused until an admin grants it (C397): through a
   channel grant (`ManagedUserGroupIntegration`), the managed user holding
@@ -499,9 +533,25 @@ private reply where Teams supports it and otherwise a reply in the thread.
   same. The run's history and the audit entry committed with the change name
   the chat user, `Slack user <ID> (<name>)`, after the managed user who holds
   that chat ID (C401). The ID comes first because people choose the name.
+- **Who belongs to a Teams team** is what Microsoft's member list of the
+  channel says when the request is made: the person's tenant is the bot's, their
+  principal name has no `#EXT#`, and their role, where one is stated, is `user`.
+  A guest and a person of another tenant in a shared channel are outsiders, and
+  so is anybody of whom this isn't stated. The login input's `teams.team.id` is
+  the person's own tenant. Microsoft states none for a guest, so a login policy
+  is not asked about one and the guest is refused.
+- **A Teams card's buttons hold a proof.** Anybody can post a card that names
+  the bot, with any data in its buttons. So each button holds the run and an
+  HMAC of the account and the run, under a key derived for `teams-button`
+  ([0013](0013-secrets-at-rest.md)). A press for another run or account is
+  answered like an unknown stack. The proof only ties a button to its run: a
+  card copied to another channel works there with that channel's grant and the
+  person's own permissions.
 - **One request acts once.** A request is kept under the SHA-256 of its body
   and Slack is answered at once, well within its three seconds; a job on the
-  deliveries queue acts on it. The change, its audit entry and the answer
+  deliveries queue acts on it. In Teams it is kept under the SHA-256 of the bot,
+  the conversation and Microsoft's ID of the message or press. The change, its
+  audit entry and the answer
   commit together, so a repeated job only answers again. Slack describes the
   person (`users.info`) for the login policy at every request, and a person it
   does not describe is refused: a missing fact could keep a deny rule from
@@ -648,18 +698,19 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 | `slack_messages` | `(account, workspace, channel, run or thread key)` | `ts`, `last_state_version`, whether it shows the planned changes, and whom it mentions; pruned 90 days after its last change |
 | `stack_slack_subscriptions` | `(owner, workspace, channel)` | The Slack channels subscribed to a stack or module, and their names |
 | `slack_requests` | `(account, SHA-256 of the body)` | A command or button once however often Slack sends it: the sealed request, which holds the address of its answer, and the answer once given; pruned after 24 hours |
+| `teams_app_config` | `account` | The account's own bot: its ID in the inbound address, tenant, app ID, sealed client secret and cloud |
+| `teams_integrations` | `(account, team)` | A connected team, its name, the bot in it and the checked address its messages go to; unique per bot and team |
+| `teams_channels` | `(account, team, channel)` | A team's channels, their names and when Microsoft says each last changed |
+| `teams_connect_codes` | code hash | The account a code connects and its expiry; using it deletes it |
+| `teams_messages` | `(account, channel, run or thread key)` | The message's ID, `last_state_version`, whether it shows the planned changes, and whom it mentions; pruned 90 days after its last change. Channel IDs are unique in all of Teams, so no team is named |
+| `teams_requests` | `(account, SHA-256 of the message's or press's ID)` | A command or button once however often Teams sends it: the sealed request and the answer once it is done; pruned after a day |
+| `stack_teams_subscriptions` | `(owner, channel)` | The Teams channels subscribed to a stack or module, whose names are those in `teams_channels` |
 
-The tables of Teams and of the audit shipper are planned with them, in the
+The table of the audit shipper is planned with it, in the
 [implementation plan](../../implementation/plan.md):
 
 | Table | Key | Purpose |
 |---|---|---|
-| `teams_app_config` | `account` | The account's own bot: its ID in the inbound address, tenant, app ID, sealed client secret and cloud |
-| `teams_integrations` | `(account, team)` | A connected team and the checked address its messages go to |
-| `teams_channels` | `(account, team, channel)` | The channels the bot was added to, and their names |
-| `teams_connect_codes` | code hash | The account a code connects, its expiry and its use |
-| `teams_messages` | `(channel, run or thread key)` | The activity's ID and `last_state_version` |
-| `stack_teams_subscriptions` | `(owner, channel)` | The Teams channels subscribed to a stack or module |
 | `audit_ship_cursors` | `account` | The audit shipper's position |
 
 A per-stack webhook's endpoint is unique per owner. A duplicate answers 409
@@ -852,7 +903,9 @@ failure remains an event/evaluation fact rather than creating a synthetic run.
   its answer and each way a channel or person gets access.
 - `test/acceptance/features/events/teams.feature` (`@postgres`) covers the
   same against a chi server modelling Microsoft's login, signing keys and
-  bot REST API, and each token check.
+  bot REST API, and each token check. `teams_messages.feature` covers what
+  `slack_messages.feature` does, and `teams_actions.feature` what
+  `slack_actions.feature` does, with copied and changed cards besides.
 - `test/acceptance/features/events/chat_access.feature` (`@postgres`): channel
   grants for both apps, and one grant per channel.
 - `flows/deploy.feature` of [0018](0018-flows-runtime.md) covers Deploy

@@ -45,11 +45,20 @@ func Held() []integrity.Held {
 		{Entity: "account", Table: "slack_messages", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "stack_slack_subscriptions", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "slack_requests", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "teams_app_config", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "teams_connect_codes", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "teams_integrations", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "teams_channels", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "teams_messages", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "teams_requests", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "stack_teams_subscriptions", Columns: []string{"account_id"}},
 		{Entity: "space", Table: "webhooks", Columns: []string{"account_id", "space_id"}},
 		{Entity: "stack", Table: "webhooks", Columns: []string{"account_id", "stack_id"}},
 		{Entity: "module", Table: "webhooks", Columns: []string{"account_id", "module_id"}},
 		{Entity: "stack", Table: "stack_slack_subscriptions", Columns: []string{"account_id", "stack_id"}},
 		{Entity: "module", Table: "stack_slack_subscriptions", Columns: []string{"account_id", "module_id"}},
+		{Entity: "stack", Table: "stack_teams_subscriptions", Columns: []string{"account_id", "stack_id"}},
+		{Entity: "module", Table: "stack_teams_subscriptions", Columns: []string{"account_id", "module_id"}},
 	}
 }
 
@@ -62,7 +71,18 @@ var occurrence = crypt.Column{Table: "routed_events", Name: "occurrence_sealed",
 
 // SealedColumns are the events stream's sealed columns.
 func SealedColumns() []crypt.Column {
-	return []crypt.Column{occurrence, webhookSecret, webhookHeader, webhookExchange, slackClientSecret, slackSigningSecret, slackBotToken, slackRequest}
+	return []crypt.Column{
+		occurrence,
+		webhookSecret,
+		webhookHeader,
+		webhookExchange,
+		slackClientSecret,
+		slackSigningSecret,
+		slackBotToken,
+		slackRequest,
+		teamsClientSecret,
+		teamsRequest,
+	}
 }
 
 // Sealer seals a column's values and opens them; crypt.Keyring is one.
@@ -137,6 +157,7 @@ func (s *Store) Purge(ctx context.Context, account kernel.ULID, limit int) (int6
 	for _, table := range append([]string{
 		"worker_usage_assessments", "notifications", "webhook_secret_headers", "webhook_failure_counts", "webhooks",
 		"slack_messages", "slack_requests", "stack_slack_subscriptions", "slack_oauth_states", "slack_integrations", "slack_app_config",
+		"teams_messages", "teams_requests", "stack_teams_subscriptions", "teams_connect_codes", "teams_channels", "teams_integrations", "teams_app_config",
 	}, tables...) {
 		tag, err := tx.Q(ctx, s.db).Exec(ctx, `
 WITH old AS (

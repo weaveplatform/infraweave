@@ -76,7 +76,8 @@ type Chat interface {
 // Store keeps what was posted.
 type Store interface {
 	// OpenMessage makes the message key names known, unless it is.
-	// ErrNotConnected is an account without a chat system.
+	// ErrNotConnected is an account without a chat system, and ErrNoChannel a
+	// channel in no team of the account's, where it can have several.
 	OpenMessage(ctx context.Context, key Key, now time.Time) error
 	// HoldMessage reads the message for the caller's transaction, which no
 	// other can then hold. ErrBusy reports that another does.
@@ -96,6 +97,7 @@ type Store interface {
 // The errors of the store and the chat system.
 var (
 	ErrNotConnected = errors.New("the account is not connected to a workspace")
+	ErrNoChannel    = errors.New("no team connected to the account has the channel")
 	ErrBusy         = errors.New("another delivery holds the message")
 	ErrDeleted      = errors.New("the message was deleted")
 )
@@ -174,6 +176,7 @@ func (s *Service) Deliver(ctx context.Context, m port.Message) (func(context.Con
 	if channel == "" {
 		return nil, permanent(errTarget)
 	}
+	// A rule of any chat system: the others' have some of Slack's members.
 	var rule policyapi.SlackMessage
 	if m.Rule != nil && json.Unmarshal(m.Rule, &rule) != nil {
 		return nil, permanent(errRule)
@@ -280,8 +283,9 @@ func (s *Service) show(ctx context.Context, thread Key, run kernel.ULID, change 
 }
 
 // hold runs do with the message key names, which no other delivery can
-// change meanwhile, and saves what do made of it. A message that could not
-// be posted at all is forgotten.
+// change meanwhile, and saves what do made of it. A message that was never
+// posted from here is forgotten when do fails for good, so that its channel
+// does not follow the run.
 func (s *Service) hold(ctx context.Context, key Key, do func(context.Context, *Posted) error) error {
 	if err := s.d.Store.OpenMessage(ctx, key, s.d.Now()); err != nil {
 		return err //nolint:wrapcheck // the store names the write
@@ -300,7 +304,7 @@ func (s *Service) hold(ctx context.Context, key Key, do func(context.Context, *P
 		}
 		return s.d.Store.SaveMessage(ctx, key, p, s.d.Now()) //nolint:wrapcheck // the store names the write
 	})
-	if refusal, ok := errors.AsType[*port.ChatError](err); ok && !refusal.Later {
+	if refusal, ok := errors.AsType[*port.ChatError](err); ok && !refusal.Later || errors.Is(err, ErrDeleted) {
 		return errors.Join(err, s.d.Store.ForgetMessage(ctx, key))
 	}
 	return err
@@ -348,7 +352,7 @@ func (s *Service) outcome(err error) error {
 		return &port.Skip{Reason: "The message was deleted in " + s.d.System + "."}
 	case errors.Is(err, runsapi.ErrCheckRunNotFound), errors.Is(err, stacksapi.ErrNotFound), errors.Is(err, registryapi.ErrNotFound):
 		return &port.Skip{Reason: "The run is gone."}
-	case errors.Is(err, ErrNotConnected), refused && !refusal.Later:
+	case errors.Is(err, ErrNotConnected), errors.Is(err, ErrNoChannel), refused && !refusal.Later:
 		return permanent(err)
 	case refused && refusal.After > 0:
 		return queue.Snooze(min(refusal.After, longestWait)) //nolint:wrapcheck // queue control classification

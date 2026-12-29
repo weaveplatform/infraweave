@@ -76,7 +76,12 @@ type Config struct {
 	// accounts without an app of their own use, and where Slack is.
 	//
 	// ref: decision 0015
-	Slack  eventsassembly.SlackSettings `mapstructure:"slack"`
+	Slack eventsassembly.SlackSettings `mapstructure:"slack"`
+	// Teams is the events domain's: the Teams bot of the installation, which
+	// accounts without a bot of their own use, and where Microsoft's login is.
+	//
+	// ref: decision 0015
+	Teams  eventsassembly.TeamsSettings `mapstructure:"teams"`
 	Policy PolicySettings               `mapstructure:"policy"`
 	// Worker is the workers domain's: the longest a worker's poll is
 	// held, and how long a worker goes unseen before it is offline.
@@ -151,6 +156,7 @@ func Defaults() Config {
 		Queue:       queue.Defaults(),
 		Events:      defaultEventsSettings(),
 		Slack:       eventsassembly.DefaultSlack(),
+		Teams:       eventsassembly.DefaultTeams(),
 		Secrets:     crypt.Defaults(),
 		Expressions: expr.Defaults(),
 
@@ -302,6 +308,7 @@ func Load(fs *pflag.FlagSet) (*Config, error) {
 		c.Queue.Validate(),
 		c.Events.Validate(),
 		c.Slack.Validate(),
+		c.Teams.Validate(),
 		c.Secrets.Validate(),
 		c.Expressions.Validate(),
 		c.ObjectStore.Validate(),

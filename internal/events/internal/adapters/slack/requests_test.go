@@ -140,17 +140,17 @@ func TestUnitSlackDescribesPeopleAndChannels(t *testing.T) {
 		Enterprise: &accessapi.ChatEnterprise{ID: "W1", EnterpriseID: "E1", EnterpriseName: "Acme", Admin: new(false), Teams: []string{"T1"}},
 		InTeam:     true,
 	}
-	if got, err := c.Person(t.Context(), kernel.NewAccountID(), "U1"); err != nil || !reflect.DeepEqual(got, want) {
+	if got, err := c.Person(t.Context(), accessapi.ChatRequest{User: accessapi.ChatUser{ID: "U1"}}); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("a person = %+v, %v", got, err)
 	}
-	_, err := c.Person(t.Context(), kernel.NewAccountID(), "U2")
+	_, err := c.Person(t.Context(), accessapi.ChatRequest{User: accessapi.ChatUser{ID: "U2"}})
 	if r := refusal(t, err); r.Code != "user_not_found" {
 		t.Errorf("nobody = %v", err)
 	}
-	if got, err := c.Channel(t.Context(), kernel.NewAccountID(), "C1"); err != nil || got != (posting.Channel{ID: "C1", Name: "ops"}) {
+	if got, err := c.Channel(t.Context(), accessapi.ChatRequest{Channel: accessapi.ChatPlace{ID: "C1"}}); err != nil || got != (posting.Channel{ID: "C1", Name: "ops"}) {
 		t.Errorf("a channel = %+v, %v", got, err)
 	}
-	if _, err := c.Channel(t.Context(), kernel.NewAccountID(), "C2"); !errors.Is(err, chatting.ErrNoChannel) {
+	if _, err := c.Channel(t.Context(), accessapi.ChatRequest{Channel: accessapi.ChatPlace{ID: "C2"}}); !errors.Is(err, chatting.ErrNoChannel) {
 		t.Errorf("a private channel = %v", err)
 	}
 }
@@ -171,14 +171,14 @@ func TestUnitAPersonIsOfTheConnectedWorkspaceWhenSlackSaysSo(t *testing.T) {
 		"of whom Slack says it with empty values": {`{"team_id":"","enterprise_user":{"teams":[""]}}`, false, ""},
 	} {
 		s.User("U1", json.RawMessage(one.user))
-		if got, err := c.Person(t.Context(), kernel.NewAccountID(), "U1"); err != nil || got.InTeam != one.want || got.Team != one.team {
+		if got, err := c.Person(t.Context(), accessapi.ChatRequest{User: accessapi.ChatUser{ID: "U1"}}); err != nil || got.InTeam != one.want || got.Team != one.team {
 			t.Errorf("a person %s: %v of %q, %v", what, got.InTeam, got.Team, err)
 		}
 	}
 	s, client := fake(t)
 	unnamed := slack.NewChat(client, connection{})
 	s.User("U1", json.RawMessage(`{"team_id":"","enterprise_user":{"teams":[""]}}`))
-	if got, err := unnamed.Person(t.Context(), kernel.NewAccountID(), "U1"); err != nil || got.InTeam {
+	if got, err := unnamed.Person(t.Context(), accessapi.ChatRequest{User: accessapi.ChatUser{ID: "U1"}}); err != nil || got.InTeam {
 		t.Errorf("a connection that names no workspace: %v, %v", got.InTeam, err)
 	}
 }

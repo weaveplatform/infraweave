@@ -622,10 +622,13 @@ deployment or blueprint as a nullable column on `stacks` (section 12.3).
 | `slack_requests` | `(account, SHA-256 of the body)` | sealed request, whether it is done, the answer and who sees it, created at | none | `(created at)` | Decision 0015 |
 | `slack_app_config` | `account` | app config ID, client ID, client and signing secrets | none | unique app config ID | Decision 0015 |
 | `slack_oauth_states` | SHA-256 of the state | account, who started, app, environment, expiry | none | `(expiry)`; `(account)` | Decision 0015 |
-| `teams_app_config` | `account` | app config ID, tenant, app ID, client secret, cloud | none | unique app config ID | Decision 0015 |
-| `teams_integrations` | `(account, team)` | name, service address | none | none beyond the key | Decision 0015 |
-| `teams_channels` | `(account, team, channel)` | name | `teams_integrations` | none beyond the key | Decision 0015 |
-| `stack_teams_subscriptions` | `(owner, channel)` | activated | owner | none beyond the key | Decision 0015 |
+| `teams_app_config` | `account` | app config ID, tenant, app ID, sealed client secret, cloud | none | unique app config ID | Decision 0015 |
+| `teams_integrations` | `(account, team)` | bot, name, service address, connected at | none | unique `(bot, team)` | Decision 0015 |
+| `teams_channels` | `(account, team, channel)` | name, changed at | `teams_integrations` | `(account, team)` | Decision 0015 |
+| `teams_connect_codes` | SHA-256 of the code | account, expiry | none | `(expiry)`; `(account)` | Decision 0015 |
+| `teams_messages` | `(account, channel, run or thread key)` | Teams' message ID, last run transition shown, whether planned changes show, mentions, updated at | none | `(account, run)`; `(updated at)` | Decision 0015 |
+| `teams_requests` | `(account, SHA-256 of the ID of the message or press)` | sealed request, whether it is done, the answer and who sees it, created at | none | `(created at)` | Decision 0015 |
+| `stack_teams_subscriptions` | `(stack or module, channel)` | created at | `stack`, `module` | none beyond the key | Decision 0015 |
 
 ### 12.10 Intent
 

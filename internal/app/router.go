@@ -287,7 +287,7 @@ func (b byPrefix) Middleware(access func(*http.Request) accessapi.Access) func(h
 		})(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch p := routePath(r); {
-			case under(p, "/webhooks/vcs"), under(p, "/webhooks/slack"):
+			case under(p, "/webhooks/vcs"), under(p, "/webhooks/slack"), under(p, "/webhooks/teams"):
 				next.ServeHTTP(w, r)
 			case under(p, OperatorBaseURL):
 				operator.ServeHTTP(w, r)

@@ -31,6 +31,9 @@ tags:
   - name: Slack
     description: >-
       The Slack workspace of the account, the app it is connected with, which may be the account's own or the installation's, and the manifest to make an app from.
+  - name: Microsoft Teams
+    description: >-
+      The Microsoft Teams bot of the account, which may be its own or the installation's, the app package that offers it, and the teams the account is connected to.
   - name: OAuth
     description: >-
       The start of connecting a service that asks its own admins for consent.
@@ -27315,6 +27318,241 @@ paths:
       x-infraweave-divergence:
         - rate-limit
       x-rest-style: override
+  /teams-app-config:
+    delete:
+      description: >-
+        Deletes the account's own Teams bot and the connections to the teams that were made with it, and answers the bot the account uses from then on. The messaging endpoint stays the account's.
+      operationId: teamsAppConfigDelete
+      x-infraweave-feature: teams
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamsAppConfig'
+          description: The bot the account uses from then on.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete the Teams Bot
+      tags:
+        - Microsoft Teams
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-upstream: none
+    get:
+      description: >-
+        Answers the Teams bot the account's teams are connected with, and the messaging endpoint for a bot of the account's own. The account's own bot comes first and the installation's second; without either, appID is null.
+      operationId: teamsAppConfig
+      x-infraweave-feature: teams
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamsAppConfig'
+          description: The bot the account uses.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Get the Teams Bot
+      tags:
+        - Microsoft Teams
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-upstream: none
+  /teams-app-config/set:
+    post:
+      description: >-
+        Enters the account's own Teams bot, which was registered in Entra with the messaging endpoint that teamsAppConfig answers. It then takes the place of the installation's for this account. Another app ID than before ends the connections to the teams.
+      operationId: teamsAppConfigSet
+      x-infraweave-feature: teams
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            example:
+              tenantID: 11111111-1111-4111-8111-111111111111
+              appID: 22222222-2222-4222-8222-222222222222
+              clientSecret: my-client-secret
+              cloud: COMMERCIAL
+            schema:
+              $ref: '#/components/schemas/TeamsAppConfigInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamsAppConfig'
+          description: The bot the account uses from then on.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Set the Teams Bot
+      tags:
+        - Microsoft Teams
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-upstream: none
+  /teams-app-package:
+    get:
+      description: >-
+        Answers the ZIP file that an admin of Teams uploads to offer the bot the account uses: a manifest, which names the bot, its commands and this server, and two icons. It holds no secret. Without a bot of the account's or the installation's the answer is 409 invalid-state.
+      operationId: teamsAppPackage
+      x-infraweave-feature: teams
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+          description: The app package.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Get the Teams App Package
+      tags:
+        - Microsoft Teams
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-upstream: none
+  /teams-integration:
+    get:
+      description: >-
+        Answers the teams the account is connected to with their channels, and 404 when it is connected to none. The channels follow the team as they are made, renamed and deleted.
+      operationId: teamsIntegration
+      x-infraweave-feature: teams
+      x-infraweave-action: SPACE_READ
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamsIntegration'
+          description: The teams of the account.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Get the Teams
+      tags:
+        - Microsoft Teams
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-upstream: none
+  /teams-integration/connect-code:
+    post:
+      description: >-
+        Makes a code that connects one team of the installation's bot to the account, once and within 10 minutes: add the app to the team and send the command that the answer holds in one of its channels. A team belongs to one account per bot. A bot of the account's own needs no code, because each team it is added to is the account's; then, and without any bot, the answer is 409 invalid-state.
+      operationId: teamsConnectCodeCreate
+      x-infraweave-feature: teams
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamsConnectCode'
+          description: The code and the command it is sent with.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Connect a Team
+      tags:
+        - Microsoft Teams
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-upstream: none
   /terraform-effective-version:
     get:
       description: >-
@@ -46410,6 +46648,27 @@ components:
         - channelNames
       type: object
       x-graphql-type: StackIntegrationSlack
+    StackIntegrationTeams:
+      description: |-
+        Microsoft Teams integration - with that set up, a Stack or Module can send
+        notifications about various events to a number of Teams channels.
+      properties:
+        activated:
+          description: |-
+            Is this integration activated. If not, channelNames are expected to be
+            empty.
+          type: boolean
+        channelNames:
+          description: |-
+            List of names of Teams channels which are subscribed to events in this
+            Module or Stack.
+          items:
+            type: string
+          type: array
+      required:
+        - activated
+        - channelNames
+      type: object
     StackIntegrations:
       description: StackIntegrations represents external integrations for an individual Stack.
       properties:
@@ -46431,6 +46690,8 @@ components:
           $ref: '#/components/schemas/StackIntegrationGcp'
         slack:
           $ref: '#/components/schemas/StackIntegrationSlack'
+        teams:
+          $ref: '#/components/schemas/StackIntegrationTeams'
         webhooks:
           description: List of webhooks integrations.
           items:
@@ -46442,6 +46703,7 @@ components:
         - azure
         - gcp
         - slack
+        - teams
         - webhooks
       type: object
       x-graphql-omitted:
@@ -47063,6 +47325,125 @@ components:
         - command
       type: object
       x-graphql-args-of: taskCreate
+    TeamsAppConfig:
+      description: The Teams bot an account's teams are connected with, which is the account's own or else the installation's.
+      properties:
+        canDelete:
+          description: Whether the account has a bot of its own, which teamsAppConfigDelete removes.
+          type: boolean
+        canUpdate:
+          description: >-
+            Whether the account's own bot can be changed. False while the account uses the bot of the installation's settings; a bot the account enters with teamsAppConfigSet then takes its place.
+          type: boolean
+        tenantID:
+          description: The Entra tenant the bot is registered in, null when there is none.
+          nullable: true
+          type: string
+        appID:
+          description: The ID of the bot's Entra app, null when there is none.
+          nullable: true
+          type: string
+        cloud:
+          description: Which of Microsoft's clouds the tenant is in, null when there is no bot.
+          nullable: true
+          type: string
+        messagingEndpoint:
+          description: >-
+            The address to register as the messaging endpoint of the account's own bot. It is the account's before it enters a bot, and stays the same afterwards.
+          type: string
+      required:
+        - canDelete
+        - canUpdate
+        - messagingEndpoint
+      type: object
+    TeamsAppConfigInput:
+      additionalProperties: false
+      description: The registration of a bot in Entra. The client secret can't be read back.
+      properties:
+        tenantID:
+          description: The Entra tenant the bot is registered in. The bot takes part in this tenant's teams only.
+          type: string
+        appID:
+          description: The ID of the bot's Entra app, also called its client ID.
+          type: string
+        clientSecret:
+          type: string
+        cloud:
+          allOf:
+            - $ref: '#/components/schemas/TeamsCloud'
+          default: COMMERCIAL
+          description: Which of Microsoft's clouds the tenant is in.
+      required:
+        - tenantID
+        - appID
+        - clientSecret
+      type: object
+    TeamsChannel:
+      description: A channel of a team.
+      properties:
+        id:
+          description: Microsoft's ID of the channel, which a notification policy names it by.
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+      type: object
+    TeamsCloud:
+      description: >-
+        Which of Microsoft's clouds a tenant is in: the commercial one, or the US government's GCC. Tenants in GCC High and DoD are not supported.
+      enum:
+        - COMMERCIAL
+        - GCC
+      type: string
+    TeamsConnectCode:
+      description: A code that connects one team to the account, once.
+      properties:
+        code:
+          description: The code. It can't be read back.
+          type: string
+        command:
+          description: What somebody sends in a channel of the team, where the mention is chosen from Teams' list.
+          type: string
+        expiresAt:
+          description: Unix timestamp of when the code can no longer be used.
+          format: int32
+          type: integer
+      required:
+        - code
+        - command
+        - expiresAt
+      type: object
+    TeamsIntegration:
+      description: The teams an account is connected to.
+      properties:
+        teams:
+          description: The teams, by name.
+          items:
+            $ref: '#/components/schemas/TeamsTeam'
+          type: array
+      required:
+        - teams
+      type: object
+    TeamsTeam:
+      description: A team an account is connected to.
+      properties:
+        teamID:
+          description: Microsoft's ID of the team.
+          type: string
+        teamName:
+          type: string
+        channels:
+          description: The team's channels, by name.
+          items:
+            $ref: '#/components/schemas/TeamsChannel'
+          type: array
+      required:
+        - teamID
+        - teamName
+        - channels
+      type: object
     TemplateDeploymentRef:
       description: A reference to a TemplateDeployment; fetch it with GET /templates/{templateId}/deployments/{deploymentId}.
       properties:

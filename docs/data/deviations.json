@@ -1503,7 +1503,7 @@
       "id": "DV-152",
       "group": "Events: decision 0015",
       "spacelift": "Notification policies have no Teams rule",
-      "infraweave": "A notification policy has a `teams` rule with `channel_id`, `message`, `mention_users` and `thread_key`, and no `mention_groups`",
+      "infraweave": "A notification policy has a `teams` rule with `channel_id`, `message`, `mention_users` and `thread_key`, and no `mention_groups`; the policy template library has a template for it",
       "why": "A policy routes to Teams as it does to Slack; a bot cannot mention a Teams group",
       "impact": "None for existing policies; a policy that mentions a group in Slack names its people in Teams",
       "source": "[0015 Slack, Teams and pull requests](../research/decisions/0015-events-notifications-webhooks-audit.md#slack-teams-and-pull-requests), [0009 Input documents](../research/decisions/0009-policy-engine-opa.md#input-documents)"
@@ -1512,7 +1512,7 @@
       "id": "DV-153",
       "group": "Events: decision 0015",
       "spacelift": "Channel grants and the login policy's chat input are Slack's alone, and `slackChannelID` is always required",
-      "infraweave": "`integrationType` also takes `MICROSOFT_TEAMS` with `teamsChannelID`, and only the channel ID that fits the type is required; a managed user has `teamsUserID`; the login policy's input has `teams`, shaped as `slack`",
+      "infraweave": "`integrationType` also takes `MICROSOFT_TEAMS` with `teamsChannelID`, and only the channel ID that fits the type is required; a managed user has `teamsUserID`; the login policy's input has `teams`, shaped as `slack`, with the person's Entra tenant as `team.id`",
       "why": "Requests from Teams need the same access rules as requests from Slack",
       "impact": "`slackChannelID` is optional in the schema and still required for a Slack grant",
       "source": "[0007 Schemes and login](../research/decisions/0007-authorization-spaces-and-roles.md#schemes-and-login)"
@@ -1557,7 +1557,7 @@
       "id": "DV-158",
       "group": "Events: decision 0015",
       "spacelift": "Commands exist in Slack only",
-      "infraweave": "The commands `help`, `subscribe`, `unsubscribe` and `trigger` also work in Teams, as `@infraweave <command>`",
+      "infraweave": "The commands `help`, `subscribe`, `unsubscribe` and `trigger` also work in Teams, as `@infraweave <command>`. An answer for one person is a private message, or a reply in the thread where Teams refuses one",
       "why": "Teams users get what Slack users have; in Teams a person addresses a bot by mentioning it",
       "impact": "None",
       "source": "[0015 Slack, Teams and pull requests](../research/decisions/0015-events-notifications-webhooks-audit.md#slack-teams-and-pull-requests)"

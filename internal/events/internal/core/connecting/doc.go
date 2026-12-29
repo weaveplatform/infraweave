@@ -10,7 +10,9 @@
 // started, once, within ten minutes. A workspace belongs to one account per
 // app. Inbound finds the app that a request from Slack is addressed to, and
 // Removed forgets a workspace whose admins removed it. No secret or token
-// is in an audit entry or an error.
+// is in an audit entry or an error. Own and Entry are what an account's own app
+// has in common in every chat system: an ID that comes before its credentials,
+// and connections that end with it.
 //
 // # Dependencies
 //

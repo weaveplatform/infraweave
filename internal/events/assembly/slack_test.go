@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/slack"
+	"github.com/weaveplatform/infraweave/internal/events/internal/adapters/teams"
 )
 
 func TestUnitSlackSettingsRefuseHalfAnApp(t *testing.T) {
@@ -47,16 +48,18 @@ func TestUnitSlackSettingsRefuseHalfAnApp(t *testing.T) {
 	}
 }
 
-func TestUnitTheSlackRoutesAreServed(t *testing.T) {
-	for name, d := range map[string]*Domain{"no domain": nil, "a domain": {fromSlack: slack.NewReceiver(slack.ReceiverDeps{})}} {
+func TestUnitTheChatRoutesAreServed(t *testing.T) {
+	for name, d := range map[string]*Domain{"no domain": nil, "a domain": {fromSlack: slack.NewReceiver(slack.ReceiverDeps{}), fromTeams: teams.NewReceiver(teams.ReceiverDeps{})}} {
 		r := chi.NewRouter()
 		d.Routes(r)
-		w := httptest.NewRecorder()
-		r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/slack/default", nil))
-		if w.Code != http.StatusServiceUnavailable {
-			t.Errorf("%s without apps answers Slack %d", name, w.Code)
+		for _, system := range []string{"slack", "teams"} {
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/"+system+"/default", nil))
+			if w.Code != http.StatusServiceUnavailable {
+				t.Errorf("%s without apps answers %s %d", name, system, w.Code)
+			}
 		}
-		w = httptest.NewRecorder()
+		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slack_oauth", nil))
 		if w.Code != http.StatusUnauthorized {
 			t.Errorf("%s answers a browser without a session %d", name, w.Code)

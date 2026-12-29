@@ -2014,6 +2014,30 @@ func (UnimplementedStrict) StateUploadUrl(context.Context, StateUploadUrlRequest
 	return nil, &problem.NotImplementedError{OperationID: "stateUploadUrl", Route: "POST /state/upload-url"}
 }
 
+func (UnimplementedStrict) TeamsAppConfigDelete(context.Context, TeamsAppConfigDeleteRequestObject) (TeamsAppConfigDeleteResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "teamsAppConfigDelete", Route: "DELETE /teams-app-config"}
+}
+
+func (UnimplementedStrict) TeamsAppConfig(context.Context, TeamsAppConfigRequestObject) (TeamsAppConfigResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "teamsAppConfig", Route: "GET /teams-app-config"}
+}
+
+func (UnimplementedStrict) TeamsAppConfigSet(context.Context, TeamsAppConfigSetRequestObject) (TeamsAppConfigSetResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "teamsAppConfigSet", Route: "POST /teams-app-config/set"}
+}
+
+func (UnimplementedStrict) TeamsAppPackage(context.Context, TeamsAppPackageRequestObject) (TeamsAppPackageResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "teamsAppPackage", Route: "GET /teams-app-package"}
+}
+
+func (UnimplementedStrict) TeamsIntegration(context.Context, TeamsIntegrationRequestObject) (TeamsIntegrationResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "teamsIntegration", Route: "GET /teams-integration"}
+}
+
+func (UnimplementedStrict) TeamsConnectCodeCreate(context.Context, TeamsConnectCodeCreateRequestObject) (TeamsConnectCodeCreateResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "teamsConnectCodeCreate", Route: "POST /teams-integration/connect-code"}
+}
+
 func (UnimplementedStrict) TerraformEffectiveVersion(context.Context, TerraformEffectiveVersionRequestObject) (TerraformEffectiveVersionResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "terraformEffectiveVersion", Route: "GET /terraform-effective-version"}
 }

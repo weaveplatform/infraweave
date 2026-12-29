@@ -26,7 +26,7 @@ func (h *hooks) Webhooks(context.Context, kernel.AccountID, []kernel.ULID) (map[
 	return nil, h.err
 }
 
-func (h *hooks) SlackChannels(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID][]string, error) {
+func (h *hooks) ChatChannels(context.Context, kernel.AccountID, []kernel.ULID) (map[kernel.ULID]stacksapi.ChatChannels, error) {
 	return nil, h.err
 }
 

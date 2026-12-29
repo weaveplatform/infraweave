@@ -19,6 +19,7 @@ func Notification(receipts []policyapi.Receipt) policyapi.Evaluation {
 	out.Notification = &policyapi.NotificationDecision{
 		Inbox:       []policyapi.InboxMessage{},
 		Slack:       []policyapi.SlackMessage{},
+		Teams:       []policyapi.TeamsMessage{},
 		Webhook:     []policyapi.WebhookMessage{},
 		PullRequest: []policyapi.PullRequestMessage{},
 	}
@@ -27,7 +28,7 @@ func Notification(receipts []policyapi.Receipt) policyapi.Evaluation {
 		var d inputs.NotificationDecision
 		var routes policyapi.NotificationDecision
 		if r.Failure == nil &&
-			(r.Type != policyapi.Notification || decode(r.Decision, &d) != nil || anyNull(d.Inbox, d.Slack, d.Webhook, d.PullRequest) || !common(r, d.Flag, d.ResetFlag, d.Sample, false) || !notificationRoutes(r.Policy, d, &routes)) {
+			(r.Type != policyapi.Notification || decode(r.Decision, &d) != nil || anyNull(d.Inbox, d.Slack, d.Teams, d.Webhook, d.PullRequest) || !common(r, d.Flag, d.ResetFlag, d.Sample, false) || !notificationRoutes(r.Policy, d, &routes)) {
 			invalid(r, policyapi.Notification)
 		}
 		if r.Failure != nil {
@@ -37,6 +38,7 @@ func Notification(receipts []policyapi.Receipt) policyapi.Evaluation {
 		n := out.Notification
 		n.Inbox = append(n.Inbox, routes.Inbox...)
 		n.Slack = append(n.Slack, routes.Slack...)
+		n.Teams = append(n.Teams, routes.Teams...)
 		n.Webhook = append(n.Webhook, routes.Webhook...)
 		n.PullRequest = append(n.PullRequest, routes.PullRequest...)
 		r.Outcome = policyapi.Ignore
@@ -52,7 +54,7 @@ func Notification(receipts []policyapi.Receipt) policyapi.Evaluation {
 }
 
 func routeCount(d policyapi.NotificationDecision) int {
-	return len(d.Inbox) + len(d.Slack) + len(d.Webhook) + len(d.PullRequest)
+	return len(d.Inbox) + len(d.Slack) + len(d.Teams) + len(d.Webhook) + len(d.PullRequest)
 }
 
 func optional[T any](f inputs.Field[T]) *T {
@@ -85,6 +87,22 @@ func notificationRoutes(policy kernel.ULID, d inputs.NotificationDecision, out *
 				MentionUsers:  value(v.MentionUsers),
 				MentionGroups: value(v.MentionGroups),
 				ThreadKey:     optional(v.ThreadKey),
+			},
+		)
+	}
+	for i, v := range value(d.Teams) {
+		_, known := v.ChannelID.Get()
+		if !known || anyNull(v.ChannelID, v.Message, v.MentionUsers, v.ThreadKey) {
+			return false
+		}
+		out.Teams = append(
+			out.Teams,
+			policyapi.TeamsMessage{
+				RuleOf:       rule(i),
+				ChannelID:    value(v.ChannelID),
+				Message:      optional(v.Message),
+				MentionUsers: value(v.MentionUsers),
+				ThreadKey:    optional(v.ThreadKey),
 			},
 		)
 	}

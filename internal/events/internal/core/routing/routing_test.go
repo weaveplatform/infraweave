@@ -157,7 +157,7 @@ func (w *world) service() *routing.Service {
 }
 
 func newWorld() *world {
-	return &world{sinks: []string{routing.Inbox, routing.Slack}, allowed: true, skipped: map[string]int64{}, missing: map[kernel.ULID]bool{}}
+	return &world{sinks: []string{routing.Inbox, routing.Slack, routing.Teams}, allowed: true, skipped: map[string]int64{}, missing: map[kernel.ULID]bool{}}
 }
 
 func eventOf(t *testing.T, kind string, space kernel.ULID, doc any) outbox.Event {
@@ -224,6 +224,7 @@ func TestUnitEachRuleIsOneDelivery(t *testing.T) {
 			{RuleOf: policyapi.RuleOf{Policy: b}},
 		},
 		Slack:       []policyapi.SlackMessage{{RuleOf: policyapi.RuleOf{Policy: a}, ChannelID: "C1"}},
+		Teams:       []policyapi.TeamsMessage{{RuleOf: policyapi.RuleOf{Policy: b}, ChannelID: "19:ops"}},
 		Webhook:     []policyapi.WebhookMessage{{RuleOf: policyapi.RuleOf{Policy: a}, EndpointID: "pager"}},
 		PullRequest: []policyapi.PullRequestMessage{{RuleOf: policyapi.RuleOf{Policy: b}}},
 	}
@@ -241,6 +242,7 @@ func TestUnitEachRuleIsOneDelivery(t *testing.T) {
 	if want := []string{
 		"inbox internal_error 0 enqueued", "inbox " + a.String() + " 1 enqueued", "inbox " + b.String() + " 0 enqueued",
 		"slack " + a.String() + "/C1 0 enqueued",
+		"teams " + b.String() + "/19:ops 0 enqueued",
 		"webhook " + a.String() + "/pager 0 skipped",
 		"pull_request " + b.String() + " 0 skipped",
 	}; !slices.Equal(got, want) {
@@ -249,7 +251,7 @@ func TestUnitEachRuleIsOneDelivery(t *testing.T) {
 	if own := w.inserted[0]; own.Policy != a || string(own.Rule) != `{"title":"first"}` {
 		t.Errorf("the error's own entry is changed by %+v, want the first inbox rule", own)
 	}
-	if len(w.enqueued) != 4 || w.skipped["webhook skipped"] != 1 || w.skipped["pull_request skipped"] != 1 || len(w.skipped) != 2 {
+	if len(w.enqueued) != 5 || w.skipped["webhook skipped"] != 1 || w.skipped["pull_request skipped"] != 1 || len(w.skipped) != 2 {
 		t.Errorf("enqueued %v, counted %v", w.enqueued, w.skipped)
 	}
 	if len(w.facts) != 1 || w.facts[0].InternalError == nil || w.facts[0].AccountName != "acme" || len(w.kept) != 1 {

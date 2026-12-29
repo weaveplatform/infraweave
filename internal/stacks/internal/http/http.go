@@ -43,7 +43,7 @@ type Server struct {
 // one, no rollback until BindStateRollbacks binds one, no AWS
 // integration attachment until BindAwsAttachments binds a reader, no
 // schedule until BindSchedules binds one, uses no module version until
-// BindModuleVersions binds one, and has no webhook or Slack channel until
+// BindModuleVersions binds one, and has no webhook or chat channel until
 // BindEventIntegrations binds a reader.
 func New(svc *core.Service, graph *dependency.Service, authz accessapi.Authorizer, spaces accessapi.Spaces, catalog vendorsapi.Catalog) Server {
 	return Server{
