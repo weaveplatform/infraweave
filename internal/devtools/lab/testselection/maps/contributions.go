@@ -17,7 +17,7 @@ const ContributionRuns = 10
 // baseline named BaselinePrefix and the commit it tested, with a suffix:
 // under the bare name it would be the newest baseline Published finds for
 // that commit, and it holds the run's own entries alone.
-var Contributors = []string{"cloud-hosting-environments.yml", "vcs-provider-integration.yml"}
+var Contributors = []string{"chat-service-integration.yml", "cloud-hosting-environments.yml", "vcs-provider-integration.yml"}
 
 // Contribution is a coverage baseline a contributor's run uploaded.
 type Contribution struct {
@@ -32,7 +32,8 @@ type Contribution struct {
 // Contributions returns every unexpired coverage baseline the newest runs
 // of Contributors uploaded for a commit that in reports true for. Only a
 // run on main of this repository counts: a fork's branch can be called
-// main too.
+// main too. GitHub answers 404 for a workflow whose file main does not hold,
+// as on the pull request that adds it, which has recorded nothing.
 func Contributions(ctx context.Context, gh GH, in func(commit string) bool) ([]Contribution, error) {
 	var out []Contribution
 	for _, w := range Contributors {
@@ -40,7 +41,11 @@ func Contributions(ctx context.Context, gh GH, in func(commit string) bool) ([]C
 			Runs []contributorRun `json:"workflow_runs"` //nolint:tagliatelle // GitHub's spelling
 		}
 		path := fmt.Sprintf("repos/{owner}/{repo}/actions/workflows/%s/runs?branch=%s&per_page=%d", w, Mainline, ContributionRuns)
-		if err := api(ctx, gh, path, &listing); err != nil {
+		err := api(ctx, gh, path, &listing)
+		if err != nil && strings.Contains(err.Error(), "HTTP 404") {
+			continue
+		}
+		if err != nil {
 			return nil, err
 		}
 		for _, run := range listing.Runs {

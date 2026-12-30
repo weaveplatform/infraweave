@@ -79,6 +79,8 @@ type config struct {
 	timingsWorkflows []string
 	// versionControlProviders are the registry's provider IDs.
 	versionControlProviders []string
+	// chatServices are the registry's service names.
+	chatServices []string
 	// testedWorkflows are the settled workflows that run tests, each named
 	// so that a test job the regular expressions stop recognising fails
 	// rather than leaving its name unchecked.
@@ -126,7 +128,7 @@ var gateExact = exactValues{
 }
 
 // testedWorkflows are the settled workflows with jobs that run tests.
-var testedWorkflows = []string{"quality-gate.yml", "vcs-provider-integration.yml", "cloud-hosting-environments.yml"}
+var testedWorkflows = []string{"quality-gate.yml", "vcs-provider-integration.yml", "chat-service-integration.yml", "cloud-hosting-environments.yml"}
 
 // pullRequestWorkflows are the workflows a pull request triggers: the
 // gate and the title and dependency checks. A workflow that goes takes its
@@ -171,10 +173,19 @@ const scheduledLocalWorkflow = "nightly.yml"
 // defaultConfig is the repository's configuration over c.
 func defaultConfig(c *capabilityprofile.Catalog) config {
 	return config{
-		catalog: c, gateJobs: testselection.GateJobs, selectionOutputs: testselection.OutputNames,
-		pullRequestWorkflows: pullRequestWorkflows, scheduleExempt: scheduleExempt,
-		handListed: handListed, unsettled: unsettledWorkflows, timingsWorkflows: []string{scheduledLocalWorkflow},
-		versionControlProviders: lab.VersionControlProviders(), testedWorkflows: testedWorkflows, exact: gateExact, publishWorkflow: gocache.PublishWorkflow,
+		catalog:                 c,
+		gateJobs:                testselection.GateJobs,
+		selectionOutputs:        testselection.OutputNames,
+		pullRequestWorkflows:    pullRequestWorkflows,
+		scheduleExempt:          scheduleExempt,
+		handListed:              handListed,
+		unsettled:               unsettledWorkflows,
+		timingsWorkflows:        []string{scheduledLocalWorkflow},
+		versionControlProviders: lab.VersionControlProviders(),
+		chatServices:            lab.ChatServices(),
+		testedWorkflows:         testedWorkflows,
+		exact:                   gateExact,
+		publishWorkflow:         gocache.PublishWorkflow,
 	}
 }
 
@@ -510,8 +521,8 @@ func runsWhole(fs *findings, file string, j *Job, d capabilityprofile.Definition
 }
 
 // noLiteralCatalogue refuses a matrix that lists a capability profile, a
-// parallel job partition or a version control provider by hand: each
-// comes from infraweave-lab matrix. The hosting environments are the
+// parallel job partition, a version control provider or a chat service by
+// hand: each comes from infraweave-lab matrix. The hosting environments are the
 // taxonomy's fixed values and may be literal.
 func noLiteralCatalogue(w *Workflows, cfg *config) []Finding {
 	var fs findings
@@ -524,6 +535,9 @@ func noLiteralCatalogue(w *Workflows, cfg *config) []Finding {
 	}
 	for _, p := range cfg.versionControlProviders {
 		names[p] = "version control provider"
+	}
+	for _, s := range cfg.chatServices {
+		names[s] = "chat service"
 	}
 	for _, wf := range w.Files {
 		for _, j := range wf.Jobs {
