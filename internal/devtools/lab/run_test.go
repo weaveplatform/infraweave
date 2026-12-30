@@ -872,12 +872,8 @@ func TestUnitChatServiceJobSetsEveryPrerequisite(t *testing.T) {
 	env := w.Jobs["chat-service-integration"].Env
 	for _, s := range chatServices().Services() {
 		for _, q := range s.Spec().Prerequisites {
-			kind := "vars"
-			if q.Secret {
-				kind = "secrets"
-			}
-			if v := env[q.Env]; v != "${{ "+kind+"."+q.Setting+" }}" {
-				t.Errorf("chat-service-integration.yml sets %s's %s to %q; want the hosted-chat-services environment's %s %s", s.Spec().Name, q.Env, v, kind, q.Setting)
+			if v := env[q.Env]; v != "${{ secrets."+q.Setting+" }}" {
+				t.Errorf("chat-service-integration.yml sets %s's %s to %q; want the hosted-chat-services environment's secret %s", s.Spec().Name, q.Env, v, q.Setting)
 			}
 		}
 	}

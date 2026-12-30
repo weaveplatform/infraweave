@@ -18,14 +18,11 @@ import (
 const Environment = "hosted-chat-services"
 
 // Prerequisite is one variable a service reads from the run's environment,
-// and the secret or variable of Environment that sets it in CI, which its
-// absence is reported by.
+// and the secret of Environment that sets it in CI, which its absence is
+// reported by. A channel's or a person's ID is a secret as well: GitHub prints
+// variables into the public log.
 type Prerequisite struct {
 	Env, Setting string
-	// Secret is set for a credential, which is a secret of Environment; the
-	// rest are its variables. The run publishes neither: a variable names a
-	// channel or a person.
-	Secret bool
 }
 
 // Spec is what a service is, which the platform reads without calling it.
