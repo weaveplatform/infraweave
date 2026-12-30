@@ -210,6 +210,15 @@ declares and the cloud runs of `cloud-hosting-environments.yml` read:
 run's preflight names each one it lacks. The reaper reads none of them:
 it has [its own credentials](#the-reapers-credentials).
 
+### The chat services' settings
+
+No bootstrap root makes the chat apps, and `--check` does not read their
+settings. The `hosted-chat-services` environment admits only `main` and
+holds the secret `CHAT_SLACK_BOT_TOKEN` and the variables
+`CHAT_SLACK_CHANNEL_ID` and `CHAT_SLACK_MEMBER_ID`;
+[`chat-service-integration`](chat-service-integration.md#provisioned-test-infrastructure-and-prerequisites)
+says how a maintainer makes them.
+
 ### The reaper's credentials
 
 The scheduled reaper, `cloud-resource-reaper.yml`, waits on no
