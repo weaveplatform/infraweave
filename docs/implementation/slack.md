@@ -25,10 +25,10 @@ Then, in this order:
 
 1. `GET /api/v1/slack-app-manifest` answers the manifest: a JSON string whose
    value is the JSON to paste. `jq -r .` turns one into the other.
-2. Open [api.slack.com/apps](https://api.slack.com/apps), choose **Create New
-   App**, then **From a manifest**. Choose the workspace, choose **JSON**,
-   replace what is there with the manifest, and choose **Next** and
-   **Create**
+2. Open [api.slack.com/apps](https://api.slack.com/apps), start a new app
+   and choose **Paste a manifest**. Replace what is there with the manifest
+   and choose **Continue**. Choose the workspace, then **Next** and
+   **Create and Install**
    ([Slack's description](https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests)).
    An app that isn't distributed can only be installed in the workspace it was
    created in, so choose the one to connect.
@@ -36,12 +36,11 @@ Then, in this order:
    client ID, the client secret and the signing secret.
    `POST /api/v1/slack-app-config/set` takes them as `clientId`,
    `clientSecret` and `signingSecret`.
-4. On the app's page **App Manifest**, let Slack
-   [verify the request URL](https://docs.slack.dev/reference/app-manifest).
-   Where the page doesn't offer it, open **Event Subscriptions** and choose
-   **Retry** beside the request URL. infraweave can only answer Slack once it
-   has the signing secret, so this fails before step 3. Without it, infraweave
-   never learns that the app was removed.
+4. On the app's page **Event Subscriptions**, choose **Retry** beside the
+   request URL, and **Save Changes** once Slack has
+   [verified it](https://docs.slack.dev/reference/app-manifest). infraweave
+   can only answer Slack once it has the signing secret, so this fails before
+   step 3. Without it, infraweave never learns that the app was removed.
 5. `POST /api/v1/slack-integration/oauth/redirect` answers `providerUrl`. Open
    it within ten minutes in a browser that is signed in to Slack and to
    infraweave, and choose **Allow**. The browser has to be signed in to
@@ -63,9 +62,8 @@ The app asks for these
 | `team:read` | Names the workspace |
 
 To disconnect the workspace, remove the app in Slack: choose the workspace's
-name, **Tools & settings**, **Manage apps**, **Installed apps**, the app, **App
-details** and
-[**Remove app**](https://slack.com/help/articles/360003125231).
+name, **Tools & settings**, **Manage apps**, the app, **Configuration** and
+[**Remove App**](https://slack.com/help/articles/360003125231).
 
 ## Give access
 

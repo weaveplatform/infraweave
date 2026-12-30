@@ -130,7 +130,7 @@ func (s *stage) Say(text string) {
 		s.follows = false
 	case strings.Contains(text, "infraweave help"):
 		command("help")
-	case strings.Contains(text, "verifies the Request URL"):
+	case strings.Contains(text, "beside the Request URL"):
 		s.requests = append(s.requests, front.Request{Kind: front.Verification, Status: http.StatusOK})
 	case strings.Contains(text, "open this address"), strings.Contains(text, "Upload a custom app"):
 		s.connected = true
@@ -225,7 +225,7 @@ func TestUnitAStepThatFailsSaysWhy(t *testing.T) {
 		"no manifest":              {"slack", stage{refuse: "GET /slack-app-manifest"}, "| An app is made from infraweave's manifest | failed | " + refusedByAPI},
 		"manifest refused":         {"slack", stage{answers: object2("Did Slack create", "no")}, "manifest | failed | " + seenOnly},
 		"credentials refused":      {"slack", stage{refuse: "POST /slack-app-config/set"}, "credentials | failed | " + refusedByAPI},
-		"not verified":             {"slack", stage{ignore: "verifies the Request URL"}, "address | failed | " + neverCame},
+		"not verified":             {"slack", stage{ignore: "beside the Request URL"}, "address | failed | " + neverCame},
 		"no redirect":              {"slack", stage{refuse: "POST /slack-integration"}, "accepts the app | failed | " + refusedByAPI},
 		"not accepted":             {"slack", stage{ignore: "open this address"}, "accepts the app | failed | " + neverCame},
 		"connection not told":      {"slack", stage{refuse: "GET /slack-integration"}, "accepts the app | failed | " + neverCame},
@@ -294,7 +294,7 @@ func TestUnitATerminalThatIsGoneEndsTheCheckAtOnce(t *testing.T) {
 			})
 		}
 	}
-	for _, ignored := range []string{"verifies the Request URL", "open this address", "Choose a public", "The channel may now read", "choose Show", "choose Hide", "must refuse", "infraweave unsubscribe", "Remove the app from the"} {
+	for _, ignored := range []string{"beside the Request URL", "open this address", "Choose a public", "The channel may now read", "choose Show", "choose Hide", "must refuse", "infraweave unsubscribe", "Remove the app from the"} {
 		t.Run(ignored, func(t *testing.T) {
 			if got, err := checked(t, "slack", &stage{ignore: ignored, answers: object2("Keep waiting?", "")}, none); err == nil || errors.Is(err, ErrFailed) {
 				t.Errorf("%v:\n%s", err, got)
@@ -321,7 +321,7 @@ func TestUnitCredentialsComeFromTheEnvironmentOnce(t *testing.T) {
 func TestUnitAnInterruptEndsAWaitAndIsInTheResult(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
-		s := &stage{ignore: "verifies the Request URL"}
+		s := &stage{ignore: "beside the Request URL"}
 		w := &walk{op: s, in: s, getenv: none, patience: usual, directory: t.TempDir(), service: services["slack"]}
 		time.AfterFunc(time.Minute, cancel)
 		lines, err := w.through(ctx, w.steps())

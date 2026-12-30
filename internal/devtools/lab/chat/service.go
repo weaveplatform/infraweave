@@ -49,7 +49,7 @@ var services = map[string]service{
 		follows:      func(s api.Stack) bool { return s.Integrations.Slack.Activated },
 		waiting:      "a yellow bar beside it",
 		person:       "Slack user ",
-		remove:       "Remove the app from the workspace: in Slack choose the workspace's name, Tools & settings, Manage apps, then Installed apps, the app of this check, App details, and Remove app.",
+		remove:       "Remove the app from the workspace: in Slack choose the workspace's name, Tools & settings, Manage apps, the app of this check, Configuration, and Remove App.",
 		left:         "Delete the app of this check at https://api.slack.com/apps: open it, choose Basic Information, and at the bottom choose Delete App.",
 		before:       slackSteps,
 		after:        func(*walk) []step { return nil },
@@ -242,8 +242,7 @@ func slackSteps(w *walk) []step {
 		{"Slack verifies the request address", true, func(ctx context.Context) (result, string, error) {
 			ok, err := w.does(
 				ctx,
-				"infraweave can now answer Slack's question whether the address is its own. On the app's page App Manifest, choose the link that verifies the Request URL. "+
-					"Where there is none, open Event Subscriptions and choose Retry beside the Request URL, then Save Changes if it is offered.",
+				"infraweave can now answer Slack's question whether the address is its own. On the app's page Event Subscriptions, choose Retry beside the Request URL, then Save Changes.",
 				front.Verification,
 				"",
 			)
@@ -265,8 +264,8 @@ func (w *walk) slackApp(ctx context.Context) (result, string, error) {
 	if err != nil {
 		return ended("", err)
 	}
-	w.op.Say("The app's manifest is in this file:\n\n    " + path + "\n\nOpen https://api.slack.com/apps, choose Create New App, then From a manifest, choose your workspace, " +
-		"choose JSON, put the file's content in place of what is there, choose Next and then Create.")
+	w.op.Say("The app's manifest is in this file:\n\n    " + path + "\n\nOpen https://api.slack.com/apps, start a new app and choose Paste a manifest. " +
+		"Put the file's content in place of what is there and choose Continue, then your workspace, Next, and Create and Install.")
 	return w.sees(ctx, "Did Slack create the app, without an error about the manifest?")
 }
 
