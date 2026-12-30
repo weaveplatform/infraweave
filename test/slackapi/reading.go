@@ -41,6 +41,14 @@ func (s *Server) Say(channel, user, text string) {
 	s.messages = append(s.messages, Message{User: user, Channel: channel, Timestamp: s.stamp(), Body: body})
 }
 
+// Join has user, a person or an app's own user, join channel, which Slack
+// notes among the messages in the user's name.
+func (s *Server) Join(channel, user string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.messages = append(s.messages, Message{User: user, Channel: channel, Timestamp: s.stamp(), joined: true})
+}
+
 func (s *Server) stamp() string {
 	s.next++
 	return fmt.Sprintf("1800000000.%06d", s.next)
@@ -120,6 +128,10 @@ func (s *Server) shown(m Message) map[string]any {
 	}
 	if m.gone {
 		out["subtype"], out["user"], out["text"] = "tombstone", "USLACKBOT", "This message was deleted."
+		return out
+	}
+	if m.joined {
+		out["subtype"], out["user"], out["text"] = "channel_join", m.User, "<@"+m.User+"> has joined the channel"
 		return out
 	}
 	var sent map[string]any

@@ -318,8 +318,9 @@ func TestUnitSlackMessagesOfARunAreDeleted(t *testing.T) {
 		all := w.fake.Messages("C0LIVE")
 		return all[len(all)-1].Timestamp
 	}
+	w.fake.Join("C0LIVE", "U0BOT")
 	w.fake.Say("C0LIVE", "U0ADA", "a person's own")
-	post("under a person's message", w.fake.Messages("C0LIVE")[0].Timestamp)
+	post("under a person's message", w.fake.Messages("C0LIVE")[1].Timestamp)
 	first := post("first", "")
 	post("reply", first)
 	for range 250 {
@@ -333,8 +334,8 @@ func TestUnitSlackMessagesOfARunAreDeleted(t *testing.T) {
 	if len(w.waits) != 2 || w.waits[0] != 3*time.Second {
 		t.Errorf("Clean waited %v; want the 3 seconds Slack asked for, then its own", w.waits)
 	}
-	if left := w.fake.Messages("C0LIVE"); len(left) != 1 || left[0].User != "U0ADA" {
-		t.Errorf("the channel still has %d messages", len(left))
+	if left := w.fake.Messages("C0LIVE"); len(left) != 2 || left[0].User != "U0BOT" || left[1].User != "U0ADA" {
+		t.Errorf("the channel has %+v; want the note that the app joined and the person's message", left)
 	}
 	if n, err := w.service.Clean(t.Context(), w.host()); n != 0 || err != nil {
 		t.Errorf("a second Clean = %d, %v", n, err)

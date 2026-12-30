@@ -214,8 +214,8 @@ it has [its own credentials](#the-reapers-credentials).
 
 No bootstrap root makes the chat apps, and `--check` does not read their
 settings. The `hosted-chat-services` environment admits only `main` and
-holds the secret `CHAT_SLACK_BOT_TOKEN` and the variables
-`CHAT_SLACK_CHANNEL_ID` and `CHAT_SLACK_MEMBER_ID`;
+holds the secrets `CHAT_SLACK_BOT_TOKEN`, `CHAT_SLACK_CHANNEL_ID` and
+`CHAT_SLACK_MEMBER_ID`;
 [`chat-service-integration`](chat-service-integration.md#provisioned-test-infrastructure-and-prerequisites)
 says how a maintainer makes them.
 

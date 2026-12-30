@@ -135,8 +135,10 @@ jobs:
       # workspace, where hashFiles finds its journal.
       RUN_DIRECTORY: test/acceptance/out/lab/local-machine/chat-service-integration
       LAB_SLACK_BOT_TOKEN: ${{ secrets.CHAT_SLACK_BOT_TOKEN }}
-      LAB_SLACK_CHANNEL_ID: ${{ vars.CHAT_SLACK_CHANNEL_ID }}
-      LAB_SLACK_MEMBER_ID: ${{ vars.CHAT_SLACK_MEMBER_ID }}
+      # GitHub prints a step's environment into the public log, and masks only
+      # secrets, so the IDs are secrets too.
+      LAB_SLACK_CHANNEL_ID: ${{ secrets.CHAT_SLACK_CHANNEL_ID }}
+      LAB_SLACK_MEMBER_ID: ${{ secrets.CHAT_SLACK_MEMBER_ID }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1

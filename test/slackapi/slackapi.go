@@ -32,6 +32,8 @@ type Message struct {
 	Body                                    json.RawMessage
 	// gone is a message deleted while its thread has replies.
 	gone bool
+	// joined is Slack's own note that User joined the channel.
+	joined bool
 }
 
 // Answer is what was sent to a command's or a button's own address.
