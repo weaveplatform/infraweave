@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptrace"
 	"net/url"
 	"strconv"
 	"strings"
@@ -37,7 +38,7 @@ const (
 	// longestAsked caps the wait a Retry-After asks for.
 	longestAsked = 60 * time.Second
 	// unsentWindow is how long a request that was never sent, because its
-	// host did not resolve or refused the connection, is sent again
+	// host did not resolve or no connection to it was set up, is sent again
 	// whatever its method: readiness passes on the first resolver that
 	// answers, and others keep the negative answer they cached before the
 	// record existed for up to the zone's negative TTL, the lesser of its
@@ -118,8 +119,9 @@ func newBrowser(c *Config) *browser {
 	transport := c.transport
 	if transport == nil {
 		t := &http.Transport{
-			Proxy:           http.ProxyFromEnvironment,
-			TLSClientConfig: &tls.Config{RootCAs: c.RootCAs, MinVersion: tls.VersionTLS12},
+			Proxy:             http.ProxyFromEnvironment,
+			TLSClientConfig:   &tls.Config{RootCAs: c.RootCAs, MinVersion: tls.VersionTLS12},
+			DisableKeepAlives: c.fresh,
 		}
 		if c.Dial != nil {
 			t.Proxy, t.DialContext = nil, c.Dial
@@ -157,10 +159,14 @@ func (b *browser) Do(req *http.Request) (*http.Response, error) {
 	return b.send(req)
 }
 
-// send sends req, again while its host is unresolved or refuses the
-// connection, and a read again after any other transport failure or an
+// send sends req, again while its host is unresolved or no connection to it
+// can be set up, and a read again after any other transport failure or an
 // answer another attempt can change.
 func (b *browser) send(req *http.Request) (*http.Response, error) {
+	ctx, connected := req.Context(), false
+	req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GotConn: func(httptrace.GotConnInfo) { connected = true },
+	}))
 	until := b.clock.now().Add(b.unsent)
 	for attempt := 1; ; {
 		if req.GetBody != nil {
@@ -170,13 +176,14 @@ func (b *browser) send(req *http.Request) (*http.Response, error) {
 			}
 			req.Body = body
 		}
+		connected = false
 		resp, err := b.http.Do(req) //nolint:gosec // the request goes to the platform or its identity provider
 		if err == nil {
 			if attempt == readAttempts || b.unsent < 0 || !sendAgain(req, resp.StatusCode) {
 				return resp, nil
 			}
 			pause := max(asked(resp.Header), time.Duration(attempt)*time.Second)
-			if werr := b.clock.sleep(req.Context(), pause); werr != nil {
+			if werr := b.clock.sleep(ctx, pause); werr != nil {
 				return resp, nil //nolint:nilerr // the answer says more than the end of the wait
 			}
 			_ = resp.Body.Close()
@@ -185,18 +192,18 @@ func (b *browser) send(req *http.Request) (*http.Response, error) {
 		}
 		err = fmt.Errorf("send: %w", err)
 		switch {
-		case unsent(err):
+		case unsent(err, connected):
 			if !b.clock.now().Before(until) {
 				return nil, err
 			}
-			if werr := b.clock.sleep(req.Context(), unsentInterval); werr != nil {
+			if werr := b.clock.sleep(ctx, unsentInterval); werr != nil {
 				return nil, err
 			}
-		case req.Method != http.MethodGet || attempt == readAttempts:
+		case req.Method != http.MethodGet || attempt == readAttempts || b.unsent < 0:
 			// Only a read is sent twice: a write may have landed.
 			return nil, err
 		default:
-			if werr := b.clock.sleep(req.Context(), time.Duration(attempt)*time.Second); werr != nil {
+			if werr := b.clock.sleep(ctx, time.Duration(attempt)*time.Second); werr != nil {
 				return nil, err
 			}
 			attempt++
@@ -226,12 +233,15 @@ func asked(h http.Header) time.Duration {
 	return min(time.Duration(n)*time.Second, longestAsked)
 }
 
-// unsent reports whether err means the request never left: its host did
-// not resolve or refused the connection.
-func unsent(err error) bool {
-	var dns *net.DNSError
-	return errors.As(err, &dns) || errors.Is(err, syscall.ECONNREFUSED)
+// unsent reports whether err means the request never left: its host did not
+// resolve, or no connection to it was set up, TLS included. A certificate
+// that fails verification is an answer and not such a failure.
+func unsent(err error, connected bool) bool {
+	return !connected && cause(err) != untrusted
 }
+
+// untrusted is the cause of a certificate that fails verification.
+const untrusted = "untrusted certificate"
 
 // cause names the kind of a transport failure without quoting the host,
 // URL or anything the platform said.
@@ -251,7 +261,7 @@ func cause(err error) string {
 	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
 		return "connection reset"
 	case errors.As(err, &unknown), errors.As(err, &invalid), errors.As(err, &host):
-		return "untrusted certificate"
+		return untrusted
 	case errors.As(err, &netErr) && netErr.Timeout():
 		return "timeout"
 	}

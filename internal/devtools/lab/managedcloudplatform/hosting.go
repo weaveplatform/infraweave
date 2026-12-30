@@ -27,6 +27,12 @@ const OnboardingDirectory = "onboarding"
 // ServicesDirectory, in the run directory, is the services root's run.
 const ServicesDirectory = "services"
 
+// ReadySteady is how long a new deployment must answer without a failure
+// before the run uses it. Google Cloud says a load balancer may take 30
+// minutes more to use a certificate it has issued.
+// ref: https://docs.cloud.google.com/load-balancing/docs/ssl-certificates/troubleshooting
+const ReadySteady = time.Minute
+
 // ErrHosting is returned when the hosting deployment cannot be brought up
 // or onboarded.
 var ErrHosting = errors.New("the hosting deployment")
@@ -183,7 +189,9 @@ func (p *Platform) host(ctx context.Context, r testinfrastructure.Run, e *stages
 	bound := time.Duration(e.Bounds.ReadinessSeconds) * time.Second
 	progress(r, e.Progress, "waiting for the deployment and Dex to answer (bound "+evidence.Duration(bound)+")")
 	started := time.Now()
-	if err := p.onboarder().WaitReady(ctx, h.Config, started.Add(bound)); err != nil {
+	ready := h.Config
+	ready.Steady = ReadySteady
+	if err := p.onboarder().WaitReady(ctx, ready, started.Add(bound)); err != nil {
 		return h, fmt.Errorf("%w: %w", ErrHosting, err)
 	}
 	progress(r, e.Progress, "ready after "+evidence.Duration(time.Since(started)))

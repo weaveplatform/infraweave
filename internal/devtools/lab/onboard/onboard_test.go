@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -488,9 +490,12 @@ func fakeClock(step time.Duration) (clock, *int) {
 
 func sequence(t *testing.T, sent *int, answers ...any) roundTrip {
 	t.Helper()
-	return func(*http.Request) (*http.Response, error) {
+	return func(req *http.Request) (*http.Response, error) {
 		*sent++
 		a := answers[min(*sent, len(answers))-1]
+		if trace := httptrace.ContextClientTrace(req.Context()); trace != nil && a != any(unresolved) && a != any(refusedErr) {
+			trace.GotConn(httptrace.GotConnInfo{})
+		}
 		if err, ok := a.(error); ok {
 			return nil, err
 		}
@@ -1026,5 +1031,92 @@ func TestUnitWaitReadyOutlastsACachedAbsentName(t *testing.T) {
 				t.Errorf("gave up after %s, before the deadline %s", now.Sub(start), c.deadline)
 			}
 		})
+	}
+}
+
+// A load balancer that has just taken up its certificate answers some
+// connections and resets others. Readiness passes only after both documents
+// have answered for the whole of Steady, each time on a connection of its own.
+func TestUnitWaitReadyWaitsUntilThePlatformAnswersSteadily(t *testing.T) {
+	const steady = time.Minute
+	start := time.Unix(0, 0)
+	for _, c := range []struct {
+		name string
+		// fails reports whether a request fails so long after the start.
+		fails func(after time.Duration, host string) bool
+		// ready is how long after the start readiness passes; zero is never.
+		ready time.Duration
+	}{
+		{"always answers", func(time.Duration, string) bool { return false }, steady},
+		{"answers once, then resets", func(after time.Duration, _ string) bool { return after == 10*time.Second }, 15*time.Second + steady},
+		{"the issuer resets", func(after time.Duration, host string) bool { return after == 30*time.Second && host == "issuer.test" }, 35*time.Second + steady},
+		{"keeps resetting", func(after time.Duration, _ string) bool { return after%(30*time.Second) == 0 }, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			now := start
+			cfg := Config{
+				Platform: Platform{PublicURL: "https://platform.test", Issuer: "https://issuer.test"}, Steady: steady,
+				clock: clock{
+					now:   func() time.Time { return now },
+					sleep: func(_ context.Context, d time.Duration) error { now = now.Add(d); return nil },
+				},
+				transport: roundTrip(func(req *http.Request) (*http.Response, error) {
+					// A read is sent three times, a second or two apart, so a
+					// failure lasts for the interval it began in.
+					if c.fails(now.Sub(start).Truncate(readyInterval), req.URL.Host) {
+						return nil, reset
+					}
+					return respond(http.StatusOK, "{}"), nil
+				}),
+			}
+			err := WaitReady(context.Background(), cfg, start.Add(10*time.Minute))
+			if (err == nil) != (c.ready > 0) {
+				t.Fatalf("WaitReady = %v after %s", err, now.Sub(start))
+			}
+			if late := now.Sub(start) - c.ready; c.ready > 0 && (late < 0 || late > readyInterval) {
+				t.Errorf("ready after %s, want %s", now.Sub(start), c.ready)
+			}
+		})
+	}
+}
+
+func TestUnitWaitReadyOpensAConnectionForEveryAnswer(t *testing.T) {
+	f := newFake(t)
+	c := f.config()
+	var opened atomic.Int32
+	c.Dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		opened.Add(1)
+		return (&net.Dialer{}).DialContext(ctx, network, address)
+	}
+	c.Steady = 3 * readyInterval
+	now := time.Now()
+	c.clock = clock{now: func() time.Time { return now }, sleep: func(_ context.Context, d time.Duration) error { now = now.Add(d); return nil }}
+	if err := WaitReady(context.Background(), c, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if opened.Load() != 8 {
+		t.Errorf("%d connections for four answers of two documents", opened.Load())
+	}
+}
+
+// A connection that ends before it is set up carried no request, so even a
+// write is sent again; one the certificate fails is refused at once.
+func TestUnitAWriteWhoseConnectionWasNeverSetUpIsSentAgain(t *testing.T) {
+	f := newFake(t)
+	c := f.config()
+	c.clock, _ = fakeClock(time.Millisecond)
+	dials := 0
+	c.Dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		conn, err := (&net.Dialer{}).DialContext(ctx, network, address)
+		if dials++; err == nil && dials <= 2 {
+			// The server's end closes during the TLS handshake.
+			ours, theirs := net.Pipe()
+			_, _ = conn.Close(), theirs.Close()
+			return ours, nil
+		}
+		return conn, err
+	}
+	if _, err := operatorToken(context.Background(), c.browser(), c.Secrets); err != nil || dials != 3 {
+		t.Errorf("after %d connections: %v", dials, err)
 	}
 }
