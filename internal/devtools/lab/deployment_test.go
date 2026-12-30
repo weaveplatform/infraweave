@@ -259,6 +259,30 @@ func TestUnitDownRefusesWhatItDoesNotRemove(t *testing.T) {
 	}
 }
 
+// A run on a hosted service that stopped before its manifest existed still
+// owns more than Docker services, so its journal alone names what removes it.
+func TestUnitDownActsThroughTheHostedServiceOfTheJournal(t *testing.T) {
+	for _, on := range []capabilityprofile.Infrastructure{capabilityprofile.InfrastructureHostedVCSProviders, capabilityprofile.InfrastructureHostedChatServices} {
+		dir := t.TempDir()
+		if err := journal.Write(dir, &journal.Deployment{
+			Schema: journal.Schema, Owner: journal.NewOwner(), HostingEnvironment: "local-machine",
+			CapabilityProfile: "local-machine/hosted", ProvisionedTestInfrastructure: string(on),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		p := &services{}
+		tl := deploymentTools(t, &services{fail: "down"})
+		tl.platforms = func(*Config, string) *testinfrastructure.Registry {
+			var r testinfrastructure.Registry
+			r.Register(on, p)
+			return &r
+		}
+		if _, errOut, code := runWith(t, tl, "down", "--directory", dir); code != 0 || !slices.Equal(p.steps, []string{"down"}) {
+			t.Errorf("down of a run on %s: %d %s after %v", on, code, errOut, p.steps)
+		}
+	}
+}
+
 // The managed cloud platform's flags mean nothing to a local
 // infrastructure, so up, down and verify refuse them there rather than
 // ignore them.

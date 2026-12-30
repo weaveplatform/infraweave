@@ -27,7 +27,7 @@ type MatrixSettings struct {
 
 // matrixSubcommands are the matrix subcommands, in the order matrix names
 // them.
-var matrixSubcommands = []string{"parallel-job-partitions", "capability-profiles", "version-control-providers", "postgres-next"}
+var matrixSubcommands = []string{"parallel-job-partitions", "capability-profiles", "version-control-providers", "chat-services", "postgres-next"}
 
 func newMatrix() *cobra.Command {
 	cmd := &cobra.Command{
@@ -35,20 +35,22 @@ func newMatrix() *cobra.Command {
 		Short: "Print a GitHub Actions matrix from the capability profile files",
 		Long: "matrix prints a GitHub Actions matrix as one line of compact JSON,\n" +
 			"{\"include\": [...]}, from the embedded capability profile files: every matrix of\n" +
-			"capability profiles, parallel job partitions and version control providers\n" +
-			"that a workflow runs, the nightly next-PostgreSQL run's among them, comes\n" +
+			"capability profiles, parallel job partitions, version control providers and chat\n" +
+			"services that a workflow runs, the nightly next-PostgreSQL run's among them, comes\n" +
 			"from one of its subcommands. matrix alone fails, naming them.",
 		Example: "  infraweave-lab matrix parallel-job-partitions --test-selection test-selection.json\n" +
 			"  infraweave-lab matrix capability-profiles --test-selection test-selection.json\n" +
 			"  infraweave-lab matrix version-control-providers --hosting-environment local-machine \\\n" +
 			"    --capability-profile vcs-provider-integration\n" +
+			"  infraweave-lab matrix chat-services --hosting-environment local-machine \\\n" +
+			"    --capability-profile chat-service-integration\n" +
 			"  infraweave-lab matrix postgres-next",
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			return fmt.Errorf("%w: matrix needs a subcommand: %s", ErrSelection, strings.Join(matrixSubcommands, ", "))
 		},
 	}
-	cmd.AddCommand(newParallelJobPartitionMatrix(), newCapabilityProfileMatrix(), newVersionControlProviderMatrix(), newPostgresNextMatrix())
+	cmd.AddCommand(newParallelJobPartitionMatrix(), newCapabilityProfileMatrix(), newVersionControlProviderMatrix(), newChatServiceMatrix(), newPostgresNextMatrix())
 	return cmd
 }
 
@@ -251,6 +253,38 @@ func newVersionControlProviderMatrix() *cobra.Command {
 				return err
 			}
 			m, err := testselection.VersionControlProviderMatrix(d, VersionControlProviders())
+			if err != nil {
+				return err //nolint:wrapcheck // testselection.ErrMatrix names the refusal
+			}
+			return printMatrix(cmd.OutOrStdout(), m)
+		},
+	}
+	selectorFlags(cmd, []string{flagHostingEnvironment, flagCapabilityProfile}, flagHostingEnvironment, flagCapabilityProfile)
+	return cmd
+}
+
+func newChatServiceMatrix() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "chat-services",
+		Short: "Print the matrix of a capability profile's chat services",
+		Long: "chat-services prints the GitHub Actions matrix of the runs of a capability\n" +
+			"profile on hosted-chat-services: one entry per chat service infraweave-lab\n" +
+			"reaches, in its registry's order, each as {\"chatService\"}. It fails for a\n" +
+			"capability profile on any other infrastructure. It reads the embedded capability\n" +
+			"profile files alone, and writes nothing.",
+		Example: "  infraweave-lab matrix chat-services --hosting-environment local-machine \\\n" +
+			"    --capability-profile chat-service-integration",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, cfg, err := catalog(cmd)
+			if err != nil {
+				return err
+			}
+			d, err := selected(c, cfg.Run)
+			if err != nil {
+				return err
+			}
+			m, err := testselection.ChatServiceMatrix(d, ChatServices())
 			if err != nil {
 				return err //nolint:wrapcheck // testselection.ErrMatrix names the refusal
 			}

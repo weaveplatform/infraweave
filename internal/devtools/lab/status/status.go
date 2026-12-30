@@ -266,7 +266,8 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		"Default: none.\n"+
 		"When: with --context.")
 	cmd.Flags().String("context", "", "The status's context.\n"+
-		"Values: cloud/<hosting-environment>/<capability-profile>.\n"+
+		"Values: cloud/<hosting-environment>/<capability-profile>, or, for a chat\n"+
+		"service, local-machine/chat-service-integration/<service>.\n"+
 		"Default: none.\n"+
 		"When: with --result.")
 	cmd.Flags().String("directory", "", "A whole cloud run's directory, whose profiles/<capability-profile>/result.json each get a status.\n"+

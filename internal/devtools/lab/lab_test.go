@@ -133,7 +133,7 @@ func TestUnitMatrixListsWholeParallelJobPartitions(t *testing.T) {
 // parallel job partitions a test selection keeps, one per line.
 func TestUnitMatrixNeedsASubcommand(t *testing.T) {
 	if _, errOut, code := run(t, "matrix"); code != 1 ||
-		!strings.Contains(errOut, "parallel-job-partitions, capability-profiles, version-control-providers") {
+		!strings.Contains(errOut, "parallel-job-partitions, capability-profiles, version-control-providers, chat-services, postgres-next") {
 		t.Errorf("matrix alone: %d %s", code, errOut)
 	}
 	narrow := writeSelection(t, testselection.Selection{Features: testselection.FeaturesSection{ParallelJobPartitions: []testselection.Entry{{Name: "core"}, {Name: "runs"}}}})
@@ -174,7 +174,15 @@ func TestUnitCapabilityProfileMatrixCommand(t *testing.T) {
 		`"provisionedTestInfrastructure":"local-docker-services","timeout":30}]}` + "\n"; code != 0 || out != want {
 		t.Errorf("capability-profiles --test-selection = %q (%d)", out, code)
 	}
-	if out, _, code := run(t, "matrix", "capability-profiles", "--cadence", "nightly-if-changed", "--names"); code != 0 || out != "vcs-provider-integration\n" {
+	if out, _, code := run(
+		t,
+		"matrix",
+		"capability-profiles",
+		"--cadence",
+		"nightly-if-changed",
+		"--names",
+	); code != 0 ||
+		out != "chat-service-integration\nvcs-provider-integration\n" {
 		t.Errorf("--cadence nightly-if-changed = %q (%d)", out, code)
 	}
 	if out, _, code := run(t, "matrix", "capability-profiles", "--cadence", "weekly-if-changed", "--hosting-environment", "gcp", "--names"); code != 0 ||
@@ -207,6 +215,20 @@ func TestUnitVersionControlProviderMatrixCommandRefusesOtherProfiles(t *testing.
 	} {
 		if _, errOut, code := run(t, append([]string{"matrix", "version-control-providers"}, args...)...); code != 1 {
 			t.Errorf("%v: %d %s", args, code, errOut)
+		}
+	}
+}
+
+// chat-services lists a run for each chat service the registry holds, and
+// refuses a capability profile that runs on other infrastructure.
+func TestUnitChatServiceMatrixIsTheRegistry(t *testing.T) {
+	out, errOut, code := run(t, "matrix", "chat-services", "--hosting-environment", "local-machine", "--capability-profile", "chat-service-integration")
+	if code != 0 || out != `{"include":[{"chatService":"slack"}]}`+"\n" || !slices.Equal(ChatServices(), []string{"slack"}) {
+		t.Errorf("chat-services = %q (%d, %s) of %v", out, code, errOut, ChatServices())
+	}
+	for _, name := range []string{"policy-workflows", "nothing"} {
+		if _, errOut, code := run(t, "matrix", "chat-services", "--hosting-environment", "local-machine", "--capability-profile", name); code != 1 {
+			t.Errorf("%s: %d %s", name, code, errOut)
 		}
 	}
 }
@@ -436,7 +458,7 @@ func TestUnitTheBaselineTreeKeepsCapabilityProfilesAndPartitions(t *testing.T) {
 		}
 	}
 	for id, want := range map[string]bool{
-		"aws/cross-cloud-workers": true, "local-machine/vcs-provider-integration": true,
+		"aws/cross-cloud-workers": true, "local-machine/vcs-provider-integration": true, "local-machine/chat-service-integration": true,
 		"local-machine/policy-workflows": false, "local-machine/deployed-server-journeys": false,
 	} {
 		if slices.Contains(tree.MainOnly, id) != want {

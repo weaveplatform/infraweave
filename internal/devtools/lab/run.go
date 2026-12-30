@@ -19,6 +19,8 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/deployedserver"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedchatservices"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedchatservices/slack"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/azuredevops"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/bitbucketcloud"
@@ -88,6 +90,9 @@ type RunSettings struct {
 	// VersionControlProvider is the provider a run on hosted-vcs-providers
 	// reaches, as its @version-control-provider: tag's suffix names it.
 	VersionControlProvider string `mapstructure:"version-control-provider"`
+	// ChatService is the chat service a run on hosted-chat-services reaches,
+	// as its @chat-service: tag's suffix names it.
+	ChatService string `mapstructure:"chat-service"`
 	// Summary is a file, such as $GITHUB_STEP_SUMMARY, the run appends
 	// its outcome to as one Markdown line.
 	Summary string `mapstructure:"summary"`
@@ -207,6 +212,10 @@ func registry(c *Config, root string, providers *provider.Registry) *testinfrast
 		capabilityprofile.InfrastructureHostedVCSProviders,
 		hostedvcsproviders.New(hostedvcsproviders.Settings{Services: c.Run.services(), Provider: c.Run.VersionControlProvider}, root, vcsProviders()),
 	)
+	r.Register(
+		capabilityprofile.InfrastructureHostedChatServices,
+		hostedchatservices.New(hostedchatservices.Settings{Services: c.Run.services(), Service: c.Run.ChatService}, root, chatServices()),
+	)
 	cloud := managedcloudplatform.New(c.Run.cloud(), providers, root)
 	cloud.VersionControlProviders = hostedvcsproviders.Cloud{Settings: hostedvcsproviders.Settings{Services: c.Run.services()}, Repository: root, Registry: vcsProviders()}
 	r.Register(capabilityprofile.InfrastructureManagedCloudPlatform, cloud)
@@ -230,6 +239,17 @@ func vcsProviders() *hostedvcsproviders.Registry {
 		azuredevops.Provider{},
 		bitbucketdatacenter.Provider{},
 	)
+}
+
+// ChatServices are the names of the services hosted-chat-services reaches, in
+// the registry's order, as each one's @chat-service: tag names it.
+func ChatServices() []string { return chatServices().Names() }
+
+// chatServices are the services hosted-chat-services runs
+// chat-service-integration against; a new service is its package and one
+// line here.
+func chatServices() *hostedchatservices.Registry {
+	return hostedchatservices.MustRegistry(slack.Service{})
 }
 
 func newRun(t tools) *cobra.Command {
@@ -427,6 +447,14 @@ func newRun(t tools) *cobra.Command {
 		"Default: none; a run on hosted-vcs-providers fails without it.\n"+
 		"When: with --capability-profile vcs-provider-integration, once for each\n"+
 		"provider, as vcs-provider-integration.yml's matrix does.")
+	cmd.Flags().String("chat-service", "", "")
+	setting("chat-service", "Chat service a run on hosted-chat-services reaches; other infrastructures\n"+
+		"ignore it.\n"+
+		"Values: "+strings.Join(ChatServices(), ", ")+", as each\n"+
+		"service's @chat-service: tag names it.\n"+
+		"Default: none; a run on hosted-chat-services fails without it.\n"+
+		"When: with --capability-profile chat-service-integration, once for each\n"+
+		"service, as chat-service-integration.yml's matrix does.")
 	cmd.Flags().String("summary", "", "")
 	setting("summary", "File to append the run's outcome to, as one Markdown line: passed, failed with\n"+
 		"what failed, or skipped with why; a whole cloud run writes one such line for each\n"+
@@ -777,6 +805,9 @@ func appendSummary(file string, r journal.Result, err error) error {
 	name := r.CapabilityProfile
 	if r.VersionControlProvider != "" {
 		name += " on " + r.VersionControlProvider
+	}
+	if r.ChatService != "" {
+		name += " on " + r.ChatService
 	}
 	var line string
 	switch {
