@@ -298,6 +298,22 @@ func init() {
 	chi.RegisterMethod(stateapi.MethodUnlock)
 }
 
+// asked is what a call of method to path asks of the state backend: a
+// runner locks and unlocks with a POST to an address of its own, which
+// asked names as the LOCK or UNLOCK of the workspace it is. Any other call
+// stays as it is.
+func asked(method, path string) (string, string) {
+	if method == http.MethodPost && strings.HasPrefix(path, stateapi.BaseURL+"/") {
+		if workspace, ok := strings.CutSuffix(path, stateapi.UnlockPath); ok {
+			return stateapi.MethodUnlock, workspace
+		}
+		if workspace, ok := strings.CutSuffix(path, stateapi.LockPath); ok {
+			return stateapi.MethodLock, workspace
+		}
+	}
+	return method, path
+}
+
 // maxRefusal bounds a 423's body the relay keeps, above the 16 KiB a
 // LockInfo the state backend stores may take.
 const maxRefusal = 64 << 10
@@ -351,7 +367,8 @@ func StartRelay(ctx context.Context, target string) (*Relay, error) {
 		},
 		ModifyResponse: func(resp *http.Response) error {
 			req := resp.Request
-			r.record(req.Method, req.URL.Path, resp.StatusCode)
+			method, path := asked(req.Method, req.URL.Path)
+			r.record(method, path, resp.StatusCode)
 			if req.URL.Path == pollPath && resp.StatusCode == http.StatusOK {
 				return r.deliver(resp)
 			}
@@ -361,11 +378,12 @@ func StartRelay(ctx context.Context, target string) (*Relay, error) {
 			body, err := io.ReadAll(io.LimitReader(resp.Body, maxRefusal))
 			resp.Body.Close()
 			resp.Body = io.NopCloser(bytes.NewReader(body))
-			r.refused(Refusal{Method: req.Method, Path: req.URL.Path, Body: string(body)})
+			r.refused(Refusal{Method: method, Path: path, Body: string(body)})
 			return err
 		},
 		ErrorHandler: func(w http.ResponseWriter, req *http.Request, _ error) {
-			r.record(req.Method, req.URL.Path, http.StatusBadGateway)
+			method, path := asked(req.Method, req.URL.Path)
+			r.record(method, path, http.StatusBadGateway)
 			w.WriteHeader(http.StatusBadGateway)
 		},
 	}
@@ -375,17 +393,17 @@ func StartRelay(ctx context.Context, target string) (*Relay, error) {
 			proxy.ServeHTTP(w, req)
 		}
 	})
-	mux.Method(stateapi.MethodUnlock, statePath, http.HandlerFunc(
-		func(w http.ResponseWriter, req *http.Request) {
-			if r.unlocks.wait(req.Context(), req.URL.Path) {
-				proxy.ServeHTTP(w, req)
-			}
-		}))
-	mux.Post(statePath, func(w http.ResponseWriter, req *http.Request) {
-		if r.writes.wait(req.Context(), req.URL.Path) {
-			proxy.ServeHTTP(w, req)
+	state := func(w http.ResponseWriter, req *http.Request) {
+		method, path := asked(req.Method, req.URL.Path)
+		switch {
+		case method == stateapi.MethodUnlock && !r.unlocks.wait(req.Context(), path),
+			method == http.MethodPost && !r.writes.wait(req.Context(), path):
+			return
 		}
-	})
+		proxy.ServeHTTP(w, req)
+	}
+	mux.Method(stateapi.MethodUnlock, statePath, http.HandlerFunc(state))
+	mux.Post(statePath, state)
 	mux.Post("/worker/v1/runs/{run}/upload-urls", func(w http.ResponseWriter, req *http.Request) {
 		body, err := io.ReadAll(io.LimitReader(req.Body, 1<<20))
 		if err != nil {

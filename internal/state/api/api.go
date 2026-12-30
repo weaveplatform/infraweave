@@ -30,10 +30,20 @@ const (
 )
 
 // MethodLock and MethodUnlock are the methods Terraform's and OpenTofu's
-// http backend takes and releases a lock with.
+// http backend takes and releases a lock with unless its configuration
+// names others.
 const (
 	MethodLock   = "LOCK"
 	MethodUnlock = "UNLOCK"
+)
+
+// LockPath and UnlockPath, after a workspace's pattern or address, are
+// where a POST does what LOCK and UNLOCK do. Runs use these: a proxy may
+// refuse a method it does not know, and Google Cloud's front end answers
+// 400 to an UNLOCK over HTTP/1.1, which would fail every plan that locks.
+const (
+	LockPath   = "/lock"
+	UnlockPath = "/unlock"
 )
 
 // Version is a managed state version's metadata, without its contents.

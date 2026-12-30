@@ -36,7 +36,9 @@ behind the controls every API surface shares, and depart from them only where de
 | `POST /state/v1/stacks/{stack}` | Write a new state version |
 | `LOCK /state/v1/stacks/{stack}` | Take the lock |
 | `UNLOCK /state/v1/stacks/{stack}` | Release the lock |
-| the same four under `/state/v1/stacks/{stack}/workspaces/{workspace}` | One Terragrunt unit's workspace |
+| `POST /state/v1/stacks/{stack}/lock` | Take the lock, as `LOCK` does; what runs use |
+| `POST /state/v1/stacks/{stack}/unlock` | Release the lock, as `UNLOCK` does; what runs use |
+| the same six under `/state/v1/stacks/{stack}/workspaces/{workspace}` | One Terragrunt unit's workspace |
 | `GET /state/v1/download/{token}` | Signed download of the current state (`stateDownloadUrl`) |
 | `PUT /state/v1/uploads/{token}` | Signed upload of a state file (`stateUploadUrl`) |
 
@@ -52,9 +54,12 @@ behind the controls every API surface shares, and depart from them only where de
 
 - **Backend file.** For a stack with managed state, the runner (decision
   [0008](0008-run-execution-and-worker-protocol.md)) writes `infraweave_backend.tf` at the
-  project root with a `backend "http"` block naming `address`, `lock_address` and
-  `unlock_address` (all the stack URL), `lock_method = "LOCK"` and
-  `unlock_method = "UNLOCK"`. Code that declares its own backend fails initialization, as
+  project root with a `backend "http"` block naming `address` (the stack URL),
+  `lock_address` and `unlock_address` (the stack URL's `/lock` and `/unlock`), and `POST`
+  as `lock_method` and `unlock_method`. The tool's own default methods, `LOCK` and
+  `UNLOCK`, do not pass every proxy: Google Cloud's front end answers `400` to an
+  `UNLOCK` over HTTP/1.1, observed on 2026-12-30, so a run would plan and then fail
+  to release its lock. Code that declares its own backend fails initialization, as
   in Spacelift ([16 section 1.1](../reference/16-state-management.md#11-how-a-run-reaches-it)).
 - **Terragrunt units.** With run-all, the runner writes the same file into each
   unit's directory, naming the unit's workspace URL. Without run-all, only

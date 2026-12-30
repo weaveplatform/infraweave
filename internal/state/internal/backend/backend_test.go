@@ -535,14 +535,13 @@ func TestUnitLockModes(t *testing.T) {
 	}
 }
 
-// TestUnitUnitAddresses checks that the addresses the runner writes into
-// each Terragrunt unit's backend file, as the agent's golden files hold
-// them, reach the workspace the unit names: sent as Terraform's http
-// backend sends a request to its address, the nested unit a/b's %2F
-// decodes to one workspace a/b, and the unit at the project root's
-// address is the stack's default workspace.
+// TestUnitUnitAddresses checks that the lock and unlock addresses the
+// runner writes into each Terragrunt unit's backend file, as the agent's
+// golden files hold them, lock and unlock the workspace the unit names:
+// the nested unit a/b's %2F decodes to one workspace a/b, and the unit at
+// the project root's is the stack's default workspace.
 func TestUnitUnitAddresses(t *testing.T) {
-	address := regexp.MustCompile(`(?m)^\s*address\s*=\s*"([^"]+)"$`)
+	address := regexp.MustCompile(`(?m)^\s*(?:un)?lock_address\s*=\s*"([^"]+)"$`)
 	for golden, want := range map[string]string{
 		"infraweave_backend.tf":     stateapi.DefaultWorkspace,
 		"a/b/infraweave_backend.tf": "a/b",
@@ -551,32 +550,46 @@ func TestUnitUnitAddresses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := address.FindSubmatch(file)
-		if m == nil {
-			t.Fatalf("%s names no address:\n%s", golden, file)
-		}
-		u, err := url.Parse(string(m[1]))
-		if err != nil {
-			t.Fatal(err)
-		}
 		w := newWorld()
-		_, id, ok := strings.Cut(u.Path, "/state/v1/stacks/")
-		id, _, _ = strings.Cut(id, "/")
-		if w.stack.ID, err = kernel.ParseULID(id); !ok || err != nil {
-			t.Fatalf("%s: no stack in %s (%v)", golden, u, err)
+		for _, m := range address.FindAllSubmatch(file, -1) {
+			u, err := url.Parse(string(m[1]))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, id, ok := strings.Cut(u.Path, "/state/v1/stacks/")
+			id, _, _ = strings.Cut(id, "/")
+			if w.stack.ID, err = kernel.ParseULID(id); !ok || err != nil {
+				t.Fatalf("%s: no stack in %s (%v)", golden, u, err)
+			}
+			if rec := w.serve(t, http.MethodPost, u.RequestURI(), lockBody, nil); rec.Code != http.StatusOK {
+				t.Fatalf("%s: %s = %d %s", golden, u.RequestURI(), rec.Code, rec.Body)
+			}
 		}
-		req, err := http.NewRequestWithContext(t.Context(), "LOCK", u.String(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if rec := w.serve(t, "LOCK", req.URL.RequestURI(), lockBody,
-			nil); rec.Code != http.StatusOK {
-			t.Fatalf("%s: %s = %d %s", golden, req.URL.RequestURI(), rec.Code, rec.Body)
-		}
-		if len(w.locked) != 1 || w.locked[0].t != (core.Target{
-			Account: w.acct, Stack: w.stack.ID, Workspace: want,
-		}) {
+		target := core.Target{Account: w.acct, Stack: w.stack.ID, Workspace: want}
+		if len(w.locked) != 1 || w.locked[0].t != target {
 			t.Errorf("%s locked %+v, want the workspace %q", golden, w.locked, want)
+		}
+		if len(w.unlocked) != 1 || w.unlocked[0].Target != target {
+			t.Errorf("%s unlocked %+v, want the workspace %q", golden, w.unlocked, want)
+		}
+	}
+}
+
+// TestUnitPostedLocks checks that a lock and an unlock sent as a POST are
+// held to the grant and the LockInfo's bound as LOCK and UNLOCK are.
+func TestUnitPostedLocks(t *testing.T) {
+	for _, verb := range []string{"lock", "unlock"} {
+		w := newWorld()
+		w.grant = runsapi.StateGrant{}
+		rec := w.serve(t, http.MethodPost, "/state/v1/stacks/one/"+verb, lockBody, nil)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "may not "+verb+" ") {
+			t.Errorf("a posted %s without the grant = %d %s", verb, rec.Code, rec.Body)
+		}
+		w = newWorld()
+		rec = w.serve(t, http.MethodPost, "/state/v1/stacks/one/"+verb,
+			`{"ID":"`+strings.Repeat("a", core.MaxLockInfo)+`"}`, nil)
+		if rec.Code != http.StatusRequestEntityTooLarge || len(w.locked)+len(w.unlocked) > 0 {
+			t.Errorf("a posted %s over the bound = %d %s", verb, rec.Code, rec.Body)
 		}
 	}
 }

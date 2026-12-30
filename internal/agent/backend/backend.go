@@ -188,20 +188,21 @@ func write(name, address string) error {
 	return nil
 }
 
-// render is the backend file's HCL for address. The defaults of
-// lock_method and unlock_method are LOCK and UNLOCK already; naming them
-// keeps the file independent of the tool's defaults.
+// render is the backend file's HCL for address. It locks and unlocks with
+// a POST to an address of each one's own, since a proxy between the run
+// and the server may refuse the tool's defaults, LOCK and UNLOCK.
 func render(address string) string {
-	a := quoted(address)
+	// The suffixes must match stateapi.LockPath and stateapi.UnlockPath;
+	// the agent cannot import the server's domains.
 	return "# infraweave writes this file for the run. The run's credentials are in\n" +
 		"# its environment, never here.\n" +
 		"terraform {\n" +
 		"  backend \"http\" {\n" +
-		"    address        = " + a + "\n" +
-		"    lock_address   = " + a + "\n" +
-		"    unlock_address = " + a + "\n" +
-		"    lock_method    = \"LOCK\"\n" +
-		"    unlock_method  = \"UNLOCK\"\n" +
+		"    address        = " + quoted(address) + "\n" +
+		"    lock_address   = " + quoted(address+"/lock") + "\n" +
+		"    unlock_address = " + quoted(address+"/unlock") + "\n" +
+		"    lock_method    = \"POST\"\n" +
+		"    unlock_method  = \"POST\"\n" +
 		"  }\n" +
 		"}\n"
 }
