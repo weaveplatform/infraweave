@@ -183,7 +183,12 @@ func (r *run) Start(s command.Spec) (command.Process, error) {
 				manifest = v
 			}
 		}
-		m, err := deployment.Read(manifest)
+		// Not Read, which refuses every file on Windows: it has no owner-only mode.
+		raw, err := repofiles.Read(r.t, manifest)
+		if err != nil {
+			return nil, err
+		}
+		m, err := deployment.Decode(raw)
 		if err != nil {
 			return nil, err
 		}
