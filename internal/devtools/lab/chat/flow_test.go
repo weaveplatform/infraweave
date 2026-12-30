@@ -251,7 +251,7 @@ func TestAccSlackIsCheckedFromAnAppToItsRemoval(t *testing.T) {
 					address = base + string(path[1])
 					return nil
 				},
-				"verifies the Request URL": func(string) error {
+				"beside the Request URL": func(string) error {
 					return ask(slackapi.JSON, `{"type":"url_verification","challenge":"abc","token":"t"}`)
 				},
 				"open this address": func(text string) error {
