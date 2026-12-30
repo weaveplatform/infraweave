@@ -1,0 +1,27 @@
+{
+  "schema": 8,
+  "owner": "iw-lab-00000000000000000000000000000000",
+  "capabilityProfile": "local-machine/chat-service-integration",
+  "services": {
+    "capabilityProfile": "local-machine/chat-service-integration",
+    "postgres": {
+      "container": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "dsn": "postgres://infraweave:infraweave@127.0.0.1:5432/infraweave?sslmode=disable"
+    },
+    "objectStore": {
+      "container": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "endpoint": "http://127.0.0.1:9000"
+    },
+    "gitea": {
+      "container": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "url": "https://127.0.0.1:3000",
+      "caFile": "/lab/run/pki/gitea-ca.pem"
+    }
+  },
+  "chat": {
+    "service": "slack",
+    "relayUrl": "http://127.0.0.1:8766",
+    "channel": "C0EXAMPLE",
+    "member": "U0EXAMPLE"
+  }
+}

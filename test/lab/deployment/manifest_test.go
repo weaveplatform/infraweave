@@ -14,7 +14,7 @@ import (
 )
 
 // The fixtures are the manifests the lab writes for a services,
-// Kubernetes, VCS and managed cloud run; the writers' tests assert their own
+// Kubernetes, VCS, chat and managed cloud run; the writers' tests assert their own
 // output has the same shape.
 func fixture(t *testing.T, name string) *Manifest {
 	t.Helper()
@@ -43,6 +43,10 @@ func TestUnitManifestDecodesTheLabWritersFixtures(t *testing.T) {
 	vcs := fixture(t, "manifest-vcs.json")
 	if vcs.VCS == nil || vcs.VCS.WebhookListen != "127.0.0.1:8765" || vcs.VCS.GitHub == nil || vcs.VCS.GitHub.ParkedURL == "" {
 		t.Fatalf("vcs = %+v", vcs.VCS)
+	}
+	chat := fixture(t, "manifest-chat.json")
+	if chat.Chat == nil || chat.Chat.RelayURL != "http://127.0.0.1:8766" || chat.Chat.Service != "slack" || chat.Chat.Channel == "" || chat.Services == nil || chat.VCS != nil {
+		t.Fatalf("chat = %+v", chat.Chat)
 	}
 	managed := fixture(t, "manifest-cloud.json")
 	if len(managed.Workers) != 3 || managed.Workers[1].Provider != "azure" || managed.Platform.Account != "lab" {
@@ -168,6 +172,9 @@ func TestUnitManifestRefusesSectionsTheSuiteDoesNotDeploy(t *testing.T) {
 		"null kubernetes":        {"manifest-kubernetes.json", "kubernetes", func(m map[string]any) { m["kubernetes"] = nil }},
 		"missing vcs":            {"manifest-vcs.json", "vcs", func(m map[string]any) { delete(m, "vcs") }},
 		"null vcs":               {"manifest-vcs.json", "vcs", func(m map[string]any) { m["vcs"] = nil }},
+		"missing chat":           {"manifest-chat.json", "chat", func(m map[string]any) { delete(m, "chat") }},
+		"null chat":              {"manifest-chat.json", "chat", func(m map[string]any) { m["chat"] = nil }},
+		"chat on vcs":            {"manifest-vcs.json", "chat", func(m map[string]any) { m["chat"] = map[string]any{} }},
 		"missing workers":        {"manifest-cloud.json", "workers", func(m map[string]any) { delete(m, "workers") }},
 		"missing platform":       {"manifest-cloud.json", "platform", func(m map[string]any) { delete(m, "platform") }},
 		"null platform":          {"manifest-cloud.json", "platform", func(m map[string]any) { m["platform"] = nil }},
@@ -190,6 +197,9 @@ func TestUnitManifestRefusesSectionsTheSuiteDoesNotDeploy(t *testing.T) {
 		}},
 		"unknown vcs key": {"manifest-vcs.json", "vcs", func(m map[string]any) {
 			m["vcs"].(map[string]any)["token"] = "secret"
+		}},
+		"unknown chat key": {"manifest-chat.json", "chat", func(m map[string]any) {
+			m["chat"].(map[string]any)["token"] = "secret"
 		}},
 		"unknown github key": {"manifest-vcs.json", "vcs", func(m map[string]any) {
 			m["vcs"].(map[string]any)["github"].(map[string]any)["privateKey"] = "secret"
@@ -241,6 +251,11 @@ func TestUnitManifestRefusesForeignOrIncompleteSections(t *testing.T) {
 		"relative data":            {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.TerraformData = "terraform-data" }},
 		"no variables":             {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.TerraformVariables = "" }},
 		"github readiness":         {"manifest-vcs.json", "vcs", func(d *Manifest) { d.VCS.GitHub.Ready = "" }},
+		"chat service":             {"manifest-chat.json", "chat", func(d *Manifest) { d.Chat.Service = "" }},
+		"chat relay off loopback":  {"manifest-chat.json", "chat", func(d *Manifest) { d.Chat.RelayURL = "http://192.0.2.1:8766" }},
+		"chat relay with a path":   {"manifest-chat.json", "chat", func(d *Manifest) { d.Chat.RelayURL += "/api" }},
+		"chat channel":             {"manifest-chat.json", "chat", func(d *Manifest) { d.Chat.Channel = "" }},
+		"chat member":              {"manifest-chat.json", "chat", func(d *Manifest) { d.Chat.Member = "" }},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

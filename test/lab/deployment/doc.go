@@ -1,6 +1,6 @@
 // Package deployment is the deployment manifest a suite run hands the
 // acceptance suite, the file EnvManifest names: its owner and suite, and
-// the services, kubernetes, workers, platform, vcs and sources sections
+// the services, kubernetes, workers, platform, vcs, chat and sources sections
 // the platform deployedOn names deploys, by default the suite's. Only a
 // managed cloud run has a sources section: the private GitHub repository
 // SourcesRepository names for its owner, at the HTTPS clone URL SourcesURL
@@ -15,6 +15,8 @@
 // provider's phases of a managed cloud run of vcs-provider-integration
 // read the run's manifest with a vcs section, checked as a deployed
 // target's, whose webhooks go to the deployment's public URL.
+// A chat run's manifest names the relay its scenarios reach the chat service
+// through, never the service's token, which the relay alone holds.
 //
 // Decode validates a manifest strictly, refusing an unknown key, another
 // schema, an owner outside iw-lab-*, a suite the catalog lacks, or a

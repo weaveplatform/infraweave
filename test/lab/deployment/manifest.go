@@ -27,7 +27,7 @@ const EnvManifest = "INFRAWEAVE_LAB_MANIFEST"
 
 // Schema is the manifest version this package reads and writes; a
 // manifest of another version is refused.
-const Schema = 7
+const Schema = 8
 
 // limit bounds the manifest read; the largest, a managed cloud run's, is a
 // few kilobytes.
@@ -61,6 +61,8 @@ type Manifest struct {
 	// VCS is how a vcs suite's scenarios reach and are reached by the
 	// hosted provider.
 	VCS *VCS `json:"vcs,omitempty"`
+	// Chat is how a chat suite's scenarios reach the hosted chat service.
+	Chat *Chat `json:"chat,omitempty"`
 	// Sources is the private GitHub repository a managed cloud run's
 	// scenarios push their source files to, which the deployed platform
 	// clones through the hosting environment's test GitHub App. A run on
@@ -215,6 +217,17 @@ type VCS struct {
 	GitHub             *GitHubApp `json:"github,omitempty"`
 }
 
+// Chat is how a chat suite's scenarios reach their service: its name, the
+// origin on the runner's loopback address of the relay that alone holds the
+// service's token, the ID of the channel the run posts to, and the ID of the
+// member the scenarios name as acting. It carries no credential.
+type Chat struct {
+	Service  string `json:"service"`
+	RelayURL string `json:"relayUrl"`
+	Channel  string `json:"channel"`
+	Member   string `json:"member"`
+}
+
 // Sources is the run's sources repository: its provider, always github,
 // the test organization that holds it, its name and its HTTPS clone URL.
 type Sources struct {
@@ -238,6 +251,7 @@ const (
 	sectionWorkers        = "workers"
 	sectionPlatform       = "platform"
 	sectionVCS            = "vcs"
+	sectionChat           = "chat"
 	sectionSources        = "sources"
 	sectionRelyingParties = "relyingParties"
 	sectionFederation     = "federation"
@@ -248,7 +262,7 @@ var (
 	labContainer = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	envelopeKeys = []string{"schema", "owner", "capabilityProfile", "deployedOn"}
 	sectionKeys  = []string{
-		sectionServices, sectionKubernetes, sectionWorkers, sectionPlatform, sectionVCS, sectionSources,
+		sectionServices, sectionKubernetes, sectionWorkers, sectionPlatform, sectionVCS, sectionChat, sectionSources,
 		sectionRelyingParties, sectionFederation,
 	}
 )
@@ -268,6 +282,8 @@ func sections(platform capabilityprofile.Infrastructure) []string {
 		return []string{sectionServices, sectionKubernetes}
 	case capabilityprofile.InfrastructureHostedVCSProviders:
 		return []string{sectionServices, sectionVCS}
+	case capabilityprofile.InfrastructureHostedChatServices:
+		return []string{sectionServices, sectionChat}
 	case capabilityprofile.InfrastructureManagedCloudPlatform:
 	}
 	return []string{sectionServices, sectionWorkers, sectionPlatform, sectionSources}
@@ -324,7 +340,7 @@ func Decode(data []byte) (*Manifest, error) {
 	}
 	targets := map[string]any{
 		sectionServices: &d.Services, sectionKubernetes: &d.Kubernetes, sectionWorkers: &d.Workers,
-		sectionPlatform: &d.Platform, sectionVCS: &d.VCS, sectionSources: &d.Sources,
+		sectionPlatform: &d.Platform, sectionVCS: &d.VCS, sectionChat: &d.Chat, sectionSources: &d.Sources,
 		sectionRelyingParties: &d.RelyingParties, sectionFederation: &d.Federation,
 	}
 	optional := optionalSections(deployedBy)
@@ -395,6 +411,8 @@ func (d *Manifest) validate(section string, s capabilityprofile.Definition, pool
 		return d.validatePlatform(provider)
 	case sectionVCS:
 		return d.validateVCS(s.Target)
+	case sectionChat:
+		return d.validateChat()
 	case sectionSources:
 		return d.validateSources()
 	}
@@ -565,6 +583,24 @@ func (d *Manifest) validateVCS(target capabilityprofile.Target) error {
 	}
 	if v.GitHub != nil && (v.GitHub.Ready == "" || v.GitHub.ParkedURL == "") {
 		return sectionError(sectionVCS, "github readiness or parked URL is missing")
+	}
+	return nil
+}
+
+// Validate refuses a chat section that a manifest would refuse, naming the
+// problem and echoing no value.
+func (c Chat) Validate() error { return (&Manifest{Chat: &c}).validateChat() }
+
+func (d *Manifest) validateChat() error {
+	c := d.Chat
+	if c == nil {
+		return sectionError(sectionChat, "missing")
+	}
+	if c.Service == "" || c.Channel == "" || c.Member == "" {
+		return sectionError(sectionChat, "the service, its channel or the acting member is missing")
+	}
+	if u, err := url.Parse(c.RelayURL); !loopback(c.RelayURL, "http") || err != nil || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return sectionError(sectionChat, "the relay's URL is not an HTTP origin on loopback")
 	}
 	return nil
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
+	"github.com/weaveplatform/infraweave/test/lab/chatlive"
 )
 
 var errDown = errors.New("the database is down")
@@ -523,5 +525,35 @@ func TestUnitALostDatabaseIsAnswered(t *testing.T) {
 		if _, err := w.svc.Connect(t.Context(), p, connecting.Callback{State: state, Code: "code-T1"}); !errors.Is(err, errDown) {
 			t.Errorf("connect without %s: %v", method, err)
 		}
+	}
+}
+
+// The live chat runs post with an app made from a manifest of its own, which
+// lets the test read its messages back. Every other difference would make
+// the run prove another app than the one accounts make.
+func TestUnitTheTestSlackManifestAddsOneScope(t *testing.T) {
+	w := open(connecting.Installation{})
+	text, err := w.svc.Manifest(t.Context(), admin().AccountID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ours, tests any
+	if err := errors.Join(json.Unmarshal([]byte(text), &ours), json.Unmarshal(chatlive.SlackAppManifest, &tests)); err != nil {
+		t.Fatal(err)
+	}
+	const added = `"channels:history",`
+	if scopes := at(tests, "oauth_config.scopes.bot"); strings.Count(scopes, added) != 1 || at(ours, "oauth_config.scopes.bot") != strings.Replace(scopes, added, "", 1) {
+		t.Errorf("the test's app asks for %s, and infraweave's for %s", scopes, at(ours, "oauth_config.scopes.bot"))
+	}
+	for _, manifest := range []any{ours, tests} {
+		manifest.(map[string]any)["oauth_config"].(map[string]any)["scopes"] = nil
+	}
+	address := regexp.MustCompile(`"https://[^"]+(/webhooks/slack/|/slack_oauth)[^"]*"`)
+	plain := func(manifest any) string {
+		raw, _ := json.Marshal(manifest) //nolint:errchkjson // it was decoded from JSON
+		return address.ReplaceAllString(string(raw), `"$1"`)
+	}
+	if got, want := plain(tests), plain(ours); got != want {
+		t.Errorf("beside its scope and addresses the test's manifest is\n%s\nand infraweave's\n%s", got, want)
 	}
 }

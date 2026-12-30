@@ -148,11 +148,11 @@ func TestUnitPlace(t *testing.T) {
 func TestUnitParallelJobPartitionOrder(t *testing.T) {
 	p := placement(t)
 	want := "vcs-provider-integration kubernetes-worker-execution cross-cloud-workers scim-protocol-compliance " +
-		"terraform-plans terraform-vcs terraform run-credentials runs integrations identity core"
+		"chat-service-integration terraform-plans terraform-vcs terraform run-credentials runs integrations identity core"
 	if got := strings.Join(p.Names(), " "); got != want {
 		t.Errorf("placement groups = %s; want %s", got, want)
 	}
-	if len(p.NonPlacingTags.Tags) != 36 || len(p.NonPlacingTags.Prefixes) != 8 {
-		t.Errorf("nonPlacingTags lists %d tags and %d prefixes; want 36 and 8", len(p.NonPlacingTags.Tags), len(p.NonPlacingTags.Prefixes))
+	if len(p.NonPlacingTags.Tags) != 36 || len(p.NonPlacingTags.Prefixes) != 9 {
+		t.Errorf("nonPlacingTags lists %d tags and %d prefixes; want 36 and 9", len(p.NonPlacingTags.Tags), len(p.NonPlacingTags.Prefixes))
 	}
 }

@@ -111,6 +111,7 @@ func TestUnitKubernetesLabScenariosRunAtMostOnePerNodeCPU(t *testing.T) {
 		{"kubernetes-worker-execution", 0, 10},
 		{"core", 2, 10},
 		{"vcs-provider-integration", 2, 1},
+		{"chat-service-integration", 2, 1},
 	} {
 		if got := featureConcurrency(c.partition, c.cpus); got != c.want {
 			t.Errorf("featureConcurrency(%q, %d) = %d, want %d", c.partition, c.cpus, got, c.want)

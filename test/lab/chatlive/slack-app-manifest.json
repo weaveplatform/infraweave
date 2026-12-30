@@ -1,0 +1,53 @@
+{
+  "display_information": {
+    "name": "infraweave"
+  },
+  "features": {
+    "bot_user": {
+      "always_online": true,
+      "display_name": "infraweave"
+    },
+    "slash_commands": [
+      {
+        "command": "/infraweave",
+        "description": "Follow and trigger the runs of infraweave's stacks",
+        "should_escape": false,
+        "url": "https://example.com/webhooks/slack/chat-service-integration",
+        "usage_hint": "subscribe, unsubscribe, trigger or help"
+      }
+    ]
+  },
+  "oauth_config": {
+    "redirect_urls": [
+      "https://example.com/slack_oauth"
+    ],
+    "scopes": {
+      "bot": [
+        "channels:history",
+        "channels:read",
+        "chat:write",
+        "chat:write.public",
+        "commands",
+        "links:write",
+        "team:read",
+        "users:read"
+      ]
+    }
+  },
+  "settings": {
+    "event_subscriptions": {
+      "bot_events": [
+        "app_uninstalled",
+        "tokens_revoked"
+      ],
+      "request_url": "https://example.com/webhooks/slack/chat-service-integration"
+    },
+    "interactivity": {
+      "is_enabled": true,
+      "request_url": "https://example.com/webhooks/slack/chat-service-integration"
+    },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}
