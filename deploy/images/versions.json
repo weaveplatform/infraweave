@@ -1,17 +1,9 @@
 {
   "base": "alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e",
   "cohorts": {
-    "opentofu": [
-      {
-        "sha256": {
-          "tofu_1.12.16_linux_amd64.zip": "42b8f50d538493989b4cb1742de69499e1f2b3dd92ac6c062f5fee8800ac0c43",
-          "tofu_1.12.16_linux_arm64.zip": "b823160f6b9927c078385f611bce1fc42a2c49d25bd67098bfdba73768bc33d6"
-        },
-        "version": "1.12.16"
-      }
-    ]
+    "pulumi": []
   },
-  "revision": 17,
+  "revision": 18,
   "schema": 1,
   "tools": {
     "ansible": {
@@ -33,10 +25,10 @@
     },
     "pulumi": {
       "sha256": {
-        "pulumi-v3.283.0-linux-arm64.tar.gz": "d1dd36430d08b408d4564651e412d0ba81b57c1ebc9db2dbffb89d6fab6e609c",
-        "pulumi-v3.283.0-linux-x64.tar.gz": "4b7eb35ecf9491ef3bb8f61a2c84f28ebdef07b8a04c53140f4550e364039125"
+        "pulumi-v3.284.0-linux-arm64.tar.gz": "c6fb7d0578c8ec1b8064114b61d11208bc4cf99decbee20e174361709bbca6eb",
+        "pulumi-v3.284.0-linux-x64.tar.gz": "99a2fbfe3ba54abc18f9be7683344a584ac0d16e1ae388ed4cc285847461e85b"
       },
-      "version": "3.283.0"
+      "version": "3.284.0"
     },
     "terraform": {
       "previous": {
