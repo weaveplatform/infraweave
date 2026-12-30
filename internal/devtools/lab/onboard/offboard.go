@@ -295,25 +295,35 @@ func remove(b *browser, step string, del, read func() (*http.Response, error)) e
 // WaitReady waits until the platform's public listener and its identity
 // provider answer their discovery documents through verified TLS, so a
 // certificate the cloud is still issuing reads as not yet ready, or
-// refuses once deadline passes.
+// refuses once deadline passes. They must answer for the whole of c.Steady,
+// each time on a new connection, since a load balancer that has just taken up
+// its certificate can answer one connection and drop the next.
 func WaitReady(ctx context.Context, c Config, deadline time.Time) error {
-	c.unsent = -1 // readiness waits out an unresolved hostname to its own deadline
+	c.unsent = -1 // every failure counts, and the wait is bounded by its own deadline
+	c.fresh = true
 	b := c.browser()
-	for _, u := range []string{
-		b.origin + "/.well-known/openid-configuration",
-		strings.TrimRight(c.Platform.Issuer, "/") + "/.well-known/openid-configuration",
-	} {
-		for {
-			if _, err := b.get(ctx, "platform readiness", u, http.StatusOK); err == nil {
-				break
-			}
-			if !b.clock.now().Before(deadline) {
-				return refused("platform readiness")
-			}
-			if err := b.clock.sleep(ctx, readyInterval); err != nil {
-				return refused("platform readiness")
+	answered := func() bool {
+		for _, origin := range []string{b.origin, strings.TrimRight(c.Platform.Issuer, "/")} {
+			if _, err := b.get(ctx, "platform readiness", origin+"/.well-known/openid-configuration", http.StatusOK); err != nil {
+				return false
 			}
 		}
+		return true
 	}
-	return nil
+	var since time.Time
+	for {
+		ok, now := answered(), b.clock.now()
+		switch {
+		case !ok:
+			since = time.Time{}
+		case since.IsZero():
+			since = now
+		}
+		if ok && now.Sub(since) >= c.Steady {
+			return nil
+		}
+		if !now.Before(deadline) || b.clock.sleep(ctx, readyInterval) != nil {
+			return refused("platform readiness")
+		}
+	}
 }

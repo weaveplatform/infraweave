@@ -458,6 +458,9 @@ func TestUnitHostWaitsNoLongerThanTheReadinessBound(t *testing.T) {
 		t.Fatalf("WaitReady ran %d times", len(h.onboarder.ready))
 	}
 	call := h.onboarder.ready[0]
+	if call.config.Steady != ReadySteady || h.onboarder.onboarded[0].config.Steady != 0 {
+		t.Errorf("the platform is to answer for %s, want %s, and later checks for none", call.config.Steady, ReadySteady)
+	}
 	if call.deadline.Before(before.Add(bound)) || call.deadline.After(call.called.Add(bound)) {
 		t.Errorf("the deadline %s is not the readiness bound %s from the wait's start %s", call.deadline, bound, call.called)
 	}

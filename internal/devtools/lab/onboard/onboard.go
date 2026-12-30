@@ -119,10 +119,15 @@ type Config struct {
 	// A record it refuses stops offboarding, so a leak is never deleted
 	// unrecorded.
 	RecordLeftovers func(leftovers []string) error
+	// Steady is how long WaitReady wants every answer to be a good one; zero is
+	// content with the first.
+	Steady time.Duration
 
 	transport http.RoundTripper
 	clock     clock
 	unsent    time.Duration
+	// fresh opens a connection for every request.
+	fresh bool
 }
 
 func (c *Config) browser() *browser {
