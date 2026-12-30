@@ -38,8 +38,12 @@ func (m *message) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// of reports whether app posted m. Slack's own notes, such as the one that the
+// app joined the channel, are in the app's name too, but have a subtype no post
+// has, and Slack refuses to delete them.
 func (m message) of(app identity) bool {
-	return app.BotID != "" && m.BotID == app.BotID || app.UserID != "" && m.User == app.UserID
+	posted := m.Subtype == "" || m.Subtype == "bot_message"
+	return posted && (app.BotID != "" && m.BotID == app.BotID || app.UserID != "" && m.User == app.UserID)
 }
 
 // pages reads every page of method's messages.
@@ -86,7 +90,7 @@ func (c client) own(ctx context.Context, channel string, app identity) ([]messag
 		}
 		all = append(all, slices.DeleteFunc(thread, func(r message) bool { return r.TS == m.TS })...)
 	}
-	all = slices.DeleteFunc(all, func(m message) bool { return !m.of(app) || m.Subtype == "tombstone" })
+	all = slices.DeleteFunc(all, func(m message) bool { return !m.of(app) })
 	slices.SortFunc(all, func(a, b message) int { return cmp.Compare(a.TS, b.TS) })
 	return all, nil
 }

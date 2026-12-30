@@ -90,13 +90,15 @@ A maintainer sets up Slack once:
    back, and with addresses that lead nowhere.
 3. Invite the app to the channel: `/invite @<the app's name>`.
 4. Create the GitHub environment `hosted-chat-services`, admitting only
-   `main` and with no reviewer, and set in it:
+   `main` and with no reviewer, and set these in
+   it. The IDs are secrets because GitHub prints variables into the
+   public log:
 
 | Setting | Kind | Holds | The run reads it as |
 |---|---|---|---|
 | `CHAT_SLACK_BOT_TOKEN` | secret | the app's bot token, `xoxb-…`, which does not expire | `LAB_SLACK_BOT_TOKEN` |
-| `CHAT_SLACK_CHANNEL_ID` | variable | the channel's ID, `C…` | `LAB_SLACK_CHANNEL_ID` |
-| `CHAT_SLACK_MEMBER_ID` | variable | the ID of a person in the workspace, `U…`, named as the one who acts | `LAB_SLACK_MEMBER_ID` |
+| `CHAT_SLACK_CHANNEL_ID` | secret | the channel's ID, `C…` | `LAB_SLACK_CHANNEL_ID` |
+| `CHAT_SLACK_MEMBER_ID` | secret | the ID of a person in the workspace, `U…`, named as the one who acts | `LAB_SLACK_MEMBER_ID` |
 
 Preflight asks Slack before anything is provisioned. It fails, naming the
 setting, when one is missing, and with Slack's own code when Slack refuses
