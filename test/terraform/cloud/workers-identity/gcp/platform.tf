@@ -3,8 +3,9 @@
 # account acts as, and changes the IAM of, that one alone; every
 # other grant is a project role, since IAM Conditions cannot narrow Cloud
 # Run services, Cloud SQL instances, load balancer parts or key rings by
-# name. The one project binding it may write is the server's conditioned
-# Cloud SQL login.
+# name. logging.viewer reads the server's own log, from which a run tells
+# that the server is in FIPS mode. The one project binding the account may
+# write is the server's conditioned Cloud SQL login.
 
 resource "google_service_account" "platform" {
   account_id   = "infraweave-workers-platform"
@@ -41,6 +42,7 @@ resource "google_project_iam_member" "platform" {
     "roles/servicenetworking.networksAdmin",
     "roles/serviceusage.serviceUsageAdmin",
     "roles/iam.roleAdmin",
+    "roles/logging.viewer",
   ])
   project = var.project_id
   role    = each.value
