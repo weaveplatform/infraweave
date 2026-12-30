@@ -131,7 +131,7 @@ func (b *Bench) stack(ctx context.Context) error {
 		err := b.Call(ctx, http.MethodGet, "/terraform-versions", nil, &versions)
 		return len(versions.Items) > 0, err
 	}); err != nil {
-		return err //nolint:wrapcheck // names what it waited for
+		return b.explain("all", err)
 	}
 	provider, pool, address := api.VCSProvider("GIT"), b.pool, b.git.CloneURL(Stack)
 	in := api.StackCreateRequest{ManageState: true, Input: api.StackInput{

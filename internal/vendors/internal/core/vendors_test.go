@@ -75,7 +75,7 @@ func TestUnitRefresh(t *testing.T) {
 		vendorsapi.Terraform: reader{versions: []string{"1.5.7", "1.6.0", "1.5.0"}},
 		vendorsapi.OpenTofu:  tofu,
 	})
-	if err := svc.Refresh(ctx, log); err != nil {
+	if err := svc.Refresh(ctx, log, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := svc.Versions(ctx, vendorsapi.Terraform)
@@ -93,7 +93,7 @@ func TestUnitRefresh(t *testing.T) {
 	}
 
 	tofu.err = errors.New("index down")
-	if err := svc.Refresh(ctx, log); err != nil {
+	if err := svc.Refresh(ctx, log, false); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := svc.Versions(
@@ -112,7 +112,7 @@ func TestUnitRefresh(t *testing.T) {
 
 	st.err = errors.New("database down")
 	tofu.err = nil
-	if err := svc.Refresh(ctx, log); !errors.Is(err, st.err) {
+	if err := svc.Refresh(ctx, log, false); !errors.Is(err, st.err) {
 		t.Errorf("Refresh on a failing store = %v", err)
 	}
 	if _, err := svc.Versions(ctx, vendorsapi.Terraform); !errors.Is(err, st.err) {
@@ -124,7 +124,7 @@ func TestUnitRefresh(t *testing.T) {
 
 	// A vendor with no index is not refreshed.
 	if err := core.New(&store{held: map[vendorsapi.Vendor][]string{}}, nil).
-		Refresh(ctx, log); err != nil {
+		Refresh(ctx, log, false); err != nil {
 		t.Errorf("Refresh with no indexes = %v", err)
 	}
 }
@@ -191,5 +191,46 @@ func TestUnitVendorsAreKinds(t *testing.T) {
 	}
 	if len(core.Kinds) != 3 {
 		t.Errorf("vendors %v", core.Kinds)
+	}
+}
+
+// counted counts the reads of an index.
+type counted struct {
+	reader
+	reads int
+}
+
+func (c *counted) Releases(ctx context.Context) ([]index.Release, error) {
+	c.reads++
+	return c.reader.Releases(ctx)
+}
+
+// TestUnitAnIndexNeverReadIsRetried has an outage before the first read of
+// one vendor's index: the refresh stores the others' releases and fails, and
+// its retry reads that index alone.
+func TestUnitAnIndexNeverReadIsRetried(t *testing.T) {
+	down := errors.New("index down")
+	terraform := &counted{reader: reader{err: down}}
+	tofu := &counted{reader: reader{versions: []string{"1.7.0"}}}
+	svc := core.New(&store{held: map[vendorsapi.Vendor][]string{}}, map[vendorsapi.Vendor]index.Reader{
+		vendorsapi.Terraform: terraform, vendorsapi.OpenTofu: tofu,
+	})
+	log := slog.New(slog.DiscardHandler)
+	err := svc.Refresh(t.Context(), log, false)
+	if !errors.Is(err, down) || !strings.Contains(err.Error(), "no terraform release is known") {
+		t.Errorf("Refresh = %v", err)
+	}
+	if got, _ := svc.Versions(t.Context(), vendorsapi.OpenTofu); !slices.Equal(got, []string{"1.7.0"}) {
+		t.Errorf("opentofu %v", got)
+	}
+	terraform.reader = reader{versions: []string{"1.6.0"}}
+	if err := svc.Refresh(t.Context(), log, true); err != nil {
+		t.Error(err)
+	}
+	if got, _ := svc.Versions(t.Context(), vendorsapi.Terraform); !slices.Equal(got, []string{"1.6.0"}) {
+		t.Errorf("terraform %v", got)
+	}
+	if terraform.reads != 2 || tofu.reads != 1 {
+		t.Errorf("terraform's index was read %d times and opentofu's %d, want 2 and 1", terraform.reads, tofu.reads)
 	}
 }

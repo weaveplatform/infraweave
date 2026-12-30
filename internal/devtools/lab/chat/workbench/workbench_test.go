@@ -27,6 +27,7 @@ import (
 	"github.com/weaveplatform/infraweave/pkg/sdk"
 	"github.com/weaveplatform/infraweave/test/buildinputs"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/releases"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -52,7 +53,14 @@ func options(t *testing.T, address Address) Options {
 			t.Fatal(err)
 		}
 	}
-	return Options{Root: root, Environ: os.Environ(), Commands: command.Exec{}, Address: address, Progress: func(s string) { t.Log(s) }}
+	return Options{
+		Root:     root,
+		Environ:  os.Environ(),
+		Commands: command.Exec{},
+		Address:  address,
+		Settings: map[string]map[string]any{"vendors": releases.Serve(t)},
+		Progress: func(s string) { t.Log(s) },
+	}
 }
 
 // containers are the IDs of the containers that carry label.
