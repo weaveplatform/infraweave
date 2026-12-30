@@ -25,6 +25,9 @@ type Result struct {
 	// VersionControlProvider is the provider a vcs run reached, as its
 	// @version-control-provider: tag's suffix names it.
 	VersionControlProvider string `json:"versionControlProvider,omitempty"`
+	// ChatService is the chat service a chat run reached, as its
+	// @chat-service: tag's suffix names it.
+	ChatService string `json:"chatService,omitempty"`
 	// Skipped is why an optional provider's run ran nothing. A skipped
 	// run never passed: Passed stays false.
 	Skipped string `json:"skipped,omitempty"`
@@ -94,7 +97,8 @@ func (r Resources) Absent() bool {
 // records its resources and state; a managed cloud platform records each
 // cloud's outcome, the platform's offboarding, what it read back outside
 // the clouds and the runner's services' cleanup; a vcs run records each
-// deployment's cleanup and its provider's. A cleanup that could not run
+// deployment's cleanup and its provider's; a chat run records its service's
+// beside its resources. A cleanup that could not run
 // records only Passed false and Error.
 type Cleanup struct {
 	Owner string `json:"owner,omitempty"`
@@ -102,7 +106,9 @@ type Cleanup struct {
 	Phases map[string]Cleanup `json:"phases,omitempty"`
 	// VCS is what a vcs run's cleanup did to its provider: hooks,
 	// Terraform, readback, tunnel and container.
-	VCS        json.RawMessage            `json:"vcs,omitempty"`
+	VCS json.RawMessage `json:"vcs,omitempty"`
+	// Chat is what a chat run's cleanup did to its service's channel.
+	Chat       json.RawMessage            `json:"chat,omitempty"`
 	Before     *Resources                 `json:"before,omitempty"`
 	After      *Resources                 `json:"after,omitempty"`
 	EmptyState *bool                      `json:"emptyState,omitempty"`

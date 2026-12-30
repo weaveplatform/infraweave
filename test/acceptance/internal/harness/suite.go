@@ -425,6 +425,11 @@ func RunFeatures(t *testing.T, areas []func(*godog.ScenarioContext, *World), run
 // nodeCPUs CPUs, or 0 when its CPUs are unbounded.
 func featureConcurrency(partition string, nodeCPUs int) int {
 	switch {
+	case partition == "chat-service-integration":
+		// A service's scenarios post to one channel, which takes about one
+		// message a second, and each finds its own messages among the
+		// channel's.
+		return 1
 	case partition == "vcs-provider-integration":
 		// A provider's scenarios share its ingress port, test repositories
 		// and hook routing. Their teardown must finish before the next

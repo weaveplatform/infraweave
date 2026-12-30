@@ -66,9 +66,15 @@ func (*bucket) SignURL(context.Context, string, string, time.Duration, objectsto
 	return objectstore.Signed{}, errors.New("upload signs nothing")
 }
 
+// write puts a whole file in dir at once, as a -cover binary does: a reader
+// polling dir never sees name without its content.
 func write(t *testing.T, dir, name, content string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+	partial := filepath.Join(dir, "partial."+name)
+	if err := os.WriteFile(partial, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(partial, filepath.Join(dir, name)); err != nil {
 		t.Fatal(err)
 	}
 }

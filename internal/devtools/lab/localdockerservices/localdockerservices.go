@@ -105,6 +105,10 @@ type Provisioner struct {
 	// VCS, when set, makes this the vcs platform: the run's manifest
 	// carries the vcs section VCS reads beside the services.
 	VCS VCS
+	// Chat, when set, makes this the hosted-chat-services platform: the run's
+	// manifest carries it as its chat section, and the journal names the
+	// platform, whose cleanup deletes messages too.
+	Chat *deployment.Chat
 	// Deployed, when set, deploys the server a capability profile of
 	// target deployed runs against: the root applies Dex and the server container beside
 	// the services, and Deployed builds the server's image, starts and
@@ -163,13 +167,15 @@ type Deployed interface {
 }
 
 // Name is the platform this is: local-k3s-cluster with a Cluster, vcs with a
-// VCS, else local-docker-services.
+// VCS, hosted-chat-services with a Chat, else local-docker-services.
 func (p *Provisioner) Name() capabilityprofile.Infrastructure {
 	switch {
 	case p.Cluster != nil:
 		return capabilityprofile.InfrastructureLocalK3sCluster
 	case p.VCS != nil:
 		return capabilityprofile.InfrastructureHostedVCSProviders
+	case p.Chat != nil:
+		return capabilityprofile.InfrastructureHostedChatServices
 	}
 	return capabilityprofile.InfrastructureLocalDockerServices
 }
@@ -341,6 +347,9 @@ func (p *Provisioner) Up(ctx context.Context, r testinfrastructure.Run) (journal
 	j := journal.Deployment{
 		Schema: journal.Schema, Owner: r.Owner, HostingEnvironment: r.Suite.HostingEnvironment, CapabilityProfile: r.Suite.ID(), Terraform: p.Terraform,
 	}
+	if p.Chat != nil {
+		j.ProvisionedTestInfrastructure = string(p.Name())
+	}
 	if err := journal.Write(r.Directory, &j); err != nil {
 		return journal.Deployment{}, fmt.Errorf("deployment journal: %w", err)
 	}
@@ -489,7 +498,8 @@ func (p *Provisioner) environment(ctx context.Context) ([]string, error) {
 }
 
 // Attach returns the services section of the deployment manifest for the
-// journal Up returned, and on vcs the vcs section VCS reads.
+// journal Up returned, and on vcs the vcs section VCS reads, or on
+// hosted-chat-services the chat section.
 func (p *Provisioner) Attach(_ context.Context, _ testinfrastructure.Run, j journal.Deployment) (deployment.Manifest, error) {
 	p.mu.Lock()
 	s, ok := p.services[j.Owner]
@@ -508,6 +518,13 @@ func (p *Provisioner) Attach(_ context.Context, _ testinfrastructure.Run, j jour
 			return deployment.Manifest{}, err //nolint:wrapcheck // the section names the problem
 		}
 		m.VCS = &v
+	}
+	if p.Chat != nil {
+		if err := p.Chat.Validate(); err != nil {
+			return deployment.Manifest{}, err //nolint:wrapcheck // the section names the problem
+		}
+		chat := *p.Chat
+		m.Chat = &chat
 	}
 	return m, nil
 }

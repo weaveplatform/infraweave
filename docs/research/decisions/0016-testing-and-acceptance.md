@@ -54,7 +54,7 @@ The sections below apply them; a section cites a decision by its label.
 | D-G | Dex is used only by onboarding: it signs the test user in to create the organization and the account, as a customer would. Gherkin feature scenarios on a deployed target authenticate with tenant key files only. Dex is a container in the `test/terraform/local-docker-services` root. |
 | D-Y | Dex runs beside the server it signs in to: on the runner for a local deployment, and in the hosting cloud, from the hosting root, for a cloud deployment. Its issuer is an address the root knows before Dex starts, on the platform's own certificate or the cloud's. A public tunnel to a Dex on the runner is not used: a new tunnel's name can take over twenty minutes to appear in public DNS. |
 | D-H | Gherkin feature scenarios create everything in the run space, `{space}`: the run space the manifest names on a deployed target, the top space on a process target. |
-| D-J | "Lab" names only the `infraweave-lab` tool and its data under `test/lab`. A run proves one platform capability profile on one platform hosting environment (`local-machine`, `aws`, `azure` or `gcp`); "platform" names only the infraweave under test. What `infraweave-lab` stands up before tests is the provisioned test infrastructure: `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform` or `bootstrapped-cloud-resources`. Capability profile files live in `test/lab/hosting-environments/<hosting-environment>/<capability-profile>.yaml`. The cloud roots live in `test/terraform/cloud`, the Docker services root in `test/terraform/local-docker-services`, the version control providers' roots in `test/terraform/hosted-vcs-providers`, and the version control providers' workflow is `vcs-provider-integration.yml`. The cloud ID is `gcp` everywhere; `google` appears only where Terraform's provider name requires it. | <!-- vocabulary:allow -->
+| D-J | "Lab" names only the `infraweave-lab` tool and its data under `test/lab`. A run proves one platform capability profile on one platform hosting environment (`local-machine`, `aws`, `azure` or `gcp`); "platform" names only the infraweave under test. What `infraweave-lab` stands up before tests is the provisioned test infrastructure: `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `hosted-chat-services`, `managed-cloud-platform` or `bootstrapped-cloud-resources`. Capability profile files live in `test/lab/hosting-environments/<hosting-environment>/<capability-profile>.yaml`. The cloud roots live in `test/terraform/cloud`, the Docker services root in `test/terraform/local-docker-services`, the version control providers' roots in `test/terraform/hosted-vcs-providers`, and the version control providers' workflow is `vcs-provider-integration.yml`. `hosted-chat-services` has no Terraform root of its own: the chat service's app and channel are made once by a maintainer, and the chat services' workflow is `chat-service-integration.yml`. The cloud ID is `gcp` everywhere; `google` appears only where Terraform's provider name requires it. | <!-- vocabulary:allow -->
 | D-X | `test/deps` only starts dependencies. The deployment manifest's type and validation, the Kubernetes namespace rule, owner-label verification and the worker-hosting schema are in the public package `test/lab/deployment`. `test/deps` does not import `test/lab/capabilityprofile`. |
 | D-U | Imports point one way: `internal/devtools/lab` may import `test/...`, and no package under `test/` imports `internal/devtools`. The GitHub App client is `test/lab/githubapp`. Lint enforces both. |
 | D-T | A migration ticket closes only when CI runs the new path and the same pull request deletes the old path and any parity job; every acceptance criterion is ticked with a link to the CI job that proves it; the `Quality gate` check is green on the merged commit; and the documentation, diagrams and ticket text match the code. |
@@ -97,9 +97,10 @@ not used where a row of this table applies.
 | **platform capability profile** | One capability proven on a platform hosting environment: one YAML file, one page under `docs/testing/`, one result | the catalogue below |
 | **worker pool cloud** | The cloud a worker pool's cluster runs in | `aws`, `azure`, `gcp` |
 | **version control provider** | The provider under test | `github`, `gitlab`, `bitbucket-cloud`, `bitbucket-data-center`, `azure-devops` |
+| **chat service** | The chat service a run posts to and reads back | `slack` |
 | **credential issuing path** | Whose identity the cloud trusts | `infraweave-issued-oidc-token`, `server-assumed-cloud-role`, `worker-assumed-cloud-role` |
 | **run deploys into cloud** | The cloud whose role a run ends up holding | `aws`, `azure`, `gcp` |
-| **provisioned test infrastructure** | What `infraweave-lab` stands up before the tests start | `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform`, `bootstrapped-cloud-resources` |
+| **provisioned test infrastructure** | What `infraweave-lab` stands up before the tests start | `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `hosted-chat-services`, `managed-cloud-platform`, `bootstrapped-cloud-resources` |
 | **run trigger cadence** | What started a run | `developer-machine`, `pull-request`, `main-publish`, `nightly-if-changed`, `weekly-if-changed`, `pre-release`, `manual-dispatch` |
 | **parallel job partition** | A split of one platform capability profile across CI jobs; it has no meaning outside CI | the eight parallel job partitions of `product-feature-acceptance` |
 | **lab** | The tool `infraweave-lab` and its data under `test/lab`; nothing else | | <!-- vocabulary:allow -->
@@ -145,6 +146,7 @@ The catalogue of platform capability profiles:
 | local-machine | `deployed-server-journeys` | local-docker-services and the pull request's `-cover` server image | pull-request |
 | local-machine | `scim-protocol-compliance` | local-testcontainers | pull-request |
 | local-machine | `vcs-provider-integration` (five version control providers; `bitbucket-data-center` optional) | hosted-vcs-providers | nightly-if-changed |
+| local-machine | `chat-service-integration` (`slack`) | hosted-chat-services | nightly-if-changed |
 | aws, azure, gcp | `object-storage-drivers` | bootstrapped-cloud-resources | weekly-if-changed |
 | aws, azure, gcp | `key-encryption-keys` | bootstrapped-cloud-resources | weekly-if-changed |
 | aws, azure, gcp | `deployed-server-journeys` | managed-cloud-platform | weekly-if-changed |
@@ -201,8 +203,8 @@ on a top-level `Test` function that is not `TestUnit…`, `TestAcc…` or
   capability profile file declares optional is reported as skipped,
   never as passed (D8). Every platform capability profile on provisioned
   test infrastructure other than `local-testcontainers`
-  (`local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`
-  and `managed-cloud-platform`) runs the same feature files through
+  (`local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`,
+  `hosted-chat-services` and `managed-cloud-platform`) runs the same feature files through
   `TestE2EFeatures`, whether its server is a process from the build or
   a deployed image; the capability profiles on
   `bootstrapped-cloud-resources` run the real-cloud tests named below.
@@ -213,9 +215,10 @@ on a top-level `Test` function that is not `TestUnit…`, `TestAcc…` or
     `local-k3s-cluster`) runs on a pull request when the plan selects
     it;
   - one that needs outside infrastructure (managed clouds, live version
-    control providers, real buckets and keys) never runs on a pull
-    request. `vcs-provider-integration` on `local-machine` runs nightly
-    when something it covers changed; the cloud hosting environments'
+    control providers or chat services, real buckets and keys) never runs
+    on a pull request. `vcs-provider-integration` and
+    `chat-service-integration` on `local-machine` run nightly when
+    something they cover changed; the cloud hosting environments'
     capability profiles, `object-storage-drivers` and
     `key-encryption-keys` among them, run weekly, approved once per run,
     when something they cover changed, and always before each release
@@ -390,6 +393,7 @@ where the contract checks it instead.
 | `@vault` | Vault in dev mode, with the Transit engine mounted and a Transit key per gherkin feature scenario | the `vault` KEK provider: rewrapping the data keys to Vault, and servers that run on it ([0013](0013-secrets-at-rest.md)) |
 | `@vcs` | Gitea container as the raw Git host, with a repository seeded per gherkin feature scenario; each version control provider's chi fake sends signed deliveries over HTTP and records received checks, statuses and comments | intake and feedback shaped by each version control provider, through the real server; raw Git stays under `sourcetest` (decision 0012) |
 | `@vcs-provider-integration` | nothing: the gherkin feature scenario reads the repositories that the `vcs-provider-integration` platform capability profile's run created, from its environment | the same gherkin feature scenarios against the real version control providers; only `vcs-provider-integration` runs them: the tag is the capability profile's placement tag, which every parallel job partition excludes |
+| `@chat-service-integration` | nothing: the gherkin feature scenario posts and reads through the relay that the `chat-service-integration` platform capability profile's run holds, which its deployment manifest names | a server's messages, edits, threads, commands and buttons against the real chat service; only `chat-service-integration` runs them: the tag is the capability profile's placement tag, which every parallel job partition excludes |
 | `@ai` | an in-process chi server replaying recorded model responses | AI integrations and Intent ([0019](0019-ai-provider-boundary.md)) |
 | `@docker` | the host's Docker daemon; the harness pulls the committed public Terraform/OpenTofu and minimal test-support digest pins, retains the shared cache, and mounts the current relay forwarder into the shell-free test-support environment with UID 1983, builds infraweave statically for Linux as the launchers' `launcher.docker.runner_binary`, and starts `infraweave launcher` as a subprocess, waiting on its admin `/startupz`; the launcher and its run containers reach the server through a relay on the host's loopback that records each call and can hold the runners' reports | the worker protocol: a claim, a sealed specification, a container that reports, an offline worker, a lost run and a restarted launcher that keeps its run, with `worker.offline_after` and `run.lost_after` set to seconds (decision 0008); real runs with `@terraform` or `@tofu` |
 | `@kubernetes` | a k3s container, testcontainers-go `k3s` module, privileged, with its bundled components disabled so that it pulls no image, joined to the run containers' Docker network; the gherkin feature scenario's kubeconfig names it by its network alias | Kubernetes stacks' runs, and Kubernetes workers (decision 0008) |
@@ -745,8 +749,8 @@ coverage it would contribute is not waived.
   `deployed-server-journeys` on `local-machine`, on
   `local-docker-services`, runs on the pull requests that select it and
   feeds their gate. The cloud platform hosting environments' capability
-  profiles and the nightly run of `vcs-provider-integration` on
-  `local-machine` feed `main`'s baseline when they run.
+  profiles and the nightly runs of `vcs-provider-integration` and
+  `chat-service-integration` on `local-machine` feed `main`'s baseline when they run.
   A cloud run from `main` with `--coverage` deploys the `-cover` images,
   which carry `infraweave-coverflush`, and collects each capability
   profile's coverage before the next starts: every server instance is
@@ -971,6 +975,7 @@ its own here.
 | `postgres-next` | `ubuntu-latest`, nightly when the store packages or the next major's image changed | the `sqltest` contract tests, `queuetest`, and the `core` and `identity` parallel job partitions on the next PostgreSQL major, its beta or release candidate until it is generally available ([0005](0005-persistence-postgresql.md#engine-and-versions)), selected by `INFRAWEAVE_POSTGRES=next` | no | no |
 | `vendors-upstream` | `ubuntu-latest`, nightly when a release index changed | `indextest` against HashiCorp's, OpenTofu's, Terragrunt's and kubectl's real release indexes, which every pull request runs against fixtures recorded from them | no | no |
 | `vcs-provider-integration` | `ubuntu-latest`, nightly when something `vcs-provider-integration` on `local-machine` covers changed | `infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration` per version control provider, as `local-machine · vcs-provider-integration · version-control-provider=<version-control-provider>`: `TestE2E<Provider>SourceContract` through `sourcetest`, and the `@vcs-provider-integration` gherkin feature scenarios through `TestE2EFeatures` against GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps repositories created for the run and destroyed after it | no | no |
+| `chat-service-integration` | `ubuntu-latest`, nightly for each chat service whose inputs changed since its last commit status `local-machine/chat-service-integration/<service>`, which only a passed run posts | `infraweave-lab run --hosting-environment local-machine --capability-profile chat-service-integration` per chat service, as `local-machine · chat-service-integration · chat-service=<service>`: the `@chat-service-integration` gherkin feature scenarios through `TestE2EFeatures` against a channel of the service, whose messages of the run's app are deleted before and after it | no | no |
 | `stress` | `ubuntu-latest`, weekly when something it covers changed since its last pass, and on dispatch; no approval | `infraweave-lab run --stress` on the parallel job partitions `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs`, reporting the relay's refusals and uploading a failed gherkin feature scenario's evidence | no | no |
 | `<cloud> · object-storage-drivers` | `ubuntu-latest`, weekly when something it covers changed since its last pass, approved once per run; always before each release and on dispatch | `infraweave-lab run --hosting-environment <cloud> --capability-profile object-storage-drivers`: the `TestE2E` object store tests, `objectstoretest` against real Amazon S3, Google Cloud Storage and Azure Blob Storage | no | no |
 | `<cloud> · key-encryption-keys` | `ubuntu-latest`, as `object-storage-drivers` | `infraweave-lab run --hosting-environment <cloud> --capability-profile key-encryption-keys`: the `TestE2E` KEK and signer tests against AWS KMS, Cloud KMS and Key Vault | no | no |
@@ -1151,6 +1156,29 @@ its parallel job partition's tags select:
     the run's summary names the secrets it lacks.
   - **Failures.** As `object-storage-drivers`: an issue per version control
     provider. See the [test strategy](../../testing/vcs-provider-integration.md).
+
+- **`chat-service-integration` on `local-machine`.**
+  - **The service.** One app and one channel in a test workspace, made once
+    by a maintainer, whose settings the `hosted-chat-services` environment
+    holds for `main` alone. An account in a gherkin feature scenario
+    connects an app of its own, as every account may
+    ([0015](0015-events-notifications-webhooks-audit.md)).
+  - **The relay.** A relay on the runner's loopback address stands in for
+    the service's address, holds the app's token, and gives the server
+    under test a token made for the run. The test process and the server
+    never hold the real one, and no request from outside reaches the
+    runner.
+  - **What the service would send.** A command, a button press and the
+    admin's return are sent by the gherkin feature scenario, signed as the
+    account's app. Signing in to the service as a person to click is
+    rejected: it needs a person's credentials.
+  - **Cleanup.** The app's messages are deleted from the channel before and
+    after each run and the channel is read again, so one run at a time
+    uses it.
+  - **Prerequisites.** A setting that is missing or that the service
+    refuses fails the run, which names it.
+  - **Failures.** As `object-storage-drivers`: an issue per chat service.
+    See the [test strategy](../../testing/chat-service-integration.md).
 
 - Platform capability profiles are strict YAML files in
   `test/lab/hosting-environments/<hosting-environment>/`, beside the
@@ -1387,8 +1415,8 @@ keeps fixes in one open PR through acceptance.
 - The Spacelift provider's acceptance configurations are translated, not
   copied verbatim, where they reference Spacelift-only resources; the
   translation is recorded in `provider-parity.yaml`.
-- The `stress`, `postgres-next`, `vendors-upstream` and
-  `vcs-provider-integration` jobs and the jobs of the cloud platform
+- The `stress`, `postgres-next`, `vendors-upstream`,
+  `vcs-provider-integration` and `chat-service-integration` jobs and the jobs of the cloud platform
   hosting environments are informational: a newer PostgreSQL release, a
   real cloud or version control provider, or a release index that changes
   its format, that breaks a go test function or a gherkin feature scenario
@@ -1399,7 +1427,8 @@ keeps fixes in one open PR through acceptance.
   until they exist the run fails for that cloud, so a missing
   prerequisite never reads as a pass. The `vcs-provider-integration` job
   likewise needs each hosted version control provider's test organization
-  or workspace, the GitHub App, which the maintainer provides once.
+  or workspace, the GitHub App, which the maintainer provides once, and
+  `chat-service-integration` the test chat app and its channel.
   Bitbucket Data Center is optional and runs only when a licence is
   configured; without one it is reported as skipped.
 - Under `GODEBUG=fips140=only`, a test helper or library that reaches for a

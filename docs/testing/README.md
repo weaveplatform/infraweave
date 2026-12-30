@@ -77,10 +77,11 @@ declares optional reports as skipped, never as passed.
   [`deployed-server-journeys`](deployed-server-journeys.md) on `local-machine`)
   runs on a pull request when the test selection selects it.
 - **Outside infrastructure.** A platform capability profile that needs
-  managed clouds, live version control providers, or real buckets and
-  keys never runs on a pull request.
+  managed clouds, live version control providers or chat services, or real
+  buckets and keys never runs on a pull request.
   [`vcs-provider-integration`](vcs-provider-integration.md) on `local-machine` runs
-  nightly when something it covers changed;
+  nightly when something it covers changed, and so does
+  [`chat-service-integration`](chat-service-integration.md);
   [`object-storage-drivers`](object-storage-drivers.md),
   [`key-encryption-keys`](key-encryption-keys.md)
   and the other capability profiles of the cloud hosting environments run
@@ -92,8 +93,8 @@ and Terraform roots. Platform capability profiles on
 `local-testcontainers` run the feature files through `TestAccFeatures`,
 which refuses a deployment manifest. Every capability profile on other
 provisioned test infrastructure (`local-docker-services`,
-`local-k3s-cluster`, `hosted-vcs-providers` and `managed-cloud-platform`)
-runs the same feature files through `TestE2EFeatures`, whether its server
+`local-k3s-cluster`, `hosted-vcs-providers`, `hosted-chat-services` and
+`managed-cloud-platform`) runs the same feature files through `TestE2EFeatures`, whether its server
 is a process from the build or a deployed image, and a missing
 prerequisite fails it.
 
@@ -115,6 +116,7 @@ signer tests are `TestE2E` go test functions, run on
 | local-machine | `deployed-server-journeys` | local-docker-services and the pull request's `-cover` server image, the bake file's `server-cover` target | pull-request | [deployed-server-journeys.md](deployed-server-journeys.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile deployed-server-journeys` |
 | local-machine | `scim-protocol-compliance` | local-testcontainers | pull-request | [scim-protocol-compliance.md](scim-protocol-compliance.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile scim-protocol-compliance` |
 | local-machine | `vcs-provider-integration` (five version control providers; `bitbucket-data-center` optional) | hosted-vcs-providers | nightly-if-changed | [vcs-provider-integration.md](vcs-provider-integration.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration --version-control-provider <provider>` |
+| local-machine | `chat-service-integration` (`slack`) | hosted-chat-services | nightly-if-changed | [chat-service-integration.md](chat-service-integration.md) | `infraweave-lab run --hosting-environment local-machine --capability-profile chat-service-integration --chat-service <service>` |
 | aws, azure, gcp | `object-storage-drivers` | bootstrapped-cloud-resources | weekly-if-changed | [object-storage-drivers.md](object-storage-drivers.md) | `infraweave-lab run --hosting-environment <cloud> --capability-profile object-storage-drivers` |
 | aws, azure, gcp | `key-encryption-keys` | bootstrapped-cloud-resources | weekly-if-changed | [key-encryption-keys.md](key-encryption-keys.md) | `infraweave-lab run --hosting-environment <cloud> --capability-profile key-encryption-keys` |
 | aws, azure, gcp | `deployed-server-journeys` | managed-cloud-platform | weekly-if-changed | [deployed-server-journeys.md](deployed-server-journeys.md) | `infraweave-lab run --hosting-environment <cloud> --capability-profile deployed-server-journeys` |
@@ -256,7 +258,7 @@ runs the same command locally.
 - **Capability profiles.** Each capability profile file declares its
   `provisionedTestInfrastructure` (`local-testcontainers`,
   `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`,
-  `managed-cloud-platform` or `bootstrapped-cloud-resources`) and the
+  `hosted-chat-services`, `managed-cloud-platform` or `bootstrapped-cloud-resources`) and the
   Terraform roots it applies, `terraformRoots`; a `managed-cloud-platform`
   capability profile applies the roots of its hosting environment's
   `environment.yaml`. A capability profile whose
@@ -691,9 +693,11 @@ in shell:
 ### Main-only coverage
 
 A capability profile whose `runTriggerCadence` is not `pull-request`, one
-of a cloud hosting environment or `vcs-provider-integration`, is covered
+of a cloud hosting environment, `vcs-provider-integration` or
+`chat-service-integration`, is covered
 only by its own workflow's runs on `main`:
-`cloud-hosting-environments.yml` or `vcs-provider-integration.yml`. `main`
+`cloud-hosting-environments.yml`, `vcs-provider-integration.yml` or
+`chat-service-integration.yml`. `main`
 can move on while such a run is under way, and the commit it tests can have
 no baseline, so the run's `coverage` job neither reads nor writes `main`'s.
 It uploads what the run covered as a baseline of the tested commit with
@@ -783,6 +787,7 @@ request runs is the test selection's decision alone.
 | [scim-protocol-compliance](scim-protocol-compliance.md): `local-machine · scim-protocol-compliance` | `TestAcc` | when selected | – | – | – |
 | [`managed-cloud-platform controls (fake provider)`](provisioned-test-infrastructure.md#managed-cloud-platform): `controls managed-cloud-platform` for `aws`, `azure` and `gcp` | controls, on the runner | when the test selection selects `check:cloud-controls` | – | – | – |
 | [vcs-provider-integration](vcs-provider-integration.md) (`vcs-provider-integration.yml`): `local-machine · vcs-provider-integration · version-control-provider=<provider>` | `TestE2E`, outside | – | – | all five, when what they cover changed; feeds the baseline | – |
+| [chat-service-integration](chat-service-integration.md) (`chat-service-integration.yml`): `local-machine · chat-service-integration · chat-service=<service>` | `TestE2E`, outside | – | – | each service, when what it covers changed since its last pass; feeds the baseline | – |
 | [object-storage-drivers](object-storage-drivers.md) (`cloud-hosting-environments.yml`): `<cloud> · object-storage-drivers` | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
 | [key-encryption-keys](key-encryption-keys.md) (`cloud-hosting-environments.yml`): `<cloud> · key-encryption-keys` | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
 | [cloud-credential-federation](cloud-credential-federation.md) (`cloud-hosting-environments.yml`): `<cloud> · managed-cloud-platform` | `TestE2E`, outside | – | – | – | approved; weekly when changed, always before a release and on dispatch |
@@ -802,11 +807,13 @@ request runs is the test selection's decision alone.
   tested the pushed tree, of the quality gate it runs on the pushed
   commit, then `infraweave-lab maps check`.
 - **Nightly.** Only what pull requests never run: the VCS providers
-  (`vcs-provider-integration.yml`), the newest tool releases (`vendors-upstream.yml`) and
+  (`vcs-provider-integration.yml`), the chat services
+  (`chat-service-integration.yml`), the newest tool releases (`vendors-upstream.yml`) and
   postgres=next (`nightly.yml`). Each starts only when something it
   covers changed since its last pass on `main`, and otherwise reports
   that it had nothing to run. What the VCS providers cover is derived
-  from their capability profile file; the other two list it by hand. The VCS providers' run feeds `main`'s coverage
+  from their capability profile file, as is the chat services'; the other two
+  list it by hand. The VCS providers' run feeds `main`'s coverage
   baseline ([main-only coverage](#main-only-coverage)).
 - **Every second hour.** `cloud-resource-reaper.yml` runs `infraweave-lab reap`
   against aws, azure, gcp, the test GitHub organization and the hosted VCS

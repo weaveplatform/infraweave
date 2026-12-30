@@ -32,6 +32,8 @@
 // makes the hosted-vcs-providers: Preflight reads its section and admits a capability
 // profile's optional providers, since the section names the one provider the run
 // reaches, and Attach's manifest carries the section and names hosted-vcs-providers.
+// A Chat makes hosted-chat-services: the journal names it, and Attach's
+// manifest carries the chat section.
 //
 // A Deployed deploys the server a capability profile of target deployed
 // runs against,

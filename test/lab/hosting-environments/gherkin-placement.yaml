@@ -11,9 +11,9 @@
 # Groups outside the parallel job partitions, each named after the one
 # capability profile that runs it: the hosted VCS providers' repositories of
 # test/terraform/hosted-vcs-providers, the local k3s cluster, the cross-cloud
-# worker pools, which attach the test/terraform/cloud/workers roots, and the
-# SCIM protocol compliance run. Every parallel job partition, and a run of
-# none, excludes their scenarios.
+# worker pools, which attach the test/terraform/cloud/workers roots, the
+# SCIM protocol compliance run, and the hosted chat services. Every parallel
+# job partition, and a run of none, excludes their scenarios.
 capabilityProfileTags:
   - name: vcs-provider-integration
     tags: ["@vcs-provider-integration"]
@@ -23,6 +23,8 @@ capabilityProfileTags:
     tags: ["@cross-cloud-workers"]
   - name: scim-protocol-compliance
     tags: ["@scim-protocol-compliance"]
+  - name: chat-service-integration
+    tags: ["@chat-service-integration"]
 
 # The pull request's CI jobs. Tagged plan-artifact and native VCS scenarios
 # precede other @terraform work, and @run-credentials scenarios, which hand
@@ -53,7 +55,8 @@ fallbackParallelJobPartition: core
 # Tags that place no scenario: @op:, @case: and @provider: name what a
 # scenario evidences (specref parity --states), @version-control-provider:
 # names the provider whose repositories a @vcs-provider-integration scenario
-# reaches, @quarantine marks one that is known to be unreliable, and
+# reaches, @chat-service: names the chat service a @chat-service-integration
+# scenario posts to, @quarantine marks one that is known to be unreliable, and
 # @runtime-config-reject sets the scenario's server policy without
 # introducing a dependency. @webhook-controls selects the webhook-control
 # cases and @plan-sanitization selects worker plan cases, without changing
@@ -79,6 +82,7 @@ nonPlacingTags:
     - "@case:"
     - "@provider:"
     - "@version-control-provider:"
+    - "@chat-service:"
     - "@target:"
     - "@worker-pool-cloud:"
     - "@credential-issuing-path:"

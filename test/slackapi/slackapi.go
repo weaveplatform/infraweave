@@ -24,11 +24,14 @@ type App struct{ ClientID, ClientSecret, SigningSecret string }
 type Team struct{ ID, Name, Token string }
 
 // Message is one message of a channel. Edits counts how often it was
-// changed, and Body is what the last call sent.
+// changed, and Body is what the last call sent. A bot's message has its Token
+// and a person's has its User.
 type Message struct {
-	Token, Channel, Timestamp, Thread string
-	Edits                             int
-	Body                              json.RawMessage
+	Token, User, Channel, Timestamp, Thread string
+	Edits                                   int
+	Body                                    json.RawMessage
+	// gone is a message deleted while its thread has replies.
+	gone bool
 }
 
 // Answer is what was sent to a command's or a button's own address.
@@ -60,6 +63,8 @@ type Server struct {
 	failures map[string][]Failure
 	messages []Message
 	answers  []Answer
+	bots     []Bot
+	left     map[string]bool
 	calls    []string
 	next     int
 }
@@ -73,6 +78,7 @@ func New(ctx context.Context, apps ...App) (*Server, error) {
 	s := &Server{
 		URL: "http://" + l.Addr().String(), apps: apps, codes: map[string]Team{}, channels: map[string]string{},
 		users: map[string]json.RawMessage{}, failures: map[string][]Failure{},
+		left: map[string]bool{},
 	}
 	r := chi.NewRouter()
 	r.Post("/api/{method}", s.api)
@@ -189,9 +195,19 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		refuse(w, "not_authed")
 		return
 	}
+	if len(s.bots) > 0 && s.bot(token).User == "" {
+		refuse(w, "invalid_auth")
+		return
+	}
 	switch method {
 	case "chat.postMessage", "chat.update":
 		s.message(w, method == "chat.update", token, body)
+	case "auth.test":
+		s.identity(w, token)
+	case "conversations.history", "conversations.replies":
+		s.read(w, body, method == "conversations.replies")
+	case "chat.delete":
+		s.remove(w, token, body)
 	case "conversations.info":
 		s.channel(w, body)
 	case "users.info":
@@ -249,8 +265,7 @@ func (s *Server) message(w http.ResponseWriter, edit bool, token string, body []
 		s.messages[i].Edits++
 		s.messages[i].Body = body
 	} else {
-		s.next++
-		in.TS = fmt.Sprintf("1800000000.%06d", s.next)
+		in.TS = s.stamp()
 		s.messages = append(s.messages, Message{Token: token, Channel: in.Channel, Timestamp: in.TS, Thread: in.ThreadTS, Body: body})
 	}
 	reply(w, map[string]any{"ok": true, "channel": in.Channel, "ts": in.TS})
@@ -263,7 +278,7 @@ func (s *Server) channel(w http.ResponseWriter, body []byte) {
 		refuse(w, "channel_not_found")
 		return
 	}
-	reply(w, map[string]any{"ok": true, "channel": map[string]any{"id": form.Get("channel"), "name": name}})
+	reply(w, map[string]any{"ok": true, "channel": map[string]any{"id": form.Get("channel"), "name": name, "is_member": !s.left[form.Get("channel")]}})
 }
 
 func (s *Server) user(w http.ResponseWriter, body []byte) {

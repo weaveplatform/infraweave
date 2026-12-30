@@ -15,6 +15,7 @@ it say what they prove there.
 | `local-docker-services` | `internal/devtools/lab/localdockerservices` | yes | [`policy-workflows`](policy-workflows.md), [`deployed-server-journeys`](deployed-server-journeys.md) on `local-machine` |
 | `local-k3s-cluster` | `internal/devtools/lab/localk3scluster` | yes | [`kubernetes-worker-execution`](kubernetes-worker-execution.md) |
 | `hosted-vcs-providers` | `internal/devtools/lab/hostedvcsproviders` | yes | [`vcs-provider-integration`](vcs-provider-integration.md) on `local-machine` |
+| `hosted-chat-services` | `internal/devtools/lab/hostedchatservices` | yes | [`chat-service-integration`](chat-service-integration.md) |
 | `managed-cloud-platform` | `internal/devtools/lab/managedcloudplatform` | no | [`cross-cloud-workers`](cross-cloud-workers.md), [`cloud-credential-federation`](cloud-credential-federation.md), and `deployed-server-journeys` and `vcs-provider-integration` on `aws`, `azure` and `gcp` |
 | `bootstrapped-cloud-resources` | `internal/devtools/lab/cloudresources` | yes | [`object-storage-drivers`](object-storage-drivers.md), [`key-encryption-keys`](key-encryption-keys.md) |
 
@@ -94,6 +95,22 @@ repository older than a day. The cleanup reads the run from its journals,
 so `infraweave-lab down` in another process resumes where a run stopped.
 [`vcs-provider-integration`](vcs-provider-integration.md#cleanup-and-readback)
 has the details per provider.
+
+## hosted-chat-services
+
+**Stands up.** For the one chat service `--chat-service` names: a relay on
+the runner's loopback address, inside the process of `infraweave-lab run`,
+and one `local-docker-services` deployment. The relay alone holds the
+service's token. The channel and the app are a maintainer's, made once;
+the run empties the channel of the app's messages before it starts.
+
+**Terraform roots.** `test/terraform/local-docker-services`.
+
+**Removed by.** Every exit path stops the relay, deletes the app's messages
+from the channel, reads the channel again and removes the Docker services.
+`infraweave-lab down` finishes in another process what an interrupted run
+left. [`chat-service-integration`](chat-service-integration.md#cleanup-and-readback)
+has the details.
 
 ## managed-cloud-platform
 

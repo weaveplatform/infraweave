@@ -226,6 +226,7 @@ var infrastructurePackages = map[capabilityprofile.Infrastructure]string{
 	capabilityprofile.InfrastructureLocalDockerServices:        "localdockerservices",
 	capabilityprofile.InfrastructureLocalK3sCluster:            "localk3scluster",
 	capabilityprofile.InfrastructureHostedVCSProviders:         "hostedvcsproviders",
+	capabilityprofile.InfrastructureHostedChatServices:         "hostedchatservices",
 	capabilityprofile.InfrastructureBootstrappedCloudResources: "cloudresources",
 }
 

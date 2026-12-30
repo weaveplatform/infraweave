@@ -66,6 +66,9 @@ func Body(r *journal.Result, readErr error, getenv func(string) string) string {
 	if r.VersionControlProvider != "" {
 		name += " on " + r.VersionControlProvider
 	}
+	if r.ChatService != "" {
+		name += " on " + r.ChatService
+	}
 	fmt.Fprintf(&b, "The %s failed at %s: %s\n\n", name, r.Revision, run)
 	var failed []journal.Phase
 	for _, p := range r.Phases {

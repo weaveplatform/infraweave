@@ -77,6 +77,9 @@ const (
 	// InfrastructureHostedVCSProviders reaches repositories on the hosted
 	// version control providers.
 	InfrastructureHostedVCSProviders Infrastructure = "hosted-vcs-providers"
+	// InfrastructureHostedChatServices reaches the hosted chat services
+	// through a relay on the runner, beside Docker services of its own.
+	InfrastructureHostedChatServices Infrastructure = "hosted-chat-services"
 	// InfrastructureManagedCloudPlatform hosts the platform on the cloud of
 	// the profile's hosting environment, with worker pools on every cloud
 	// attached to it.
@@ -92,7 +95,8 @@ const (
 // profile file may name.
 var Infrastructures = []Infrastructure{
 	InfrastructureLocalTestcontainers, InfrastructureLocalDockerServices, InfrastructureLocalK3sCluster,
-	InfrastructureHostedVCSProviders, InfrastructureManagedCloudPlatform, InfrastructureBootstrappedCloudResources,
+	InfrastructureHostedVCSProviders, InfrastructureHostedChatServices, InfrastructureManagedCloudPlatform,
+	InfrastructureBootstrappedCloudResources,
 }
 
 // RunnerLocal reports whether the infrastructure runs entirely on the CI

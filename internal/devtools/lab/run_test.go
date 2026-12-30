@@ -20,6 +20,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedchatservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/localdockerservices"
@@ -28,6 +29,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testinfrastructure"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
+	"github.com/weaveplatform/infraweave/test/lab/deployment"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -328,7 +330,7 @@ func TestUnitRunRefusesWhatCannotStart(t *testing.T) {
 		args  []string
 		want  string
 	}{
-		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "nothing"}, `--capability-profile "nothing" is none of hosting environment local-machine's capability profiles deployed-server-journeys, go-acceptance-packages`},
+		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "nothing"}, `--capability-profile "nothing" is none of hosting environment local-machine's capability profiles chat-service-integration, deployed-server-journeys, go-acceptance-packages`},
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--provisioned-test-infrastructure", "laptop"}, `provisioned test infrastructure "laptop" is not one of`},
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "policy-workflows"}, "capability profile local-machine/policy-workflows: the platform is not available to infraweave-lab: local-docker-services"},
 		{tl, []string{"run", "--hosting-environment", "local-machine", "--capability-profile", "product-feature-acceptance", "--parallel-job-partition", "core", "--provisioned-test-infrastructure", "local-k3s-cluster"}, "local-k3s-cluster (available: [local-testcontainers])"},
@@ -384,7 +386,7 @@ func TestUnitRunWithoutACapabilityProfileListsTheHostingEnvironments(t *testing.
 	tl, _ := labTools(t, repository(t))
 	for args, want := range map[string][]string{
 		"aws": {"--cloud-inputs, --worker-artifacts, --server-image, --run-state are required for managed-cloud-platform"},
-		"local-machine": {"hosting environment local-machine's capability profiles deployed-server-journeys, go-acceptance-packages, " +
+		"local-machine": {"hosting environment local-machine's capability profiles chat-service-integration, deployed-server-journeys, go-acceptance-packages, " +
 			"kubernetes-worker-execution, policy-workflows, product-feature-acceptance, scim-protocol-compliance, vcs-provider-integration"},
 		"":       {`--hosting-environment "" is none of the hosting environments local-machine, aws, azure, gcp`},
 		"google": {`--hosting-environment "google" is none of the hosting environments local-machine, aws, azure, gcp`},
@@ -431,12 +433,13 @@ func TestUnitProgressPrintsOneSnapshot(t *testing.T) {
 }
 
 func TestUnitTheShippedRegistryProvisionsEveryLocalInfrastructure(t *testing.T) {
-	r := defaultTools().platforms(&Config{Run: RunSettings{Root: "roots/services", VersionControlProvider: "gitlab"}}, "/repo")
+	r := defaultTools().platforms(&Config{Run: RunSettings{Root: "roots/services", VersionControlProvider: "gitlab", ChatService: "slack"}}, "/repo")
 	if got := r.Names(); !slices.Equal(got, []capabilityprofile.Infrastructure{
 		capabilityprofile.InfrastructureLocalTestcontainers,
 		capabilityprofile.InfrastructureLocalDockerServices,
 		capabilityprofile.InfrastructureLocalK3sCluster,
 		capabilityprofile.InfrastructureHostedVCSProviders,
+		capabilityprofile.InfrastructureHostedChatServices,
 		capabilityprofile.InfrastructureManagedCloudPlatform,
 		capabilityprofile.InfrastructureBootstrappedCloudResources,
 	}) {
@@ -460,6 +463,14 @@ func TestUnitTheShippedRegistryProvisionsEveryLocalInfrastructure(t *testing.T) 
 	}
 	if _, ok := p.(acceptancerun.SuiteRunner); !ok {
 		t.Error("the vcs platform runs no capability profile of its own")
+	}
+	p, _ = r.Lookup(capabilityprofile.InfrastructureHostedChatServices)
+	cp, ok := p.(*hostedchatservices.Provisioner)
+	if !ok || cp.Service != "slack" || !slices.Equal(cp.Registry.Names(), ChatServices()) {
+		t.Fatalf("the chat platform is %+v", p)
+	}
+	if ds, ok := cp.Docker(&deployment.Chat{}).(*localdockerservices.Provisioner); !ok || ds.Root != filepath.Join("/repo", "roots", "services") {
+		t.Errorf("the chat platform's Docker services are %+v", ds)
 	}
 }
 
@@ -746,6 +757,7 @@ func TestUnitTheSummaryLineSaysHowTheRunEnded(t *testing.T) {
 		want   string
 	}{
 		{journal.Result{CapabilityProfile: "local-machine/vcs-provider-integration", VersionControlProvider: "bitbucket-data-center", Skipped: "no licence"}, nil, "- **local-machine/vcs-provider-integration on bitbucket-data-center skipped**, not passed: no licence"},
+		{journal.Result{CapabilityProfile: "local-machine/chat-service-integration", ChatService: "slack", Passed: true}, nil, "- **local-machine/chat-service-integration on slack passed**"},
 		{journal.Result{CapabilityProfile: "local-machine/product-feature-acceptance", Passed: true}, nil, "- **local-machine/product-feature-acceptance passed**"},
 		{journal.Result{CapabilityProfile: "local-machine/vcs-provider-integration", VersionControlProvider: "github", Phases: []journal.Phase{{Name: "source", Passed: true}, {Name: "webhooks"}, {Name: "feedback"}}}, acceptancerun.ErrFailed, "- **local-machine/vcs-provider-integration on github failed**: webhooks, feedback"},
 		{journal.Result{CapabilityProfile: "local-machine/vcs-provider-integration", Passed: true}, ErrRun, "- **local-machine/vcs-provider-integration failed**"},
@@ -840,6 +852,38 @@ func TestUnitVersionControlProviderJobSetsEveryPrerequisite(t *testing.T) {
 	directory := DefaultRunDirectory + "/local-machine/vcs-provider-integration"
 	if job.Env["RUN_DIRECTORY"] != directory || !strings.Contains(string(raw), "hashFiles('"+directory+"/deployment.json')") {
 		t.Errorf("vcs-provider-integration.yml's run directory %q or its cleanup's hashFiles is not %s", job.Env["RUN_DIRECTORY"], directory)
+	}
+}
+
+// chat-service-integration.yml's test job sets each service's prerequisites
+// from the hosted-chat-services environment, on the run and on the cleanup
+// alike.
+func TestUnitChatServiceJobSetsEveryPrerequisite(t *testing.T) {
+	raw, err := repofiles.Read(t, ".github/workflows/chat-service-integration.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w struct {
+		Jobs map[string]versionControlProviderJob `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(raw, &w); err != nil {
+		t.Fatal(err)
+	}
+	env := w.Jobs["chat-service-integration"].Env
+	for _, s := range chatServices().Services() {
+		for _, q := range s.Spec().Prerequisites {
+			kind := "vars"
+			if q.Secret {
+				kind = "secrets"
+			}
+			if v := env[q.Env]; v != "${{ "+kind+"."+q.Setting+" }}" {
+				t.Errorf("chat-service-integration.yml sets %s's %s to %q; want the hosted-chat-services environment's %s %s", s.Spec().Name, q.Env, v, kind, q.Setting)
+			}
+		}
+	}
+	directory := DefaultRunDirectory + "/local-machine/chat-service-integration"
+	if env["RUN_DIRECTORY"] != directory || !strings.Contains(string(raw), "hashFiles('"+directory+"/deployment.json')") {
+		t.Errorf("chat-service-integration.yml's run directory %q or its cleanup's hashFiles is not %s", env["RUN_DIRECTORY"], directory)
 	}
 }
 

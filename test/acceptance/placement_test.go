@@ -15,7 +15,7 @@ import (
 )
 
 func TestUnitTagExpression(t *testing.T) {
-	ordinary := "~@vcs-provider-integration && ~@kubernetes-worker-execution && ~@cross-cloud-workers && ~@scim-protocol-compliance"
+	ordinary := "~@vcs-provider-integration && ~@kubernetes-worker-execution && ~@cross-cloud-workers && ~@scim-protocol-compliance && ~@chat-service-integration"
 	credentialPrefix := ordinary + " && ~@terraform-plans && ~@terraform-vcs && ~@terraform && "
 	runPrefix := credentialPrefix + "~@run-credentials && "
 	integrationPrefix := runPrefix + "~@docker && ~@tofu && ~@terragrunt && ~@kubernetes && ~@flows-agent && "
@@ -26,6 +26,7 @@ func TestUnitTagExpression(t *testing.T) {
 		"kubernetes-worker-execution": "~@vcs-provider-integration && @kubernetes-worker-execution",
 		"cross-cloud-workers":         "~@vcs-provider-integration && ~@kubernetes-worker-execution && @cross-cloud-workers",
 		"scim-protocol-compliance":    "~@vcs-provider-integration && ~@kubernetes-worker-execution && ~@cross-cloud-workers && @scim-protocol-compliance",
+		"chat-service-integration":    "~@vcs-provider-integration && ~@kubernetes-worker-execution && ~@cross-cloud-workers && ~@scim-protocol-compliance && @chat-service-integration",
 		"terraform-plans":             ordinary + " && @terraform-plans",
 		"terraform-vcs":               ordinary + " && ~@terraform-plans && @terraform-vcs",
 		"terraform":                   ordinary + " && ~@terraform-plans && ~@terraform-vcs && @terraform",
@@ -251,7 +252,8 @@ func TestUnitPartitionSelections(t *testing.T) {
 	for id, scenario := range all {
 		tags := pickleTags(scenario)
 		want := !slices.Contains(tags, "@vcs-provider-integration") && !slices.Contains(tags, "@kubernetes-worker-execution") &&
-			!slices.Contains(tags, "@cross-cloud-workers") && !slices.Contains(tags, "@scim-protocol-compliance")
+			!slices.Contains(tags, "@cross-cloud-workers") && !slices.Contains(tags, "@scim-protocol-compliance") &&
+			!slices.Contains(tags, "@chat-service-integration")
 		if _, got := withoutLabs[id]; got != want {
 			t.Errorf("default selection of %s: %s = %t, want %t", scenario.Uri, scenario.Name, got, want)
 		}
@@ -261,7 +263,10 @@ func TestUnitPartitionSelections(t *testing.T) {
 // The split must preserve the actual parser's complete previous Terraform
 // selection, with no duplicated or misplaced scenario in any required job.
 func TestUnitTerraformSplitCoverage(t *testing.T) {
-	legacy := godogScenarios(t, "~@vcs-provider-integration && ~@kubernetes-worker-execution && ~@cross-cloud-workers && ~@scim-protocol-compliance && @terraform")
+	legacy := godogScenarios(
+		t,
+		"~@vcs-provider-integration && ~@kubernetes-worker-execution && ~@cross-cloud-workers && ~@scim-protocol-compliance && ~@chat-service-integration && @terraform",
+	)
 	union := map[string]string{}
 	for _, name := range []string{"terraform", "terraform-plans", "terraform-vcs"} {
 		expr, err := harness.TagExpression(name)
@@ -329,7 +334,7 @@ func pickleTags(scenario *messages.Pickle) []string {
 func TestUnitCoreIdentitySplitCoverage(t *testing.T) {
 	legacy := godogScenarios(
 		t,
-		"~@vcs-provider-integration && ~@cross-cloud-workers && ~@scim-protocol-compliance && ~@terraform-plans && ~@terraform-vcs && ~@terraform && ~@docker && ~@tofu && ~@terragrunt && ~@kubernetes && ~@flows-agent && ~@vcs && ~@github && ~@gitlab && ~@bitbucket-cloud && ~@bitbucket-data-center && ~@azure-devops && ~@ai",
+		"~@vcs-provider-integration && ~@cross-cloud-workers && ~@scim-protocol-compliance && ~@chat-service-integration && ~@terraform-plans && ~@terraform-vcs && ~@terraform && ~@docker && ~@tofu && ~@terragrunt && ~@kubernetes && ~@flows-agent && ~@vcs && ~@github && ~@gitlab && ~@bitbucket-cloud && ~@bitbucket-data-center && ~@azure-devops && ~@ai",
 	)
 	union := map[string]string{}
 	for _, name := range []string{"core", "identity"} {
@@ -371,7 +376,7 @@ func TestUnitCoreIdentitySplitCoverage(t *testing.T) {
 // runs unseen.
 func TestUnitRunCredentialsSplitCoverage(t *testing.T) {
 	legacy := godogScenarios(t, harness.And(
-		"~@vcs-provider-integration && ~@kubernetes-worker-execution && ~@cross-cloud-workers && ~@scim-protocol-compliance && ~@terraform-plans && ~@terraform-vcs && ~@terraform",
+		"~@vcs-provider-integration && ~@kubernetes-worker-execution && ~@cross-cloud-workers && ~@scim-protocol-compliance && ~@chat-service-integration && ~@terraform-plans && ~@terraform-vcs && ~@terraform",
 		"@docker,@tofu,@terragrunt,@kubernetes,@flows-agent",
 	))
 	union := map[string]string{}

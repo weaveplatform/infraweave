@@ -144,6 +144,19 @@ func TestUnitPostgresNextMatrixListsWhatTheFilesDeclare(t *testing.T) {
 	}
 }
 
+// The chat-services matrix lists every service in the order given, for a
+// hosted-chat-services profile alone.
+func TestUnitChatServiceMatrixListsEveryService(t *testing.T) {
+	d := capabilityprofile.Definition{HostingEnvironment: "local-machine", Name: "chat", ProvisionedTestInfrastructure: capabilityprofile.InfrastructureHostedChatServices}
+	if m, err := ChatServiceMatrix(d, []string{"a", "b"}); err != nil || !slices.Equal(m["include"], []ChatServiceJob{{"a"}, {"b"}}) {
+		t.Errorf("ChatServiceMatrix = %v, %v", m, err)
+	}
+	d.ProvisionedTestInfrastructure = capabilityprofile.InfrastructureLocalDockerServices
+	if _, err := ChatServiceMatrix(d, []string{"a"}); !errors.Is(err, ErrMatrix) {
+		t.Errorf("a profile on other infrastructure: %v", err)
+	}
+}
+
 // The version-control-providers matrix lists every provider in the order
 // given, optional as the file says, for a hosted-vcs-providers profile
 // alone.

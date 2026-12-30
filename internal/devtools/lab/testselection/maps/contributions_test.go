@@ -23,7 +23,9 @@ func contributionsSite() *site {
 	s.paths[contributorRuns(Contributors[0])] = `{"workflow_runs":[` +
 		run(1, landedCommit, "main", 1) + "," + run(2, mergeCommit, "main", 1) + "," + run(3, rerunMerge, "main", 1) + "," +
 		run(4, landedCommit, "main", 2) + "," + run(5, landedCommit, "cloud-run/fix", 1) + `]}`
-	s.paths[contributorRuns(Contributors[1])] = `{"workflow_runs":[]}`
+	for _, w := range Contributors[1:] {
+		s.paths[contributorRuns(w)] = `{"workflow_runs":[]}`
+	}
 	s.paths["actions/runs/1/artifacts?per_page=100&page=1"] = `{"artifacts":[` +
 		`{"id":10,"name":"` + BaselinePrefix + landedCommit + `","expired":false},` +
 		`{"id":11,"name":"` + BaselinePrefix + landedCommit + `-cloud-hosting-environments","expired":false},` +
@@ -41,6 +43,17 @@ func TestUnitContributionsAreMainsRunsOfTheCheckedOutHistory(t *testing.T) {
 	want := []Contribution{{ID: 10, Run: 1, Commit: landedCommit}, {ID: 11, Run: 1, Commit: landedCommit}}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("Contributions = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+// GitHub knows a workflow only once main holds its file, so the change that
+// adds a contributor joins what the others recorded.
+func TestUnitAContributorMainDoesNotHaveYetContributesNothing(t *testing.T) {
+	s := contributionsSite()
+	delete(s.paths, contributorRuns(Contributors[len(Contributors)-1]))
+	got, err := Contributions(t.Context(), s.gh, func(commit string) bool { return commit == landedCommit })
+	if err != nil || len(got) != 2 {
+		t.Errorf("Contributions = %+v, %v", got, err)
 	}
 }
 

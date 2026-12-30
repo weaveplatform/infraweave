@@ -137,7 +137,8 @@ type Controls struct {
 	// ControlsCleanupSeconds and ControlsLeftBehindSeconds.
 	CleanupSeconds, LeftBehindSeconds int
 	// Break, when set, is called with the hosting environment's fakes
-	// before the control it names runs.
+	// before the control it names runs, and may change CleanupSeconds for
+	// that control and the later ones.
 	Break func(control string, f Fakes)
 
 	// secrets generates each deployment's credentials; nil is
@@ -282,6 +283,7 @@ func (e *environmentControls) controls(ctx context.Context, cat *capabilityprofi
 		name := ControlNames[i]
 		if e.Break != nil {
 			e.Break(name, e.fakes)
+			e.env.ManagedCloudPlatform.Bounds.CleanupSeconds = e.cleanupSeconds()
 		}
 		e.line("control: " + name)
 		if err := step(ctx); err != nil {

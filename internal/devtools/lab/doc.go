@@ -23,7 +23,9 @@
 //     trigger cadence, by default the quality gate's; and matrix
 //     version-control-providers (testselection.VersionControlProviderMatrix) the
 //     runs of a hosted-vcs-providers capability profile, one per
-//     provider of the registry;
+//     provider of the registry, as matrix chat-services
+//     (testselection.ChatServiceMatrix) is of a hosted-chat-services one's
+//     services;
 //   - test selection prints the parallel job partitions, capability profiles,
 //     images, FIPS shards and Go jobs a change selects, as JSON of schema
 //     3 (the subpackage testselection);
@@ -138,10 +140,10 @@
 // deployed platform's test organizations, accounts, run space and keys
 // through its public API. testinfrastructure is what a capability profile
 // runs on, and run's
-// Registry holds localtestcontainers, localdockerservices, localk3scluster
-// and hostedvcsproviders, the subpackages that provision the
-// local-testcontainers, local-docker-services, local-k3s-cluster and
-// hosted-vcs-providers infrastructures; localdockerservices' Deployed is
+// Registry holds localtestcontainers, localdockerservices, localk3scluster,
+// hostedvcsproviders and hostedchatservices, the subpackages that provision
+// the local-testcontainers, local-docker-services, local-k3s-cluster,
+// hosted-vcs-providers and hosted-chat-services infrastructures; localdockerservices' Deployed is
 // the deployedserver subpackage, which deploys the server image on Docker
 // services. Every
 // command's help says what each flag does, its values, its default and when

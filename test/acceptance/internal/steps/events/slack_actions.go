@@ -99,10 +99,16 @@ func (s *slack) ask(ctx context.Context, form url.Values, replica string) error 
 func (s *slack) trigger() string { return fmt.Sprintf("trigger-%d", s.asked.triggers) }
 
 func (s *slack) command(ctx context.Context, user, team, text, channel, replica string) error {
-	return s.ask(ctx, url.Values{
-		"command": {"/infraweave"}, "text": {strings.TrimSpace(s.w.Resolve(text))}, "team_id": {team}, "channel_id": {channel}, "channel_name": {"directmessage"},
-		"user_id": {user}, "user_name": {"someone"}, "trigger_id": {s.trigger()}, "response_url": {s.fake.URL + "/commands/" + s.trigger()},
-	}, replica)
+	return s.ask(ctx, commandForm(strings.TrimSpace(s.w.Resolve(text)), team, channel, user, s.trigger(), s.fake.URL+"/commands/"+s.trigger()), replica)
+}
+
+// commandForm is what Slack sends for the command with text; answers is the
+// address it can be answered at.
+func commandForm(text, team, channel, user, trigger, answers string) url.Values {
+	return url.Values{
+		"command": {"/infraweave"}, "text": {text}, "team_id": {team}, "channel_id": {channel}, "channel_name": {"directmessage"},
+		"user_id": {user}, "user_name": {"someone"}, "trigger_id": {trigger}, "response_url": {answers},
+	}
 }
 
 // press sends what Slack sends for a button that message n of channel has,
@@ -111,7 +117,7 @@ func (s *slack) command(ctx context.Context, user, team, text, channel, replica 
 func (s *slack) press(ctx context.Context, user, team, action string, n int, channel, replica, run string) error {
 	all := s.fake.Messages(channel)
 	if len(all) < n {
-		return fmt.Errorf("%w: the channel has %s", harness.ErrStep, texts(s.channels.read(channel)))
+		return fmt.Errorf("%w: the channel has %s", harness.ErrStep, texts(postedTo(all)))
 	}
 	value, ok := valueOf(all[n-1].Body, action)
 	if run != "" {
@@ -119,15 +125,30 @@ func (s *slack) press(ctx context.Context, user, team, action string, n int, cha
 	} else if !ok {
 		return fmt.Errorf("%w: no button %s in %s", harness.ErrStep, action, all[n-1].Body)
 	}
+	form, err := press{
+		user: user, team: team, channel: channel, message: all[n-1].Timestamp, action: action, value: value,
+		trigger: s.trigger(), answers: s.fake.URL + "/actions/" + s.trigger(),
+	}.form()
+	if err != nil {
+		return err
+	}
+	return s.ask(ctx, form, replica)
+}
+
+// press is what Slack says of a pressed button; answers is the address it
+// can be answered at.
+type press struct{ user, team, channel, message, action, value, trigger, answers string }
+
+func (p press) form() (url.Values, error) {
 	payload, err := json.Marshal(map[string]any{
-		"type": "block_actions", "trigger_id": s.trigger(), "team": map[string]string{"id": team}, "channel": map[string]string{"id": channel},
-		"user": map[string]string{"id": user, "username": "someone"}, "message": map[string]string{"ts": all[n-1].Timestamp},
-		"response_url": s.fake.URL + "/actions/" + s.trigger(), "actions": []map[string]string{{"action_id": action, "value": value}},
+		"type": "block_actions", "trigger_id": p.trigger, "team": map[string]string{"id": p.team}, "channel": map[string]string{"id": p.channel},
+		"user": map[string]string{"id": p.user, "username": "someone"}, "message": map[string]string{"ts": p.message},
+		"response_url": p.answers, "actions": []map[string]string{{"action_id": p.action, "value": p.value}},
 	})
 	if err != nil {
-		return fmt.Errorf("encode a press: %w", err)
+		return nil, fmt.Errorf("encode a press: %w", err)
 	}
-	return s.ask(ctx, url.Values{"payload": {string(payload)}}, replica)
+	return url.Values{"payload": {string(payload)}}, nil
 }
 
 // valueOf is the data of the button action in a message.
@@ -161,21 +182,27 @@ func valueOf(body json.RawMessage, action string) (string, bool) {
 }
 
 func (s *slack) told(ctx context.Context, who, text string, n int) error {
-	kind := map[string]string{"person": "ephemeral", "channel": "in_channel"}[who]
 	if err := deps.Eventually(ctx, "an answer in Slack", func(context.Context) (bool, error) { return len(s.fake.Answers()) >= n, nil }); err != nil {
 		return fmt.Errorf("%w; answered %s", err, s.answers())
 	}
+	return tells(s.fake.Answers()[n-1].Body, who, text)
+}
+
+// tells checks that body tells text to the person alone or to the channel,
+// and leaves the message that was pressed as it is.
+func tells(body json.RawMessage, who, text string) error {
+	kind := map[string]string{"person": "ephemeral", "channel": "in_channel"}[who]
 	//nolint:tagliatelle // Slack's names
 	var got struct {
 		Type    string `json:"response_type"`
 		Replace bool   `json:"replace_original"`
 		Text    string `json:"text"`
 	}
-	if err := json.Unmarshal(s.fake.Answers()[n-1].Body, &got); err != nil {
+	if err := json.Unmarshal(body, &got); err != nil {
 		return fmt.Errorf("decode an answer: %w", err)
 	}
 	if got.Type != kind || got.Replace || got.Text != text {
-		return fmt.Errorf("%w: answered %s", harness.ErrStep, s.answers())
+		return fmt.Errorf("%w: answered %s", harness.ErrStep, body)
 	}
 	return nil
 }

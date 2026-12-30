@@ -90,6 +90,7 @@ func TestUnitEveryCapabilityProfileFileLoads(t *testing.T) {
 		"gcp/key-encryption-keys",
 		"gcp/object-storage-drivers",
 		"gcp/vcs-provider-integration",
+		"local-machine/chat-service-integration",
 		"local-machine/deployed-server-journeys",
 		"local-machine/go-acceptance-packages",
 		"local-machine/kubernetes-worker-execution",
@@ -182,14 +183,15 @@ func TestUnitEveryPlacementHasADefinition(t *testing.T) {
 // journeys files, whose provisioned test infrastructure is the managed
 // cloud platform, and its object storage drivers file on its bootstrapped
 // cloud resources, and local-machine every capability profile that runs on
-// the runner.
+// the runner or against a hosted service from it.
 func TestUnitEveryHostingEnvironmentHasACrossCloudWorkersFileOrIsLocalMachine(t *testing.T) {
 	c := catalog(t)
 	for _, h := range capabilityprofile.HostingEnvironments {
 		in := c.InHostingEnvironment(h)
 		if h == capabilityprofile.HostingEnvironmentLocalMachine {
 			for _, d := range in {
-				if !d.ProvisionedTestInfrastructure.RunnerLocal() && d.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureHostedVCSProviders {
+				if !d.ProvisionedTestInfrastructure.RunnerLocal() && d.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureHostedVCSProviders &&
+					d.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureHostedChatServices {
 					t.Errorf("%s provisions %s, off the local machine", d.ID(), d.ProvisionedTestInfrastructure)
 				}
 			}
@@ -638,8 +640,8 @@ func TestUnitAPlacementTagGroupIsNamedAfterItsCapabilityProfile(t *testing.T) {
 			t.Errorf("%s is placed in %s", d.ID(), d.GherkinPlacement)
 		}
 	}
-	if placed != 9 {
-		t.Errorf("%d capability profiles are placed in a tag group; want 9: three local-machine ones and cross-cloud-workers and vcs-provider-integration on each cloud", placed)
+	if placed != 10 {
+		t.Errorf("%d capability profiles are placed in a tag group; want 10: four local-machine ones and cross-cloud-workers and vcs-provider-integration on each cloud", placed)
 	}
 }
 
@@ -834,5 +836,32 @@ func TestUnitTheFederationProfileDeclaresAllTwentySevenCombinations(t *testing.T
 	}
 	if got := (capabilityprofile.Definition{}).Combinations(nil); got != nil {
 		t.Errorf("a definition without dimensions has combinations %v", got)
+	}
+}
+
+// The live chat runs are declared by one file: each night something they
+// cover changed, against a server the runner starts, for the scenarios
+// tagged with the profile's own name and no others.
+func TestUnitChatServiceIntegrationRunsNightlyOnTheHostedChatServices(t *testing.T) {
+	c := catalog(t)
+	d, err := c.Definition(capabilityprofile.HostingEnvironmentLocalMachine, "chat-service-integration")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.RunTriggerCadence != capabilityprofile.CadenceNightlyIfChanged || d.Target != capabilityprofile.TargetProcess ||
+		d.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureHostedChatServices || d.GherkinPlacement != d.Name ||
+		d.ProvisionedTestInfrastructure.RunnerLocal() {
+		t.Errorf("chat-service-integration = %+v", d)
+	}
+	for tags, want := range map[string]string{
+		"@chat-service-integration @chat-service:slack": "chat-service-integration",
+		"@postgres @chat-service:slack":                 "core",
+	} {
+		if got, err := c.Placement().Place(strings.Fields(tags)); err != nil || got != want {
+			t.Errorf("Place(%s) = %q, %v; want %q", tags, got, err, want)
+		}
+	}
+	if slices.Contains(ids(c.Definitions()), "aws/chat-service-integration") {
+		t.Error("a cloud hosting environment runs the chat services")
 	}
 }

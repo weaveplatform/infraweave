@@ -83,7 +83,7 @@ infraweave/
 │   │   ├── dataview/              tiers.md from the docs/data registers                    ← internal/dataview
 │   │   ├── lab/                   infraweave-lab: run, up, verify and down over testinfrastructure/'s Registry
 │   │   │                          (localtestcontainers/, localdockerservices/, localk3scluster/,
-│   │   │                          hostedvcsproviders/, managedcloudplatform/) and acceptancerun/, the go test
+│   │   │                          hostedvcsproviders/, hostedchatservices/, managedcloudplatform/) and acceptancerun/, the go test
 │   │   │                          a run of a capability profile is; deployedserver/; unit over perpackage/ and
 │   │   │                          mtimes/; plan/ and matrix, which select a change's tests; ci/, the workflow
 │   │   │                          rules; readmap/, misses/ and drift/ (maps check), the read map;
@@ -285,6 +285,8 @@ infraweave/
 │   │   │                          scenarios by it, infraweave-lab runs capability profiles by it
 │   │   ├── deployment/            the deployment manifest's type and validation, the Kubernetes namespace rule,
 │   │   │                          owner-label verification and the worker-hosting schema
+│   │   ├── chatlive/              the gherkin feature scenarios' reach into a live chat service through the
+│   │   │                          run's relay, and the test Slack app's manifest
 │   │   ├── githubapp/             the GitHub App client infraweave-lab and the VCS steps share
 │   │   └── vcslive/               the gherkin feature scenarios' reach into a live version control provider:
 │   │                              webhook ingress, repository hooks, Git pushes and native feedback
@@ -511,7 +513,8 @@ option 5's
   domain or concern (`runs/terraform.feature`, `events/webhooks.feature`,
   `authz/spaces.feature`). A gherkin feature scenario carries dependency tags
   (`@postgres`, `@objectstore`, `@vault`, `@terraform`, `@tofu`, `@oidc`,
-  `@vcs`, `@vcs-provider-integration`, `@ai`, `@kubernetes`, `@flows-agent`),
+  `@vcs`, `@vcs-provider-integration`, `@chat-service-integration`, `@ai`,
+  `@kubernetes`, `@flows-agent`),
   one `@op:<operationId>` tag per
   operation it exercises, and `@case:success`, `@case:denial` or
   `@case:failure` for the kind of path it proves; one for a Terraform

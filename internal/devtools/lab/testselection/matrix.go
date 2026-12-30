@@ -202,3 +202,23 @@ func VersionControlProviderMatrix(d capabilityprofile.Definition, providers []st
 	}
 	return map[string][]VersionControlProviderJob{"include": jobs}, nil
 }
+
+// ChatServiceJob is one job of the chat-services matrix.
+type ChatServiceJob struct {
+	ChatService string `json:"chatService"`
+}
+
+// ChatServiceMatrix is the GitHub Actions matrix of d's runs, one per
+// service of services, the registry's in its order. d must run on the hosted
+// chat services.
+func ChatServiceMatrix(d capabilityprofile.Definition, services []string) (map[string][]ChatServiceJob, error) {
+	if d.ProvisionedTestInfrastructure != capabilityprofile.InfrastructureHostedChatServices {
+		return nil, fmt.Errorf("%w: capability profile %s runs on %s, not %s", ErrMatrix, d.ID(),
+			d.ProvisionedTestInfrastructure, capabilityprofile.InfrastructureHostedChatServices)
+	}
+	jobs := make([]ChatServiceJob, 0, len(services))
+	for _, s := range services {
+		jobs = append(jobs, ChatServiceJob{ChatService: s})
+	}
+	return map[string][]ChatServiceJob{"include": jobs}, nil
+}

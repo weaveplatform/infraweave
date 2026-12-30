@@ -425,6 +425,10 @@ _Avoid_: pool provider, clouds
 The provider a run tests against: `github`, `gitlab`, `bitbucket-cloud`, `bitbucket-data-center` or `azure-devops`.
 _Avoid_: VCS lab, provider, bitbucket-dc
 
+**Chat service**:
+The service a run posts to and reads back in a chat integration proof: `slack`.
+_Avoid_: chat provider, messenger, chat platform
+
 **Credential issuing path**:
 How a run comes to hold a cloud credential, named by whose identity the cloud trusts: `infraweave-issued-oidc-token`, `server-assumed-cloud-role` or `worker-assumed-cloud-role`.
 _Avoid_: federation mode, auth path, auth mode, credential model
@@ -438,7 +442,7 @@ The cloud whose role a run ends up holding: `aws`, `azure` or `gcp`.
 _Avoid_: target cloud, destination cloud
 
 **Provisioned test infrastructure**:
-What `infraweave-lab` stands up before tests run: `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `managed-cloud-platform` or `bootstrapped-cloud-resources`.
+What `infraweave-lab` stands up before tests run: `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `hosted-chat-services`, `managed-cloud-platform` or `bootstrapped-cloud-resources`.
 _Avoid_: platform, lab platform, substrate, containers, dockerservices, kubecluster
 
 **Run trigger cadence**:

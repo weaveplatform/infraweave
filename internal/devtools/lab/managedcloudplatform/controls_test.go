@@ -164,23 +164,28 @@ func TestUnitControlsFailNamingTheFirstFailedControl(t *testing.T) {
 	for _, tc := range []struct {
 		control string
 		brk     func(f Fakes, r *controlsRunner)
+		// waits is whether the teardowns after the break wait their bound out.
+		waits bool
 	}{
-		{ControlPreflight, func(f Fakes, _ *controlsRunner) { f.Providers["aws"].Unavailable("VerifyIdentity") }},
-		{ControlAttached, func(f Fakes, _ *controlsRunner) { f.Providers["gcp"].VCPUs(16, 99) }},
-		{ControlForeignJournal, func(_ Fakes, r *controlsRunner) { r.mu.Lock(); r.failShows = 1000; r.mu.Unlock() }},
+		{ControlPreflight, func(f Fakes, _ *controlsRunner) { f.Providers["aws"].Unavailable("VerifyIdentity") }, false},
+		{ControlAttached, func(f Fakes, _ *controlsRunner) { f.Providers["gcp"].VCPUs(16, 99) }, false},
+		{ControlForeignJournal, func(_ Fakes, r *controlsRunner) { r.mu.Lock(); r.failShows = 1000; r.mu.Unlock() }, true},
 		{ControlFailedUp, func(f Fakes, _ *controlsRunner) {
 			for _, p := range f.Providers {
 				p.Lag(fake.KindCluster, 1000)
 			}
-		}},
-		{ControlResumed, func(f Fakes, _ *controlsRunner) { persistently(f.Providers["azure"], "Owned") }},
-		{ControlLeftBehind, func(f Fakes, _ *controlsRunner) { persistently(f.Providers["aws"], "Owned") }},
-		{ControlWholeRun, func(f Fakes, _ *controlsRunner) { f.Providers["aws"].Unavailable("VerifyIdentity") }},
+		}, true},
+		{ControlResumed, func(f Fakes, _ *controlsRunner) { persistently(f.Providers["azure"], "Owned") }, false},
+		{ControlLeftBehind, func(f Fakes, _ *controlsRunner) { persistently(f.Providers["aws"], "Owned") }, false},
+		{ControlWholeRun, func(f Fakes, _ *controlsRunner) { f.Providers["aws"].Unavailable("VerifyIdentity") }, false},
 	} {
 		t.Run(tc.control, func(t *testing.T) {
 			c, runner := newControls(t)
 			c.Break = func(control string, f Fakes) {
 				if control == tc.control {
+					if tc.waits {
+						shortenTeardowns(t, c)
+					}
 					tc.brk(f, runner)
 				}
 			}
@@ -211,6 +216,24 @@ func TestUnitControlsFailNamingTheFirstFailedControl(t *testing.T) {
 				t.Errorf("controls.json = %+v, %v", written, err)
 			}
 		})
+	}
+}
+
+// shortenTeardowns gives the teardowns from here on the bound of one that is
+// to fail: the first deployment's, whose journal holds its bound, and those of
+// the deployments to come. The controls before keep the time a slow runner
+// needs to pass them.
+func shortenTeardowns(t *testing.T, c *Controls) {
+	t.Helper()
+	c.CleanupSeconds = c.LeftBehindSeconds
+	directory := filepath.Join(c.Directory, "aws", "a")
+	d, err := journal.Read(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.CleanupSeconds = c.CleanupSeconds
+	if err := journal.Write(directory, d); err != nil {
+		t.Fatal(err)
 	}
 }
 

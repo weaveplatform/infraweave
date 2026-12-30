@@ -1,0 +1,329 @@
+name: go | local-machine · chat-service-integration
+
+# Each night on main, infraweave against every chat service whose inputs
+# changed since that service's last pass: a real server posts, edits and
+# threads messages in the service's test channel, and the gherkin feature
+# scenarios read them back from the service. infraweave-lab changed derives
+# the inputs from the capability profile file, the features it runs, what
+# its test binary, its provisioned test infrastructure and the shipped
+# binaries link, and what main recorded it reading; the last pass is the
+# newest commit of main with the status
+# local-machine/chat-service-integration/<service>, which a leg posts only
+# when it passed. A dispatched run always runs every service.
+#
+# Each service is one leg calling infraweave-lab run --hosting-environment
+# local-machine --capability-profile chat-service-integration --chat-service
+# <service>, whose hosted-chat-services infrastructure checks the service's
+# settings, deletes what an earlier run left in the channel, starts the
+# relay that alone holds the service's token, and deletes the run's messages
+# afterwards. The settings are the hosted-chat-services environment's
+# secrets and variables; a leg without them fails, naming them. No tunnel
+# opens, and no pull request runs the capability profile.
+#
+# The job is informational: the quality gate does not need it, and a failure
+# opens an issue per service, or comments on the open one. The runs'
+# coverage is main's local-machine/chat-service-integration coverage, which
+# every baseline of a later commit holds.
+# ref: decision 0016
+# ref: docs/testing/chat-service-integration.md
+on:
+  schedule:
+    - cron: '11 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A run deletes every message of its app in the channel, so one run at a
+# time uses it.
+concurrency:
+  group: chat-service-integration
+  cancel-in-progress: false
+
+env:
+  GOWORK: 'off'
+
+jobs:
+  # Which services the night runs, each decided from its own last pass.
+  # changed diffs from that pass's commit, so the checkout holds the full
+  # history. It reads no secret, so it names no environment.
+  changed:
+    name: changed since the last pass
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # changed reads the commits' statuses, and the workflows' runs for
+      # main's recorded reads.
+      actions: read
+      statuses: read
+    outputs:
+      run: ${{ steps.changed.outputs.run }}
+      services: ${{ steps.changed.outputs.services }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ github.sha }}
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      - name: Decide which chat services run
+        id: changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          services=$("$RUNNER_TEMP/bin/infraweave-lab" matrix chat-services \
+            --hosting-environment local-machine --capability-profile chat-service-integration)
+          if [ "$EVENT" = schedule ]; then
+            for service in $(jq -r '.include[].chatService' <<<"$services"); do
+              decided="$RUNNER_TEMP/changed-$service"
+              "$RUNNER_TEMP/bin/infraweave-lab" changed --hosting-environment local-machine --capability-profile chat-service-integration \
+                --status-context "local-machine/chat-service-integration/$service" --output "$decided" | tee -a "$GITHUB_STEP_SUMMARY"
+              if ! grep -qx run=true "$decided"; then
+                services=$(jq -c --arg service "$service" '.include |= map(select(.chatService != $service))' <<<"$services")
+              fi
+            done
+          fi
+          echo "services=$services" | tee -a "$GITHUB_OUTPUT"
+          echo "run=$(jq '.include | length > 0' <<<"$services")" | tee -a "$GITHUB_OUTPUT"
+
+  # One leg per chat service the changed job chose; its name is its
+  # @chat-service: tag's suffix.
+  chat-service-integration:
+    name: 'local-machine · chat-service-integration · chat-service=${{ matrix.chatService }}'
+    needs: [changed]
+    if: needs.changed.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changed.outputs.services) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # The environment's branch rule admits only main.
+    environment: hosted-chat-services
+    permissions:
+      contents: read
+      issues: write
+      statuses: write
+    env:
+      # The run's directory: run's default for the capability profile, in the
+      # workspace, where hashFiles finds its journal.
+      RUN_DIRECTORY: test/acceptance/out/lab/local-machine/chat-service-integration
+      LAB_SLACK_BOT_TOKEN: ${{ secrets.CHAT_SLACK_BOT_TOKEN }}
+      LAB_SLACK_CHANNEL_ID: ${{ vars.CHAT_SLACK_CHANNEL_ID }}
+      LAB_SLACK_MEMBER_ID: ${{ vars.CHAT_SLACK_MEMBER_ID }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ github.sha }}
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Pull Docker Hub images through a mirror
+        uses: ./.github/actions/docker-hub-mirror
+
+      - name: Read the pinned Terraform release
+        id: pins
+        run: |
+          version=$(sed -n '/^var Terraform = /,/^}/ s/.*Version: *"\([^"]*\)".*/\1/p' test/deps/tools.go)
+          test -n "$version"
+          echo "terraform=$version" >> "$GITHUB_OUTPUT"
+
+      # The wrapper would print each command's output again, after the
+      # masks the run sets.
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+          terraform_version: ${{ steps.pins.outputs.terraform }}
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      - name: Run chat-service-integration against the chat service
+        id: run
+        env:
+          SERVICE: ${{ matrix.chatService }}
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment local-machine --capability-profile chat-service-integration \
+            --chat-service "$SERVICE" --directory "$RUN_DIRECTORY" --summary "$GITHUB_STEP_SUMMARY"
+
+      # The run removes what it provisioned and deletes its messages on every
+      # exit it handles; this does both for what a cancelled job left, and
+      # reads back absence again. A run that provisioned nothing left no
+      # journal, and no message either.
+      - name: Remove what an interrupted run left
+        if: always() && hashFiles('test/acceptance/out/lab/local-machine/chat-service-integration/deployment.json') != ''
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" down --directory "$RUN_DIRECTORY"'
+
+      # A failed leg posts nothing, so the service's last pass stays the
+      # commit that passed and the next night runs it again.
+      - name: Post the chat service's commit status
+        if: success() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SERVICE: ${{ matrix.chatService }}
+        run: |
+          "$RUNNER_TEMP/bin/infraweave-lab" status --context "local-machine/chat-service-integration/$SERVICE" \
+            --result "$RUN_DIRECTORY/result.json" --commit "$GITHUB_SHA"
+
+      - name: Retain the run's records and evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-local-machine-chat-service-integration-${{ matrix.chatService }}
+          path: |
+            ${{ env.RUN_DIRECTORY }}/*.json
+            ${{ env.RUN_DIRECTORY }}/evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Record tested revision
+        if: always()
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" revision record --directory "$RUNNER_TEMP/validation"'
+
+      - name: Upload tested revision
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: validation-local-machine-chat-service-integration-${{ matrix.chatService }}
+          path: ${{ runner.temp }}/validation/revision.json
+          retention-days: 7
+
+      - name: Upload the run's coverage
+        if: steps.run.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cover-local-machine-chat-service-integration-${{ matrix.chatService }}
+          path: ${{ env.RUN_DIRECTORY }}/coverage
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # One open issue per service tracks its failing runs: the first
+      # failure opens it, and each later one comments on it until a person
+      # closes it.
+      - name: Open or update the service's issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SERVICE: ${{ matrix.chatService }}
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" issue --title "local-machine · chat-service-integration failed on $SERVICE" --result "$RUN_DIRECTORY/result.json"'
+
+  # The capability profile's coverage, every service's in one entry, as a
+  # baseline of the tested commit holding that entry alone. Main can have
+  # moved on, or have no baseline of this commit, so the job leaves main's
+  # as it is: baseline fetch and baseline publish join this one into the
+  # baseline of every commit that descends from the tested one.
+  # ref: docs/testing/README.md
+  coverage:
+    name: 'publish coverage · local-machine · chat-service-integration'
+    needs: [changed, chat-service-integration]
+    if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+
+      - name: Check Out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+          cache: false
+
+      - name: Restore Go's caches from main
+        uses: ./.github/actions/go-cache
+        with:
+          commit: ${{ github.sha }}
+
+      - name: Download Go modules
+        uses: ./.github/actions/go-mod-download
+
+      - name: Build infraweave-lab
+        run: go build -o "$RUNNER_TEMP/bin/infraweave-lab" ./tools/infraweave-lab
+
+      - name: Download the services' coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cover-local-machine-chat-service-integration-*
+          path: ${{ runner.temp }}/run/cover-local-machine-chat-service-integration
+
+      # pipefail: without it tee's status is the step's, and a merge that
+      # fails partway leaves a directory without baseline.json to upload.
+      - name: Make the capability profile's entry
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/bin/infraweave-lab" baseline merge -o "$RUNNER_TEMP/coverage-baseline" --commit "$GITHUB_SHA" "$RUNNER_TEMP/run" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Every reader of main's baseline downloads the upload: one that does
+      # not read back fails the job here instead.
+      - name: Check the coverage baseline
+        run: '"$RUNNER_TEMP/bin/infraweave-lab" baseline check --commit "$GITHUB_SHA" "$RUNNER_TEMP/coverage-baseline"'
+
+      - name: Upload the coverage baseline
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-baseline-${{ github.sha }}-chat-service-integration
+          path: ${{ runner.temp }}/coverage-baseline
+          include-hidden-files: true
+          retention-days: 90

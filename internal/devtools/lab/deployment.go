@@ -39,7 +39,9 @@ const infrastructureValues = "Values: local-testcontainers provisions nothing, a
 	"RustFS and TLS Gitea on the runner's Docker; local-k3s-cluster applies those\n" +
 	"services and a k3s cluster beside them; hosted-vcs-providers, which run alone\n" +
 	"provisions, starts the provider --version-control-provider names and runs each\n" +
-	"feature file on services of its own; managed-cloud-platform hosts the platform\n" +
+	"feature file on services of its own; hosted-chat-services, which run alone\n" +
+	"provisions, applies the Docker services and starts a relay to the service\n" +
+	"--chat-service names beside them; managed-cloud-platform hosts the platform\n" +
 	"on the cloud of the hosting environment, with a worker cluster and pools on each\n" +
 	"of its worker pool clouds, from --cloud-inputs, --worker-artifacts,\n" +
 	"--server-image and --run-state, which it requires; bootstrapped-cloud-resources,\n" +
@@ -47,7 +49,8 @@ const infrastructureValues = "Values: local-testcontainers provisions nothing, a
 	"go test functions against the bootstrap roots' resources as each of its identities.\n"
 
 // dockerServicesFlags adds the settings the local-docker-services,
-// local-k3s-cluster and hosted-vcs-providers infrastructures share to cmd.
+// local-k3s-cluster, hosted-vcs-providers and hosted-chat-services
+// infrastructures share to cmd.
 func dockerServicesFlags(cmd *cobra.Command) {
 	cmd.Flags().String("root", "", "")
 	setting(cmd, "root", "run.root",
@@ -154,14 +157,16 @@ func newDown(t tools) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error { return t.down(cmd) },
 	}
 	cmd.Flags().String("directory", "", "")
-	setting(cmd, "directory", "run.directory", "Directory of the deployment that up provisioned, or of a run on hosted-vcs-providers\n"+
-		"or managed-cloud-platform.\n"+
+	setting(cmd, "directory", "run.directory", "Directory of the deployment that up provisioned, or of a run on hosted-vcs-providers,\n"+
+		"hosted-chat-services or managed-cloud-platform.\n"+
 		"Values: a directory holding the journal of a local-docker-services,\n"+
 		"local-k3s-cluster or hosted-vcs-providers deployment, deployment.json, and its\n"+
 		"manifest, acceptance.json, whose deployedOn names the infrastructure to act\n"+
 		"through; a hosted-vcs-providers run's journal names it, and\n"+
 		"down removes its phases, its provider's repositories, hooks, tunnel and\n"+
-		"container; a managed-cloud-platform run's journal names it too, and down tears\n"+
+		"container; a hosted-chat-services run's journal names it too, and down deletes\n"+
+		"its messages from the channel, which needs the service's settings;\n"+
+		"a managed-cloud-platform run's journal names it as well, and down tears\n"+
 		"its clouds down through --run-state. Any other journal is refused. With\n"+
 		"--owner, a new or empty directory that down rebuilds the run into.\n"+
 		"Default: none; it is required.\n"+
@@ -342,8 +347,12 @@ func (t tools) deployed(cmd *cobra.Command, c *Config) (remover, testinfrastruct
 	if d, err := deployment.Read(filepath.Join(directory, acceptancerun.ManifestFile)); err == nil && d.DeployedOn != "" {
 		on = d.DeployedOn
 	}
-	if j.ProvisionedTestInfrastructure == string(capabilityprofile.InfrastructureHostedVCSProviders) {
-		on = capabilityprofile.InfrastructureHostedVCSProviders
+	// A run that failed before its manifest existed is still these two's to
+	// remove, which own more than Docker services.
+	for _, hosted := range []capabilityprofile.Infrastructure{capabilityprofile.InfrastructureHostedVCSProviders, capabilityprofile.InfrastructureHostedChatServices} {
+		if j.ProvisionedTestInfrastructure == string(hosted) {
+			on = hosted
+		}
 	}
 	if refused := cloudRunSettings(c.Run, on); refused != "" {
 		return nil, testinfrastructure.Run{}, fmt.Errorf("%w: %s", ErrDeployment, refused)
