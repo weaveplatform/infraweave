@@ -30,9 +30,9 @@ refused by the cloud itself.
 
 | Hosting environment | Capability profile file | Provisioned test infrastructure | Status |
 |---|---|---|---|
-| `aws` | [`test/lab/hosting-environments/aws/cloud-credential-federation.yaml`](../../test/lab/hosting-environments/aws/cloud-credential-federation.yaml) | `managed-cloud-platform` and the relying-party roots | proven on the fake provider; no live run |
-| `azure` | [`test/lab/hosting-environments/azure/cloud-credential-federation.yaml`](../../test/lab/hosting-environments/azure/cloud-credential-federation.yaml) | `managed-cloud-platform` and the relying-party roots | proven on the fake provider; no live run |
-| `gcp` | [`test/lab/hosting-environments/gcp/cloud-credential-federation.yaml`](../../test/lab/hosting-environments/gcp/cloud-credential-federation.yaml) | `managed-cloud-platform` and the relying-party roots | proven on the fake provider; no live run |
+| `aws` | [`test/lab/hosting-environments/aws/cloud-credential-federation.yaml`](../../test/lab/hosting-environments/aws/cloud-credential-federation.yaml) | `managed-cloud-platform` and the relying-party roots | proven live ([run 52019751263](https://github.com/weaveplatform/infraweave/actions/runs/52019751263), 2026-12-27) |
+| `azure` | [`test/lab/hosting-environments/azure/cloud-credential-federation.yaml`](../../test/lab/hosting-environments/azure/cloud-credential-federation.yaml) | `managed-cloud-platform` and the relying-party roots | proven live ([run 52707675821](https://github.com/weaveplatform/infraweave/actions/runs/52707675821), 2026-12-30) |
+| `gcp` | [`test/lab/hosting-environments/gcp/cloud-credential-federation.yaml`](../../test/lab/hosting-environments/gcp/cloud-credential-federation.yaml) | `managed-cloud-platform` and the relying-party roots | proven on the fake provider; no passing live run |
 
 Each file declares the three dimensions, `credential-issuing-path`,
 `worker-pool-cloud` and `run-deploys-into-cloud`, with all three values
@@ -367,7 +367,8 @@ admissions the gherkin feature scenarios record against the fixture
 root's relying parties, which carry the real roots' names, so all 27
 combinations are `proven` and the capability profile passes; the control
 holds `combinations.json` to 27 `proven` records.
-No live run exists yet: no CI job runs the commands above.
+The `<cloud> · managed-cloud-platform` jobs of `cloud-hosting-environments.yml`
+run it live.
 
 ## System under test
 
