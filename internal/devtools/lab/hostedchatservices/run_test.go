@@ -48,7 +48,7 @@ type service struct {
 
 func (s *service) Spec() hostedchatservices.Spec {
 	return hostedchatservices.Spec{Name: "talk", Prerequisites: []hostedchatservices.Prerequisite{
-		{Env: "LAB_TALK_TOKEN", Setting: "CHAT_TALK_TOKEN", Secret: true}, {Env: "LAB_TALK_CHANNEL_ID", Setting: "CHAT_TALK_CHANNEL_ID"},
+		{Env: "LAB_TALK_TOKEN", Setting: "CHAT_TALK_TOKEN"}, {Env: "LAB_TALK_CHANNEL_ID", Setting: "CHAT_TALK_CHANNEL_ID"},
 	}}
 }
 

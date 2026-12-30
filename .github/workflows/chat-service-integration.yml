@@ -17,8 +17,8 @@ name: go | local-machine · chat-service-integration
 # settings, deletes what an earlier run left in the channel, starts the
 # relay that alone holds the service's token, and deletes the run's messages
 # afterwards. The settings are the hosted-chat-services environment's
-# secrets and variables; a leg without them fails, naming them. No tunnel
-# opens, and no pull request runs the capability profile.
+# secrets; a leg without them fails, naming them. No tunnel opens, and no
+# pull request runs the capability profile.
 #
 # The job is informational: the quality gate does not need it, and a failure
 # opens an issue per service, or comments on the open one. The runs'

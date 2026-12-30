@@ -35,7 +35,7 @@ var _ hostedchatservices.Service = Service{}
 // Spec is what Slack is to the platform.
 func (Service) Spec() hostedchatservices.Spec {
 	return hostedchatservices.Spec{Name: "slack", Prerequisites: []hostedchatservices.Prerequisite{
-		{Env: envToken, Setting: settingToken, Secret: true},
+		{Env: envToken, Setting: settingToken},
 		{Env: envChannel, Setting: settingChannel},
 		{Env: envMember, Setting: settingMember},
 	}}
