@@ -133,9 +133,9 @@ snapshot, or differs from the test binary's.
 
 | Hosting environment | Capability profile file | Provisioned test infrastructure | Status |
 |---|---|---|---|
-| `aws` | `test/lab/hosting-environments/aws/cross-cloud-workers.yaml` | `managed-cloud-platform` | runs: the `aws · managed-cloud-platform` job of `cloud-hosting-environments.yml`; no live run yet |
-| `azure` | `test/lab/hosting-environments/azure/cross-cloud-workers.yaml` | `managed-cloud-platform` | runs: the `azure · managed-cloud-platform` job of `cloud-hosting-environments.yml`; no live run yet |
-| `gcp` | `test/lab/hosting-environments/gcp/cross-cloud-workers.yaml` | `managed-cloud-platform` | runs: the `gcp · managed-cloud-platform` job of `cloud-hosting-environments.yml`; no live run yet |
+| `aws` | `test/lab/hosting-environments/aws/cross-cloud-workers.yaml` | `managed-cloud-platform` | runs: the `aws · managed-cloud-platform` job of `cloud-hosting-environments.yml`; proven live ([run 52019751263](https://github.com/weaveplatform/infraweave/actions/runs/52019751263), 2026-12-27) |
+| `azure` | `test/lab/hosting-environments/azure/cross-cloud-workers.yaml` | `managed-cloud-platform` | runs: the `azure · managed-cloud-platform` job of `cloud-hosting-environments.yml`; proven live ([run 52707675821](https://github.com/weaveplatform/infraweave/actions/runs/52707675821), 2026-12-30) |
+| `gcp` | `test/lab/hosting-environments/gcp/cross-cloud-workers.yaml` | `managed-cloud-platform` | runs: the `gcp · managed-cloud-platform` job of `cloud-hosting-environments.yml`; no passing live run |
 
 Each hosting environment's `environment.yaml` lists the capability
 profile under its managed cloud platform, which runs it beside the
