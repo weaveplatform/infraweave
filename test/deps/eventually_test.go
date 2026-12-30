@@ -35,6 +35,15 @@ func TestUnitEventually(t *testing.T) {
 		}
 	})
 	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		err := EventuallyWithin(t.Context(), 3*WaitLimit, "a slow thing", func(context.Context) (bool, error) {
+			return time.Since(start) > 2*WaitLimit, nil
+		})
+		if err != nil {
+			t.Errorf("EventuallyWithin gave up after %s: %v", time.Since(start), err)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
 		err := Eventually(ctx, "nothing", func(context.Context) (bool, error) { return false, nil })

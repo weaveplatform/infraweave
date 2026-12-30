@@ -28,7 +28,13 @@ var ErrTimedOut = errors.New("timed out")
 //
 // ref: decision 0016
 func Eventually(ctx context.Context, what string, cond func(context.Context) (bool, error)) error {
-	ctx, cancel := context.WithTimeout(ctx, WaitLimit)
+	return EventuallyWithin(ctx, WaitLimit, what, cond)
+}
+
+// EventuallyWithin is Eventually with limit in place of WaitLimit, for a
+// wait on something that is slower than a container's first start.
+func EventuallyWithin(ctx context.Context, limit time.Duration, what string, cond func(context.Context) (bool, error)) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	wait := firstPoll
 	var last error
