@@ -41,18 +41,34 @@ func New(store Store, indexes map[vendorsapi.Vendor]index.Reader) *Service {
 // Refresh reads each vendor's index and stores the releases it lists that
 // the store does not hold. An index it cannot read is logged and leaves
 // that vendor's stored releases as they are, so a vendor's outage never
-// empties the catalogue; the store failing fails the refresh, for the
-// queue to retry.
-func (s *Service) Refresh(ctx context.Context, log *slog.Logger) error {
+// empties the catalogue. An unreadable index of a vendor with no stored
+// release fails the refresh once every index was read, for the queue to
+// retry, because nobody can choose a version of it until one read succeeds;
+// the store failing fails it at once.
+//
+// A retry reads only the indexes of vendors with no stored release: GitHub
+// allows an address 60 reads an hour, and a whole refresh takes ten of them.
+func (s *Service) Refresh(ctx context.Context, log *slog.Logger, retry bool) error {
+	var missing []error
 	for _, kind := range Kinds {
 		r, ok := s.indexes[kind]
 		if !ok {
 			continue
 		}
+		held, err := s.store.Versions(ctx, kind)
+		if err != nil {
+			return err //nolint:wrapcheck // the store names the read
+		}
+		if retry && len(held) > 0 {
+			continue
+		}
 		rs, err := r.Releases(ctx)
 		if err != nil {
 			log.Warn("release index unreadable; the stored releases stand",
-				"vendor", string(kind), "error", err)
+				"vendor", string(kind), "stored", len(held), "error", err)
+			if len(held) == 0 {
+				missing = append(missing, fmt.Errorf("no %s release is known: %w", kind, err))
+			}
 			continue
 		}
 		n, err := s.store.Add(ctx, kind, rs)
@@ -69,7 +85,7 @@ func (s *Service) Refresh(ctx context.Context, log *slog.Logger) error {
 			n,
 		)
 	}
-	return nil
+	return errors.Join(missing...)
 }
 
 // Versions are kind's stored releases, newest first.

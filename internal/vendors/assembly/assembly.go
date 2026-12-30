@@ -99,10 +99,12 @@ func New(d Deps) *Domain {
 
 // Refresh is the periodic task that reads the vendors' release indexes
 // into the catalogue. It runs on the maintenance queue with policy
-// Ignore, so a slow index never overlaps the next run.
+// Ignore, so a slow index never overlaps the next run. Its attempts last
+// longer than RefreshEvery, so an index that a new installation cannot read
+// yet is tried until it answers, and does not become a dead job meanwhile.
 //
 // ref: decision 0011
-var Refresh = queue.Kind{Name: "vendors.refresh", Queue: queue.Maintenance, Policy: queue.Ignore}
+var Refresh = queue.Kind{Name: "vendors.refresh", Queue: queue.Maintenance, Policy: queue.Ignore, MaxAttempts: 20}
 
 // RefreshEvery is how often the catalogue is refreshed: the vendors
 // publish a few releases a month, so an hour shows a release the day it
@@ -116,8 +118,8 @@ func (d *Domain) Cron(log *slog.Logger) []cron.Task {
 	return []cron.Task{{
 		Kind:  Refresh,
 		Every: RefreshEvery,
-		Handler: func(ctx context.Context, _ queue.Job) error {
-			return d.catalog.Refresh(ctx, log) //nolint:wrapcheck // the store names the write
+		Handler: func(ctx context.Context, j queue.Job) error {
+			return d.catalog.Refresh(ctx, log, j.Attempt > 1) //nolint:wrapcheck // the store names the write
 		},
 	}}
 }
