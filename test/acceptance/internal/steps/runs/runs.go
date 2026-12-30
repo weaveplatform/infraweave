@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cucumber/godog"
 
@@ -252,6 +253,12 @@ func (r *runSteps) first(name string) error {
 	return nil
 }
 
+// deployedRunLimit bounds the wait for a run on a deployed server. Its pools
+// have a slot or two, which the scenarios share, so the limit covers a run
+// that queues behind another one whose script tries for five minutes to read
+// what a grant made at run time gives (FEDERATION_READ_ATTEMPTS).
+const deployedRunLimit = 10 * time.Minute
+
 // eventually reads the run kept as key until it is in state, which the
 // scheduler's job moves it to after the write that queued it commits. A
 // run that ends in another terminal state fails the wait at once, naming
@@ -263,9 +270,14 @@ func (r *runSteps) eventually(ctx context.Context, token, key, state, replica st
 			return r.w.Last(), err
 		})
 	}
+	limit := deps.WaitLimit
+	if r.w.Deployed() {
+		limit = deployedRunLimit
+	}
 	//nolint:wrapcheck // names what it waited for
-	return deps.Eventually(
+	return deps.EventuallyWithin(
 		ctx,
+		limit,
 		"run "+key+" to be "+state,
 		func(ctx context.Context) (bool, error) {
 			if err := r.w.SendAs(ctx, `token "`+token+`"`, "GET", "/api/v1/runs/"+r.w.IDs[key], "",
@@ -288,7 +300,10 @@ func (r *runSteps) eventually(ctx context.Context, token, key, state, replica st
 			if string(run.State) != state && run.State.Terminal() {
 				return false, ended(run.State, terminalNote(run.History))
 			}
-			return string(run.State) == state, nil
+			if string(run.State) != state {
+				return false, fmt.Errorf("%w: the run is %s", harness.ErrStep, run.State)
+			}
+			return true, nil
 		},
 	)
 }

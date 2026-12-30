@@ -60,7 +60,7 @@ func TestUnitRunWaitPreservesNonLabBehavior(t *testing.T) {
 		want   string
 	}{
 		{name: "success", status: 200, body: `{"state":"FINISHED"}`},
-		{name: "timeout", status: 200, body: `{"state":"PREPARING"}`, want: "waiting for run tracked to be FINISHED: timed out"},
+		{name: "timeout", status: 200, body: `{"state":"PREPARING"}`, want: "waiting for run tracked to be FINISHED: timed out (last: step failed: the run is PREPARING)"},
 		{name: "bad response", status: 403, body: body, want: "waiting for run tracked to be FINISHED: timed out (last: step failed: no run in 403 " + body + ")"},
 		{
 			name: "ended in another terminal state", status: 200,
