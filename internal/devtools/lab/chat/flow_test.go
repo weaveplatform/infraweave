@@ -23,6 +23,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
 	"github.com/weaveplatform/infraweave/test/buildinputs"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/releases"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 	"github.com/weaveplatform/infraweave/test/slackapi"
 	"github.com/weaveplatform/infraweave/test/teamsapi"
@@ -140,7 +141,7 @@ func whole(t *testing.T, service string, settings map[string]any, meet func(base
 	p, dir := meet("http://"+listen), t.TempDir()
 	tool := tools(root, p)
 	tool.Environ, tool.Commands = os.Environ, command.Exec{}
-	tool.Sections = map[string]map[string]any{service: settings}
+	tool.Sections = map[string]map[string]any{service: settings, "vendors": releases.Serve(t)}
 	err = Run(t.Context(), Settings{Service: service, PublicURL: "https://chat.example.com", Listen: listen, ResultDirectory: dir}, tool)
 	files, globErr := filepath.Glob(filepath.Join(dir, "*"))
 	if err != nil || globErr != nil || len(files) != 1 {

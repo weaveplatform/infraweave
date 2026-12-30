@@ -402,8 +402,14 @@ func (b *Bench) start(ctx context.Context, mode string, sections map[string]any,
 	if err == nil {
 		return nil
 	}
+	return b.explain(mode, err)
+}
+
+// explain adds the end of a mode's log to err. The log goes with the
+// directory, so nobody could read it afterwards.
+func (b *Bench) explain(mode string, err error) error {
 	var end tail
-	if raw, readErr := os.ReadFile(log); readErr == nil { //nolint:gosec // as above
+	if raw, readErr := os.ReadFile(filepath.Join(b.Directory, mode+".log")); readErr == nil { //nolint:gosec // a file of the private directory
 		_, _ = end.Write(raw)
 	}
 	return fmt.Errorf("%w: %s", err, end.b)
