@@ -25,7 +25,7 @@ type posted struct {
 // scenario gives a channel.
 type channels struct {
 	w    *harness.World
-	read func(channel string) []posted
+	read func(ctx context.Context, channel string) ([]posted, error)
 }
 
 // register adds the steps about what is in a channel, which called names, such
@@ -34,11 +34,12 @@ func (c channels) register(sc *godog.ScenarioContext, called string) {
 	harness.ProcessOnly(sc, `^`+called+` "(\w+)" eventually has (\d+) messages?$`, func(ctx context.Context, channel string, want int) error {
 		return c.eventually(ctx, channel, "as many messages", func(all []posted) bool { return len(all) == want })
 	})
-	harness.ProcessOnly(sc, `^`+called+` "(\w+)" has (\d+) messages?$`, func(channel string, want int) error {
-		if got := c.read(channel); len(got) != want {
-			return fmt.Errorf("%w: the channel has %s", harness.ErrStep, texts(got))
+	harness.ProcessOnly(sc, `^`+called+` "(\w+)" has (\d+) messages?$`, func(ctx context.Context, channel string, want int) error {
+		got, err := c.read(ctx, channel)
+		if err == nil && len(got) != want {
+			err = fmt.Errorf("%w: the channel has %s", harness.ErrStep, texts(got))
 		}
-		return nil
+		return err
 	})
 	harness.ProcessOnly(sc, `^message (\d+) of `+called+` "(\w+)" eventually says "([^"]+)"$`, func(ctx context.Context, n int, channel, text string) error {
 		return c.eventually(ctx, channel, text, func(all []posted) bool { return len(all) >= n && strings.Contains(textOf(all[n-1]), text) })
@@ -46,31 +47,42 @@ func (c channels) register(sc *godog.ScenarioContext, called string) {
 	harness.ProcessOnly(sc, `^message (\d+) of `+called+` "(\w+)" eventually does not say "([^"]+)"$`, func(ctx context.Context, n int, channel, text string) error {
 		return c.eventually(ctx, channel, "no more "+text, func(all []posted) bool { return len(all) >= n && !strings.Contains(textOf(all[n-1]), text) })
 	})
-	harness.ProcessOnly(sc, `^message (\d+) of `+called+` "(\w+)" says:$`, func(n int, channel string, lines *godog.Table) error {
-		return c.says(n, channel, lines, true)
+	harness.ProcessOnly(sc, `^message (\d+) of `+called+` "(\w+)" says:$`, func(ctx context.Context, n int, channel string, lines *godog.Table) error {
+		return c.says(ctx, n, channel, lines, true)
 	})
-	harness.ProcessOnly(sc, `^message (\d+) of `+called+` "(\w+)" does not say:$`, func(n int, channel string, lines *godog.Table) error {
-		return c.says(n, channel, lines, false)
+	harness.ProcessOnly(sc, `^message (\d+) of `+called+` "(\w+)" does not say:$`, func(ctx context.Context, n int, channel string, lines *godog.Table) error {
+		return c.says(ctx, n, channel, lines, false)
 	})
-	harness.ProcessOnly(sc, `^message (\d+) of `+called+` "(\w+)" replies to message (\d+)$`, func(n int, channel string, first int) error {
-		all := c.read(channel)
-		if len(all) < max(n, first) || all[n-1].root != all[first-1].id {
-			return fmt.Errorf("%w: the channel has %s", harness.ErrStep, texts(all))
+	harness.ProcessOnly(sc, `^message (\d+) of `+called+` "(\w+)" replies to message (\d+)$`, func(ctx context.Context, n int, channel string, first int) error {
+		all, err := c.read(ctx, channel)
+		if err == nil && (len(all) < max(n, first) || all[n-1].root != all[first-1].id) {
+			err = fmt.Errorf("%w: the channel has %s", harness.ErrStep, texts(all))
 		}
-		return nil
+		return err
 	})
 }
 
 func (c channels) eventually(ctx context.Context, channel, what string, met func([]posted) bool) error {
-	err := deps.Eventually(ctx, what+" in the channel "+channel, func(context.Context) (bool, error) { return met(c.read(channel)), nil })
+	var last []posted
+	err := deps.Eventually(ctx, what+" in the channel "+channel, func(ctx context.Context) (bool, error) {
+		all, err := c.read(ctx, channel)
+		if err != nil {
+			return false, err
+		}
+		last = all
+		return met(all), nil
+	})
 	if err != nil {
-		return fmt.Errorf("%w; it has %s", err, texts(c.read(channel)))
+		return fmt.Errorf("%w; it has %s", err, texts(last))
 	}
 	return nil
 }
 
-func (c channels) says(n int, channel string, lines *godog.Table, want bool) error {
-	all := c.read(channel)
+func (c channels) says(ctx context.Context, n int, channel string, lines *godog.Table, want bool) error {
+	all, err := c.read(ctx, channel)
+	if err != nil {
+		return err
+	}
 	if len(all) < n {
 		return fmt.Errorf("%w: the channel has %s", harness.ErrStep, texts(all))
 	}

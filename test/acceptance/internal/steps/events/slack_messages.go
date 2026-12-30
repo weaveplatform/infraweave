@@ -9,14 +9,17 @@ import (
 	"github.com/weaveplatform/infraweave/test/slackapi"
 )
 
+func postedTo(all []slackapi.Message) []posted {
+	out := make([]posted, len(all))
+	for i, m := range all {
+		out[i] = posted{id: m.Timestamp, root: m.Thread, edits: m.Edits, body: m.Body}
+	}
+	return out
+}
+
 func (s *slack) registerMessages(sc *godog.ScenarioContext) {
-	s.channels = channels{w: s.w, read: func(channel string) []posted {
-		all := s.fake.Messages(channel)
-		out := make([]posted, len(all))
-		for i, m := range all {
-			out[i] = posted{id: m.Timestamp, root: m.Thread, edits: m.Edits, body: m.Body}
-		}
-		return out
+	s.channels = channels{w: s.w, read: func(_ context.Context, channel string) ([]posted, error) {
+		return postedTo(s.fake.Messages(channel)), nil
 	}}
 	s.channels.register(sc, "the channel")
 	harness.ProcessOnly(sc, `^Slack has the channel "(\w+)" named "([^"]+)"$`, func(id, name string) { s.fake.Channel(id, name) })

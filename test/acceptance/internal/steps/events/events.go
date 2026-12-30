@@ -22,6 +22,7 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	registerDeliveries(sc, w)
 	registerStreams(sc, w)
 	registerSlack(sc, w)
+	registerSlackLive(sc, w)
 	registerTeams(sc, w)
 	sc.Step(`^token "(\w+)" eventually reads that an evaluation of the policy "(\w+)" failed with "([^"]+)" through ([AB])$`,
 		func(ctx context.Context, token, policy, message, replica string) error {

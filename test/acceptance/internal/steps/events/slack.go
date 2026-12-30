@@ -183,24 +183,31 @@ func (s *slack) event(ctx context.Context, address, team, kind, app, age, replic
 
 // send sends body to address as the app signs it and checks the answer.
 func (s *slack) send(ctx context.Context, address, app, contentType string, body []byte, at time.Time, replica string, want int) error {
-	r, err := slackapi.Signed(ctx, s.w.Base(replica)+"/webhooks/slack/"+s.w.Resolve(address), slackApps[app].SigningSecret, contentType, body, at)
+	answered, err := slackSends(ctx, s.w, address, slackApps[app].SigningSecret, contentType, body, at, replica, want)
+	s.answered = answered
+	return err
+}
+
+// slackSends sends body to address, signed with secret, and returns the
+// answer, whose status it checks.
+func slackSends(ctx context.Context, w *harness.World, address, secret, contentType string, body []byte, at time.Time, replica string, want int) (string, error) {
+	r, err := slackapi.Signed(ctx, w.Base(replica)+"/webhooks/slack/"+w.Resolve(address), secret, contentType, body, at)
 	if err != nil {
-		return err
+		return "", err //nolint:wrapcheck // it names the request
 	}
 	ctx, cancel := context.WithTimeout(ctx, deps.WaitLimit)
 	defer cancel()
 	res, err := http.DefaultClient.Do(r.WithContext(ctx))
 	if err != nil {
-		return fmt.Errorf("send Slack's request: %w", err)
+		return "", fmt.Errorf("send Slack's request: %w", err)
 	}
 	defer func() { _ = res.Body.Close() }()
 	body, err = io.ReadAll(res.Body)
 	if err != nil {
-		return fmt.Errorf("read the answer to Slack: %w", err)
+		return "", fmt.Errorf("read the answer to Slack: %w", err)
 	}
-	s.answered = string(body)
 	if res.StatusCode != want {
-		return fmt.Errorf("%w: Slack was answered %d %s", harness.ErrStep, res.StatusCode, body)
+		return "", fmt.Errorf("%w: Slack was answered %d %s", harness.ErrStep, res.StatusCode, body)
 	}
-	return nil
+	return string(body), nil
 }

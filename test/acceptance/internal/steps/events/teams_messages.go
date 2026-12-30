@@ -15,14 +15,14 @@ import (
 )
 
 func (s *teams) registerMessages(sc *godog.ScenarioContext) {
-	s.channels = channels{w: s.w, read: func(channel string) []posted {
+	s.channels = channels{w: s.w, read: func(_ context.Context, channel string) ([]posted, error) {
 		var out []posted
 		for _, m := range s.fake.Messages(teamsID(channel)) {
 			if !spoken(m) {
 				out = append(out, posted{id: m.ID, root: m.Root, edits: m.Edits, body: m.Body})
 			}
 		}
-		return out
+		return out, nil
 	}}
 	s.channels.register(sc, "the Teams channel")
 	harness.ProcessOnly(sc, `^token "(\w+)" connects the team "(\w+)" with the channels "([^"]+)" to the installation's bot$`, s.connect)

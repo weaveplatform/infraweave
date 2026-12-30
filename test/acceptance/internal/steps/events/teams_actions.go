@@ -134,7 +134,10 @@ func (s *teams) ask(ctx context.Context, name string, a object, replica string) 
 // press sends what Teams sends for a button that message n of original has,
 // pressed in channel, with changes to the data of the button.
 func (s *teams) press(ctx context.Context, name, verb string, n int, original, channel string, changes object, replica string) error {
-	all := s.channels.read(original)
+	all, err := s.channels.read(ctx, original)
+	if err != nil {
+		return err
+	}
 	if len(all) < n {
 		return fmt.Errorf("%w: the channel has %s", harness.ErrStep, texts(all))
 	}
