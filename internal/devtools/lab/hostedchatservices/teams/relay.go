@@ -134,8 +134,12 @@ func (s *relay) messages(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.read = s.h.Now()
-	all, err := s.graph.Messages(r.Context(), s.channel)
+	var all []chatlive.Message
+	err := s.again(r.Context(), func() (err error) {
+		s.read = s.h.Now()
+		all, err = s.graph.Messages(r.Context(), s.channel)
+		return err //nolint:wrapcheck // names Microsoft Graph
+	})
 	if err != nil {
 		done(w, http.StatusBadGateway, err)
 		return

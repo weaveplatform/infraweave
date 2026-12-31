@@ -228,7 +228,13 @@ func (m *microsoft) team(r chi.Router) {
 		}
 		w.WriteHeader(204)
 	})
-	r.Get("/channels/{id}/messages", func(w http.ResponseWriter, _ *http.Request) { write(w, 200, object{"value": m.messages}) })
+	r.Get("/channels/{id}/messages", func(w http.ResponseWriter, _ *http.Request) {
+		if !m.installed {
+			write(w, 403, object{"error": object{"code": "Forbidden", "message": "Missing role permissions on the request."}})
+			return
+		}
+		write(w, 200, object{"value": m.messages})
+	})
 }
 
 // change adds or removes the app and tells the bot's address.

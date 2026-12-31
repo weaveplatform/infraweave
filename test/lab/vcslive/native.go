@@ -26,10 +26,15 @@ import (
 // request URL, credentials and the rest of an answer stay out of the lab's public failures.
 var ErrNative = errors.New("vcs lab: native provider verification failed")
 
+// refusedStatus is the status of a provider's answer that is no success. Its
+// text is what every refusal's failure begins with.
+type refusedStatus int
+
+func (s refusedStatus) Error() string { return "status" + strconv.Itoa(int(s)) }
+
 // errStatusNotFound marks a provider's 404 answer, so a reader can tell a
-// resource the provider no longer has from one it failed to serve. Its text
-// is the status, which every refusal's failure begins with.
-var errStatusNotFound = fmt.Errorf("status%d", http.StatusNotFound)
+// resource the provider no longer has from one it failed to serve.
+const errStatusNotFound = refusedStatus(http.StatusNotFound)
 
 // Native is the lab's verification client, independent of product adapters.
 // On GitHub its API requests carry the dedicated App's installation token,
@@ -53,6 +58,8 @@ type Native struct {
 	// tokens replaces token with one valid now, for a GitHub App's.
 	tokens func(context.Context) (string, error)
 	client *http.Client
+	// wait waits between attempts; nil waits on a timer.
+	wait func(context.Context, time.Duration) error
 }
 
 // NativeConfig names one disposable first repository and its existing lab token.
@@ -181,7 +188,7 @@ func (n *Native) send(ctx context.Context, method, path string, body, out any) e
 		return fmt.Errorf("%w: %w: %s", ErrNative, errStatusNotFound, providerMessage(response.Body, credential))
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return fmt.Errorf("%w: status%d%s: %s", ErrNative, response.StatusCode, refusalReason(response.Header), providerMessage(response.Body, credential))
+		return fmt.Errorf("%w: %w%s: %s", ErrNative, refusedStatus(response.StatusCode), refusalReason(response.Header), providerMessage(response.Body, credential))
 	}
 	if out != nil && json.NewDecoder(io.LimitReader(response.Body, 8<<20)).Decode(out) != nil {
 		return fmt.Errorf("%w: invalid native response", ErrNative)
@@ -224,6 +231,26 @@ func refusalReason(h http.Header) string {
 	return " (" + strings.Join(parts, "; ") + ")"
 }
 
+// openAttempts bounds how often GitHub is asked for a request it fails to open
+// with a status of 500 or more, openPause apart.
+const (
+	openAttempts = 6
+	openPause    = 5 * time.Second
+)
+
+// serverFailed is whether the provider answered that it failed itself.
+func serverFailed(err error) bool {
+	status, ok := errors.AsType[refusedStatus](err)
+	return ok && status >= http.StatusInternalServerError
+}
+
+func (n *Native) pause(ctx context.Context, d time.Duration) error {
+	if n.wait != nil {
+		return n.wait(ctx, d)
+	}
+	return TerraformHooks{}.wait(ctx, d)
+}
+
 // OpenPullRequest creates a real native PR/MR; no direct intake or database
 // insertion can substitute for the provider's own signed delivery.
 func (n *Native) OpenPullRequest(ctx context.Context, branch string) (int, error) {
@@ -261,7 +288,25 @@ func (n *Native) OpenPullRequest(ctx context.Context, branch string) (int, error
 		IID           int `json:"iid"`
 		PullRequestID int `json:"pullRequestId"`
 	}
-	if err := n.send(ctx, http.MethodPost, path, body, &answer); err != nil {
+	err := n.send(ctx, http.MethodPost, path, body, &answer)
+	for attempt := 1; n.Provider == "github" && serverFailed(err) && attempt < openAttempts; attempt++ {
+		if waited := n.pause(ctx, openPause); waited != nil {
+			return 0, errors.Join(err, waited)
+		}
+		// GitHub can fail after it opened the request, and refuses a second one.
+		var open []struct {
+			Number int `json:"number"`
+		}
+		query := url.Values{"head": {n.Namespace + ":" + branch}, "base": {"main"}, "state": {"open"}}
+		if err = n.send(ctx, http.MethodGet, path+"?"+query.Encode(), nil, &open); err != nil {
+			continue
+		}
+		if len(open) > 0 {
+			return open[0].Number, nil
+		}
+		err = n.send(ctx, http.MethodPost, path, body, &answer)
+	}
+	if err != nil {
 		return 0, err
 	}
 	id := answer.ID
