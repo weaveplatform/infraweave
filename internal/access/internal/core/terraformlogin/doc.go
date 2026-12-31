@@ -6,9 +6,9 @@
 // Check is the authorization endpoint's rule for a request: the client,
 // the response type code, an S256 challenge and a loopback http redirect
 // URI; a refusal is an *oauth.Error answered in place. Authorize issues a
-// code from a member's browser session in an account, and answers the
-// redirect URI with the code and the request's state; a session in no
-// account is refused. A code lives Deps.CodeTTL. Redeem exchanges a code,
+// code for the account a member's browser session authorized the login for,
+// which must admit them, and answers the redirect URI with the code and the
+// request's state. A code lives Deps.CodeTTL. Redeem exchanges a code,
 // once, before its end, with the verifier of its challenge and for its
 // redirect URI, for a token of iw_kind user standing for a new session
 // of channel TERRAFORM_CLI of the code's member in the code's account,
@@ -19,6 +19,7 @@
 // codes a day after their end.
 //
 // ref: decision 0014 § "Routes and packages"
+// ref: decision 0006 § "Terraform login"
 // ref: decision 0006 § "Token kinds"
 // ref: decision 0006 § "Sessions"
 //

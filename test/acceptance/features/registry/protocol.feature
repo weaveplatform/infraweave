@@ -387,25 +387,27 @@ Feature: The module and provider registry protocols
 
   # Terraform's login protocol: terraform login and tofu login open
   # /terraform-login in the member's browser with an S256 challenge and a
-  # loopback redirect URI, and the member's browser session is sent back to
-  # the CLI's listener with a single-use code at once, with no page of its
-  # own, for the session's account. Spacelift asks for the account first,
-  # on the host that all its accounts share, and for no confirmation.
-  # ref: decision 0014 § "Routes and packages"
+  # loopback redirect URI. Any program on the member's computer can open it,
+  # so a page always asks the member first, even one of a single account,
+  # and only their answer sends the browser to the CLI's listener with a
+  # single-use code. Spacelift asks for the account and for no confirmation.
+  # ref: decision 0006 § "Terraform login"
   # ref: capture C363
-  @oidc @op:terraformLoginAuthorize @case:success
-  Scenario: A signed-in member is returned to the CLI's listener
+  @oidc @op:terraformLoginAuthorize @op:terraformLoginAnswer @case:success
+  Scenario: A signed-in member authorizes the CLI
     Given two infraweave servers, A and B, on one database
     And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     When the browser opens the CLI's Terraform login through A
+    Then the page asks "alice" to authorize Terraform for the account "acme", with "acme" selected
+    And no Terraform login code was issued
+    When the member authorizes the Terraform login through B
     Then the browser is sent to the CLI's listener with the state "s1" and a code
 
   # The sign-in returns the browser to the request it came from. A session
-  # an identity provider signs in works in no account; the login enters the
-  # one account that admits the member, as the account switcher would, and
-  # the code it issues redeems in that account.
-  # ref: capture C363
-  @oidc @op:terraformLoginAuthorize @op:terraformLoginToken @case:success
+  # an identity provider signs in works in no account; the page selects the
+  # one account that admits the member, through its groups here, and the
+  # code redeems in that account.
+  @oidc @op:terraformLoginAuthorize @op:terraformLoginAnswer @op:terraformLoginToken @case:success
   Scenario: A member who is not signed in signs in first
     Given two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers
     And the accountAdmin organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
@@ -419,25 +421,65 @@ Feature: The module and provider registry protocols
     And the provider sends the browser back to B
     Then the sign-in sends the browser to "{terraform-login}"
     When the browser opens the same Terraform login again through A
+    When the member authorizes the Terraform login through A
     Then the browser is sent to the CLI's listener with the state "s1" and a code
     When the CLI redeems the code through B as token "cli"
     Then the token endpoint answers a Terraform CLI token living 36000 seconds
 
-  # A member several accounts admit chooses one with the account switcher
-  # first: the login refuses a session in no account in place.
-  # ref: capture C363
-  @oidc @op:terraformLoginAuthorize @case:denial
-  Scenario: A member of several accounts chooses one before the login
+  # The member chooses the account on the page, whichever the browser works
+  # in, and the browser keeps working in its own.
+  # ref: decision 0006 § "Terraform login"
+  @oidc @op:terraformLoginAuthorize @op:terraformLoginAnswer @op:terraformLoginToken @case:success
+  Scenario: A member of several accounts chooses one on the page
     Given two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers
     And the accountAdmin organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
     And the member "nora" is invited to the accountAdmin and otherAccount accounts
     And the provider "okta" signs in "nora" next with the claims '{"preferred_username":"nora","groups":[]}'
     And the browser signs in through the provider "okta" at A
     When the browser opens the CLI's Terraform login through B
-    Then the Terraform login refuses it in place with "invalid_request", described as "no account is selected"
+    Then the page asks "nora" to authorize Terraform for the accounts "acme,acme-dev", with none selected
     When the browser switches to the otherAccount account through A
     And the browser opens the same Terraform login again through B
+    Then the page asks "nora" to authorize Terraform for the accounts "acme,acme-dev", with "acme-dev" selected
+    When the member authorizes the Terraform login for the accountAdmin account through A
     Then the browser is sent to the CLI's listener with the state "s1" and a code
+    When the CLI redeems the code through B as token "cli"
+    Then token "cli" stands for a session of the accountAdmin account
+    When the browser opens the same Terraform login again through A
+    Then the page asks "nora" to authorize Terraform for the accounts "acme,acme-dev", with "acme-dev" selected
+
+  # A cancelled login stays on the server's page: the CLI has no answer for
+  # one and waits on until it is stopped.
+  # ref: decision 0006 § "Terraform login"
+  @oidc @op:terraformLoginAnswer @case:success
+  Scenario: A member cancels the login
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the browser opens the CLI's Terraform login through A
+    When the member cancels the Terraform login through B
+    Then the Terraform login answers 200 with a page saying "press Ctrl+C" and no code
+
+  # Another site cannot answer for the member, and an account that does not
+  # admit them is refused whatever the form holds.
+  # ref: decision 0006 § "Terraform login"
+  @oidc @op:terraformLoginAnswer @case:denial
+  Scenario: Only the member authorizes a login, and only for their accounts
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the browser opens the CLI's Terraform login through A
+    When another site answers the Terraform login for the member through A
+    Then the Terraform login answers 403 with a page saying "did not come from the page" and no code
+    When the member authorizes the Terraform login for the otherAccount account through B
+    Then the Terraform login answers 403 with a page saying "The account does not admit you." and no code
+
+  # The answer carries the CLI's request again, which is checked again.
+  @oidc @op:terraformLoginAnswer @case:failure
+  Scenario: An answer to a request the CLI would not make is refused in place
+    Given two infraweave servers, A and B, on one database
+    And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
+    And the browser opens the CLI's Terraform login through A with redirect_uri=https://example.test/login
+    When the member authorizes the Terraform login for the accountAdmin account through A
+    Then the Terraform login refuses it in place with "invalid_request"
 
   # A refused request is answered in place, never sent to a redirect URI
   # that has not passed the loopback rule, as /oauth/authorize answers a
@@ -473,6 +515,7 @@ Feature: The module and provider registry protocols
     And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
     And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     And the browser opens the CLI's Terraform login through A
+    And the member authorizes the Terraform login through A
     And the browser is sent to the CLI's listener with the state "s1" and a code
     When the CLI redeems the code through B as token "cli"
     Then the token endpoint answers a Terraform CLI token living 36000 seconds
@@ -492,6 +535,7 @@ Feature: The module and provider registry protocols
     And the accountAdmin key is exchanged through A for token "h"
     And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     And the browser opens the CLI's Terraform login through A
+    And the member authorizes the Terraform login through A
     And the browser is sent to the CLI's listener with the state "s1" and a code
     Then the Terraform login code expires 60 seconds after its creation
     When the CLI redeems the code <redemption> through B
@@ -517,6 +561,7 @@ Feature: The module and provider registry protocols
     And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
     And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     And the browser opens the CLI's Terraform login through A
+    And the member authorizes the Terraform login through A
     And the browser is sent to the CLI's listener with the state "s1" and a code
     And the CLI redeems the code through B as token "cli"
     When the CLI redeems the code again through B
@@ -544,6 +589,7 @@ Feature: The module and provider registry protocols
     And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
     And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     And the browser opens the CLI's Terraform login through A
+    And the member authorizes the Terraform login through A
     And the browser is sent to the CLI's listener with the state "s1" and a code
     And the CLI redeems the code through B as token "first"
     When the browser logs out through A
@@ -551,6 +597,7 @@ Feature: The module and provider registry protocols
     Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
     Given the accountAdmin account's member signs in again in the browser
     And the browser opens the CLI's Terraform login through A
+    And the member authorizes the Terraform login through A
     And the browser is sent to the CLI's listener with the state "s1" and a code
     And the CLI redeems the code through B as token "second"
     When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "first" through B
@@ -564,6 +611,7 @@ Feature: The module and provider registry protocols
     And token "h" reads 1 session of channel TERRAFORM_CLI through A
     Given another member of the accountAdmin account, "bob", signs in in the browser
     And the browser opens the CLI's Terraform login through B
+    And the member authorizes the Terraform login through A
     And the browser is sent to the CLI's listener with the state "s1" and a code
     And the CLI redeems the code through A as token "bob"
     Then token "h" reads 2 sessions of channel TERRAFORM_CLI through B
@@ -584,6 +632,7 @@ Feature: The module and provider registry protocols
     And token "h" releases the versions "1.0.0" of "terraform-aws-vpc" through A
     And the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     And the browser opens the CLI's Terraform login through A
+    And the member authorizes the Terraform login through A
     And the browser is sent to the CLI's listener with the state "s1" and a code
     When the CLI redeems the code through B as token "cli"
     Then the token endpoint answers a Terraform CLI token living 3600 seconds

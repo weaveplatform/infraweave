@@ -270,6 +270,8 @@ var protocolBases = []string{"/registry/modules/v1/", "/registry/providers/v1/"}
 // registryDocument is api/registry.openapi.yaml, loaded once, and the
 // router that finds each request's operation in it.
 var registryDocument = sync.OnceValues(func() (routers.Router, error) {
+	// kin-openapi decodes no HTML, which the login's page is.
+	openapi3filter.RegisterBodyDecoder("text/html", openapi3filter.PlainBodyDecoder)
 	doc, err := openapi3.NewLoader().LoadFromData(api.Registry)
 	if err != nil {
 		return nil, fmt.Errorf("api/registry.openapi.yaml: %w", err)

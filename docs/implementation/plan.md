@@ -2896,7 +2896,8 @@ confirmation
    for the contract tests ([0014](../research/decisions/0014-module-and-provider-registry.md));
    `internal/app/discovery.go` assembles the discovery document from each
    domain's contribution. `login.v1` (`/terraform-login`,
-   `POST /terraform/token`) in `access`. Tests:
+   `POST /terraform/token`) in `access`, with a page that asks the member
+   ([0006](../research/decisions/0006-authentication-and-tokens.md#terraform-login)). Tests:
    `TestUnitVersionNumberRules`, `TestUnitVersionSegmentParse`. Records
    DV-052. The runner merges the in-run token, live from
    `INITIALIZING`, into the run's `~/.terraformrc` and sets

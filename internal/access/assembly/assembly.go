@@ -522,7 +522,7 @@ func (d *Domain) Routes(r chi.Router) {
 	http.NewMFA(d.mfa, d.signIn, d.authn, d.publicURL).Routes(r)
 	http.NewLinking(d.linking, d.authn).Routes(r)
 	http.NewOAuth(d.oauth).Routes(r)
-	http.NewTerraformLogin(d.terraformLogin, d.authn).Routes(r)
+	http.NewTerraformLogin(d.terraformLogin, d.authn, d.publicURL).Routes(r)
 	http.NewFederationDiscovery(d.federation, d.federationIssuer, d.federationJWKSURI).Routes(r)
 }
 

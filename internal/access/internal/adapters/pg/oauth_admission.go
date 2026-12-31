@@ -26,42 +26,9 @@ func (s *Store) Approve(ctx context.Context, p kernel.Principal, d oauth.Request
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		denied = nil
 		q := tx.Q(ctx, s.db)
-		scheme, err := lockAccount(ctx, q, d.AccountID)
-		if errors.Is(err, port.ErrNotFound) {
-			return oauth.ErrNotAdmitted
-		}
+		candidate, scheme, err := s.consentEntry(ctx, q, p, d.AccountID, now)
 		if err != nil {
 			return err
-		}
-		candidate := session.Session{
-			ID: p.SessionID, OrganizationID: p.OrganizationID, AccountID: d.AccountID,
-			ActorKind: p.Kind, ActorID: p.ActorID, MemberID: p.MemberID,
-			CreatedAt: now, ExpiresAt: now, IPAddress: accessapi.ClientAddr(ctx),
-		}
-		admitted, err := entryMember(ctx, q, &candidate, scheme)
-		if errors.Is(err, session.ErrNotAdmitted) {
-			return oauth.ErrNotAdmitted
-		}
-		if err != nil {
-			return err
-		}
-		if err := entrySource(ctx, q, &candidate, p.SessionID); err != nil {
-			if errors.Is(err, port.ErrCredentialChanged) {
-				return oauth.ErrNotAdmitted
-			}
-			return err
-		}
-		// The code's redemption reads the member's admission, so a member
-		// that only the account's groups admit gains it here, as an entry
-		// would.
-		if !admitted {
-			err := s.admitThroughGroups(ctx, q, candidate, true)
-			if errors.Is(err, session.ErrNotAdmitted) {
-				return oauth.ErrNotAdmitted
-			}
-			if err != nil {
-				return err
-			}
 		}
 		r, err := scanRequest(q.QueryRow(ctx, `SELECT `+requestColumns+requestFrom+`
 			WHERE r.id=$1 FOR UPDATE OF r`, d.ID))
@@ -100,4 +67,36 @@ func (s *Store) Approve(ctx context.Context, p kernel.Principal, d oauth.Request
 		return denied
 	}
 	return nil
+}
+
+// consentEntry decides whether p's member may consent to a code for the
+// account acct from the live session p presents, holding acct's fence, and
+// answers the entry the code records: the member with the session's
+// original authentication facts. The code's redemption reads the member's
+// admission, so a member that only acct's managed user groups admit gains
+// it here, as an entry would, refused with a *featuresapi.LimitError when
+// its seat does not fit. Every other refusal is oauth.ErrNotAdmitted. Under
+// LOGIN_POLICIES the caller evaluates loginEntry on the answer.
+func (s *Store) consentEntry(ctx context.Context, q tx.Querier, p kernel.Principal, acct kernel.AccountID, now time.Time) (session.Session, accessapi.AuthorizationScheme, error) {
+	candidate := session.Session{
+		ID: p.SessionID, OrganizationID: p.OrganizationID, AccountID: acct,
+		ActorKind: p.Kind, ActorID: p.ActorID, MemberID: p.MemberID,
+		CreatedAt: now, ExpiresAt: now, IPAddress: accessapi.ClientAddr(ctx),
+	}
+	scheme, err := lockAccount(ctx, q, acct)
+	if err == nil {
+		var admitted bool
+		admitted, err = entryMember(ctx, q, &candidate, scheme)
+		if err == nil {
+			err = entrySource(ctx, q, &candidate, p.SessionID)
+		}
+		if err == nil && !admitted {
+			err = s.admitThroughGroups(ctx, q, candidate, true)
+		}
+	}
+	if errors.Is(err, port.ErrNotFound) || errors.Is(err, session.ErrNotAdmitted) ||
+		errors.Is(err, port.ErrCredentialChanged) {
+		err = oauth.ErrNotAdmitted
+	}
+	return candidate, scheme, err
 }

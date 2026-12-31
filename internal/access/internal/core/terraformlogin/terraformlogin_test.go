@@ -33,13 +33,14 @@ type store struct {
 	err      error
 	expired  time.Time
 	replaced []kernel.ULID
+	approver kernel.Principal
 }
 
-func (s *store) CreateTerraformLoginCode(_ context.Context, c terraformlogin.Code) error {
+func (s *store) ApproveTerraformLogin(_ context.Context, p kernel.Principal, c terraformlogin.Code) error {
 	if s.err != nil {
 		return s.err
 	}
-	s.code = &c
+	s.approver, s.code = p, &c
 	return nil
 }
 
@@ -91,12 +92,14 @@ func params() terraformlogin.AuthorizeParams {
 var (
 	org    = kernel.OrganizationID{ULID: kernel.NewULID()}
 	acct   = kernel.AccountID{ULID: kernel.NewULID()}
+	open   = kernel.AccountID{ULID: kernel.NewULID()}
 	member = kernel.MemberID{ULID: kernel.NewULID()}
 )
 
+// browser is a member's browser session, which works in the account open.
 func browser() session.Session {
 	return session.Session{
-		ID: kernel.NewULID(), OrganizationID: org, AccountID: acct, Channel: session.ChannelWeb,
+		ID: kernel.NewULID(), OrganizationID: org, AccountID: open, Channel: session.ChannelWeb,
 		ActorKind: kernel.PrincipalUser, ActorID: member.ULID, MemberID: member,
 		OriginalTeamsKnown: true, OriginalTeams: []string{"ops"},
 	}
@@ -123,7 +126,7 @@ func newFixture() *fixture {
 // the code the redirect carries.
 func (f *fixture) code(t *testing.T) string {
 	t.Helper()
-	loc, err := f.svc.Authorize(t.Context(), params(), browser())
+	loc, err := f.svc.Authorize(t.Context(), params(), browser(), acct)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,12 +180,14 @@ func TestUnitCheckRefusesWhatTheCLIWouldNotSend(t *testing.T) {
 	}
 }
 
-// TestUnitAuthorizeSendsTheBrowserBackWithACodeOfItsAccount checks the
-// redirect and the code's row: the browser session's member and account,
-// the request's redirect URI and challenge, living CodeTTL.
-func TestUnitAuthorizeSendsTheBrowserBackWithACodeOfItsAccount(t *testing.T) {
+// TestUnitAuthorizeSendsTheBrowserBackWithACodeOfTheChosenAccount checks
+// the redirect and the code's row: the browser session's member, the
+// account they chose rather than the one the browser works in, the
+// request's redirect URI and challenge, living CodeTTL.
+func TestUnitAuthorizeSendsTheBrowserBackWithACodeOfTheChosenAccount(t *testing.T) {
 	f := newFixture()
-	loc, err := f.svc.Authorize(t.Context(), params(), browser())
+	ss := browser()
+	loc, err := f.svc.Authorize(t.Context(), params(), ss, acct)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,26 +199,24 @@ func TestUnitAuthorizeSendsTheBrowserBackWithACodeOfItsAccount(t *testing.T) {
 	c := f.st.code
 	if c == nil || string(c.Hash) != string(session.HashSecret(q.Get("code"))) || c.AccountID != acct ||
 		c.MemberID != member || c.OrganizationID != org || c.RedirectURI != listener ||
-		c.Challenge != challenge || !c.ExpiresAt.Equal(now.Add(time.Minute)) || !c.OriginalTeamsKnown {
+		c.Challenge != challenge || !c.ExpiresAt.Equal(now.Add(time.Minute)) || f.st.approver.SessionID != ss.ID {
 		t.Errorf("the code's row is %+v", c)
 	}
 	p := params()
 	p.State = ""
-	loc, err = f.svc.Authorize(t.Context(), p, browser())
+	loc, err = f.svc.Authorize(t.Context(), p, browser(), acct)
 	if u, _ := url.Parse(loc); err != nil || u.Query().Has("state") {
 		t.Errorf("Authorize with no state = %s, %v; want no state", loc, err)
 	}
 }
 
-// TestUnitAuthorizeRefusesAllButAMembersBrowserSessionInAnAccount checks
-// that the code names an account and a member, and that a refused request
-// stores no code.
-func TestUnitAuthorizeRefusesAllButAMembersBrowserSessionInAnAccount(t *testing.T) {
+// TestUnitAuthorizeRefusesAllButAMembersBrowserSession checks that the code
+// names a member, and that a refused request stores no code.
+func TestUnitAuthorizeRefusesAllButAMembersBrowserSession(t *testing.T) {
 	for name, tc := range map[string]struct {
 		change func(*session.Session)
 		want   string
 	}{
-		"no account":      {func(s *session.Session) { s.AccountID = kernel.AccountID{} }, "no account is selected"},
 		"a CLI session":   {func(s *session.Session) { s.Channel = session.ChannelCLI }, "not a member's"},
 		"the break-glass": {func(s *session.Session) { s.ActorKind = kernel.PrincipalBreakGlass }, "not a member's"},
 		"no member":       {func(s *session.Session) { s.MemberID = kernel.MemberID{} }, "not a member's"},
@@ -222,7 +225,7 @@ func TestUnitAuthorizeRefusesAllButAMembersBrowserSessionInAnAccount(t *testing.
 			f := newFixture()
 			ss := browser()
 			tc.change(&ss)
-			_, err := f.svc.Authorize(t.Context(), params(), ss)
+			_, err := f.svc.Authorize(t.Context(), params(), ss, acct)
 			if e, ok := errors.AsType[*oauth.Error](err); !ok || e.Code != oauth.CodeInvalidRequest ||
 				!strings.Contains(e.Description, tc.want) || f.st.code != nil {
 				t.Errorf("Authorize = %v, stored %v; want invalid_request %q", err, f.st.code, tc.want)
@@ -232,11 +235,11 @@ func TestUnitAuthorizeRefusesAllButAMembersBrowserSessionInAnAccount(t *testing.
 	f := newFixture()
 	p := params()
 	p.ClientID = "other"
-	if _, err := f.svc.Authorize(t.Context(), p, browser()); oauthCode(err) != oauth.CodeInvalidRequest {
+	if _, err := f.svc.Authorize(t.Context(), p, browser(), acct); oauthCode(err) != oauth.CodeInvalidRequest {
 		t.Errorf("Authorize of another client = %v", err)
 	}
 	f.st.err = kernel.ErrUnavailable
-	if _, err := f.svc.Authorize(t.Context(), params(), browser()); !errors.Is(err, kernel.ErrUnavailable) {
+	if _, err := f.svc.Authorize(t.Context(), params(), browser(), acct); !errors.Is(err, kernel.ErrUnavailable) {
 		t.Errorf("Authorize with no store = %v", err)
 	}
 }

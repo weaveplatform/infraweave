@@ -77,6 +77,7 @@ Feature: A module from its repository to the runs that use it
       """
     Given the accountAdmin account's member has a browser session, admitted to accountAdmin alone
     And the browser opens the CLI's Terraform login through A
+    And the member authorizes the Terraform login through A
     And the browser is sent to the CLI's listener with the state "s1" and a code
     And the CLI redeems the code through B as token "cli"
     When tofu init of "acme/vpc/aws" version "1.0.0" with the stored login of token "cli", in the workspace "login", exits 0
