@@ -50,7 +50,7 @@ func (g *github) tools() releasecheck.Tools {
 			type status struct {
 				Context   string `json:"context"`
 				State     string `json:"state"`
-				TargetURL string `json:"target_url"`
+				TargetURL string `json:"target_url"` //nolint:tagliatelle // GitHub's key
 			}
 			all := []status{}
 			for c, s := range g.statuses {
@@ -174,7 +174,7 @@ func TestUnitAllStatusesGreenPasses(t *testing.T) {
 	if want := "gh api repos/o/r/commits/" + base + "/status?per_page=100"; g.calls[len(g.calls)-1] != want {
 		t.Errorf("ran %v, want %s", g.calls, want)
 	}
-	if b, err := os.ReadFile(s.Summary); err != nil || string(b) != "before\n"+out {
+	if b, err := os.ReadFile(s.Summary); err != nil || string(b) != "before\n"+out { //nolint:forbidigo // the summary the command just wrote
 		t.Errorf("the summary is %q, %v", b, err)
 	}
 }

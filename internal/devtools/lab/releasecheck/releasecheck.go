@@ -127,7 +127,7 @@ func onlyReleaseFiles(ctx context.Context, s Settings, t Tools) error {
 type posted struct {
 	Context   string `json:"context"`
 	State     string `json:"state"`
-	TargetURL string `json:"target_url"`
+	TargetURL string `json:"target_url"` //nolint:tagliatelle // GitHub's key
 }
 
 func statuses(ctx context.Context, commit string, t Tools) (map[string]posted, error) {
@@ -140,7 +140,7 @@ func statuses(ctx context.Context, commit string, t Tools) (map[string]posted, e
 		return nil, fmt.Errorf("%w: the statuses of %s: %w", ErrRelease, commit, err)
 	}
 	var combined struct {
-		Total    int      `json:"total_count"`
+		Total    int      `json:"total_count"` //nolint:tagliatelle // GitHub's key
 		Statuses []posted `json:"statuses"`
 	}
 	if err := json.Unmarshal(out, &combined); err != nil {
