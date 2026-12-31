@@ -95,9 +95,10 @@ jobs:
   # artifacts under the pushed commit in this run, a run on main, so maps
   # fetch, baseline fetch and the test selection read them as published,
   # and pack the Go cache entries the caches job saves. Its jobs ask for
-  # no more than these permissions; issues: write is the miss report's,
-  # which a pushed commit's run skips, but a called workflow's job may
-  # not ask for more than its caller grants, run or skipped.
+  # no more than these permissions; issues: write is the miss report's
+  # and statuses: read the release check's, which a pushed commit's run
+  # skips, but a called workflow's job may not ask for more than its
+  # caller grants, run or skipped.
   # base is the commit main moved from, which the test selection diffs
   # from as a pull request's diffs from its merge base.
   record:
@@ -108,6 +109,7 @@ jobs:
       contents: read
       actions: read
       pull-requests: read
+      statuses: read
       issues: write
     uses: ./.github/workflows/quality-gate.yml
     with:

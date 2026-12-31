@@ -290,6 +290,7 @@ var GateJobs = []GateJob{
 	{runnerImagesJob, OutputRunnerImagesAny},
 	{workerArtifactsJob, OutputWorkerImage},
 	{serverImageJob, OutputServerImage},
+	{"release-check", OutputReleasePullRequest},
 }
 
 // GateExpression is the condition under which the Quality gate fails: some

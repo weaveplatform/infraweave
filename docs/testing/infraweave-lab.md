@@ -593,6 +593,7 @@ absence again.
 | [`identifiers mask`](#infraweave-lab-identifiers-mask) | registers a cloud job's account identifiers as GitHub log masks | no | no | no |
 | [`identifiers check`](#infraweave-lab-identifiers-check) | fails when a file about to be uploaded holds an account identifier, whole or truncated | no | no | no |
 | [`issue`](#infraweave-lab-issue) | opens or comments on the issue that tracks a scheduled job's failures | no | no | `gh`, for the issue |
+| [`release-check`](#infraweave-lab-release-check) | checks that every cloud capability profile passed on the base of release-please's pull request | no | no | `gh`, for the base's commit statuses |
 | [`publications choose`](#infraweave-lab-publications-choose) | chooses the published worker artifacts and server image a cloud run installs, refusing an older publication whose image's inputs changed since, or with `--plan` says whether the run publishes its commit itself | no | no | the GitHub API, for the publishing runs and the run's artifacts |
 | [`chat`](#infraweave-lab-chat) | leads a person through a check of the Slack or Teams integration against the real service | containers, two processes and a tunnel on this machine | what it started, on every exit | the service, Cloudflare for the tunnel, image pulls, and HashiCorp for Terraform |
 
@@ -2915,6 +2916,33 @@ reports each and exits non-zero.
 infraweave-lab status --directory "$RUNNER_TEMP/aws" --hosting-environment aws --commit "$GITHUB_SHA"
 ```
 
+### `infraweave-lab release-check`
+
+Decides whether release-please's pull request may be merged. It passes when
+the pull request changes only release-please's files (`CHANGELOG.md` and
+`.release-please-manifest.json`) and `--base` carries the commit status
+`cloud/<hosting-environment>/<capability-profile>` in state `success` for
+every capability profile file of the cloud hosting environments, and it
+prints each status with the run that posted it. Otherwise it exits non-zero,
+naming each file or status and the command that runs the capability
+profiles. On any other pull request it prints `not a release pull request`
+and exits 0. It runs `git diff` and
+`gh api repos/<repository>/commits/<base>/status`: `gh` reads `GH_TOKEN`,
+`GITHUB_REPOSITORY` names the repository, and the job needs
+`permissions: statuses: read`. The steps around it are in
+[Before a release](README.md#before-a-release).
+
+| Flag | Setting | Does | Values | Default | When |
+|---|---|---|---|---|---|
+| `--base` | `release-check.base` | The pull request's base commit, whose statuses are read. | a commit SHA. | none; required. | always. |
+| `--head` | `release-check.head` | The pull request's head commit, whose changes since the base are read. | a commit SHA. | none; required. | always. |
+| `--head-ref` | `release-check.head-ref` | The pull request's head branch, which tells whether it is release-please's. | a branch name; release-please's start with release-please--. | none; required. | always. |
+| `--summary` | `release-check.summary` | File the verdict is appended to when the check passes. | a path. | none; the verdict only prints. | in Actions, as "$GITHUB_STEP_SUMMARY". |
+
+```sh
+infraweave-lab release-check --base "$BASE" --head "$HEAD" --head-ref "$HEAD_REF" --summary "$GITHUB_STEP_SUMMARY"
+```
+
 ### `infraweave-lab publications`
 
 Chooses the worker artifacts and the server image a cloud run installs,
@@ -3090,7 +3118,7 @@ setting. A command binds only its own flags, so a file may hold every
 command's settings. The file holds `fips` at the top and one section each
 for `test-selection`, `matrix`, `run`, `tunnel`, `app`, `tls`, `password`, `maps`,
 `misses`, `bootstrap`, `unit`, `fips-gate`, `changed`, `baseline`,
-`gocache`, `issue`, `status`, `reap` and `chat`, in the order `Config` in
+`gocache`, `issue`, `status`, `release-check`, `reap` and `chat`, in the order `Config` in
 `internal/devtools/lab` declares them; a section's keys are its
 commands' flag names. Flags that are no setting are never bound:
 `--config`, `--help`, `--version`, `test selection --explain`, `progress --once` and
@@ -3208,6 +3236,10 @@ and default.
 | `status.directory` | `--directory` | `INFRAWEAVE_LAB_STATUS_DIRECTORY` | `status` |
 | `status.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_STATUS_HOSTING_ENVIRONMENT` | `status` |
 | `status.commit` | `--commit` | `INFRAWEAVE_LAB_STATUS_COMMIT` | `status` |
+| `release-check.base` | `--base` | `INFRAWEAVE_LAB_RELEASE_CHECK_BASE` | `release-check` |
+| `release-check.head` | `--head` | `INFRAWEAVE_LAB_RELEASE_CHECK_HEAD` | `release-check` |
+| `release-check.head-ref` | `--head-ref` | `INFRAWEAVE_LAB_RELEASE_CHECK_HEAD_REF` | `release-check` |
+| `release-check.summary` | `--summary` | `INFRAWEAVE_LAB_RELEASE_CHECK_SUMMARY` | `release-check` |
 | `reap.cloud-identifiers` | `--cloud-identifiers` | `INFRAWEAVE_LAB_REAP_CLOUD_IDENTIFIERS` | `reap` |
 | `reap.run-state` | `--run-state` | `INFRAWEAVE_LAB_REAP_RUN_STATE` | `reap` |
 | `reap.run-state-role` | `--run-state-role` | `INFRAWEAVE_LAB_REAP_RUN_STATE_ROLE` | `reap` |

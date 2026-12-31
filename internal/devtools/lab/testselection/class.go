@@ -28,7 +28,7 @@ func classOf(changed []string) string {
 	}
 	release, docs := true, true
 	for _, p := range changed {
-		r := slices.Contains(releaseFiles, p)
+		r := IsReleaseFile(p)
 		release = release && r
 		docs = docs && (r || under(p, docsDir) || !strings.Contains(p, "/") && strings.HasSuffix(p, ".md"))
 	}
@@ -41,8 +41,11 @@ func classOf(changed []string) string {
 	return ""
 }
 
-// isReleasePullRequest reports whether headRef, a pull request's head
+// IsReleaseFile reports whether path is one release-please edits.
+func IsReleaseFile(path string) bool { return slices.Contains(releaseFiles, path) }
+
+// IsReleasePullRequest reports whether headRef, a pull request's head
 // branch, is one release-please opens.
-func isReleasePullRequest(headRef string) bool {
+func IsReleasePullRequest(headRef string) bool {
 	return strings.HasPrefix(headRef, releaseBranchPrefix)
 }
