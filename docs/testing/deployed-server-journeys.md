@@ -21,7 +21,7 @@ files against the deployed target the manifest describes.
 | `local-machine` | `test/lab/hosting-environments/local-machine/deployed-server-journeys.yaml` | `local-docker-services` and the pull request's `-cover` server image | runs |
 | `aws` | `test/lab/hosting-environments/aws/deployed-server-journeys.yaml` | `managed-cloud-platform` | proven live ([run 52019751263](https://github.com/weaveplatform/infraweave/actions/runs/52019751263), 2026-12-27) |
 | `azure` | `test/lab/hosting-environments/azure/deployed-server-journeys.yaml` | `managed-cloud-platform` | proven live ([run 52707675821](https://github.com/weaveplatform/infraweave/actions/runs/52707675821), 2026-12-30) |
-| `gcp` | `test/lab/hosting-environments/gcp/deployed-server-journeys.yaml` | `managed-cloud-platform` | proven on the fake provider; no passing live run |
+| `gcp` | `test/lab/hosting-environments/gcp/deployed-server-journeys.yaml` | `managed-cloud-platform` | proven live ([run 52895237002](https://github.com/weaveplatform/infraweave/actions/runs/52895237002), 2026-12-31) |
 
 The four files carry one tag expression and one feature path, which
 `TestUnitDeployedJourneysSelectTheSameScenariosOnEveryHostingEnvironment`

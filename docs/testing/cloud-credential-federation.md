@@ -32,7 +32,7 @@ refused by the cloud itself.
 |---|---|---|---|
 | `aws` | [`test/lab/hosting-environments/aws/cloud-credential-federation.yaml`](../../test/lab/hosting-environments/aws/cloud-credential-federation.yaml) | `managed-cloud-platform` and the relying-party roots | proven live ([run 52019751263](https://github.com/weaveplatform/infraweave/actions/runs/52019751263), 2026-12-27) |
 | `azure` | [`test/lab/hosting-environments/azure/cloud-credential-federation.yaml`](../../test/lab/hosting-environments/azure/cloud-credential-federation.yaml) | `managed-cloud-platform` and the relying-party roots | proven live ([run 52707675821](https://github.com/weaveplatform/infraweave/actions/runs/52707675821), 2026-12-30) |
-| `gcp` | [`test/lab/hosting-environments/gcp/cloud-credential-federation.yaml`](../../test/lab/hosting-environments/gcp/cloud-credential-federation.yaml) | `managed-cloud-platform` and the relying-party roots | proven on the fake provider; no passing live run |
+| `gcp` | [`test/lab/hosting-environments/gcp/cloud-credential-federation.yaml`](../../test/lab/hosting-environments/gcp/cloud-credential-federation.yaml) | `managed-cloud-platform` and the relying-party roots | proven live ([run 52895237002](https://github.com/weaveplatform/infraweave/actions/runs/52895237002), 2026-12-31) |
 
 Each file declares the three dimensions, `credential-issuing-path`,
 `worker-pool-cloud` and `run-deploys-into-cloud`, with all three values
