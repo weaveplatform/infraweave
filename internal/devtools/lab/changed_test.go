@@ -34,6 +34,33 @@ func (p *passedOnce) Start(s command.Spec) (command.Process, error) {
 	return done{}, nil
 }
 
+// refused fails every gh query with what gh writes to standard error.
+type refused struct{ passedOnce }
+
+// failed is a command that exited with status 1.
+type failed struct{ done }
+
+func (failed) Wait() error { return &command.ExitError{Code: 1} }
+
+func (r *refused) Start(s command.Spec) (command.Process, error) {
+	if s.Path != "gh" {
+		return r.passedOnce.Start(s)
+	}
+	if s.Stderr != nil {
+		_, _ = io.WriteString(s.Stderr, "gh: Could not resolve to a Repository (HTTP 404)\n")
+	}
+	return failed{}, nil
+}
+
+func TestUnitChangedReportsWhyGitHubRefusedTheQuery(t *testing.T) {
+	tl, _ := labTools(t, repository(t))
+	tl.commands = &refused{}
+	out, errOut, code := runWith(t, tl, "changed", "--status-context", "cloud/aws/object-storage-drivers", "--paths", "deploy/")
+	if code != 0 || !strings.Contains(out, "exit status 1: gh: Could not resolve to a Repository (HTTP 404)") {
+		t.Errorf("changed: %d\n%s\n%s; want GitHub's message in the reason", code, out, errOut)
+	}
+}
+
 func TestUnitChangedDecidesFromTheLastPassInTheRepository(t *testing.T) {
 	repo := repository(t)
 	tl, _ := labTools(t, repo)

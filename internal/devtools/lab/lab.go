@@ -1,7 +1,6 @@
 package lab
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -440,9 +439,7 @@ func newChanged(t tools) *cobra.Command {
 		if err != nil {
 			return nil, err
 		}
-		var out bytes.Buffer
-		err = command.Run(ctx, t.commands, command.Spec{Path: path, Args: args, Dir: dir, Env: env, Stdout: &out, Bound: gitBound})
-		return out.Bytes(), err //nolint:wrapcheck // command names the query
+		return command.Output(ctx, t.commands, command.Spec{Path: path, Args: args, Dir: dir, Env: env, Bound: gitBound}) //nolint:wrapcheck // command names the query
 	}
 	return changed.NewCommand(section(func(c *Config) changed.Settings { return c.Changed }), changed.Tools{
 		GH:  func(ctx context.Context, args ...string) ([]byte, error) { return query(ctx, "gh", args, t.environ()) },
@@ -519,9 +516,8 @@ func (t tools) gitIn(root func() (string, error)) func(ctx context.Context, args
 		if err != nil {
 			return "", err
 		}
-		var out bytes.Buffer
-		err = command.Run(ctx, t.commands, command.Spec{Path: t.git, Args: append([]string{"-C", dir}, args...), Stdout: &out, Bound: gitBound})
-		return out.String(), err //nolint:wrapcheck // command names the git query
+		out, err := command.Output(ctx, t.commands, command.Spec{Path: t.git, Args: append([]string{"-C", dir}, args...), Bound: gitBound})
+		return string(out), err //nolint:wrapcheck // command names the git query
 	}
 }
 
@@ -667,14 +663,13 @@ func (t tools) importGraph(ctx context.Context, root func() (string, error)) (*g
 		return nil, err
 	}
 	g, err := graph.Load(ctx, func(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
-		var out bytes.Buffer
-		err := command.Run(ctx, t.commands, command.Spec{
-			Path: t.goTool, Args: args, Dir: dir, Env: append(t.environ(), env...), Stdout: &out, Bound: gitBound,
+		out, err := command.Output(ctx, t.commands, command.Spec{
+			Path: t.goTool, Args: args, Dir: dir, Env: append(t.environ(), env...), Bound: gitBound,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("go list: %w", err)
 		}
-		return out.Bytes(), nil
+		return out, nil
 	}, dir)
 	if err != nil {
 		return nil, fmt.Errorf("the import graph: %w", err)

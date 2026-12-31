@@ -1,6 +1,7 @@
 package command
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -162,6 +163,19 @@ func Run(ctx context.Context, r Runner, s Spec) error {
 				LastActivity(s.ActivityLog))
 		}
 	}
+}
+
+// Output runs s as Run does and returns its standard output. The error of
+// a command that failed ends with what it wrote to standard error, which
+// is where it says why; errors.As still finds the *ExitError.
+func Output(ctx context.Context, r Runner, s Spec) ([]byte, error) {
+	var stdout, stderr bytes.Buffer
+	s.Stdout, s.Stderr = &stdout, &stderr
+	err := Run(ctx, r, s)
+	if message := bytes.TrimSpace(stderr.Bytes()); err != nil && len(message) > 0 {
+		err = fmt.Errorf("%w: %s", err, message)
+	}
+	return stdout.Bytes(), err
 }
 
 // seconds renders a bound in seconds: 600 seconds, or 0.5 seconds.
