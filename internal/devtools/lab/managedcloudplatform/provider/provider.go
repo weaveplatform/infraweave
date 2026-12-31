@@ -201,6 +201,23 @@ type Reaper interface {
 	Delete(ctx context.Context, ids Identifiers, r Resource) error
 }
 
+// RoleReporter is what a cloud adds when a run defines custom roles in it
+// that carry no label. They are reported and never deleted: a role that
+// could delete them could also widen its own rights.
+type RoleReporter interface {
+	// CustomRoles lists the custom roles whose name is one the hosting
+	// deployment gives a run's, each with the owner it names. A listing that
+	// fails is an error, never an empty list.
+	CustomRoles(ctx context.Context, ids Identifiers) ([]CustomRole, error)
+}
+
+// CustomRole is one custom role of a run. CreatedAt is zero when the cloud
+// names no time.
+type CustomRole struct {
+	ID, Name, Owner string
+	CreatedAt       time.Time
+}
+
 // PoolNodeWaiter is what a cloud adds when its worker cluster stage can
 // apply with a node pool that has no node yet: GKE creates an autoscaled
 // pool without one and its autoscaler adds the first after the create

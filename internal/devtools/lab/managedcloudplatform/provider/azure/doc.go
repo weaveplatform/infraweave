@@ -35,6 +35,9 @@
 // the application stays in the tenant's deleted items for 30 days, which
 // the sweep never calls.
 //
+// It is also a provider.RoleReporter: CustomRoles lists the custom roles of
+// the subscription that a run's hosting root names for its owner.
+//
 // FlushCoverage restarts the hosting deployment's container app revision:
 // each replica's server writes its counters as it exits, and the replica's
 // coverage sidecar uploads them to the deployment's blob container under

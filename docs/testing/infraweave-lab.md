@@ -1436,8 +1436,8 @@ It writes `reap.json` and `result.json` in `--directory`, with every
 cloud's identifiers and every VCS provider's secrets redacted, prints
 `<owner> <decision> <n> destroyed <m> remaining` for each owner,
 `<cloud> integration principals <n> deleted <k> kept <m> remaining` for
-each principal sweep and `<provider> stale run repositories <n> deleted
-<m> remaining`, `... failed <n> deleted <m> remaining` or `... skipped:
+each principal sweep, `<cloud> custom roles <n> left` with each role's
+name, and `<provider> stale run repositories <n> deleted <m> remaining`, `... failed <n> deleted <m> remaining` or `... skipped:
 <reason>` for each VCS provider, and fails when the report did not pass.
 `reap.json` records:
 
@@ -1451,15 +1451,18 @@ each principal sweep and `<provider> stale run repositories <n> deleted
 | `sweepers[]` | `{name, leftovers, error}` for each sweeper outside the clouds: how many leftovers it listed, or why it could not; a leftover appears in `owners[].deleted` and `.remaining` as `{cloud: <sweeper>, kind, id}` |
 | `clouds[]` | `{cloud, read, resources, error}` for each registered cloud, in registry order: whether its listing was read, how many resources it listed, and why it could not; a cloud whose provider cannot list is recorded with `read` false, and any cloud with `read` false fails the reap |
 | `clouds[].principals` | `{cutoff, deleted, kept, remaining, error}` for a cloud whose provider sweeps integration principals: the latest creation time a deleted principal may have, and `[{kind, id, name, createdAt, reason, deletion}]` deleted, with what the delete leaves when the cloud keeps something, kept with the filter's reason, and admitted but not deleted, by a dry run or with its delete's error; an error, or a principal remaining outside a dry run, fails the reap |
+| `clouds[].customRoles` | `{cutoff, left, error}` for a cloud whose provider reports custom roles: `[{id, name, owner, createdAt}]` that a run which isn't active left before the cutoff; the reap deletes none, and one left, or an error, fails it |
 | `vcsProviders[]` | `{provider, skipped, deleted, remaining, error}` for each hosted VCS provider's sweep, in registry order: why it was skipped, the names deleted and read back as absent, the names a dry run would delete or that still answered after their delete, and why its listing, a delete or the readback failed; an error, or a name remaining outside a dry run, fails the reap |
 | `owners[].error` | why the owner failed |
-| `passed`, `error` | whether no owner failed, every listing was read, every registered cloud included, and every principal and VCS provider sweep that ran deleted what its rule admits; and the listing that was not |
+| `passed`, `error` | whether no owner failed, every listing was read, every registered cloud included, no run left a custom role, and every principal and VCS provider sweep that ran deleted what its rule admits; and the listing that was not |
 
 `result.json` is the `journal.Result` that
 [`issue`](#infraweave-lab-issue) files: capability profile
 `cloud-resource-reaper`, the checked-out revision, one phase per owner
 the reap did not skip, failed with its error or its first remaining
-resource, and one phase `vcs-provider/<provider>` per VCS provider:
+resource, one phase `custom roles <cloud>` for a cloud that reports
+them, failed with the names of those left, and one phase
+`vcs-provider/<provider>` per VCS provider:
 skipped with its reason, or passed or failed with a note naming what it
 deleted or a dry run would delete.
 

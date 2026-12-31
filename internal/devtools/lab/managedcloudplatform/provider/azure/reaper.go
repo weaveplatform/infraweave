@@ -66,11 +66,13 @@ var deletionOrder = []string{
 	dnsRecordKind,
 }
 
-// labListActions are the ARM actions LabResources and the owner search need.
+// labListActions are the ARM actions LabResources, the owner search and
+// CustomRoles need.
 var labListActions = []string{
 	"Microsoft.Resources/subscriptions/resourceGroups/read",
 	"Microsoft.Resources/subscriptions/resources/read",
 	"Microsoft.Authorization/roleAssignments/read",
+	"Microsoft.Authorization/roleDefinitions/read",
 	"Microsoft.Storage/storageAccounts/blobServices/containers/read",
 	"Microsoft.Network/dnszones/read",
 	"Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials/read",

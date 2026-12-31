@@ -52,6 +52,12 @@
 // A listing or a delete that fails fails the report; a dry run lists what
 // it would delete as remaining.
 //
+// A custom role that a run defined carries no label either, only a name that
+// ends with the owner. A provider that is also a provider.RoleReporter lists
+// them after the owners were taken, and one created more than MaxTTL before
+// the reap started, of no active run, is recorded under its cloud and fails
+// the report. The reaper never deletes one: its identity may not.
+//
 // The hosted VCS providers' run repositories name no owner either, only
 // their creation time, so each VCSSweep runs once a reap, apart from the
 // owners and within the bound: it deletes what its provider's own prefix

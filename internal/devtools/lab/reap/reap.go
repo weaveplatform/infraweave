@@ -177,8 +177,8 @@ type Report struct {
 	VCSProviders []VCSProviderReport `json:"vcsProviders"`
 	// Passed is true when no owner failed, no reaped owner has anything
 	// remaining, every listing, of the clouds and of the sweepers, was read,
-	// and every principal and VCS provider sweep that ran deleted what its
-	// rule admits.
+	// no run left a custom role, and every principal and VCS provider sweep
+	// that ran deleted what its rule admits.
 	Passed bool `json:"passed"`
 	// Error is why a listing of owners could not be read: a store or a
 	// cloud that did not answer hides the owners only it holds.
@@ -276,6 +276,7 @@ func Reap(ctx context.Context, s Settings, t Tools) (Report, error) {
 	for _, owner := range owners {
 		report.Owners = append(report.Owners, r.owner(ctx, owner, labelled[owner], leftovers[owner]))
 	}
+	r.reportRoles(ctx, &report)
 	report.FinishedAt = t.Now().UTC()
 	report.Passed = passed(report)
 	return report, write(directory, report, revision, redactor)
@@ -794,10 +795,10 @@ func unknown(cloud, owner string, last []found) []Resource {
 }
 
 // passed reports whether no owner failed, no reaped owner has anything
-// remaining, every listing was read and every principal sweep deleted
-// what its filter admits.
+// remaining, every listing was read, no run left a custom role and every
+// principal sweep deleted what its filter admits.
 func passed(r Report) bool {
-	if r.Error != "" || !principalsPassed(r) || !vcsPassed(r) {
+	if r.Error != "" || !principalsPassed(r) || !rolesPassed(r) || !vcsPassed(r) {
 		return false
 	}
 	for _, s := range r.Sweepers {
@@ -838,6 +839,11 @@ func write(directory string, r Report, revision string, redactor *evidence.Redac
 			p.Directory = o.Owner
 		}
 		result.Phases = append(result.Phases, p)
+	}
+	for _, c := range r.Clouds {
+		if c.CustomRoles != nil {
+			result.Phases = append(result.Phases, rolesPhase(c))
+		}
 	}
 	for _, v := range r.VCSProviders {
 		result.Phases = append(result.Phases, vcsPhase(v, r.DryRun))
@@ -923,4 +929,7 @@ type CloudReport struct {
 	// Principals is the sweep of the cloud's integration principals;
 	// absent for a cloud whose provider sweeps none.
 	Principals *PrincipalReport `json:"principals,omitempty"`
+	// CustomRoles are the custom roles runs left in the cloud; absent for a
+	// cloud whose provider reports none.
+	CustomRoles *RoleReport `json:"customRoles,omitempty"`
 }
