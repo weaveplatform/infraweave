@@ -149,6 +149,19 @@ func TestUnitTheBotSpeaksInTheChannelOrAThread(t *testing.T) {
 	}
 }
 
+func TestUnitTeamsShowsEveryLineOfAnAnswer(t *testing.T) {
+	s := microsoft(t)
+	platform(s)
+	c := teams.New(hosts(s), nil)
+	const lines = "subscribe <stack>: *show* its runs\nhelp & more"
+	if err := c.Say(t.Context(), bot(), s.ServiceURL(), deploys, "", lines); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Messages(deploys)[0].Shown(); got != lines {
+		t.Errorf("Teams shows %q", got)
+	}
+}
+
 func TestUnitAnAnswerThatIsNoneIsAnError(t *testing.T) {
 	answer := "{"
 	elsewhere := 0

@@ -144,9 +144,10 @@ func (c *Client) answer(ctx context.Context, app joining.App, address string, to
 		if to.Root != "" {
 			thread += threaded + to.Root
 		}
+		m := said(a.Text)
+		m.Recipient = &recipient{ID: to.Person}
 		err := c.call(ctx, app, address, request{
-			name: "a private message", method: http.MethodPost, path: "conversations/" + url.PathEscape(thread) + "/activities?isTargetedActivity=true",
-			body: message{Type: "message", Text: a.Text, Format: plainText, Recipient: &recipient{ID: to.Person}},
+			name: "a private message", method: http.MethodPost, path: "conversations/" + url.PathEscape(thread) + "/activities?isTargetedActivity=true", body: m,
 		}, nil)
 		if refusal, ok := errors.AsType[*port.ChatError](err); !ok || refusal.Later {
 			return err

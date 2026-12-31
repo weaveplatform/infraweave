@@ -94,12 +94,19 @@ func (s *teams) registerActions(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^in Teams the (person|channel) is told '([^']+)' as answer (\d+) in "(\w+)"$`, s.told)
 	harness.ProcessOnly(sc, `^in Teams the person is told as answer (\d+) in "(\w+)":$`, func(ctx context.Context, n int, channel string, lines *godog.Table) error {
 		got, err := s.answer(ctx, n, channel)
-		for _, line := range cells(lines) {
-			if err == nil && (got.Recipient == "" || !strings.Contains(textOf(posted{body: got.Body}), line)) {
-				err = fmt.Errorf("%w: answered %s", harness.ErrStep, got.Body)
+		if err != nil {
+			return err
+		}
+		want, shown := cells(lines), strings.Split(got.Shown(), "\n")
+		if got.Recipient == "" || len(shown) != len(want) {
+			return fmt.Errorf("%w: answered %s", harness.ErrStep, got.Body)
+		}
+		for i, line := range want {
+			if !strings.Contains(shown[i], line) {
+				return fmt.Errorf("%w: line %d of the answer is %q", harness.ErrStep, i+1, shown[i])
 			}
 		}
-		return err
+		return nil
 	})
 	harness.ProcessOnly(sc, `^every Teams request is done and (\d+) (?:was|were) answered in "(\w+)"$`, func(ctx context.Context, want int, channel string) error {
 		if err := deps.Eventually(ctx, "every Teams request to be done", func(ctx context.Context) (bool, error) {

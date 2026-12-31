@@ -377,10 +377,10 @@ func TestAccTeamsIsCheckedFromABotToItsRemoval(t *testing.T) {
 	// split are the messages about runs, and those for a command.
 	split := func() (runs, answers []teamsapi.Message) {
 		for _, m := range fake.Messages(channel) {
-			if contains(m.Body, `"textFormat":"plain"`) {
-				answers = append(answers, m)
-			} else {
+			if contains(m.Body, `"attachments"`) {
 				runs = append(runs, m)
+			} else {
+				answers = append(answers, m)
 			}
 		}
 		return runs, answers

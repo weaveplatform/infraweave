@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -285,8 +286,23 @@ type recipient struct {
 // markdown is the format of a text with Markdown and no HTML.
 const markdown = "extendedmarkdown"
 
-// plainText is the format of a text that is shown as it is.
-const plainText = "plain"
+// plainText is the format of a text that is shown as it is, but for its line
+// breaks, which Teams drops. richText is the one of a text with a few HTML
+// elements and no Markdown.
+//
+// ref: https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/format-your-bot-messages
+const (
+	plainText = "plain"
+	richText  = "xml"
+)
+
+// said is a message with text, each line of it on a line of its own.
+func said(text string) message {
+	if !strings.Contains(text, "\n") {
+		return message{Type: "message", Text: text, Format: plainText}
+	}
+	return message{Type: "message", Text: strings.ReplaceAll(html.EscapeString(text), "\n", "<br>"), Format: richText}
+}
 
 // post writes m to channel, in the thread of the message root unless it is "",
 // and answers its ID.
@@ -305,7 +321,7 @@ func (c *Client) post(ctx context.Context, app joining.App, address, channel, ro
 // Say writes text to channel, in the thread of the message root unless it is "".
 // Teams shows the text as it is.
 func (c *Client) Say(ctx context.Context, app joining.App, address, channel, root, text string) error {
-	_, err := c.post(ctx, app, address, channel, root, message{Type: "message", Text: text, Format: plainText})
+	_, err := c.post(ctx, app, address, channel, root, said(text))
 	return err
 }
 
