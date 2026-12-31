@@ -26,8 +26,8 @@ functions, the ones beside the code, are
 
 `pull-request` and `developer-machine`. The next-PostgreSQL run is
 `nightly-if-changed` and `manual-dispatch`; the stress run is
-`weekly-if-changed` and `manual-dispatch`, with no approval. Neither has a
-capability profile file yet.
+`weekly-if-changed` and `manual-dispatch`, with no approval. The file
+declares both, with its `postgresNext` and `stress` keys.
 
 ## Selection
 
@@ -161,10 +161,10 @@ files that declare `postgresNext`.
 `make accept-stress` runs a parallel job partition under the stress
 `INFRAWEAVE_ACCEPT_STRESS` names, by default a fifth of the signed uploads
 refused, 500ms on each object store request and half a CPU for each run
-container. `nightly.yml` runs it weekly on `terraform-plans`,
-`terraform-vcs`, `terraform`, `run-credentials` and `runs`, and on
-dispatch; a failure is triaged as a product defect or a harness
-assumption.
+container. `nightly.yml` runs it weekly, and on dispatch, on the
+`stress.parallelJobPartitions` of `product-feature-acceptance.yaml`,
+which `infraweave-lab matrix stress` prints; a failure is triaged as a
+product defect or a harness assumption.
 
 ## Evidence
 

@@ -58,6 +58,11 @@ type Settings struct {
 	// parallel job partitions. They come together or not at all.
 	HostingEnvironment string `mapstructure:"hosting-environment"`
 	CapabilityProfile  string `mapstructure:"capability-profile"`
+	// ScheduledRun is a scheduled run that the capability profile files
+	// declare, one of capabilityprofile.ScheduledRuns, in place of
+	// hand-listed packages, paths and parallel job partitions: the files
+	// name them. Inputs may stand beside it.
+	ScheduledRun string `mapstructure:"scheduled-run"`
 	// Packages are go list patterns: a change to a file of a main-module
 	// package they or their tests depend on counts.
 	Packages []string `mapstructure:"packages"`
@@ -141,7 +146,8 @@ type Decision struct {
 func (s Settings) derived() bool { return s.HostingEnvironment != "" || s.CapabilityProfile != "" }
 
 // check holds s to naming a workflow, a job and something the job covers:
-// a capability profile, whose inputs are derived, or hand-listed ones.
+// a capability profile, whose inputs are derived, a scheduled run, whose
+// inputs its files declare, or hand-listed ones.
 func (s Settings) check() error {
 	if s.StatusContext != "" {
 		if s.Workflow != "" || s.Job != "" || s.Inputs != "" {
@@ -149,6 +155,9 @@ func (s Settings) check() error {
 		}
 	} else if s.Workflow == "" || s.Job == "" {
 		return fmt.Errorf("%w: --workflow and --job are required", ErrSettings)
+	}
+	if err := s.checkScheduledRun(); err != nil {
+		return err
 	}
 	if s.derived() {
 		if s.HostingEnvironment == "" || s.CapabilityProfile == "" {
@@ -160,9 +169,15 @@ func (s Settings) check() error {
 		}
 		return nil
 	}
+	if s.ScheduledRun != "" {
+		return nil
+	}
 	if len(s.Packages) == 0 && len(s.Paths) == 0 && len(s.ParallelJobPartitions) == 0 && s.Inputs == "" {
-		return fmt.Errorf("%w: name what %s covers with --hosting-environment and --capability-profile, or with --packages, --paths, --parallel-job-partitions or --inputs",
-			ErrSettings, s.name())
+		return fmt.Errorf(
+			"%w: name what %s covers with --hosting-environment and --capability-profile, with --scheduled-run, or with --packages, --paths, --parallel-job-partitions or --inputs",
+			ErrSettings,
+			s.name(),
+		)
 	}
 	for _, p := range s.Paths {
 		if _, err := path.Match(strings.TrimSuffix(p, "/"), ""); err != nil || p == "" || path.IsAbs(p) {
@@ -170,6 +185,41 @@ func (s Settings) check() error {
 		}
 	}
 	return nil
+}
+
+// checkScheduledRun holds --scheduled-run to a run that exists, with
+// nothing beside it that says what the run covers another way.
+func (s Settings) checkScheduledRun() error {
+	switch {
+	case s.ScheduledRun == "":
+		return nil
+	case !slices.Contains(capabilityprofile.ScheduledRuns, s.ScheduledRun):
+		return fmt.Errorf("%w: --scheduled-run %q is none of %s", ErrSettings, s.ScheduledRun, strings.Join(capabilityprofile.ScheduledRuns, ", "))
+	case s.StatusContext != "":
+		return fmt.Errorf("%w: --scheduled-run %s passes in a workflow's runs, not by --status-context", ErrSettings, s.ScheduledRun)
+	case s.derived() || len(s.Packages) > 0 || len(s.Paths) > 0 || len(s.ParallelJobPartitions) > 0:
+		return fmt.Errorf(
+			"%w: the capability profile files declare what --scheduled-run %s covers; --hosting-environment, --capability-profile, --packages, --paths and --parallel-job-partitions name it another way",
+			ErrSettings,
+			s.ScheduledRun,
+		)
+	}
+	return nil
+}
+
+// declared is s with the packages, paths and parallel job partitions the
+// capability profile files declare its scheduled run to cover.
+func (s Settings) declared(t Tools) (Settings, error) {
+	c, err := t.Catalog()
+	if err != nil {
+		return s, err
+	}
+	run, err := c.ScheduledRun(s.ScheduledRun)
+	if err != nil {
+		return s, err //nolint:wrapcheck // the reason names the run
+	}
+	s.Packages, s.Paths, s.ParallelJobPartitions = run.Packages, run.Paths, run.ParallelJobPartitions
+	return s, nil
 }
 
 // Run finds the job's last pass in the workflow's runs and decides from
@@ -220,6 +270,11 @@ func Decide(ctx context.Context, s Settings, pass Pass, t Tools) (Decision, erro
 		return d, nil
 	}
 	paths := split(changed)
+	if s.ScheduledRun != "" {
+		if s, err = s.declared(t); err != nil {
+			d.Reasons = append(d.Reasons, fmt.Sprintf("what %s covers could not be read: %v", s.ScheduledRun, err))
+		}
+	}
 	if s.derived() {
 		d.Reasons = append(d.Reasons, matchDerived(ctx, s, t, paths)...)
 	}

@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
 // NewCommand returns changed; load reads its settings.
@@ -30,15 +32,15 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"job summary, and appends run=<true|false> and last-pass=<commit> to --output. It\n" +
 			"exits 0 whatever it decides, and 1 only when the settings name no workflow, no\n" +
 			"job or nothing the job covers.",
-		Example: "  # postgres=next: the store packages and the next major's image\n" +
-			"  infraweave-lab changed --workflow nightly.yml --job postgres=next \\\n" +
-			"    --packages ./internal/.../pg --paths test/deps/images.go --output \"$GITHUB_OUTPUT\"\n\n" +
-			"  # stress=true: the parallel job partitions it runs\n" +
+		Example: "  # stress=true: the parallel job partitions its capability profile file declares\n" +
 			"  infraweave-lab changed --workflow nightly.yml --job stress=true \\\n" +
-			"    --parallel-job-partitions runs,terraform\n\n" +
-			"  # vendors-upstream: the release indexes it reads\n" +
-			"  infraweave-lab changed --workflow vendors-upstream.yml --job vendors-upstream \\\n" +
-			"    --inputs \"$RUNNER_TEMP/indexes.json\"",
+			"    --scheduled-run stress --output \"$GITHUB_OUTPUT\"\n\n" +
+			"  # vendors=upstream: the release index readers and the indexes it reads\n" +
+			"  infraweave-lab changed --workflow vendors-upstream.yml --job vendors=upstream \\\n" +
+			"    --scheduled-run vendors-upstream --inputs \"$RUNNER_TEMP/indexes.json\"\n\n" +
+			"  # a store package or the next major's image, listed by hand\n" +
+			"  infraweave-lab changed --workflow nightly.yml --job postgres=next \\\n" +
+			"    --packages ./internal/.../pg --paths test/deps/images.go",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := load(cmd)
@@ -87,12 +89,19 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		"Default: none.\n"+
 		"When: with --hosting-environment; --packages, --paths and\n"+
 		"--parallel-job-partitions are refused beside it.")
+	cmd.Flags().String("scheduled-run", "", "Scheduled run whose packages, paths and parallel job partitions the capability\n"+
+		"profile files declare; a change to a declaring file counts too.\n"+
+		"Values: "+strings.Join(capabilityprofile.ScheduledRuns, ", ")+".\n"+
+		"Default: none.\n"+
+		"When: for a run declared by postgresNext, stress or vendorsUpstream; beside it\n"+
+		"--packages, --paths, --parallel-job-partitions, --hosting-environment,\n"+
+		"--capability-profile and --status-context are refused.")
 	cmd.Flags().StringSlice("packages", nil, "go list patterns whose main-module dependencies, tests included, the job covers.\n"+
 		"Values: patterns, comma-separated or repeated, such as ./internal/.../pg; a change\n"+
 		"to a source, test or embedded file, a Go file of their directories, their testdata,\n"+
 		"go.mod or go.sum counts.\n"+
 		"Default: none.\n"+
-		"When: for a job that tests packages, such as postgres-next.")
+		"When: for a job that tests packages and that no capability profile file declares.")
 	cmd.Flags().StringSlice("paths", nil, "Paths the job covers beyond its packages.\n"+
 		"Values: slash-separated patterns relative to the repository: one ending in / matches\n"+
 		"every path below it, any other is matched as path.Match matches.\n"+
@@ -102,13 +111,14 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 		"Values: parallel job partition names; a change counts when the test selection from the last\n"+
 		"pass selects one of them, or everything.\n"+
 		"Default: none.\n"+
-		"When: for a job that runs acceptance features, such as stress.")
+		"When: for a job that runs acceptance features and that no capability profile file\n"+
+		"declares.")
 	cmd.Flags().String("inputs", "", "File of the job's inputs from outside the repository.\n"+
 		"Values: a path; it counts as changed when it differs from the one file of the last\n"+
 		"pass's inputs-<job> artifact, or when that pass kept none.\n"+
 		"Default: none.\n"+
 		"When: for a job that reads the network, such as the release indexes\n"+
-		"vendors-upstream reads; its run uploads the file as inputs-<job>.")
+		"vendors=upstream reads; its run uploads the file as inputs-<job>.")
 	cmd.Flags().String("output", "", "File the decision is appended to as <key>=<true|false> and last-pass=<commit>.\n"+
 		"Values: a path.\n"+
 		"Default: none; only the Markdown line prints.\n"+

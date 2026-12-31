@@ -29,16 +29,13 @@ func TestUnitCheckNoLiteralCatalogue(t *testing.T) {
 	holds(t, RuleNoLiteralCatalogue, []breakage{
 		{"gate.yml", "matrix: ${{ fromJSON(needs.test-selection.outputs.parallel-job-partitions) }}", "matrix:\n        parallelJobPartition: [core, runs]"},
 	}, "the matrix lists parallel job partition core by hand", "parallel job partition runs by hand")
-	// Only the stress job of an unsettled workflow keeps its hand-written
-	// matrix: a postgres-next job beside it lists no capability profile by
-	// hand.
 	holds(t, RuleNoLiteralCatalogue, []breakage{
 		{
-			"unsettled.yml",
-			"matrix: ${{ fromJSON(needs.changed.outputs.postgres-next-matrix) }}",
-			"matrix:\n        include:\n          - capabilityProfile: product-feature-acceptance",
+			"scheduled-runs.yml",
+			"matrix: ${{ fromJSON(needs.changed.outputs.stress-matrix) }}",
+			"matrix:\n        parallelJobPartition: [core]",
 		},
-	}, "unsettled.yml postgres-next [no-literal-catalogue]: the matrix lists capability profile product-feature-acceptance by hand")
+	}, "scheduled-runs.yml stress [no-literal-catalogue]: the matrix lists parallel job partition core by hand")
 }
 
 func TestUnitCheckOutputsDeclared(t *testing.T) {
@@ -264,9 +261,9 @@ func TestUnitCheckScheduledGated(t *testing.T) {
 	}, "providers runs tests on a schedule without a changed job's verdict")
 }
 
-// A scheduled changed step derives its inputs from a capability profile
-// the catalogue holds and lists none by hand, unless its workflow is one
-// of handListed, each of which exists and holds such a step.
+// A scheduled changed step takes its inputs from a capability profile the
+// catalogue holds or a scheduled run its files declare, and lists none by
+// hand; a scheduled go test takes its package from them too.
 func TestUnitCheckScheduledDerived(t *testing.T) {
 	const step = "changed --hosting-environment local-machine --capability-profile providers"
 	holds(t, RuleScheduledDerived, []breakage{
@@ -280,27 +277,26 @@ func TestUnitCheckScheduledDerived(t *testing.T) {
 	}, "names aws/providers, which the catalogue does not hold")
 	holds(t, RuleScheduledDerived, []breakage{
 		{"nightly.yml", step, "changed --packages ./internal/..."},
-	}, "lists its inputs by hand, not by --hosting-environment and --capability-profile")
+	}, "lists its inputs by hand, not by --hosting-environment and --capability-profile or --scheduled-run")
 	holds(t, RuleScheduledDerived, []breakage{
 		{"nightly.yml", step, "changed --hosting-environment local-machine --capability-profile \"$PROFILE\""},
 		{"derived.yml", "", "on:\n  schedule: []\njobs:\n  c:\n    steps:\n      - run: 'infraweave-lab changed --hosting-environment x --capability-profile'\n"},
 	}, "neither literal nor a variable")
-
-	cfg := fixtureConfig(t)
-	cfg.handListed = []string{"nightly.yml", "gone.yml"}
-	got := check(fixture(t), cfg, RuleScheduledDerived)
-	for _, want := range []string{
-		"handListed names nightly.yml, which holds no scheduled changed step that lists its inputs by hand",
-		"handListed names gone.yml, which does not exist",
-	} {
-		if !slices.ContainsFunc(got, func(f Finding) bool { return contains(f.String(), want) }) {
-			t.Errorf("no finding says %q: %v", want, got)
-		}
-	}
-	cfg.handListed = []string{"nightly.yml"}
-	if got := check(fixture(t, breakage{"nightly.yml", step, "changed --packages ./internal/..."}), cfg, RuleScheduledDerived); len(got) != 0 {
-		t.Errorf("a hand-listed workflow's hand-listed step: %v", got)
-	}
+	holds(t, RuleScheduledDerived, []breakage{
+		{"scheduled-runs.yml", "--scheduled-run stress'", "--parallel-job-partitions core,runs'"},
+	}, "scheduled-runs.yml changed [scheduled-derived]: a changed step lists its inputs by hand")
+	holds(t, RuleScheduledDerived, []breakage{
+		{"scheduled-runs.yml", "--scheduled-run stress'", "--scheduled-run stress --parallel-job-partitions core'"},
+	}, "also lists --parallel-job-partitions by hand")
+	holds(t, RuleScheduledDerived, []breakage{
+		{"scheduled-runs.yml", "--scheduled-run stress'", "--scheduled-run postgres-next'"},
+	}, `no capability profile file declares "postgres-next"`)
+	holds(t, RuleScheduledDerived, []breakage{
+		{"scheduled-runs.yml", "--scheduled-run stress'", "--scheduled-run \"$RUN\"'"},
+	}, "names a scheduled run that is not literal")
+	holds(t, RuleScheduledDerived, []breakage{
+		{"scheduled-runs.yml", `go test -run "^${TEST}$" "$PACKAGE"`, "go test -run '^TestAccIndex$' ./internal/index"},
+	}, "scheduled-runs.yml upstream [scheduled-derived]: a scheduled go test names its package by hand")
 }
 
 func TestUnitCheckJobNames(t *testing.T) {
@@ -308,12 +304,10 @@ func TestUnitCheckJobNames(t *testing.T) {
 		{"gate.yml", "name: 'local-machine · go-acceptance-packages'", "name: native acceptance"},
 		{"cloud.yml", "go test -run", "go vet -run"},
 	}, `go-acceptance-packages is named "native acceptance"`, "cloud.yml has no job that runs tests")
-	// The unsettled stress job keeps its name, and the postgres-next job
-	// beside it is held to the grammar.
+	// A scheduled go test is a test job whatever its function is called.
 	holds(t, RuleJobNames, []breakage{
-		{"unsettled.yml", "name: 'local-machine · ${{ matrix.capabilityProfile }} · postgres=next'", "name: postgres next"},
-		{"unsettled.yml", "  stress:\n", "  soak:\n"},
-	}, `postgres-next is named "postgres next"`, "unsettledWorkflows names job stress of unsettled.yml, which does not exist")
+		{"scheduled-runs.yml", "name: 'local-machine · ${{ matrix.capabilityProfile }} · vendors=upstream'", "name: vendors-upstream"},
+	}, `upstream is named "vendors-upstream"`)
 }
 
 // The paths and names other files and tools read from the gate's jobs are
@@ -415,7 +409,7 @@ func TestUnitCheckWithoutAGate(t *testing.T) {
 	got := check(w, fixtureConfig(t), Rules()...)
 	for _, want := range []string{
 		"no workflow has a job named Quality gate", "pullRequestWorkflows names gate.yml, which does not exist",
-		"scheduleExempt names cloud.yml", "unsettledWorkflows names unsettled.yml", "nightly.yml does not exist",
+		"scheduleExempt names cloud.yml", "nightly.yml does not exist",
 	} {
 		if !slices.ContainsFunc(got, func(f Finding) bool { return contains(f.String(), want) }) {
 			t.Errorf("no finding says %q: %v", want, got)

@@ -133,7 +133,7 @@ func TestUnitMatrixListsWholeParallelJobPartitions(t *testing.T) {
 // parallel job partitions a test selection keeps, one per line.
 func TestUnitMatrixNeedsASubcommand(t *testing.T) {
 	if _, errOut, code := run(t, "matrix"); code != 1 ||
-		!strings.Contains(errOut, "parallel-job-partitions, capability-profiles, version-control-providers, chat-services, postgres-next") {
+		!strings.Contains(errOut, "parallel-job-partitions, capability-profiles, version-control-providers, chat-services, postgres-next, stress, vendors-upstream") {
 		t.Errorf("matrix alone: %d %s", code, errOut)
 	}
 	narrow := writeSelection(t, testselection.Selection{Features: testselection.FeaturesSection{ParallelJobPartitions: []testselection.Entry{{Name: "core"}, {Name: "runs"}}}})
@@ -158,6 +158,21 @@ func TestUnitPostgresNextMatrixCommand(t *testing.T) {
 	if want := "go-acceptance-packages\nproduct-feature-acceptance · parallel-job-partition=core\n" +
 		"product-feature-acceptance · parallel-job-partition=identity\n"; code != 0 || out != want {
 		t.Errorf("postgres-next --names = %q (%d, %s); want %q", out, code, errOut, want)
+	}
+}
+
+// stress and vendors-upstream print the matrices of the other scheduled
+// runs the files declare.
+func TestUnitScheduledRunMatrixCommands(t *testing.T) {
+	out, errOut, code := run(t, "matrix", "stress")
+	if want := `{"include":[{"capabilityProfile":"product-feature-acceptance","parallelJobPartition":"terraform-plans"},`; code != 0 ||
+		!strings.HasPrefix(out, want) || strings.Count(out, "parallelJobPartition") != 5 {
+		t.Errorf("stress = %q (%d, %s); want five jobs, the first %s", out, code, errOut, want)
+	}
+	out, errOut, code = run(t, "matrix", "vendors-upstream")
+	if want := `{"include":[{"capabilityProfile":"go-acceptance-packages","package":"./internal/vendors/internal/index",` +
+		`"test":"TestAccVendorsUpstream"}]}` + "\n"; code != 0 || out != want {
+		t.Errorf("vendors-upstream = %q (%d, %s); want %q", out, code, errOut, want)
 	}
 }
 

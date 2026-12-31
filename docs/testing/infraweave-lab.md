@@ -77,7 +77,9 @@ them.
 | `packages` | a `bootstrapped-cloud-resources` file's go test functions, each `{path, run}`; required there and refused elsewhere | `path` a clean package path under `./internal/`; `run` an anchored `TestE2E` pattern, such as `^TestE2ES3Cloud$` |
 | `inputs` | the variables its go test functions read, each `{from, to}`: `to` takes the value of `from`, which the run reads from its own environment, where the GitHub environment's secret of that name puts it; required there and refused elsewhere | variable names, `^[A-Z][A-Z0-9_]*$`; no `to` twice |
 | `identities` | the cloud principals it signs in as, in order, each `{name, aws\|azure\|gcp}`; required there and refused elsewhere | one or two of `writer`, `deleter` and `ci`, each once, with exactly one cloud block, the hosting environment's: `aws: {role, region}`, `azure: {clientId, tenantId, subscriptionId}` or `gcp: {workloadIdentityProvider, serviceAccount}`, each value the name of a variable, never an identifier |
-| `postgresNext` | that the nightly next-PostgreSQL run covers the capability profile, with `INFRAWEAVE_POSTGRES=next`; `infraweave-lab matrix postgres-next` prints its matrix from every file that sets it | a local-machine `local-testcontainers` file alone; `{parallelJobPartitions: [...]}` naming, each once, the parallel job partitions of `gherkin-placement.yaml` it runs of a file placed in `parallel-job-partitions`, and `{}` for any other file, which runs whole |
+| `postgresNext` | that the nightly next-PostgreSQL run covers the capability profile, with `INFRAWEAVE_POSTGRES=next`; `infraweave-lab matrix postgres-next` prints its matrix from every file that sets it | a local-machine `local-testcontainers` file alone; `{parallelJobPartitions: [...]}` naming, each once, the parallel job partitions of `gherkin-placement.yaml` it runs of a file placed in `parallel-job-partitions`, none for any other file, which runs whole; `packages`, `go list` patterns starting `./`, and `paths`, whose change reruns every file's part of the run |
+| `stress` | that the weekly stress run covers the capability profile; `infraweave-lab matrix stress` prints its matrix | a local-machine `local-testcontainers` file placed in `parallel-job-partitions` alone; `{parallelJobPartitions: [...]}` naming, each once, the parallel job partitions of `gherkin-placement.yaml` it runs |
+| `vendorsUpstream` | the go test function the nightly release index run runs against the vendors' real indexes; `infraweave-lab matrix vendors-upstream` prints its matrix | a local-machine `go-packages` file alone; `{package, test}`: one package, `./<path>`, and a `TestAcc` function |
 
 `infraweave-lab capability-profile list` prints them all and
 `capability-profile show` one, with its SHA-256 digest, which a deployment
@@ -673,11 +675,10 @@ infraweave-lab capability-profile show --hosting-environment local-machine --cap
 
 Prints a GitHub Actions matrix as one line of compact JSON,
 `{"include": [...]}`, from the embedded capability profile files. Every
-matrix of capability profiles, parallel job partitions and version
-control providers in a workflow, the nightly next-PostgreSQL run's
-among them, comes from one of its four subcommands, and no workflow
-names one in a literal list but `nightly.yml`'s `stress` job, whose
-parallel job partitions run one capability profile;
+matrix of capability profiles, parallel job partitions, version control
+providers and chat services in a workflow, and what each scheduled run
+those files declare runs, comes from one of its subcommands, and no
+workflow names one in a literal list;
 `internal/devtools/lab/ci` holds the workflows to that. `matrix` alone
 fails, naming the subcommands.
 
@@ -807,6 +808,33 @@ the embedded files alone, and writes nothing.
 
 ```sh
 infraweave-lab matrix postgres-next
+```
+
+### `infraweave-lab matrix stress`
+
+Prints the matrix of the weekly run under stress: in catalogue order,
+each capability profile whose file declares `stress`, as
+`{"capabilityProfile", "parallelJobPartition"}`, once for each
+parallel job partition its `stress.parallelJobPartitions` names.
+`nightly.yml`'s `changed` job prints it as its `stress-matrix` output,
+which the `stress` job reads. It reads the embedded files alone, and
+writes nothing.
+
+```sh
+infraweave-lab matrix stress
+```
+
+### `infraweave-lab matrix vendors-upstream`
+
+Prints the matrix of the nightly run against the vendors' real release
+indexes: in catalogue order, each capability profile whose file declares
+`vendorsUpstream`, as `{"capabilityProfile", "package", "test"}`.
+`vendors-upstream.yml`'s `changed` job prints it, and its `contract` job
+runs that go test function of that package. It reads the embedded files
+alone, and writes nothing.
+
+```sh
+infraweave-lab matrix vendors-upstream
 ```
 
 ### `infraweave-lab select-tests`
@@ -2452,14 +2480,19 @@ its inputs, refusing `--packages`, `--paths` and
 5. a path main recorded its test binaries reading, in the recorded reads
    of the newest first-parent commit of `HEAD` that has them.
 
-Each reason names the changed path and the rule that matched it. Only
-`nightly.yml` and `vendors-upstream.yml` list their inputs by hand: their
-runs have no catalogue row that holds them, since the `postgresNext` rows
-name what postgres=next runs but not the packages and paths whose change
-reruns it. A change counts when:
+Each reason names the changed path and the rule that matched it.
 
-- a changed path matches `--paths`;
-- a changed path is an input of the main-module packages `--packages` and
+A scheduled run that runs part of a capability profile names itself with
+`--scheduled-run`: `postgres-next`, `stress` or `vendors-upstream`.
+`changed` takes its packages, paths and parallel job partitions from the
+capability profile files that declare `postgresNext`, `stress` or
+`vendorsUpstream`, and a change to one of those files counts too. It
+refuses `--packages`, `--paths`, `--parallel-job-partitions`, a
+capability profile and `--status-context` beside it. No workflow lists
+its inputs by hand. A change to declared or listed inputs counts when:
+
+- a changed path matches the paths, `--paths`;
+- a changed path is an input of the main-module packages, `--packages`, and
   their tests depend on, as `go list -deps -test` lists them: a source,
   test or embedded file, a Go file added to or deleted from their
   directories, their `testdata`, or `go.mod` and `go.sum`, which pin every
@@ -2478,8 +2511,8 @@ pass, ...` or `**<job>** runs: <reasons>. ...`, and appends
 `<key>=<true|false>` (`run` unless `--key` names another) and
 `last-pass=<commit>` to `--output`. It exits 0 whatever it decides, and 1
 only when the settings name no workflow, no job or nothing the job covers,
-name a capability profile beside a hand list or one selector without the
-other, or `--output` cannot be written.
+name a capability profile or a scheduled run beside a hand list, one
+selector without the other or an unknown scheduled run, or `--output` cannot be written.
 
 A workflow runs it in a `changed` job that the scheduled jobs need, so a
 job with nothing to run is skipped and is no pass; a dispatched run skips
@@ -2490,27 +2523,28 @@ the decision and always runs. The decision needs the full history
 |---|---|---|
 | `vcs-provider-integration.yml` | `local-machine · vcs-provider-integration` | `--hosting-environment local-machine --capability-profile vcs-provider-integration`, its derived inputs |
 | `chat-service-integration.yml` | `local-machine · chat-service-integration`, once for each chat service | `--hosting-environment local-machine --capability-profile chat-service-integration`, its derived inputs, with `--status-context local-machine/chat-service-integration/<service>` |
-| `nightly.yml` | `postgres=next` | `--packages` `./internal/.../pg`, `./internal/platform/sql/...` and `./internal/platform/queue/...`, the store packages, and `--paths test/deps/images.go`, the next major's image |
-| `nightly.yml` | `stress=true`, the weekly run | `--parallel-job-partitions` `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs` |
-| `vendors-upstream.yml` | `vendors-upstream` | `--inputs`: the release indexes as `tools/vendorsfixtures` trims them, without their fetch dates, and `--packages ./internal/vendors/internal/index/...`, their readers |
+| `nightly.yml` | `postgres=next` | `--scheduled-run postgres-next`: the store packages and the next major's image |
+| `nightly.yml` | `stress=true`, the weekly run | `--scheduled-run stress`: the parallel job partitions it runs |
+| `vendors-upstream.yml` | `vendors=upstream` | `--scheduled-run vendors-upstream`: the readers' package; and `--inputs`: the release indexes as `tools/vendorsfixtures` trims them, without their fetch dates |
 
 | Flag | Setting | Does | Values | Default | When |
 |---|---|---|---|---|---|
 | `--capability-profile` | `changed.capability-profile` | Capability profile whose inputs the job covers, derived from its files, its roots, its features, what its test binary, its provisioned test infrastructure and the shipped binaries link, and what its test binary read on main. | a capability profile of --hosting-environment. | none. | with --hosting-environment; --packages, --paths and --parallel-job-partitions are refused beside it. |
 | `--hosting-environment` | `changed.hosting-environment` | Hosting environment of the capability profile whose inputs the job covers. | local-machine, aws, azure or gcp. | none. | with --capability-profile, for a scheduled run of a catalogue capability profile. |
-| `--inputs` | `changed.inputs` | File of the job's inputs from outside the repository. | a path; it counts as changed when it differs from the one file of the last pass's `inputs-<job>` artifact, or when that pass kept none. | none. | for a job that reads the network, such as the release indexes vendors-upstream reads; its run uploads the file as `inputs-<job>`. |
+| `--inputs` | `changed.inputs` | File of the job's inputs from outside the repository. | a path; it counts as changed when it differs from the one file of the last pass's `inputs-<job>` artifact, or when that pass kept none. | none. | for a job that reads the network, such as the release indexes vendors=upstream reads; its run uploads the file as `inputs-<job>`. |
 | `--job` | `changed.job` | The job's name in the workflow's runs. | a job's name; a matrix job's legs, named it, a space and more, count as it, as does a job whose name holds it as one of its " · "-separated parts, such as postgres=next. | none; required. | always. |
 | `--key` | `changed.key` | Output name the decision is appended to --output under. | a GitHub Actions output name. | run. | when one step writes several decisions. |
 | `--output` | `changed.output` | File the decision is appended to as `<key>=<true\|false>` and `last-pass=<commit>`. | a path. | none; only the Markdown line prints. | in Actions, as "$GITHUB_OUTPUT". |
-| `--packages` | `changed.packages` | go list patterns whose main-module dependencies, tests included, the job covers. | patterns, comma-separated or repeated, such as ./internal/.../pg; a change to a source, test or embedded file, a Go file of their directories, their testdata, go.mod or go.sum counts. | none. | for a job that tests packages, such as postgres-next. |
-| `--parallel-job-partitions` | `changed.parallel-job-partitions` | Parallel job partitions the job runs. | parallel job partition names; a change counts when the test selection from the last pass selects one of them, or everything. | none. | for a job that runs acceptance features, such as stress. |
+| `--packages` | `changed.packages` | go list patterns whose main-module dependencies, tests included, the job covers. | patterns, comma-separated or repeated, such as ./internal/.../pg; a change to a source, test or embedded file, a Go file of their directories, their testdata, go.mod or go.sum counts. | none. | for a job that tests packages and that no capability profile file declares. |
+| `--parallel-job-partitions` | `changed.parallel-job-partitions` | Parallel job partitions the job runs. | parallel job partition names; a change counts when the test selection from the last pass selects one of them, or everything. | none. | for a job that runs acceptance features and that no capability profile file declares. |
 | `--paths` | `changed.paths` | Paths the job covers beyond its packages. | slash-separated patterns relative to the repository: one ending in / matches every path below it, any other is matched as path.Match matches. | none. | for a file no package lists, such as an image reference. |
+| `--scheduled-run` | `changed.scheduled-run` | Scheduled run whose packages, paths and parallel job partitions the capability profile files declare; a change to a declaring file counts too. | postgres-next, stress, vendors-upstream. | none. | for a run declared by postgresNext, stress or vendorsUpstream; beside it --packages, --paths, --parallel-job-partitions, --hosting-environment, --capability-profile and --status-context are refused. |
 | `--status-context` | `changed.status-context` | Commit status context whose newest success on main is the last pass. | a context, such as cloud/aws/object-storage-drivers; the last pass is the newest of main's newest 300 commits whose combined status has it in state success. No such commit counts as a change. | none. | for a capability profile of a cloud hosting environment, which one job runs beside others, so no workflow job names its pass; it is refused beside --workflow, --job and --inputs. |
 | `--workflow` | `changed.workflow` | Workflow file whose runs hold the job's passes. | a file name under .github/workflows, such as nightly.yml. | none; required. | always. |
 
 ```sh
-infraweave-lab changed --workflow nightly.yml --job postgres=next \
-  --packages ./internal/.../pg --paths test/deps/images.go --output "$GITHUB_OUTPUT"
+infraweave-lab changed --workflow nightly.yml --job stress=true \
+  --scheduled-run stress --output "$GITHUB_OUTPUT"
 ```
 
 ### `infraweave-lab baseline`
@@ -3211,6 +3245,7 @@ and default.
 | `changed.paths` | `--paths` | `INFRAWEAVE_LAB_CHANGED_PATHS` | `changed` |
 | `changed.parallel-job-partitions` | `--parallel-job-partitions` | `INFRAWEAVE_LAB_CHANGED_PARALLEL_JOB_PARTITIONS` | `changed` |
 | `changed.inputs` | `--inputs` | `INFRAWEAVE_LAB_CHANGED_INPUTS` | `changed` |
+| `changed.scheduled-run` | `--scheduled-run` | `INFRAWEAVE_LAB_CHANGED_SCHEDULED_RUN` | `changed` |
 | `changed.status-context` | `--status-context` | `INFRAWEAVE_LAB_CHANGED_STATUS_CONTEXT` | `changed` |
 | `changed.output` | `--output` | `INFRAWEAVE_LAB_CHANGED_OUTPUT` | `changed` |
 | `changed.hosting-environment` | `--hosting-environment` | `INFRAWEAVE_LAB_CHANGED_HOSTING_ENVIRONMENT` | `changed` |
@@ -3341,8 +3376,7 @@ covers changed since its last pass; a dispatched run always runs.
   and the test GitHub organization (`cloud-resource-reaper.yml`); a failed
   reap files an `issue`.
 - Weekly and on dispatch, with no approval: `run --stress` on the
-  `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and
-  `runs` parallel job partitions.
+  parallel job partitions `matrix stress` prints.
 - The cloud hosting environments' `cross-cloud-workers` runs on
   `managed-cloud-platform`, which the Quality gate's `cloud-controls` job
   proves on the fake provider; no workflow runs it on a cloud.

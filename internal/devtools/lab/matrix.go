@@ -27,7 +27,7 @@ type MatrixSettings struct {
 
 // matrixSubcommands are the matrix subcommands, in the order matrix names
 // them.
-var matrixSubcommands = []string{"parallel-job-partitions", "capability-profiles", "version-control-providers", "chat-services", "postgres-next"}
+var matrixSubcommands = []string{"parallel-job-partitions", "capability-profiles", "version-control-providers", "chat-services", "postgres-next", "stress", "vendors-upstream"}
 
 func newMatrix() *cobra.Command {
 	cmd := &cobra.Command{
@@ -36,21 +36,24 @@ func newMatrix() *cobra.Command {
 		Long: "matrix prints a GitHub Actions matrix as one line of compact JSON,\n" +
 			"{\"include\": [...]}, from the embedded capability profile files: every matrix of\n" +
 			"capability profiles, parallel job partitions, version control providers and chat\n" +
-			"services that a workflow runs, the nightly next-PostgreSQL run's among them, comes\n" +
-			"from one of its subcommands. matrix alone fails, naming them.",
+			"services that a workflow runs, and what each scheduled run declared by those files\n" +
+			"runs, comes from one of its subcommands. matrix alone fails, naming them.",
 		Example: "  infraweave-lab matrix parallel-job-partitions --test-selection test-selection.json\n" +
 			"  infraweave-lab matrix capability-profiles --test-selection test-selection.json\n" +
 			"  infraweave-lab matrix version-control-providers --hosting-environment local-machine \\\n" +
 			"    --capability-profile vcs-provider-integration\n" +
 			"  infraweave-lab matrix chat-services --hosting-environment local-machine \\\n" +
 			"    --capability-profile chat-service-integration\n" +
-			"  infraweave-lab matrix postgres-next",
+			"  infraweave-lab matrix postgres-next\n" +
+			"  infraweave-lab matrix stress\n" +
+			"  infraweave-lab matrix vendors-upstream",
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			return fmt.Errorf("%w: matrix needs a subcommand: %s", ErrSelection, strings.Join(matrixSubcommands, ", "))
 		},
 	}
-	cmd.AddCommand(newParallelJobPartitionMatrix(), newCapabilityProfileMatrix(), newVersionControlProviderMatrix(), newChatServiceMatrix(), newPostgresNextMatrix())
+	cmd.AddCommand(newParallelJobPartitionMatrix(), newCapabilityProfileMatrix(), newVersionControlProviderMatrix(), newChatServiceMatrix(), newPostgresNextMatrix(),
+		newStressMatrix(), newVendorsUpstreamMatrix())
 	return cmd
 }
 
@@ -339,4 +342,46 @@ func newPostgresNextMatrix() *cobra.Command {
 			"When: to read what the nightly next-PostgreSQL run runs.",
 	})
 	return cmd
+}
+
+func newStressMatrix() *cobra.Command {
+	return &cobra.Command{
+		Use:   "stress",
+		Short: "Print the matrix of the weekly stress run",
+		Long: "stress prints the GitHub Actions matrix of the weekly run under stress: in\n" +
+			"catalogue order, each capability profile whose file declares stress, as\n" +
+			"{\"capabilityProfile\", \"parallelJobPartition\"}, once per parallel job partition\n" +
+			"its stress.parallelJobPartitions names. It reads the embedded capability profile\n" +
+			"files alone, and writes nothing.",
+		Example: "  infraweave-lab matrix stress",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, _, err := catalog(cmd)
+			if err != nil {
+				return err
+			}
+			return printMatrix(cmd.OutOrStdout(), testselection.StressMatrix(c))
+		},
+	}
+}
+
+func newVendorsUpstreamMatrix() *cobra.Command {
+	return &cobra.Command{
+		Use:   "vendors-upstream",
+		Short: "Print the matrix of the nightly release index run",
+		Long: "vendors-upstream prints the GitHub Actions matrix of the nightly run against the\n" +
+			"vendors' real release indexes: in catalogue order, each capability profile whose\n" +
+			"file declares vendorsUpstream, as {\"capabilityProfile\", \"package\", \"test\"}, the\n" +
+			"go test function it runs and that function's package. It reads the embedded\n" +
+			"capability profile files alone, and writes nothing.",
+		Example: "  infraweave-lab matrix vendors-upstream",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, _, err := catalog(cmd)
+			if err != nil {
+				return err
+			}
+			return printMatrix(cmd.OutOrStdout(), testselection.VendorsUpstreamMatrix(c))
+		},
+	}
 }

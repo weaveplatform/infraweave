@@ -10,3 +10,7 @@ gherkinFeaturePath: features
 # gherkin feature scenarios reach the stores.
 postgresNext:
   parallelJobPartitions: [core, identity]
+# The weekly stress run runs the parallel job partitions of the workers'
+# Terraform and run paths.
+stress:
+  parallelJobPartitions: [terraform-plans, terraform-vcs, terraform, run-credentials, runs]

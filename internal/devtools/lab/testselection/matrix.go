@@ -173,6 +173,49 @@ func PostgresNextMatrix(c *capabilityprofile.Catalog) map[string][]PostgresNextJ
 	return map[string][]PostgresNextJob{"include": jobs}
 }
 
+// StressJob is one job of the stress matrix.
+type StressJob struct {
+	CapabilityProfile    string `json:"capabilityProfile"`
+	ParallelJobPartition string `json:"parallelJobPartition"`
+}
+
+// StressMatrix is the GitHub Actions matrix of the weekly stress run: in
+// catalogue order, each capability profile of c whose file declares
+// stress, once per parallel job partition it names.
+func StressMatrix(c *capabilityprofile.Catalog) map[string][]StressJob {
+	jobs := []StressJob{}
+	for _, d := range c.Definitions() {
+		if d.Stress == nil {
+			continue
+		}
+		for _, q := range d.Stress.ParallelJobPartitions {
+			jobs = append(jobs, StressJob{CapabilityProfile: d.Name, ParallelJobPartition: q})
+		}
+	}
+	return map[string][]StressJob{"include": jobs}
+}
+
+// VendorsUpstreamJob is one job of the release index matrix: the go test
+// function that reads the vendors' real indexes, and its package.
+type VendorsUpstreamJob struct {
+	CapabilityProfile string `json:"capabilityProfile"`
+	Package           string `json:"package"`
+	Test              string `json:"test"`
+}
+
+// VendorsUpstreamMatrix is the GitHub Actions matrix of the nightly
+// release index run: in catalogue order, each capability profile of c
+// whose file declares vendorsUpstream.
+func VendorsUpstreamMatrix(c *capabilityprofile.Catalog) map[string][]VendorsUpstreamJob {
+	jobs := []VendorsUpstreamJob{}
+	for _, d := range c.Definitions() {
+		if u := d.VendorsUpstream; u != nil {
+			jobs = append(jobs, VendorsUpstreamJob{CapabilityProfile: d.Name, Package: u.Package, Test: u.Test})
+		}
+	}
+	return map[string][]VendorsUpstreamJob{"include": jobs}
+}
+
 // VersionControlProviderJob is one job of the version-control-providers
 // matrix: a provider's run is optional when its missing prerequisites
 // skip it.

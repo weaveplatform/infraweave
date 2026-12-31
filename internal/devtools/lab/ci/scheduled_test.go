@@ -10,8 +10,9 @@ import (
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
-// The tests in this file hold the unsettled scheduled workflows, whose
-// runs have no capability profile file yet, to what each run covers.
+// The tests in this file hold the workflows of the scheduled runs that the
+// capability profile files declare, postgres-next, stress and
+// vendors-upstream, to running and rerunning what the files name.
 
 func repositoryWorkflows(t *testing.T) *Workflows {
 	t.Helper()
@@ -35,6 +36,16 @@ func decides(w *Workflow, job, schedule string) string {
 	return ""
 }
 
+// printsMatrix reports whether the changed job always prints subcommand's
+// matrix as its output of that name.
+func printsMatrix(w *Workflow, output, subcommand string) bool {
+	changed := w.Job("changed")
+	return changed.Outputs[output] == "${{ steps."+output+".outputs."+output+" }}" && slices.ContainsFunc(changed.Steps, func(s Step) bool {
+		return s.ID == output && s.If == "" &&
+			strings.Contains(s.Run, `echo "`+output+`=$("$RUNNER_TEMP/bin/infraweave-lab" matrix `+subcommand+`)" >> "$GITHUB_OUTPUT"`)
+	})
+}
+
 // fullHistory reports whether the changed job checks out every commit,
 // which the diff from the last pass needs.
 func fullHistory(w *Workflow) bool {
@@ -52,13 +63,11 @@ func TestUnitNightlyJobsRunOnlyWhenWhatTheyCoverChangedSinceTheirLastPass(t *tes
 		t.Error("the change check lacks the history it diffs")
 	}
 	postgres := decides(nightly, "postgres=next", "41 3 * * *")
-	if !strings.Contains(postgres, "--packages ./internal/.../pg") || !strings.Contains(postgres, "--paths test/deps/images.go") {
-		t.Errorf("postgres-next's change check does not cover the store packages and the next major's image: %q", postgres)
+	if !strings.Contains(postgres, "--scheduled-run postgres-next ") {
+		t.Errorf("postgres-next's change check does not read what postgresNext declares: %q", postgres)
 	}
-	stress := decides(nightly, "stress=true", "17 5 * * 6")
-	partitions := matrixValues(&nightly.Job("stress").Matrix, "parallelJobPartition")
-	if len(partitions) == 0 || !strings.Contains(stress, "--parallel-job-partitions "+strings.Join(partitions, ",")+" ") {
-		t.Errorf("stress's change check does not cover its parallel job partitions %v: %q", partitions, stress)
+	if stress := decides(nightly, "stress=true", "17 5 * * 6"); !strings.Contains(stress, "--scheduled-run stress ") {
+		t.Errorf("stress's change check does not read what the stress key declares: %q", stress)
 	}
 	outputs := nightly.Job("changed").Outputs
 	for job, dispatch := range map[string]string{"postgres-next": "!inputs.stress", "stress": "inputs.stress"} {
@@ -102,13 +111,8 @@ func TestUnitNextPostgresPreservesNativeAndIdentityCoverage(t *testing.T) {
 	if got := next.MatrixExpression(); got != "${{ fromJSON(needs.changed.outputs.postgres-next-matrix) }}" {
 		t.Errorf("next PostgreSQL's matrix is %q, not the one infraweave-lab matrix postgres-next prints", got)
 	}
-	changed := nightly.Job("changed")
-	if changed.Outputs["postgres-next-matrix"] != "${{ steps.postgres-next-matrix.outputs.postgres-next-matrix }}" ||
-		!slices.ContainsFunc(changed.Steps, func(s Step) bool {
-			return s.ID == "postgres-next-matrix" && s.If == "" &&
-				strings.Contains(s.Run, `echo "postgres-next-matrix=$("$RUNNER_TEMP/bin/infraweave-lab" matrix postgres-next)" >> "$GITHUB_OUTPUT"`)
-		}) {
-		t.Errorf("the changed job does not hand on the matrix infraweave-lab matrix postgres-next prints: %v", changed.Outputs)
+	if !printsMatrix(nightly, "postgres-next-matrix", "postgres-next") {
+		t.Errorf("the changed job does not hand on the matrix infraweave-lab matrix postgres-next prints: %v", nightly.Job("changed").Outputs)
 	}
 	c, err := capabilityprofile.Load()
 	if err != nil {
@@ -143,19 +147,29 @@ func TestUnitNextPostgresPreservesNativeAndIdentityCoverage(t *testing.T) {
 // Stress runs the parallel job partitions of the workers' Terraform and
 // run paths.
 func TestUnitStressRunsTheWorkerPartitions(t *testing.T) {
+	nightly := repositoryWorkflows(t).File("nightly.yml")
+	stress := nightly.Job("stress")
+	if got := stress.MatrixExpression(); got != "${{ fromJSON(needs.changed.outputs.stress-matrix) }}" ||
+		!printsMatrix(nightly, "stress-matrix", "stress") {
+		t.Errorf("stress's matrix is %q, not the one infraweave-lab matrix stress prints", got)
+	}
+	if !taxonomyJobName.MatchString(stress.Name) || !strings.Contains(stress.Name, " · stress=true · ") {
+		t.Errorf("stress job is named %q", stress.Name)
+	}
 	c, err := capabilityprofile.Load()
 	if err != nil {
 		t.Fatal(err)
+	}
+	jobs := testselection.StressMatrix(c)["include"]
+	got := make([]string, 0, len(jobs))
+	for _, j := range jobs {
+		got = append(got, j.ParallelJobPartition)
 	}
 	var want []string
 	for _, p := range c.Placement().ParallelJobPartitions {
 		if strings.HasPrefix(p.Name, "terraform") || p.Name == "runs" || p.Name == "run-credentials" {
 			want = append(want, p.Name)
 		}
-	}
-	got := matrixValues(&repositoryWorkflows(t).File("nightly.yml").Job("stress").Matrix, "parallelJobPartition")
-	if name := repositoryWorkflows(t).File("nightly.yml").Job("stress").Name; !taxonomyJobName.MatchString(name) || !strings.Contains(name, " · stress=true · ") {
-		t.Errorf("stress job is named %q", name)
 	}
 	if !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want))) {
 		t.Errorf("stress runs parallel job partitions %v, not the workers' %v", got, want)
@@ -170,19 +184,28 @@ func TestUnitVendorsUpstreamRunsOnlyWhenAReleaseIndexChanged(t *testing.T) {
 	if !fullHistory(vendors) {
 		t.Error("the change check lacks the history it diffs")
 	}
-	check := decides(vendors, "vendors-upstream", "")
-	if !strings.Contains(check, `--inputs "$RUNNER_TEMP/inputs/indexes.json"`) || !strings.Contains(check, "--packages ./internal/vendors/internal/index/...") {
+	check := decides(vendors, "vendors=upstream", "")
+	if !strings.Contains(check, `--inputs "$RUNNER_TEMP/inputs/indexes.json"`) || !strings.Contains(check, "--scheduled-run vendors-upstream ") {
 		t.Errorf("the change check does not compare the indexes and their readers: %q", check)
 	}
 	changed := vendors.Job("changed")
 	if !slices.ContainsFunc(changed.Steps, func(s Step) bool {
 		return strings.Contains(s.Run, `go run ./tools/vendorsfixtures "$RUNNER_TEMP/indexes"`) && strings.Contains(s.Run, "del(.fetched)")
 	}) || !slices.ContainsFunc(changed.Steps, func(s Step) bool {
-		return s.With["name"] == "inputs-vendors-upstream" && s.With["path"] == "${{ runner.temp }}/inputs/indexes.json"
+		return s.With["name"] == "inputs-vendors=upstream" && s.With["path"] == "${{ runner.temp }}/inputs/indexes.json"
 	}) {
-		t.Error("the run does not keep the indexes it fetched as inputs-vendors-upstream")
+		t.Error("the run does not keep the indexes it fetched as inputs-vendors=upstream")
 	}
 	contract := vendors.Job("contract")
+	if got := contract.MatrixExpression(); got != "${{ fromJSON(needs.changed.outputs.matrix) }}" || !printsMatrix(vendors, "matrix", "vendors-upstream") ||
+		!strings.Contains(contract.Name, " · vendors=upstream") {
+		t.Errorf("the contract %q runs matrix %q, not the one infraweave-lab matrix vendors-upstream prints", contract.Name, got)
+	}
+	if !slices.ContainsFunc(contract.Steps, func(s Step) bool {
+		return s.Env["PACKAGE"] == "${{ matrix.package }}" && s.Env["TEST"] == "${{ matrix.test }}" && strings.Contains(s.Run, `-run "^${TEST}\$" "$PACKAGE"`)
+	}) {
+		t.Error("the contract does not run the declared test of the declared package")
+	}
 	if !slices.Equal(contract.Needs, []string{"changed"}) || contract.If != "needs.changed.outputs.run == 'true'" ||
 		changed.Outputs["run"] != "${{ github.event_name != 'schedule' || steps.fetch.outcome != 'success' || steps.changed.outputs.run == 'true' }}" {
 		t.Errorf("the contract runs without the change check, or skips a dispatch or an unfetchable index: needs %v, if %q", contract.Needs, contract.If)
