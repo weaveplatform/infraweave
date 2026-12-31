@@ -407,6 +407,26 @@ The bundled Rego v0 policy ([policy.rego][s-teams-rego]) sends to every endpoint
 The run URL is built as `https://<account>.app.spacelift.io/stack/<id>/run/<id>`, so the bundled policy
 assumes SaaS hostnames [I] (from [L4-L12][s-teams-rego]).
 
+### A bot's own team without a signed-in user
+
+Microsoft's own behaviour, observed on 2026-12-31 with a single-tenant bot in one team of a tenant with
+Teams Enterprise. An infraweave server behind a quick tunnel received the events, and every call to
+Microsoft Graph was made with the app's own credentials.
+
+| Question | Observed |
+|---|---|
+| Can the app add itself to a team? | Yes, once it is in the organisation's app list, with `TeamsAppInstallation.ReadWriteAndConsentSelfForTeam.All` and the wanted team permissions in `consentedPermissionSet` |
+| Is the bot told of its addition? | Yes, twice within a second: `conversationUpdate` with `teamMemberAdded`, and `installationUpdate` with the action `add` |
+| Is it told of its removal through Graph? | Yes, within a second, only by `installationUpdate` with the action `remove`. No `conversationUpdate` with `membersRemoved` came |
+| Is it told of a channel created or deleted through Graph? | Yes, within a second, whether the app or a person created it |
+| Does Graph return the messages? | Yes, with `ChannelMessage.Read.Group`: the edited card with its latest content and an edit time, and each thread as its own message |
+| When does a changed messaging endpoint take effect? | After 28 to 36 seconds in five changes, and within 9 seconds for the first address the bot ever had. Until then events go to the old address, and Microsoft does not send them again |
+
+- An event about a channel was lost once, 11 seconds after the endpoint had changed **[I]** (from the delay
+  above). A test has to repeat a removal and addition until one is heard before it relies on events.
+- Removing the app seconds after adding it can fail with 404 `NotFound` from Graph. It worked when tried again.
+- An app package with manifest 1.25 is refused without `supportsChannelFeatures`.
+
 ## 6. Named webhooks
 
 ### Configuration
