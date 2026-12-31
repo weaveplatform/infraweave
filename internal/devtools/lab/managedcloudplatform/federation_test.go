@@ -378,7 +378,7 @@ func TestUnitTheAuditRecordsNameNoAccount(t *testing.T) {
 	if _, err := e.w.federationEvidence(t.Context(), j, e.d, e.directory, since); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join(e.directory, AuditFile))
+	raw, err := os.ReadFile(filepath.Join(e.directory, AuditFile)) //nolint:forbidigo // the record the run just wrote
 	if err != nil {
 		t.Fatal(err)
 	}
