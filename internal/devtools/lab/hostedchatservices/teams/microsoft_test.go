@@ -99,13 +99,18 @@ func newMicrosoft(t *testing.T) *microsoft {
 	})
 	m.server = httptest.NewServer(r)
 	t.Cleanup(m.server.Close)
-	m.service = teams.Service{Login: m.server.URL, Graph: m.server.URL, Azure: m.server.URL, Address: func(_ context.Context, directory, origin string) (string, func(context.Context) error, error) {
-		if !strings.HasSuffix(directory, "tunnel") {
-			t.Errorf("the tunnel's directory is %s", directory)
-		}
-		m.public = origin
-		return origin, func(context.Context) error { m.ended++; return nil }, nil
-	}}
+	m.service = teams.Service{
+		Login: m.server.URL,
+		Graph: m.server.URL,
+		Azure: m.server.URL,
+		Address: func(_ context.Context, directory, origin string) (string, func(context.Context) error, error) {
+			if !strings.HasSuffix(directory, "tunnel") {
+				t.Errorf("the tunnel's directory is %s", directory)
+			}
+			m.public = origin
+			return origin, func(context.Context) error { m.ended++; return nil }, nil
+		},
+	}
 	return m
 }
 
@@ -156,7 +161,8 @@ func (m *microsoft) refuse(next http.Handler) http.Handler {
 }
 
 func (m *microsoft) token(w http.ResponseWriter, r *http.Request) {
-	if chi.URLParam(r, "tenant") != tenant || r.PostFormValue("client_id") != app || r.PostFormValue("client_secret") != realSecret || r.PostFormValue("grant_type") != "client_credentials" {
+	if chi.URLParam(r, "tenant") != tenant || r.PostFormValue("client_id") != app || r.PostFormValue("client_secret") != realSecret ||
+		r.PostFormValue("grant_type") != "client_credentials" {
 		write(w, 401, object{"error": "invalid_client", "error_description": "AADSTS7000215: Invalid client secret provided."})
 		return
 	}
@@ -179,7 +185,7 @@ func (m *microsoft) team(r chi.Router) {
 	})
 	r.Post("/installedApps", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			App    string `json:"teamsApp@odata.bind"`
+			App    string `json:"teamsApp@odata.bind"` //nolint:tagliatelle // Microsoft Graph's spelling
 			Grants struct {
 				Permissions []struct {
 					Value string `json:"permissionValue"`
@@ -191,11 +197,11 @@ func (m *microsoft) team(r chi.Router) {
 			strings.ToLower(in.Grants.Permissions[0].Type) != "application" || in.Grants.Permissions[0].Value != "ChannelMessage.Read.Group" {
 			m.t.Errorf("the app is added as %+v, %v", in, err)
 		}
-		m.change(true)
+		m.change(r.Context(), true)
 		w.WriteHeader(201)
 	})
-	r.Delete("/installedApps/installation", func(w http.ResponseWriter, _ *http.Request) {
-		m.change(false)
+	r.Delete("/installedApps/installation", func(w http.ResponseWriter, r *http.Request) {
+		m.change(r.Context(), false)
 		w.WriteHeader(204)
 	})
 	r.Get("/channels", func(w http.ResponseWriter, _ *http.Request) {
@@ -238,7 +244,7 @@ func (m *microsoft) team(r chi.Router) {
 }
 
 // change adds or removes the app and tells the bot's address.
-func (m *microsoft) change(in bool) {
+func (m *microsoft) change(ctx context.Context, in bool) {
 	m.installed = in
 	address, _ := m.properties["endpoint"].(string)
 	if m.lost > 0 {
@@ -248,7 +254,7 @@ func (m *microsoft) change(in bool) {
 	if address == "" {
 		return
 	}
-	r, err := http.NewRequestWithContext(m.t.Context(), http.MethodPost, address, strings.NewReader(`{"type":"installationUpdate"}`))
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, address, strings.NewReader(`{"type":"installationUpdate"}`))
 	if err != nil {
 		m.t.Error(err)
 		return

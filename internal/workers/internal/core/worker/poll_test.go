@@ -712,7 +712,6 @@ func TestUnitAPollItsLauncherGaveUpTakesNoRun(t *testing.T) {
 		sch := &scheduler{}
 		f.svc.BindScheduler(sch)
 		live, liveBearer := f.add()
-		time.Sleep(time.Second)
 		gone, goneBearer := f.add()
 		later := f.store.workers[gone.ID]
 		later.CreatedAt = live.CreatedAt.Add(time.Second)

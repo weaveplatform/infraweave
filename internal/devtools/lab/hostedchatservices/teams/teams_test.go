@@ -64,7 +64,8 @@ func TestUnitAMissingTeamsLicenceSkips(t *testing.T) {
 				m.refuses["GET /installedApps"] = refused{403, -1, "Forbidden"}
 			}
 			_, err := m.admit()
-			if c.want == "" && err != nil || c.want != "" && (!errors.Is(err, hostedchatservices.ErrSkipped) || errors.Is(err, hostedchatservices.ErrPrerequisite) || !strings.Contains(err.Error(), c.want)) {
+			if c.want == "" && err != nil ||
+				c.want != "" && (!errors.Is(err, hostedchatservices.ErrSkipped) || errors.Is(err, hostedchatservices.ErrPrerequisite) || !strings.Contains(err.Error(), c.want)) {
 				t.Errorf("Check = %v, want %q", err, c.want)
 			}
 		})
@@ -139,7 +140,8 @@ func (m *microsoft) gone(t *testing.T) {
 func TestUnitATeamsRunLeavesNothing(t *testing.T) {
 	m := newMicrosoft(t)
 	s := m.open(t)
-	if !m.installed || m.properties["endpoint"] != m.public+"/webhooks/teams/live" || len(m.channels) != 2 || m.channels[1].id != s.Channel || !strings.HasPrefix(m.channels[1].name, "infraweave run ") {
+	if !m.installed || m.properties["endpoint"] != m.public+"/webhooks/teams/live" || len(m.channels) != 2 || m.channels[1].id != s.Channel ||
+		!strings.HasPrefix(m.channels[1].name, "infraweave run ") {
 		t.Fatalf("open: the app %t, the address %v, the channels %+v, the session's %q", m.installed, m.properties["endpoint"], m.channels, s.Channel)
 	}
 	if !slices.Contains(m.secrets, s.Channel) {
@@ -257,7 +259,13 @@ func TestUnitTheChatIngressServesTeamsAlone(t *testing.T) {
 			t.Errorf("%s is answered %d %s", call, status, body)
 		}
 	}
-	if status, _ := post(t, http.MethodPost, m.public+"/webhooks/teams/live", nil); status != http.StatusAccepted || !slices.Equal(got, []string{"POST /webhooks/teams/own Bearer microsofts"}) {
+	if status, _ := post(
+		t,
+		http.MethodPost,
+		m.public+"/webhooks/teams/live",
+		nil,
+	); status != http.StatusAccepted ||
+		!slices.Equal(got, []string{"POST /webhooks/teams/own Bearer microsofts"}) {
 		t.Errorf("Teams is answered %d, and the server got %q", status, got)
 	}
 	server.Close()
@@ -327,11 +335,23 @@ func TestUnitTheTeamsRelayKeepsTheRealSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.refuses["POST /token"] = refused{400, 1, "unauthorized_client"}
-	if status, body := post(t, http.MethodPost, second.URL+"/"+tenant+"/oauth2/v2.0/token", form(app, bot.Secret, scope)); status != 400 || !strings.Contains(body, "unauthorized_client") {
+	if status, body := post(
+		t,
+		http.MethodPost,
+		second.URL+"/"+tenant+"/oauth2/v2.0/token",
+		form(app, bot.Secret, scope),
+	); status != 400 ||
+		!strings.Contains(body, "unauthorized_client") {
 		t.Errorf("a refused sign-in is answered %d %s", status, body)
 	}
 	m.server.Close()
-	if status, body := post(t, http.MethodPost, second.URL+"/"+tenant+"/oauth2/v2.0/token", form(app, bot.Secret, scope)); status != 502 || !strings.Contains(body, "temporarily_unavailable") {
+	if status, body := post(
+		t,
+		http.MethodPost,
+		second.URL+"/"+tenant+"/oauth2/v2.0/token",
+		form(app, bot.Secret, scope),
+	); status != 502 ||
+		!strings.Contains(body, "temporarily_unavailable") {
 		t.Errorf("without Microsoft the relay answers %d %s", status, body)
 	}
 }

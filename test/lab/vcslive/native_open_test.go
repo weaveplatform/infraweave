@@ -44,7 +44,14 @@ func TestUnitAPullRequestGitHubFailsToOpenIsOpenedOnce(t *testing.T) {
 				}
 			}))
 			defer s.Close()
-			n := &Native{Provider: "github", Host: s.URL, Namespace: "group", Repository: "repository", client: s.Client(), wait: func(context.Context, time.Duration) error { return nil }}
+			n := &Native{
+				Provider:   "github",
+				Host:       s.URL,
+				Namespace:  "group",
+				Repository: "repository",
+				client:     s.Client(),
+				wait:       func(context.Context, time.Duration) error { return nil },
+			}
 			got, err := n.OpenPullRequest(t.Context(), "lab-proof")
 			if got != tc.number || (err == nil) != (tc.status == "") || err != nil && !strings.Contains(err.Error(), tc.status) || strings.Join(calls, " ") != tc.calls {
 				t.Errorf("OpenPullRequest = %d, %v after %v", got, err, calls)

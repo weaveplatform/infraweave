@@ -56,9 +56,13 @@ func registerTeamsLive(sc *godog.ScenarioContext, w *harness.World) {
 			return len(all) == 1 && has(all, chatlive.Channel{ID: w.IDs["channel"]})
 		})
 	})
-	harness.ProcessOnly(sc, `^token "(\w+)" eventually has (the|no) channel "(\w+)" of the run's team through ([AB])$`, func(ctx context.Context, token, want, name, replica string) error {
-		return s.eventually(ctx, token, replica, want+" channel "+name, func(all []api.TeamsTeam) bool { return len(all) == 1 && has(all, s.made[name]) == (want == "the") })
-	})
+	harness.ProcessOnly(
+		sc,
+		`^token "(\w+)" eventually has (the|no) channel "(\w+)" of the run's team through ([AB])$`,
+		func(ctx context.Context, token, want, name, replica string) error {
+			return s.eventually(ctx, token, replica, want+" channel "+name, func(all []api.TeamsTeam) bool { return len(all) == 1 && has(all, s.made[name]) == (want == "the") })
+		},
+	)
 	harness.ProcessOnly(sc, `^token "(\w+)" eventually has no team through ([AB])$`, func(ctx context.Context, token, replica string) error {
 		return s.eventually(ctx, token, replica, "no team", func(all []api.TeamsTeam) bool { return len(all) == 0 })
 	})

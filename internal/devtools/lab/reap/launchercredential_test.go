@@ -52,7 +52,10 @@ func (l *launcherIdentity) cloud() *cloudFake {
 		case strings.HasPrefix(argv, "identity federated-credential delete") && launcher:
 			l.credentials = slices.DeleteFunc(l.credentials, func(n string) bool { return n == value("--name") })
 			return "", true
-		case strings.HasPrefix(argv, "resource list"), strings.HasPrefix(argv, "group list"), strings.HasPrefix(argv, "role definition list"), strings.HasPrefix(argv, "network dns record-set list"):
+		case strings.HasPrefix(argv, "resource list"),
+			strings.HasPrefix(argv, "group list"),
+			strings.HasPrefix(argv, "role definition list"),
+			strings.HasPrefix(argv, "network dns record-set list"):
 			return "[]", true
 		case strings.HasPrefix(argv, "account get-access-token --resource-type ms-graph"):
 			return `{"accessToken":"graph-token"}`, true

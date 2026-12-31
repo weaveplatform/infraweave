@@ -170,7 +170,15 @@ func TestUnitTheTestTeamsPackageAddsOnlyPermissions(t *testing.T) {
 	if got := test["webApplicationInfo"].(map[string]any)["id"]; got != mine {
 		t.Errorf("the permissions are asked for %v", got)
 	}
-	if want := []string{"ChannelMessage.Read.Group", "ChannelSettings.Read.Group", "Channel.Create.Group", "Channel.Delete.Group"}; !slices.Equal(chatlive.TeamsPermissions(), want) {
+	if want := []string{
+		"ChannelMessage.Read.Group",
+		"ChannelSettings.Read.Group",
+		"Channel.Create.Group",
+		"Channel.Delete.Group",
+	}; !slices.Equal(
+		chatlive.TeamsPermissions(),
+		want,
+	) {
 		t.Errorf("the test's app asks for %v", chatlive.TeamsPermissions())
 	}
 	for _, added := range []string{"webApplicationInfo", "authorization"} {
