@@ -200,13 +200,14 @@ func actionsOf(body json.RawMessage) (out []cardAction) {
 	return out
 }
 
-// spoken reports whether the bot said m to somebody, which is plain text, and
-// did not post it about a run.
+// spoken reports whether the bot said m to somebody, which is plain text, or
+// XML when it has several lines, and did not post it about a run or for a
+// policy.
 func spoken(m teamsapi.Message) bool {
 	var in struct {
 		Format string `json:"textFormat"` //nolint:tagliatelle // Microsoft's name
 	}
-	return json.Unmarshal(m.Body, &in) == nil && in.Format == "plain"
+	return json.Unmarshal(m.Body, &in) == nil && (in.Format == "plain" || in.Format == "xml")
 }
 
 func (s *teams) answers(channel string) (out []teamsapi.Message) {
