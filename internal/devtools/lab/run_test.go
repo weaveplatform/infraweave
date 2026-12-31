@@ -878,7 +878,7 @@ func TestUnitChatServiceJobSetsEveryPrerequisite(t *testing.T) {
 		}
 	}
 	directory := DefaultRunDirectory + "/local-machine/chat-service-integration"
-	if env["RUN_DIRECTORY"] != directory || !strings.Contains(string(raw), "hashFiles('"+directory+"/deployment.json')") {
+	if env["RUN_DIRECTORY"] != directory || !strings.Contains(string(raw), "hashFiles('"+directory+"/"+hostedchatservices.RecordFile+"')") {
 		t.Errorf("chat-service-integration.yml's run directory %q or its cleanup's hashFiles is not %s", env["RUN_DIRECTORY"], directory)
 	}
 }

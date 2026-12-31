@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
@@ -44,12 +45,18 @@ type service struct {
 	left   int
 	// refuses names the calls that fail.
 	refuses map[string]bool
+	// unlicensed is why the service has nothing to run against.
+	unlicensed string
+	// channel is the one the service makes for the run, and closes has the
+	// session end something.
+	channel string
+	closes  bool
 }
 
 func (s *service) Spec() hostedchatservices.Spec {
 	return hostedchatservices.Spec{Name: "talk", Prerequisites: []hostedchatservices.Prerequisite{
 		{Env: "LAB_TALK_TOKEN", Setting: "CHAT_TALK_TOKEN"}, {Env: "LAB_TALK_CHANNEL_ID", Setting: "CHAT_TALK_CHANNEL_ID"},
-	}}
+	}, Leaves: "messages"}
 }
 
 func (s *service) did(what string) error {
@@ -61,6 +68,9 @@ func (s *service) did(what string) error {
 }
 
 func (s *service) Check(_ context.Context, h hostedchatservices.Host) (hostedchatservices.Target, error) {
+	if s.unlicensed != "" {
+		return hostedchatservices.Target{}, fmt.Errorf("%w: %s", hostedchatservices.ErrSkipped, s.unlicensed)
+	}
 	return hostedchatservices.Target{
 		Workspace: chatlive.Workspace{ID: "T0TEST", Name: "Test workspace"}, Channel: h.Getenv("LAB_TALK_CHANNEL_ID"), Member: member,
 		Identifiers: []evidence.Identifier{{Key: "member", Value: member}, {Key: "workspace", Value: "T0TEST"}},
@@ -68,10 +78,20 @@ func (s *service) Check(_ context.Context, h hostedchatservices.Host) (hostedcha
 	}, s.did("check")
 }
 
-func (s *service) Relay(hostedchatservices.Host, hostedchatservices.Target) http.Handler {
+func (s *service) Open(_ context.Context, h hostedchatservices.Host, _ hostedchatservices.Target) (hostedchatservices.Session, error) {
+	if h.Directory == "" {
+		return hostedchatservices.Session{}, errRefused
+	}
 	r := chi.NewRouter()
 	r.Get(chatlive.WorkspacePath, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"id":"T0TEST"}`) })
-	return r
+	session := hostedchatservices.Session{Relay: r, Channel: s.channel}
+	if s.channel != "" {
+		h.Identifier(s.channel, "channel")
+	}
+	if s.closes {
+		session.Close = func(context.Context) error { return s.did("close") }
+	}
+	return session, s.did("open")
 }
 
 func (s *service) Clean(context.Context, hostedchatservices.Host) (int, error) {
@@ -94,6 +114,9 @@ func (d docker) Preflight(context.Context, testinfrastructure.Run) (testinfrastr
 func (d docker) Up(_ context.Context, r testinfrastructure.Run) (journal.Deployment, error) {
 	if d.refuses["docker journal"] {
 		return journal.Deployment{}, errRefused
+	}
+	if err := journal.WriteJSON(filepath.Join(r.Directory, journal.File), journal.Deployment{Owner: r.Owner}); err != nil {
+		return journal.Deployment{}, err
 	}
 	return journal.Deployment{Owner: r.Owner}, d.did("docker up")
 }
@@ -270,9 +293,9 @@ func TestUnitAChatRunPostsThroughItsRelayAndLeavesNothing(t *testing.T) {
 		if (err != nil) != fails || result.Passed == fails || result.ChatService != "talk" || result.Narrowed != nil || result.TerraformVersion != "1.2.3" {
 			t.Fatalf("the run ended with %+v, %v", result, err)
 		}
-		want := []string{"check", "docker preflight", "clean", "docker up", "docker attach", "test", "clean", "docker down"}
+		want := []string{"check", "docker preflight", "clean", "open", "docker up", "docker attach", "test", "clean", "docker down"}
 		if fails {
-			want = slices.Insert(want, 6, "diagnostics")
+			want = slices.Insert(want, 7, "diagnostics")
 		}
 		if !slices.Equal(r.events, want) {
 			t.Errorf("the run did %q, want %q", r.events, want)
@@ -333,11 +356,13 @@ func TestUnitAChatRunThatCannotStartSaysWhyAndOwnsNothing(t *testing.T) {
 		"no settings":     {func(r *run) { r.env = []string{"PATH=/bin"} }, "talk needs the hosted-chat-services environment's CHAT_TALK_TOKEN, CHAT_TALK_CHANNEL_ID, which are not set", nil},
 		"a refused check": {func(r *run) { r.service.refuses["check"] = true }, "the service answered refused", []string{"check"}},
 		"no Docker":       {func(r *run) { r.service.refuses["docker preflight"] = true }, "the Docker services: the service answered refused", []string{"check", "docker preflight"}},
-		"no deletion":     {func(r *run) { r.service.refuses["clean"] = true }, "delete an earlier run's messages: the service answered refused", []string{"check", "docker preflight", "clean"}},
-		"no journal":      {func(r *run) { r.service.refuses["docker journal"] = true }, "the Docker services: the service answered refused", []string{"check", "docker preflight", "clean"}},
+		"no deletion":     {func(r *run) { r.service.refuses["clean"] = true }, "remove what an earlier run left: the service answered refused", []string{"check", "docker preflight", "clean"}},
+		"no journal":      {func(r *run) { r.service.refuses["docker journal"] = true }, "the Docker services: the service answered refused", []string{"check", "docker preflight", "clean", "open", "clean", "close"}},
+		"no opening":      {func(r *run) { r.service.refuses["open"] = true }, "open talk for the run: the service answered refused", []string{"check", "docker preflight", "clean", "open", "clean", "close"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRun(t)
+			r.service.closes = true
 			c.change(r)
 			result, err := r.suite()
 			if err == nil || !strings.Contains(err.Error(), c.want) || result.Passed || !strings.Contains(result.Error, c.want) || result.Skipped != "" {
@@ -365,7 +390,7 @@ func TestUnitAChatRunWhoseMessagesRemainFails(t *testing.T) {
 		return lateRefusal{docker{r.service, chat}}
 	}
 	result, err := r.suite()
-	if err == nil || result.Passed || !strings.Contains(result.CleanupError, "delete the run's messages from talk: the service answered refused") ||
+	if err == nil || result.Passed || !strings.Contains(result.CleanupError, "remove what the run left at talk: the service answered refused") ||
 		r.events[len(r.events)-2] != "docker down" {
 		t.Errorf("messages that remain: %+v, %v after %q", result, err, r.events)
 	}
@@ -431,5 +456,47 @@ func TestUnitOnlyARunProvisionsTheChatServices(t *testing.T) {
 	}
 	if err := r.p.Diagnostics(t.Context(), testinfrastructure.Run{}); err != nil {
 		t.Errorf("Diagnostics = %v", err)
+	}
+}
+
+func TestUnitAChatServiceWithoutALicenceIsSkipped(t *testing.T) {
+	r := newRun(t)
+	r.service.unlicensed = "the subscription of " + channel + " has ended"
+	const want = "the subscription of [credential] has ended"
+	result, err := r.suite()
+	if err != nil || result.Passed || result.Error != "" || result.Skipped != want || result.ChatService != "talk" || len(r.events) != 0 {
+		t.Errorf("the run ended with %+v, %v after %q", result, err, r.events)
+	}
+	var recorded journal.Result
+	if err := journal.ReadJSON(filepath.Join(r.o.Directory, journal.ResultFile), &recorded); err != nil || recorded.Passed || recorded.Skipped != want || recorded.Error != "" {
+		t.Errorf("result.json = %+v, %v", recorded, err)
+	}
+}
+
+func TestUnitAChatRunPostsToTheChannelMadeForIt(t *testing.T) {
+	r := newRun(t)
+	r.service.channel, r.service.closes = "C0MADE", true
+	result, err := r.suite()
+	if err != nil || !result.Passed || r.manifest.Chat.Channel != "C0MADE" {
+		t.Fatalf("the run ended with %+v, %v in %+v", result, err, r.manifest)
+	}
+	if want := []string{"check", "docker preflight", "clean", "open", "docker up", "docker attach", "test", "close", "clean", "docker down"}; !slices.Equal(r.events, want) {
+		t.Errorf("the run did %q, want %q", r.events, want)
+	}
+	if !strings.Contains(r.out.String(), "::add-mask::C0MADE\n") {
+		t.Errorf("the log can name the channel: %s", r.out.String())
+	}
+	r.publishes()
+}
+
+// A run that is killed while the service opens has no Docker services yet.
+func TestUnitACleanupBeforeTheServicesDeletesWhatTheRunLeft(t *testing.T) {
+	r := newRun(t)
+	if err := journal.WriteJSON(filepath.Join(r.o.Directory, hostedchatservices.RecordFile), map[string]string{"service": "talk"}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := r.p.Down(t.Context(), testinfrastructure.Run{Directory: r.o.Directory})
+	if err != nil || !c.Passed || !slices.Equal(r.events, []string{"check", "clean"}) {
+		t.Errorf("Down = %+v, %v after %q", c, err, r.events)
 	}
 }

@@ -1,6 +1,7 @@
 package chatlive
 
 import (
+	"bytes"
 	"context"
 	_ "embed" // the test app's manifest
 	"encoding/json"
@@ -39,6 +40,12 @@ const (
 	WorkspacePath = "/run/workspace"
 	MessagesPath  = "/run/messages"
 	AnswersPath   = "/run/answers"
+	// The paths of a service whose app the scenario adds, removes and gives
+	// channels, and which calls the server itself.
+	BotPath      = "/run/bot"
+	ServerPath   = "/run/server"
+	AppPath      = "/run/app"
+	ChannelsPath = "/run/channels"
 	// AnswerPrefix starts every address whose requests the relay keeps.
 	AnswerPrefix = "/answers/"
 )
@@ -67,8 +74,9 @@ type Answer struct {
 // ErrRelay is returned for what could not be read, with the relay's reason.
 var ErrRelay = errors.New("read the chat service through the relay")
 
-// readBound bounds one read, which waits for the service's rate limit.
-const readBound = time.Minute
+// readBound bounds one call, which waits for the service's rate limit, or
+// until it takes a change it refuses while an earlier one settles.
+const readBound = 3 * time.Minute
 
 // Relay reads a run's chat service.
 type Relay struct {
@@ -83,6 +91,59 @@ func New(origin string) *Relay {
 
 // AnswerURL is an address of the relay's that keeps what is sent to it.
 func (r *Relay) AnswerURL(name string) string { return r.origin + AnswerPrefix + name }
+
+// Bot is the run's bot as an account enters it. Secret is made for the run, and
+// only its relay takes it.
+type Bot struct {
+	Tenant string `json:"tenant"`
+	App    string `json:"app"`
+	Secret string `json:"secret"`
+}
+
+// Server is where the service's requests to the bot go.
+type Server struct {
+	Address string `json:"address"`
+}
+
+// Channel is a channel of the run's.
+type Channel struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Bot is the run's bot.
+func (r *Relay) Bot(ctx context.Context) (Bot, error) { return read[Bot](ctx, r, BotPath) }
+
+// Attach sends the service's requests to the bot on to address, the messaging
+// endpoint of a server on loopback, or nowhere for "".
+func (r *Relay) Attach(ctx context.Context, address string) error {
+	_, err := call[struct{}](ctx, r, http.MethodPut, ServerPath, Server{Address: address})
+	return err
+}
+
+// AddApp adds the run's app to its team.
+func (r *Relay) AddApp(ctx context.Context) error {
+	_, err := call[struct{}](ctx, r, http.MethodPut, AppPath, nil)
+	return err
+}
+
+// RemoveApp removes the run's app from its team, if it is there.
+func (r *Relay) RemoveApp(ctx context.Context) error {
+	_, err := call[struct{}](ctx, r, http.MethodDelete, AppPath, nil)
+	return err
+}
+
+// CreateChannel makes a channel of the run's in the team. The relay names it so
+// that a later run can tell whose it is.
+func (r *Relay) CreateChannel(ctx context.Context, name string) (Channel, error) {
+	return call[Channel](ctx, r, http.MethodPost, ChannelsPath, Channel{Name: name})
+}
+
+// DeleteChannel deletes a channel of the run's.
+func (r *Relay) DeleteChannel(ctx context.Context, id string) error {
+	_, err := call[struct{}](ctx, r, http.MethodDelete, ChannelsPath, Channel{ID: id})
+	return err
+}
 
 // Workspace is where the run's app is installed.
 func (r *Relay) Workspace(ctx context.Context) (Workspace, error) {
@@ -101,8 +162,16 @@ func (r *Relay) Answers(ctx context.Context) ([]Answer, error) {
 }
 
 func read[T any](ctx context.Context, r *Relay, path string) (T, error) {
+	return call[T](ctx, r, http.MethodGet, path, nil)
+}
+
+func call[T any](ctx context.Context, r *Relay, method, path string, in any) (T, error) {
 	var out T
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.origin+path, nil)
+	sent, err := json.Marshal(in)
+	if err != nil {
+		return out, fmt.Errorf("%w: %w", ErrRelay, err)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, r.origin+path, bytes.NewReader(sent))
 	if err != nil {
 		return out, fmt.Errorf("%w: %w", ErrRelay, err)
 	}

@@ -101,13 +101,16 @@ has the details per provider.
 **Stands up.** For the one chat service `--chat-service` names: a relay on
 the runner's loopback address, inside the process of `infraweave-lab run`,
 and one `local-docker-services` deployment. The relay alone holds the
-service's token. The channel and the app are a maintainer's, made once;
-the run empties the channel of the app's messages before it starts.
+service's credentials. For `teams` also a quick tunnel, which the bot's
+messaging endpoint leads to while the run lasts, and a channel for the run.
+The apps, the Slack channel and the team are a maintainer's, made once; the
+run removes what an earlier one left there before it starts.
 
 **Terraform roots.** `test/terraform/local-docker-services`.
 
-**Removed by.** Every exit path stops the relay, deletes the app's messages
-from the channel, reads the channel again and removes the Docker services.
+**Removed by.** Every exit path stops the relay and the tunnel, deletes the
+app's messages from the Slack channel, or the runs' channels, the app and the
+bot's endpoint in Teams, and removes the Docker services.
 `infraweave-lab down` finishes in another process what an interrupted run
 left. [`chat-service-integration`](chat-service-integration.md#cleanup-and-readback)
 has the details.

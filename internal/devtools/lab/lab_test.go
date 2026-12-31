@@ -223,7 +223,7 @@ func TestUnitVersionControlProviderMatrixCommandRefusesOtherProfiles(t *testing.
 // refuses a capability profile that runs on other infrastructure.
 func TestUnitChatServiceMatrixIsTheRegistry(t *testing.T) {
 	out, errOut, code := run(t, "matrix", "chat-services", "--hosting-environment", "local-machine", "--capability-profile", "chat-service-integration")
-	if code != 0 || out != `{"include":[{"chatService":"slack"}]}`+"\n" || !slices.Equal(ChatServices(), []string{"slack"}) {
+	if code != 0 || out != `{"include":[{"chatService":"slack"},{"chatService":"teams"}]}`+"\n" || !slices.Equal(ChatServices(), []string{"slack", "teams"}) {
 		t.Errorf("chat-services = %q (%d, %s) of %v", out, code, errOut, ChatServices())
 	}
 	for _, name := range []string{"policy-workflows", "nothing"} {

@@ -34,28 +34,15 @@ type slackLive struct {
 	// before are the messages earlier scenarios of the run left.
 	before   []string
 	requests int
-	kept     map[string]string
 	channels channels
 }
 
 func registerSlackLive(sc *godog.ScenarioContext, w *harness.World) {
-	s := &slackLive{w: w, scenario: rand.Text(), kept: map[string]string{}}
+	s := &slackLive{w: w, scenario: rand.Text()}
 	s.channels = channels{w: w, read: s.read}
 	s.channels.register(sc, "the live channel")
 	harness.ProcessOnly(sc, `^the run's Slack workspace and two infraweave servers, A and B$`, s.start)
 	harness.ProcessOnly(sc, `^token "(\w+)" connects the run's Slack workspace with an app of the account's own through ([AB])$`, s.connect)
-	harness.ProcessOnly(sc, `^message (\d+) of the live channel "(\w+)" is kept as "(\w+)"$`, func(ctx context.Context, n int, channel, name string) error {
-		m, err := s.message(ctx, n, channel)
-		s.kept[name] = m.id
-		return err
-	})
-	harness.ProcessOnly(sc, `^message (\d+) of the live channel "(\w+)" is still the message "(\w+)"$`, func(ctx context.Context, n int, channel, name string) error {
-		m, err := s.message(ctx, n, channel)
-		if err == nil && m.id != s.kept[name] {
-			err = fmt.Errorf("%w: message %d is another than %s", harness.ErrStep, n, name)
-		}
-		return err
-	})
 	harness.ProcessOnly(sc, `^the run's member sends "/infraweave ([^"]*)" in the live channel through ([AB])$`, func(ctx context.Context, text, replica string) error {
 		trigger, answers := s.next()
 		return s.send(ctx, commandForm(text, s.workspace.ID, w.IDs["channel"], w.IDs["member"], trigger, answers), replica)
@@ -74,12 +61,8 @@ func (s *slackLive) start(ctx context.Context) error {
 	if s.workspace, err = s.relay.Workspace(ctx); err != nil {
 		return err //nolint:wrapcheck // the relay names itself
 	}
-	left, err := s.relay.Messages(ctx)
-	if err != nil {
-		return err //nolint:wrapcheck // as above
-	}
-	for _, one := range left {
-		s.before = append(s.before, one.ID)
+	if s.before, err = before(ctx, s.relay); err != nil {
+		return err
 	}
 	s.w.IDs["workspace"], s.w.IDs["channel"], s.w.IDs["member"] = s.workspace.ID, m.Chat.Channel, m.Chat.Member
 	s.w.Settings["slack"] = map[string]any{"url": m.Chat.RelayURL, "answers_url": m.Chat.RelayURL}
@@ -117,33 +100,7 @@ func (s *slackLive) connect(ctx context.Context, token, replica string) error {
 // read are the messages of this scenario. The run has one channel, whatever
 // a scenario calls it.
 func (s *slackLive) read(ctx context.Context, _ string) ([]posted, error) {
-	all, err := s.relay.Messages(ctx)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // as above
-	}
-	var out []posted
-	for _, m := range all {
-		if slices.Contains(s.before, m.ID) {
-			continue
-		}
-		one := posted{id: m.ID, root: m.Thread, body: m.Body}
-		if m.Edited {
-			one.edits = 1
-		}
-		out = append(out, one)
-	}
-	return out, nil
-}
-
-func (s *slackLive) message(ctx context.Context, n int, channel string) (posted, error) {
-	all, err := s.read(ctx, channel)
-	if err != nil {
-		return posted{}, err
-	}
-	if len(all) < n {
-		return posted{}, fmt.Errorf("%w: the channel has %s", harness.ErrStep, texts(all))
-	}
-	return all[n-1], nil
+	return since(ctx, s.relay, s.before)
 }
 
 // next is the trigger of the next command or button, and where it can be
@@ -162,7 +119,7 @@ func (s *slackLive) send(ctx context.Context, form url.Values, replica string) e
 // press sends what Slack sends for a button of message n, with the data the
 // button has in Slack.
 func (s *slackLive) press(ctx context.Context, action string, n int, channel, replica string) error {
-	m, err := s.message(ctx, n, channel)
+	m, err := s.channels.message(ctx, n, channel)
 	if err != nil {
 		return err
 	}

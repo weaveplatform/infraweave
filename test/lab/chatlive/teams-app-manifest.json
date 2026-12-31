@@ -1,0 +1,88 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.25/MicrosoftTeams.schema.json",
+  "accentColor": "#1F2A44",
+  "bots": [
+    {
+      "botId": "{app}",
+      "commandLists": [
+        {
+          "commands": [
+            {
+              "description": "Show what infraweave can do in this channel",
+              "title": "help"
+            },
+            {
+              "description": "Show a stack's runs in this channel: subscribe <stack>",
+              "title": "subscribe"
+            },
+            {
+              "description": "Stop showing a stack's runs in this channel: unsubscribe <stack>",
+              "title": "unsubscribe"
+            },
+            {
+              "description": "Trigger a tracked run of a stack: trigger <stack>",
+              "title": "trigger"
+            }
+          ],
+          "scopes": [
+            "team"
+          ]
+        }
+      ],
+      "scopes": [
+        "team"
+      ]
+    }
+  ],
+  "description": {
+    "full": "Shows the runs of the infraweave server infraweave.example.com in the channels that follow them, where people can confirm, discard and trigger runs.",
+    "short": "Follow and act on infrastructure runs"
+  },
+  "developer": {
+    "name": "infraweave",
+    "privacyUrl": "https://github.com/weaveplatform/infraweave",
+    "termsOfUseUrl": "https://github.com/weaveplatform/infraweave/blob/main/LICENSE",
+    "websiteUrl": "https://github.com/weaveplatform/infraweave"
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "id": "{app}",
+  "manifestVersion": "1.25",
+  "name": {
+    "full": "infraweave at infraweave.example.com",
+    "short": "infraweave"
+  },
+  "supportsChannelFeatures": "tier1",
+  "validDomains": [
+    "infraweave.example.com"
+  ],
+  "version": "1.0.0",
+  "webApplicationInfo": {
+    "id": "{app}",
+    "resource": "https://infraweave.example.com"
+  },
+  "authorization": {
+    "permissions": {
+      "resourceSpecific": [
+        {
+          "name": "ChannelMessage.Read.Group",
+          "type": "Application"
+        },
+        {
+          "name": "ChannelSettings.Read.Group",
+          "type": "Application"
+        },
+        {
+          "name": "Channel.Create.Group",
+          "type": "Application"
+        },
+        {
+          "name": "Channel.Delete.Group",
+          "type": "Application"
+        }
+      ]
+    }
+  }
+}

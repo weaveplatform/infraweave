@@ -16,7 +16,7 @@
 // read the run's manifest with a vcs section, checked as a deployed
 // target's, whose webhooks go to the deployment's public URL.
 // A chat run's manifest names the relay its scenarios reach the chat service
-// through, never the service's token, which the relay alone holds.
+// through, never the service's credentials, which the relay alone holds.
 //
 // Decode validates a manifest strictly, refusing an unknown key, another
 // schema, an owner outside iw-lab-*, a suite the catalog lacks, or a

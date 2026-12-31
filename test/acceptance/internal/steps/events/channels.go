@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
+	"github.com/weaveplatform/infraweave/test/lab/chatlive"
 )
 
 // posted is a message of a chat system's channel. Root is the ID of the one it
@@ -28,9 +29,53 @@ type channels struct {
 	read func(ctx context.Context, channel string) ([]posted, error)
 }
 
+// before are the IDs of the messages in the run's channel, which earlier
+// scenarios left.
+func before(ctx context.Context, relay *chatlive.Relay) ([]string, error) {
+	all, err := relay.Messages(ctx)
+	ids := make([]string, len(all))
+	for i, m := range all {
+		ids[i] = m.ID
+	}
+	return ids, err //nolint:wrapcheck // the relay names itself
+}
+
+// since are the messages in the run's channel but those of before.
+func since(ctx context.Context, relay *chatlive.Relay, before []string) ([]posted, error) {
+	all, err := relay.Messages(ctx)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // as above
+	}
+	var out []posted
+	for _, m := range all {
+		if slices.Contains(before, m.ID) {
+			continue
+		}
+		one := posted{id: m.ID, root: m.Thread, body: m.Body}
+		if m.Edited {
+			one.edits = 1
+		}
+		out = append(out, one)
+	}
+	return out, nil
+}
+
 // register adds the steps about what is in a channel, which called names, such
 // as "the channel".
 func (c channels) register(sc *godog.ScenarioContext, called string) {
+	kept := map[string]string{}
+	harness.ProcessOnly(sc, `^message (\d+) of `+called+` "(\w+)" is kept as "(\w+)"$`, func(ctx context.Context, n int, channel, name string) error {
+		m, err := c.message(ctx, n, channel)
+		kept[name] = m.id
+		return err
+	})
+	harness.ProcessOnly(sc, `^message (\d+) of `+called+` "(\w+)" is still the message "(\w+)"$`, func(ctx context.Context, n int, channel, name string) error {
+		m, err := c.message(ctx, n, channel)
+		if err == nil && m.id != kept[name] {
+			err = fmt.Errorf("%w: message %d is another than %s", harness.ErrStep, n, name)
+		}
+		return err
+	})
 	harness.ProcessOnly(sc, `^`+called+` "(\w+)" eventually has (\d+) messages?$`, func(ctx context.Context, channel string, want int) error {
 		return c.eventually(ctx, channel, "as many messages", func(all []posted) bool { return len(all) == want })
 	})
@@ -62,6 +107,17 @@ func (c channels) register(sc *godog.ScenarioContext, called string) {
 	})
 }
 
+func (c channels) message(ctx context.Context, n int, channel string) (posted, error) {
+	all, err := c.read(ctx, channel)
+	if err != nil {
+		return posted{}, err
+	}
+	if len(all) < n {
+		return posted{}, fmt.Errorf("%w: the channel has %s", harness.ErrStep, texts(all))
+	}
+	return all[n-1], nil
+}
+
 func (c channels) eventually(ctx context.Context, channel, what string, met func([]posted) bool) error {
 	var last []posted
 	err := deps.Eventually(ctx, what+" in the channel "+channel, func(ctx context.Context) (bool, error) {
@@ -79,14 +135,11 @@ func (c channels) eventually(ctx context.Context, channel, what string, met func
 }
 
 func (c channels) says(ctx context.Context, n int, channel string, lines *godog.Table, want bool) error {
-	all, err := c.read(ctx, channel)
+	m, err := c.message(ctx, n, channel)
 	if err != nil {
 		return err
 	}
-	if len(all) < n {
-		return fmt.Errorf("%w: the channel has %s", harness.ErrStep, texts(all))
-	}
-	text := textOf(all[n-1])
+	text := textOf(m)
 	for _, row := range lines.Rows {
 		if line := c.w.Resolve(row.Cells[0].Value); strings.Contains(text, line) != want {
 			return fmt.Errorf("%w: saying %q is %t: %s", harness.ErrStep, line, !want, text)

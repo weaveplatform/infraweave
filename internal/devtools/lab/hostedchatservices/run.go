@@ -27,11 +27,12 @@ import (
 func Tag(service string) string { return "@chat-service:" + service }
 
 // RunSuite runs the gherkin feature scenarios of the provisioner's service:
-// the channel is emptied of the app's messages, the relay starts beside the
-// Docker services, the scenarios run, and on every exit the relay stops, the
-// app's messages are deleted and the services removed. Neither the commands
-// it starts nor what it publishes hold the service's settings. It writes
-// result.json into the run directory, which must exist.
+// what earlier runs left there is deleted, the relay starts beside the Docker
+// services, the scenarios run, and on every exit the relay stops, what the run
+// left is deleted and the services removed. A service without a licence skips
+// the run, which then neither passes nor fails. Neither the commands it starts
+// nor what it publishes hold the service's settings. It writes result.json into
+// the run directory, which must exist.
 func (p *Provisioner) RunSuite(ctx context.Context, l acceptancerun.Lab, o acceptancerun.Options) (journal.Result, error) {
 	narrowed := o.Narrowed()
 	if p.Out == nil {
@@ -49,6 +50,9 @@ func (p *Provisioner) RunSuite(ctx context.Context, l acceptancerun.Lab, o accep
 	}
 	result, err := l.Run(ctx, p.leg(), o)
 	result.ChatService, result.Narrowed = p.Service, narrowed
+	if errors.Is(err, ErrSkipped) {
+		result.Skipped, result.Error, err = p.redact(reason(err)), "", nil
+	}
 	result.Error, result.CleanupError = p.redact(result.Error), p.redact(result.CleanupError)
 	p.mu.Lock()
 	err = p.redactor.ScrubError(err)
@@ -58,6 +62,12 @@ func (p *Provisioner) RunSuite(ctx context.Context, l acceptancerun.Lab, o accep
 		err = errors.Join(err, werr)
 	}
 	return result, err
+}
+
+// reason is why err skips a run, without the steps that led to it.
+func reason(err error) string {
+	_, why, _ := strings.Cut(err.Error(), ErrSkipped.Error()+": ")
+	return why
 }
 
 // lines writes whole lines to to, each changed.
@@ -127,6 +137,7 @@ type leg struct {
 	service Service
 	target  Target
 	relay   *http.Server
+	session Session
 }
 
 func (p *Provisioner) leg() *leg {
@@ -158,43 +169,62 @@ func (l *leg) Preflight(ctx context.Context, r testinfrastructure.Run) (testinfr
 	return pre, nil
 }
 
-// Up deletes what an earlier run left in the channel, records which service
-// the run reaches, starts the relay and then the Docker services. A run that
-// fails before the services' journal exists owns nothing, so its relay stops
-// here.
+// Up deletes what an earlier run left at the service, records which service
+// the run reaches, opens it, starts the relay and then the Docker services. A
+// run that fails before the services' journal exists has no Down, so what it
+// opened ends here.
 func (l *leg) Up(ctx context.Context, r testinfrastructure.Run) (journal.Deployment, error) {
 	h := l.p.host()
+	h.Directory = r.Directory
 	n, err := l.service.Clean(ctx, h)
 	if err != nil {
-		return journal.Deployment{}, fmt.Errorf("delete an earlier run's messages: %w", err)
+		return journal.Deployment{}, fmt.Errorf("remove what an earlier run left: %w", err)
 	}
 	if n > 0 {
-		line(r, fmt.Sprintf("%s: deleted %d messages an earlier run left", l.p.Service, n))
+		line(r, fmt.Sprintf("%s: deleted %d %s an earlier run left", l.p.Service, n, l.service.Spec().Leaves))
 	}
 	if err := journal.WriteJSON(filepath.Join(r.Directory, RecordFile), record{Service: l.p.Service}); err != nil {
 		return journal.Deployment{}, fmt.Errorf("the run's record: %w", err)
+	}
+	j, err := l.open(ctx, r, h)
+	if err != nil && j.Owner == "" {
+		ctx := context.WithoutCancel(ctx)
+		_, left := l.service.Clean(ctx, h)
+		err = errors.Join(err, l.stop(ctx), left)
+	}
+	return j, err
+}
+
+func (l *leg) open(ctx context.Context, r testinfrastructure.Run, h Host) (journal.Deployment, error) {
+	var err error
+	if l.session, err = l.service.Open(ctx, h, l.target); err != nil {
+		return journal.Deployment{}, fmt.Errorf("open %s for the run: %w", l.p.Service, err)
+	}
+	if l.session.Channel != "" {
+		l.chat.Channel = l.session.Channel
 	}
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		return journal.Deployment{}, fmt.Errorf("the relay: %w", err)
 	}
-	l.relay = &http.Server{Handler: l.service.Relay(h, l.target), ReadHeaderTimeout: 10 * time.Second}
+	l.relay = &http.Server{Handler: l.session.Relay, ReadHeaderTimeout: 10 * time.Second}
 	go func(s *http.Server) { _ = s.Serve(listener) }(l.relay)
 	l.chat.RelayURL = "http://" + listener.Addr().String()
 	j, err := l.docker.Up(ctx, r)
 	if err != nil {
 		err = fmt.Errorf("the Docker services: %w", err)
-		if j.Owner == "" {
-			l.stop()
-		}
 	}
 	return j, err
 }
 
-func (l *leg) stop() {
+func (l *leg) stop(ctx context.Context) error {
 	if l.relay != nil {
 		_ = l.relay.Close()
 	}
+	if l.session.Close == nil {
+		return nil
+	}
+	return l.session.Close(ctx)
 }
 
 func (l *leg) Attach(ctx context.Context, r testinfrastructure.Run, j journal.Deployment) (deployment.Manifest, error) {
@@ -206,8 +236,9 @@ func (l *leg) Diagnostics(ctx context.Context, r testinfrastructure.Run) error {
 }
 
 func (l *leg) Down(ctx context.Context, r testinfrastructure.Run) (journal.Cleanup, error) {
-	l.stop()
-	return l.p.remove(ctx, r, l.service, l.docker)
+	stopped := l.stop(ctx)
+	c, err := l.p.remove(ctx, r, l.service, l.docker)
+	return c, errors.Join(stopped, err)
 }
 
 func line(r testinfrastructure.Run, message string) {

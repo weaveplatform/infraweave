@@ -219,13 +219,14 @@ type VCS struct {
 
 // Chat is how a chat suite's scenarios reach their service: its name, the
 // origin on the runner's loopback address of the relay that alone holds the
-// service's token, the ID of the channel the run posts to, and the ID of the
-// member the scenarios name as acting. It carries no credential.
+// service's credentials, the ID of the channel the run posts to, and the ID of the
+// member the scenarios name as acting, "" for a service whose requests only the
+// service itself can sign. It carries no credential.
 type Chat struct {
 	Service  string `json:"service"`
 	RelayURL string `json:"relayUrl"`
 	Channel  string `json:"channel"`
-	Member   string `json:"member"`
+	Member   string `json:"member,omitempty"`
 }
 
 // Sources is the run's sources repository: its provider, always github,
@@ -596,8 +597,8 @@ func (d *Manifest) validateChat() error {
 	if c == nil {
 		return sectionError(sectionChat, "missing")
 	}
-	if c.Service == "" || c.Channel == "" || c.Member == "" {
-		return sectionError(sectionChat, "the service, its channel or the acting member is missing")
+	if c.Service == "" || c.Channel == "" {
+		return sectionError(sectionChat, "the service or its channel is missing")
 	}
 	if u, err := url.Parse(c.RelayURL); !loopback(c.RelayURL, "http") || err != nil || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 		return sectionError(sectionChat, "the relay's URL is not an HTTP origin on loopback")

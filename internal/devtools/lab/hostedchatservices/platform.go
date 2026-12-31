@@ -107,7 +107,7 @@ func (p *Provisioner) withoutSettings(environ []string) []string {
 }
 
 func (p *Provisioner) host() Host {
-	h := Host{Getenv: p.getenv, Client: p.Client, Now: p.Now, Wait: p.Wait, Secret: func(value string) { p.private(value, "credential") }}
+	h := Host{Getenv: p.getenv, Client: p.Client, Now: p.Now, Wait: p.Wait, Secret: func(value string) { p.private(value, "credential") }, Identifier: p.private}
 	if h.Client == nil {
 		h.Client = &http.Client{Timeout: time.Minute}
 	}

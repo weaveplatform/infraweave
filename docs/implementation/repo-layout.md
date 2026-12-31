@@ -286,7 +286,8 @@ infraweave/
 │   │   ├── deployment/            the deployment manifest's type and validation, the Kubernetes namespace rule,
 │   │   │                          owner-label verification and the worker-hosting schema
 │   │   ├── chatlive/              the gherkin feature scenarios' reach into a live chat service through the
-│   │   │                          run's relay, and the test Slack app's manifest
+│   │   │                          run's relay, the test Slack and Teams apps' manifests, and in msgraph/
+│   │   │                          the one user of Microsoft's Graph SDK
 │   │   ├── githubapp/             the GitHub App client infraweave-lab and the VCS steps share
 │   │   └── vcslive/               the gherkin feature scenarios' reach into a live version control provider:
 │   │                              webhook ingress, repository hooks, Git pushes and native feedback

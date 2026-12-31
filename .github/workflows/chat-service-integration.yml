@@ -14,11 +14,13 @@ name: go | local-machine · chat-service-integration
 # Each service is one leg calling infraweave-lab run --hosting-environment
 # local-machine --capability-profile chat-service-integration --chat-service
 # <service>, whose hosted-chat-services infrastructure checks the service's
-# settings, deletes what an earlier run left in the channel, starts the
-# relay that alone holds the service's token, and deletes the run's messages
+# settings, removes what an earlier run left there, starts the relay that
+# alone holds the service's credentials, and removes what the run left
 # afterwards. The settings are the hosted-chat-services environment's
-# secrets; a leg without them fails, naming them. No tunnel opens, and no
-# pull request runs the capability profile.
+# secrets; a leg without them fails, naming them. A leg whose service has no
+# licence is skipped: it posts no status, so the next night asks again. The
+# teams leg opens a tunnel, for Microsoft tells infraweave what happens in
+# the team. No pull request runs the capability profile.
 #
 # The job is informational: the quality gate does not need it, and a failure
 # opens an issue per service, or comments on the open one. The runs'
@@ -34,8 +36,8 @@ on:
 permissions:
   contents: read
 
-# A run deletes every message of its app in the channel, so one run at a
-# time uses it.
+# A run removes what runs left in the service's channel or team, so one run
+# at a time uses it.
 concurrency:
   group: chat-service-integration
   cancel-in-progress: false
@@ -126,6 +128,9 @@ jobs:
     timeout-minutes: 45
     # The environment's branch rule admits only main.
     environment: hosted-chat-services
+    outputs:
+      # Set by a leg that passed alone, so no other leg's end clears it.
+      passed: ${{ steps.run.outputs.passed }}
     permissions:
       contents: read
       issues: write
@@ -139,6 +144,12 @@ jobs:
       # secrets, so the IDs are secrets too.
       LAB_SLACK_CHANNEL_ID: ${{ secrets.CHAT_SLACK_CHANNEL_ID }}
       LAB_SLACK_MEMBER_ID: ${{ secrets.CHAT_SLACK_MEMBER_ID }}
+      LAB_TEAMS_TENANT_ID: ${{ secrets.CHAT_TEAMS_TENANT_ID }}
+      LAB_TEAMS_APP_ID: ${{ secrets.CHAT_TEAMS_APP_ID }}
+      LAB_TEAMS_CLIENT_SECRET: ${{ secrets.CHAT_TEAMS_CLIENT_SECRET }}
+      LAB_TEAMS_CATALOG_APP_ID: ${{ secrets.CHAT_TEAMS_CATALOG_APP_ID }}
+      LAB_TEAMS_TEAM_ID: ${{ secrets.CHAT_TEAMS_TEAM_ID }}
+      LAB_TEAMS_BOT_RESOURCE_ID: ${{ secrets.CHAT_TEAMS_BOT_RESOURCE_ID }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
@@ -190,21 +201,25 @@ jobs:
         env:
           SERVICE: ${{ matrix.chatService }}
         run: |
+          set -euo pipefail
           "$RUNNER_TEMP/bin/infraweave-lab" run --hosting-environment local-machine --capability-profile chat-service-integration \
             --chat-service "$SERVICE" --directory "$RUN_DIRECTORY" --summary "$GITHUB_STEP_SUMMARY"
+          if jq -e .passed "$RUN_DIRECTORY/result.json" >/dev/null; then
+            echo passed=true >> "$GITHUB_OUTPUT"
+          fi
 
-      # The run removes what it provisioned and deletes its messages on every
-      # exit it handles; this does both for what a cancelled job left, and
-      # reads back absence again. A run that provisioned nothing left no
-      # journal, and no message either.
+      # The run removes what it provisioned and what it left at the service on
+      # every exit it handles; this does both for what a cancelled job left,
+      # and reads back absence again. A run that reached no service left no
+      # record of one.
       - name: Remove what an interrupted run left
-        if: always() && hashFiles('test/acceptance/out/lab/local-machine/chat-service-integration/deployment.json') != ''
+        if: always() && hashFiles('test/acceptance/out/lab/local-machine/chat-service-integration/chat.json') != ''
         run: '"$RUNNER_TEMP/bin/infraweave-lab" down --directory "$RUN_DIRECTORY"'
 
-      # A failed leg posts nothing, so the service's last pass stays the
-      # commit that passed and the next night runs it again.
+      # A failed or skipped leg posts nothing, so the service's last pass stays
+      # the commit that passed and the next night runs it again.
       - name: Post the chat service's commit status
-        if: success() && github.ref == 'refs/heads/main'
+        if: success() && steps.run.outputs.passed == 'true' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -270,7 +285,7 @@ jobs:
   coverage:
     name: 'publish coverage · local-machine · chat-service-integration'
     needs: [changed, chat-service-integration]
-    if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
+    if: ${{ !cancelled() && needs.chat-service-integration.outputs.passed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

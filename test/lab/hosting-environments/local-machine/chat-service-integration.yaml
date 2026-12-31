@@ -1,8 +1,9 @@
 # The @chat-service-integration scenarios against each chat service's real
 # API, one run per service: --chat-service <service> names the service as its
-# @chat-service: tag's suffix. A server the runner starts posts to the
+# @chat-service: tag's suffix. A server the runner starts reaches the
 # service through a relay on the runner's loopback address, which alone holds
-# the service's token, so no request from outside reaches the runner.
+# the service's credentials. Only Teams reaches the runner, through a tunnel
+# that answers the bot's messaging endpoint alone.
 runTriggerCadence: nightly-if-changed
 target: process
 provisionedTestInfrastructure: hosted-chat-services

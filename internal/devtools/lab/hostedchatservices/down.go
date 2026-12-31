@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
@@ -24,14 +26,15 @@ type record struct {
 // chat section.
 type Cleanup struct {
 	Service string `json:"service"`
-	// Deleted is how many of the app's messages were still in the channel.
+	// Deleted is how many messages or channels were still at the service.
 	Deleted int    `json:"deleted"`
 	Error   string `json:"error,omitempty"`
 }
 
-// Down deletes the app's messages and removes the Docker services of the run
-// in r.Directory, in another process than the one that ran it, whose relay
-// ended with it. Running it again verifies again that nothing is left.
+// Down deletes what the run left at its service and removes the Docker
+// services of the run in r.Directory, in another process than the one that ran
+// it, whose relay ended with it. Running it again verifies again that nothing
+// is left.
 func (p *Provisioner) Down(ctx context.Context, r testinfrastructure.Run) (journal.Cleanup, error) {
 	var rec record
 	if err := journal.ReadJSON(filepath.Join(r.Directory, RecordFile), &rec); err != nil {
@@ -55,8 +58,9 @@ func (p *Provisioner) Down(ctx context.Context, r testinfrastructure.Run) (journ
 	return c, errors.Join(err, p.scrub(r.Directory))
 }
 
-// remove deletes the app's messages, removes the Docker services whether or
-// not that failed, and adds what became of the messages to cleanup.json.
+// remove deletes what the run left at service, removes the Docker services
+// whether or not that failed, and adds what became of it to cleanup.json. A run
+// that ended before the services' journal started none.
 func (p *Provisioner) remove(ctx context.Context, r testinfrastructure.Run, service Service, docker testinfrastructure.Provisioner) (journal.Cleanup, error) {
 	h := p.host()
 	chat := Cleanup{Service: service.Spec().Name}
@@ -66,9 +70,12 @@ func (p *Provisioner) remove(ctx context.Context, r testinfrastructure.Run, serv
 	}
 	if err != nil {
 		chat.Error = p.redact(err.Error())
-		err = fmt.Errorf("delete the run's messages from %s: %w", chat.Service, err)
+		err = fmt.Errorf("remove what the run left at %s: %w", chat.Service, err)
 	}
-	c, derr := docker.Down(ctx, r)
+	c, derr := journal.Cleanup{Owner: r.Owner, Passed: true}, error(nil)
+	if _, none := os.Stat(filepath.Join(r.Directory, journal.File)); !errors.Is(none, fs.ErrNotExist) {
+		c, derr = docker.Down(ctx, r)
+	}
 	raw, merr := json.Marshal(chat)
 	c.Chat = raw
 	if err = errors.Join(err, derr, merr); err != nil {

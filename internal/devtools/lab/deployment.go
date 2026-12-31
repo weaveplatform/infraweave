@@ -164,8 +164,8 @@ func newDown(t tools) *cobra.Command {
 		"manifest, acceptance.json, whose deployedOn names the infrastructure to act\n"+
 		"through; a hosted-vcs-providers run's journal names it, and\n"+
 		"down removes its phases, its provider's repositories, hooks, tunnel and\n"+
-		"container; a hosted-chat-services run's journal names it too, and down deletes\n"+
-		"its messages from the channel, which needs the service's settings;\n"+
+		"container; a hosted-chat-services run's journal names it too, and down removes\n"+
+		"what it left at the service, which needs the service's settings;\n"+
 		"a managed-cloud-platform run's journal names it as well, and down tears\n"+
 		"its clouds down through --run-state. Any other journal is refused. With\n"+
 		"--owner, a new or empty directory that down rebuilds the run into.\n"+

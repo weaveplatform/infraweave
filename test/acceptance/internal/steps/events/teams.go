@@ -31,6 +31,9 @@ var teamsBots = map[string]teamsapi.App{
 // teamsPerson is the Entra ID of who acts in Teams.
 const teamsPerson = "66666666-6666-4666-8666-666666666666"
 
+// teamsEndpoints starts the path of every bot's messaging endpoint.
+const teamsEndpoints = "/webhooks/teams/"
+
 type object = map[string]any
 
 // teams is the fake Microsoft of a scenario and its teams, by the name a
@@ -135,21 +138,27 @@ func (s *teams) team(bot, name, channels string) {
 }
 
 func (s *teams) enter(ctx context.Context, token, bot, replica, kept string) error {
-	app := teamsBots[bot]
-	r, err := s.w.Do(ctx, replica, token, http.MethodPost, "/api/v1/teams-app-config/set", api.TeamsAppConfigInput{TenantID: app.Tenant, AppID: app.ID, ClientSecret: app.Secret})
-	if err := expect(s.w, http.StatusOK, err); err != nil {
-		return err
+	id, err := enterBot(ctx, s.w, token, replica, teamsBots[bot])
+	s.w.IDs[kept] = id
+	return err
+}
+
+// enterBot gives the account of token the bot app, and answers what names it in
+// the address where Teams reaches it.
+func enterBot(ctx context.Context, w *harness.World, token, replica string, app teamsapi.App) (string, error) {
+	r, err := w.Do(ctx, replica, token, http.MethodPost, "/api/v1/teams-app-config/set", api.TeamsAppConfigInput{TenantID: app.Tenant, AppID: app.ID, ClientSecret: app.Secret})
+	if err := expect(w, http.StatusOK, err); err != nil {
+		return "", err
 	}
 	var config api.TeamsAppConfig
 	if err := json.Unmarshal(r.Body, &config); err != nil {
-		return fmt.Errorf("decode the bot: %w", err)
+		return "", fmt.Errorf("decode the bot: %w", err)
 	}
-	id, ok := strings.CutPrefix(config.MessagingEndpoint, s.w.Origin()+"/webhooks/teams/")
+	id, ok := strings.CutPrefix(config.MessagingEndpoint, w.Origin()+teamsEndpoints)
 	if !ok || id == "" {
-		return fmt.Errorf("%w: the bot's address is %s", harness.ErrStep, config.MessagingEndpoint)
+		return "", fmt.Errorf("%w: the bot's address is %s", harness.ErrStep, config.MessagingEndpoint)
 	}
-	s.w.IDs[kept] = id
-	return nil
+	return id, nil
 }
 
 func (s *teams) code(ctx context.Context, token, replica string) error {
@@ -252,7 +261,7 @@ func (s *teams) send(ctx context.Context, address, replica, bot string, token te
 	if unsigned {
 		token.Key = ""
 	}
-	r, err := s.fake.Signed(ctx, s.w.Base(replica)+"/webhooks/teams/"+s.w.Resolve(address), token, a)
+	r, err := s.fake.Signed(ctx, s.w.Base(replica)+teamsEndpoints+s.w.Resolve(address), token, a)
 	if err != nil {
 		return err
 	}

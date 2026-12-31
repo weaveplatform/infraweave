@@ -426,7 +426,7 @@ The provider a run tests against: `github`, `gitlab`, `bitbucket-cloud`, `bitbuc
 _Avoid_: VCS lab, provider, bitbucket-dc
 
 **Chat service**:
-The service a run posts to and reads back in a chat integration proof: `slack`.
+The service a run posts to and reads back in a chat integration proof: `slack` or `teams`.
 _Avoid_: chat provider, messenger, chat platform
 
 **Credential issuing path**:
