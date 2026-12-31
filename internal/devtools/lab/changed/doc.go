@@ -16,7 +16,10 @@
 // infrastructure's packages and the binaries it runs link, and the paths
 // main recorded its test binaries reading. Decide diffs the pass's commit
 // to HEAD and names each changed input with the rule that derived it. A
-// job without a capability profile lists its inputs by hand: path
+// scheduled run that the capability profile files declare, with
+// postgresNext, stress or vendorsUpstream, takes its packages, paths and
+// parallel job partitions from those files, and a change to one of them
+// counts. Any other job lists its inputs by hand: path
 // patterns, package patterns whose main-module dependencies and tests
 // count, parallel job partitions a test selection from the pass selects, and an
 // inputs file that differs from the one the pass uploaded as

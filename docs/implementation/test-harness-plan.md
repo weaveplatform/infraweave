@@ -114,13 +114,11 @@ profile. Unit tests have neither: `make test` runs them.
 Every `weekly-if-changed` platform capability profile also runs at
 `pre-release` and on `manual-dispatch`.
 
-Three runs that exist today have no row yet: the acceptance tests on the next
+Three runs run part of a capability profile: the acceptance tests on the next
 PostgreSQL version, the stress run, and the test that reads the upstream
-release indexes. The maintainer wants them placed under two themes kept apart
-— tests of database behaviour, and tests of dependencies moving to a newer
-version. Until that is designed, the job ids `postgres-next` and `stress` and
-`vendors-upstream.yml` stay as they are, and the two nightly jobs are named by
-their `postgres=next` and `stress=true` dimensions.
+release indexes. The profiles' files declare them, with `postgresNext`,
+`stress` and `vendorsUpstream`, and their jobs are named `postgres=next`,
+`stress=true` and `vendors=upstream`.
 
 ### How a run is named
 

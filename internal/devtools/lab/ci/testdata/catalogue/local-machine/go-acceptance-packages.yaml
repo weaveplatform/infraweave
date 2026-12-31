@@ -1,3 +1,6 @@
 runTriggerCadence: pull-request
 runs: go-packages
 provisionedTestInfrastructure: local-testcontainers
+vendorsUpstream:
+  package: ./internal/index
+  test: TestAccIndex

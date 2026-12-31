@@ -178,3 +178,29 @@ func TestUnitVersionControlProviderMatrixMarksTheOptionalProviders(t *testing.T)
 		t.Errorf("a profile off the hosted providers: %v", err)
 	}
 }
+
+// The stress matrix lists each parallel job partition a file's stress key
+// names, and the release index matrix the one test vendorsUpstream names.
+func TestUnitScheduledRunMatricesListWhatTheFilesDeclare(t *testing.T) {
+	t.Parallel()
+	want := []StressJob{
+		{CapabilityProfile: ProductFeatureAcceptance, ParallelJobPartition: "terraform-plans"},
+		{CapabilityProfile: ProductFeatureAcceptance, ParallelJobPartition: "terraform-vcs"},
+		{CapabilityProfile: ProductFeatureAcceptance, ParallelJobPartition: "terraform"},
+		{CapabilityProfile: ProductFeatureAcceptance, ParallelJobPartition: "run-credentials"},
+		{CapabilityProfile: ProductFeatureAcceptance, ParallelJobPartition: "runs"},
+	}
+	if got := StressMatrix(embedded(t))["include"]; !slices.Equal(got, want) {
+		t.Errorf("the stress matrix = %v; want %v", got, want)
+	}
+	upstream := []VendorsUpstreamJob{{CapabilityProfile: GoAcceptancePackages, Package: "./internal/vendors/internal/index", Test: "TestAccVendorsUpstream"}}
+	if got := VendorsUpstreamMatrix(embedded(t))["include"]; !slices.Equal(got, upstream) {
+		t.Errorf("the release index matrix = %v; want %v", got, upstream)
+	}
+	if got := StressMatrix(cadenceCatalog(t))["include"]; got == nil || len(got) != 0 {
+		t.Errorf("a catalogue that declares no stress gives %#v; want an empty include", got)
+	}
+	if got := VendorsUpstreamMatrix(cadenceCatalog(t))["include"]; got == nil || len(got) != 0 {
+		t.Errorf("a catalogue that declares no vendorsUpstream gives %#v; want an empty include", got)
+	}
+}

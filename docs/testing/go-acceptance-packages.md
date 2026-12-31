@@ -21,8 +21,9 @@ go-packages`) rather than gherkin feature scenarios.
 ## Run trigger cadence
 
 `pull-request` and `developer-machine`. The next-PostgreSQL run is
-`nightly-if-changed` and `manual-dispatch`; it has no capability profile
-file yet.
+`nightly-if-changed` and `manual-dispatch`, as is the release index run.
+The file declares both, with its `postgresNext` and `vendorsUpstream`
+keys.
 
 ## Selection
 
@@ -30,7 +31,7 @@ file yet.
 |---|---|
 | `pull-request` | every package on Go's cache from `main`, which skips the packages whose inputs are unchanged, when the test selection's `go-acceptance` is true: the Go tests run every package, or a package that read a changed file has `TestAcc` tests; the FIPS job when the test selection selects FIPS |
 | `main-publish` | what `pull-request` runs, when the Publish workflow runs the gate on a pushed commit no passing pull-request run tested |
-| `nightly-if-changed` | postgres=next (`nightly.yml`), when the store packages or the next major's image changed |
+| `nightly-if-changed` | postgres=next (`nightly.yml`), when the store packages or the next major's image changed; [vendors=upstream](#vendors-upstream) (`vendors-upstream.yml`), when a release index or its reader changed |
 
 Go's test cache selects the packages, as it does for
 [`go-unit-tests`](go-unit-tests.md): `infraweave-lab run` runs every
@@ -64,8 +65,10 @@ runs the first command with `--directory`, and
 `nightly.yml`, `local-machine · go-acceptance-packages · postgres=next` calls `make accept-go-packages`
 with `INFRAWEAVE_POSTGRES=next`. The job is a leg of the matrix
 `infraweave-lab matrix postgres-next` prints, because
-`go-acceptance-packages.yaml` declares `postgresNext: {}`: the whole
-capability profile runs on the next major.
+`go-acceptance-packages.yaml` declares `postgresNext` with no
+parallel job partition: the whole capability profile runs on the next
+major. The key's `packages` and `paths` are the store packages and the
+next major's image, whose change reruns every leg of the run.
 
 A `run` of `go-acceptance-packages` writes its coverage profile to
 `cover/go-acceptance-packages`, and its log and `result.json` to
@@ -77,6 +80,15 @@ The packages' own code against real dependencies in containers: the
 PostgreSQL stores, the object store drivers on the emulators, the queue
 and the key providers, and the recorded captures replayed against the
 code that reads them.
+
+### vendors-upstream
+
+The `vendors=upstream` run holds the release index readers to the
+vendors' real indexes, which pull requests read as recorded fixtures. The
+`vendorsUpstream` key names its one test and package, which
+`infraweave-lab matrix vendors-upstream` prints and
+`vendors-upstream.yml` runs. It never blocks a merge; a failure opens an
+issue, or comments on the open one.
 
 ## Evidence
 

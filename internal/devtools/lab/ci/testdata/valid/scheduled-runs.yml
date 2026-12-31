@@ -1,28 +1,41 @@
-name: unsettled
+name: scheduled runs
 on:
+  schedule:
+    - cron: '0 3 * * *'
   workflow_dispatch:
 jobs:
-  stress:
-    name: stress (${{ matrix.parallelJobPartition }})
-    strategy:
-      matrix:
-        parallelJobPartition: [core, runs]
-    runs-on: ubuntu-latest
-    steps:
-      - run: make accept
   changed:
     name: changed
     runs-on: ubuntu-latest
     outputs:
-      postgres-next-matrix: ${{ steps.matrix.outputs.postgres-next }}
+      stress: ${{ steps.stress.outputs.run }}
+      stress-matrix: ${{ steps.matrix.outputs.stress }}
+      upstream: ${{ steps.upstream.outputs.run }}
+      upstream-matrix: ${{ steps.matrix.outputs.upstream }}
     steps:
       - id: matrix
-        run: echo "postgres-next=$("$RUNNER_TEMP/infraweave-lab" matrix postgres-next)" >> "$GITHUB_OUTPUT"
-  postgres-next:
-    name: 'local-machine · ${{ matrix.capabilityProfile }} · postgres=next'
+        run: |
+          echo "stress=$("$RUNNER_TEMP/infraweave-lab" matrix stress)" >> "$GITHUB_OUTPUT"
+          echo "upstream=$("$RUNNER_TEMP/infraweave-lab" matrix vendors-upstream)" >> "$GITHUB_OUTPUT"
+      - id: stress
+        run: '"$RUNNER_TEMP/infraweave-lab" changed --workflow scheduled-runs.yml --job stress=true --scheduled-run stress'
+      - id: upstream
+        run: '"$RUNNER_TEMP/infraweave-lab" changed --workflow scheduled-runs.yml --job vendors=upstream --scheduled-run vendors-upstream --inputs indexes.json'
+  stress:
+    name: 'local-machine · ${{ matrix.capabilityProfile }} · stress=true · parallel-job-partition=${{ matrix.parallelJobPartition }}'
     needs: [changed]
+    if: needs.changed.outputs.stress == 'true'
     strategy:
-      matrix: ${{ fromJSON(needs.changed.outputs.postgres-next-matrix) }}
+      matrix: ${{ fromJSON(needs.changed.outputs.stress-matrix) }}
     runs-on: ubuntu-latest
     steps:
       - run: make accept
+  upstream:
+    name: 'local-machine · ${{ matrix.capabilityProfile }} · vendors=upstream'
+    needs: [changed]
+    if: needs.changed.outputs.upstream == 'true'
+    strategy:
+      matrix: ${{ fromJSON(needs.changed.outputs.upstream-matrix) }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: go test -run "^${TEST}$" "$PACKAGE"

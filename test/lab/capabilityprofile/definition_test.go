@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -863,5 +864,108 @@ func TestUnitChatServiceIntegrationRunsNightlyOnTheHostedChatServices(t *testing
 	}
 	if slices.Contains(ids(c.Definitions()), "aws/chat-service-integration") {
 		t.Error("a cloud hosting environment runs the chat services")
+	}
+}
+
+// The weekly stress run and the nightly release index run are declared by
+// the capability profile files they cover, and the next-PostgreSQL run's
+// change check has the store packages and the next major's image to read.
+func TestUnitScheduledRunsAreDeclaredByTheFilesTheyCover(t *testing.T) {
+	c := catalog(t)
+	features, err := c.Definition("local-machine", "product-feature-acceptance")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{
+		"terraform-plans",
+		"terraform-vcs",
+		"terraform",
+		"run-credentials",
+		"runs",
+	}; features.Stress == nil ||
+		!slices.Equal(features.Stress.ParallelJobPartitions, want) {
+		t.Errorf("stress is %+v; want the parallel job partitions %q", features.Stress, want)
+	}
+	packages, err := c.Definition("local-machine", "go-acceptance-packages")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (capabilityprofile.VendorsUpstream{Package: "./internal/vendors/internal/index", Test: "TestAccVendorsUpstream"}); packages.VendorsUpstream == nil ||
+		*packages.VendorsUpstream != want {
+		t.Errorf("vendorsUpstream is %+v; want %+v", packages.VendorsUpstream, want)
+	}
+	next := packages.PostgresNext
+	if next == nil || !slices.Equal(next.Packages, []string{"./internal/.../pg", "./internal/platform/sql/...", "./internal/platform/queue/..."}) ||
+		!slices.Equal(next.Paths, []string{"test/deps/images.go"}) {
+		t.Errorf("postgresNext is %+v; want the store packages and the next major's image", next)
+	}
+}
+
+// A scheduled run's key is refused on a capability profile the run cannot
+// run, and for a partition, package, path or test it could not find.
+func TestUnitScheduledRunsRefuseWhatTheyCannotRun(t *testing.T) {
+	disk := onDisk(t)
+	parse := func(file, data string) error {
+		fsys := fstest.MapFS{capabilityprofile.PlacementFile: disk[capabilityprofile.PlacementFile], file: {Data: []byte(data)}}
+		_, err := capabilityprofile.Parse(fsys)
+		return err
+	}
+	placed := localProfile + "gherkinPlacement: parallel-job-partitions\n"
+	packages := "runTriggerCadence: pull-request\nruns: go-packages\nprovisionedTestInfrastructure: local-testcontainers\n"
+	docker := "runTriggerCadence: pull-request\ntarget: process\nprovisionedTestInfrastructure: local-docker-services\ngherkinFeaturePath: features\n"
+	upstream := "vendorsUpstream:\n  package: ./internal/vendors\n  test: TestAccVendors\n"
+	for name, data := range map[string]string{
+		"stress":           placed + "stress:\n  parallelJobPartitions: [core, runs]\n",
+		"vendors-upstream": packages + upstream,
+		"next-inputs":      packages + "postgresNext:\n  packages: [./internal/.../pg]\n  paths: [test/deps/images.go, test/deps/]\n",
+	} {
+		if err := parse("local-machine/"+name+".yaml", data); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, c := range map[string]struct{ data, key string }{
+		"stress-unknown-partition": {placed + "stress:\n  parallelJobPartitions: [core, nightly]\n", "stress.parallelJobPartitions"},
+		"stress-partition-twice":   {placed + "stress:\n  parallelJobPartitions: [core, core]\n", "stress.parallelJobPartitions"},
+		"stress-no-partition":      {placed + "stress: {}\n", "stress.parallelJobPartitions"},
+		"stress-of-packages":       {packages + "stress:\n  parallelJobPartitions: [core]\n", "stress.parallelJobPartitions"},
+		"stress-on-docker":         {docker + "stress:\n  parallelJobPartitions: [core]\n", "stress"},
+		"vendors-of-features":      {placed + upstream, "vendorsUpstream"},
+		"vendors-no-package":       {packages + "vendorsUpstream:\n  test: TestAccVendors\n", "vendorsUpstream.package"},
+		"vendors-pattern":          {packages + "vendorsUpstream:\n  package: ./internal/...\n  test: TestAccVendors\n", "vendorsUpstream.package"},
+		"vendors-no-test":          {packages + "vendorsUpstream:\n  package: ./internal/vendors\n", "vendorsUpstream.test"},
+		"vendors-unit-test":        {packages + "vendorsUpstream:\n  package: ./internal/vendors\n  test: TestUnitVendors\n", "vendorsUpstream.test"},
+		"next-package-absolute":    {packages + "postgresNext:\n  packages: [example.org/pg]\n", "postgresNext.packages"},
+		"next-package-escapes":     {packages + "postgresNext:\n  packages: [./../pg]\n", "postgresNext.packages"},
+		"next-path-absolute":       {packages + "postgresNext:\n  paths: [/etc/images.go]\n", "postgresNext.paths"},
+		"next-path-malformed":      {packages + "postgresNext:\n  paths: ['test/[']\n", "postgresNext.paths"},
+	} {
+		if err := parse("local-machine/"+name+".yaml", c.data); !errors.Is(err, capabilityprofile.ErrInvalidDefinition) || !strings.Contains(err.Error(), c.key) {
+			t.Errorf("%s: %v; want a refusal naming %s", name, err, c.key)
+		}
+	}
+}
+
+// A scheduled run covers what the files that declare it name, and those
+// files themselves, so a declaration that grows reruns it.
+func TestUnitScheduledRunCoversWhatItsFilesDeclare(t *testing.T) {
+	const files = "test/lab/hosting-environments/local-machine/product-feature-acceptance.yaml"
+	const packages = "test/lab/hosting-environments/local-machine/go-acceptance-packages.yaml"
+	for name, want := range map[string]capabilityprofile.ScheduledRun{
+		"stress": {
+			Paths:                 []string{files},
+			ParallelJobPartitions: []string{"terraform-plans", "terraform-vcs", "terraform", "run-credentials", "runs"},
+		},
+		"vendors-upstream": {Packages: []string{"./internal/vendors/internal/index"}, Paths: []string{packages}},
+		"postgres-next": {
+			Packages: []string{"./internal/.../pg", "./internal/platform/sql/...", "./internal/platform/queue/..."},
+			Paths:    []string{"test/deps/images.go", packages, files},
+		},
+	} {
+		if got, err := catalog(t).ScheduledRun(name); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s = %+v, %v; want %+v", name, got, err, want)
+		}
+	}
+	if _, err := catalog(t).ScheduledRun("soak"); !errors.Is(err, capabilityprofile.ErrUnknownScheduledRun) || !strings.Contains(err.Error(), "stress") {
+		t.Errorf("an unknown run: %v; want a refusal that names the known ones", err)
 	}
 }

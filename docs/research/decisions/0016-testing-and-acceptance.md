@@ -154,7 +154,7 @@ The catalogue of platform capability profiles:
 | aws, azure, gcp | `cloud-credential-federation` | managed-cloud-platform | weekly-if-changed |
 | aws, azure, gcp | `vcs-provider-integration` (`github`, `gitlab`, `bitbucket-cloud`, `azure-devops`) | managed-cloud-platform | weekly-if-changed |
 
-The next-PostgreSQL run and the stress run (jobs postgres-next and stress of nightly.yml) and the upstream release index run (vendors-upstream.yml) have no row yet.
+Three scheduled runs run part of a capability profile in a way no pull request does, and the profile's file declares each: `postgresNext` the next-PostgreSQL run and `stress` the stress run (jobs postgres-next and stress of nightly.yml), and `vendorsUpstream` the release index run (vendors-upstream.yml).
 
 A run, its file and its CI job are named by the same two terms:
 
@@ -973,7 +973,7 @@ its own here.
 | `timings` | `ubuntu-latest`, last in `quality-gate.yml` and `nightly.yml` | each job's queue and run time, in the run's summary | when the run records reads | no |
 | `publish` | `ubuntu-latest`, on a push to `main` | the landed run's read map, coverage baseline and Go caches, keyed by the commit, or, when no passing pull-request run tested the pushed tree, those of the gate it runs on the pushed commit; then `infraweave-lab maps check` on what it published | no | no |
 | `postgres-next` | `ubuntu-latest`, nightly when the store packages or the next major's image changed | the `sqltest` contract tests, `queuetest`, and the `core` and `identity` parallel job partitions on the next PostgreSQL major, its beta or release candidate until it is generally available ([0005](0005-persistence-postgresql.md#engine-and-versions)), selected by `INFRAWEAVE_POSTGRES=next` | no | no |
-| `vendors-upstream` | `ubuntu-latest`, nightly when a release index changed | `indextest` against HashiCorp's, OpenTofu's, Terragrunt's and kubectl's real release indexes, which every pull request runs against fixtures recorded from them | no | no |
+| `vendors=upstream` | `ubuntu-latest`, nightly when a release index changed | `indextest` against HashiCorp's, OpenTofu's, Terragrunt's and kubectl's real release indexes, which every pull request runs against fixtures recorded from them | no | no |
 | `vcs-provider-integration` | `ubuntu-latest`, nightly when something `vcs-provider-integration` on `local-machine` covers changed | `infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration` per version control provider, as `local-machine · vcs-provider-integration · version-control-provider=<version-control-provider>`: `TestE2E<Provider>SourceContract` through `sourcetest`, and the `@vcs-provider-integration` gherkin feature scenarios through `TestE2EFeatures` against GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps repositories created for the run and destroyed after it | no | no |
 | `chat-service-integration` | `ubuntu-latest`, nightly for each chat service whose inputs changed since its last commit status `local-machine/chat-service-integration/<service>`, which only a passed run posts | `infraweave-lab run --hosting-environment local-machine --capability-profile chat-service-integration` per chat service, as `local-machine · chat-service-integration · chat-service=<service>`: the `@chat-service-integration` gherkin feature scenarios through `TestE2EFeatures` against a channel of the service, where what runs left is deleted before and after it | no | no |
 | `stress` | `ubuntu-latest`, weekly when something it covers changed since its last pass, and on dispatch; no approval | `infraweave-lab run --stress` on the parallel job partitions `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs`, reporting the relay's refusals and uploading a failed gherkin feature scenario's evidence | no | no |
@@ -1422,7 +1422,7 @@ keeps fixes in one open PR through acceptance.
 - The Spacelift provider's acceptance configurations are translated, not
   copied verbatim, where they reference Spacelift-only resources; the
   translation is recorded in `provider-parity.yaml`.
-- The `stress`, `postgres-next`, `vendors-upstream`,
+- The `stress`, `postgres-next`, `vendors=upstream`,
   `vcs-provider-integration` and `chat-service-integration` jobs and the jobs of the cloud platform
   hosting environments are informational: a newer PostgreSQL release, a
   real cloud or version control provider, or a release index that changes

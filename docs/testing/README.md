@@ -27,7 +27,6 @@ a gap deletes its row, under the done rule in
 | `cloud-credential-federation` | all 27 combinations (three credential issuing paths × three worker pool clouds × three run deploys into clouds) proven; none excluded | each hosting environment's capability profile file declares the 27-combination grid; a run applies the `credential-federation` root of each run deploys into cloud after attach, writes the relying parties into the manifest, records `combinations.json` and `audit.json` from the steps' `admissions.json`, and fails naming each missing combination, proven by `controls managed-cloud-platform` on the fake provider, where all 27 are proven by the gherkin feature file's 54 rows, which run green on the local machine; proven live on aws with a cloud audit record for each combination into aws and gcp ([run 52141605615](https://github.com/weaveplatform/infraweave/actions/runs/52141605615), 2026-12-27); all 27 are proven live on azure ([run 52707675821](https://github.com/weaveplatform/infraweave/actions/runs/52707675821), 2026-12-30); no passing run on gcp | DEPLOY-06 (#1773), DEPLOY-11 (#1294), DEPLOY-12 (#1295) |
 | Cloud coverage | cloud runs feed `main`'s baseline | `infraweave-lab run --coverage` deploys the `-cover` images `--cover-images` names, the `images.json` of a preview publication of `server-image.yml` and `worker-artifacts.yml`; after each capability profile it restarts the server's tasks, fetches their coverage from the deployment's bucket, archives each worker controller Pod's through `kubectl exec infraweave-coverflush archive`, and merges both into `cover-<hosting environment>-<capability profile>`, one baseline entry each; the `cloud-controls` job proves it on the fake provider; the aws adapter collects it from ECS Fargate, the azure adapter from Container Apps and the gcp adapter from Cloud Run | CLOUD-21a (#1270) to CLOUD-21e (#1274) |
 | Cloud cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; `infraweave-lab reap` decides, tears down and deletes directly on aws, azure and gcp, and `cloud-resource-reaper.yml` runs it at minute 17 of every second hour | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
-| Stress and upstream release index runs | catalogue rows not settled (owner decision 12) | job `stress` of `nightly.yml`, whose list of parallel job partitions is written by hand; `vendors-upstream.yml`; `postgres-next` takes its matrix from the `postgresNext` key of `product-feature-acceptance.yaml` and `go-acceptance-packages.yaml` (`infraweave-lab matrix postgres-next`), and its change check lists its packages and paths by hand | a later ticket |
 
 ## The vocabulary guard
 
@@ -135,9 +134,15 @@ parallel job partitions it runs, `core` and `identity`, and
 `go-acceptance-packages.yaml` runs whole. The schema refuses an unknown or
 repeated parallel job partition and a capability profile off
 local-machine's `local-testcontainers`, and `infraweave-lab matrix postgres-next` prints
-the job's matrix from them. The stress run (job stress of nightly.yml,
-named `stress=true`) and the upstream release index run
-(vendors-upstream.yml) have no row yet. The one-time cloud roots and the secrets they produce are
+the job's matrix from them. `go-acceptance-packages.yaml` also names the
+packages and paths whose change reruns it. The stress run (job stress of
+nightly.yml, named `stress=true`) is declared by the `stress` key of
+`product-feature-acceptance.yaml`, which names its
+parallel job partitions, and the release index run (vendors-upstream.yml, named
+`vendors=upstream`) by the `vendorsUpstream` key of
+`go-acceptance-packages.yaml`, which names its test and package.
+`infraweave-lab matrix stress` and `matrix vendors-upstream` print their
+matrices. The one-time cloud roots and the secrets they produce are
 in [bootstrap.md](bootstrap.md), applied with
 `infraweave-lab bootstrap <root>`.
 
@@ -456,9 +461,10 @@ path and the rule that derived it. The rules over-select: a change to
 anything a shipped binary links runs the job, so "if changed" means that
 nothing that ships and nothing that tests it changed. `ci.Check`'s
 `scheduled-derived` rule holds every scheduled `changed` step to the
-form; only postgres=next, whose `postgresNext` rows name what it runs but
-not the packages and paths whose change reruns it, and stress=true and
-`vendors-upstream`, which have no row, list their inputs by hand. The rules are in
+form. postgres=next, stress=true and vendors=upstream run part of a
+capability profile, so theirs name `--scheduled-run` and take the
+packages, paths and parallel job partitions the capability profile files
+declare. The rules are in
 [infraweave-lab.md](infraweave-lab.md#infraweave-lab-changed).
 
 ## The gate
@@ -781,7 +787,7 @@ request runs is the test selection's decision alone.
 | [go-acceptance-packages](go-acceptance-packages.md): `local-machine · go-acceptance-packages` | `TestAcc` | every package, the cache skipping the unchanged, when the Go tests run every package or a package that read a changed file has `TestAcc` tests | – | – | – |
 | [FIPS](product-feature-acceptance.md#fips): `go-unit-tests · fips=true`, `local-machine · <capability profile> · fips=true[ · parallel-job-partition=<parallel job partition>]` | as above | when the test selection selects FIPS | – | – | – |
 | [postgres=next](product-feature-acceptance.md#postgres-next): `local-machine · product-feature-acceptance · postgres=next · parallel-job-partition=<core or identity>`, `local-machine · go-acceptance-packages · postgres=next` | `TestAcc` | – | – | `core`, `identity` and `go-acceptance-packages`, when their inputs changed | – |
-| Newest tool releases: `vendors-upstream` | `TestAcc` | – | – | when a release index changed | – |
+| [Newest tool releases](go-acceptance-packages.md#vendors-upstream): `local-machine · go-acceptance-packages · vendors=upstream` | `TestAcc` | – | – | when a release index changed | – |
 | [policy-workflows](policy-workflows.md), [kubernetes-worker-execution](kubernetes-worker-execution.md): `local-machine · policy-workflows`, `local-machine · kubernetes-worker-execution` | `TestE2E`, on the runner | when selected | – | – | – |
 | [deployed-server-journeys](deployed-server-journeys.md): `local-machine · deployed-server-journeys` | `TestE2E`, on the runner | when selected | – | – | – |
 | [scim-protocol-compliance](scim-protocol-compliance.md): `local-machine · scim-protocol-compliance` | `TestAcc` | when selected | – | – | – |
@@ -812,8 +818,8 @@ request runs is the test selection's decision alone.
   postgres=next (`nightly.yml`). Each starts only when something it
   covers changed since its last pass on `main`, and otherwise reports
   that it had nothing to run. What the VCS providers cover is derived
-  from their capability profile file, as is the chat services'; the other two
-  list it by hand. The VCS providers' run feeds `main`'s coverage
+  from their capability profile file, as is the chat services'; the files
+  declare what the other two cover. The VCS providers' run feeds `main`'s coverage
   baseline ([main-only coverage](#main-only-coverage)).
 - **Every second hour.** `cloud-resource-reaper.yml` runs `infraweave-lab reap`
   against aws, azure, gcp, the test GitHub organization and the hosted VCS

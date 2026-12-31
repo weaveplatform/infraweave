@@ -3,9 +3,10 @@ name: go | Nightly acceptance
 # What pull requests never run, on main, each only when something it
 # covers changed since its last pass: each night the sqltest suites,
 # accept-core and accept-identity on the next PostgreSQL major, and once a
-# week the stress jobs, which run terraform-plans, terraform-vcs,
-# terraform, run-credentials and runs under make accept-stress: refused
-# signed uploads, a slow object store and capped run containers. The
+# week the stress jobs, which run the workers' parallel job partitions
+# under make accept-stress: refused signed uploads, a slow object store and
+# capped run containers. The capability profile files declare what both
+# run and what reruns them, with postgresNext and stress. The
 # changed job decides through infraweave-lab changed, and a job with
 # nothing to run is skipped, which the changed job's summary says; a
 # dispatched run always runs what it asks for. Every job is informational,
@@ -29,7 +30,7 @@ on:
         type: boolean
         default: false
       stress:
-        description: 'Run the terraform-plans, terraform-vcs, terraform, run-credentials and runs partitions under stress instead of postgres-next'
+        description: 'Run the parallel job partitions the stress key declares under stress instead of postgres-next'
         type: boolean
         default: false
       stress-settings:
@@ -75,6 +76,7 @@ jobs:
       postgres-next: ${{ (github.event_name == 'workflow_dispatch' && !inputs.stress) || steps.postgres-next.outputs.run == 'true' }}
       stress: ${{ (github.event_name == 'workflow_dispatch' && inputs.stress) || steps.stress.outputs.run == 'true' }}
       postgres-next-matrix: ${{ steps.postgres-next-matrix.outputs.postgres-next-matrix }}
+      stress-matrix: ${{ steps.stress-matrix.outputs.stress-matrix }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
@@ -117,6 +119,10 @@ jobs:
         id: postgres-next-matrix
         run: echo "postgres-next-matrix=$("$RUNNER_TEMP/bin/infraweave-lab" matrix postgres-next)" >> "$GITHUB_OUTPUT"
 
+      - name: Print the stress matrix
+        id: stress-matrix
+        run: echo "stress-matrix=$("$RUNNER_TEMP/bin/infraweave-lab" matrix stress)" >> "$GITHUB_OUTPUT"
+
       - name: Decide postgres-next
         id: postgres-next
         if: github.event.schedule == '41 3 * * *'
@@ -125,8 +131,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow nightly.yml --job postgres=next \
-            --packages ./internal/.../pg --packages ./internal/platform/sql/... --packages ./internal/platform/queue/... \
-            --paths test/deps/images.go --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+            --scheduled-run postgres-next --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Decide stress
         id: stress
@@ -136,8 +141,7 @@ jobs:
         run: |
           set -euo pipefail
           "$RUNNER_TEMP/bin/infraweave-lab" changed --workflow nightly.yml --job stress=true \
-            --parallel-job-partitions terraform-plans,terraform-vcs,terraform,run-credentials,runs \
-            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+            --scheduled-run stress --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The sqltest suites and accept-core on the next PostgreSQL major, its
   # beta or release candidate until it is generally available. It reports
@@ -226,13 +230,12 @@ jobs:
   # dispatch, with no approval: it runs on the runner and reaches nothing
   # outside it.
   stress:
-    name: 'local-machine · product-feature-acceptance · stress=true · parallel-job-partition=${{ matrix.parallelJobPartition }}'
+    name: 'local-machine · ${{ matrix.capabilityProfile }} · stress=true · parallel-job-partition=${{ matrix.parallelJobPartition }}'
     needs: [changed]
     if: needs.changed.outputs.stress == 'true'
     strategy:
       fail-fast: false
-      matrix:
-        parallelJobPartition: [terraform-plans, terraform-vcs, terraform, run-credentials, runs]
+      matrix: ${{ fromJSON(needs.changed.outputs.stress-matrix) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -297,7 +300,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: evidence-local-machine-product-feature-acceptance-stress-${{ matrix.parallelJobPartition }}
+          name: evidence-local-machine-${{ matrix.capabilityProfile }}-stress-${{ matrix.parallelJobPartition }}
           path: test/acceptance/out
           retention-days: 14
 
@@ -342,7 +345,7 @@ jobs:
             report "Nightly acceptance failed" "The nightly could not decide what to run on ${SHA}: ${RUN_URL}. Its changed job's log names the failed step; until it passes, neither postgres=next nor stress=true runs."
           fi
           if [ "$STRESS" = "failure" ]; then
-            report "Stress acceptance failed" "A terraform-plans, terraform-vcs, terraform, run-credentials or runs partition failed under stress on ${SHA}: ${RUN_URL}. Each failed partition's scenarios' evidence, with each object store call, is an artefact of the run; triage each failure as a product defect or a harness assumption."
+            report "Stress acceptance failed" "A parallel job partition failed under stress on ${SHA}: ${RUN_URL}. Each failed partition's scenarios' evidence, with each object store call, is an artefact of the run; triage each failure as a product defect or a harness assumption."
           fi
           if [ "$POSTGRES_NEXT" = "failure" ]; then
             report "Nightly acceptance failed" "postgres=next failed on ${SHA}: ${RUN_URL}. The job summary names the PostgreSQL version each leg ran on."

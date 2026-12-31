@@ -67,13 +67,6 @@ type config struct {
 	// scheduleExempt are scheduled workflows that run tests without a
 	// changed job: none has a capability profile file yet.
 	scheduleExempt []string
-	// handListed are the scheduled workflows whose changed steps may list
-	// their inputs by hand: their runs have no catalogue row yet.
-	handListed []string
-	// unsettled are workflows, or single jobs of them, whose job names and
-	// hand-written lists stay until the capability profile files give their
-	// runs a row.
-	unsettled []unsettledJob
 	// timingsWorkflows are the workflows besides the gate that report
 	// their jobs' queue and run times.
 	timingsWorkflows []string
@@ -141,31 +134,6 @@ var pullRequestWorkflows = []string{"dependency-review.yml", "pr-title-validatio
 // with it.
 var scheduleExempt []string
 
-// handListed are the scheduled workflows whose changed steps list their
-// inputs by hand, because their runs have no catalogue row that holds
-// them: nightly.yml's stress run, and its next-PostgreSQL run, whose
-// postgresNext rows name what it runs but not the packages and paths whose
-// change reruns it, and vendors-upstream.yml's release index run. A
-// workflow whose runs gain a row that holds those inputs leaves the list.
-var handListed = []string{"nightly.yml", "vendors-upstream.yml"}
-
-// unsettledWorkflows keep their job names and their hand-written matrices
-// until the catalogue of capability profiles gives their runs a row:
-// nightly.yml's stress job, whose list of parallel job partitions runs one
-// capability profile and so is no matrix of capability profiles, and
-// vendors-upstream.yml's release index run.
-var unsettledWorkflows = []unsettledJob{{file: "nightly.yml", job: "stress"}, {file: "vendors-upstream.yml"}}
-
-// unsettledJob is a workflow, or with job set one job of it, whose job names
-// and hand-written matrices stay.
-type unsettledJob struct{ file, job string }
-
-// isUnsettled reports whether job of the workflow file keeps its name and
-// hand-written matrix.
-func (cfg *config) isUnsettled(file, job string) bool {
-	return slices.ContainsFunc(cfg.unsettled, func(u unsettledJob) bool { return u.file == file && (u.job == "" || u.job == job) })
-}
-
 // scheduledLocalWorkflow is the scheduled workflow of the local machine's
 // runs that pull requests never start.
 const scheduledLocalWorkflow = "nightly.yml"
@@ -178,8 +146,6 @@ func defaultConfig(c *capabilityprofile.Catalog) config {
 		selectionOutputs:        testselection.OutputNames,
 		pullRequestWorkflows:    pullRequestWorkflows,
 		scheduleExempt:          scheduleExempt,
-		handListed:              handListed,
-		unsettled:               unsettledWorkflows,
 		timingsWorkflows:        []string{scheduledLocalWorkflow},
 		versionControlProviders: lab.VersionControlProviders(),
 		chatServices:            lab.ChatServices(),
@@ -541,7 +507,7 @@ func noLiteralCatalogue(w *Workflows, cfg *config) []Finding {
 	}
 	for _, wf := range w.Files {
 		for _, j := range wf.Jobs {
-			if cfg.isUnsettled(wf.File, j.ID) || j.Matrix.Kind != yaml.MappingNode {
+			if j.Matrix.Kind != yaml.MappingNode {
 				continue
 			}
 			literals(&j.Matrix, false, func(v string) {
@@ -1921,19 +1887,16 @@ var taxonomyJobName = func() *regexp.Regexp {
 	return regexp.MustCompile(`^` + hosting + ` · ` + profile + `(?:` + dimension + `)*(?:` + optional + `)?$`)
 }()
 
-// jobNames holds every job of a settled workflow that runs acceptance or
-// live-service tests to the test taxonomy's grammar for its name, and the
-// gate workflow to its job named Quality gate.
+// jobNames holds every job that runs acceptance or live-service tests, or
+// any go test on a schedule, to the test taxonomy's grammar for its name,
+// and the gate workflow to its job named Quality gate.
 func jobNames(w *Workflows, cfg *config) []Finding {
 	var fs findings
 	g, _ := gate(w, &fs)
 	tested := map[string]int{}
 	for _, wf := range w.Files {
 		for _, j := range wf.Jobs {
-			if cfg.isUnsettled(wf.File, j.ID) {
-				continue
-			}
-			if !j.Runs(labRun) && !j.Runs(makeAccept) && !j.Runs(liveGoTest) {
+			if !j.Runs(labRun) && !j.Runs(makeAccept) && !j.Runs(liveGoTest) && (!wf.Triggers["schedule"] || !j.Runs(anyGoTest)) {
 				continue
 			}
 			tested[wf.File]++
@@ -1948,13 +1911,6 @@ func jobNames(w *Workflows, cfg *config) []Finding {
 	for _, file := range cfg.testedWorkflows {
 		if tested[file] == 0 {
 			fs.add(file, "", "%s has no job that runs tests", file)
-		}
-	}
-	for _, u := range cfg.unsettled {
-		if w.File(u.file) == nil {
-			fs.add(u.file, "", "unsettledWorkflows names %s, which does not exist", u.file)
-		} else if u.job != "" && w.File(u.file).Job(u.job) == nil {
-			fs.add(u.file, "", "unsettledWorkflows names job %s of %s, which does not exist", u.job, u.file)
 		}
 	}
 	return fs
@@ -1973,46 +1929,57 @@ var (
 	anyProfileFlag   = regexp.MustCompile(`--capability-profile\b`)
 	anyHostingFlag   = regexp.MustCompile(`--hosting-environment\b`)
 	variableSelector = regexp.MustCompile(`--(hosting-environment|capability-profile) "?\$`)
+	anyScheduledRun  = regexp.MustCompile(`--scheduled-run\b`)
+	literalScheduled = regexp.MustCompile(`--scheduled-run ([a-z][a-z-]*)`)
+	// handPackage is a go test that names a package of the repository,
+	// where a scheduled run takes its package from a matrix.
+	handPackage = regexp.MustCompile(`\bgo test\b[^\n]* \./`)
 )
 
-// scheduledDerived holds a scheduled run's changed step to deriving its
-// inputs from the catalogue: a step that names a capability profile names
-// its hosting environment too, a pair the catalogue holds when both are
-// literal, and lists no input by hand. A changed step without the pair is
-// allowed only in a workflow of handListed, each of which must exist and
-// hold one.
+// scheduledDerived holds a scheduled run to taking what it covers from the
+// catalogue. Its changed step names a scheduled run that a capability
+// profile file declares, or a capability profile with its hosting
+// environment, a pair the catalogue holds when both are literal, and lists
+// no input by hand; and a go test names no package by hand.
 func scheduledDerived(w *Workflows, cfg *config) []Finding {
 	var fs findings
-	handSteps := map[string]bool{}
 	for _, wf := range w.Files {
-		if !wf.Triggers["schedule"] {
+		if !wf.Triggers["schedule"] || slices.Contains(cfg.scheduleExempt, wf.File) {
 			continue
 		}
 		for _, j := range wf.Jobs {
 			for _, s := range j.Steps {
-				if !labChanged.MatchString(s.Run) {
-					continue
+				if handPackage.MatchString(s.Run) {
+					fs.add(wf.File, j.ID, "a scheduled go test names its package by hand, not from infraweave-lab matrix")
 				}
-				if !anyProfileFlag.MatchString(s.Run) && !anyHostingFlag.MatchString(s.Run) {
-					handSteps[wf.File] = true
-					if !slices.Contains(cfg.handListed, wf.File) {
-						fs.add(wf.File, j.ID, "a changed step lists its inputs by hand, not by --hosting-environment and --capability-profile")
-					}
-					continue
+				switch {
+				case !labChanged.MatchString(s.Run):
+				case anyScheduledRun.MatchString(s.Run):
+					scheduledRunStep(&fs, cfg, wf.File, j.ID, s.Run)
+				case anyProfileFlag.MatchString(s.Run) || anyHostingFlag.MatchString(s.Run):
+					derivedStep(&fs, cfg, wf.File, j.ID, s.Run)
+				default:
+					fs.add(wf.File, j.ID, "a changed step lists its inputs by hand, not by --hosting-environment and --capability-profile or --scheduled-run")
 				}
-				derivedStep(&fs, cfg, wf.File, j.ID, s.Run)
 			}
 		}
 	}
-	for _, file := range cfg.handListed {
-		switch {
-		case w.File(file) == nil:
-			fs.add(file, "", "handListed names %s, which does not exist", file)
-		case !handSteps[file]:
-			fs.add(file, "", "handListed names %s, which holds no scheduled changed step that lists its inputs by hand", file)
-		}
-	}
 	return fs
+}
+
+// scheduledRunStep holds one changed step that names a scheduled run.
+func scheduledRunStep(fs *findings, cfg *config, file, job, run string) {
+	if m := handListedFlag.FindStringSubmatch(run); m != nil {
+		fs.add(file, job, "a changed step that names a scheduled run also lists --%s by hand", m[1])
+	}
+	name := literalScheduled.FindStringSubmatch(run)
+	if name == nil {
+		fs.add(file, job, "a changed step names a scheduled run that is not literal")
+		return
+	}
+	if _, err := cfg.catalog.ScheduledRun(name[1]); err != nil {
+		fs.add(file, job, "%v", err)
+	}
 }
 
 // derivedStep holds one changed step that names a capability profile.
