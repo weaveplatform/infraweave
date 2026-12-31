@@ -64,6 +64,9 @@ type Worker struct {
 	// AvailableAt is when the worker last became idle; nil while busy.
 	AvailableAt *time.Time
 	CreatedAt   time.Time
+	// Polls counts the worker's polls. Only the latest may give it a run or a
+	// signal: its launcher has given up every earlier one.
+	Polls int64
 	// Slot is a controller's logical slot, nil for a launcher's worker. A
 	// pool holds at most one worker in each slot.
 	Slot *int32

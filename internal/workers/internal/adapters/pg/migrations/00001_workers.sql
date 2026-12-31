@@ -133,6 +133,7 @@ CREATE TABLE workers (
     available_at    timestamptz,
     created_at      timestamptz NOT NULL DEFAULT now(),
     slot            integer     CHECK (slot >= 0),
+    polls           bigint      NOT NULL DEFAULT 0,
     PRIMARY KEY (id),
     CHECK ((account_id IS NULL) = (organization_id IS NULL))
 );

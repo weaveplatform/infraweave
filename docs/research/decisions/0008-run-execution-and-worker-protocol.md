@@ -316,7 +316,8 @@ queue lease ([27 section 10](../reference/27-reference-materials.md#10-work-queu
 
 - **The poll.** The request carries `{busy, drained, retiring, run, version}`,
   where `drained` is the drain flag the launcher last learned and `retiring`
-  says the launcher takes no further run, so the poll claims none. The server
+  says the launcher takes no further run, so the poll claims none and
+  answers at once while idle. The server
   updates `workers.last_seen_at`, then answers at once when it has anything to
   say, including a drain flag other than the one reported or the acceptance of
   a reported exit, or holds the request until a wake-up or `poll_timeout`. The launcher asks for a hold
@@ -324,6 +325,12 @@ queue lease ([27 section 10](../reference/27-reference-materials.md#10-work-queu
   at `worker.poll_timeout_max`. A held poll holds no transaction or pooled
   connection ([0005](0005-persistence-postgresql.md)), and a worker's next
   poll answers its held one at once, so a worker holds one poll per replica.
+  `workers.polls` counts a worker's polls, and only the latest may claim a run
+  or take a signal, on any replica. A proxy can hide from the server that a
+  launcher has hung up, and a run claimed on such a poll would reach nobody and
+  fail at its preparing timeout. So a slot's launcher, which keeps its worker
+  registered, sends one retiring poll as it stops. One that crashes cannot,
+  and its last poll may still claim a run until its hold ends.
   An authenticated, current generation's answer is `200`
   with a JSON body, empty when nothing happened, so a session renewal can ride on
   it. It may carry:

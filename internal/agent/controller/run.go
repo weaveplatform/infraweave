@@ -107,6 +107,8 @@ type Controller struct {
 	starting sync.Mutex
 	synced   atomic.Bool
 	leading  atomic.Bool
+	// leadership is held from the start of a lead until its slots ended.
+	leadership sync.Mutex
 	// answered is when the Kubernetes API last answered this replica's
 	// Lease, in Unix nanoseconds, and unreached how many pools the last
 	// pass found no healthy installation for.
@@ -233,7 +235,8 @@ func (c *Controller) Leading() bool { return c.leading.Load() }
 // Run takes part in leader election until ctx ends, reconciling while it
 // leads. A replica that loses the Lease stops reconciling at once and
 // stands for election again; the Lease, resource versions and the
-// server's hosting binding fence any overlap of two leaders.
+// server's hosting binding fence any overlap of two leaders. Run ends after
+// its slots, whose launchers tell the installation that they take no run.
 func (c *Controller) Run(ctx context.Context) error {
 	lock := answeredLock{Interface: &resourcelock.LeaseLock{
 		LeaseMeta:  metaFor(c.settings.LeaderElection.Name, c.settings.LeaderElection.Namespace),
@@ -253,6 +256,8 @@ func (c *Controller) Run(ctx context.Context) error {
 			return fmt.Errorf("worker controller: leader election: %w", err)
 		}
 		elector.Run(ctx)
+		c.leadership.Lock()
+		c.leadership.Unlock() //nolint:staticcheck // waits for lead, which holds it
 	}
 	return nil
 }
@@ -260,6 +265,8 @@ func (c *Controller) Run(ctx context.Context) error {
 // lead reconciles every watched pool each resync until ctx ends, and then
 // ends every slot's launcher.
 func (c *Controller) lead(ctx context.Context) {
+	c.leadership.Lock()
+	defer c.leadership.Unlock()
 	defer c.stopSlots(nil)
 	c.leading.Store(true)
 	c.log.InfoContext(ctx, "leading worker controller", "identity", c.identity)

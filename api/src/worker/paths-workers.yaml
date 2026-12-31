@@ -398,11 +398,12 @@ paths:
         run is assigned its pool's next waiting run: the oldest of the first
         priority tier, with drift detection runs of normal or low priority
         skipped while the pool's running ones reach its drift detection run
-        limit. A retiring worker is assigned no run. A poll that reports the
-        end of a run's container answers at once, once the server has taken
-        the exit. A poll whose
+        limit. A retiring worker is assigned no run, and answered at once
+        while idle. A poll that reports the end of a run's container answers
+        at once, once the server has taken the exit. A poll whose
         session token has less than 15 minutes left answers at once with a
-        renewed one, and a worker's next poll answers its held one at once.
+        renewed one, and a worker's next poll answers its held one at once: only its
+        latest poll is assigned a run or a signal.
         The answer is always 200.
       operationId: workerPoll
       tags:
