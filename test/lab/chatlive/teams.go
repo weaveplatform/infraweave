@@ -66,7 +66,8 @@ func TeamsAppPackage(app string) ([]byte, error) {
 		body []byte
 	}{
 		{"manifest.json", []byte(strings.ReplaceAll(teamsManifest, teamsApp, app))},
-		{"color.png", teamsColor}, {"outline.png", teamsOutline},
+		{"color.png", teamsColor},
+		{"outline.png", teamsOutline},
 	} {
 		w, err := z.Create(f.name)
 		if err == nil {

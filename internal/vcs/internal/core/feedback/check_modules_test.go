@@ -25,6 +25,13 @@ func (memoryTx) BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error) { return
 func (memoryTx) Commit(context.Context) error                           { return nil }
 func (memoryTx) Rollback(context.Context) error                         { return nil }
 
+// QueryRow answers an enqueue as one that adds no job.
+func (memoryTx) QueryRow(context.Context, string, ...any) pgx.Row { return noRow{} }
+
+type noRow struct{}
+
+func (noRow) Scan(...any) error { return pgx.ErrNoRows }
+
 // noRunWorld is a stack and a module whose no-run checks are committed.
 // fail names the call that fails with cause, as "Get 2" for the second
 // Get.

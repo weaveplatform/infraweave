@@ -266,7 +266,7 @@ func TestUnitTheBotHearsThatItsAppLeft(t *testing.T) {
 			if w := received(t, s, a, "default", teamsapi.Token{}, activity(s, "installationUpdate", tc.change)); w.Code != http.StatusOK {
 				t.Fatalf("answered %d", w.Code)
 			}
-			var kinds []joining.Kind
+			kinds := make([]joining.Kind, 0, len(a.heard))
 			for _, e := range a.heard {
 				kinds = append(kinds, e.Kind)
 			}

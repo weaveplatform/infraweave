@@ -24,7 +24,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 			"each hosted VCS provider's run repositories more than a day old, as a run's own\n" +
 			"sweep does, reads each back as absent, and skips a provider whose variables are\n" +
 			"unset. It writes reap.json and result.json in --directory, prints one line per\n" +
-			"owner, per principal sweep and per VCS provider, and fails when anything may\n" +
+			"owner, per principal sweep, per left custom role and per VCS provider, and fails when anything may\n" +
 			"remain. It runs gh, which reads GH_TOKEN and GH_REPO.",
 		Example: "  infraweave-lab reap --run-state s3://infraweave-lab-tfstate \\\n" +
 			"    --cloud-identifiers \"$cloud=$RUNNER_TEMP/$cloud.json\" --directory \"$RUNNER_TEMP/reap\"",
@@ -46,6 +46,12 @@ func NewCommand(load func(*cobra.Command) (Settings, error), t Tools) *cobra.Com
 				if p := c.Principals; p != nil {
 					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s integration principals %d deleted %d kept %d remaining\n",
 						c.Cloud, len(p.Deleted), len(p.Kept), len(p.Remaining))
+				}
+				if cr := c.CustomRoles; cr != nil {
+					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s custom roles %d left\n", c.Cloud, len(cr.Left))
+					for _, role := range cr.Left {
+						_, _ = fmt.Fprintf(cmd.OutOrStdout(), "  %s\n", role.Name)
+					}
 				}
 			}
 			for _, v := range report.VCSProviders {

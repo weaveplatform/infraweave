@@ -129,15 +129,16 @@ func (s *relay) token(w http.ResponseWriter, r *http.Request) {
 func (s *relay) messages(w http.ResponseWriter, r *http.Request) {
 	s.reading.Lock()
 	defer s.reading.Unlock()
+	ctx := r.Context()
 	if wait := readInterval - s.h.Now().Sub(s.read); !s.read.IsZero() && wait > 0 {
-		if err := s.h.Wait(r.Context(), wait); err != nil {
+		if err := s.h.Wait(ctx, wait); err != nil {
 			return
 		}
 	}
 	var all []chatlive.Message
-	err := s.again(r.Context(), func() (err error) {
+	err := s.again(ctx, func() (err error) {
 		s.read = s.h.Now()
-		all, err = s.graph.Messages(r.Context(), s.channel)
+		all, err = s.graph.Messages(ctx, s.channel)
 		return err //nolint:wrapcheck // names Microsoft Graph
 	})
 	if err != nil {

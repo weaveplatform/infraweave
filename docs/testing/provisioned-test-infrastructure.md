@@ -848,6 +848,19 @@ to the owner. A delete refuses a resource without a valid owner, an
 ID outside the identifiers' subscription and an ID that is not its kind's.
 Every command needs only an action the reaper's role grants.
 
+A run also defines custom roles for its server, named
+`infraweave platform <grant> <owner>`. The reaper reports those and doesn't
+delete them, because its identity may not. After the owners are taken it
+lists the subscription's custom roles with
+`az role definition list --custom-role-only true`, which includes those
+defined on a single resource. A role of that name is reported when it was
+created before the cutoff of the principal sweep, or at no time Azure names,
+and its run isn't active. `reap.json` holds each under the cloud's
+`customRoles.left` with its owner. A role that is left, or a listing that
+fails, fails the report, so the reaper's issue names it. A person then
+deletes it with `az role definition delete --name "<name>" --scope <scope>`,
+where the scope is the role's assignable scope.
+
 #### What the reaper deletes on gcp
 
 The gcp provider lists every resource of the test project, and of the

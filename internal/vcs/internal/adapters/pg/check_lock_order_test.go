@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/lifecycle"
@@ -131,5 +132,60 @@ func TestAccCommitCheckIntegrationHoldFencesDefaultChanges(t *testing.T) {
 	}
 	if blocked != nil {
 		t.Fatal(blocked)
+	}
+}
+
+// waiting waits until n sessions of the database wait for another's lock.
+func (w *checkWorld) waiting(t *testing.T, n int) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := deps.Eventually(ctx, fmt.Sprintf("%d sessions wait for a lock", n), func(ctx context.Context) (bool, error) {
+		var got int
+		err := w.f.db.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname=current_database() AND cardinality(pg_blocking_pids(pid))>0`).Scan(&got)
+		return got == n, err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The update of a check waits for the check's resource before its report
+// starts. When the resource is released, the update goes on first, while the
+// report holds or waits for the job that the update coalesces onto.
+func TestAccACheckReportAndItsUpdateDoNotDeadlock(t *testing.T) {
+	w := newCheckWorld(t)
+	ctx := t.Context()
+	w.enqueue(t, w.b, 1)
+	job := w.claim(t)
+	w.state(w.b.Run, kernel.RunStatePlanning, 3)
+	target := w.target(t, w.b, "infraweave/"+w.b.Slug, false, 3)
+
+	gate, err := w.f.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = gate.Rollback(ctx) }()
+	if _, err := gate.Exec(ctx, `SELECT 1 FROM vcs_check_resources WHERE account_id=$1 FOR UPDATE`, w.b.Account); err != nil {
+		t.Fatal(err)
+	}
+	updated, reported := make(chan error, 1), make(chan error, 1)
+	go func() {
+		updated <- tx.Do(ctx, w.f.db, tx.Options{NoRetry: true}, func(ctx context.Context) error { return w.service.Enqueue(ctx, target) })
+	}()
+	w.waiting(t, 1)
+	go func() { reported <- w.service.Checked(ctx, job) }()
+	w.waiting(t, 2)
+	if err := gate.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if update, report := <-updated, <-reported; update != nil || report != nil {
+		t.Fatalf("the update answered %v and the report %v", update, report)
+	}
+	// The update that arrived while the report ran is reported after it.
+	w.report(t)
+	var sequence int64
+	if err := w.f.db.QueryRow(ctx, `SELECT sequence FROM vcs_check_resources WHERE account_id=$1`, w.b.Account).Scan(&sequence); err != nil || sequence != 3 {
+		t.Fatalf("the check stands at sequence %d (%v), want 3", sequence, err)
 	}
 }

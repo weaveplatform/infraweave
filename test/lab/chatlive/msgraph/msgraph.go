@@ -150,8 +150,9 @@ func (c *Client) Installed(ctx context.Context) (bool, error) {
 //
 // ref: https://learn.microsoft.com/en-us/graph/api/team-post-installedapps
 func (c *Client) Install(ctx context.Context) error {
-	var grants []models.TeamsAppResourceSpecificPermissionable
-	for _, name := range chatlive.TeamsPermissions() {
+	permissions := chatlive.TeamsPermissions()
+	grants := make([]models.TeamsAppResourceSpecificPermissionable, 0, len(permissions))
+	for _, name := range permissions {
 		kind := models.APPLICATION_TEAMSAPPRESOURCESPECIFICPERMISSIONTYPE
 		p := models.NewTeamsAppResourceSpecificPermission()
 		p.SetPermissionValue(&name)

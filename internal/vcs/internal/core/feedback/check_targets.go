@@ -288,6 +288,24 @@ func (s *Service) enqueueCheck(ctx context.Context, target vcsapi.FeedbackTarget
 	if !inserted {
 		return nil
 	}
+	order := "vcs.check.run:" + binding.Account.String() + ":" + binding.Key
+	if request.Aggregate {
+		order = "vcs.check.aggregate:" + binding.Account.String() + ":" + checkResourceKey(binding, request.Name, request.Aggregate)
+	}
+	// A running report holds its job and then the check's resource, so the job
+	// that this request may coalesce onto comes first here too. The other order
+	// deadlocks with that report.
+	_, err = s.jobs.EnqueueTx(
+		ctx,
+		ReportCheck,
+		request,
+		queue.Account(target.Account),
+		queue.UniqueKey(binding.Account.String()+":"+binding.Key+":"+checkClass(request.Aggregate)+":"+request.Name),
+		queue.OrderingKey(order),
+	)
+	if err != nil {
+		return fmt.Errorf("enqueue VCS commit check: %w", err)
+	}
 	if !request.Aggregate {
 		owner := binding.Run
 		if binding.noRun() {
@@ -299,21 +317,6 @@ func (s *Service) enqueueCheck(ctx context.Context, target vcsapi.FeedbackTarget
 		); err != nil {
 			return fmt.Errorf("VCS check ownership: %w", err)
 		}
-	}
-	order := "vcs.check.run:" + binding.Account.String() + ":" + binding.Key
-	if request.Aggregate {
-		order = "vcs.check.aggregate:" + binding.Account.String() + ":" + checkResourceKey(binding, request.Name, request.Aggregate)
-	}
-	_, err = s.jobs.EnqueueTx(
-		ctx,
-		ReportCheck,
-		request,
-		queue.Account(target.Account),
-		queue.UniqueKey(binding.Account.String()+":"+binding.Key+":"+checkClass(request.Aggregate)+":"+request.Name),
-		queue.OrderingKey(order),
-	)
-	if err != nil {
-		return fmt.Errorf("enqueue VCS commit check: %w", err)
 	}
 	return nil
 }
