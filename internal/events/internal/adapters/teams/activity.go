@@ -28,6 +28,7 @@ type (
 	// ref: https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-api-reference#activity-object
 	activity struct {
 		Type         string    `json:"type"`
+		Action       string    `json:"action"`
 		ID           string    `json:"id"`
 		At           time.Time `json:"timestamp"`
 		Service      string    `json:"channelId"`
@@ -84,6 +85,7 @@ func (a activity) about(members []person) bool {
 // happened is what a tells of its team, "" for what a bot has no use for.
 //
 // ref: https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/subscribe-to-conversation-events
+// ref: https://learn.microsoft.com/en-us/microsoftteams/platform/bots/agent-activity-handler-reference
 func (a activity) happened() joining.Kind {
 	switch a.Type {
 	case "message":
@@ -94,16 +96,27 @@ func (a activity) happened() joining.Kind {
 		switch {
 		case a.about(a.Added):
 			return joining.Added
-		// A bot can be taken out of one shared or private channel and stay in
-		// the team, whose own conversation has the team's ID.
-		case a.about(a.Removed) && a.Data.Channel.ID != "" && a.Data.Channel.ID != a.Data.Team.ID && a.Conversation.ID != a.Data.Team.ID:
-			return joining.ChannelDeleted
 		case a.about(a.Removed):
-			return joining.Removed
+			return a.left()
 		}
 		return changes[a.Data.Event]
+	// The removal of the app is told in this way alone. Its addition is told as
+	// that of a member as well, which is the one that counts.
+	case "installationUpdate":
+		if a.Action == "remove" || a.Action == "remove-upgrade" {
+			return a.left()
+		}
 	}
 	return ""
+}
+
+// left is what the bot was taken out of: the team, or one shared or private
+// channel of a team it stays in. The team's own conversation has the team's ID.
+func (a activity) left() joining.Kind {
+	if a.Data.Channel.ID != "" && a.Data.Channel.ID != a.Data.Team.ID && a.Conversation.ID != a.Data.Team.ID {
+		return joining.ChannelDeleted
+	}
+	return joining.Removed
 }
 
 var changes = map[string]joining.Kind{

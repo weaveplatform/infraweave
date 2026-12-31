@@ -245,6 +245,38 @@ func TestUnitWhatHappensInATeam(t *testing.T) {
 	}
 }
 
+func TestUnitTheBotHearsThatItsAppLeft(t *testing.T) {
+	s := microsoft(t)
+	platform(s)
+	in := func(id string) object {
+		return object{"team": object{"id": general, "name": "Platform"}, "tenant": object{"id": tenant}, "channel": object{"id": id}}
+	}
+	inChannel := object{"id": deploys, "tenantId": tenant, "conversationType": "channel"}
+	for name, tc := range map[string]struct {
+		change object
+		kind   joining.Kind
+	}{
+		"the app was removed":                    {object{"action": "remove", "channelData": in(general)}, joining.Removed},
+		"an update of the app has no bot":        {object{"action": "remove-upgrade", "channelData": in(general)}, joining.Removed},
+		"the app was removed from one channel":   {object{"action": "remove", "channelData": in(deploys), "conversation": inChannel}, joining.ChannelDeleted},
+		"the app was added, which is told twice": {object{"action": "add", "channelData": in(general)}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := &apps{}
+			if w := received(t, s, a, "default", teamsapi.Token{}, activity(s, "installationUpdate", tc.change)); w.Code != http.StatusOK {
+				t.Fatalf("answered %d", w.Code)
+			}
+			var kinds []joining.Kind
+			for _, e := range a.heard {
+				kinds = append(kinds, e.Kind)
+			}
+			if tc.kind == "" && len(kinds) != 0 || tc.kind != "" && !slices.Equal(kinds, []joining.Kind{tc.kind}) {
+				t.Errorf("the bot heard %v, want %q", kinds, tc.kind)
+			}
+		})
+	}
+}
+
 func TestUnitAMentionIsHeardAndAnsweredInItsThread(t *testing.T) {
 	s := microsoft(t)
 	platform(s)
