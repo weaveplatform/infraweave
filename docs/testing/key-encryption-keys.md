@@ -69,14 +69,15 @@ it with the environment's secrets.
 
 ## System under test
 
-The KEK providers and the signers, as Go packages built with `-cover`,
-against the real cloud key services. No server runs.
+The KEK providers and the signers, as Go packages, against the real cloud
+key services. No server runs.
 
 ## Evidence
 
 Per cloud: the `go test` log and the run's result. Account,
-subscription and project IDs are redacted. The run's coverage merges into
-`main`'s coverage baseline.
+subscription and project IDs are redacted. The run collects no coverage:
+the pull request's runs, which replay recorded exchanges, cover the
+providers' statements.
 
 ## Cleanup and readback
 
