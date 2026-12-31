@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
@@ -149,28 +150,30 @@ func TestUnitDestroyDestroysAnOwnedState(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := &fake{answer: destroying(owned, []string{"docker_container.postgres", "terraform_data.cluster"}, tc.remaining)}
-			s, printed := stage(t, f)
-			applied(t, s, `{"ownership":{"owner":"`+owner+`"}}`)
-			got, err := s.Destroy(t.Context(), owner, 20*time.Minute)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got != tc.want {
-				t.Errorf("Destroy = %+v, want %+v", got, tc.want)
-			}
-			if diff := cmp.Diff([]string{"state list", "show", "destroy", "state list"}, f.verbs()); diff != "" {
-				t.Errorf("commands (-want +got):\n%s", diff)
-			}
-			destroy := f.calls[2].args
-			if !slices.Contains(destroy, "-auto-approve") || !slices.Contains(destroy, "-var-file="+filepath.Join(s.Directory, "variables.tfvars.json")) {
-				t.Errorf("destroy = %v", destroy)
-			}
-			for _, line := range []string{"aws      cluster: destroy (2 resources in state)\n", tc.line} {
-				if !strings.Contains(printed.String(), line) {
-					t.Errorf("printed %q, want %q", printed.String(), line)
+			synctest.Test(t, func(t *testing.T) {
+				f := &fake{answer: destroying(owned, []string{"docker_container.postgres", "terraform_data.cluster"}, tc.remaining)}
+				s, printed := stage(t, f)
+				applied(t, s, `{"ownership":{"owner":"`+owner+`"}}`)
+				got, err := s.Destroy(t.Context(), owner, 20*time.Minute)
+				if err != nil {
+					t.Fatal(err)
 				}
-			}
+				if got != tc.want {
+					t.Errorf("Destroy = %+v, want %+v", got, tc.want)
+				}
+				if diff := cmp.Diff([]string{"state list", "show", "destroy", "state list"}, f.verbs()); diff != "" {
+					t.Errorf("commands (-want +got):\n%s", diff)
+				}
+				destroy := f.calls[2].args
+				if !slices.Contains(destroy, "-auto-approve") || !slices.Contains(destroy, "-var-file="+filepath.Join(s.Directory, "variables.tfvars.json")) {
+					t.Errorf("destroy = %v", destroy)
+				}
+				for _, line := range []string{"aws      cluster: destroy (2 resources in state)\n", tc.line} {
+					if !strings.Contains(printed.String(), line) {
+						t.Errorf("printed %q, want %q", printed.String(), line)
+					}
+				}
+			})
 		})
 	}
 }
