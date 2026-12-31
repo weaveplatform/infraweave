@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
@@ -56,7 +57,14 @@ func planning(value string) func([]string, io.Writer, io.Writer) int {
 	}
 }
 
+// The synctest clock stands still while the commands run, so the time the
+// stage prints does not depend on how fast the machine is.
 func TestUnitUpInitializesPlansAppliesThatPlanAndReadsTheOutput(t *testing.T) {
+	synctest.Test(t, upInitializesPlansAppliesAndReads)
+}
+
+func upInitializesPlansAppliesAndReads(t *testing.T) {
+	t.Helper()
 	f := &fake{answer: planning(`{"id":"cluster"}`)}
 	s, printed := stage(t, f)
 	var journal []string
