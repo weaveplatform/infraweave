@@ -423,8 +423,12 @@ go test:
   neither. A refused call is
   never a record, and the job log says why a log was not read. A
   combination without a record is `audit pending`, which the run's summary
-  shows and which fails nothing. `azure` keeps no audit log a run reads, so
+  shows and which fails nothing. The clouds' account identifiers are
+  redacted. `azure` keeps no audit log a run reads, so
   its combinations rest on the value's hash alone.
+
+A cloud run keeps `combinations.json` and `audit.json` for 14 days in its
+`cloud-<hosting environment>-evidence` artifact.
 
 The coverage the run copies out of the server's containers and the
 workers' Pods before destroying them merges into `main`'s coverage

@@ -1061,6 +1061,8 @@ jobs:
             "$RUNNER_TEMP/run/profiles.json" \
             "$RUNNER_TEMP/run/profiles/*/result.json" \
             "$RUNNER_TEMP/run/profiles/*/refusals.json" \
+            "$RUNNER_TEMP/run/profiles/*/combinations.json" \
+            "$RUNNER_TEMP/run/profiles/*/audit.json" \
             "$RUNNER_TEMP/run/cleanup.json" \
             "$RUNNER_TEMP/run/review.json" \
             "$RUNNER_TEMP/run/cover-*" \
@@ -1079,6 +1081,8 @@ jobs:
             ${{ runner.temp }}/run/profiles.json
             ${{ runner.temp }}/run/profiles/*/result.json
             ${{ runner.temp }}/run/profiles/*/refusals.json
+            ${{ runner.temp }}/run/profiles/*/combinations.json
+            ${{ runner.temp }}/run/profiles/*/audit.json
             ${{ runner.temp }}/run/cleanup.json
             ${{ runner.temp }}/run/review.json
           if-no-files-found: ignore

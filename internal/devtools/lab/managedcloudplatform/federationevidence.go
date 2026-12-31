@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/journal"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform/provider"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
@@ -184,7 +185,7 @@ func (w *wholeRun) federationEvidence(ctx context.Context, j journal.Deployment,
 		return nil, fmt.Errorf("%w: %w", ErrRun, err)
 	}
 	audits := w.audit(ctx, j, records, admissions, since)
-	if err := journal.WriteJSON(filepath.Join(directory, AuditFile), audits); err != nil {
+	if err := journal.WriteJSON(filepath.Join(directory, AuditFile), publicAudits(audits, w.p.publicRedactor(w.r.Directory, &j))); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRun, err)
 	}
 	var notes, missing []string
@@ -203,6 +204,27 @@ func (w *wholeRun) federationEvidence(ctx context.Context, j journal.Deployment,
 			strings.Join(missing, ", "), CombinationsFile)
 	}
 	return notes, nil
+}
+
+// publicAudits are audits without the identifiers of the clouds' accounts,
+// since audit.json leaves the runner of a public repository. Only what a
+// cloud or its root wrote is redacted: a project's ID may be a word of a
+// credential issuing path.
+func publicAudits(audits []AuditOutcome, r *evidence.Redactor) []AuditOutcome {
+	out := slices.Clone(audits)
+	for i := range out {
+		a := &out[i]
+		a.Error = r.Scrub(a.Error)
+		a.Matches, a.Records = slices.Clone(a.Matches), slices.Clone(a.Records)
+		for k := range a.Matches {
+			a.Matches[k] = r.Scrub(a.Matches[k])
+		}
+		for k := range a.Records {
+			rec := &a.Records[k]
+			rec.Run, rec.Event, rec.Principal = r.Scrub(rec.Run), r.Scrub(rec.Event), r.Scrub(rec.Principal)
+		}
+	}
+	return out
 }
 
 // auditClouds are the run-deploys-into clouds whose audit logs record a
