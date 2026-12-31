@@ -229,7 +229,11 @@ func (r run) shown(ctx context.Context, failed error, want bool) error {
 
 // unsettled is whether Graph can refuse with err what it will do in a moment.
 func unsettled(err error) bool {
-	return msgraph.Refused(err, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusBadGateway)
+	return msgraph.Refused(
+		err,
+		http.StatusForbidden, http.StatusNotFound, http.StatusConflict,
+		http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout,
+	)
 }
 
 // ours starts the name of every channel a run makes, by which a later run

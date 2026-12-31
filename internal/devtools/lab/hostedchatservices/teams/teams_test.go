@@ -177,6 +177,17 @@ func TestUnitATeamsRunLeavesNothing(t *testing.T) {
 	m.channels = m.channels[:1]
 	m.gone(t)
 
+	// So does it when Microsoft fails for a moment.
+	for _, status := range []int{500, 503, 504} {
+		m.channels = append(m.channels, channel{"19:left", "infraweave run left"})
+		m.refuses["DELETE /19:left"] = refused{status, 1, "ServerError"}
+		if n, err := m.service.Clean(t.Context(), m.host()); err != nil || n != 1 {
+			t.Errorf("Clean after a %d = %d, %v", status, n, err)
+		}
+		m.channels = m.channels[:1]
+		m.gone(t)
+	}
+
 	// The app and the address go even when a channel can't be deleted.
 	m.channels = append(m.channels, channel{"19:stuck", "infraweave run stuck"})
 	m.properties["endpoint"] = "https://gone.example.com/webhooks/teams/live"
