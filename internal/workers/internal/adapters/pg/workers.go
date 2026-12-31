@@ -88,7 +88,7 @@ func (s *Store) Count(ctx context.Context, org kernel.OrganizationID, acct kerne
 // workers w.
 const workerColumns = `w.account_id, w.organization_id, w.id, w.pool_id, w.serial, w.version,
 	w.os, w.arch, w.metadata, w.busy, w.drained, w.cycle, w.offline, w.last_seen_at,
-	w.available_at, w.created_at, w.slot`
+	w.available_at, w.created_at, w.slot, w.polls`
 
 // scanWorker reads workerColumns, then into extra.
 func scanWorker(row pgx.Row, extra ...any) (worker.Worker, error) {
@@ -98,7 +98,7 @@ func scanWorker(row pgx.Row, extra ...any) (worker.Worker, error) {
 	err := row.Scan(append([]any{
 		&account, &organization, &w.ID, &w.Pool, &w.Serial, &w.Version, &w.OS, &w.Arch,
 		&w.Metadata, &w.Busy, &w.Drained, &w.Cycle, &w.Offline, &w.LastSeenAt, &w.AvailableAt,
-		&w.CreatedAt, &w.Slot,
+		&w.CreatedAt, &w.Slot, &w.Polls,
 	}, extra...)...)
 	if account != nil {
 		w.Account = *account
@@ -221,7 +221,7 @@ func (s *Store) Seen(ctx context.Context, id kernel.ULID, serial int64, busy boo
 			WHERE registered.id = $1 AND p.serial = $4 FOR SHARE OF p),
 			held_pool AS MATERIALIZED (SELECT * FROM held_private UNION ALL SELECT * FROM held_public)
 		UPDATE workers w SET last_seen_at = $2,
-			busy = $3, offline = false,
+			busy = $3, offline = false, polls = w.polls + 1,
 			available_at = CASE WHEN $3 THEN NULL
 				WHEN w.busy OR w.available_at IS NULL THEN $2 ELSE w.available_at END
 		FROM held_pool p

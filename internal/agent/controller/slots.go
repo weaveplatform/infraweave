@@ -488,6 +488,9 @@ func (c *Controller) stopSlots(keep func(*slot) bool) {
 	}
 	c.mu.Unlock()
 	for _, s := range stopping {
+		s.cancel()
+	}
+	for _, s := range stopping {
 		s.stop()
 	}
 }

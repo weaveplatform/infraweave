@@ -432,7 +432,7 @@ func (s *Server) worker(r *http.Request) (string, string, bool) {
 }
 
 // poll answers the oldest queued result, holding the poll until one is
-// queued or its wait passes.
+// queued or its wait passes. An idle retiring poll is answered at once.
 func (s *Server) poll(w http.ResponseWriter, r *http.Request) {
 	if st := s.refused("poll"); st != 0 {
 		problem(w, st, "the poll is refused")
@@ -458,6 +458,10 @@ func (s *Server) poll(w http.ResponseWriter, r *http.Request) {
 	hold := time.NewTimer(time.Duration(wait) * time.Second)
 	defer hold.Stop()
 	for {
+		if req.Retiring != nil && *req.Retiring && !req.Busy && req.Run == nil {
+			answer(w, wire.PollResult{})
+			return
+		}
 		s.mu.Lock()
 		if len(s.answers) > 0 {
 			res := s.answers[0]

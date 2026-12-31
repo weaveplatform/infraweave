@@ -2,6 +2,7 @@ package launcher_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -161,3 +162,31 @@ var privateCA = sync.OnceValues(func() ([]byte, error) {
 	}
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), nil
 })
+
+// TestUnitAnIdleSlotThatStopsTakesNoRun checks that a slot's launcher tells the
+// server so, since its worker stays registered and the server may not see that
+// its held poll was given up.
+func TestUnitAnIdleSlotThatStopsTakesNoRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		l := w.slot(t, &hosts{next: w.srv.Client().Transport, seen: map[string]bool{}})
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { done <- l.Run(ctx) }()
+		synctest.Wait()
+		cancel()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		polls := w.srv.Polls()
+		if len(polls) != 2 || polls[0].Request.Retiring != nil {
+			t.Fatalf("polls: %+v", polls)
+		}
+		if r := polls[1].Request; r.Busy || r.Retiring == nil || !*r.Retiring || r.Run != nil {
+			t.Errorf("the last poll: %+v", r)
+		}
+		if got := w.srv.Deregistered(); len(got) != 0 {
+			t.Errorf("a slot deregistered itself: %v", got)
+		}
+	})
+}

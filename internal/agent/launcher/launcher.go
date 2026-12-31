@@ -127,7 +127,8 @@ type Tools interface {
 const toolOS = "linux"
 
 // The bounds of a launcher's calls: callTimeout for each call but the
-// poll, which may take its hold and callTimeout more; a failed call is
+// poll, which may take its hold and callTimeout more, and a stopping
+// launcher's last one, which leaves a Pod's grace period room; a failed call is
 // retried after a backoff that doubles up to maxBackoff. A workspace whose
 // pre-signed URL the store refuses is fetched again from a URL signed
 // afresh for up to transferRetry, the ten minutes the runner's uploads
@@ -136,6 +137,7 @@ const toolOS = "linux"
 // failover and short enough that a lasting fault soon reaches the run's note.
 const (
 	callTimeout   = 30 * time.Second
+	leaveTimeout  = 10 * time.Second
 	maxBackoff    = 30 * time.Second
 	transferRetry = 10 * time.Minute
 	specRetry     = 2 * time.Minute
@@ -1254,18 +1256,32 @@ func (l *Launcher) end(ctx context.Context, w waited) {
 }
 
 // stop ends Run: an idle launcher deregisters, unless it retains its
-// worker, and a busy one keeps its worker, so a restart resumes its run.
+// worker, and a busy one keeps its worker, so a restart resumes its run. A
+// retained worker's launcher says that it takes no run.
 func (l *Launcher) stop(ctx context.Context) {
 	if l.cur != nil || l.ended != nil {
 		l.d.Log.InfoContext(ctx, "stopping with a run; a restart resumes it", "run", l.st.Run)
 		return
 	}
 	if l.d.Retain {
+		l.leave(ctx)
 		l.registered.Store(false)
 		l.d.Log.InfoContext(ctx, "stopped; the worker stays registered for its controller", "worker", l.st.Worker)
 		return
 	}
 	l.deregister(ctx, "stopped")
+}
+
+// leave sends a last, retiring poll, after which the server gives the worker
+// no run on the poll that ctx cut short. Without it a server behind a proxy
+// that hides the hang-up would hold that poll on, and give its run to nobody.
+func (l *Launcher) leave(ctx context.Context) {
+	lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), leaveTimeout)
+	defer cancel()
+	retiring, wait := true, int32(config.MinPoll/time.Second)
+	if _, err := l.api.Poll(lctx, l.session, wire.PollRequest{Drained: &l.drained, Version: &l.d.Version, Wait: &wait, Retiring: &retiring}); err != nil {
+		l.d.Log.WarnContext(ctx, "tell the server that the worker takes no run", "error", err)
+	}
 }
 
 // deregister removes the worker from the server and forgets it. A failure

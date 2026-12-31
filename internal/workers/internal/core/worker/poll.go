@@ -83,7 +83,9 @@ func result(w Worker) PollResult {
 // wake-up for its pool, which it claims and delivers again on, the worker
 // is cycled or its drain flag changes, the same worker's next poll
 // reaches this replica, or its hold ends, so a worker holds at most one
-// poll per replica. A worker that is gone, or that registered under a
+// poll per replica. A poll that another has followed, on any replica, gives
+// the worker nothing: a proxy can hide that its launcher has gone. An idle
+// retiring poll, which a launcher sends as it stops, answers at once. A worker that is gone, or that registered under a
 // certificate a reset replaced, is ErrUnauthenticated.
 //
 // ref: decision 0008 § "The worker API", § "Claiming runs", § "Stop and kill"
@@ -95,10 +97,15 @@ func (s *Service) Poll(ctx context.Context, b accessapi.Bearer, in PollInput) (P
 	// The worker is reread and the claim tried after the wake-up is
 	// registered, so a change, or a run made ready, between Seen and the
 	// registration still ends the hold.
-	wake, ended, done := s.hub.wait(w.Pool, waiter{
+	wake, ended, unregister := s.hub.wait(w.Pool, waiter{
 		worker: w.ID, registered: w.CreatedAt, claimant: w.idle() && !in.Retiring, public: w.Public,
 	})
-	defer done()
+	defer unregister()
+	// A wake-up that reached this poll is another worker's to take.
+	passOn := func() {
+		unregister()
+		s.hub.wakeOne(w.Pool)
+	}
 	timer := time.NewTimer(s.hold(in.Wait))
 	defer timer.Stop()
 	for {
@@ -107,6 +114,10 @@ func (s *Service) Poll(ctx context.Context, b accessapi.Bearer, in PollInput) (P
 			return PollResult{}, err
 		}
 		out := result(cur)
+		if cur.Polls != w.Polls {
+			passOn()
+			return out, nil
+		}
 		out.Token = renewed
 		var a Assignment
 		var ok bool
@@ -145,6 +156,11 @@ func (s *Service) Poll(ctx context.Context, b accessapi.Bearer, in PollInput) (P
 		select {
 		case <-wake:
 		case <-ended:
+			select {
+			case <-wake:
+				passOn()
+			default:
+			}
 			return s.sessionReply(ctx, b, result(cur))
 		case <-timer.C:
 			return s.sessionReply(ctx, b, result(cur))
@@ -224,7 +240,7 @@ func (s *Service) sessionReply(ctx context.Context, b accessapi.Bearer, out Poll
 // launcher shows the run until then, which holds up a slot retired meanwhile.
 func (s *Service) shouldAnswer(out PollResult, in PollInput) bool {
 	return out.Assignment != nil || out.Token != nil || len(out.Signals) > 0 ||
-		out.Drained != in.Drained || in.reportsExit() || s.hub.stopped()
+		out.Drained != in.Drained || in.reportsExit() || in.Retiring && !in.Busy || s.hub.stopped()
 }
 
 // retryPoll waits outside the claim transaction. The original poll deadline
@@ -264,8 +280,7 @@ func (w Worker) idle() bool { return !w.Busy && !w.Drained && !w.Cycle }
 // claim claims the next run of w's pool for w through the scheduler
 // internal/app binds, and reports false when w is not idle or none waits.
 // It locks w's row before it claims, so polls of one worker on two
-// replicas claim one after the other and the second finds the worker
-// busy; a run token that cannot be minted rolls the claim back.
+// replicas claim one after the other, and only the latest claims; a run token that cannot be minted rolls the claim back.
 func (s *Service) claim(ctx context.Context, w Worker, b accessapi.Bearer) (Assignment, bool, error) {
 	if s.scheduler == nil || !w.idle() || w.Public && !s.publicPoolEnabled {
 		return Assignment{}, false, nil
@@ -286,7 +301,7 @@ func (s *Service) claim(ctx context.Context, w Worker, b accessapi.Bearer) (Assi
 			}
 		}
 		cur, err := s.session(ctx, b, true)
-		if err != nil || !cur.idle() {
+		if err != nil || !cur.idle() || cur.Polls != w.Polls {
 			return err //nolint:wrapcheck // the store names the read
 		}
 		p := publicPool
@@ -361,7 +376,7 @@ func (s *Service) deliver(ctx context.Context, w Worker, b accessapi.Bearer) (wo
 	var sig workersapi.Signal
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		current, err := s.session(ctx, b, true)
-		if err != nil || !current.Busy {
+		if err != nil || !current.Busy || current.Polls != w.Polls {
 			return err
 		}
 		sig, err = s.signals.Deliver(ctx, current.ID)

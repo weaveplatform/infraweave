@@ -184,6 +184,7 @@ func (s *store) Seen(_ context.Context, id kernel.ULID, serial int64, busy bool,
 		return worker.Worker{}, 0, worker.ErrNotFound
 	}
 	w.LastSeenAt, w.Busy, w.Offline = now, busy, false
+	w.Polls++
 	s.workers[id] = w
 	return w, s.pools[w.Pool].Serial, nil
 }

@@ -152,7 +152,7 @@ func TestAccWorkers(t *testing.T) {
 	} {
 		now := at.Add(step.after)
 		got, _, err := f.store.Seen(ctx, w.ID, w.Serial, step.busy, now)
-		if err != nil || got.Busy != step.busy || !got.LastSeenAt.Equal(now) {
+		if err != nil || got.Busy != step.busy || !got.LastSeenAt.Equal(now) || got.Polls != int64(i+1) {
 			t.Fatalf("Seen %d = %+v, %v", i, got, err)
 		}
 		switch {

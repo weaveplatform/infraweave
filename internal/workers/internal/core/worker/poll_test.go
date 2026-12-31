@@ -513,8 +513,8 @@ func TestUnitWorkerPollClaim(t *testing.T) {
 
 // TestUnitWorkerPollRetiring checks that a poll that reports an exit
 // answers at once, that a retiring one claims no run, even with one
-// waiting, nor is woken for one, and that a poll that is not retiring
-// claims the run that waits.
+// waiting, nor is held while idle or woken for one while busy, and that a
+// poll that is not retiring claims the run that waits.
 func TestUnitWorkerPollRetiring(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFixture(t, worker.Deps{})
@@ -534,14 +534,17 @@ func TestUnitWorkerPollRetiring(t *testing.T) {
 			h.got.Assignment != nil || h.took != 0 {
 			t.Errorf("a retiring exit = %+v", h)
 		}
-		ch := f.poll(b, worker.PollInput{Retiring: true, Wait: worker.MinWait})
+		if h := <-f.poll(b, worker.PollInput{Retiring: true, Wait: worker.MaxWait}); h.err != nil || h.got.Assignment != nil || h.took != 0 {
+			t.Errorf("a retiring idle poll = %+v", h)
+		}
+		ch := f.poll(b, worker.PollInput{Busy: true, Retiring: true, Wait: worker.MinWait})
 		pending(t, ch)
 		f.svc.WakeOne(w.Pool)
 		pending(t, ch)
 		if h := <-ch; h.err != nil || h.got.Assignment != nil || h.took != worker.MinWait {
-			t.Errorf("a retiring idle poll = %+v", h)
+			t.Errorf("a retiring busy poll = %+v", h)
 		}
-		if len(sch.claims) != 0 || f.store.workers[w.ID].Busy {
+		if len(sch.claims) != 0 {
 			t.Errorf("a retiring worker claimed %+v", sch.claims)
 		}
 		if h := <-f.poll(b, worker.PollInput{Run: &run, Exit: exit}); !claimed(h, a) || h.took != 0 {
@@ -697,4 +700,38 @@ func TestUnitWorkerRunTokenKeys(t *testing.T) {
 	if _, err := f.svc.RunTokenKeys(ctx, b); !errors.Is(err, errDown) || errors.Is(err, worker.ErrUnauthenticated) {
 		t.Errorf("keys down = %v", err)
 	}
+}
+
+// TestUnitAPollItsLauncherGaveUpTakesNoRun checks a poll held on one replica
+// whose worker polled again on another, as when a launcher stops behind a
+// proxy that hides the hang-up: a run that becomes ready goes to the replica's
+// other idle worker.
+func TestUnitAPollItsLauncherGaveUpTakesNoRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFixture(t, worker.Deps{})
+		sch := &scheduler{}
+		f.svc.BindScheduler(sch)
+		live, liveBearer := f.add()
+		time.Sleep(time.Second)
+		gone, goneBearer := f.add()
+		later := f.store.workers[gone.ID]
+		later.CreatedAt = live.CreatedAt.Add(time.Second)
+		f.store.workers[gone.ID] = later
+		held := f.poll(liveBearer, worker.PollInput{Wait: worker.MaxWait})
+		abandoned := f.poll(goneBearer, worker.PollInput{Wait: worker.MaxWait})
+		pending(t, held)
+		pending(t, abandoned)
+		if _, _, err := f.store.Seen(t.Context(), gone.ID, gone.Serial, false, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		a := sch.wait()
+		sch.claims = nil
+		f.svc.WakeOne(live.Pool)
+		if h := <-abandoned; h.err != nil || h.got.Assignment != nil {
+			t.Errorf("the abandoned poll = %+v", h)
+		}
+		if h := <-held; !claimed(h, a) || len(sch.claims) != 1 || sch.claims[0].Worker != live.ID {
+			t.Errorf("the other worker's poll = %+v of claims %+v", h, sch.claims)
+		}
+	})
 }
