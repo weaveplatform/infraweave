@@ -46,8 +46,8 @@ func (h *history) gh(_ context.Context, args ...string) ([]byte, error) {
 		return nil, h.err
 	}
 	after := ""
-	if len(args) == 6 && strings.HasPrefix(args[5], "after=") {
-		after = strings.TrimPrefix(args[5], "after=")
+	if v, ok := strings.CutPrefix(args[len(args)-1], "after="); ok {
+		after = v
 	}
 	p, ok := h.pages[after]
 	if !ok {
@@ -64,6 +64,9 @@ func TestUnitTheLastPassIsTheNewestCommitWhoseStatusSucceeded(t *testing.T) {
 	pass, err := changed.LastPassByStatus(t.Context(), h.gh, statusContext)
 	if err != nil || pass == nil || pass.Commit != "b1" || pass.URL != "https://example.test/commit/b1" || pass.Run != 0 {
 		t.Fatalf("LastPassByStatus = %+v, %v; want b1, the newest commit whose status succeeded", pass, err)
+	}
+	if query, fields, _ := strings.Cut(h.calls[0], " -F "); strings.Contains(query, "{owner}") || fields != "owner={owner} -F name={repo}" {
+		t.Errorf("the first query %q; want the repository in fields, where gh fills in its placeholders, and none in the query", h.calls[0])
 	}
 	if len(h.calls) != 2 || !strings.Contains(h.calls[0], "history(first: 100") || !strings.HasSuffix(h.calls[1], "-f after=c1") {
 		t.Errorf("queries %q; want one for each 100 commits, the second after the first's cursor", h.calls)
