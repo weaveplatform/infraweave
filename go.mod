@@ -17,13 +17,13 @@ require (
 	github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys v1.6.0
 	github.com/Azure/azure-sdk-for-go/sdk/storage/azblob v1.8.4
 	github.com/ProtonMail/go-crypto v1.5.2
-	github.com/aws/aws-sdk-go-v2 v1.51.3
-	github.com/aws/aws-sdk-go-v2/config v1.34.4
-	github.com/aws/aws-sdk-go-v2/credentials v1.22.4
-	github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.7.22
-	github.com/aws/aws-sdk-go-v2/service/kms v1.66.1
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.4
-	github.com/aws/aws-sdk-go-v2/service/sts v1.57.4
+	github.com/aws/aws-sdk-go-v2 v1.51.5
+	github.com/aws/aws-sdk-go-v2/config v1.34.6
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.6
+	github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.7.24
+	github.com/aws/aws-sdk-go-v2/service/kms v1.66.3
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.6
+	github.com/aws/aws-sdk-go-v2/service/sts v1.57.6
 	github.com/aws/smithy-go v1.33.1
 	github.com/beevik/etree v1.8.1
 	github.com/bmatcuk/doublestar/v4 v4.10.9
@@ -48,7 +48,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/go-cmp v0.7.0
 	github.com/google/go-github/v93 v93.0.0
-	github.com/google/pprof v0.0.0-20261228195408-5a52a5d4ca5e
+	github.com/google/pprof v0.0.0-20261230204839-d7239a2d8d7f
 	github.com/google/uuid v1.6.0
 	github.com/googleapis/gax-go/v2 v2.27.1
 	github.com/hashicorp/hcl/v2 v2.26.0
@@ -59,7 +59,7 @@ require (
 	github.com/microsoftgraph/msgraph-sdk-go v1.109.0
 	github.com/moby/moby/api v1.57.1
 	github.com/moby/moby/client v0.6.4
-	github.com/oapi-codegen/runtime v1.10.1
+	github.com/oapi-codegen/runtime v1.11.0
 	github.com/oklog/ulid/v2 v2.1.2
 	github.com/open-policy-agent/opa v1.23.3
 	github.com/russellhaering/goxmldsig v1.6.2
@@ -135,18 +135,18 @@ require (
 	github.com/apparentlymart/go-textseg/v15 v15.0.0 // indirect
 	github.com/apparentlymart/go-textseg/v17 v17.0.1 // indirect
 	github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2 // indirect
-	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.3 // indirect
-	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.18 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.21 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.21 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.21 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.33 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.22 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.21 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.3 // indirect
-	github.com/aws/aws-sdk-go-v2/service/signin v1.16.4 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sso v1.41.4 // indirect
-	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.4 // indirect
+	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.4 // indirect
+	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.20 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.23 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.23 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.23 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.34 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.24 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.23 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.5 // indirect
+	github.com/aws/aws-sdk-go-v2/service/signin v1.16.6 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sso v1.41.6 // indirect
+	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.6 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/blang/semver/v4 v4.0.0 // indirect
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
@@ -154,7 +154,7 @@ require (
 	github.com/chai2010/gettext-go v1.0.3 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/cloudflare/circl v1.6.5 // indirect
-	github.com/cncf/xds/go v0.0.0-20261218164300-4d933fe32d2f // indirect
+	github.com/cncf/xds/go v0.0.0-20261229163640-f084f7676d01 // indirect
 	github.com/containerd/errdefs/pkg v0.3.0 // indirect
 	github.com/containerd/log v0.2.0 // indirect
 	github.com/containerd/platforms v0.2.1 // indirect
@@ -187,7 +187,7 @@ require (
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/go-openapi/core/json v0.0.5 // indirect
 	github.com/go-openapi/go-yaml v0.1.0 // indirect
-	github.com/go-openapi/jsonpointer v1.0.5 // indirect
+	github.com/go-openapi/jsonpointer v1.0.6 // indirect
 	github.com/go-openapi/jsonreference v1.0.5 // indirect
 	github.com/go-openapi/swag v0.31.0 // indirect
 	github.com/go-openapi/swag/cmdutils v0.31.0 // indirect
@@ -245,7 +245,7 @@ require (
 	github.com/lestrrat-go/dsig-secp256k1 v1.0.0 // indirect
 	github.com/lestrrat-go/httpcc v1.0.2 // indirect
 	github.com/lestrrat-go/httprc/v3 v3.0.7 // indirect
-	github.com/lestrrat-go/jwx/v3 v3.6.1 // indirect
+	github.com/lestrrat-go/jwx/v3 v3.6.3 // indirect
 	github.com/lestrrat-go/option/v2 v2.0.0 // indirect
 	github.com/lib/pq v1.12.3 // indirect
 	github.com/liggitt/tabwriter v0.0.0-20181228230101-89fcab3d43de // indirect
@@ -254,12 +254,12 @@ require (
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mattn/go-runewidth v0.0.34 // indirect
-	github.com/microsoft/kiota-abstractions-go v1.9.4 // indirect
-	github.com/microsoft/kiota-http-go v1.5.6 // indirect
-	github.com/microsoft/kiota-serialization-form-go v1.1.3 // indirect
-	github.com/microsoft/kiota-serialization-json-go v1.1.2 // indirect
-	github.com/microsoft/kiota-serialization-multipart-go v1.1.2 // indirect
-	github.com/microsoft/kiota-serialization-text-go v1.1.3 // indirect
+	github.com/microsoft/kiota-abstractions-go v1.12.4 // indirect
+	github.com/microsoft/kiota-http-go v1.7.2 // indirect
+	github.com/microsoft/kiota-serialization-form-go v1.1.9 // indirect
+	github.com/microsoft/kiota-serialization-json-go v1.1.7 // indirect
+	github.com/microsoft/kiota-serialization-multipart-go v1.1.7 // indirect
+	github.com/microsoft/kiota-serialization-text-go v1.1.8 // indirect
 	github.com/microsoftgraph/msgraph-sdk-go-core v1.4.1 // indirect
 	github.com/mitchellh/copystructure v1.2.0 // indirect
 	github.com/mitchellh/go-wordwrap v1.0.1 // indirect
@@ -308,7 +308,7 @@ require (
 	github.com/spf13/afero v1.16.1 // indirect
 	github.com/spf13/cast v1.11.0 // indirect
 	github.com/spiffe/go-spiffe/v2 v2.11.0 // indirect
-	github.com/std-uritemplate/std-uritemplate/go/v2 v2.0.3 // indirect
+	github.com/std-uritemplate/std-uritemplate/go/v2 v2.1.0 // indirect
 	github.com/subosito/gotenv v1.6.0 // indirect
 	github.com/tetratelabs/wabin v0.0.0-20230304001439-f6f874872834 // indirect
 	github.com/tetratelabs/wazero v1.12.0 // indirect
