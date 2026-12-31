@@ -368,7 +368,11 @@ func TestAccTeamsIsCheckedFromABotToItsRemoval(t *testing.T) {
 	inTeam := func(changes object) error {
 		changes["conversation"] = object{"id": team.ID, "tenantId": app.Tenant, "conversationType": "channel", "isGroup": true}
 		changes["channelData"] = object{"team": object{"id": team.ID, "name": team.Name}, "tenant": object{"id": app.Tenant}}
-		return activity("conversationUpdate", changes)
+		kind := "conversationUpdate"
+		if changes["action"] != nil {
+			kind = "installationUpdate"
+		}
+		return activity(kind, changes)
 	}
 	// split are the messages about runs, and those for a command.
 	split := func() (runs, answers []teamsapi.Message) {
@@ -459,7 +463,7 @@ func TestAccTeamsIsCheckedFromABotToItsRemoval(t *testing.T) {
 				"Remove the app from the team": func(string) error {
 					team.Bots = nil
 					fake.Team(team)
-					return inTeam(object{"membersRemoved": []object{bot}})
+					return inTeam(object{"action": "remove"})
 				},
 			},
 			sees: map[string]func() (bool, error){

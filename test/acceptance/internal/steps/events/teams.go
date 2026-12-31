@@ -77,7 +77,7 @@ func registerTeams(sc *godog.ScenarioContext, w *harness.World) {
 			t := s.teams[team]
 			t.Bots = slices.DeleteFunc(t.Bots, func(id string) bool { return id == teamsBots[bot].ID })
 			s.fake.Team(*t)
-			return s.send(ctx, address, replica, bot, teamsapi.Token{}, s.activity(bot, team, "conversationUpdate", object{"membersRemoved": s.bot(bot)}), want)
+			return s.send(ctx, address, replica, bot, teamsapi.Token{}, s.activity(bot, team, "installationUpdate", object{"action": "remove"}), want)
 		})
 	harness.ProcessOnly(
 		sc,
@@ -221,7 +221,7 @@ func (s *teams) changes(ctx context.Context, team, event, channel, name, address
 
 // forged is a request that Microsoft did not make, or not for this bot.
 func (s *teams) forged(ctx context.Context, bot, team, how string, want int, replica string) error {
-	token, a := teamsapi.Token{}, s.activity(bot, team, "conversationUpdate", object{"membersRemoved": s.bot(bot)})
+	token, a := teamsapi.Token{}, s.activity(bot, team, "installationUpdate", object{"action": "remove"})
 	switch how {
 	case "not signed":
 		token.Key = "none"
