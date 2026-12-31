@@ -244,6 +244,26 @@ Feature: Events reach the notification policies of their space
         | Bitbucket DC |
         | Azure DevOps |
 
+    @op:policyCreatev2 @op:searchNotifications @op:namedWebhooksIntegrationCreate @op:stackRunsStream @case:success @github
+    Scenario: One run reaches the inbox, a webhook, its pull request and an open stream
+      Given a "GitHub" plan-comment stack "infra" using "terraform" with labels '[]'
+      And the comment fixture opens request 12 at the current head through A
+      And a webhook receiver "hook"
+      And token "h" sends "POST /api/v1/named-webhooks-integrations" with '{"name":"Hook","space":"acme","endpoint":"{hook}/run","enabled":true,"labels":[]}' through A
+      And it answers 201
+      And token "h" sends "POST /api/v1/policies" with '{"name":"Everywhere","type":"NOTIFICATION","space":"acme","body":"package infraweave\nready := input.run_updated.run.id if input.run_updated.state == \"READY\"\ninbox contains {\"title\": \"A run is ready\"} if ready\nwebhook contains {\"endpoint_id\": \"hook\"} if ready\npull_request contains {\"id\": 12, \"body\": sprintf(\"comment %s\", [ready])}\n"}' through B
+      And it answers 201
+      And token "h" opens the stream "stack" of "GET /api/v1/stacks/infra/runs/stream" through B
+      When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"commitSha":"{seed}","runType":"PROPOSED"}' through A
+      Then it answers 200
+      And the answer's id names "run"
+      And the stream "stack" eventually holds "run {run} QUEUED; run {run} READY"
+      And the receiver "hook" eventually got 1 request
+      And the body of request 1 of the receiver "hook" has run.id '"{run}"'
+      And comment request 12 eventually has the comments "comment {run}"
+      And token "h" eventually finds 1 open notification of "stack/infra", kept as "entry", through A
+      And the notification "entry" has the title "A run is ready" and occurred 1 time
+
     @op:policyCreatev2 @op:searchNotifications @case:failure @github
     Scenario: A comment that is too long is cut when its rule allows that and otherwise says why it is missing
       Given a "GitHub" plan-comment stack "infra" using "terraform" with labels '[]'
