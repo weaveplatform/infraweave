@@ -278,7 +278,7 @@ func (pl Selector) Selection(ctx context.Context, s Settings) (*Selection, error
 	if in.revision == nil {
 		in.versions = versionsCauses(ctx, r, &in)
 	}
-	in.class, in.releasePullRequest = classOf(in.changed), isReleasePullRequest(s.HeadRef)
+	in.class, in.releasePullRequest = classOf(in.changed), IsReleasePullRequest(s.HeadRef)
 	return choose(in)
 }
 

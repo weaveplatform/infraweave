@@ -135,7 +135,7 @@ snapshot, or differs from the test binary's.
 |---|---|---|---|
 | `aws` | `test/lab/hosting-environments/aws/cross-cloud-workers.yaml` | `managed-cloud-platform` | runs: the `aws · managed-cloud-platform` job of `cloud-hosting-environments.yml`; proven live ([run 52019751263](https://github.com/weaveplatform/infraweave/actions/runs/52019751263), 2026-12-27) |
 | `azure` | `test/lab/hosting-environments/azure/cross-cloud-workers.yaml` | `managed-cloud-platform` | runs: the `azure · managed-cloud-platform` job of `cloud-hosting-environments.yml`; proven live ([run 52707675821](https://github.com/weaveplatform/infraweave/actions/runs/52707675821), 2026-12-30) |
-| `gcp` | `test/lab/hosting-environments/gcp/cross-cloud-workers.yaml` | `managed-cloud-platform` | runs: the `gcp · managed-cloud-platform` job of `cloud-hosting-environments.yml`; no passing live run |
+| `gcp` | `test/lab/hosting-environments/gcp/cross-cloud-workers.yaml` | `managed-cloud-platform` | runs: the `gcp · managed-cloud-platform` job of `cloud-hosting-environments.yml`; proven live ([run 52895237002](https://github.com/weaveplatform/infraweave/actions/runs/52895237002), 2026-12-31) |
 
 Each hosting environment's `environment.yaml` lists the capability
 profile under its managed cloud platform, which runs it beside the
@@ -159,17 +159,9 @@ no baseline or selection map.
 
 ### Before a release
 
-A maintainer dispatches `cloud-hosting-environments.yml` on `main` with
-`cadence=pre-release`, which deploys the release pins and collects no
-coverage. Each run posts the commit status
-`cloud/<hosting environment>/<capability profile>` on the commit it tested: `success` when it
-passed, `failure` otherwise. The `release-check` job, which
-`Quality gate` needs, acts only on release-please's pull request: it
-passes when the pull request changes only release-please's files and its
-base commit carries `success` for every cloud capability profile, and
-otherwise fails, naming the ones missing. A pull request that merges
-first moves the base, and the capability profiles run again on the new
-one.
+The capability profile runs on the three clouds before a release, and the
+`Release check` job reads its commit statuses: see
+[Before a release](README.md#before-a-release).
 
 ## Selection
 

@@ -41,6 +41,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/readmap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/reap"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/reap/githubsources"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/releasecheck"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/revision"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/status"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/testselection"
@@ -115,6 +116,9 @@ type Config struct {
 	// Status holds status's settings: INFRAWEAVE_LAB_STATUS_COMMIT sets
 	// status.commit.
 	Status status.Settings `mapstructure:"status"`
+	// ReleaseCheck holds release-check's settings:
+	// INFRAWEAVE_LAB_RELEASE_CHECK_BASE sets release-check.base.
+	ReleaseCheck releasecheck.Settings `mapstructure:"release-check"`
 	// Reap holds reap's settings: INFRAWEAVE_LAB_REAP_BOUND sets
 	// reap.bound.
 	Reap reap.Settings `mapstructure:"reap"`
@@ -145,6 +149,7 @@ var sections = []string{
 	"identifiers",
 	"issue",
 	"status",
+	"release-check",
 	"reap",
 	"publications",
 	"chat",
@@ -215,6 +220,8 @@ func newRoot(t tools) *cobra.Command {
 			"    (gocache);\n" +
 			"  - masks a cloud job's account identifiers in its log and searches what it is\n" +
 			"    about to upload for them (identifiers);\n" +
+			"  - checks that every cloud capability profile passed on a release's base commit\n" +
+			"    (release-check);\n" +
 			"  - chooses the published worker artifacts and server image a cloud run\n" +
 			"    installs, refusing an older publication whose inputs changed since\n" +
 			"    (publications);\n" +
@@ -244,7 +251,8 @@ func newRoot(t tools) *cobra.Command {
 	}
 	root.PersistentFlags().String("config", "", "YAML file of settings: fips at the top, and the sections sel, matrix, unit,\n"+
 		"run, tunnel, app, tls, password, maps, misses, bootstrap, fips-gate, revision,\n"+
-		"changed, baseline, gocache, identifiers, issue, status, reap, publications and chat, whose keys are their commands' flag names;\n"+
+		"changed, baseline, gocache, identifiers, issue, status, release-check, reap, publications\n"+
+		"and chat, whose keys are their commands' flag names;\n"+
 		"run, up, down, verify and preflight read run, and the repeated --capability-profile\n"+
 		"of preflight and run is run.capability-profiles.\n"+
 		"Values: the path of a YAML file. A key that names no setting fails the command.\n"+
@@ -275,6 +283,7 @@ func newRoot(t tools) *cobra.Command {
 			issue.Tools{Commands: t.commands, GH: "gh", Getenv: os.Getenv}),
 		status.NewCommand(section(func(c *Config) status.Settings { return c.Status }),
 			status.Tools{Commands: t.commands, GH: "gh", Getenv: os.Getenv}),
+		newReleaseCheck(t),
 		newReap(t), newPublications(t), newChat(t),
 	)
 	return root
@@ -291,6 +300,25 @@ func newPublications(t tools) *cobra.Command {
 	return publications.NewCommand(section(func(c *Config) publications.Settings { return c.Publications }), publications.Tools{
 		Getenv:  os.Getenv,
 		Rebuilt: pl.Rebuilt,
+	})
+}
+
+// newReleaseCheck returns release-check, which runs git and gh in the
+// repository holding the working directory, each within gitBound.
+func newReleaseCheck(t tools) *cobra.Command {
+	root := func() (string, error) { return repositoryRoot(t.dir) }
+	return releasecheck.NewCommand(section(func(c *Config) releasecheck.Settings { return c.ReleaseCheck }), releasecheck.Tools{
+		Git: t.gitIn(root),
+		GH: func(ctx context.Context, args ...string) ([]byte, error) {
+			dir, err := root()
+			if err != nil {
+				return nil, err
+			}
+			var out bytes.Buffer
+			err = command.Run(ctx, t.commands, command.Spec{Path: "gh", Args: args, Dir: dir, Env: t.environ(), Stdout: &out, Bound: gitBound})
+			return out.Bytes(), err //nolint:wrapcheck // command names the query
+		},
+		Getenv: t.getenv,
 	})
 }
 

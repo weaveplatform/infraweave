@@ -21,10 +21,8 @@ a gap deletes its row, under the done rule in
 
 | Component | Target | Today | Closed by |
 |---|---|---|---|
-| Cloud hosting environments | `infraweave-lab run --hosting-environment aws\|azure\|gcp` provisions one deployment and three worker clusters and runs every capability profile | `managed-cloud-platform` is registered and `up` provisions it; the Quality gate's `cloud-controls` job proves it for all three hosting environments on the fake provider; `run` runs a hosting environment's capability profiles on one deployment, provisioned and torn down once, which the same job proves with the hosting environment's capability profiles under a stand-in `go test`; the `run-sources` stage creates each run's private source repository and teardown destroys it, proven on the fake provider, and a cloud run's gherkin feature scenarios push to it and clone it through the hosting environment's test GitHub App; `cloud-hosting-environments.yml`'s `<cloud> · managed-cloud-platform` jobs run the selected capability profiles of each hosting environment on one deployment, the three at the same time, each on its own App; aws is proven live with every capability profile ([run 52019751263](https://github.com/weaveplatform/infraweave/actions/runs/52019751263), 2026-12-27); so is azure ([run 52707675821](https://github.com/weaveplatform/infraweave/actions/runs/52707675821), 2026-12-30); gcp has had no passing run | CLOUD-25 (#1279) |
-| `cross-cloud-workers` | proven on three clouds, a disrupted cloud's work never rerouted | the worker grant, two pools in one EKS cluster, concurrent runs on all four pools, a run on each cloud's pool, and a stopped cloud's run kept unclaimed and never rerouted are gherkin feature scenarios on the deployed target, `--worker-pool-cloud` narrows them, and placement is read from the pools' Worker resources; `--fips` deploys every server and worker controller in mode `only` and holds each one's start line to the test binary's certified module in `evidence/fips.json`, proven live on aws and azure; no passing run on gcp | CLOUD-25 (#1279) |
-| `deployed-server-journeys`, `vcs-provider-integration` on the clouds | run against the cloud deployment; gitlab through a group on gitlab.com | `deployed-server-journeys` is listed on `aws`, `azure` and `gcp` and runs on the deployed target of the cloud deployment, its leftover spaces failing it, proven on the fake provider; `vcs-provider-integration` is listed on the three clouds for `github`, `gitlab` (the test group on gitlab.com), `bitbucket-cloud` and `azure-devops`, each provider a phase against the deployment's public URL, proven on the fakes; both are proven live on aws and azure; no passing run on gcp | CLOUD-25 (#1279) |
-| `cloud-credential-federation` | all 27 combinations (three credential issuing paths × three worker pool clouds × three run deploys into clouds) proven; none excluded | each hosting environment's capability profile file declares the 27-combination grid; a run applies the `credential-federation` root of each run deploys into cloud after attach, writes the relying parties into the manifest, records `combinations.json` and `audit.json` from the steps' `admissions.json`, and fails naming each missing combination, proven by `controls managed-cloud-platform` on the fake provider, where all 27 are proven by the gherkin feature file's 54 rows, which run green on the local machine; proven live on aws with a cloud audit record for each combination into aws and gcp ([run 52141605615](https://github.com/weaveplatform/infraweave/actions/runs/52141605615), 2026-12-27); all 27 are proven live on azure ([run 52707675821](https://github.com/weaveplatform/infraweave/actions/runs/52707675821), 2026-12-30); no passing run on gcp | DEPLOY-06 (#1773), DEPLOY-11 (#1294), DEPLOY-12 (#1295) |
+| Cloud hosting environments | `infraweave-lab run --hosting-environment aws\|azure\|gcp` provisions one deployment and three worker clusters and runs every capability profile | `managed-cloud-platform` is registered and `up` provisions it; the Quality gate's `cloud-controls` job proves it for all three hosting environments on the fake provider; `run` runs a hosting environment's capability profiles on one deployment, provisioned and torn down once, which the same job proves with the hosting environment's capability profiles under a stand-in `go test`; the `run-sources` stage creates each run's private source repository and teardown destroys it, proven on the fake provider, and a cloud run's gherkin feature scenarios push to it and clone it through the hosting environment's test GitHub App; `cloud-hosting-environments.yml`'s `<cloud> · managed-cloud-platform` jobs run the selected capability profiles of each hosting environment on one deployment, the three at the same time, each on its own App; aws is proven live with every capability profile ([run 52019751263](https://github.com/weaveplatform/infraweave/actions/runs/52019751263), 2026-12-27); so is azure ([run 52707675821](https://github.com/weaveplatform/infraweave/actions/runs/52707675821), 2026-12-30); and gcp ([run 52895237002](https://github.com/weaveplatform/infraweave/actions/runs/52895237002), 2026-12-31) | CLOUD-26 (#1280): the three hosting environments in one run |
+| `cloud-credential-federation` | all 27 combinations (three credential issuing paths × three worker pool clouds × three run deploys into clouds) proven; none excluded | each hosting environment's capability profile file declares the 27-combination grid; a run applies the `credential-federation` root of each run deploys into cloud after attach, writes the relying parties into the manifest, records `combinations.json` and `audit.json` from the steps' `admissions.json`, and fails naming each missing combination, proven by `controls managed-cloud-platform` on the fake provider, where all 27 are proven by the gherkin feature file's 54 rows, which run green on the local machine; proven live on aws with a cloud audit record for each combination into aws and gcp ([run 52141605615](https://github.com/weaveplatform/infraweave/actions/runs/52141605615), 2026-12-27); all 27 are proven live on azure ([run 52707675821](https://github.com/weaveplatform/infraweave/actions/runs/52707675821), 2026-12-30), and on gcp ([run 52895237002](https://github.com/weaveplatform/infraweave/actions/runs/52895237002), 2026-12-31) | DEPLOY-12 (#1295) |
 | Cloud coverage | cloud runs feed `main`'s baseline | `infraweave-lab run --coverage` deploys the `-cover` images `--cover-images` names, the `images.json` of a preview publication of `server-image.yml` and `worker-artifacts.yml`; after each capability profile it restarts the server's tasks, fetches their coverage from the deployment's bucket, archives each worker controller Pod's through `kubectl exec infraweave-coverflush archive`, and merges both into `cover-<hosting environment>-<capability profile>`, one baseline entry each; the `cloud-controls` job proves it on the fake provider; the aws adapter collects it from ECS Fargate, the azure adapter from Container Apps and the gcp adapter from Cloud Run | CLOUD-21a (#1270) to CLOUD-21e (#1274) |
 | Cloud cleanup without a human | reaper every two hours; budget alerts (50 USD a month on each cloud, 15 USD a day on aws) | the `budget-alerts/<cloud>` roots; `infraweave-lab reap` decides, tears down and deletes directly on aws, azure and gcp, and `cloud-resource-reaper.yml` runs it at minute 17 of every second hour | SAFETY-04 (#1203) to SAFETY-08 (#1222) |
 | Stress and upstream release index runs | catalogue rows not settled (owner decision 12) | job `stress` of `nightly.yml`, whose list of parallel job partitions is written by hand; `vendors-upstream.yml`; `postgres-next` takes its matrix from the `postgresNext` key of `product-feature-acceptance.yaml` and `go-acceptance-packages.yaml` (`infraweave-lab matrix postgres-next`), and its change check lists its packages and paths by hand | a later ticket |
@@ -864,9 +862,8 @@ request runs is the test selection's decision alone.
   once: on each cloud one deployment, three worker clusters, 48 vCPUs and
   pool capacity 12, three times one run's bounds, the figure each cloud's
   quotas are requested for; preflight still checks one run's bounds, and
-  the budget alerts are unchanged. and a
-  `release-check` job, not built yet, holds release-please's pull request
-  until its base carries `success` for every cloud capability profile. A
+  the budget alerts are unchanged. The `Release check` job reads those
+  statuses on release-please's pull request ([below](#before-a-release)). A
   scheduled run on `main`, or a dispatch with `coverage`, deploys the
   `-cover` images it publishes for the commit, and its `coverage` job,
   after all three platform jobs, uploads their coverage for `main`'s
@@ -880,6 +877,34 @@ job, which writes each job's queue time (`created_at` to `started_at`)
 and run time to the run's summary; the test selection job's summary records the
 selection's size. Larger runners are a separate decision, taken a month
 after selection is on.
+
+### Before a release
+
+A release is merged by hand, on a commit whose cloud capability profiles
+all passed:
+
+1. Stop merging to `main`. Each merge moves the base of release-please's
+   pull request, and the new base has no cloud results.
+2. Dispatch the three cloud hosting environments on `main`, and approve
+   their jobs:
+
+   ```sh
+   gh workflow run cloud-hosting-environments.yml --ref main -f cadence=pre-release
+   ```
+
+3. When they are green, run the `Release check` job of release-please's
+   pull request again, and merge the pull request once `Quality gate` is
+   green.
+
+The job runs [`infraweave-lab release-check`](infraweave-lab.md#infraweave-lab-release-check).
+It passes only when the pull request changes release-please's files alone
+and its base carries `success` in
+`cloud/<hosting environment>/<capability profile>` for every cloud
+capability profile; otherwise it names each one that is missing or failed.
+Only a run on `main` posts those statuses. A run again reads the base
+commit the pull request had when its checks started, so a merge made since
+then goes unseen: that is why merging stops first. Nothing on GitHub
+prevents the merge while the job fails.
 
 ## Local development
 

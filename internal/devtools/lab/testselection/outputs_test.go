@@ -235,11 +235,12 @@ func TestUnitOutputsOfASelectionSelectingEverythingAreAllTrueAndComplete(t *test
 		p.Checks.Check(c).Selected = true
 	}
 	p.Records = Records{Coverage: true, Reads: true}
+	p.ReleasePullRequest = true
 	got := values(t, p)
 	for _, name := range []string{
 		"everything", "parallel-job-partitions-any", "fips", "fips-parallel-job-partitions-any", "capability-profiles-any",
 		"deployed-server-journeys", "runner-images-any", "server-image", "worker-image", "go-tests", "go-build", "go-lint", "workflows",
-		"reference", "generated", "go-acceptance", "records-coverage", "records-reads",
+		"reference", "generated", "go-acceptance", "records-coverage", "records-reads", "release-pull-request",
 	} {
 		if got[name] != "true" {
 			t.Errorf("%s = %q, want true", name, got[name])
