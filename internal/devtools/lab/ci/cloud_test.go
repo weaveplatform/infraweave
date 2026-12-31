@@ -11,6 +11,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/managedcloudplatform"
 	"github.com/weaveplatform/infraweave/test/lab/capabilityprofile"
 )
 
@@ -672,5 +673,29 @@ func TestUnitThePlatformJobUploadsEachCapabilityProfilesCoverage(t *testing.T) {
 	c := wf.Job("coverage")
 	if c == nil || !slices.Equal(c.Needs, []string{"platform"}) || c.If != "always() && "+mainOnly || c.Environment.Value != "" {
 		t.Fatalf("the coverage job is %+v", c)
+	}
+}
+
+// The records of the credential federation combinations outlive the runner,
+// which is all that holds them, and are searched for the clouds'
+// identifiers first.
+func TestUnitThePlatformJobKeepsTheFederationRecords(t *testing.T) {
+	wf := repositoryWorkflows(t).File("cloud-hosting-environments.yml")
+	if wf == nil || wf.Job("platform") == nil {
+		t.Fatal("cloud-hosting-environments.yml has no platform job")
+	}
+	j := wf.Job("platform")
+	searched, search := step(t, j, " identifiers check ")
+	kept := slices.IndexFunc(j.Steps, func(s Step) bool {
+		return strings.HasPrefix(s.Uses, "actions/upload-artifact@") && strings.Contains(s.With["path"], "run/evidence")
+	})
+	if kept < searched {
+		t.Fatalf("step %d uploads what step %d searches", kept, searched)
+	}
+	for _, name := range []string{managedcloudplatform.CombinationsFile, managedcloudplatform.AuditFile} {
+		file := "/run/profiles/*/" + name
+		if !strings.Contains(search.Run, `"$RUNNER_TEMP`+file+`"`) || !strings.Contains(j.Steps[kept].With["path"], "${{ runner.temp }}"+file+"\n") {
+			t.Errorf("%s is not both searched and uploaded", name)
+		}
 	}
 }

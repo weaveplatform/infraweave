@@ -192,7 +192,8 @@
 // printing each round how many are pending and ending early once only
 // audit logs that cannot be read hold any, and writes audit.json, a
 // combination still without one being audit pending, a note of the
-// result that fails nothing. The principals the
+// result that fails nothing. Both files outlive the runner, so audit.json
+// is written without the clouds' account identifiers. The principals the
 // server creates for integrations are no stage's: the gherkin feature
 // scenarios' After hooks delete the integrations, the product deletes
 // their principals, and the reaper's principal sweep removes those of a

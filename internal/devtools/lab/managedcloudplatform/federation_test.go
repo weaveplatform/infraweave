@@ -350,6 +350,52 @@ func TestUnitAnAuditRecordStillPendingDoesNotFailTheResult(t *testing.T) {
 	}
 }
 
+// audit.json leaves the runner of a public repository, so it names no
+// account, while the combination it is about stays readable although a
+// project's ID is part of an issuing path's name.
+func TestUnitTheAuditRecordsNameNoAccount(t *testing.T) {
+	e := newEvidenceRun(t)
+	const account, number, project = "123456789012", "987654321098", "lab-project-1"
+	j := journal.Deployment{Clouds: map[string]*journal.Cloud{
+		provider.CloudAWS: {Identifiers: map[string]string{"account_id": account}},
+		provider.CloudGCP: {Identifiers: map[string]string{"project_id": "infraweave", "federation_project_id": project, "federation_project_number": number}},
+	}}
+	since := time.Now()
+	for i, rp := range e.w.manifest.RelyingParties {
+		switch rp.Cloud {
+		case provider.CloudAWS:
+			e.fakes[rp.Cloud].Audit(provider.AuditRecord{
+				Run: rp.Stack, Event: "AssumeRoleWithWebIdentity", Principal: "arn:aws:iam::" + account + ":role/lab-role", Time: since.Add(time.Second),
+			})
+		case provider.CloudGCP:
+			e.w.manifest.RelyingParties[i].Value.Locator = "https://storage.googleapis.com/b/" + project + "/o/" + rp.Name
+			e.fakes[rp.Cloud].Audit(provider.AuditRecord{
+				Run: rp.Stack, Event: "ExchangeToken", Principal: "principal://iam.googleapis.com/projects/" + number + "/subject/lab-subject", Time: since.Add(time.Second),
+			})
+		}
+	}
+	e.write(t, e.provenInto(t))
+	if _, err := e.w.federationEvidence(t.Context(), j, e.d, e.directory, since); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(e.directory, AuditFile)) //nolint:forbidigo // the record the run just wrote
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{account, number, project} {
+		if strings.Contains(string(raw), secret) {
+			t.Errorf("audit.json names %s", secret)
+		}
+	}
+	for _, want := range []string{
+		`"arn:aws:iam::[account_id]:role/lab-role"`, "/subject/lab-subject", `"` + capabilityprofile.CredentialIssuingPathOIDCToken + `"`,
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("audit.json lacks %s:\n%s", want, raw)
+		}
+	}
+}
+
 // A run that selects another capability profile applies no relying
 // parties; --run-deploys-into-cloud narrows the clouds; and a selected
 // cloud whose hosting environment has no credential-federation root
