@@ -389,10 +389,8 @@ Feature: The module and provider registry protocols
   # /terraform-login in the member's browser with an S256 challenge and a
   # loopback redirect URI, and the member's browser session is sent back to
   # the CLI's listener with a single-use code at once, with no page of its
-  # own, for the session's account. Whether Spacelift asks the member to
-  # confirm or to choose an account first, and what it shows a browser with
-  # no session, waits on the capture; a confirmation or account-choice page
-  # would be the console's.
+  # own, for the session's account. Spacelift asks for the account first,
+  # on the host that all its accounts share, and for no confirmation.
   # ref: decision 0014 § "Routes and packages"
   # ref: capture C363
   @oidc @op:terraformLoginAuthorize @case:success
@@ -423,7 +421,7 @@ Feature: The module and provider registry protocols
     When the browser opens the same Terraform login again through A
     Then the browser is sent to the CLI's listener with the state "s1" and a code
     When the CLI redeems the code through B as token "cli"
-    Then the token endpoint answers a Terraform CLI token living 2592000 seconds
+    Then the token endpoint answers a Terraform CLI token living 36000 seconds
 
   # A member several accounts admit chooses one with the account switcher
   # first: the login refuses a session in no account in place.
@@ -461,11 +459,8 @@ Feature: The module and provider registry protocols
       | redirect_uri=https://example.test/login | invalid_request           |
 
   # The CLI redeems the code with its verifier for a token of a
-  # TERRAFORM_CLI session of the member in the code's account, living 30
-  # days, which reads the registry and the served API as the member. The
-  # answer's members beyond access_token, token_type and expires_in, and
-  # whether Spacelift's token reads its API beyond the registry, wait on
-  # the capture.
+  # TERRAFORM_CLI session of the member in the code's account, living ten
+  # hours, which reads the registry and the served API as the member.
   # ref: decision 0006 § "Token kinds"
   # ref: capture C363
   @vcs @oidc @op:terraformLoginToken @op:registryModuleVersions @case:success
@@ -480,7 +475,7 @@ Feature: The module and provider registry protocols
     And the browser opens the CLI's Terraform login through A
     And the browser is sent to the CLI's listener with the state "s1" and a code
     When the CLI redeems the code through B as token "cli"
-    Then the token endpoint answers a Terraform CLI token living 2592000 seconds
+    Then the token endpoint answers a Terraform CLI token living 36000 seconds
     When the registry is asked "GET /registry/modules/v1/acme/vpc/aws/versions" with token "cli" through A
     Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
     When token "cli" sends "GET /api/v1/modules" through B
@@ -534,9 +529,8 @@ Feature: The module and provider registry protocols
 
   # The session has no parent, so it outlives the browser's logout, and
   # the member's next login replaces only their earlier session of the
-  # channel; another member's login replaces nothing. Whether Spacelift's
-  # first token still reads after a second login, or after the browser's
-  # logout, waits on the capture.
+  # channel; another member's login replaces nothing. The earlier token
+  # reads nothing any more, where Spacelift's still reads the registry.
   # ref: decision 0006 § "Sessions"
   # ref: report 14 § 10
   # ref: capture C363
@@ -577,8 +571,7 @@ Feature: The module and provider registry protocols
     Then the protocol lists the versions "1.0.0" of "acme/vpc/aws"
 
   # auth.tokens.terraform_cli.ttl sets the token's and its session's life,
-  # 30 days by default, infraweave's own number: no Spacelift source gives
-  # the lifetime, which waits on the capture.
+  # ten hours by default.
   # ref: decision 0006 § "Token kinds"
   # ref: capture C363
   @vcs @oidc @op:terraformLoginToken @op:registryModuleVersions @case:success

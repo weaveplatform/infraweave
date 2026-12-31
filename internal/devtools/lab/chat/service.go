@@ -58,7 +58,7 @@ var services = map[string]service{
 		name: "Microsoft Teams", kind: "MICROSOFT_TEAMS", channelField: "teamsChannelID", mention: "@infraweave", path: "/teams-integration",
 		follows: func(s api.Stack) bool { return s.Integrations.Teams.Activated },
 		waiting: "a yellow or amber heading", person: "Teams user ", fallsBack: true,
-		remove: "Remove the app from the team: in Teams choose Apps, then Manage your apps, open the row of infraweave, and choose the bin beside the team.",
+		remove: "Remove the app from the team: in Teams open the team's menu, choose Manage team and then Apps, open the menu of infraweave, and choose Remove.",
 		left:   "Delete the custom app in Teams, and in Azure the Azure Bot and its app registration, unless you keep them for another check.",
 		before: teamsSteps, after: teamsOwnSteps,
 	},

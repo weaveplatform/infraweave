@@ -77,7 +77,7 @@ is used for signatures only; nothing infraweave seals uses JWE.
 | Organization token | `POST /auth/token` with an organization key | 10 hours, never past the key's `expiresAt` | the API base URL | `org::<key ULID>` | yes, channel `UNKNOWN` |
 | Browser session | sign-in through one of the organization's identity providers, or its break-glass login | the organization's session lifetime, by default 10 hours from sign-in and 10 hours idle | none: an opaque cookie, not a JWT | n/a | yes, channel `WEB` |
 | CLI token | loopback login from `infraweavectl` | expires with the browser session it came from | the API base URL | member login | yes, channel `INFRAWEAVECTL` |
-| Terraform CLI token | `terraform login` against the registry's `login.v1` service | 30 days | the API base URL | member login | yes, channel `TERRAFORM_CLI` |
+| Terraform CLI token | `terraform login` against the registry's `login.v1` service | 10 hours | the API base URL | member login | yes, channel `TERRAFORM_CLI` |
 | MCP access token | the token endpoint of the [authorization server](#the-oauth-authorization-server-for-mcp) | 1 hour | the MCP resource URL the grant names | member login | yes, the grant's, channel `UNKNOWN` |
 | MCP refresh token | the same token endpoint | 30 days without use, rotated on every use | none: opaque | n/a | the grant's |
 | SCIM token | the client-credentials grant at the same token endpoint, with a SCIM client's ID and secret | 1 hour | the SCIM base URL | `scim::<client ULID>` | yes, actor kind `scim`, channel `UNKNOWN` |

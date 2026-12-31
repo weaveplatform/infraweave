@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -41,6 +42,26 @@ type Message struct {
 	App, Channel, ID, Root, Recipient string
 	Edits                             int
 	Body                              json.RawMessage
+}
+
+// Shown is the text of the message as Teams shows it: a plain text loses its
+// line breaks, and XML has them as <br>.
+func (m Message) Shown() string {
+	//nolint:tagliatelle // Microsoft's names
+	var in struct {
+		Text   string `json:"text"`
+		Format string `json:"textFormat"`
+	}
+	if json.Unmarshal(m.Body, &in) != nil {
+		return ""
+	}
+	switch in.Format {
+	case "plain":
+		return strings.ReplaceAll(in.Text, "\n", " ")
+	case "xml":
+		return html.UnescapeString(strings.ReplaceAll(strings.ReplaceAll(in.Text, "\n", " "), "<br>", "\n"))
+	}
+	return in.Text
 }
 
 // Failure is a scripted answer: a status with Microsoft's code and message, and

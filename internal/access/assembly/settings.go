@@ -28,11 +28,10 @@ const (
 	defaultOAuthAccessTTL  = time.Hour
 	defaultOAuthRefreshTTL = 30 * 24 * time.Hour
 	defaultOAuthCodeTTL    = time.Minute
-	// A Terraform CLI token's, which terraform login stores: infraweave's own
-	// number, as no Spacelift source gives the lifetime.
+	// A Terraform CLI token's, which terraform login stores.
 	// ref: decision 0006 § "Token kinds"
 	// ref: capture C363
-	defaultTerraformCLITTL = 30 * 24 * time.Hour
+	defaultTerraformCLITTL = 10 * time.Hour
 	// The worker protocol's lifetimes: a worker session token, renewed by
 	// the poll; a run token, which the worker protocol accepts only while
 	// its run is in a worker state, so this bounds a token whose run is
