@@ -71,15 +71,12 @@ func has(all []api.TeamsTeam, c chatlive.Channel) bool {
 	})
 }
 
-func (s *teamsLive) start(ctx context.Context) (err error) {
+func (s *teamsLive) start(ctx context.Context) error {
 	m := s.w.Suite.Deployment
 	if m == nil || m.Chat == nil || m.Chat.Service != "teams" {
 		return fmt.Errorf("%w: the run has no Teams team; infraweave-lab run --chat-service teams gives it one", harness.ErrStep)
 	}
 	s.relay = chatlive.New(m.Chat.RelayURL)
-	if s.before, err = before(ctx, s.relay); err != nil {
-		return err
-	}
 	s.w.IDs["channel"] = m.Chat.Channel
 	// The keys of what Teams sends are Microsoft's own. Only the bot's sign-in
 	// goes through the relay, which holds its client secret.
@@ -88,7 +85,8 @@ func (s *teamsLive) start(ctx context.Context) (err error) {
 }
 
 // connect has Microsoft tell infraweave of the team. The app may still be in
-// it from the scenario before, and adding it then would tell nothing.
+// it from the scenario before, and adding it then would tell nothing. The
+// channel can be read only while the app is in the team.
 func (s *teamsLive) connect(ctx context.Context, token, replica string) error {
 	bot, err := s.relay.Bot(ctx)
 	if err != nil {
@@ -104,7 +102,11 @@ func (s *teamsLive) connect(ctx context.Context, token, replica string) error {
 	if err := s.relay.Attach(ctx, s.w.Base(replica)+teamsEndpoints+id); err != nil {
 		return err //nolint:wrapcheck // as above
 	}
-	return s.relay.AddApp(ctx) //nolint:wrapcheck // as above
+	if err := s.relay.AddApp(ctx); err != nil {
+		return err //nolint:wrapcheck // as above
+	}
+	s.before, err = before(ctx, s.relay)
+	return err
 }
 
 func (s *teamsLive) eventually(ctx context.Context, token, replica, what string, met func([]api.TeamsTeam) bool) error {

@@ -362,6 +362,10 @@ func TestUnitTheTeamsRelayServesWhatTheScenariosDo(t *testing.T) {
 	if got, err := live.Messages(ctx); err != nil || len(got) != 1 || got[0].ID != "1" || m.waited == before {
 		t.Errorf("a second read = %+v, %v after waiting %s", got, err, m.waited-before)
 	}
+	m.refuses["GET /messages"] = refused{403, 2, "Forbidden"}
+	if got, err := live.Messages(ctx); err != nil || len(got) != 1 {
+		t.Errorf("a read before the permission takes effect = %+v, %v", got, err)
+	}
 	m.refuses["GET /messages"] = refused{403, -1, "Forbidden"}
 	if _, err := live.Messages(ctx); !errors.Is(err, chatlive.ErrRelay) || !strings.Contains(err.Error(), "403 Forbidden") {
 		t.Errorf("a refused read = %v", err)
