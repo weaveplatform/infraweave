@@ -160,8 +160,10 @@ func (p *Provider) FlushCoverage(ctx context.Context, d provider.Deployment) err
 		instances = 1
 	}
 	generation := generationVariable + "=" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	// gcloud takes every flag after --container for the container's own, so
+	// the command's own come before it.
 	if _, _, err := p.cli.Run(ctx, "gcloud", append(append([]string{"run", "services", "update", t.service}, t.at()...),
-		"--container", serverContainer, "--update-env-vars", generation, "--quiet")...); err != nil {
+		"--quiet", "--container", serverContainer, "--update-env-vars", generation)...); err != nil {
 		return fmt.Errorf("gcp: %w", unavailable(err))
 	}
 	if err := p.settle(ctx, revisionBound, func() (bool, error) {

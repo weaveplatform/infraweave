@@ -198,6 +198,10 @@ func TestUnitFlushReplacesTheRevisionAndWaitsForTheOldOneToDrain(t *testing.T) {
 	if !strings.Contains(generation, "--container infraweave --update-env-vars COVERAGE_GENERATION=") {
 		t.Errorf("update %s sets no COVERAGE_GENERATION of the server container", generation)
 	}
+	// gcloud takes every flag after --container for the container's own.
+	if _, own, _ := strings.Cut(generation, "--container"); strings.Count(own, "--") != 1 {
+		t.Errorf("update %s gives the container a flag of the service", generation)
+	}
 	want := []string{
 		"storage objects list",
 		"run services describe",

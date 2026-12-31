@@ -919,6 +919,10 @@ var apiOperations = sync.OnceValue(func() Operations {
 		} {
 			ops[method+" "+pattern] = Operation{State: true, OwnBodyBound: true}
 		}
+		// A POST here is a LOCK or an UNLOCK, and departs as they do.
+		for _, path := range []string{stateapi.LockPath, stateapi.UnlockPath} {
+			ops[http.MethodPost+" "+pattern+path] = Operation{State: true, OwnBodyBound: true}
+		}
 	}
 	// The state URLs' routes carry their credential in the token, which
 	// the state domain verifies, as the fs driver's signed URLs do: a

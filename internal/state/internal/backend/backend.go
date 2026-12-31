@@ -60,7 +60,9 @@ func New(access runsapi.StateAccess, reader accessapi.StateReader, stacks Stacks
 
 // Routes adds GET, POST, LOCK and UNLOCK on stateapi.StackPattern and
 // stateapi.WorkspacePattern to r, registering LOCK and UNLOCK with chi
-// first. LOCK and UNLOCK bound their bodies to core.MaxLockInfo with the
+// first, and a POST on each one's stateapi.LockPath and
+// stateapi.UnlockPath, which does the same as they do. LOCK and UNLOCK
+// bound their bodies to core.MaxLockInfo with the
 // API's own body bound, so an oversized LockInfo answers the same 413;
 // POST bounds its body to the handler's maxSize. Any other method on them
 // answers 405 through r's own handler.
@@ -86,6 +88,18 @@ func mount(r chi.Router, get, post, lock, unlock http.HandlerFunc) {
 		r.Post(p, post)
 		bound.Method(stateapi.MethodLock, p, lock)
 		bound.Method(stateapi.MethodUnlock, p, unlock)
+		bound.Post(p+stateapi.LockPath, as(stateapi.MethodLock, lock))
+		bound.Post(p+stateapi.UnlockPath, as(stateapi.MethodUnlock, unlock))
+	}
+}
+
+// as serves h a request as if it came with method, by which the handlers
+// tell what a caller asks for.
+func as(method string, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(r.Context())
+		r.Method = method
+		h(w, r)
 	}
 }
 
