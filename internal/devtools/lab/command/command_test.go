@@ -58,6 +58,24 @@ func TestUnitExecStreamsAndCapturesOutput(t *testing.T) {
 	}
 }
 
+func TestUnitOutputEndsAFailureWithWhatTheCommandWroteToStandardError(t *testing.T) {
+	for exit, want := range map[string]string{"0": "", "3": "exit status 3: err"} {
+		s := helper(t, "print")
+		s.Env = append(s.Env, "INFRAWEAVE_LAB_COMMAND_EXIT="+exit)
+		out, err := Output(t.Context(), Exec{}, s)
+		if string(out) != "out\n" || (want == "") != (err == nil) {
+			t.Fatalf("exit %s: Output = %q, %v", exit, out, err)
+		}
+		if want == "" {
+			continue
+		}
+		var failed *ExitError
+		if err.Error() != want || !errors.As(err, &failed) || failed.Code != 3 {
+			t.Errorf("exit %s: Output's error = %v, want %q as an *ExitError", exit, err, want)
+		}
+	}
+}
+
 func TestUnitExecGivesTheCommandItsStandardInput(t *testing.T) {
 	s := helper(t, "echo")
 	var stdout bytes.Buffer

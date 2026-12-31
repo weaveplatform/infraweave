@@ -25,10 +25,11 @@ func (s Settings) name() string {
 
 // statusQuery pages Branch's history: each commit's oid, its URL and the
 // contexts of its combined status. GitHub's history of a branch that takes
-// squash merges only is its first-parent history. {owner} and {repo} are
-// gh's placeholders for the repository it runs in.
-const statusQuery = `query($after: String) {
-  repository(owner: "{owner}", name: "{repo}") {
+// squash merges only is its first-parent history. The repository comes in
+// variables because gh fills in {owner} and {repo} only in a -F field: in
+// the query's own text GitHub would take them as a repository's name.
+const statusQuery = `query($owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
     ref(qualifiedName: "refs/heads/` + Branch + `") {
       target {
         ... on Commit {
@@ -76,7 +77,7 @@ type statusPage struct {
 func LastPassByStatus(ctx context.Context, gh GH, statusContext string) (*Pass, error) {
 	after := ""
 	for read := 0; read < StatusWindow; read += StatusPage {
-		args := []string{"api", "graphql", "-f", "query=" + statusQuery}
+		args := []string{"api", "graphql", "-f", "query=" + statusQuery, "-F", "owner={owner}", "-F", "name={repo}"}
 		if after != "" {
 			args = append(args, "-f", "after="+after)
 		}
