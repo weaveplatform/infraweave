@@ -891,7 +891,7 @@ The repository's environments, and which of them this guide creates:
 | `object-storage-drivers` | the `OBJECTSTORE_*` secrets | `main`, `cloud-run/*` | you | 5.2 |
 | `key-encryption-keys` | the `INFRAWEAVE_TEST_*` and `KEK_*` secrets | `main`, `cloud-run/*` | you | 5.2 |
 | `hosted-vcs-providers` | the `local-machine` test GitHub App (`VCS_GITHUB_*`) and the other version control providers' secrets | as [vcs-provider-integration.md](vcs-provider-integration.md) says | as that page says | not by this guide |
-| `hosted-chat-services` | the test chat apps' `CHAT_*` secrets and variables | `main` | nobody | not by this guide, but as [chat-service-integration.md](chat-service-integration.md#provisioned-test-infrastructure-and-prerequisites) says |
+| `hosted-chat-services` | the test chat apps' `CHAT_*` secrets | `main` | nobody | not by this guide, but as [chat-service-integration.md](chat-service-integration.md#provisioned-test-infrastructure-and-prerequisites) says |
 
 The reaper waits on no environment. Its credentials, every one named
 `LAB_REAPER_*`, are repository secrets (5.4 and 6.5), and each cloud's

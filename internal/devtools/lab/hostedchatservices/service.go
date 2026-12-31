@@ -31,6 +31,9 @@ type Spec struct {
 	// --chat-service names it by.
 	Name          string
 	Prerequisites []Prerequisite
+	// Leaves is what a run leaves at the service until Clean deletes it, such
+	// as messages.
+	Leaves string
 }
 
 // Host is what the platform gives a service for one run.
@@ -45,13 +48,19 @@ type Host struct {
 	Wait func(ctx context.Context, d time.Duration) error
 	// Secret registers a value the run must never publish.
 	Secret func(value string)
+	// Identifier keeps an ID that a service learns while it is open out of what
+	// the run publishes, which has what it is in its place.
+	Identifier func(value, what string)
+	// Directory is the run's own, for what a service keeps while it is open.
+	Directory string
 }
 
 // Target is where a run posts, as the service itself reports it.
 type Target struct {
 	Workspace chatlive.Workspace
 	// Channel is the ID of the channel the run posts to, and Member that of
-	// the member the gherkin feature scenarios name as acting.
+	// the member the gherkin feature scenarios name as acting, each "" for a
+	// service without one.
 	Channel, Member string
 	// Identifiers are the values that name the workspace, the channel, the
 	// app and the member, and Names what people call them. No record of the
@@ -60,21 +69,32 @@ type Target struct {
 	Identifiers, Names []evidence.Identifier
 }
 
+// Session is a service that is open for one run.
+type Session struct {
+	// Relay serves what infraweave and the gherkin feature scenarios reach the
+	// service through, which alone holds the service's credentials.
+	Relay http.Handler
+	// Channel is the ID of the channel made for the run, "" for the Target's.
+	Channel string
+	// Close ends what stays open beside the relay; nil is nothing.
+	Close func(ctx context.Context) error
+}
+
 // Service is one chat service the chat-service-integration capability
 // profile runs against. Adding a service is a package that implements it and
 // one line of infraweave-lab's registry.
 type Service interface {
 	// Spec is what the service is.
 	Spec() Spec
-	// Check asks the service about the run's app, its permissions, the
-	// channel and the member, failing with ErrPrerequisite and the setting
-	// that is wrong.
+	// Check asks the service about the run's app, its permissions and where it
+	// posts, failing with ErrPrerequisite and the setting that is wrong, or
+	// with ErrSkipped for a licence that is missing or has ended.
 	Check(ctx context.Context, h Host) (Target, error)
-	// Relay serves what infraweave and the gherkin feature scenarios reach
-	// the service through, which alone holds the service's credentials.
-	Relay(h Host, t Target) http.Handler
-	// Clean deletes every message the run's app has in the channel and
-	// returns how many it deleted.
+	// Open makes the service ready for one run. It is given up through Clean
+	// when it fails.
+	Open(ctx context.Context, h Host, t Target) (Session, error)
+	// Clean deletes everything runs left at the service and returns how much
+	// it deleted.
 	Clean(ctx context.Context, h Host) (int, error)
 }
 
@@ -82,6 +102,9 @@ var (
 	// ErrPrerequisite is returned for a setting that is missing, or that the
 	// service refuses, which it names.
 	ErrPrerequisite = errors.New("missing prerequisite")
+	// ErrSkipped is returned for a service that nothing can be proven of
+	// because the organisation has no licence for it.
+	ErrSkipped = errors.New("skipped")
 	// ErrService is returned for a service the platform does not have.
 	ErrService = errors.New("chat service")
 )

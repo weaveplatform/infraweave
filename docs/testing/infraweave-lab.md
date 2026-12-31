@@ -139,7 +139,7 @@ and so whether a pull request may run it at all.
 | `local-docker-services` | Terraform-owned PostgreSQL, RustFS, TLS Gitea and Dex on the runner's Docker, from `test/terraform/local-docker-services`, and for a capability profile of target `deployed` the server image beside them | yes | yes, `localdockerservices` |
 | `local-k3s-cluster` | the Docker services and a privileged k3s cluster beside them | yes | yes, `localk3scluster` |
 | `hosted-vcs-providers` | one version control provider's repositories, from its root in `test/terraform/hosted-vcs-providers`, its webhook path, its container for GitLab and Bitbucket Data Center, and the Docker services once for each feature file | no | yes, `hostedvcsproviders`, with its five version control providers |
-| `hosted-chat-services` | a relay to one chat service, which alone holds its token, and the Docker services | no | yes, `hostedchatservices`, with `slack` |
+| `hosted-chat-services` | a relay to one chat service, which alone holds its credentials, for `teams` a quick tunnel, and the Docker services | no | yes, `hostedchatservices`, with `slack` and `teams` |
 | `managed-cloud-platform` | the platform in the hosting environment's cloud and worker pools in all three clouds | no; its controls run on the fake provider on the runner | yes, `managedcloudplatform`, with the `aws`, `azure` and `gcp` providers |
 | `bootstrapped-cloud-resources` | nothing: its go test functions reach the resources of the hosting environment's one-time bootstrap roots, signed in as each identity through the job's GitHub token | no | yes, `cloudresources` |
 
@@ -353,18 +353,20 @@ integration against one service; `chat-service-integration.yml` runs it
 once for each. The `hostedchatservices` package does the whole run:
 
 1. **Preflight.** Every variable the service declares is set, and the
-   service itself accepts the token, the channel and the member. Then the
-   Docker services' preflight. No service is optional.
-2. **Up.** The app's messages an earlier run left are deleted from the
-   channel, `chat.json` names the service, the relay starts on a free
-   loopback port, and the Docker services are applied.
+   service itself accepts them. A service the organisation has no licence for
+   is skipped, and `result.json` says why. Then the Docker services'
+   preflight.
+2. **Up.** What an earlier run left at the service is removed, `chat.json`
+   names the service, the service is opened for the run, the relay starts on
+   a free loopback port, and the Docker services are applied. Opening `teams`
+   leads the bot to a quick tunnel, waits until Microsoft's events arrive
+   through it, and makes the run's channel.
 3. **Features.** The gherkin feature scenarios with the
    `@chat-service:<service>` tag run on that one deployment, whose
    manifest carries the `chat` section. They reach the service through
    `test/lab/chatlive`, which asks the relay.
-4. **Down**, on every exit: the relay stops, the app's messages are
-   deleted and the channel read again, and the Docker services are
-   removed.
+4. **Down**, on every exit: the relay and the tunnel stop, what the run left
+   at the service is removed, and the Docker services are removed.
 
 The relay lives in the process of `run`, so `up` refuses the capability
 profile. The commands a run starts get none of the service's variables,
@@ -376,7 +378,7 @@ variables.
 **Adding a chat service.** A chat service is a package under
 `internal/devtools/lab/hostedchatservices/<service>` that implements
 `hostedchatservices.Service`: its `Spec` (its tag name and its variables),
-`Check`, `Relay` and `Clean`. Register it with one line in `chatServices`
+`Check`, `Open`, which returns the relay, and `Clean`. Register it with one line in `chatServices`
 in `internal/devtools/lab/run.go`, add gherkin feature scenarios tagged
 `@chat-service:<service>`, and its settings to
 `chat-service-integration.yml`, whose matrix is `matrix chat-services`.
@@ -477,7 +479,7 @@ refuse any other section and any unknown key:
 | `services` | every one | the Docker services: `capabilityProfile`, the capability profile they were applied for, which their containers' labels name and which differs from the envelope's in a later capability profile of a run that borrows them; PostgreSQL's DSN, the object store's endpoint, Gitea's URL and the file of the CA that issued its certificate (`caFile`), and for `deployed-server-journeys` Dex and Gitea's `networkUrl` |
 | `kubernetes` | `local-k3s-cluster` | the k3s container, API endpoint, the owned namespace and the private kubeconfig file |
 | `vcs` | `hosted-vcs-providers` | the public webhook URL, the ingress's listen address, the hook journal directory, the provider's Terraform root with its stage's data directory and variables file, and, for GitHub, the App's readiness and parked URL |
-| `chat` | `hosted-chat-services` | the chat `service`, the relay's `relayUrl` on loopback, and the IDs of the `channel` and the `member` |
+| `chat` | `hosted-chat-services` | the chat `service`, the relay's `relayUrl` on loopback, the ID of the `channel` and, for `slack`, that of the acting `member` |
 | `workers` | `managed-cloud-platform` | each cloud's worker installation: cluster, namespace, pools, the private kubeconfig file that reaches the cluster and, when its launchers hold one, the cloud `identity` every pool declares |
 | `platform` | `local-docker-services` for `deployed-server-journeys`, and `managed-cloud-platform` | the deployed infraweave: provider, public URL, organization, account, and `keyFiles`, each tenant's private API key file; a key never appears in the manifest |
 | `sources` | `managed-cloud-platform` | the run's private GitHub repository the gherkin feature scenarios push their source files to: `provider` (`github`), the test organization, the repository's name, `infraweave-lab-<owner>-sources`, and its `url`, `https://github.com/<organization>/<name>.git` |
@@ -567,6 +569,7 @@ absence again.
 | [`tls issue`](#infraweave-lab-tls-issue) | writes a TLS fixture | no | no | no |
 | [`password hash`](#infraweave-lab-password-hash) | hashes a password | no | no | no |
 | [`seed-repository`](#infraweave-lab-seed-repository) | pushes the fixed history to one empty hosted repository | no | no | the repository's host |
+| [`teams-app-package`](#infraweave-lab-teams-app-package) | writes the Teams app package the live chat runs post with | no | no | no |
 | [`maps reads`](#infraweave-lab-maps-reads) | merges the recorded reads into the read map, with `main`'s for what the cache replayed | no | no | no |
 | [`maps fetch`](#infraweave-lab-maps-fetch) | downloads the read map of one commit's record | no | no | `gh`, for the read map |
 | [`maps landed`](#infraweave-lab-maps-landed) | finds the pull-request run that tested the tree a `main` commit holds | no | no | `gh`, for the runs |
@@ -1135,7 +1138,7 @@ inherited ones; the rest of the environment passes through.
 | `--summary` | `run.summary` | File to append the run's outcome to, as one Markdown line: passed, failed with what failed, or skipped with why; a whole cloud run writes one such line for each capability profile and one for its cleanup. | a path; the file is created when it does not exist. | none; no summary is written. | in CI, naming $GITHUB_STEP_SUMMARY. |
 | `--tags` | `run.tags` | Cucumber tag expression that narrows the capability profile's gherkin feature scenarios: the run takes those that match both the capability profile's tag expression and this one. | a tag expression, such as '@case:success and not @vcs'. | INFRAWEAVE_ACCEPT_TAGS from the environment, or no narrowing. | to run a few gherkin feature scenarios of a capability profile while you work on them. |
 | `--terraform` | `run.terraform` | Terraform executable the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires the release test/deps pins, and fails naming both versions when it differs. | a path, or a name looked up on the PATH. | terraform on the PATH. | when the terraform on your PATH is not the pinned release. |
-| `--chat-service` | `run.chat-service` | Chat service a run on hosted-chat-services reaches; other infrastructures ignore it. | slack, as each service's @chat-service: tag names it. | none; a run on hosted-chat-services fails without it. | with --capability-profile chat-service-integration, once for each service, as chat-service-integration.yml's matrix does. |
+| `--chat-service` | `run.chat-service` | Chat service a run on hosted-chat-services reaches; other infrastructures ignore it. | slack, teams, as each service's @chat-service: tag names it. | none; a run on hosted-chat-services fails without it. | with --capability-profile chat-service-integration, once for each service, as chat-service-integration.yml's matrix does. |
 | `--version-control-provider` | `run.version-control-provider` | Version control provider a run on hosted-vcs-providers reaches, or the one a cloud run of vcs-provider-integration narrows its version-control-provider dimension to; other infrastructures ignore it. | github, gitlab, bitbucket-cloud, azure-devops, bitbucket-data-center, as each provider's @version-control-provider: tag names it. | none; a run on hosted-vcs-providers fails without it. | with --capability-profile vcs-provider-integration, once for each provider, as vcs-provider-integration.yml's matrix does. |
 | `--worker-pool-cloud` | `run.worker-pool-cloud` | Worker pool cloud dimension a cloud capability profile's run narrows to: the gherkin feature scenarios tagged `@worker-pool-cloud:<value>` for any value. | the hosting environment's `workerPoolClouds` (aws, azure, gcp), repeated or comma separated; any other value is refused before provisioning. | none; the capability profile's run takes every worker pool cloud. | with --capability-profile on a cloud hosting environment; without it the flag is refused. |
 | `--credential-issuing-path` | `run.credential-issuing-path` | Credential issuing path dimension a cloud capability profile's run narrows to: the gherkin feature scenarios tagged `@credential-issuing-path:<value>` for any value. | the capability profile's declared credential issuing paths (infraweave-issued-oidc-token, server-assumed-cloud-role, worker-assumed-cloud-role), repeated or comma separated; any other value, or a capability profile that declares no such dimension, is refused before provisioning. | none; the capability profile's run takes every credential issuing path. | with --capability-profile cloud-credential-federation on a cloud hosting environment; without --capability-profile the flag is refused. |
@@ -1238,7 +1241,7 @@ deployment and Dex answer their discovery documents within 60 seconds. The two-o
 | `--cloud-inputs` | `run.cloud-inputs` | Private inputs file of each cloud a run on managed-cloud-platform uses: its identifiers and the variables of its worker cluster, worker pool deployment and, on the hosting cloud, hosting deployment roots. | <cloud>=<absolute path>, repeated or comma separated, once for each of the hosting environment's worker pool clouds; each file readable by its owner alone, as docs/testing/provisioned-test-infrastructure.md describes. | none; any other provisioned test infrastructure refuses it. | in the managed-cloud-platform workflow, naming the files it writes from the WORKERS_<CLOUD>_INPUTS secrets. |
 | `--cover-images` | `run.cover-images` | images.json files naming the -cover images a --coverage run deploys. | paths, repeated or comma separated: the images.json of the server-image artifact, holding server-cover, and that of the worker-artifacts artifact, holding worker-cover, each pinned by its index digest. | none; preflight refuses a --coverage run that lacks either key. | with --coverage, naming the files the two publications of this commit on main uploaded. |
 | `--coverage` | `run.coverage` | Deploy the -cover server and worker images --cover-images names and collect the deployment's coverage after each capability profile: the server instances are restarted and what they wrote fetched from the deployment's bucket, each worker controller Pod is archived through kubectl exec, and the capability profile's coverage is merged into cover-<hosting-environment>-<capability-profile> in the run directory, the artifact baseline merge records as its entry. | true or false. | false: the run deploys the released images and collects no coverage. | in a managed-cloud-platform run from main that records coverage; preflight refuses it on a hosting environment whose provider cannot collect it. |
-| `--directory` | `run.directory` | Directory of the deployment that up provisioned, or of a run on hosted-vcs-providers, hosted-chat-services or managed-cloud-platform. | a directory holding the journal of a local-docker-services, local-k3s-cluster or hosted-vcs-providers deployment, deployment.json, and its manifest, acceptance.json, whose deployedOn names the infrastructure to act through; a hosted-vcs-providers run's journal names it, and down removes its phases, its provider's repositories, hooks, tunnel and container; a hosted-chat-services run's journal names it too, and down deletes its messages from the channel, which needs the service's settings; a managed-cloud-platform run's journal names it as well, and down tears its clouds down through --run-state. Any other journal is refused. With --owner, a new or empty directory that down rebuilds the run into. | none; it is required. | always: name the directory you passed to up or run, or a fresh one with --owner. |
+| `--directory` | `run.directory` | Directory of the deployment that up provisioned, or of a run on hosted-vcs-providers, hosted-chat-services or managed-cloud-platform. | a directory holding the journal of a local-docker-services, local-k3s-cluster or hosted-vcs-providers deployment, deployment.json, and its manifest, acceptance.json, whose deployedOn names the infrastructure to act through; a hosted-vcs-providers run's journal names it, and down removes its phases, its provider's repositories, hooks, tunnel and container; a hosted-chat-services run's journal names it too, and down removes what it left at the service, which needs the service's settings; a managed-cloud-platform run's journal names it as well, and down tears its clouds down through --run-state. Any other journal is refused. With --owner, a new or empty directory that down rebuilds the run into. | none; it is required. | always: name the directory you passed to up or run, or a fresh one with --owner. |
 | `--docker` | `run.docker` | Docker CLI the local-docker-services and local-k3s-cluster infrastructures run. Preflight requires it to reach a daemon. | a path, or a name looked up on the PATH. | docker on the PATH. | when the Docker CLI is not on your PATH. |
 | `--job-timeout-minutes` | `run.job-timeout-minutes` | Timeout of the CI job that runs the cloud run, in minutes; preflight refuses one shorter than the hosting environment's ttlMinutes bound. | a whole number of minutes. | 0, the run is not in a workflow job; preflight refuses 0 where GITHUB_ACTIONS is true. | in the managed-cloud-platform workflow, naming the job's timeout-minutes. |
 | `--owner` | `run.owner` | Owner of a managed-cloud-platform run to tear down from the run-state store alone. | the run's owner, as its deployment.json and its owner label name it. | none; down then reads the journal in --directory. | when the run's directory is gone, such as after its runner died; it needs --run-state. |
@@ -1268,8 +1271,8 @@ verifies absence again. On a `hosted-vcs-providers` run directory, whose
 journal names it, it resumes the run's own cleanup from `vcs.json`: each
 phase's deployment, the hooks, the root, the readback, the tunnel and the
 container, recording each in `cleanup.json`'s `phases` and `vcs`. On a
-`hosted-chat-services` run directory it deletes the app's messages from the
-channel, recorded in `cleanup.json`'s `chat`, and removes the Docker
+`hosted-chat-services` run directory it removes what the run left at the
+service, recorded in `cleanup.json`'s `chat`, and removes the Docker
 services. On a
 `managed-cloud-platform` run directory it tears the run's clouds down
 through the `--run-state` store it was applied with, as
@@ -1924,6 +1927,21 @@ through, so the apply's retry sees a push that failed transiently.
 
 ```sh
 SEED_USER=seeder SEED_TOKEN="$token" infraweave-lab seed-repository https://git.example/acme/infra.git
+```
+
+### `infraweave-lab teams-app-package`
+
+Writes the app package of the test's Microsoft Teams bot, whose application
+ID in Entra is the first argument, to the ZIP file of the second, readable by
+its owner alone, and prints the file's name. The package is infraweave's own
+with permissions besides that count only in the team the app is in: to read
+its messages, and to read, make and delete its channels. An administrator
+publishes it to the organisation's app list once, as
+[chat-service-integration](chat-service-integration.md#microsoft-teams) says.
+It takes no flags and no settings, and replaces an existing file.
+
+```sh
+infraweave-lab teams-app-package 22222222-2222-4222-8222-222222222222 infraweave-teams-lab.zip
 ```
 
 ### `infraweave-lab maps`

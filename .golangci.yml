@@ -638,6 +638,16 @@ linters:
             - github.com/weaveplatform/infraweave/internal/ctl$
             - github.com/weaveplatform/infraweave/internal/platform/buildinfo$
             - github.com/weaveplatform/infraweave/internal/platform/private$
+        # Microsoft's Graph SDK is large, and everything that links it takes a
+        # minute longer to build, so one package reaches it for the live runs.
+        lab-msgraph:
+          list-mode: lax
+          files:
+            - "**/*.go"
+            - "!**/test/lab/chatlive/msgraph/**"
+          deny:
+            - pkg: github.com/microsoftgraph/msgraph-sdk-go
+              desc: Microsoft's Graph SDK is reached through test/lab/chatlive/msgraph alone
         # agent-isolation allows the whole iac tree, so an iac package that
         # reached past kernel would carry that import into the agent unseen.
         iac-pure:

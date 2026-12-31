@@ -21,6 +21,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/evidence"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedchatservices"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedchatservices/slack"
+	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedchatservices/teams"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/azuredevops"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/hostedvcsproviders/bitbucketcloud"
@@ -249,7 +250,7 @@ func ChatServices() []string { return chatServices().Names() }
 // chat-service-integration against; a new service is its package and one
 // line here.
 func chatServices() *hostedchatservices.Registry {
-	return hostedchatservices.MustRegistry(slack.Service{})
+	return hostedchatservices.MustRegistry(slack.Service{}, teams.Service{})
 }
 
 func newRun(t tools) *cobra.Command {

@@ -99,9 +99,9 @@ func TestUnitChatRunsHaveTheChannelAndTheHourToThemselves(t *testing.T) {
 }
 
 // A leg reports its service's status after its cleanup, and only as a step
-// after which nothing failed. The status command then says success of a passed
-// result alone, so neither a failed nor a skipped leg becomes the service's last
-// pass.
+// after which nothing failed and when it passed: a skipped leg posts none, so
+// the next night asks again. The status command says success of a passed result
+// alone.
 func TestUnitOnlyAPassedChatServicePostsItsStatus(t *testing.T) {
 	_, _, leg := chatJobs(t)
 	run, _ := step(t, leg, " run ")
@@ -110,9 +110,14 @@ func TestUnitOnlyAPassedChatServicePostsItsStatus(t *testing.T) {
 	if run > down || down > post || !strings.HasPrefix(remove.If, "always() && ") {
 		t.Errorf("the leg runs at step %d, removes at %d under %q and reports at %d", run, down, remove.If, post)
 	}
-	if report.If != "success() && github.ref == 'refs/heads/main'" || !strings.Contains(report.Run, `--context "`+chatStatus+`SERVICE"`) ||
+	if report.If != "success() && steps.run.outputs.passed == 'true' && github.ref == 'refs/heads/main'" || !strings.Contains(report.Run, `--context "`+chatStatus+`SERVICE"`) ||
 		report.Env["SERVICE"] != "${{ matrix.chatService }}" || leg.Permissions["statuses"] != "write" {
 		t.Errorf("the leg reports as %+v with %v", report, leg.Permissions)
+	}
+	// A skipped leg passes its job, so the job's result does not tell it from a
+	// passed one: the leg says that it passed by its result file alone.
+	if _, runs := step(t, leg, " run "); !strings.Contains(runs.Run, `jq -e .passed "$RUN_DIRECTORY/result.json"`) {
+		t.Errorf("the leg says that it passed by %s", runs.Run)
 	}
 	for _, s := range leg.Steps {
 		if s.ContinueOnError != "" {

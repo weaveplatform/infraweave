@@ -45,12 +45,13 @@ type relay struct {
 	read    time.Time
 }
 
-// Relay answers the exchange of an account's code itself, with a token made
+// Open returns the relay, for the channel is there already. The relay answers
+// the exchange of an account's code itself, with a token made
 // for the run; forwards what infraweave calls with that token to Slack with
 // the app's own; keeps what infraweave sends to the answers' address; and
 // reads the channel for the gherkin feature scenarios. Slack is never told the
 // account's client secret, and no answer carries the app's token.
-func (s Service) Relay(h hostedchatservices.Host, t hostedchatservices.Target) http.Handler {
+func (s Service) Open(_ context.Context, h hostedchatservices.Host, t hostedchatservices.Target) (hostedchatservices.Session, error) {
 	b := make([]byte, 24)
 	// crypto/rand.Read never returns an error.
 	_, _ = rand.Read(b)
@@ -67,7 +68,7 @@ func (s Service) Relay(h hostedchatservices.Host, t hostedchatservices.Target) h
 		defer r.mu.Unlock()
 		answer(w, http.StatusOK, append([]chatlive.Answer{}, r.answers...))
 	})
-	return m
+	return hostedchatservices.Session{Relay: m}, nil
 }
 
 func answer(w http.ResponseWriter, status int, body any) {

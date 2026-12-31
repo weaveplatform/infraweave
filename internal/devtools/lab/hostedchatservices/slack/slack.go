@@ -38,7 +38,7 @@ func (Service) Spec() hostedchatservices.Spec {
 		{Env: envToken, Setting: settingToken},
 		{Env: envChannel, Setting: settingChannel},
 		{Env: envMember, Setting: settingMember},
-	}}
+	}, Leaves: "messages"}
 }
 
 // How a run that publishes nothing else of them calls the app's own IDs.

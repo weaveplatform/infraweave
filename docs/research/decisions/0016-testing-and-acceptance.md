@@ -67,7 +67,7 @@ The sections below apply them; a section cites a decision by its label.
 | D5 | After a merge, `main` runs release-please and publishing, and no test. |
 | D6 | There is no documentation rule: a non-Go file selects what reads it. The repository-wide documentation and naming assertions run once, in the docs check, on every pull request, and record no reads. A release pull request changes only `CHANGELOG.md` and `.release-please-manifest.json`, neither a test input, so it runs the plan, the docs check and the gate: publishing stamps the release's version into the worker chart when it packages it, so release-please leaves the chart alone. |
 | D7 | `deployed-server-journeys` on `local-machine` runs on the pull requests the plan selects it for. The cloud hosting environments' platform capability profiles run on D-Z's cadence. |
-| D8 | A missing prerequisite fails a platform capability profile unless its capability profile file declares that version control provider optional; an optional version control provider's skip is reported as skipped, never as passed. `bitbucket-data-center` is the one optional version control provider. |
+| D8 | A missing prerequisite fails a platform capability profile, with two exceptions: a version control provider that its capability profile file declares optional, of which `bitbucket-data-center` is the only one, and a chat service whose licence is missing or has ended. Such a run is reported as skipped, never as passed, and posts no commit status. |
 | D9 | Tests read repository files only through `test/repofiles`, which records each read for the read map. |
 | D10 | Selection has no report-only period. Every confirmed miss is a selector bug. |
 | D11 | The unit tests run on Linux, macOS and Windows. |
@@ -97,7 +97,7 @@ not used where a row of this table applies.
 | **platform capability profile** | One capability proven on a platform hosting environment: one YAML file, one page under `docs/testing/`, one result | the catalogue below |
 | **worker pool cloud** | The cloud a worker pool's cluster runs in | `aws`, `azure`, `gcp` |
 | **version control provider** | The provider under test | `github`, `gitlab`, `bitbucket-cloud`, `bitbucket-data-center`, `azure-devops` |
-| **chat service** | The chat service a run posts to and reads back | `slack` |
+| **chat service** | The chat service a run posts to and reads back | `slack`, `teams` |
 | **credential issuing path** | Whose identity the cloud trusts | `infraweave-issued-oidc-token`, `server-assumed-cloud-role`, `worker-assumed-cloud-role` |
 | **run deploys into cloud** | The cloud whose role a run ends up holding | `aws`, `azure`, `gcp` |
 | **provisioned test infrastructure** | What `infraweave-lab` stands up before the tests start | `local-testcontainers`, `local-docker-services`, `local-k3s-cluster`, `hosted-vcs-providers`, `hosted-chat-services`, `managed-cloud-platform`, `bootstrapped-cloud-resources` |
@@ -146,7 +146,7 @@ The catalogue of platform capability profiles:
 | local-machine | `deployed-server-journeys` | local-docker-services and the pull request's `-cover` server image | pull-request |
 | local-machine | `scim-protocol-compliance` | local-testcontainers | pull-request |
 | local-machine | `vcs-provider-integration` (five version control providers; `bitbucket-data-center` optional) | hosted-vcs-providers | nightly-if-changed |
-| local-machine | `chat-service-integration` (`slack`) | hosted-chat-services | nightly-if-changed |
+| local-machine | `chat-service-integration` (`slack`, `teams`) | hosted-chat-services | nightly-if-changed |
 | aws, azure, gcp | `object-storage-drivers` | bootstrapped-cloud-resources | weekly-if-changed |
 | aws, azure, gcp | `key-encryption-keys` | bootstrapped-cloud-resources | weekly-if-changed |
 | aws, azure, gcp | `deployed-server-journeys` | managed-cloud-platform | weekly-if-changed |
@@ -393,7 +393,7 @@ where the contract checks it instead.
 | `@vault` | Vault in dev mode, with the Transit engine mounted and a Transit key per gherkin feature scenario | the `vault` KEK provider: rewrapping the data keys to Vault, and servers that run on it ([0013](0013-secrets-at-rest.md)) |
 | `@vcs` | Gitea container as the raw Git host, with a repository seeded per gherkin feature scenario; each version control provider's chi fake sends signed deliveries over HTTP and records received checks, statuses and comments | intake and feedback shaped by each version control provider, through the real server; raw Git stays under `sourcetest` (decision 0012) |
 | `@vcs-provider-integration` | nothing: the gherkin feature scenario reads the repositories that the `vcs-provider-integration` platform capability profile's run created, from its environment | the same gherkin feature scenarios against the real version control providers; only `vcs-provider-integration` runs them: the tag is the capability profile's placement tag, which every parallel job partition excludes |
-| `@chat-service-integration` | nothing: the gherkin feature scenario posts and reads through the relay that the `chat-service-integration` platform capability profile's run holds, which its deployment manifest names | a server's messages, edits, threads, commands and buttons against the real chat service; only `chat-service-integration` runs them: the tag is the capability profile's placement tag, which every parallel job partition excludes |
+| `@chat-service-integration` | nothing: the gherkin feature scenario posts and reads through the relay that the `chat-service-integration` platform capability profile's run holds, which its deployment manifest names | a server's messages, edits and threads against the real chat service, with Slack's commands and buttons and with a Teams team that connects, changes and disconnects; only `chat-service-integration` runs them: the tag is the capability profile's placement tag, which every parallel job partition excludes |
 | `@ai` | an in-process chi server replaying recorded model responses | AI integrations and Intent ([0019](0019-ai-provider-boundary.md)) |
 | `@docker` | the host's Docker daemon; the harness pulls the committed public Terraform/OpenTofu and minimal test-support digest pins, retains the shared cache, and mounts the current relay forwarder into the shell-free test-support environment with UID 1983, builds infraweave statically for Linux as the launchers' `launcher.docker.runner_binary`, and starts `infraweave launcher` as a subprocess, waiting on its admin `/startupz`; the launcher and its run containers reach the server through a relay on the host's loopback that records each call and can hold the runners' reports | the worker protocol: a claim, a sealed specification, a container that reports, an offline worker, a lost run and a restarted launcher that keeps its run, with `worker.offline_after` and `run.lost_after` set to seconds (decision 0008); real runs with `@terraform` or `@tofu` |
 | `@kubernetes` | a k3s container, testcontainers-go `k3s` module, privileged, with its bundled components disabled so that it pulls no image, joined to the run containers' Docker network; the gherkin feature scenario's kubeconfig names it by its network alias | Kubernetes stacks' runs, and Kubernetes workers (decision 0008) |
@@ -975,7 +975,7 @@ its own here.
 | `postgres-next` | `ubuntu-latest`, nightly when the store packages or the next major's image changed | the `sqltest` contract tests, `queuetest`, and the `core` and `identity` parallel job partitions on the next PostgreSQL major, its beta or release candidate until it is generally available ([0005](0005-persistence-postgresql.md#engine-and-versions)), selected by `INFRAWEAVE_POSTGRES=next` | no | no |
 | `vendors-upstream` | `ubuntu-latest`, nightly when a release index changed | `indextest` against HashiCorp's, OpenTofu's, Terragrunt's and kubectl's real release indexes, which every pull request runs against fixtures recorded from them | no | no |
 | `vcs-provider-integration` | `ubuntu-latest`, nightly when something `vcs-provider-integration` on `local-machine` covers changed | `infraweave-lab run --hosting-environment local-machine --capability-profile vcs-provider-integration` per version control provider, as `local-machine · vcs-provider-integration · version-control-provider=<version-control-provider>`: `TestE2E<Provider>SourceContract` through `sourcetest`, and the `@vcs-provider-integration` gherkin feature scenarios through `TestE2EFeatures` against GitHub, GitLab, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps repositories created for the run and destroyed after it | no | no |
-| `chat-service-integration` | `ubuntu-latest`, nightly for each chat service whose inputs changed since its last commit status `local-machine/chat-service-integration/<service>`, which only a passed run posts | `infraweave-lab run --hosting-environment local-machine --capability-profile chat-service-integration` per chat service, as `local-machine · chat-service-integration · chat-service=<service>`: the `@chat-service-integration` gherkin feature scenarios through `TestE2EFeatures` against a channel of the service, whose messages of the run's app are deleted before and after it | no | no |
+| `chat-service-integration` | `ubuntu-latest`, nightly for each chat service whose inputs changed since its last commit status `local-machine/chat-service-integration/<service>`, which only a passed run posts | `infraweave-lab run --hosting-environment local-machine --capability-profile chat-service-integration` per chat service, as `local-machine · chat-service-integration · chat-service=<service>`: the `@chat-service-integration` gherkin feature scenarios through `TestE2EFeatures` against a channel of the service, where what runs left is deleted before and after it | no | no |
 | `stress` | `ubuntu-latest`, weekly when something it covers changed since its last pass, and on dispatch; no approval | `infraweave-lab run --stress` on the parallel job partitions `terraform-plans`, `terraform-vcs`, `terraform`, `run-credentials` and `runs`, reporting the relay's refusals and uploading a failed gherkin feature scenario's evidence | no | no |
 | `<cloud> · object-storage-drivers` | `ubuntu-latest`, weekly when something it covers changed since its last pass, approved once per run; always before each release and on dispatch | `infraweave-lab run --hosting-environment <cloud> --capability-profile object-storage-drivers`: the `TestE2E` object store tests, `objectstoretest` against real Amazon S3, Google Cloud Storage and Azure Blob Storage | no | no |
 | `<cloud> · key-encryption-keys` | `ubuntu-latest`, as `object-storage-drivers` | `infraweave-lab run --hosting-environment <cloud> --capability-profile key-encryption-keys`: the `TestE2E` KEK and signer tests against AWS KMS, Cloud KMS and Key Vault | no | no |
@@ -1158,25 +1158,32 @@ its parallel job partition's tags select:
     provider. See the [test strategy](../../testing/vcs-provider-integration.md).
 
 - **`chat-service-integration` on `local-machine`.**
-  - **The service.** One app and one channel in a test workspace, made once
-    by a maintainer, whose settings the `hosted-chat-services` environment
+  - **The service.** One Slack app and one channel in a test workspace, and
+    one Teams bot and one team, made once by a maintainer, whose settings the `hosted-chat-services` environment
     holds for `main` alone. An account in a gherkin feature scenario
     connects an app of its own, as every account may
     ([0015](0015-events-notifications-webhooks-audit.md)).
   - **The relay.** A relay on the runner's loopback address stands in for
-    the service's address, holds the app's token, and gives the server
-    under test a token made for the run. The test process and the server
-    never hold the real one, and no request from outside reaches the
-    runner.
-  - **What the service would send.** A command, a button press and the
+    the service's address, holds the app's credentials, and gives the server
+    under test ones made for the run. The test process and the server never
+    hold the real ones. For Teams the relay stands in for Microsoft's login
+    alone, and gives the server the bot's token, which ends within a day:
+    infraweave calls the bot's API at the address that Microsoft's signed
+    requests name.
+  - **What reaches the runner.** Nothing for Slack. Microsoft tells
+    infraweave of the team through a quick tunnel that answers the bot's
+    messaging endpoint alone.
+  - **What a person would do.** In Slack a command, a button press and the
     admin's return are sent by the gherkin feature scenario, signed as the
-    account's app. Signing in to the service as a person to click is
+    account's app. In Teams only Microsoft can sign them, so they are not
+    run; the bot's app adds itself to the team. Signing in to the service as a person to click is
     rejected: it needs a person's credentials.
-  - **Cleanup.** The app's messages are deleted from the channel before and
-    after each run and the channel is read again, so one run at a time
-    uses it.
+  - **Cleanup.** The app's messages in Slack, and the runs' channels, the
+    app and the bot's endpoint in Teams, are removed before and after each
+    run, so one run at a time uses a service.
   - **Prerequisites.** A setting that is missing or that the service
-    refuses fails the run, which names it.
+    refuses fails the run, which names it. A missing or ended Teams licence
+    skips it (D8).
   - **Failures.** As `object-storage-drivers`: an issue per chat service.
     See the [test strategy](../../testing/chat-service-integration.md).
 
@@ -1428,7 +1435,7 @@ keeps fixes in one open PR through acceptance.
   prerequisite never reads as a pass. The `vcs-provider-integration` job
   likewise needs each hosted version control provider's test organization
   or workspace, the GitHub App, which the maintainer provides once, and
-  `chat-service-integration` the test chat app and its channel.
+  `chat-service-integration` the test chat apps, the channel and the team.
   Bitbucket Data Center is optional and runs only when a licence is
   configured; without one it is reported as skipped.
 - Under `GODEBUG=fips140=only`, a test helper or library that reaches for a

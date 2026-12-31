@@ -42,6 +42,7 @@ test/deps/deps.go test-deps github.com/weaveplatform/infraweave/test/acceptance
 test/deps/deps.go test-deps github.com/weaveplatform/infraweave/test/lab/capabilityprofile
 test/lab/capabilityprofile/capabilityprofile.go lab-data github.com/weaveplatform/infraweave/internal/kernel
 test/lab/capabilityprofile/capabilityprofile.go lab-data github.com/weaveplatform/infraweave/test/acceptance
+test/lab/chatlive/chatlive.go lab-msgraph github.com/microsoftgraph/msgraph-sdk-go
 test/lab/githubapp/githubapp.go lab-githubapp github.com/weaveplatform/infraweave/internal/kernel
 test/lab/vcslive/vcslive.go lab-vcslive github.com/weaveplatform/infraweave/internal/kernel
 test/repofiles/repofiles.go forbidigo os.ReadFile

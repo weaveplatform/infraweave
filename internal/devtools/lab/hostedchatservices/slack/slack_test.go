@@ -138,7 +138,11 @@ func (w *workspace) serve(t *testing.T) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := httptest.NewServer(w.service.Relay(w.host(), target))
+	session, err := w.service.Open(t.Context(), w.host(), target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := httptest.NewServer(session.Relay)
 	t.Cleanup(s.Close)
 	return s
 }
@@ -239,7 +243,11 @@ func TestUnitTheSlackRelayTakesTheRealTokenOutOfAnAnswer(t *testing.T) {
 		rw.WriteHeader(http.StatusTooManyRequests)
 		_, _ = io.WriteString(rw, r.Header.Get("Authorization"))
 	}))
-	relay := httptest.NewServer(slack.Service{Origin: echo.URL}.Relay(w.host(), target))
+	session, err := slack.Service{Origin: echo.URL}.Open(t.Context(), w.host(), target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	relay := httptest.NewServer(session.Relay)
 	defer relay.Close()
 	token, _ := connect(t, relay.URL)
 	r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, relay.URL+"/api/chat.postMessage", strings.NewReader("{}"))

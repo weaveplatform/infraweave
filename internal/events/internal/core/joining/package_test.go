@@ -14,6 +14,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/joining"
+	"github.com/weaveplatform/infraweave/test/lab/chatlive"
 	"github.com/weaveplatform/infraweave/test/repofiles"
 )
 
@@ -144,5 +145,54 @@ func TestUnitThePackagesVersionIsTheServers(t *testing.T) {
 		if got := joining.ManifestVersion(version); got != want {
 			t.Errorf("%s is packed as %s, want %s", version, got, want)
 		}
+	}
+}
+
+// The live chat runs post as an app of a package of its own, which lets the
+// test make channels and read their messages back. Every other difference would
+// make the run prove another app than the one accounts upload.
+func TestUnitTheTestTeamsPackageAddsOnlyPermissions(t *testing.T) {
+	w, p := open(true), admin()
+	w.mine(t, p)
+	packed, err := w.svc.Package(t.Context(), p.AccountID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs, err := chatlive.TeamsAppPackage(mine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ours, tests := opened(t, packed), opened(t, theirs)
+	var own, test map[string]any
+	if err := errors.Join(json.Unmarshal(ours["manifest.json"], &own), json.Unmarshal(tests["manifest.json"], &test)); err != nil {
+		t.Fatal(err)
+	}
+	if got := test["webApplicationInfo"].(map[string]any)["id"]; got != mine {
+		t.Errorf("the permissions are asked for %v", got)
+	}
+	if want := []string{"ChannelMessage.Read.Group", "ChannelSettings.Read.Group", "Channel.Create.Group", "Channel.Delete.Group"}; !slices.Equal(chatlive.TeamsPermissions(), want) {
+		t.Errorf("the test's app asks for %v", chatlive.TeamsPermissions())
+	}
+	for _, added := range []string{"webApplicationInfo", "authorization"} {
+		if own[added] != nil || test[added] == nil {
+			t.Errorf("%s is %v in infraweave's manifest and %v in the test's", added, own[added], test[added])
+		}
+		delete(test, added)
+	}
+	plain := func(m map[string]any) string {
+		m["version"] = nil
+		raw, _ := json.Marshal(m) //nolint:errchkjson // it was decoded from JSON
+		return regexp.MustCompile(`(iw|infraweave)\.example\.com`).ReplaceAllString(string(raw), "address")
+	}
+	if got, want := plain(test), plain(own); got != want {
+		t.Errorf("beside its permissions, version and addresses the test's manifest is\n%s\nand infraweave's\n%s", got, want)
+	}
+	for name, icon := range ours {
+		if name != "manifest.json" && !bytes.Equal(icon, tests[name]) {
+			t.Errorf("%s is another picture", name)
+		}
+	}
+	if _, err := chatlive.TeamsAppPackage("infraweave"); !errors.Is(err, chatlive.ErrTeamsApp) {
+		t.Errorf("a package for no app: %v", err)
 	}
 }

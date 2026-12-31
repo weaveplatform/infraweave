@@ -5,12 +5,12 @@
 // infraweave-lab's Registry; this package holds what every service shares.
 //
 // RunSuite requires the service's settings and asks the service about them,
-// deletes what an earlier run left in the channel, serves the service's relay
+// removes what an earlier run left there, opens the service, serves its relay
 // on loopback beside the Docker services, runs the gherkin feature scenarios
-// tagged for the service, and on every exit stops the relay, deletes the
-// app's messages and removes the Docker services. The relay ends with the
-// process, so Up and Attach refuse, and Down in another process deletes the
-// messages and removes the services without it.
+// tagged for the service, and on every exit closes the service, removes what
+// the run left there and removes the Docker services. A service without a
+// licence skips the run. The relay ends with the process, so Up and Attach
+// refuse, and Down in another process removes what is left without it.
 //
 // The settings reach the service and this process alone: the commands a run
 // starts are started without them. What the run prints has them replaced,
@@ -20,7 +20,7 @@
 //
 // The run's environment holds the settings each service declares. The run
 // directory receives chat.json, which names the service for Down;
-// result.json; cleanup.json, whose chat section counts the messages deleted;
+// result.json; cleanup.json, whose chat section counts what was deleted;
 // and the Docker services' records. In GitHub Actions the settings and what
 // the service names itself by are printed as log masks.
 //

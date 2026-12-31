@@ -54,6 +54,14 @@ func TestUnitManifestDecodesTheLabWritersFixtures(t *testing.T) {
 	}
 }
 
+func TestUnitAChatServiceCanHaveNoActingMember(t *testing.T) {
+	chat := *fixture(t, "manifest-chat.json").Chat
+	chat.Member = ""
+	if err := chat.Validate(); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestUnitManifestPlatformCarriesTheRunSpaceWhenOnboardingNamedIt(t *testing.T) {
 	if space := fixture(t, "manifest-cloud.json").Platform.RunSpace; space != "" {
 		t.Fatalf("a manifest without a run space decoded one: %q", space)
@@ -255,7 +263,6 @@ func TestUnitManifestRefusesForeignOrIncompleteSections(t *testing.T) {
 		"chat relay off loopback":  {"manifest-chat.json", "chat", func(d *Manifest) { d.Chat.RelayURL = "http://192.0.2.1:8766" }},
 		"chat relay with a path":   {"manifest-chat.json", "chat", func(d *Manifest) { d.Chat.RelayURL += "/api" }},
 		"chat channel":             {"manifest-chat.json", "chat", func(d *Manifest) { d.Chat.Channel = "" }},
-		"chat member":              {"manifest-chat.json", "chat", func(d *Manifest) { d.Chat.Member = "" }},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
