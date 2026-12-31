@@ -8,10 +8,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -40,14 +42,21 @@ const (
 type loginSteps struct {
 	w *harness.World
 	// verifier is the PKCE verifier of the last authorization request,
-	// request its path and query, code the code its answer carried, and
-	// codes every code a login issued, by token name once redeemed.
-	verifier, request, code string
+	// request its path and query, page the page it was answered with, and
+	// code the code the member's answer carried.
+	verifier, request, page, code string
 }
 
 func (s *loginSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^the browser opens the CLI's Terraform login through ([AB])(?: with (.+))?$`, s.open)
 	sc.Step(`^the browser opens the same Terraform login again through ([AB])$`, s.again)
+	sc.Step(`^the page asks "(\w+)" to authorize Terraform for the accounts? "([^"]+)", with ("[\w-]+"|none) selected$`, s.asks)
+	sc.Step(`^the member authorizes the Terraform login(?: for the (accountAdmin|otherAccount) account)? through ([AB])$`, s.authorize)
+	harness.ProcessOnly(sc, `^no Terraform login code was issued$`, s.noCode)
+	harness.ProcessOnly(sc, `^token "(\w+)" stands for a session of the (accountAdmin|otherAccount) account$`, s.tokenAccount)
+	sc.Step(`^the member cancels the Terraform login through ([AB])$`, s.cancel)
+	sc.Step(`^another site answers the Terraform login for the member through ([AB])$`, s.forge)
+	harness.ProcessOnly(sc, `^the Terraform login answers (\d+) with a page saying "([^"]+)" and no code$`, s.saysOnly)
 	sc.Step(`^the browser is sent to the CLI's listener with the state "(\w+)" and a code$`, s.sentToListener)
 	sc.Step(`^the browser is sent to sign in, returning to the Terraform login$`, s.sentToSignIn)
 	sc.Step(`^the Terraform login refuses it in place with "([a-z_]+)"(?:, described as "([^"]+)")?$`,
@@ -102,19 +111,147 @@ func (s *loginSteps) again(ctx context.Context, replica string) error {
 	return s.browse(ctx, replica)
 }
 
-// browse sends the kept authorization request through the browser,
-// following no redirect, keeps the answer and checks it against the
-// registry document.
+// browse sends the kept authorization request through the browser and
+// keeps the page it answers.
 func (s *loginSteps) browse(ctx context.Context, replica string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.w.Base(replica)+s.request, nil)
 	if err != nil {
 		return fmt.Errorf("%w: %w", harness.ErrStep, err)
 	}
+	if err := s.send(ctx, req); err != nil {
+		return err
+	}
+	s.page = string(s.w.Last().Body)
+	return nil
+}
+
+// send sends req through the browser, following no redirect, keeps the
+// answer and checks it against the registry document.
+func (s *loginSteps) send(ctx context.Context, req *http.Request) error {
 	resp, err := s.w.Jar.Do(req)
 	if err != nil {
-		return fmt.Errorf("%w: GET %s: %w", harness.ErrStep, loginPath, err)
+		return fmt.Errorf("%w: %s %s: %w", harness.ErrStep, req.Method, loginPath, err)
 	}
 	return s.keep(ctx, req, resp)
+}
+
+// loginAccount matches an account of the page's form: its ID, whether it
+// is selected, and its slug.
+var loginAccount = regexp.MustCompile(`name="account" value="([^"]+)" required( checked)?>[^<]*\(([^)]+)\)</label>`)
+
+// asks checks that the last answer is the page asking login to authorize
+// Terraform, for exactly the accounts slugs names, with selected chosen.
+func (s *loginSteps) asks(login, slugs, selected string) error {
+	r := s.w.Last()
+	accounts := loginAccount.FindAllStringSubmatch(s.page, -1)
+	got := make([]string, 0, len(accounts))
+	chosen := "none"
+	for _, m := range accounts {
+		got = append(got, m[3])
+		if m[2] != "" {
+			chosen = `"` + m[3] + `"`
+		}
+	}
+	want := s.w.SlugList(slugs)
+	slices.Sort(got)
+	slices.Sort(want)
+	if r.Status != http.StatusOK || !strings.Contains(s.page, "<strong>"+login+"</strong>") ||
+		!slices.Equal(got, want) || chosen != selected {
+		return fmt.Errorf("%w: answered %d for the accounts %v with %s selected, want %v with %s: %s",
+			harness.ErrStep, r.Status, got, chosen, want, selected, r.Body)
+	}
+	return nil
+}
+
+// tokenAccount checks that the session token stands for is one of the
+// account who.
+func (s *loginSteps) tokenAccount(ctx context.Context, token, who string) error {
+	c, err := jwtClaims(s.w.Tokens[token])
+	if err != nil {
+		return err
+	}
+	var in bool
+	if err := s.w.Row(ctx, `SELECT account_id = $2::uuid FROM sessions WHERE id = $1::uuid`,
+		[]any{harness.UUIDOf(c.Jti), harness.UUIDOf(harness.Tenants[who].Account)}, &in); err != nil {
+		return err //nolint:wrapcheck // the harness names the query
+	}
+	if !in {
+		return fmt.Errorf("%w: token %q stands for a session of another account than %s", harness.ErrStep, token, who)
+	}
+	return nil
+}
+
+// noCode checks that the scenario's database holds no login code.
+func (s *loginSteps) noCode(ctx context.Context) error {
+	var n int
+	if err := s.w.Row(ctx, `SELECT count(*) FROM terraform_login_codes`, nil, &n); err != nil {
+		return err //nolint:wrapcheck // the harness names the query
+	}
+	if n != 0 {
+		return fmt.Errorf("%w: %d login codes were issued, want none", harness.ErrStep, n)
+	}
+	return nil
+}
+
+// post posts form to the page's own address through the browser, from
+// origin.
+func (s *loginSteps) post(ctx context.Context, replica, origin string, form url.Values) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.w.Base(replica)+s.request,
+		strings.NewReader(form.Encode()))
+	if err != nil {
+		return fmt.Errorf("%w: %w", harness.ErrStep, err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", origin)
+	return s.send(ctx, req)
+}
+
+// authorize submits the page's form with Authorize, for the account the
+// page selected or, when it is given, the one named.
+func (s *loginSteps) authorize(ctx context.Context, account, replica string) error {
+	id := harness.Tenants[account].Account
+	for _, m := range loginAccount.FindAllStringSubmatch(s.page, -1) {
+		if account == "" && m[2] != "" {
+			id = m[1]
+		}
+	}
+	if id == "" {
+		return fmt.Errorf("%w: the page selected no account: %s", harness.ErrStep, s.page)
+	}
+	return s.post(ctx, replica, s.origin(), url.Values{"account": {id}, "decision": {"authorize"}})
+}
+
+// frontOrigin is the scenario's ID of the HTTPS front its servers name as
+// their public URL.
+const frontOrigin = "registry.origin"
+
+// origin is the origin of the page: the front's when the scenario has one.
+func (s *loginSteps) origin() string {
+	if front := s.w.IDs[frontOrigin]; front != "" {
+		return front
+	}
+	return s.w.Origin()
+}
+
+func (s *loginSteps) cancel(ctx context.Context, replica string) error {
+	return s.post(ctx, replica, s.origin(), url.Values{"decision": {"cancel"}})
+}
+
+// forge authorizes the login as a form of another site would, with the
+// member's own cookie.
+func (s *loginSteps) forge(ctx context.Context, replica string) error {
+	return s.post(ctx, replica, "https://evil.example.com",
+		url.Values{"account": {harness.AccountAdmin.Account}, "decision": {"authorize"}})
+}
+
+// saysOnly checks that the last answer is a page of status holding text,
+// that sends the browser nowhere and issued no code.
+func (s *loginSteps) saysOnly(ctx context.Context, status int, text string) error {
+	r := s.w.Last()
+	if r.Status != status || r.Header.Get("Location") != "" || !strings.Contains(html.UnescapeString(string(r.Body)), text) {
+		return fmt.Errorf("%w: answered %d to %q: %s", harness.ErrStep, r.Status, r.Header.Get("Location"), r.Body)
+	}
+	return s.noCode(ctx)
 }
 
 // keep reads resp, keeps it as the scenario's last answer and checks it
@@ -135,7 +272,7 @@ func (s *loginSteps) keep(ctx context.Context, req *http.Request, resp *http.Res
 func (s *loginSteps) sentToListener(state string) error {
 	r := s.w.Last()
 	loc, err := url.Parse(r.Header.Get("Location"))
-	if r.Status != http.StatusFound || err != nil {
+	if r.Status != http.StatusSeeOther || err != nil {
 		return fmt.Errorf("%w: answered %d to %q: %s", harness.ErrStep, r.Status, r.Header.Get("Location"), r.Body)
 	}
 	q := loc.Query()

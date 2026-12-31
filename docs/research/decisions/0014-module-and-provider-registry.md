@@ -50,7 +50,7 @@ GPG Keys tags) live in the served API as usual.
 | Method | Path | Answer |
 |---|---|---|
 | `GET` | `/.well-known/terraform.json` | Service discovery |
-| `GET` | `/terraform-login`, `POST /terraform/token` | `login.v1` authorization code flow, served by `access` (decision 0006 issues the token) |
+| `GET` | `/terraform-login`, `POST /terraform-login`, `POST /terraform/token` | `login.v1` authorization code flow, served by `access`: a page asks the member before a code is issued ([0006](0006-authentication-and-tokens.md#terraform-login)) |
 | `GET` | `/registry/modules/v1/{namespace}/{name}/{provider}/versions` | Module versions |
 | `GET` | `/registry/modules/v1/{namespace}/{name}/{provider}/{version}/download` | 204 with `X-Terraform-Get` |
 | `GET` | `/registry/providers/v1/{namespace}/{type}/versions` | Provider versions |

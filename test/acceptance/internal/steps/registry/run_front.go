@@ -85,6 +85,7 @@ func (s *runFrontSteps) servers(ctx context.Context) error {
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: s.srv.Certificate().Raw})
 	s.w.Fakes = append(s.w.Fakes, frontCA{ca: ca})
 	s.w.IDs["registry.host"] = front.Host
+	s.w.IDs[frontOrigin] = s.srv.URL
 	s.init.registry, s.init.ca = front.Host, ca
 	for range 2 {
 		if _, err := s.w.StartServer(ctx, map[string]any{"public_url": s.srv.URL}); err != nil {

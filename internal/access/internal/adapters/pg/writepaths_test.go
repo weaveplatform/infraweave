@@ -154,6 +154,16 @@ func writePaths(w *auditWorld) []writePath {
 			}
 			return one(w.x.s.Approve(ctx, w.grouped.Principal(), r, now))
 		}},
+		{"ApproveTerraformLogin", func(ctx context.Context) ([]kernel.AccountID, error) {
+			// Approve's consent admitted the member, and only a member with
+			// no admission gains one here.
+			if _, err := w.x.db.Exec(ctx, `DELETE FROM account_users WHERE account_id = $1 AND member_id = $2`,
+				w.x.acct, w.grouped.MemberID); err != nil {
+				return nil, err
+			}
+			return one(w.x.s.ApproveTerraformLogin(ctx, w.grouped.Principal(),
+				terraformLogin(w.x, time.Now().Add(time.Minute))))
+		}},
 		{"SetAuthorizationScheme", func(ctx context.Context) ([]kernel.AccountID, error) {
 			ss := w.x.webSession(time.Now().Add(time.Hour))
 			ss.OriginalMember = new(true)
@@ -204,15 +214,17 @@ func writePaths(w *auditWorld) []writePath {
 			return one(err)
 		}},
 		{"RedeemTerraformLoginCode", func(ctx context.Context) ([]kernel.AccountID, error) {
-			_, hash := session.NewSecret()
-			if err := w.x.s.CreateTerraformLoginCode(ctx, terraformlogin.Code{
-				Hash: hash, OrganizationID: w.x.org, AccountID: w.x.acct, MemberID: w.x.member,
-				RedirectURI: "http://localhost:10000/login", Challenge: oauth.Challenge("audit"),
-				CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Minute),
-			}); err != nil {
+			source, err := w.x.s.Session(ctx, w.source)
+			if err != nil {
 				return nil, err
 			}
-			_, _, err := w.x.s.WithLoginEvaluator(grantAuditEvaluator{}).RedeemTerraformLoginCode(ctx, hash,
+			c := terraformLogin(w.x, time.Now().Add(time.Minute))
+			hash := c.Hash
+			if err := w.x.s.WithLoginEvaluator(grantAuditEvaluator{}).ApproveTerraformLogin(
+				ctx, source.Principal(), c); err != nil {
+				return nil, err
+			}
+			_, _, err = w.x.s.WithLoginEvaluator(grantAuditEvaluator{}).RedeemTerraformLoginCode(ctx, hash,
 				func(c terraformlogin.Code, o oauth.Owner) (session.Session, error) { return cliSession(c, o), nil })
 			return one(err)
 		}},

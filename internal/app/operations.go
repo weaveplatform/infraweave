@@ -810,14 +810,16 @@ var apiOperations = sync.OnceValue(func() Operations {
 	// Terraform's login protocol is Terraform's, so each shared control
 	// its authorization endpoint departs from does so here:
 	//   - Authentication: none by the authenticator; the endpoint is a
-	//     browser navigation that reads the browser session's cookie
-	//     itself, and sends a browser with none to the sign-in.
+	//     page that reads the browser session's cookie itself, and sends a
+	//     browser with none to the sign-in. The form it posts back needs
+	//     an Origin of the public URL, which the page's handler checks.
 	//   - Feature gates: none, as the OAuth authorization endpoint has.
-	//   - Problem details: none; it answers a redirect, or OAuth's JSON
-	//     error in place for a request it refuses; a store it cannot read
-	//     answers the problem it is, as the OAuth endpoints do.
+	//   - Problem details: none; it answers a page, a redirect, or OAuth's
+	//     JSON error in place for a request it refuses; a store it cannot
+	//     read answers the problem it is, as the OAuth endpoints do.
 	// ref: decision 0003 § "API surfaces"; decision 0014 § "Routes and packages"
 	ops[http.MethodGet+" "+accessapi.TerraformLoginPattern] = Operation{Public: true}
+	ops[http.MethodPost+" "+accessapi.TerraformLoginPattern] = Operation{Public: true}
 	// Its token endpoint takes no credential, as the OAuth token endpoint
 	// does: the CLI redeems a code before it holds one, and the answer is
 	// RFC 6749's JSON, never a problem.

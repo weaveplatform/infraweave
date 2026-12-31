@@ -587,6 +587,30 @@ assertion.
   on another stack's state as the run's stack would be answered; which of them
   may read which stack is [0010](0010-state-backend.md)'s.
 
+### Terraform login
+
+`terraform login` and `tofu login` open `/terraform-login` in the member's
+browser ([0014](0014-module-and-provider-registry.md)). The server always
+answers a page there, which it renders itself, as it does its sign-in pages.
+The page says that Terraform or OpenTofu is asking to sign in as the member,
+lists the accounts that admit them, with the one the browser works in or the
+only one selected, and has **Authorize** and **Cancel** buttons.
+
+- **Always asked.** Any program on the member's computer can open the
+  address and listen for the code, and `terraform-cli` proves nothing about
+  which one did, so no code is issued without the member's answer, with one
+  account too. [RFC 8252 section 8.6](https://www.rfc-editor.org/rfc/rfc8252#section-8.6)
+  advises the same for native clients. Spacelift asks for the account alone
+  (C363).
+- **Authorize** posts the form with the `Origin` check above, under the
+  admission fence, seat check and LOGIN policies that consent for MCP has
+  below, and records the browser session's original identity facts with the
+  code. The code is for the chosen account; the browser goes on working in its
+  own. A refusal is a page.
+- **Cancel** issues nothing and stays on the server's page, which says to
+  stop the command in the terminal. The browser is not sent back with
+  `access_denied`: Terraform answers it with an empty page and waits on.
+
 ### The OAuth authorization server for MCP
 
 infraweave serves its own minimal OAuth 2.1 authorization server for the

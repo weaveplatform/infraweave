@@ -221,9 +221,9 @@ const (
 
 // The routes of Terraform's login protocol, login.v1, outside the API's
 // base URL where the discovery document names them: the authorization
-// endpoint a member's browser opens, which answers the CLI's loopback
-// listener with a code, and the token endpoint the CLI redeems the code
-// at. Neither takes a credential; the authorization endpoint reads the
+// endpoint a member's browser opens, a page that asks the member and sends
+// the browser to the CLI's loopback listener with a code when they
+// authorize it, and the token endpoint the CLI redeems the code at. Neither takes a credential; the authorization endpoint reads the
 // browser's session itself.
 //
 // ref: decision 0014 § "Routes and packages"

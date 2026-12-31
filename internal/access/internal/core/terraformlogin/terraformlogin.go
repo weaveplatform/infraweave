@@ -35,9 +35,9 @@ var ErrReused = errors.New("reused")
 // issued and ends it.
 const codeRetention = 24 * time.Hour
 
-// Code is an issued code's row: the SHA-256 of the code, the member and
-// the account of the browser session it was issued from, with that
-// session's original authentication facts, the redirect URI and the
+// Code is an issued code's row: the SHA-256 of the code, the member who
+// authorized the login and the account they chose for it, with the original
+// authentication facts of their browser session, the redirect URI and the
 // challenge the authorization request named, and its end.
 type Code struct {
 	Hash               []byte
@@ -57,8 +57,13 @@ type Code struct {
 
 // Store keeps the codes.
 type Store interface {
-	// CreateTerraformLoginCode records c.
-	CreateTerraformLoginCode(ctx context.Context, c Code) error
+	// ApproveTerraformLogin records c for p's member, with the original
+	// authentication facts of the live session p presents, in one
+	// transaction that holds the admission of c's account. An account that
+	// does not admit the member is oauth.ErrNotAdmitted or its LOGIN
+	// policy's *session.LoginDenied, and one with no seat left for them a
+	// *featuresapi.LimitError.
+	ApproveTerraformLogin(ctx context.Context, p kernel.Principal, c Code) error
 	// RedeemTerraformLoginCode spends the code whose SHA-256 is hash and
 	// records the session grant builds from the code and the owner its
 	// account admits, in one transaction that holds the member's
@@ -144,40 +149,34 @@ func Check(p AuthorizeParams) error {
 	return nil
 }
 
-// Authorize issues a code for the authorization request p from the
-// browser session ss, and answers where the browser goes: the redirect
-// URI with the code and p's state. The request must pass Check, and ss
-// must be a member's browser session in an account; a session of an
-// organization that works in no account is refused, so the code names the
-// account the browser works in when it is issued. The code lives CodeTTL.
+// Authorize issues a code for the authorization request p, which the
+// member of the browser session ss authorized for the account acct, and
+// answers where the browser goes: the redirect URI with the code and p's
+// state. The request must pass Check, ss must be a member's browser
+// session, and acct must admit them, whichever account the browser itself
+// works in. The code lives CodeTTL. Only a member's own answer to the page
+// that asks them may call it: the client cannot prove which program it is.
 //
+// ref: decision 0006 § "Terraform login"
 // ref: capture C363
-func (s *Service) Authorize(ctx context.Context, p AuthorizeParams, ss session.Session) (string, error) {
+func (s *Service) Authorize(ctx context.Context, p AuthorizeParams, ss session.Session, acct kernel.AccountID) (string, error) {
 	if err := Check(p); err != nil {
 		return "", err
 	}
-	switch {
-	case ss.Channel != session.ChannelWeb || ss.ActorKind != kernel.PrincipalUser || ss.MemberID.IsZero():
+	if ss.Channel != session.ChannelWeb || ss.ActorKind != kernel.PrincipalUser || ss.MemberID.IsZero() {
 		return "", fail(oauth.CodeInvalidRequest, "the browser session is not a member's")
-	case ss.AccountID.IsZero():
-		return "", fail(oauth.CodeInvalidRequest, "no account is selected")
 	}
 	code, hash := session.NewSecret()
 	now := s.d.Now()
-	if err := s.d.Store.CreateTerraformLoginCode(ctx, Code{
-		Hash:               hash,
-		OrganizationID:     ss.OrganizationID,
-		AccountID:          ss.AccountID,
-		MemberID:           ss.MemberID,
-		RedirectURI:        p.RedirectURI,
-		Challenge:          p.CodeChallenge,
-		OriginalMember:     ss.OriginalMember,
-		OriginalTeamsKnown: ss.OriginalTeamsKnown,
-		OriginalTeams:      ss.OriginalTeams,
-		IdentityProviderID: ss.IdentityProviderID,
-		IDPSubject:         ss.IDPSubject,
-		CreatedAt:          now,
-		ExpiresAt:          now.Add(s.d.CodeTTL),
+	if err := s.d.Store.ApproveTerraformLogin(ctx, ss.Principal(), Code{
+		Hash:           hash,
+		OrganizationID: ss.OrganizationID,
+		AccountID:      acct,
+		MemberID:       ss.MemberID,
+		RedirectURI:    p.RedirectURI,
+		Challenge:      p.CodeChallenge,
+		CreatedAt:      now,
+		ExpiresAt:      now.Add(s.d.CodeTTL),
 	}); err != nil {
 		return "", err //nolint:wrapcheck // the store names the write
 	}

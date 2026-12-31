@@ -93,6 +93,7 @@ func (s *initSteps) servers(ctx context.Context, settings string) error {
 		return err //nolint:wrapcheck // names the listener
 	}
 	s.registry, s.ca = s.front.Host(), s.front.CA
+	s.w.IDs[frontOrigin] = s.front.URL
 	for range 2 {
 		if _, err := s.w.StartServer(ctx, map[string]any{"public_url": s.front.URL}); err != nil {
 			return err //nolint:wrapcheck // names the server

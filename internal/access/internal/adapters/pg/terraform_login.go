@@ -22,9 +22,44 @@ import (
 
 var _ terraformlogin.Store = (*Store)(nil)
 
-// CreateTerraformLoginCode records c.
-func (s *Store) CreateTerraformLoginCode(ctx context.Context, c terraformlogin.Code) error {
-	if _, err := tx.Q(ctx, s.db).Exec(ctx, `INSERT INTO terraform_login_codes (code_hash,
+// ApproveTerraformLogin records c for p's member in c's account, with the
+// original authentication facts of the live session p presents, under the
+// account's fence, as Approve does an OAuth code: consentEntry admits the
+// member, and a LOGIN_POLICIES account evaluates the entry, whose refusal
+// is its *session.LoginDenied.
+func (s *Store) ApproveTerraformLogin(ctx context.Context, p kernel.Principal, c terraformlogin.Code) error {
+	var denied *session.LoginDenied
+	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		denied = nil
+		q := tx.Q(ctx, s.db)
+		candidate, scheme, err := s.consentEntry(ctx, q, p, c.AccountID, c.CreatedAt)
+		if err != nil {
+			return err
+		}
+		if scheme == accessapi.LoginPolicies {
+			_, refused, err := s.loginEntry(ctx, &candidate, nil)
+			denied = refused
+			if err != nil || denied != nil {
+				return err
+			}
+		}
+		c.OrganizationID, c.MemberID = candidate.OrganizationID, candidate.MemberID
+		c.OriginalMember, c.OriginalTeamsKnown = candidate.OriginalMember, candidate.OriginalTeamsKnown
+		c.OriginalTeams = slices.Clone(candidate.OriginalTeams)
+		c.IdentityProviderID, c.IDPSubject = candidate.IdentityProviderID, candidate.IDPSubject
+		return createTerraformLoginCode(ctx, q, c)
+	})
+	if err != nil {
+		return fmt.Errorf("approve a Terraform login: %w", sql.Unavailable(err))
+	}
+	if denied != nil {
+		return denied
+	}
+	return nil
+}
+
+func createTerraformLoginCode(ctx context.Context, q tx.Querier, c terraformlogin.Code) error {
+	if _, err := q.Exec(ctx, `INSERT INTO terraform_login_codes (code_hash,
 			organization_id, account_id, member_id, redirect_uri, code_challenge, original_member,
 			original_teams_known, original_teams, identity_provider_id, idp_subject, created_at,
 			expires_at)

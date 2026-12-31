@@ -1,63 +1,100 @@
 paths:
   /terraform-login:
+    parameters:
+    - name: response_type
+      in: query
+      required: true
+      description: code.
+      schema:
+        type: string
+    - name: client_id
+      in: query
+      required: true
+      description: terraform-cli.
+      schema:
+        type: string
+    - name: redirect_uri
+      in: query
+      required: true
+      description: >-
+        The CLI's listener: an http URI on 127.0.0.1, [::1] or
+        localhost, on any port.
+      schema:
+        type: string
+    - name: state
+      in: query
+      required: false
+      description: Returned to the redirect URI as it was sent.
+      schema:
+        type: string
+    - name: code_challenge
+      in: query
+      required: true
+      description: The S256 challenge of the CLI's PKCE verifier.
+      schema:
+        type: string
+    - name: code_challenge_method
+      in: query
+      required: true
+      description: S256.
+      schema:
+        type: string
     get:
       operationId: terraformLoginAuthorize
       tags: [Login]
-      summary: Send a member's browser back to the CLI with a code
+      summary: Ask the member whether the CLI may sign in as them
       description: >-
         The authorization endpoint terraform login and tofu login open in
         the member's browser. It reads the browser's session itself. A
-        signed-in member working in an account is sent to the CLI's
-        loopback redirect URI at once with a single-use code, which names
-        that account, and the request's state. A browser with no live
-        session is sent to sign in, returning to this request. A request
-        the CLI would not make, and a session that works in no account,
-        are refused in place, never sent to the redirect URI.
+        signed-in member is always shown a page that asks whether Terraform
+        may sign in as them, and to which of the accounts that admit them,
+        the one the browser works in selected. Its form posts back to this
+        address. A browser with no live session is sent to sign in,
+        returning to this request. A request the CLI would not make is
+        refused in place, never sent to the redirect URI.
       security: []
-      parameters:
-        - name: response_type
-          in: query
-          required: true
-          description: code.
-          schema:
-            type: string
-        - name: client_id
-          in: query
-          required: true
-          description: terraform-cli.
-          schema:
-            type: string
-        - name: redirect_uri
-          in: query
-          required: true
-          description: >-
-            The CLI's listener: an http URI on 127.0.0.1, [::1] or
-            localhost, on any port.
-          schema:
-            type: string
-        - name: state
-          in: query
-          required: false
-          description: Returned to the redirect URI as it was sent.
-          schema:
-            type: string
-        - name: code_challenge
-          in: query
-          required: true
-          description: The S256 challenge of the CLI's PKCE verifier.
-          schema:
-            type: string
-        - name: code_challenge_method
-          in: query
-          required: true
-          description: S256.
-          schema:
-            type: string
       responses:
+        '200':
+          $ref: '#/components/responses/LoginPage'
         '302':
-          description: >-
-            To the redirect URI with code and state, or to the sign-in
-            with return_to this request.
+          $ref: '#/components/responses/LoginSignIn'
+        '400':
+          $ref: '#/components/responses/LoginRefused'
+        '503':
+          $ref: '#/components/responses/LoginUnavailable'
+    post:
+      operationId: terraformLoginAnswer
+      tags: [Login]
+      summary: Authorize or cancel a login
+      description: >-
+        The member's answer to the page, with the same query. Authorizing
+        sends the browser to the CLI's loopback redirect URI with a
+        single-use code, which names the chosen account, and the request's
+        state; the browser goes on working in its own account. Cancelling
+        issues no code and answers a page that says so. The request needs an
+        Origin of the server's public URL.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [authorize, cancel]
+                account:
+                  type: string
+                  description: The ID of the account to authorize, for authorize.
+      responses:
+        '200':
+          $ref: '#/components/responses/LoginPage'
+        '302':
+          $ref: '#/components/responses/LoginSignIn'
+        '303':
+          description: To the redirect URI with code and state.
           headers:
             Location:
               required: true
@@ -70,6 +107,15 @@ paths:
                 enum: [no-store]
         '400':
           $ref: '#/components/responses/LoginRefused'
+        '403':
+          description: >-
+            A page that says why no code was issued: the answer has another
+            Origin, the account does not admit the member or its LOGIN
+            policy refuses them, or it has no seat left.
+          content:
+            text/html:
+              schema:
+                type: string
         '503':
           $ref: '#/components/responses/LoginUnavailable'
   /terraform/token:
@@ -129,6 +175,30 @@ paths:
           $ref: '#/components/responses/LoginUnavailable'
 components:
   responses:
+    LoginPage:
+      description: A page for the member, never cached and never framed.
+      headers:
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+            enum: [no-store]
+      content:
+        text/html:
+          schema:
+            type: string
+    LoginSignIn:
+      description: To the sign-in, with return_to this request.
+      headers:
+        Location:
+          required: true
+          schema:
+            type: string
+        Cache-Control:
+          required: true
+          schema:
+            type: string
+            enum: [no-store]
     LoginRefused:
       description: >-
         OAuth's error: invalid_request, unsupported_response_type, or for
