@@ -313,9 +313,7 @@ func newReleaseCheck(t tools) *cobra.Command {
 			if err != nil {
 				return nil, err
 			}
-			var out bytes.Buffer
-			err = command.Run(ctx, t.commands, command.Spec{Path: "gh", Args: args, Dir: dir, Env: t.environ(), Stdout: &out, Bound: gitBound})
-			return out.Bytes(), err //nolint:wrapcheck // command names the query
+			return command.Output(ctx, t.commands, command.Spec{Path: "gh", Args: args, Dir: dir, Env: t.environ(), Bound: gitBound}) //nolint:wrapcheck // command names the query
 		},
 		Getenv: t.getenv,
 	})
