@@ -135,7 +135,7 @@ func TestAccAuditRecord(t *testing.T) {
 	}
 
 	t.Run("a secret", func(t *testing.T) {
-		audit.SetSecretKey([]byte("key"))
+		audit.SetSecretKey(bytes.Repeat([]byte("key"), 16))
 		e := minimal()
 		e.Action, e.Body = audit.NamedWebhookCreate, json.RawMessage(`{"name":"Hook","secret":"s3cret"}`)
 		stored, err := record(t, pool, e, nil)

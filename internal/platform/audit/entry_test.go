@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -61,9 +62,9 @@ func TestUnitSecretFieldsAreHashed(t *testing.T) {
 		t.Errorf("a body without a secret became %s", got)
 	}
 
-	// echo -n s3cret | openssl dgst -sha256 -hmac one
-	const one = "357d9c9f4362e79067b437d8829dacc804244ca18cdbbbe6f71025493a532b32"
-	SetSecretKey([]byte("one"))
+	// echo -n s3cret | openssl dgst -sha256 -hmac (one, 16 times)
+	const one = "3d9880eb1044b267969a0c08fe4b7d2e27670bbd3e528ee880965d39cfdc4f04"
+	SetSecretKey(bytes.Repeat([]byte("one"), 16))
 	if got, want := hashed(NamedWebhookCreate, hook),
 		`{"name":"Hook","retries":12345678901234567890,"secret":{"SecretSHA":"`+one+`"}}`; got != want {
 		t.Errorf("sanitized to %s, want %s", got, want)
@@ -75,7 +76,7 @@ func TestUnitSecretFieldsAreHashed(t *testing.T) {
 		t.Errorf("configuration elements sanitized to %s", got)
 	}
 
-	SetSecretKey([]byte("two"))
+	SetSecretKey(bytes.Repeat([]byte("two"), 16))
 	if got := hashed(NamedWebhookCreate, hook); strings.Contains(got, one) || strings.Contains(got, "s3cret") {
 		t.Errorf("under another key: %s", got)
 	}
