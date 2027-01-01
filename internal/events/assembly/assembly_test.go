@@ -27,7 +27,7 @@ func TestUnitDomainBindings(t *testing.T) {
 			Feedback: feedback{},
 			Settings: Defaults(),
 			Usage:    DefaultUsage(),
-			Inbox:    DefaultInbox(),
+			Inbox:    DefaultInbox(), Audit: DefaultAudit(),
 			Webhooks: DefaultWebhooks(),
 			Streams:  DefaultStreams(),
 			Slack:    DefaultSlack(), Teams: DefaultTeams(),
@@ -44,7 +44,9 @@ func TestUnitDomainBindings(t *testing.T) {
 		t.Fatalf("duplicate subscription = %v", err)
 	}
 	tasks := d.Cron()
-	if len(tasks) != 3 || tasks[2].Kind != PruneInbox || tasks[2].Every != time.Hour || tasks[0].Kind != Prune || tasks[0].Every != time.Hour || tasks[1].Kind != AssessUsage ||
+	if len(tasks) != 4 || tasks[3].Kind != PruneAudit || tasks[3].Every != 24*time.Hour || tasks[2].Kind != PruneInbox || tasks[2].Every != time.Hour || tasks[0].Kind != Prune ||
+		tasks[0].Every != time.Hour ||
+		tasks[1].Kind != AssessUsage ||
 		tasks[1].Every != 24*time.Hour {
 		t.Fatalf("periodic tasks %+v", tasks)
 	}
@@ -109,7 +111,7 @@ func TestUnitDomainConstructionRefusals(t *testing.T) {
 			Feedback: feedback{},
 			Settings: Defaults(),
 			Usage:    DefaultUsage(),
-			Inbox:    DefaultInbox(),
+			Inbox:    DefaultInbox(), Audit: DefaultAudit(),
 			Webhooks: DefaultWebhooks(),
 			Streams:  DefaultStreams(),
 			Slack:    DefaultSlack(), Teams: DefaultTeams(),

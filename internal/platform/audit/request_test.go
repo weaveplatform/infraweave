@@ -50,6 +50,30 @@ func TestUnitEntriesTakeTheRequest(t *testing.T) {
 	}
 }
 
+func TestUnitEntriesTakeTheSession(t *testing.T) {
+	p := kernel.Principal{
+		Kind: kernel.PrincipalAPIKey, AccountID: kernel.NewAccountID(), MemberID: kernel.MemberID{ULID: kernel.NewULID()},
+		SessionID: kernel.NewULID(), Login: "octo", Source: "api", Identity: "01KEY", Scopes: []string{"read"},
+	}
+	ctx := kernel.WithPrincipal(t.Context(), p)
+	its := kernel.AuditEntry{AccountID: p.AccountID.ULID, Actor: ActorOf(p)}
+	another := kernel.AuditEntry{AccountID: p.AccountID.ULID, Actor: kernel.AuditActor{Username: "slack::U1"}}
+	elsewhere := kernel.AuditEntry{AccountID: kernel.NewULID(), Actor: ActorOf(p)}
+	for _, e := range []*kernel.AuditEntry{&its, &another, &elsewhere} {
+		if err := complete(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if its.SessionID != p.SessionID || its.OwnerLogin != "octo" || len(its.OAuthScopes) != 1 {
+		t.Errorf("the caller's entry = %+v", its)
+	}
+	for _, e := range []kernel.AuditEntry{another, elsewhere} {
+		if !e.SessionID.IsZero() || e.OwnerLogin != "" || e.OAuthScopes != nil {
+			t.Errorf("an entry of another actor or account = %+v", e)
+		}
+	}
+}
+
 func TestUnitChangeKnowsItsAction(t *testing.T) {
 	p := kernel.Principal{AccountID: kernel.AccountID{ULID: kernel.NewULID()}, Source: "github", Identity: "octo"}
 	on := Resource("", kernel.NewULID(), "infra", "Infra")

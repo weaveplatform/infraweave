@@ -45,7 +45,11 @@ type Config struct {
 	// ref: decision 0017
 	Telemetry observe.TelemetryConfig `mapstructure:"telemetry"`
 	Events    EventsSettings          `mapstructure:"events"`
-	Secrets   crypt.Config            `mapstructure:"secrets"`
+	// Audit is how long the audit trail is kept.
+	//
+	// ref: decision 0015
+	Audit   eventsassembly.AuditSettings `mapstructure:"audit"`
+	Secrets crypt.Config                 `mapstructure:"secrets"`
 	// Expressions are the limits every expression evaluation runs under.
 	//
 	// ref: decision 0024
@@ -160,6 +164,7 @@ func Defaults() Config {
 		Queue:       queue.Defaults(),
 		Telemetry:   observe.TelemetryDefaults(),
 		Events:      defaultEventsSettings(),
+		Audit:       eventsassembly.DefaultAudit(),
 		Slack:       eventsassembly.DefaultSlack(),
 		Teams:       eventsassembly.DefaultTeams(),
 		Secrets:     crypt.Defaults(),
@@ -313,6 +318,7 @@ func Load(fs *pflag.FlagSet) (*Config, error) {
 		c.Telemetry.Validate(),
 		c.Queue.Validate(),
 		c.Events.Validate(),
+		c.Audit.Validate(),
 		c.Slack.Validate(),
 		c.Teams.Validate(),
 		c.Secrets.Validate(),

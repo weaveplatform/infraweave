@@ -202,6 +202,38 @@ func (UnimplementedStrict) AttachableWorkerPoolsInSpace(context.Context, Attacha
 	return nil, &problem.NotImplementedError{OperationID: "attachableWorkerPoolsInSpace", Route: "GET /attachable-worker-pools-in-space"}
 }
 
+func (UnimplementedStrict) SearchAuditTrailEntries(context.Context, SearchAuditTrailEntriesRequestObject) (SearchAuditTrailEntriesResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "searchAuditTrailEntries", Route: "POST /audit-trail-entries/search"}
+}
+
+func (UnimplementedStrict) SearchAuditTrailEntriesSuggestions(context.Context, SearchAuditTrailEntriesSuggestionsRequestObject) (SearchAuditTrailEntriesSuggestionsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "searchAuditTrailEntriesSuggestions", Route: "POST /audit-trail-entries/search/suggestions"}
+}
+
+func (UnimplementedStrict) AuditTrailDeleteWebhook(context.Context, AuditTrailDeleteWebhookRequestObject) (AuditTrailDeleteWebhookResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "auditTrailDeleteWebhook", Route: "POST /audit-trail/delete-webhook"}
+}
+
+func (UnimplementedStrict) AuditTrailRetentionDays(context.Context, AuditTrailRetentionDaysRequestObject) (AuditTrailRetentionDaysResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "auditTrailRetentionDays", Route: "GET /audit-trail/retention-days"}
+}
+
+func (UnimplementedStrict) AuditTrailSetWebhook(context.Context, AuditTrailSetWebhookRequestObject) (AuditTrailSetWebhookResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "auditTrailSetWebhook", Route: "POST /audit-trail/set-webhook"}
+}
+
+func (UnimplementedStrict) AuditTrailWebhook(context.Context, AuditTrailWebhookRequestObject) (AuditTrailWebhookResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "auditTrailWebhook", Route: "GET /audit-trail/webhook"}
+}
+
+func (UnimplementedStrict) AuditTrailWebhookDeleteHeaders(context.Context, AuditTrailWebhookDeleteHeadersRequestObject) (AuditTrailWebhookDeleteHeadersResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "auditTrailWebhookDeleteHeaders", Route: "POST /audit-trail/webhook-delete-headers"}
+}
+
+func (UnimplementedStrict) AuditTrailWebhookSetHeaders(context.Context, AuditTrailWebhookSetHeadersRequestObject) (AuditTrailWebhookSetHeadersResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "auditTrailWebhookSetHeaders", Route: "POST /audit-trail/webhook-set-headers"}
+}
+
 func (UnimplementedStrict) AuthAccounts(context.Context, AuthAccountsRequestObject) (AuthAccountsResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "authAccounts", Route: "GET /auth/accounts"}
 }
@@ -1112,6 +1144,10 @@ func (UnimplementedStrict) OrganizationAccountLimitClear(context.Context, Organi
 
 func (UnimplementedStrict) OrganizationAccountLimitSet(context.Context, OrganizationAccountLimitSetRequestObject) (OrganizationAccountLimitSetResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "organizationAccountLimitSet", Route: "PUT /organization/accounts/{account}/limits/{limit}"}
+}
+
+func (UnimplementedStrict) OrganizationAuditTrailEntries(context.Context, OrganizationAuditTrailEntriesRequestObject) (OrganizationAuditTrailEntriesResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "organizationAuditTrailEntries", Route: "GET /organization/audit-trail-entries"}
 }
 
 func (UnimplementedStrict) OrganizationIdentityProviders(context.Context, OrganizationIdentityProvidersRequestObject) (OrganizationIdentityProvidersResponseObject, error) {

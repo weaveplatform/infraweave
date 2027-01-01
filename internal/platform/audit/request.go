@@ -48,6 +48,16 @@ func complete(ctx context.Context, e *kernel.AuditEntry) error {
 	if e.RemoteIP == "" {
 		e.RemoteIP = r.remoteIP
 	}
+	if p, ok := kernel.PrincipalFrom(ctx); ok && p.AccountID.ULID == e.AccountID && ActorOf(p) == e.Actor {
+		e.SessionID = p.SessionID
+		if len(p.Scopes) > 0 {
+			e.OAuthScopes = p.Scopes
+		}
+		// Only a personal key's session has a member.
+		if p.Kind == kernel.PrincipalAPIKey && !p.MemberID.IsZero() {
+			e.OwnerLogin = p.Login
+		}
+	}
 	// The secrets of a body are known by its action, so another action's
 	// entry, which wouldn't hide them, never gets it.
 	if len(e.Body) == 0 && r.body != nil && r.action == e.Action {

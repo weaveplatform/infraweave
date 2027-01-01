@@ -232,6 +232,70 @@ components:
         - PENDING
         - DEACTIVATED
       type: string
+    OrganizationAuditTrailEntry:
+      description: A change to an organization, or a sign-in with its break-glass login.
+      properties:
+        action:
+          description: What was done, such as organization.update.
+          type: string
+        actorId:
+          description: The ID of who acted, such as a member's or a key's.
+          type: string
+        actorKind:
+          description: What acted, such as user, organization, operator or break_glass.
+          type: string
+        affectedResource:
+          $ref: '#/components/schemas/OrganizationAuditTrailResource'
+        body:
+          description: The request as JSON, without its secrets. Absent for a request without a body.
+          type: string
+        createdAt:
+          description: Unix seconds of the change.
+          format: int64
+          type: integer
+        eventType:
+          $ref: '#/components/schemas/AuditTrailEventType'
+        id:
+          description: The entry's ID.
+          type: string
+        remoteIP:
+          description: The address the request came from.
+          type: string
+      required:
+        - action
+        - actorId
+        - actorKind
+        - affectedResource
+        - createdAt
+        - eventType
+        - id
+      type: object
+    OrganizationAuditTrailEntryPage:
+      description: One page of a cursor-paginated list.
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/OrganizationAuditTrailEntry'
+          type: array
+        nextCursor:
+          description: Pass as cursor to fetch the next page. Absent on the last page.
+          type: string
+      required:
+        - items
+      type: object
+    OrganizationAuditTrailResource:
+      description: What a change to an organization acted on.
+      properties:
+        resourceId:
+          description: The resource's ID, or the slug of an organization or an account.
+          type: string
+        resourceType:
+          description: The resource's type, such as ORGANIZATION, ACCOUNT, MEMBER or ORGANIZATION_KEY.
+          type: string
+      required:
+        - resourceId
+        - resourceType
+      type: object
     OrganizationMemberPage:
       description: One page of a cursor-paginated list.
       properties:
@@ -681,6 +745,51 @@ paths:
         default:
           $ref: '#/components/responses/Problem'
       summary: Organization Update
+      tags:
+        - Organization
+      x-infraweave-access: organization-admin
+      x-infraweave-cost: standard
+      x-upstream: none
+  /organization/audit-trail-entries:
+    get:
+      description: >-
+        The entries of the organization's own audit trail, newest first: changes to the
+        organization itself, its accounts, members, keys and sign-in. No account's search
+        shows them.
+      operationId: organizationAuditTrailEntries
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ORGANIZATION_ADMIN
+      x-infraweave-subject: organization
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationAuditTrailEntryPage'
+          description: The organizationAuditTrailEntries result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "400":
+          $ref: '#/components/responses/InvalidCursor'
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Organization Audit Trail Entries
       tags:
         - Organization
       x-infraweave-access: organization-admin

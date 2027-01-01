@@ -474,6 +474,7 @@ func newDomains(
 		Settings:     c.Events.Deliveries,
 		Usage:        c.Events.WorkerUsage,
 		Inbox:        c.Events.Notifications,
+		Audit:        c.Audit,
 		Webhooks:     c.Events.Webhooks,
 		Streams:      c.Events.Streams,
 		Meter:        meters.Meter("infraweave/events"),

@@ -142,6 +142,10 @@ func (s *store) Seats(context.Context, kernel.OrganizationID, kernel.AccountID) 
 	return s.seats, s.down("Seats")
 }
 
+func (s *store) AuditTrail(context.Context, kernel.OrganizationID, kernel.ULID, int) ([]kernel.OrganizationAuditEntry, error) {
+	return []kernel.OrganizationAuditEntry{{Action: "x"}}, s.down("AuditTrail")
+}
+
 func (s *store) Members(context.Context, kernel.OrganizationID, kernel.MemberID, int) ([]orgadmin.Member, error) {
 	out := make([]orgadmin.Member, 0, len(s.members))
 	for _, m := range s.members {
@@ -520,6 +524,16 @@ func TestUnitAccounts(t *testing.T) {
 		orgadmin.ErrForbidden,
 	) {
 		t.Errorf("create by a member = %v", err)
+	}
+}
+
+func TestUnitAuditTrailIsTheAdmins(t *testing.T) {
+	w := newWorld(t)
+	if es, err := w.s.AuditTrail(t.Context(), w.as(kernel.PrincipalOrganization, kernel.MemberID{}), kernel.ULID{}, 10); err != nil || len(es) != 1 {
+		t.Errorf("the trail = %+v, %v", es, err)
+	}
+	if _, err := w.s.AuditTrail(t.Context(), w.as(kernel.PrincipalUser, w.bob), kernel.ULID{}, 10); !errors.Is(err, orgadmin.ErrForbidden) {
+		t.Errorf("the trail for a member = %v", err)
 	}
 }
 

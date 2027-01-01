@@ -26,7 +26,12 @@ type AuditEntry struct {
 	Body         json.RawMessage
 	RemoteIP     string
 	IdentityULID ULID
-	OwnerLogin   string
+	// OwnerLogin is the person behind a personal API key, and SessionID and
+	// OAuthScopes are the session that acted and, for an OAuth grant's, its
+	// scopes. Recording sets them from the request's principal.
+	OwnerLogin  string
+	SessionID   ULID
+	OAuthScopes []string
 	// CreatedAt is set when the entry is recorded, unless the caller set it.
 	CreatedAt time.Time
 }
@@ -35,8 +40,9 @@ type AuditEntry struct {
 type AuditActor struct {
 	Username string
 	// Run is the administrative run that acted, with username infraweave;
-	// the zero ULID otherwise.
-	Run ULID
+	// the zero ULID otherwise. Stack is the run's stack.
+	Run   ULID
+	Stack ULID
 }
 
 // AuditResource is a resource an audited change touched.

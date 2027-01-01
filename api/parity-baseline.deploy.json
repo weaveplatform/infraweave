@@ -12,14 +12,11 @@
         "auditTrailDestinationTest",
         "auditTrailDestinationUpdate",
         "auditTrailDestinations",
-        "auditTrailRetentionDays",
         "auditTrailSetWebhook",
         "auditTrailWebhook",
         "auditTrailWebhookDeleteHeaders",
         "auditTrailWebhookSetHeaders",
-        "runWorkerMetrics",
-        "searchAuditTrailEntries",
-        "searchAuditTrailEntriesSuggestions"
+        "runWorkerMetrics"
       ],
       "enumValues": [
         "ObservabilityProcessingStatus.ARCHIVE_AVAILABLE",
@@ -462,6 +459,12 @@
       "unsetFields": [
         "NamedWebhooksIntegration.secret",
         "WebhooksIntegration.secret"
+      ]
+    },
+    {
+      "reason": "",
+      "unsetFields": [
+        "AuditTrailEntry.surface"
       ]
     }
   ],

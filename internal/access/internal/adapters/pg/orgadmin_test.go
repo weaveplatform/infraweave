@@ -93,6 +93,19 @@ func TestAccOrganizationAdmins(t *testing.T) {
 		t.Errorf("grants on the trail = %d", n)
 	}
 
+	newest, err := s.AuditTrail(ctx, x.org, kernel.ULID{}, 1)
+	if err != nil || len(newest) != 1 || newest[0].OrganizationID != x.org || newest[0].AffectedResource.Type != orgadmin.ResourceAccount {
+		t.Fatalf("the newest entry = %+v, %v", newest, err)
+	}
+	older, err := s.AuditTrail(ctx, x.org, newest[0].ID, 1)
+	if err != nil || len(older) != 1 || older[0].ID == newest[0].ID {
+		t.Errorf("the entry before it = %+v, %v", older, err)
+	}
+	theirs, err := s.AuditTrail(ctx, other.org, kernel.ULID{}, 10)
+	if err != nil || slices.ContainsFunc(theirs, func(e kernel.OrganizationAuditEntry) bool { return e.OrganizationID != other.org }) {
+		t.Errorf("another organization's trail = %+v, %v", theirs, err)
+	}
+
 	ms, err := s.Members(ctx, x.org, kernel.MemberID{}, 10)
 	if err != nil || len(ms) != 2 {
 		t.Fatalf("members = %+v, %v", ms, err)
@@ -539,6 +552,7 @@ func TestAccOrganizationAdminUnavailable(t *testing.T) {
 		"by slug":    func() error { _, err := s.AccountBySlug(ctx, org, "closed"); return err },
 		"create":     func() error { return s.CreateAccount(ctx, a, m, e) },
 		"members":    func() error { _, err := s.Members(ctx, org, m, 1); return err },
+		"trail":      func() error { _, err := s.AuditTrail(ctx, org, id, 1); return err },
 		"member":     func() error { _, err := s.Member(ctx, org, m); return err },
 		"deactivate": func() error { _, err := s.DeactivateMember(ctx, org, m, e); return err },
 		"set admin":  func() error { return s.SetOrganizationAdmin(ctx, org, m, true, "x", e) },

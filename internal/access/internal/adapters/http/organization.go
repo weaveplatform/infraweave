@@ -24,6 +24,7 @@ import (
 const (
 	orgAccountsList = "organization-accounts"
 	orgMembersList  = "organization-members"
+	orgTrailList    = "organization-audit-trail"
 	orgKeysList     = "organization-keys"
 	orgUsageList    = "organization-usage"
 )
@@ -253,6 +254,39 @@ func (s Server) OrganizationAccountLimitClear(ctx context.Context, req api.Organ
 // accountError is orgAdminError for the account slug.
 func accountError(err error, slug string) error {
 	return orgAdminError(err, fmt.Sprintf("account %q", slug))
+}
+
+// OrganizationAuditTrailEntries lists the organization's own audit entries,
+// newest first.
+func (s Server) OrganizationAuditTrailEntries(ctx context.Context, req api.OrganizationAuditTrailEntriesRequestObject) (api.OrganizationAuditTrailEntriesResponseObject, error) {
+	by, err := orgActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	entries, next, err := listPage(orgTrailList, req.Params.Cursor, req.Params.Limit, kernel.ParseULID,
+		func(before kernel.ULID, n int) ([]kernel.OrganizationAuditEntry, error) {
+			return s.orgs.AuditTrail(ctx, by, before, n)
+		},
+		func(e kernel.OrganizationAuditEntry) string { return e.ID.String() })
+	if err != nil {
+		return nil, orgAdminError(err, "audit trail")
+	}
+	body := api.OrganizationAuditTrailEntryPage{Items: make([]api.OrganizationAuditTrailEntry, 0, len(entries)), NextCursor: next}
+	for _, e := range entries {
+		item := api.OrganizationAuditTrailEntry{
+			Id: e.ID.String(), Action: e.Action, ActorId: e.ActorID, ActorKind: string(e.ActorKind),
+			EventType: api.AuditTrailEventType(e.EventType), CreatedAt: e.CreatedAt.Unix(),
+			AffectedResource: api.OrganizationAuditTrailResource{ResourceId: e.AffectedResource.ID, ResourceType: e.AffectedResource.Type},
+		}
+		if len(e.Body) > 0 {
+			item.Body = new(string(e.Body))
+		}
+		if e.RemoteIP != "" {
+			item.RemoteIP = &e.RemoteIP
+		}
+		body.Items = append(body.Items, item)
+	}
+	return api.OrganizationAuditTrailEntries200JSONResponse{Body: body}, nil
 }
 
 // OrganizationMembers lists the organization's members, oldest first.

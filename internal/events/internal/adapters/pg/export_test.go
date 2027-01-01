@@ -11,6 +11,11 @@ func InboxSearch() (sqlsearch.Entity, sqlsearch.Scope) {
 	return inboxSearch, inboxScope(kernel.NewAccountID())
 }
 
+// TrailSearch is the audit trail's search entity and an account's scope of it.
+func TrailSearch() (sqlsearch.Entity, sqlsearch.Scope) {
+	return trailSearch, trailScope(kernel.NewAccountID())
+}
+
 // WebhookSearch is the webhooks' search entity and an account's scope of it.
 func WebhookSearch() (sqlsearch.Entity, sqlsearch.Scope) {
 	account := kernel.NewAccountID()

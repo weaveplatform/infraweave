@@ -3,12 +3,17 @@ package organization
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/cucumber/godog"
 
+	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
 	"github.com/weaveplatform/infraweave/test/deps"
 )
@@ -17,6 +22,8 @@ import (
 // a scenario sees exactly what was recorded, whatever the search answers.
 type trailSteps struct {
 	w *harness.World
+	// before is when the last entry of the page read last was recorded.
+	before int32
 }
 
 func (s *trailSteps) register(sc *godog.ScenarioContext) {
@@ -29,6 +36,9 @@ func (s *trailSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the accountAdmin account's audit trail holds by the (\w+) key:$`, s.holdsAll)
 	harness.ProcessOnly(sc, `^the accountAdmin account's audit trail holds nothing by the (\w+) key$`, s.holdsNone)
 	harness.ProcessOnly(sc, `^the accountAdmin account's audit trail holds no "([a-z_.]+)"$`, s.lacks)
+	harness.ProcessOnly(sc, `^the accountAdmin account's audit trail holds (\d+) older entries$`, s.fill)
+	sc.Step(`^the answer holds (\d+) audit entries, newest first$`, s.pages)
+	sc.Step(`^the browser lists the organization's next page of audit entries through ([AB])$`, s.next)
 }
 
 // entries are the recorded entries that the condition where selects, each as
@@ -128,4 +138,48 @@ func (s *trailSteps) lacks(ctx context.Context, action string) error {
 		return fmt.Errorf("%w: the trail holds %q", harness.ErrStep, got)
 	}
 	return nil
+}
+
+// fill records n entries, a second apart, the newest an hour ago.
+func (s *trailSteps) fill(ctx context.Context, n int) error {
+	var recorded int
+	return s.w.Row(ctx, `WITH made AS (INSERT INTO audit_trail_entries
+			(account_id, id, actor_username, action, event_type, affected_type, affected_id, created_at)
+		SELECT $1, gen_random_uuid(), 'oidc::alice', 'stack.update', 'UPDATE', 'STACK', 'infra', now() - interval '1 hour' - n * interval '1 second'
+		FROM generate_series(1, $2) n RETURNING 1) SELECT count(*) FROM made`,
+		[]any{harness.UUIDOf(harness.AccountAdmin.Account), n}, &recorded) //nolint:wrapcheck // the harness names the query
+}
+
+// pages checks a page of the search and names the cursor of the next.
+func (s *trailSteps) pages(want int) error {
+	var page api.SearchAuditTrailEntriesOutput
+	if err := json.Unmarshal(s.w.Last().Body, &page); err != nil {
+		return fmt.Errorf("decode a page of the audit trail: %w", err)
+	}
+	newest := func(a, b api.AuditTrailEntriesConnection) int { return cmp.Compare(b.Node.CreatedAt, a.Node.CreatedAt) }
+	if len(page.Edges) != want || !slices.IsSortedFunc(page.Edges, newest) {
+		return fmt.Errorf("%w: the page holds %d entries: %s", harness.ErrStep, len(page.Edges), s.w.Last().Body)
+	}
+	// The cursor of an earlier page names the entry before its first.
+	if s.before != 0 && page.Edges[0].Node.CreatedAt > s.before {
+		return fmt.Errorf("%w: the page begins at %d, after %d", harness.ErrStep, page.Edges[0].Node.CreatedAt, s.before)
+	}
+	last := page.Edges[want-1]
+	s.before, s.w.IDs["next"] = last.Node.CreatedAt, last.Cursor
+	return nil
+}
+
+func (s *trailSteps) next(ctx context.Context, replica string) error {
+	var page api.OrganizationAuditTrailEntryPage
+	if err := json.Unmarshal(s.w.Last().Body, &page); err != nil || page.NextCursor == nil {
+		return fmt.Errorf("%w: no next page in %s", harness.ErrStep, s.w.Last().Body)
+	}
+	return s.w.SendAs(
+		ctx,
+		"the browser",
+		http.MethodGet,
+		"/api/v1/organization/audit-trail-entries?limit=1&cursor="+url.QueryEscape(*page.NextCursor),
+		"",
+		replica,
+	) //nolint:wrapcheck // the harness names the request
 }

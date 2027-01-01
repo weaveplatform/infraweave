@@ -118,6 +118,9 @@ queue:
 	if c.Events.Notifications.Retention != 336*time.Hour {
 		t.Errorf("events.notifications.retention %s, want two weeks", c.Events.Notifications.Retention)
 	}
+	if c.Audit.Retention != 720*time.Hour {
+		t.Errorf("audit.retention %s, want 30 days", c.Audit.Retention)
+	}
 	if c.Events.WorkerUsage.Limit != 0 || c.Events.WorkerUsage.Percentile != 95 {
 		t.Errorf("events.worker_usage %+v, want no limit at the 95th percentile", c.Events.WorkerUsage)
 	}
@@ -477,6 +480,7 @@ func TestUnitLoadRejects(t *testing.T) {
 		{"bad queue lease", "queue:\n  lease: 0s\n", nil, "queue.lease"},
 		{"a negative worker limit", "events:\n  worker_usage:\n    limit: -1\n", nil, "events.worker_usage.limit"},
 		{"no inbox retention", "events:\n  notifications:\n    retention: 0s\n", nil, "events.notifications.retention"},
+		{"an audit retention with half a day", "audit:\n  retention: 36h\n", nil, "audit.retention"},
 		{"no percentile", "events:\n  worker_usage:\n    percentile: 0\n", nil, "events.worker_usage.percentile"},
 		{"a percentile over 100", "events:\n  worker_usage:\n    percentile: 101\n", nil, "events.worker_usage.percentile"},
 		{"no event retention", "events:\n  retention: 0s\n", nil, "events.retention"},

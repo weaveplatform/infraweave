@@ -655,8 +655,14 @@ person is told so.
   Spacelift's log tab is its default time range, beside presets from an
   hour to 14 days and a custom range.
 - **Search.** `searchAuditTrailEntries` pages 50 entries at a time by
-  cursor, newest first, and filters on action, affected and related
-  resource type and ID, event type, username and a time range.
+  cursor, newest first, unless `first` asks for another number. It filters
+  on `createdAt`, `action`, `event_type`, `username`,
+  `affected_resource_type`, `affected_resource_id`, `related_resource_type`
+  and `related_resource_id`, the names Spacelift's console sent on
+  2027-01-01, and the full-text search reads the action, the username and
+  the two IDs. A resource's ID is the one the API gives it, such as a
+  stack's slug. `metadata` is absent for a resource type the schema has no
+  metadata for, which infraweave's own `AUDIT_TRAIL_DESTINATION` is.
 - **Audit webhook.** One per account. `auditTrailSetWebhook` on an enabled
   webhook first sends an `audit_trail_webhook.set` delivery and refuses the
   change with 422 unless the endpoint answers 2xx. The problem slug

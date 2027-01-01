@@ -32,6 +32,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/routing"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/sending"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/streaming"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/trail"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/usage"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -190,6 +191,28 @@ func (s StreamSettings) Validate() error {
 	return errors.Join(errs...)
 }
 
+// AuditSettings are keyed below audit. Retention is how long an entry of the
+// audit trail is kept, in whole days as auditTrailRetentionDays answers it.
+type AuditSettings struct {
+	Retention time.Duration `mapstructure:"retention"`
+}
+
+// DefaultAudit keeps an entry for 30 days.
+//
+// ref: decision 0015 § "Retention"
+func DefaultAudit() AuditSettings { return AuditSettings{Retention: 30 * trail.Day} }
+
+// Validate refuses a retention under a day or with part of one.
+func (s AuditSettings) Validate() error {
+	if err := trail.CheckRetention(s.Retention); err != nil {
+		return fmt.Errorf("%w: %w", ErrConfig, err)
+	}
+	return nil
+}
+
+// PruneAudit is the daily retention task of the audit trail.
+var PruneAudit = queue.Kind{Name: "audit.retention", Queue: queue.Maintenance, Policy: queue.Ignore}
+
 // PruneInbox is the hourly retention task of the notification inbox.
 var PruneInbox = queue.Kind{Name: "events.notifications.prune", Queue: queue.Maintenance, Policy: queue.Ignore}
 
@@ -209,6 +232,7 @@ type Deps struct {
 	Settings Settings
 	Usage    UsageSettings
 	Inbox    InboxSettings
+	Audit    AuditSettings
 	Webhooks WebhookSettings
 	Streams  StreamSettings
 	Slack    SlackSettings
@@ -263,6 +287,7 @@ type Domain struct {
 	sender    *sending.Service
 	usage     *usage.Service
 	inbox     *inbox.Service
+	trail     *trail.Service
 	webhooks  *webhooks.Service
 	attempts  *calling.Log
 	streams   *streaming.Service
@@ -293,6 +318,7 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		d.Settings.Validate(),
 		d.Usage.Validate(),
 		d.Inbox.Validate(),
+		d.Audit.Validate(),
 		d.Webhooks.Validate(),
 		d.Streams.Validate(),
 		d.Slack.Validate(),
@@ -436,6 +462,7 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 			Limit: d.Usage.Limit, Percentile: d.Usage.Percentile, Now: d.Now,
 		}),
 		inbox:     entries,
+		trail:     trail.New(trail.Deps{Store: store, Accounts: d.Accounts, Stacks: d.Stacks, Retention: d.Audit.Retention, Now: d.Now}),
 		webhooks:  hooks,
 		attempts:  calling.NewLog(store, d.Objects, atomic, d.Now),
 		spaces:    d.Spaces,
@@ -496,7 +523,18 @@ func (d *Domain) API() EventsAPI {
 		return EventsAPI{}
 	}
 	return http.New(
-		http.Deps{Inbox: d.inbox, Webhooks: d.webhooks, Attempts: d.attempts, Spaces: d.spaces, Streams: d.streams, Stacks: d.stacks, Slack: d.slack, Teams: d.teams, Log: d.log},
+		http.Deps{
+			Inbox:    d.inbox,
+			Trail:    d.trail,
+			Webhooks: d.webhooks,
+			Attempts: d.attempts,
+			Spaces:   d.spaces,
+			Streams:  d.streams,
+			Stacks:   d.stacks,
+			Slack:    d.slack,
+			Teams:    d.teams,
+			Log:      d.log,
+		},
 	)
 }
 
@@ -598,7 +636,7 @@ func (d *Domain) Consume(ctx context.Context, event outbox.Event, job queue.Job)
 
 // Cron is the hourly retention of the delivery records, with the webhooks'
 // requests and the chat messages, and of the inbox, and the daily worker usage
-// assessment.
+// assessment and retention of the audit trail.
 func (d *Domain) Cron() []cron.Task {
 	return []cron.Task{{
 		Kind: Prune, Every: time.Hour,
@@ -614,6 +652,9 @@ func (d *Domain) Cron() []cron.Task {
 	}, {
 		Kind: PruneInbox, Every: time.Hour,
 		Handler: func(ctx context.Context, _ queue.Job) error { return d.inbox.Prune(ctx) },
+	}, {
+		Kind: PruneAudit, Every: 24 * time.Hour,
+		Handler: func(ctx context.Context, _ queue.Job) error { return d.trail.Prune(ctx) },
 	}}
 }
 
