@@ -23,15 +23,17 @@ const SignalCycle = "cycle"
 // drain flag it last learned, whether it is retiring and so takes no
 // further run, the hold it asks for, DefaultWait when zero, and, when not
 // busy, the run whose container ended since its last poll and how it
-// ended. Version is the launcher's, empty when the poll names none.
+// ended. Version is the launcher's, empty when the poll names none, and
+// Resources its host's, nil when it reports none.
 type PollInput struct {
-	Busy     bool
-	Drained  bool
-	Retiring bool
-	Wait     time.Duration
-	Run      *kernel.ULID
-	Exit     *workersapi.Exit
-	Version  string
+	Busy      bool
+	Drained   bool
+	Retiring  bool
+	Wait      time.Duration
+	Run       *kernel.ULID
+	Exit      *workersapi.Exit
+	Version   string
+	Resources *Resources
 }
 
 // reportsExit reports whether in is a poll that reports the end of a
@@ -91,6 +93,11 @@ func result(w Worker) PollResult {
 //
 // ref: decision 0008 § "The worker API", § "Claiming runs", § "Stop and kill"
 func (s *Service) Poll(ctx context.Context, b accessapi.Bearer, in PollInput) (PollResult, error) {
+	if in.Resources != nil {
+		if err := in.Resources.check(); err != nil {
+			return PollResult{}, err
+		}
+	}
 	w, renewed, err := s.beginPoll(ctx, b, in)
 	if err != nil {
 		return PollResult{}, err
@@ -200,7 +207,7 @@ func (s *Service) beginPoll(ctx context.Context, b accessapi.Bearer, in PollInpu
 			return err
 		}
 		now, offline := s.now(), w.Offline
-		w, _, err = s.store.Seen(ctx, b.ID, b.WorkerSerial, in.Busy, in.Version, now)
+		w, _, err = s.store.Seen(ctx, b.ID, b.WorkerSerial, Heartbeat{Busy: in.Busy, Version: in.Version, Resources: in.Resources}, now)
 		if err != nil {
 			return s.unauthenticated(err)
 		}

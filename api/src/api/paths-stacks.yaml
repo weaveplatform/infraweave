@@ -6761,6 +6761,8 @@ components:
         os:
           description: The operating system the launcher runs on, such as `linux`.
           type: string
+        resources:
+          $ref: '#/components/schemas/WorkerResources'
         status:
           $ref: '#/components/schemas/WorkerStatus'
         version:
@@ -6781,6 +6783,44 @@ components:
         - versionStatus
       type: object
       x-graphql-type: Worker
+    WorkerResources:
+      description: |-
+        What the worker's host uses, as its launcher last reported it.
+        Absent until a poll carried the figures: a launcher reports them on
+        Linux alone, and one that the Kubernetes controller hosts reports none.
+      properties:
+        cpuUtilization:
+          description: The share of the available CPUs in use, from 0 to 1.
+          format: double
+          type: number
+        diskTotalBytes:
+          description: The size of the file system that holds the launcher's cache directory.
+          format: int64
+          type: integer
+        diskUsedBytes:
+          description: The space in use on that file system.
+          format: int64
+          type: integer
+        memoryTotalBytes:
+          description: The host's memory, or the limit of the launcher's control group.
+          format: int64
+          type: integer
+        memoryUsedBytes:
+          description: The memory in use.
+          format: int64
+          type: integer
+        reportedAt:
+          description: Unix timestamp (in seconds) of the poll that carried the figures.
+          format: int32
+          type: integer
+      required:
+        - cpuUtilization
+        - diskTotalBytes
+        - diskUsedBytes
+        - memoryTotalBytes
+        - memoryUsedBytes
+        - reportedAt
+      type: object
     WorkerPool:
       description: WorkerPool represents a single WorkerPool.
       properties:

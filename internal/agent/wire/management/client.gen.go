@@ -986,8 +986,13 @@ type Worker struct {
 	Metadata *string `json:"metadata,omitempty"`
 
 	// Os The operating system the launcher runs on, such as `linux`.
-	Os     string       `json:"os"`
-	Status WorkerStatus `json:"status"`
+	Os string `json:"os"`
+
+	// Resources What the worker's host uses, as its launcher last reported it.
+	// Absent until a poll carried the figures: a launcher reports them on
+	// Linux alone, and one that the Kubernetes controller hosts reports none.
+	Resources *WorkerResources `json:"resources,omitempty"`
+	Status    WorkerStatus     `json:"status"`
 
 	// Version The launcher's version, as its last poll named it.
 	Version string `json:"version"`
@@ -1200,6 +1205,29 @@ type WorkerPoolUser struct {
 
 	// StackName Name of the attached stack or module.
 	StackName string `json:"stackName"`
+}
+
+// WorkerResources What the worker's host uses, as its launcher last reported it.
+// Absent until a poll carried the figures: a launcher reports them on
+// Linux alone, and one that the Kubernetes controller hosts reports none.
+type WorkerResources struct {
+	// CpuUtilization The share of the available CPUs in use, from 0 to 1.
+	CpuUtilization float64 `json:"cpuUtilization"`
+
+	// DiskTotalBytes The size of the file system that holds the launcher's cache directory.
+	DiskTotalBytes int64 `json:"diskTotalBytes"`
+
+	// DiskUsedBytes The space in use on that file system.
+	DiskUsedBytes int64 `json:"diskUsedBytes"`
+
+	// MemoryTotalBytes The host's memory, or the limit of the launcher's control group.
+	MemoryTotalBytes int64 `json:"memoryTotalBytes"`
+
+	// MemoryUsedBytes The memory in use.
+	MemoryUsedBytes int64 `json:"memoryUsedBytes"`
+
+	// ReportedAt Unix timestamp (in seconds) of the poll that carried the figures.
+	ReportedAt int32 `json:"reportedAt"`
 }
 
 // WorkerStatus defines model for WorkerStatus.

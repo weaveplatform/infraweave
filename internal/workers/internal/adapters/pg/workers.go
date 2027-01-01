@@ -88,18 +88,29 @@ func (s *Store) Count(ctx context.Context, org kernel.OrganizationID, acct kerne
 // workers w.
 const workerColumns = `w.account_id, w.organization_id, w.id, w.pool_id, w.serial, w.version,
 	w.os, w.arch, w.metadata, w.busy, w.drained, w.cycle, w.offline, w.last_seen_at,
-	w.available_at, w.created_at, w.slot, w.polls`
+	w.available_at, w.created_at, w.slot, w.polls, w.cpu_utilization, w.memory_used_bytes,
+	w.memory_total_bytes, w.disk_used_bytes, w.disk_total_bytes, w.resources_at`
 
 // scanWorker reads workerColumns, then into extra.
 func scanWorker(row pgx.Row, extra ...any) (worker.Worker, error) {
 	var w worker.Worker
 	var account *kernel.AccountID
 	var organization *kernel.OrganizationID
+	var cpu *float64
+	var memoryUsed, memoryTotal, diskUsed, diskTotal *int64
+	var at *time.Time
 	err := row.Scan(append([]any{
 		&account, &organization, &w.ID, &w.Pool, &w.Serial, &w.Version, &w.OS, &w.Arch,
 		&w.Metadata, &w.Busy, &w.Drained, &w.Cycle, &w.Offline, &w.LastSeenAt, &w.AvailableAt,
-		&w.CreatedAt, &w.Slot, &w.Polls,
+		&w.CreatedAt, &w.Slot, &w.Polls, &cpu, &memoryUsed, &memoryTotal, &diskUsed, &diskTotal, &at,
 	}, extra...)...)
+	// The table holds all of them or none.
+	if at != nil {
+		w.Resources = &worker.Resources{
+			CPUUtilization: *cpu, MemoryUsed: *memoryUsed, MemoryTotal: *memoryTotal,
+			DiskUsed: *diskUsed, DiskTotal: *diskTotal, At: *at,
+		}
+	}
 	if account != nil {
 		w.Account = *account
 	}
@@ -209,8 +220,12 @@ func (s *Store) Resume(ctx context.Context, w worker.Worker) error {
 // pool share lock before changing any liveness field.
 // available_at is set when the worker becomes idle and cleared while it
 // is busy.
-func (s *Store) Seen(ctx context.Context, id kernel.ULID, serial int64, busy bool, version string, now time.Time) (worker.Worker, int64, error) {
+func (s *Store) Seen(ctx context.Context, id kernel.ULID, serial int64, beat worker.Heartbeat, now time.Time) (worker.Worker, int64, error) {
 	var current int64
+	var cpu, memoryUsed, memoryTotal, diskUsed, diskTotal, at any
+	if r := beat.Resources; r != nil {
+		cpu, memoryUsed, memoryTotal, diskUsed, diskTotal, at = r.CPUUtilization, r.MemoryUsed, r.MemoryTotal, r.DiskUsed, r.DiskTotal, now
+	}
 	w, err := scanWorker(tx.Q(ctx, s.db).QueryRow(ctx, `WITH held_private AS MATERIALIZED (
 			SELECT p.account_id, p.id, p.serial FROM worker_pools p
 			JOIN workers registered ON p.account_id = registered.account_id AND p.id = registered.pool_id
@@ -223,12 +238,19 @@ func (s *Store) Seen(ctx context.Context, id kernel.ULID, serial int64, busy boo
 		UPDATE workers w SET last_seen_at = $2,
 			busy = $3, offline = false, polls = w.polls + 1,
 			version = COALESCE(NULLIF($5, ''), w.version),
+			cpu_utilization = COALESCE($6, w.cpu_utilization),
+			memory_used_bytes = COALESCE($7, w.memory_used_bytes),
+			memory_total_bytes = COALESCE($8, w.memory_total_bytes),
+			disk_used_bytes = COALESCE($9, w.disk_used_bytes),
+			disk_total_bytes = COALESCE($10, w.disk_total_bytes),
+			resources_at = COALESCE($11, w.resources_at),
 			available_at = CASE WHEN $3 THEN NULL
 				WHEN w.busy OR w.available_at IS NULL THEN $2 ELSE w.available_at END
 		FROM held_pool p
 		WHERE w.id = $1 AND p.account_id IS NOT DISTINCT FROM w.account_id AND p.id = w.pool_id
 			AND w.serial = $4 AND w.serial = p.serial AND $4 > 0
-		RETURNING `+workerColumns+`, p.serial`, id, now, busy, serial, version), &current)
+		RETURNING `+workerColumns+`, p.serial`, id, now, beat.Busy, serial, beat.Version,
+		cpu, memoryUsed, memoryTotal, diskUsed, diskTotal, at), &current)
 	if err != nil {
 		return w, 0, workerError(id, err)
 	}

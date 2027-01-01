@@ -88,6 +88,12 @@ func (s Server) workerView(w worker.Worker) api.Worker {
 		Version: w.Version, VersionStatus: api.WorkerVersionStatus(s.workers.VersionStatus(w.Version)),
 		Os: w.OS, Arch: w.Arch,
 	}
+	if r := w.Resources; r != nil {
+		v.Resources = &api.WorkerResources{
+			CpuUtilization: r.CPUUtilization, MemoryUsedBytes: r.MemoryUsed, MemoryTotalBytes: r.MemoryTotal,
+			DiskUsedBytes: r.DiskUsed, DiskTotalBytes: r.DiskTotal, ReportedAt: unix(r.At.Unix()),
+		}
+	}
 	if w.AvailableAt != nil {
 		at := unix(w.AvailableAt.Unix())
 		v.AvailableAt = &at

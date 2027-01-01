@@ -77,6 +77,8 @@ type world struct {
 	// store, when set, keeps the launchers' state instead of the cache
 	// directory.
 	store launcher.Store
+	// resources, when set, reads the host's figures.
+	resources launcher.Resources
 	// inputs, when set, resolves each assignment's phase-scoped inputs.
 	inputs launcher.Inputs
 	// cloud assumes the runs' cloud roles.
@@ -120,7 +122,7 @@ func (w *world) launcher(t *testing.T) *launcher.Launcher {
 		Tools:   w.tools,
 		Log:     slog.New(slog.NewTextHandler(w.log, nil)),
 		Version: "1.2.3", OS: "linux", Arch: "arm64", Store: w.store, Inputs: w.inputs, Cloud: w.cloud,
-		Azure: w.azure, GCP: w.gcp,
+		Azure: w.azure, GCP: w.gcp, Resources: w.resources,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -366,6 +368,42 @@ func signals(s ...wire.Signal) wire.PollResult { return wire.PollResult{Signals:
 
 func ended(code int, reason wire.ContainerExitReason) executor.Exit {
 	return executor.Exit{Code: code, Reason: reason}
+}
+
+// readings are what each read answers in turn, an error for a nil one that
+// is not the last.
+type readings []*wire.Resources
+
+var errReading = errors.New("no such file")
+
+func (r *readings) Read() (*wire.Resources, error) {
+	next := (*r)[0]
+	*r = (*r)[1:]
+	if next == nil {
+		return nil, errReading
+	}
+	return next, nil
+}
+
+func TestUnitPollCarriesResources(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		first := wire.Resources{CpuUtilization: 0.5, MemoryUsedBytes: 1, MemoryTotalBytes: 2, DiskUsedBytes: 3, DiskTotalBytes: 4}
+		w.resources = &readings{&first, nil, nil, {CpuUtilization: 1}}
+		r := w.start(t)
+		for i, want := range []*wire.Resources{&first, nil, nil, {CpuUtilization: 1}} {
+			if got := w.lastPoll(t).Request.Resources; !reflect.DeepEqual(got, want) {
+				t.Errorf("poll %d carries %+v, want %+v", i, got, want)
+			}
+			if i < 3 {
+				w.answer(wire.PollResult{})
+			}
+		}
+		if n := strings.Count(w.log.String(), errReading.Error()); n != 1 {
+			t.Errorf("two failed reads are logged %d times", n)
+		}
+		r.stop(t)
+	})
 }
 
 func TestUnitLauncherRegistersPollsAndDeregisters(t *testing.T) {

@@ -179,6 +179,12 @@ func (s Server) WorkerPoll(ctx context.Context, req gen.WorkerPollRequestObject)
 	if req.Body.Version != nil {
 		in.Version = *req.Body.Version
 	}
+	if r := req.Body.Resources; r != nil {
+		in.Resources = &worker.Resources{
+			CPUUtilization: r.CpuUtilization, MemoryUsed: r.MemoryUsedBytes, MemoryTotal: r.MemoryTotalBytes,
+			DiskUsed: r.DiskUsedBytes, DiskTotal: r.DiskTotalBytes,
+		}
+	}
 	if req.Body.Wait != nil {
 		in.Wait = time.Duration(*req.Body.Wait) * time.Second
 	}

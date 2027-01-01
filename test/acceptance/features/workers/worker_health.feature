@@ -5,6 +5,8 @@ Feature: Worker health
   and whether its version is the server's, the one before, or older than the
   server supports. A poll's version replaces the one the worker registered
   with. The server under test is no release, so every version is current to it.
+  A poll may also carry the CPU, memory and disk its launcher's host uses,
+  which the worker shows with the time they were reported.
   ref: decision 0017 § "Workers"
 
   Background:
@@ -46,3 +48,34 @@ Feature: Worker health
   Scenario: A version status that does not exist is refused
     When token "h" sends "GET /api/v1/worker-pools/{pool}/search-workers?input=%7B%22predicates%22%3A%5B%7B%22field%22%3A%22versionStatus%22%2C%22constraint%22%3A%7B%22enumEquals%22%3A%5B%22STALE%22%5D%7D%7D%5D%7D" through A
     Then it answers a 422 problem "validation-failed"
+
+  @op:workerPool @op:workerPoll @case:success
+  Scenario: A worker shows the resources its launcher last reported
+    When token "l" sends "POST /worker/v1/poll" with '{"busy":false,"wait":5}' through B
+    And token "h" sends "GET /api/v1/worker-pools/{pool}" through A
+    Then the answer's workers.0.resources is 'null'
+    When token "l" sends "POST /worker/v1/poll" with '{"busy":false,"wait":5,"resources":{"cpuUtilization":0.25,"memoryUsedBytes":3221225472,"memoryTotalBytes":8589934592,"diskUsedBytes":5,"diskTotalBytes":10}}' through A
+    And token "h" sends "GET /api/v1/worker-pools/{pool}" through B
+    Then the answer's workers.0.resources.cpuUtilization is '0.25'
+    And the answer's workers.0.resources.memoryUsedBytes is '3221225472'
+    And the answer's workers.0.resources.memoryTotalBytes is '8589934592'
+    And the answer's workers.0.resources.diskUsedBytes is '5'
+    And the answer's workers.0.resources.diskTotalBytes is '10'
+    And the answer's workers.0.resources.reportedAt is a time within the scenario's run
+    When token "l" sends "POST /worker/v1/poll" with '{"busy":false,"wait":5}' through A
+    And token "h" sends "GET /api/v1/worker-pools/{pool}" through A
+    Then the answer's workers.0.resources.cpuUtilization is '0.25'
+
+  @op:workerPoll @case:failure
+  Scenario Outline: Resource figures that cannot be right are refused
+    When token "l" sends "POST /worker/v1/poll" with '{"busy":false,"wait":5,"resources":{"cpuUtilization":<cpu>,"memoryUsedBytes":<memory>,"memoryTotalBytes":8,"diskUsedBytes":<disk>,"diskTotalBytes":8}}' through A
+    Then it answers a <status> problem "<problem>"
+    And the answer's errors.0.pointer is '"<pointer>"'
+    When token "h" sends "GET /api/v1/worker-pools/{pool}" through B
+    Then the answer's workers.0.resources is 'null'
+
+    Examples:
+      | cpu | memory | disk | status | problem           | pointer                    |
+      | 1.5 | 1      | 1    | 400    | invalid-request   | /resources/cpuUtilization  |
+      | 0.5 | 9      | 1    | 422    | validation-failed | /resources/memoryUsedBytes |
+      | 0.5 | 1      | 9    | 422    | validation-failed | /resources/diskUsedBytes   |

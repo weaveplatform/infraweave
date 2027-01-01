@@ -638,6 +638,9 @@ type PollRequest struct {
 	// Exit How the container of the run a poll names ended: its root process's exit code, and why it ended.
 	Exit *ContainerExit `json:"exit,omitempty"`
 
+	// Resources What the launcher's host uses, or its control group where that has limits. A launcher that cannot read every figure sends none of them.
+	Resources *Resources `json:"resources,omitempty"`
+
 	// Retiring Whether the launcher is retiring: it takes no further run and exits once it holds none, so the poll is assigned no run.
 	Retiring *bool `json:"retiring,omitempty"`
 
@@ -760,6 +763,24 @@ type ResolvedModule struct {
 
 	// Version The version the constraint resolved to.
 	Version string `json:"version"`
+}
+
+// Resources What the launcher's host uses, or its control group where that has limits. A launcher that cannot read every figure sends none of them.
+type Resources struct {
+	// CpuUtilization The share of the available CPUs in use since the last poll.
+	CpuUtilization float64 `json:"cpuUtilization"`
+
+	// DiskTotalBytes The size of that file system.
+	DiskTotalBytes int64 `json:"diskTotalBytes"`
+
+	// DiskUsedBytes Space in use on the file system of the launcher's cache directory; at most diskTotalBytes.
+	DiskUsedBytes int64 `json:"diskUsedBytes"`
+
+	// MemoryTotalBytes The host's memory, or the control group's limit.
+	MemoryTotalBytes int64 `json:"memoryTotalBytes"`
+
+	// MemoryUsedBytes Memory in use; at most memoryTotalBytes.
+	MemoryUsedBytes int64 `json:"memoryUsedBytes"`
 }
 
 // RunReport What happened to a phase of the run: it started, succeeded, failed or stopped.
