@@ -60,3 +60,7 @@ deploy/images/** text eol=lf
 # A database records each migration's checksum and refuses a server whose
 # embedded file differs, so a build from a Windows checkout holds LF too.
 *.sql text eol=lf
+
+# The account metrics' golden names are compared byte for byte with a scrape,
+# LF on every OS.
+internal/platform/observe/testdata/** text eol=lf

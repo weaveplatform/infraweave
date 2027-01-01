@@ -54,6 +54,7 @@ func (b *Bench) work(ctx context.Context) error {
 		return fmt.Errorf("the launcher's cache: %w", err)
 	}
 	b.undo(func(ctx context.Context) error { return b.discardRuns(ctx, cache) })
+	b.free(b.launcherPort)
 	return b.start(ctx, "launcher", map[string]any{"launcher": map[string]any{
 		"token": token, "private_key": keyFile, "poll_timeout": "5s", "cache_dir": cache,
 		"admin_listen": "127.0.0.1:" + b.launcherPort, "default_runner_image": runnerimages.Terraform,

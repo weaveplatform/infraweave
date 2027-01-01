@@ -234,19 +234,44 @@ func TestUnitAPoolTokenNamesTheLocalServer(t *testing.T) {
 	}
 }
 
-func TestUnitTheFrontNeedsAFreePort(t *testing.T) {
-	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
+func TestUnitPortsStayTakenUntilTheyAreUsed(t *testing.T) {
+	b := &Bench{}
+	if err := b.reserve(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = l.Close() }()
-	_, port, _ := net.SplitHostPort(l.Addr().String())
-	b := &Bench{frontPort: port}
-	if err := b.open(t.Context(), "http://127.0.0.1:1"); err == nil {
-		t.Error("a taken port was used")
+	ports := []string{b.frontPort, b.serverPort, b.adminPort, b.launcherPort}
+	taken := func(port string) bool {
+		l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:"+port)
+		if err == nil {
+			_ = l.Close()
+		}
+		return err != nil
 	}
-	if err := b.open(t.Context(), ":"); err == nil {
+	for _, port := range ports {
+		if !taken(port) {
+			t.Errorf("port %s of %v is free before its use", port, ports)
+		}
+	}
+	b.free(b.serverPort)
+	if taken(b.serverPort) || !taken(b.adminPort) {
+		t.Error("freeing the server's port did not free it alone")
+	}
+	if err := (&Bench{o: Options{Port: b.adminPort}}).reserve(t.Context()); err == nil {
+		t.Error("the operator's port was taken and used")
+	}
+	if err := b.open(":"); err == nil {
 		t.Error("an address of nonsense was taken")
+	}
+	if err := b.open("http://127.0.0.1:1"); err != nil || !taken(b.frontPort) {
+		t.Errorf("the front does not listen on its port: %v", err)
+	}
+	if err := b.Close(); err != nil {
+		t.Error(err)
+	}
+	for _, port := range ports {
+		if taken(port) {
+			t.Errorf("port %s is taken after the end", port)
+		}
 	}
 }
 
@@ -307,13 +332,12 @@ func TestAccAStepThatFailsSaysWhy(t *testing.T) {
 	cancel()
 	fails("a pull after the interrupt", b.work(ctx), "pull the runner's image")
 	fails("a stack after the interrupt", b.stack(ctx), "Terraform releases")
-	fails("ports after the interrupt", b.join(ctx), "")
-	_, end, err := Quick(ctx, Local{Listen: "127.0.0.1:1", Directory: t.TempDir(), Network: "bridge", Docker: engine})
+	_, end, err := Quick(ctx, Local{Listen: "127.0.0.1:1", Directory: t.TempDir(), Network: "bridge", Docker: engine, Free: func() {}})
 	fails("a tunnel after the interrupt", err, "")
 	if err := end(t.Context()); err != nil {
 		t.Error(err)
 	}
-	if _, _, err := Own("https://chat.example.com")(ctx, Local{Listen: "127.0.0.1:0"}); err == nil {
+	if _, _, err := Own("https://chat.example.com")(ctx, Local{Listen: "127.0.0.1:0", Free: func() {}}); err == nil {
 		t.Error("an address was proven after the interrupt")
 	}
 	if err := b.Close(); err != nil {

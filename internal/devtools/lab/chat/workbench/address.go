@@ -19,14 +19,23 @@ import (
 
 // Local is where a public address has to lead.
 type Local struct {
-	// Listen is the address the front will listen on. Nothing does yet.
+	// Listen is the address the front will listen on.
 	Listen string
+	// Free lets go of Listen, which is held until the front opens: a proof
+	// of the address has to listen there itself.
+	Free func()
 	// Directory is private to the run.
 	Directory string
 	// Network is the Docker network where Listen reaches the front.
 	Network string
 	// Docker removes containers.
 	Docker *testcontainers.DockerClient
+}
+
+// prove proves that public leads to l.
+func (l Local) prove(ctx context.Context, public, address string) error {
+	l.Free()
+	return tunnel.Reach{}.Prove(ctx, public, address) //nolint:wrapcheck // names the address
 }
 
 // Address answers a public address that leads to l, and what ends it.
@@ -44,8 +53,7 @@ func Given(public string) Address {
 // that a tunnel that is not up is told before a service is asked to use it.
 func Own(public string) Address {
 	return func(ctx context.Context, l Local) (string, func(context.Context) error, error) {
-		err := tunnel.Reach{}.Prove(ctx, public, l.Listen)
-		return public, func(context.Context) error { return nil }, err //nolint:wrapcheck // names the address
+		return public, func(context.Context) error { return nil }, l.prove(ctx, public, l.Listen)
 	}
 }
 
@@ -56,7 +64,7 @@ func Quick(ctx context.Context, l Local) (string, func(context.Context) error, e
 	if runtime.GOOS != "linux" {
 		q, end = inContainer(l)
 	}
-	return quick(ctx, l, q.Open, tunnel.Reach{}.Prove, end)
+	return quick(ctx, l, q.Open, l.prove, end)
 }
 
 // quick opens a tunnel and proves that it leads here, and answers what ends
@@ -142,10 +150,15 @@ func forwarder(binary string, ports ...string) []testcontainers.ContainerCustomi
 }
 
 func (b *Bench) publish(ctx context.Context) error {
-	public, end, err := b.o.Address(ctx, Local{Listen: "127.0.0.1:" + b.frontPort, Directory: b.Directory, Network: b.network, Docker: b.docker})
+	public, end, err := b.o.Address(ctx, Local{
+		Listen: "127.0.0.1:" + b.frontPort, Free: func() { b.free(b.frontPort) }, Directory: b.Directory, Network: b.network, Docker: b.docker,
+	})
 	if end != nil {
 		b.undo(end)
 	}
 	b.Public = public
+	if _, held := b.held[b.frontPort]; err == nil && !held {
+		_, err = b.hold(ctx, b.frontPort)
+	}
 	return err
 }
