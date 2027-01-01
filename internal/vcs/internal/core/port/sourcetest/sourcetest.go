@@ -110,10 +110,12 @@ func Check(ctx context.Context, src port.Source, r Repository) error {
 // errOf is a call's error, its result dropped.
 func errOf[T any](_ T, err error) error { return err }
 
-// Run checks src against r, failing t with every clause it breaks.
+// Run checks src against r, failing t with every clause it breaks. It waits
+// out a host's rate limit, which the runs sharing a test account spend
+// together.
 func Run(t *testing.T, src port.Source, r Repository) {
 	t.Helper()
-	if err := Check(t.Context(), src, r); err != nil {
+	if err := Check(t.Context(), waiting(src), r); err != nil {
 		t.Error(err)
 	}
 }
