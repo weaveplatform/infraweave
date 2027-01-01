@@ -633,6 +633,162 @@ components:
         - workspace
       type: object
       x-graphql-args-of: runProposeLocalWorkspace
+    RunTraceSpan:
+      description: One OpenTelemetry span that a run's worker or OpenTofu recorded.
+      properties:
+        attributes:
+          description: The span's attributes as a JSON object.
+          type: string
+        childCount:
+          description: How many spans name this one as their parent, which parentSpanId lists.
+          format: int32
+          type: integer
+        durationSeconds:
+          type: number
+        events:
+          description: |-
+            The span's events as a JSON array, such as the exception event that
+            holds the full error message of a failed operation.
+          type: string
+        name:
+          type: string
+        parentSpanId:
+          description: |-
+            Hex ID of the parent span. Null for a root span. The first root span
+            of a run created by a traced request names that request's span, which
+            is not among the run's.
+          nullable: true
+          type: string
+        scope:
+          description: |-
+            The instrumentation scope that produced the span, such as
+            "github.com/opentofu/opentofu/internal/tofu".
+          type: string
+        spanId:
+          description: Hex span ID.
+          type: string
+        startTime:
+          description: Unix timestamp of when the span started.
+          format: int32
+          type: integer
+        state:
+          $ref: '#/components/schemas/RunState'
+        status:
+          $ref: '#/components/schemas/RunTraceSpanStatus'
+        statusMessage:
+          description: The message recorded with an ERROR status. Null when there is none.
+          nullable: true
+          type: string
+        traceId:
+          description: Hex trace ID. A run executed twice has one trace per execution.
+          type: string
+        type:
+          $ref: '#/components/schemas/RunTraceSpanType'
+      required:
+        - attributes
+        - childCount
+        - durationSeconds
+        - events
+        - name
+        - scope
+        - spanId
+        - startTime
+        - state
+        - status
+        - traceId
+      type: object
+      x-graphql-type: RunTraceSpan
+    RunTraceSpanStatus:
+      description: The OpenTelemetry status a span ended with.
+      enum:
+        - UNSET
+        - OK
+        - ERROR
+      type: string
+      x-enum-descriptions:
+        ERROR: The span failed. Its statusMessage and its events say how.
+        OK: The span set a success status.
+        UNSET: The span never set a status. Most of OpenTofu's own steps end this way.
+      x-graphql-type: RunTraceSpanStatus
+    RunTraceSpanType:
+      description: What a span describes. Absent for OpenTofu's other steps.
+      enum:
+        - INFRAWEAVE_ROOT
+        - INFRAWEAVE_STATE
+        - INFRAWEAVE_HOOK
+        - OPENTOFU_RESOURCE
+        - OPENTOFU_PROVIDER_INSTALL
+      type: string
+      x-enum-descriptions:
+        INFRAWEAVE_HOOK: A user hook command the worker ran.
+        INFRAWEAVE_ROOT: The span around one execution of the run on a worker.
+        INFRAWEAVE_STATE: The span around one run state, such as initializing, planning or applying.
+        OPENTOFU_PROVIDER_INSTALL: OpenTofu installing one provider.
+        OPENTOFU_RESOURCE: OpenTofu's work on one resource instance.
+      x-graphql-type: RunTraceSpanType
+    RunTraceSpansInput:
+      additionalProperties: false
+      description: Selects which of a run's spans are listed. Filters that are set combine with AND.
+      properties:
+        errorsOnly:
+          description: Only the spans that ended with an error status.
+          nullable: true
+          type: boolean
+        minDurationSeconds:
+          description: Only the spans that took at least this many seconds.
+          nullable: true
+          type: number
+        nameContains:
+          description: Only the spans whose name contains this text, ignoring case.
+          nullable: true
+          type: string
+        parentSpanId:
+          description: Only the direct children of this span (hex).
+          nullable: true
+          type: string
+        spanType:
+          $ref: '#/components/schemas/RunTraceSpanType'
+        state:
+          $ref: '#/components/schemas/RunState'
+        token:
+          description: |-
+            The nextToken of the previous page. Pass it with the same filters as
+            that page: the token marks a position, and a different filter reads a
+            different list from that position on.
+          nullable: true
+          type: string
+        traceId:
+          description: |-
+            Only the spans of this trace (hex). A run executed twice has one trace
+            per execution.
+          nullable: true
+          type: string
+      type: object
+      x-graphql-type: RunTraceSpansInput
+    RunTraceSpansResponse:
+      properties:
+        hasMore:
+          description: Whether a page follows this one.
+          type: boolean
+        nextToken:
+          description: Token for the next page. Null on the last page.
+          nullable: true
+          type: string
+        spans:
+          description: The spans of this page, oldest first.
+          items:
+            $ref: '#/components/schemas/RunTraceSpan'
+          type: array
+        totalCount:
+          description: How many spans match the filter, across every page.
+          format: int32
+          type: integer
+      required:
+        - hasMore
+        - spans
+        - totalCount
+      type: object
+      x-graphql-type: RunTraceSpansResponse
     RunTriggerBatchInput:
       additionalProperties: false
       properties:
@@ -759,6 +915,9 @@ paths:
         dependency waiting; once a dependency is FINISHED, FAILED or
         SKIPPED, every later mark of it is refused.
       operationId: runExternalDependencyMarkAsCompleted
+      x-infraweave-audit-action: run.complete_external_dependency
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       x-infraweave-action: SPACE_WRITE
       x-infraweave-subject: any
@@ -827,6 +986,9 @@ paths:
         deleted, and a commit its repository lacks, refuse the whole batch, each at
         its entry's pointer.
       operationId: runTriggerBatch
+      x-infraweave-audit-action: run.trigger
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: RUN_TRIGGER
       x-infraweave-subject: any
@@ -1327,6 +1489,69 @@ paths:
         - rate-limit
       x-infraweave-subject: path:runId:run
       x-rest-style: sub-read
+  /runs/{runId}/trace-spans:
+    get:
+      description: >-
+        A page of up to 50 of the OpenTelemetry spans that the run's workers
+        and OpenTofu recorded, oldest first. Most are OpenTofu's own steps;
+        spanType INFRAWEAVE_STATE gives one span for each state the run
+        executed, and parentSpanId the spans below one. errorsOnly finds the
+        failures, and minDurationSeconds what was slow. The spans of a state
+        can be read once it has ended; the run's observabilityStatus.traces
+        says whether they are complete. Spans that retention or the deletion
+        of the run's logs removed are left out. A tool other than OpenTofu,
+        and OpenTofu before 1.10, records none of its own.
+      operationId: runTraceSpans
+      x-infraweave-feature: runs
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+        - content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunTraceSpansInput'
+          in: query
+          name: input
+          x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunTraceSpansResponse'
+          description: The traceSpans result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Run trace spans
+      tags:
+        - Runs
+      x-graphql:
+        field: traceSpans
+        operation: query
+        type: Run
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - rate-limit
+      x-infraweave-subject: path:runId:run
+      x-rest-style: field
   /runs/search:
     post:
       description: |-
@@ -1345,6 +1570,7 @@ paths:
         Offset paging trades keyset's stability for random access, so pages can
         skip or repeat rows if runs are created or deleted mid-scan.
       operationId: searchRuns
+      x-infraweave-audit-action: none
       x-infraweave-feature: runs
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -1397,6 +1623,7 @@ paths:
         runs the predicates keep hold and how many hold each. Only runs of
         stacks in spaces the caller may read are counted.
       operationId: searchRunsSuggestions
+      x-infraweave-audit-action: none
       x-infraweave-feature: runs
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -1455,6 +1682,9 @@ paths:
         since its last destroy run finished. So is a Stack that is disabled,
         has no commit to run on yet, or another caller has locked.
       operationId: runDestroyTrigger
+      x-infraweave-audit-action: run.trigger_destroy
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: RUN_DESTROY_TRIGGER
       x-infraweave-subject: path:stackId:stack
@@ -1514,6 +1744,7 @@ paths:
         previews; a module's proposal checks its own. The upload expires a
         day after it starts unless a run is proposed on it.
       operationId: uploadLocalWorkspace
+      x-infraweave-audit-action: none
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -1579,6 +1810,9 @@ paths:
     post:
       description: Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation. The path takes a module's ID as it takes a stack's, for a review of one of the module's test runs.
       operationId: runReview
+      x-infraweave-audit-action: run.review
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -1642,6 +1876,9 @@ paths:
         applies its plan. If the Run ID is not passed, the Run that holds the
         stack's lock, which blocks the stack's other runs, is confirmed.
       operationId: runConfirm
+      x-infraweave-audit-action: run.confirm
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -1707,6 +1944,9 @@ paths:
         applying its plan and releases the stack's lock. If the Run ID is not
         passed, the Run that holds the stack's lock is discarded.
       operationId: runDiscard
+      x-infraweave-audit-action: run.discard
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -1773,6 +2013,9 @@ paths:
         of its own. The answer lists the runs discarded, and the IDs of those
         another change moved on before they could be.
       operationId: runDiscardAll
+      x-infraweave-audit-action: run.discard_all
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -1839,6 +2082,9 @@ paths:
         with no environment variable overrides, answers its run while that
         has not ended; a proposal with overrides always creates a run.
       operationId: runProposeLocalWorkspace
+      x-infraweave-audit-action: run.propose_local_workspace
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -1905,6 +2151,9 @@ paths:
         stack's other runs, also needs RUN_CANCEL_BLOCKING, and releases the
         lock.
       operationId: runCancel
+      x-infraweave-audit-action: run.cancel
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -1975,6 +2224,9 @@ paths:
         answer is the comment; the run's reads answer its comments, oldest
         first.
       operationId: runComment
+      x-infraweave-audit-action: run.comment
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -2050,6 +2302,9 @@ paths:
         left it, the answer is a 409 that names the run's state. A run
         already killed is answered as it is.
       operationId: runKill
+      x-infraweave-audit-action: run.kill
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -2121,6 +2376,9 @@ paths:
         deleted. Needs SPACE_ADMIN on the account's root space. Deleting the
         logs of a run whose logs are already deleted answers the run as it is.
       operationId: runLogsDelete
+      x-infraweave-audit-action: run.delete_logs
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -2183,6 +2441,9 @@ paths:
         Sets the priority preset of a run that has not ended.
         Controls run scheduling priority with named presets.
       operationId: runPrioritySet
+      x-infraweave-audit-action: run.set_priority
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       x-infraweave-action: RUN_PRIORITIZE_SET
       x-infraweave-subject: path:runId:run
@@ -2256,6 +2517,9 @@ paths:
         than the stack's tracked commit; canPromote and promoteBlocker say
         whether and why not. The answer is the tracked run.
       operationId: runPromote
+      x-infraweave-audit-action: run.promote
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -2326,6 +2590,9 @@ paths:
         resolves it afresh. An existing unended run of the same type and
         commit is answered instead when the retry has no variable overrides.
       operationId: runRetry
+      x-infraweave-audit-action: run.retry
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -2394,6 +2661,9 @@ paths:
         A run already asked to stop is answered as it is, and its worker
         gets one SIGINT.
       operationId: runStop
+      x-infraweave-audit-action: run.stop
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -2469,6 +2739,9 @@ paths:
         in any other state is refused with a 409 that names its state. The
         answer is the run.
       operationId: runTargetedReplan
+      x-infraweave-audit-action: run.targeted_replan
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: targeted-replan
       parameters:
         - in: path

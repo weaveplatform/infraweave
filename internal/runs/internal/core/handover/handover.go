@@ -331,6 +331,7 @@ func (s *Service) Handover(ctx context.Context, id kernel.ULID) (workersapi.Hand
 	if record.Execution.ManagesState {
 		spec.StateBackend = &workersapi.StateBackend{Path: StatePath + r.Stack.String()}
 	}
+	spec.TraceParent, spec.TraceState = trace(r)
 	sec := secrets{Environment: map[string]string{}, Files: map[string][]byte{}}
 	err = s.environment(ctx, r, stack, account, resolved.Elements, ovs, &spec, &sec)
 	if err != nil {
@@ -929,4 +930,15 @@ func planSanitization(stack workersapi.SpecStack) workersapi.SanitizationMode {
 		return workersapi.SanitizationSmart
 	}
 	return workersapi.SanitizationDefault
+}
+
+// trace is the trace context r's execution continues: that of the request or
+// job that created r for its first, and none for a later one, which begins a
+// trace of its own, as a run that waited days for its confirmation is a
+// second piece of work.
+func trace(r lifecycle.Run) (parent, state string) {
+	if r.State != kernel.RunStatePreparing {
+		return "", ""
+	}
+	return r.TraceParent, r.TraceState
 }

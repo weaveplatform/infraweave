@@ -21,7 +21,7 @@ import (
 	"github.com/google/go-github/v93/github"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
-	outgoing "github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/ratelimit"
@@ -75,9 +75,7 @@ var (
 
 // New returns the provider, reaching GitHub over TLS 1.2 or later.
 func New(o Options) *Provider {
-	tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the standard library's
-	tr.TLSClientConfig = &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12}
-	return newProvider(calllog.Transport{Provider: "GITHUB", Log: o.Log, Next: outgoing.Transport{Dependency: outgoing.GitHub, Next: tr}})
+	return newProvider(calllog.Transport{Provider: "GITHUB", Log: o.Log, Next: outbound.New(outbound.GitHub, &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12})})
 }
 
 func newProvider(rt http.RoundTripper) *Provider {
@@ -154,7 +152,7 @@ func client(h host, rt http.RoundTripper) *github.Client {
 
 func clientFor(h host, rt http.RoundTripper, purpose RoutePurpose) *github.Client {
 	c, err := github.NewClient(
-		github.WithHTTPClient(&http.Client{Transport: guarded(h, rt, purpose)}),
+		github.WithHTTPClient(outbound.Client(guarded(h, rt, purpose))),
 		github.WithURLs(&h.api, &h.api),
 	)
 	if err != nil {

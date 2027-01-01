@@ -18,7 +18,7 @@ import (
 func onTrail(x seeded, action string) kernel.AuditEntry {
 	return kernel.AuditEntry{
 		AccountID:        x.acct.ULID,
-		Actor:            kernel.AuditActor{Username: "alice"},
+		Actor:            kernel.AuditActor{Username: "oidc::alice"},
 		Action:           action,
 		EventType:        "UPDATE",
 		AffectedResource: kernel.AuditResource{Type: user.ResourceManagedUser, ID: "x"},

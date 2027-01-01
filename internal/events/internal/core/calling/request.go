@@ -23,6 +23,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
 	"github.com/weaveplatform/infraweave/internal/platform/egress"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 )
 
@@ -149,7 +150,8 @@ func (s *Service) send(ctx context.Context, ep Endpoint, r request) outcome {
 		}
 		req.Header[name] = append(req.Header[name], f.value)
 	}
-	client := http.Client{Transport: s.d.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := outbound.Client(s.d.Transport)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	res, err := client.Do(req)
 	if err != nil {
 		return s.unanswered(ctx, hide, err)

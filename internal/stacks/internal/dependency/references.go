@@ -9,6 +9,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -58,7 +59,7 @@ func (s *Service) AddReferences(ctx context.Context, p kernel.Principal, id stri
 		if err := s.store.Write(ctx, d); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.audit(ctx, p, "add_references", "UPDATE", d, referenceBody(out))
+		return s.audit(ctx, p, audit.StackDependencyUpdate, "UPDATE", d, referenceBody(out))
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // each step in the transaction names itself
@@ -105,7 +106,7 @@ func (s *Service) UpdateReferences(ctx context.Context, p kernel.Principal, ups 
 				return referenceError(err, deps[r.Dependency])
 			}
 		}
-		return s.changedReferences(ctx, p, "update_references", owned, deps, out)
+		return s.changedReferences(ctx, p, owned, deps, out)
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // each step in the transaction names itself
@@ -139,7 +140,7 @@ func (s *Service) DeleteReferences(ctx context.Context, p kernel.Principal, ids 
 		if err := s.store.DeleteReferences(ctx, p.AccountID, refs); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.changedReferences(ctx, p, "delete_references", owned, deps, out)
+		return s.changedReferences(ctx, p, owned, deps, out)
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // each step in the transaction names itself
@@ -199,7 +200,7 @@ func (s *Service) lockReferences(ctx context.Context, p kernel.Principal, ids []
 // changedReferences moves on the version of each dependency of owned and
 // audits the change, with the references after it, refs, in owned's
 // order.
-func (s *Service) changedReferences(ctx context.Context, p kernel.Principal, verb string, owned []Owned, deps map[kernel.ULID]Dependency, refs []stacksapi.Reference) error {
+func (s *Service) changedReferences(ctx context.Context, p kernel.Principal, owned []Owned, deps map[kernel.ULID]Dependency, refs []stacksapi.Reference) error {
 	byDep := map[kernel.ULID][]stacksapi.Reference{}
 	for i, r := range owned {
 		byDep[r.Dependency] = append(byDep[r.Dependency], refs[i])
@@ -210,7 +211,7 @@ func (s *Service) changedReferences(ctx context.Context, p kernel.Principal, ver
 		if err := s.store.Write(ctx, d); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		if err := s.audit(ctx, p, verb, "UPDATE", d, referenceBody(byDep[id])); err != nil {
+		if err := s.audit(ctx, p, audit.StackDependencyUpdate, "UPDATE", d, referenceBody(byDep[id])); err != nil {
 			return err
 		}
 	}

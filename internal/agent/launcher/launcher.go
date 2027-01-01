@@ -85,6 +85,9 @@ type Deps struct {
 	Cloud    Cloud
 	Azure    Azure
 	GCP      GCP
+	// Resources reads the host's figures; nil reports none, as in a
+	// controller, whose workers' Pods Kubernetes measures.
+	Resources Resources
 }
 
 // Cloud assumes the cloud roles a run's specification names on the
@@ -115,6 +118,12 @@ type GCP interface {
 type Sources interface {
 	Fetch(ctx context.Context, dir string, spec wire.RunSpec) error
 	Restore(ctx context.Context, dir, src string, pool *ecdh.PrivateKey, run string, spec wire.RunSpec) error
+}
+
+// Resources reads what the launcher's host uses for each poll to report, nil
+// when it has no figures.
+type Resources interface {
+	Read() (*wire.Resources, error)
 }
 
 // Tools answers the path of a verified binary of a tool's release.
@@ -187,6 +196,8 @@ type Launcher struct {
 	ended   *wire.ContainerExit
 	drained bool
 	cycle   bool
+	// unread holds once a failed read of the host's resources was logged.
+	unread bool
 }
 
 // Status is what a launcher shows of its worker: its ID, once registered,
@@ -591,6 +602,20 @@ func (l *Launcher) reregister(ctx context.Context) error {
 	return l.save(ctx)
 }
 
+// resources are the host's figures, nil when they cannot be read, which is
+// logged once: it would otherwise repeat with every poll.
+func (l *Launcher) resources(ctx context.Context) *wire.Resources {
+	if l.d.Resources == nil {
+		return nil
+	}
+	got, err := l.d.Resources.Read()
+	if err != nil && !l.unread {
+		l.unread = true
+		l.d.Log.WarnContext(ctx, "the host's resources cannot be read; polls go without them", "error", err.Error())
+	}
+	return got
+}
+
 // poll sends one poll and answers its result. A container that ends while
 // the poll is held cuts it short, so its exit is reported at once: the
 // result is then empty, unless the server answered first. When ctx ends,
@@ -612,6 +637,7 @@ func (l *Launcher) poll(ctx context.Context) (wire.PollResult, error) {
 		retiring := true
 		req.Retiring = &retiring
 	}
+	req.Resources = l.resources(ctx)
 	var done <-chan waited
 	reported := l.ended
 	switch {
@@ -1151,6 +1177,7 @@ func (l *Launcher) container(
 		SensitiveOutputUpload: l.d.Config.SensitiveOutputUpload,
 		MaxRequestsPerSecond:  l.d.Config.MaxRequestsPerSecond,
 		MaxRequestsBurst:      l.d.Config.MaxRequestsBurst,
+		TracesEndpoint:        strings.TrimSuffix(l.d.Config.Telemetry.OTLP.Endpoint, "/"),
 		PoolKey:               l.id.open.PublicKey().Bytes(),
 		Inputs:                res.Inputs,
 	}); err != nil {

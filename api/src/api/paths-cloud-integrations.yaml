@@ -464,6 +464,9 @@ paths:
         attachment an autoattach label makes is refused; removing the label
         from the integration or the stack detaches it.
       operationId: awsIntegrationDetach
+      x-infraweave-audit-action: aws_integration.detach
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AWS_INTEGRATION_DETACH
       x-infraweave-subject: path:attachmentId:aws_integration_attachment
@@ -515,6 +518,9 @@ paths:
         write attachment, and a side the server assumes is tested against the
         role's trust policy first.
       operationId: awsIntegrationAttachmentUpdate
+      x-infraweave-audit-action: aws_integration.update_attachment
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AWS_INTEGRATION_UPDATE
       x-infraweave-subject: path:attachmentId:aws_integration_attachment
@@ -674,6 +680,9 @@ paths:
         Creates an AWS integration in a space, the account's top space when
         none is named. The caller administers that space.
       operationId: awsIntegrationCreate
+      x-infraweave-audit-action: aws_integration.create
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:space
@@ -772,6 +781,9 @@ paths:
     delete:
       description: Deletes an AWS integration with its attachments, and answers it as it was.
       operationId: awsIntegrationDelete
+      x-infraweave-audit-action: aws_integration.delete
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:awsIntegrationId:aws_integration
@@ -875,6 +887,9 @@ paths:
     patch:
       description: Change the members of AwsIntegrationUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through awsIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: awsIntegrationPatch
+      x-infraweave-audit-action: aws_integration.update
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:awsIntegrationId:aws_integration
@@ -941,6 +956,9 @@ paths:
         attached to the integration would no longer reach it. The role's
         trust policy is not tested again; the next run that assumes it does.
       operationId: awsIntegrationUpdate
+      x-infraweave-audit-action: aws_integration.update
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:awsIntegrationId:aws_integration
@@ -1141,6 +1159,9 @@ paths:
         attachment an autoattach label makes is refused; removing the label
         from the integration or the stack detaches it.
       operationId: azureIntegrationDetach
+      x-infraweave-audit-action: azure_integration.detach
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AZURE_INTEGRATION_DETACH
       x-infraweave-subject: path:attachmentId:azure_integration_attachment
@@ -1192,6 +1213,9 @@ paths:
         stack keeps at most one read and one write attachment. An absent
         subscriptionId uses the integration's defaultSubscriptionId.
       operationId: azureIntegrationAttachmentUpdate
+      x-infraweave-audit-action: azure_integration.update_attachment
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AZURE_INTEGRATION_UPDATE
       x-infraweave-subject: path:attachmentId:azure_integration_attachment
@@ -1350,6 +1374,9 @@ paths:
         answers installation-unsupported, and a Microsoft Graph failure
         answers service-unavailable and stores nothing.
       operationId: azureIntegrationCreate
+      x-infraweave-audit-action: azure_integration.create
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:space
@@ -1453,6 +1480,9 @@ paths:
         application, and answers it as it was. A Microsoft Graph failure
         answers service-unavailable and keeps the integration.
       operationId: azureIntegrationDelete
+      x-infraweave-audit-action: azure_integration.delete
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureIntegrationId:azure_integration
@@ -1556,6 +1586,9 @@ paths:
     patch:
       description: Change the members of AzureIntegrationUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through azureIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: azureIntegrationPatch
+      x-infraweave-audit-action: azure_integration.update
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureIntegrationId:azure_integration
@@ -1624,6 +1657,9 @@ paths:
         attached to the integration would no longer reach it. Enabling
         auto-attachment needs a defaultSubscriptionId.
       operationId: azureIntegrationUpdate
+      x-infraweave-audit-action: azure_integration.update
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureIntegrationId:azure_integration
@@ -1744,6 +1780,9 @@ paths:
       description: >-
         Records that admin consent is no longer granted to the integration's Entra application, with the caller and the time. It neither revokes consent in Entra nor asks Entra anything.
       operationId: azureIntegrationConsentClear
+      x-infraweave-audit-action: azure_integration.clear_consent
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: AZURE_INTEGRATION_CLEAR_CONSENT
       x-infraweave-subject: path:azureIntegrationId:azure_integration
@@ -1798,6 +1837,9 @@ paths:
       description: >-
         Records an admin's statement that consent was granted to the integration's Entra application in the customer's tenant, with the caller and the time. The statement is never checked against Entra.
       operationId: azureIntegrationConsentConfirm
+      x-infraweave-audit-action: azure_integration.confirm_consent
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: AZURE_INTEGRATION_CONFIRM_CONSENT
       x-infraweave-subject: path:azureIntegrationId:azure_integration
@@ -1855,6 +1897,9 @@ paths:
         integration lives in the stack's space or one the stack inherits from. For an integration the
         server assumes, the role's trust policy is tested for each side first.
       operationId: awsIntegrationAttach
+      x-infraweave-audit-action: aws_integration.attach
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AWS_INTEGRATION_ATTACH
       x-infraweave-subject: path:stackId:attachment_target
@@ -1923,6 +1968,9 @@ paths:
         Deletes the stack's legacy AWS role, the integration
         stackIntegrationAwsCreate made. Superseded by awsIntegrationDetach.
       operationId: stackIntegrationAwsDelete
+      x-infraweave-audit-action: aws_integration.delete
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AWS_INTEGRATION_DETACH
       x-infraweave-subject: path:stackId:stack
@@ -1975,6 +2023,9 @@ paths:
         <account>@<stack>. Superseded by awsIntegrationCreate and
         awsIntegrationAttach.
       operationId: stackIntegrationAwsCreate
+      x-infraweave-audit-action: aws_integration.create
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AWS_INTEGRATION_ATTACH
       x-infraweave-subject: path:stackId:stack
@@ -2040,6 +2091,9 @@ paths:
         it inactive. The OIDC federation token is the recommended way for a
         stack to reach Google Cloud.
       operationId: stackIntegrationGcpDelete
+      x-infraweave-audit-action: stack.gcp_integration_delete
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_GCP_INTEGRATION_DELETE
       x-infraweave-subject: path:stackId:stack
@@ -2105,6 +2159,9 @@ paths:
         federation token is the recommended way for a stack to reach
         Google Cloud.
       operationId: stackIntegrationGcpCreate
+      x-infraweave-audit-action: stack.gcp_integration_create
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_GCP_INTEGRATION_CREATE
       x-infraweave-subject: path:stackId:stack
@@ -2166,6 +2223,9 @@ paths:
         integration lives in the stack's space or one the stack inherits from. subscriptionId
         overrides the integration's defaultSubscriptionId for this stack.
       operationId: azureIntegrationAttach
+      x-infraweave-audit-action: azure_integration.attach
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AZURE_INTEGRATION_ATTACH
       x-infraweave-subject: path:stackId:attachment_target

@@ -102,8 +102,23 @@ type Launcher struct {
 	// AdminPprof serves Go's profiling routes on the admin listener.
 	AdminPprof bool              `mapstructure:"admin_pprof"`
 	Log        observe.LogConfig `mapstructure:"log"`
+	Telemetry  Telemetry         `mapstructure:"telemetry"`
 	Docker     Docker            `mapstructure:"docker"`
 	Cloud      Cloud             `mapstructure:"cloud"`
+}
+
+// Telemetry is launcher.telemetry.
+type Telemetry struct {
+	OTLP OTLP `mapstructure:"otlp"`
+}
+
+// OTLP is launcher.telemetry.otlp.
+type OTLP struct {
+	// Endpoint is the base URL of the operator's OpenTelemetry collector,
+	// such as https://collector:4318, which each runner also sends the spans
+	// of a sampled run to, over HTTP. Empty sends them to none; the run's own
+	// trace is kept either way.
+	Endpoint string `mapstructure:"endpoint"`
 }
 
 // Cloud holds the cloud.* settings of the identities the launcher signs
@@ -391,9 +406,13 @@ func (c Launcher) Validate() error {
 	if c.CacheDir == "" {
 		bad("launcher.cache_dir is required")
 	}
-	if u, err := url.Parse(c.ToolMirror); c.ToolMirror != "" &&
-		(err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "") {
-		bad("launcher.tool_mirror %q: want an http or https URL", c.ToolMirror)
+	for _, s := range []struct{ name, value string }{
+		{"launcher.tool_mirror", c.ToolMirror},
+		{"launcher.telemetry.otlp.endpoint", c.Telemetry.OTLP.Endpoint},
+	} {
+		if s.value != "" && !isHTTP(s.value) {
+			bad("%s %q: want an http or https URL", s.name, s.value)
+		}
 	}
 	if c.StateLockTimeout < 0 {
 		bad("launcher.state_lock_timeout must not be negative, got %s", c.StateLockTimeout)
@@ -436,6 +455,12 @@ func (c Launcher) Validate() error {
 	errs = append(errs, c.Cloud.AWS.Validate("launcher.cloud.aws"))
 	errs = append(errs, c.Cloud.GCP.Validate("launcher.cloud.gcp"))
 	return errors.Join(errs...)
+}
+
+// isHTTP reports whether s is an http or https URL that names a host.
+func isHTTP(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
 }
 
 // validateInputs refuses a whitelisted variable or an extra mount the

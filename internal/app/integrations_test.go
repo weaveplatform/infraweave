@@ -17,7 +17,7 @@ func TestUnitIntegrationsCount(t *testing.T) {
 		t.Fatal("a test's nil domains count")
 	}
 	acct := kernel.NewAccountID()
-	ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{AccountID: acct})
+	ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{AccountID: acct, Source: "api", Identity: "key"})
 	cloud := func(_ context.Context, got kernel.AccountID, into *api.IntegrationsCount) error {
 		if got != acct {
 			t.Errorf("account %v", got)

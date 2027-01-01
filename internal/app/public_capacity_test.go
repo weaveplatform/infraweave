@@ -50,7 +50,7 @@ func newPublicCapacityWorld(t *testing.T, billing bool, workerCount int) *public
 	cfg.Worker.PublicPool.Enabled = true
 	w := &publicCapacityWorld{claimWorld: newClaimWorldConfig(t, cfg)}
 	ctx := t.Context()
-	operator := kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOperator})
+	operator := kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOperator, Source: "api", Identity: "key"})
 	principal, _ := kernel.PrincipalFrom(w.admin)
 	w.exec(t, `INSERT INTO organization_admins (organization_id,member_id,created_by) VALUES($1,$2,'test')`, w.org, principal.MemberID)
 	sibling, err := w.d.Access.API().OrganizationAccountCreate(w.admin, api.OrganizationAccountCreateRequestObject{
@@ -75,14 +75,25 @@ func newPublicCapacityWorld(t *testing.T, billing bool, workerCount int) *public
 	}
 	otherMember := kernel.NewMemberID()
 	w.exec(t, `INSERT INTO members (organization_id,id,login,name,email,status) VALUES($1,$2,'bob','Bob','bob@example.invalid','active')`, otherOrg, otherMember)
-	organization := kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOrganization, OrganizationID: otherOrg, ActorID: kernel.NewULID()})
+	organization := kernel.WithPrincipal(
+		ctx,
+		kernel.Principal{Kind: kernel.PrincipalOrganization, OrganizationID: otherOrg, ActorID: kernel.NewULID(), Source: "api", Identity: "key"},
+	)
 	if _, err := w.d.Access.API().
 		OrganizationAccountClaim(organization, api.OrganizationAccountClaimRequestObject{Account: "other", Body: &api.OrganizationAccountClaimRequest{Admin: otherMember.String()}}); err != nil {
 		t.Fatal(err)
 	}
 	siblingPrincipal := principal
 	siblingPrincipal.AccountID = siblingAccount
-	otherPrincipal := kernel.Principal{Kind: kernel.PrincipalUser, OrganizationID: otherOrg, AccountID: otherAccount, ActorID: otherMember.ULID, MemberID: otherMember}
+	otherPrincipal := kernel.Principal{
+		Kind:           kernel.PrincipalUser,
+		OrganizationID: otherOrg,
+		AccountID:      otherAccount,
+		ActorID:        otherMember.ULID,
+		MemberID:       otherMember,
+		Source:         "api",
+		Identity:       "key",
+	}
 	owners := []struct {
 		principal kernel.Principal
 		stack     string
@@ -289,7 +300,7 @@ func TestAccPublicCapacityConcurrentAccountsAndOrganizations(t *testing.T) {
 
 func (w *publicCapacityWorld) oneSlot(t *testing.T) {
 	t.Helper()
-	operator := kernel.WithPrincipal(t.Context(), kernel.Principal{Kind: kernel.PrincipalOperator})
+	operator := kernel.WithPrincipal(t.Context(), kernel.Principal{Kind: kernel.PrincipalOperator, Source: "api", Identity: "key"})
 	for _, grant := range []struct {
 		slug  string
 		value int64

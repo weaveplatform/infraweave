@@ -64,7 +64,7 @@ func TestUnitDetectionService(t *testing.T) {
 	_ = json.Unmarshal(e.AffectedResource.Metadata, &meta)
 	if e.Action != "drift_detection_integration.create" || e.EventType != "CREATE" || e.RemoteIP != "10.0.0.1" ||
 		e.AffectedResource.Type != "DRIFT_DETECTION_INTEGRATION" || e.AffectedResource.ID != w.web.ID.String() ||
-		meta.ID != w.web.ID.String() || meta.StackID != "web" || e.Actor.Username != "alice" {
+		meta.ID != w.web.ID.String() || meta.StackID != "web" || e.Actor.Username != "oidc::alice" {
 		t.Errorf("audit %+v", e)
 	}
 	var exists *Exists
@@ -131,13 +131,11 @@ func TestUnitDetectionService(t *testing.T) {
 }
 
 // TestUnitDetectionFailures checks that a store, audit or stack failure
-// fails each write, and that a login-less principal is audited by its
-// actor ID.
+// fails each write, and that an entry names its caller.
 func TestUnitDetectionFailures(t *testing.T) {
 	ctx := t.Context()
 	boom := errors.New("boom")
 	w := newWorld()
-	w.p.Login = ""
 	w.store.auditOK = false
 	if _, err := w.svc.CreateDetection(ctx, w.p, "", "web", DetectionInput{Cron: []string{"0 0 * * *"}}); !errors.Is(err, errAudit) {
 		t.Errorf("create audit: %v", err)
@@ -148,7 +146,7 @@ func TestUnitDetectionFailures(t *testing.T) {
 	if _, err := w.svc.CreateDetection(ctx, w.p, "", "web", DetectionInput{Cron: []string{"0 0 * * *"}}); err != nil {
 		t.Fatal(err)
 	}
-	if u := w.store.audits[0].Actor.Username; u != w.p.ActorID.String() {
+	if u := w.store.audits[0].Actor.Username; u != "oidc::alice" {
 		t.Errorf("username %q", u)
 	}
 	w.store.detErr = boom

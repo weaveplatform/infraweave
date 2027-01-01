@@ -55,6 +55,7 @@ components:
           type: string
         clientSecret:
           type: string
+          writeOnly: true
         cloud:
           allOf:
             - $ref: '#/components/schemas/TeamsCloud'
@@ -131,6 +132,9 @@ paths:
         Deletes the account's own Teams bot and the connections to the teams that were made with it, and answers
         the bot the account uses from then on. The messaging endpoint stays the account's.
       operationId: teamsAppConfigDelete
+      x-infraweave-audit-action: teams_app_config.delete
+      x-infraweave-audit-resource-type: EXTERNAL_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: teams
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -204,6 +208,9 @@ paths:
         teamsAppConfig answers. It then takes the place of the installation's for this account. Another app ID
         than before ends the connections to the teams.
       operationId: teamsAppConfigSet
+      x-infraweave-audit-action: teams_app_config.set
+      x-infraweave-audit-resource-type: EXTERNAL_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: teams
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -334,6 +341,9 @@ paths:
         team belongs to one account per bot. A bot of the account's own needs no code, because each team it is
         added to is the account's; then, and without any bot, the answer is 409 invalid-state.
       operationId: teamsConnectCodeCreate
+      x-infraweave-audit-action: teams_connect_code.create
+      x-infraweave-audit-resource-type: EXTERNAL_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: teams
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account

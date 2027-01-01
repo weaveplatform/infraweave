@@ -59,11 +59,7 @@ func (s *Service) expired(ctx context.Context, acct kernel.AccountID, runs []lif
 	for _, k := range saved {
 		keys = append(keys, k)
 	}
-	now := time.Now
-	if s.d.Now != nil {
-		now = s.d.Now
-	}
-	kept, err := s.d.Objects.AvailableBatch(ctx, objectstore.Workspaces, keys, now())
+	kept, err := s.d.Objects.AvailableBatch(ctx, objectstore.Workspaces, keys, s.now())
 	if err != nil {
 		return nil, fmt.Errorf("runs: read whether the saved plans expired: %w", err)
 	}
@@ -71,6 +67,14 @@ func (s *Service) expired(ctx context.Context, acct kernel.AccountID, runs []lif
 		out[run] = !kept[k]
 	}
 	return out, nil
+}
+
+// now is the time by the service's clock.
+func (s *Service) now() time.Time {
+	if s.d.Now == nil {
+		return time.Now()
+	}
+	return s.d.Now()
 }
 
 // DeletesStack reports whether r's finish deletes its stack st: the

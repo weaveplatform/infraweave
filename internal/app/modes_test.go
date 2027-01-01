@@ -110,7 +110,7 @@ func addressPrincipal(addr string) kernel.Principal {
 	var id kernel.ULID
 	h := sha256.Sum256([]byte(addr))
 	copy(id[:], h[:])
-	return kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: id}
+	return kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: id, Source: "api", Identity: "key"}
 }
 
 // addressCaller is the caller key of a request from addr under byAddress.

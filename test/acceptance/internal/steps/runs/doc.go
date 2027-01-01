@@ -1,6 +1,6 @@
 // Package runs holds the acceptance steps of features/runs: the run
 // queue, the scheduling of runs, a run's logs and CPU profiles, which it
-// uploads as a worker does and reads back, a profile as pprof, local
+// uploads as a worker does and reads back, a profile as pprof, its spans, local
 // previews, whose workspace archives
 // it builds, uploads and reads back from a run's specification, and a
 // run's changes, whose document it writes from internal/iac's recorded

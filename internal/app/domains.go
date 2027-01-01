@@ -18,6 +18,7 @@ import (
 	expressionsassembly "github.com/weaveplatform/infraweave/internal/expressions/assembly"
 	featuresassembly "github.com/weaveplatform/infraweave/internal/features/assembly"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/internal/platform/cron"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
@@ -110,6 +111,11 @@ func newDomains(
 	events *outbox.Outbox,
 	log *slog.Logger,
 ) (Domains, error) {
+	hash, _, err := keys.DeriveKey("audit-secret-sha")
+	if err != nil {
+		return Domains{}, fmt.Errorf("derive the audit trail's key: %w", err)
+	}
+	audit.SetSecretKey(hash)
 	features := featuresassembly.New(featuresassembly.Deps{
 		DB:       db.Primary(),
 		Settings: c.Features,

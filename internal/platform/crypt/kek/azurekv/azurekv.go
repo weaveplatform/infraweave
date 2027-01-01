@@ -14,6 +14,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys"
 
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // version opens a key the azurekv provider wrapped: 0x01 | length of the
@@ -51,7 +52,7 @@ func New(c kek.AzureKVConfig, o Options) (*Provider, error) {
 		return nil, err //nolint:wrapcheck // names its key
 	}
 	ref := kek.AzureKV + ":" + strings.TrimSuffix(c.VaultURL, "/") + "/keys/" + c.KeyName
-	client, err := NewClient(c.VaultURL, o)
+	client, err := NewClient(outbound.KEK, c.VaultURL, o)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", ref, err)
 	}
@@ -60,16 +61,23 @@ func New(c kek.AzureKVConfig, o Options) (*Provider, error) {
 
 // NewClient returns a Key Vault keys client for vaultURL, authenticating
 // with o.Credential or azidentity's default chain. The azurekv signing
-// backend calls Key Vault through it too.
-func NewClient(vaultURL string, o Options) (*azkeys.Client, error) {
+// backend calls Key Vault through it too. Its calls count as d's.
+func NewClient(d outbound.Dependency, vaultURL string, o Options) (*azkeys.Client, error) {
+	var opts azkeys.ClientOptions
+	if o.Client != nil {
+		opts = *o.Client
+	}
+	opts.Transport = outbound.Wrap(d, opts.Transport)
 	cred := o.Credential
 	if cred == nil {
 		var err error
-		if cred, err = azidentity.NewDefaultAzureCredential(nil); err != nil {
+		if cred, err = azidentity.NewDefaultAzureCredential(&azidentity.DefaultAzureCredentialOptions{
+			ClientOptions: azcore.ClientOptions{Transport: opts.Transport},
+		}); err != nil {
 			return nil, err //nolint:wrapcheck // the caller names the key
 		}
 	}
-	return azkeys.NewClient(vaultURL, cred, o.Client) //nolint:wrapcheck // as above
+	return azkeys.NewClient(vaultURL, cred, &opts) //nolint:wrapcheck // as above
 }
 
 // Ref is azurekv:<vault URL>/keys/<key name>. The version that wrapped

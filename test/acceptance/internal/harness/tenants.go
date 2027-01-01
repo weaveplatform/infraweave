@@ -29,6 +29,9 @@ type Tenant struct {
 	secret string
 }
 
+// Actor is the tenant's key as an audit trail names it.
+func (t Tenant) Actor() string { return "api::" + t.Key }
+
 // The scenario's tenants: accountAdmin, whose key every SDK client
 // authenticates with; noRole, a key of accountAdmin's account with no
 // binding; otherAccount, another account of accountAdmin's organization;
@@ -175,11 +178,26 @@ func Authenticated(ctx context.Context, db Querier, base string, t Tenant) (*sdk
 }
 
 // MemberID and MemberSession are the accountAdmin account's member and their
-// browser session, seeded as #171's sign-in will create them.
+// browser session, seeded as a sign-in creates them, and MemberProvider the
+// identity provider that seeded sessions name as theirs.
 const (
-	MemberID      = "01KACME0000000000000000006"
-	MemberSession = "01KACME0000000000000000007"
+	MemberID       = "01KACME0000000000000000006"
+	MemberSession  = "01KACME0000000000000000007"
+	MemberProvider = "01KACME000000000000000000A"
 )
+
+// SeedProvider is the SQL that inserts MemberProvider, in an organization of
+// its own so that a scenario finds no provider but its own in the
+// accountAdmin organization. A sign-in always leaves a session's provider,
+// and the audit trail refuses a person without one.
+func SeedProvider() string {
+	return fmt.Sprintf(`
+		INSERT INTO organizations (id, slug, name) VALUES ('%[1]s', 'sign-in', 'Sign-in')
+			ON CONFLICT DO NOTHING;
+		INSERT INTO identity_providers (organization_id, id, kind, name, settings, secret_sealed)
+			VALUES ('%[1]s', '%[1]s', 'SAML', 'Sign-in', '{}', '')
+			ON CONFLICT DO NOTHING;`, UUIDOf(MemberProvider))
+}
 
 // OperatorKey is the scenario's operator key; its secret derives from it
 // as a tenant's does, so no secret is written down.

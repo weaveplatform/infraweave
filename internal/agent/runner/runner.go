@@ -37,6 +37,7 @@ func Run(ctx context.Context, in io.Reader, doer func(roots *x509.CertPool) wire
 		return err
 	}
 	c := client.New(h.Endpoint, doer(roots))
+	exports, _ := Client(0)(roots).(*http.Client)
 	return exec.Run(ctx, h, exec.Deps{ //nolint:wrapcheck // exec names the step
 		Reports:    c,
 		Logs:       c,
@@ -47,6 +48,7 @@ func Run(ctx context.Context, in io.Reader, doer func(roots *x509.CertPool) wire
 		Workspace:  ".",
 		Environ:    os.Environ(),
 		Stop:       stop,
+		Exports:    exports,
 	})
 }
 

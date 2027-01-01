@@ -14,6 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/session"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 )
 
 // The limits of the ceremonies and of MFA enforcement.
@@ -32,9 +33,9 @@ const (
 // The organization trail's actions of MFA enforcement and security keys,
 // and the resource type a key is.
 const (
-	ActionEnforce   = "organization.mfa_enforce"
-	ActionKeyCreate = "security_key.create"
-	ActionKeyDelete = "security_key.delete"
+	ActionEnforce   = audit.OrganizationMFAEnforce
+	ActionKeyCreate = audit.SecurityKeyCreate
+	ActionKeyDelete = audit.SecurityKeyDelete
 	ResourceKey     = "SECURITY_KEY"
 )
 

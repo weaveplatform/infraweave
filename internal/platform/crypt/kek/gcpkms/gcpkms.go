@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/wrapperspb"
 
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // ErrIntegrity reports a request or response whose CRC32C Cloud KMS's
@@ -38,7 +39,7 @@ func New(ctx context.Context, c kek.GCPKMSConfig, opts ...option.ClientOption) (
 		return nil, err //nolint:wrapcheck // names its key
 	}
 	ref := kek.GCPKMS + ":" + c.KeyName
-	client, err := NewClient(ctx, opts...)
+	client, err := NewClient(ctx, outbound.KEK, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", ref, err)
 	}
@@ -48,8 +49,12 @@ func New(ctx context.Context, c kek.GCPKMSConfig, opts ...option.ClientOption) (
 // NewClient returns a Cloud KMS client over REST, with Application Default
 // Credentials unless opts say otherwise. REST rather than gRPC lets one
 // transport serve production and the recorded fixtures; the gcpkms signing
-// backend calls Cloud KMS through it too.
-func NewClient(ctx context.Context, opts ...option.ClientOption) (*kms.KeyManagementClient, error) {
+// backend calls Cloud KMS through it too. Its calls count as d's.
+func NewClient(ctx context.Context, d outbound.Dependency, opts ...option.ClientOption) (*kms.KeyManagementClient, error) {
+	opts, err := outbound.ForGCP(ctx, d, opts...)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the caller names the key
+	}
 	//nolint:wrapcheck // the caller names the key
 	return kms.NewKeyManagementRESTClient(ctx, opts...)
 }

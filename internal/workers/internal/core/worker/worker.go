@@ -68,6 +68,8 @@ type Worker struct {
 	// Slot is a controller's logical slot, nil for a launcher's worker. A
 	// pool holds at most one worker in each slot.
 	Slot *int32
+	// Resources are the last reported, nil until a poll carried them.
+	Resources *Resources
 }
 
 // Status is w's status.
@@ -175,7 +177,7 @@ type Store interface {
 	// offline, setting its available_at when it becomes idle, and answers
 	// it with its pool's current serial; ErrNotFound for missing/stale credentials.
 	// A version that is not empty replaces the worker's.
-	Seen(ctx context.Context, id kernel.ULID, serial int64, busy bool, version string, now time.Time) (Worker, int64, error)
+	Seen(ctx context.Context, id kernel.ULID, serial int64, beat Heartbeat, now time.Time) (Worker, int64, error)
 	// Claimed marks the worker id busy, as a claim leaves it until its
 	// launcher's next poll reports.
 	Claimed(ctx context.Context, id kernel.ULID) error

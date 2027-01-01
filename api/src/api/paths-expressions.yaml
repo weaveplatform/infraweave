@@ -210,6 +210,7 @@ paths:
         its result type and its estimated cost. An unknown surface answers
         422 validation-failed naming the surface field.
       operationId: expressionCheck
+      x-infraweave-audit-action: none
       x-infraweave-feature: expressions
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -264,6 +265,7 @@ paths:
         with their types and signatures. A cursor outside a template's
         ${{ … }} has none.
       operationId: expressionComplete
+      x-infraweave-audit-action: none
       x-infraweave-feature: expressions
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -319,6 +321,7 @@ paths:
         answers 422 validation-failed naming the source field with the
         fault's range.
       operationId: expressionEvaluate
+      x-infraweave-audit-action: none
       x-infraweave-feature: expressions
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account

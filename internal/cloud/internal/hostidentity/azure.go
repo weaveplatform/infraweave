@@ -11,6 +11,8 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
+
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // The environment that selects Azure's credential: the projected token
@@ -35,13 +37,12 @@ type Azure struct {
 }
 
 // NewAzure answers the host's managed identity, reached through client,
-// the azcore default when nil.
+// one of its own when nil.
 func NewAzure(client *http.Client) *Azure {
-	a := &Azure{}
-	if client != nil {
-		a.opts.Transport = client
+	if client == nil {
+		return &Azure{opts: azcore.ClientOptions{Transport: outbound.Wrap(outbound.Azure, nil)}}
 	}
-	return a
+	return &Azure{opts: azcore.ClientOptions{Transport: outbound.Wrap(outbound.Azure, client)}}
 }
 
 // Token asks the managed identity for a token of the scope

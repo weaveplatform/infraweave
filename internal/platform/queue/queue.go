@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/notify"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -196,7 +197,7 @@ func (q *Queue) EnqueueTx(ctx context.Context, k Kind, payload any, opts ...Opti
 		id      int64
 		discard string
 	)
-	parent, state := traceOf(ctx)
+	parent, state := observe.TraceContext(ctx)
 	err = tx.Q(ctx, q.q).QueryRow(ctx, enqueue, k.Queue, k.Name, body, j.account, j.uniqueKey,
 		j.orderingKey, j.priority, j.runAt, j.maxAttempts, k.Policy == Coalesce, notify.Jobs, parent, state).
 		Scan(&id, &discard)

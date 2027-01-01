@@ -26,6 +26,7 @@ components:
           type: string
         secret:
           type: string
+          writeOnly: true
       required:
         - id
         - secret
@@ -198,12 +199,14 @@ components:
       description: The code and state GitHub sent the browser back with, and the temporary token oauthRedirect answered.
       properties:
         code:
+          writeOnly: true
           description: The code GitHub sent the browser back with.
           type: string
         state:
           description: The state GitHub sent the browser back with.
           type: string
         temporaryToken:
+          writeOnly: true
           description: The temporaryToken oauthRedirect answered.
           type: string
       required:
@@ -217,6 +220,7 @@ components:
       description: A GitHub token of the person signing in.
       properties:
         token:
+          writeOnly: true
           description: A GitHub token that reads the user, its e-mails, its teams and its organization membership.
           type: string
       required:
@@ -481,6 +485,7 @@ paths:
         padding, each in unpadded base64url, which the browser hands to the CLI's loopback listener as its key
         and token query parameters.
       operationId: cliConfirmationToken
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -541,6 +546,7 @@ paths:
         provider answers enabled false. The organization is the installation's only one unless the organization
         parameter names it; a tier without the provider's feature answers 403 feature-not-in-tier.
       operationId: oauthRedirect
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -597,6 +603,7 @@ paths:
         The answer is the new browser session's ID, and the cookie carries its credential. A bad or used state or
         a wrong temporaryToken answers 401, and GitHub failing or timing out 502 upstream-error.
       operationId: oauthToken
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -664,6 +671,7 @@ paths:
         organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
         an enabled GitHub OAuth provider answers 404.
       operationId: oauthUser
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -722,6 +730,7 @@ paths:
     post:
       description: End the current session. A browser session's answer also clears its cookie, and a session signed in through an OIDC provider with an end-session endpoint answers logoutUrl.
       operationId: logout
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -824,6 +833,7 @@ paths:
         redirect URI that is neither loopback nor on a host of the account's oauthRedirectAllowedHosts. A
         request that was approved or denied already, or that is past its end, answers 404.
       operationId: authOAuthRequestApprove
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -880,6 +890,7 @@ paths:
         access_denied. Only a member's browser session denies; any other credential answers 403. A request that
         was approved or denied already, or that is past its end, answers 404.
       operationId: authOAuthRequestDeny
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -934,6 +945,7 @@ paths:
         that holds a role binding; the first switch makes the member a managed user, taking a seat, and with no
         seat left answers 403 limit-reached.
       operationId: authSessionAccount
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -985,6 +997,7 @@ paths:
     post:
       description: Exchange a secret API key for an API token, which the Users jwt carries until validUntil.
       operationId: apiKeyUser
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -1045,6 +1058,9 @@ paths:
         API key. Any other, such as the break-glass admin's session, an organization key's token or an API
         key that is not personal, answers 403 forbidden.
       operationId: identityFederationUnlink
+      x-infraweave-audit-action: identity.unlink
+      x-infraweave-audit-resource-type: IDENTITY
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization

@@ -45,6 +45,9 @@ paths:
         was, marked deleted. No further drift detection run is created; a run
         already created goes on.
       operationId: stackIntegrationDriftDetectionDelete
+      x-infraweave-audit-action: drift_detection_integration.delete
+      x-infraweave-audit-resource-type: DRIFT_DETECTION_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: drift-detection
       x-infraweave-action: DRIFT_DETECTION_INTEGRATION_DELETE
       x-infraweave-subject: path:stackId:stack
@@ -100,6 +103,9 @@ paths:
         default. It runs through stackIntegrationDriftDetectionUpdate, so it
         validates and persists as the PUT does.
       operationId: stackIntegrationDriftDetectionPatch
+      x-infraweave-audit-action: drift_detection_integration.update
+      x-infraweave-audit-resource-type: DRIFT_DETECTION_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: drift-detection
       x-infraweave-action: DRIFT_DETECTION_INTEGRATION_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -175,6 +181,9 @@ paths:
         keeps its configuration, which creates no run while the stack selects
         that pool.
       operationId: stackIntegrationDriftDetectionCreate
+      x-infraweave-audit-action: drift_detection_integration.create
+      x-infraweave-audit-resource-type: DRIFT_DETECTION_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: drift-detection
       x-infraweave-action: DRIFT_DETECTION_INTEGRATION_CREATE
       x-infraweave-subject: path:stackId:stack
@@ -246,6 +255,9 @@ paths:
         Replace the stack's drift detection configuration with the body,
         checked as its create checks it.
       operationId: stackIntegrationDriftDetectionUpdate
+      x-infraweave-audit-action: drift_detection_integration.update
+      x-infraweave-audit-resource-type: DRIFT_DETECTION_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: drift-detection
       x-infraweave-action: DRIFT_DETECTION_INTEGRATION_UPDATE
       x-infraweave-subject: path:stackId:stack

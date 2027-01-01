@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
 
@@ -246,12 +247,9 @@ func holder(held []Lock) Lock {
 
 // Audit names of a broken lock's entry.
 const (
-	ActionBreakLock = "stack.state_lock_break"
+	ActionBreakLock = audit.StackStateLockBreak
 	ResourceStack   = "STACK"
 	ResourceRun     = "RUN"
-	// Actor is the user name of an entry a run's call records; the entry's
-	// Actor.Run names the run.
-	Actor = "infraweave"
 )
 
 // broken is the audit entry of u releasing others, locks of other runs.
@@ -268,7 +266,7 @@ func broken(u Unlock, others []Lock) kernel.AuditEntry {
 	}{u.Workspace, released})
 	return kernel.AuditEntry{
 		AccountID: u.Account.ULID,
-		Actor:     kernel.AuditActor{Username: Actor, Run: u.Run},
+		Actor:     kernel.AuditActor{Username: audit.Infraweave, Run: u.Run},
 		Action:    ActionBreakLock,
 		EventType: "DELETE",
 		AffectedResource: kernel.AuditResource{

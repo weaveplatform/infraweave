@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
@@ -53,16 +54,9 @@ func (s *Service) RotateWebhookSecret(ctx context.Context, p kernel.Principal, i
 			}
 			out.credential = crypt.NewValue(sec.Credential)
 		}
-		actor := kernel.AuditActor{Username: p.Login}
-		if actor.Username == "" {
-			actor.Username = p.ActorID.String()
-		}
-		if p.Kind == kernel.PrincipalRun {
-			actor = kernel.AuditActor{Username: "infraweave", Run: p.ActorID}
-		}
 		return s.store.Audit(ctx, kernel.AuditEntry{ //nolint:wrapcheck // the audit boundary names the write
-			AccountID: p.AccountID.ULID, Actor: actor,
-			Action: "vcs_integration.rotate_webhook_secret", EventType: "UPDATE",
+			AccountID: p.AccountID.ULID, Actor: audit.ActorOf(p),
+			Action: audit.VCSIntegrationRotateWebhookSecret, EventType: "UPDATE",
 			AffectedResource: kernel.AuditResource{Type: "VCS_INTEGRATION", ID: out.ID.String()},
 			RemoteIP:         remoteIP, CreatedAt: out.UpdatedAt,
 		})

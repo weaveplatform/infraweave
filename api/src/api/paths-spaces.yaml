@@ -2619,6 +2619,7 @@ paths:
         ancestor reached through an unbroken chain of spaces that inherit
         their parent's entities.
       operationId: searchSpaceContexts
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -2670,6 +2671,7 @@ paths:
         The fields a search of the space's contexts filters and orders by,
         with the values the contexts it keeps hold and how many hold each.
       operationId: searchSpaceContextsSuggestions
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -2718,6 +2720,7 @@ paths:
     post:
       description: Paginated policies created in or inherited by the given space.
       operationId: searchSpacePolicies
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -2826,6 +2829,9 @@ paths:
         while allowNonAdminSpaceCreation is on, and the spaces they create
         inherit their parent's entities.
       operationId: spaceCreate
+      x-infraweave-audit-action: space.create
+      x-infraweave-audit-resource-type: SPACE
+      x-infraweave-audit-event-type: CREATE
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -2889,6 +2895,9 @@ paths:
         answer names, are refused. Admins of a space below the top space may
         delete it only while allowNonAdminSpaceCreation is on.
       operationId: spaceDelete
+      x-infraweave-audit-action: space.delete
+      x-infraweave-audit-resource-type: SPACE
+      x-infraweave-audit-event-type: DELETE
       parameters:
         - in: path
           name: spaceId
@@ -2994,6 +3003,9 @@ paths:
         and keep the rest; null resets a member to its default. It runs
         through spaceUpdate, so it validates and persists as the PUT does.
       operationId: spacePatch
+      x-infraweave-audit-action: space.update
+      x-infraweave-audit-resource-type: SPACE
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: spaceId
@@ -3063,6 +3075,9 @@ paths:
         also move it below a space they administer, and may not stop it
         inheriting.
       operationId: spaceUpdate
+      x-infraweave-audit-action: space.update
+      x-infraweave-audit-resource-type: SPACE
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: spaceId
@@ -3136,6 +3151,7 @@ paths:
         space, the tree; id and name order, by id when the search names no
         order.
       operationId: searchSpaces
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -3187,6 +3203,7 @@ paths:
         spaces the predicates keep hold and how many hold each. Only spaces
         the caller may read are counted.
       operationId: searchSpacesSuggestions
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:

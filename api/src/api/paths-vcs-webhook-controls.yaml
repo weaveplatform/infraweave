@@ -9,6 +9,9 @@ paths:
         remains accepted for vcs.webhook_secret_overlap (24 hours by default).
         A second regeneration replaces that preceding password.
       operationId: azureDevOpsRepoIntegrationRegenerateWebhookSecret
+      x-infraweave-audit-action: vcs_integration.rotate_webhook_secret
+      x-infraweave-audit-resource-type: VCS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureDevOpsRepoIntegrationId:vcs_integration

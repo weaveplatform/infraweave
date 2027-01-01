@@ -26,7 +26,7 @@ func (bearerSCIM) Middleware(access func(*http.Request) accessapi.Access) func(h
 				return
 			}
 			next.ServeHTTP(w, r.WithContext(kernel.WithPrincipal(r.Context(),
-				kernel.Principal{Kind: kernel.PrincipalSCIM, ActorID: kernel.NewULID()})))
+				kernel.Principal{Kind: kernel.PrincipalSCIM, ActorID: kernel.NewULID(), Source: "api", Identity: "key"})))
 		})
 	}
 }
@@ -141,7 +141,7 @@ func (o oneSCIMClient) Middleware(func(*http.Request) accessapi.Access) func(htt
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			next.ServeHTTP(w, r.WithContext(kernel.WithPrincipal(r.Context(),
-				kernel.Principal{Kind: kernel.PrincipalSCIM, ActorID: o.id})))
+				kernel.Principal{Kind: kernel.PrincipalSCIM, ActorID: o.id, Source: "api", Identity: "key"})))
 		})
 	}
 }

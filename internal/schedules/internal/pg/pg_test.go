@@ -234,7 +234,7 @@ func TestAccPurgeAndAudit(t *testing.T) {
 	}
 
 	e := kernel.AuditEntry{
-		AccountID: kept.ULID, Actor: kernel.AuditActor{Username: "alice"}, Action: "scheduled_run.create",
+		AccountID: kept.ULID, Actor: kernel.AuditActor{Username: "oidc::alice"}, Action: "scheduled_run.create",
 		EventType: "CREATE", AffectedResource: kernel.AuditResource{Type: "SCHEDULED_RUN", ID: "x"},
 	}
 	if err := s.Audit(ctx, e); err == nil {

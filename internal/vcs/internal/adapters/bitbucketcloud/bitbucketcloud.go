@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
-	outgoing "github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/ratelimit"
@@ -100,9 +100,10 @@ const APITokenUser = "x-bitbucket-api-token-auth" //nolint:gosec // a username, 
 // New returns the provider, reaching the API over TLS 1.2 or later. When
 // o.APIHost is not an http or https URL, every call answers ErrHost.
 func New(o Options) *Provider {
-	tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the standard library's
-	tr.TLSClientConfig = &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12}
-	return newProvider(calllog.Transport{Provider: "BITBUCKET_CLOUD", Log: o.Log, Next: outgoing.Transport{Dependency: outgoing.BitbucketCloud, Next: tr}}, o.APIHost)
+	return newProvider(
+		calllog.Transport{Provider: "BITBUCKET_CLOUD", Log: o.Log, Next: outbound.New(outbound.BitbucketCloud, &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12})},
+		o.APIHost,
+	)
 }
 
 func newProvider(rt http.RoundTripper, apiHost string) *Provider {
@@ -112,7 +113,7 @@ func newProvider(rt http.RoundTripper, apiHost string) *Provider {
 	}
 	u, _ := url.Parse(api) //nolint:errcheck // hostOf parsed it
 	return &Provider{
-		client: &http.Client{Transport: allowlist{next: rt, base: u.EscapedPath()}},
+		client: outbound.Client(allowlist{next: rt, base: u.EscapedPath()}),
 		api:    api, web: web,
 	}
 }

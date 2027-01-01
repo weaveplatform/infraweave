@@ -11,7 +11,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // Hosts are Microsoft's addresses, which only the installation's settings
@@ -124,9 +124,8 @@ func bare(address string) string { return strings.TrimRight(address, "/") }
 // caller calls Microsoft. It follows no redirect, which would send a secret or
 // a token to an address nothing vouches for.
 func caller() *http.Client {
-	return &http.Client{
-		Transport:     client.Transport{Dependency: client.Teams},
-		Timeout:       timeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
+	c := outbound.Client(outbound.New(outbound.Teams, nil))
+	c.Timeout = timeout
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return c
 }

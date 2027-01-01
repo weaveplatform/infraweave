@@ -99,6 +99,7 @@ func (s *Service) moduleHandover(ctx context.Context, r lifecycle.Run) (workersa
 		// A configuration that Read decoded always encodes.
 		spec.RuntimeConfig, _ = json.Marshal(in.Public())
 	}
+	spec.TraceParent, spec.TraceState = trace(r)
 	sec := secrets{Environment: map[string]string{}, Files: map[string][]byte{}}
 	elements, err := s.store.ConfigElements(ctx, r)
 	if err != nil {

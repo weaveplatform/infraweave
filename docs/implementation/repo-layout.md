@@ -548,7 +548,7 @@ only refuses more.
 | `constructors` (rule 4) | everything except `**/internal/app/**`, `**/cmd/**` and infraweave-lab's `password/verify_test.go`, which verifies the break-glass hash through the access domain's verifier | deny | `$m/internal/<domain>/assembly` for each of the 19 domains |
 | `core-not-adapters` (rule 5) | `**/internal/*/internal/core/**` | deny | `$m/internal/<domain>/internal/adapters` for each of the 8 hexagon domains |
 | `shared-below-domains` (rule 6) | `**/internal/platform/**`, `**/internal/kernel/**`, `**/internal/iac/**` | deny | the 19 domain roots, `$m/internal/agent`, `$m/internal/app` |
-| `agent-isolation` (rule 7) | `**/internal/agent/**`, `**/cmd/infraweave/agent.go`, `**/cmd/infraweave-agent/**`, except `**/internal/agent/cloudauth/*_test.go` | lax: deny, then allow | deny `$m/internal`, `$m/pkg` and `github.com/jackc/pgx`; allow `$m/pkg/flows/app/v1$`, `$m/internal/agent/`, `$m/internal/kernel$` and `/`, `$m/internal/iac$` and `/`, and `$m/internal/platform/{buildinfo,observe,rego,httpkit/client,httpkit/serve,seal,expr,mask}$` |
+| `agent-isolation` (rule 7) | `**/internal/agent/**`, `**/cmd/infraweave/agent.go`, `**/cmd/infraweave-agent/**`, except `**/internal/agent/cloudauth/*_test.go` | lax: deny, then allow | deny `$m/internal`, `$m/pkg` and `github.com/jackc/pgx`; allow `$m/pkg/flows/app/v1$`, `$m/internal/agent/`, `$m/internal/kernel$` and `/`, `$m/internal/iac$` and `/`, and `$m/internal/platform/{buildinfo,observe,rego,httpkit/serve,seal,expr,mask}$` |
 | `agent-cloud-fakes` (rule 7a) | `**/internal/agent/cloudauth/*_test.go` | lax: deny, then allow | deny `$m/internal` and `$m/pkg`; allow `$m/internal/agent/` and `$m/internal/cloud/awsfake$`: `cloudauth`'s tests assume roles at the AWS STS fake, which links into the test binary alone |
 | `devtools` (rule 8) | everything except `**/tools/**`, `**/internal/devtools/**`, and the tests of `api/`, which check the committed documents with `specref`; no package under `test/` imports `internal/devtools` | deny | `$m/internal/devtools` |
 | `public-packages` (rule 9) | `**/pkg/**` | deny | `$m/internal` |
@@ -577,9 +577,9 @@ no entry, and a new platform package stays out of the agent until the rule
 names it. `agent-isolation` allows all of `internal/iac`, so `iac-pure`
 holds `iac` to `kernel` and itself: an `iac` package cannot carry another
 import into the agent. `internal/agent` may import only `internal/kernel`, `internal/iac`,
-`pkg/flows/app/v1` and eight `platform` packages from outside its own tree:
+`pkg/flows/app/v1` and seven `platform` packages from outside its own tree:
 `buildinfo`, `observe` and `httpkit/serve` (every agent process mode logs,
-traces and answers its probes), `rego`, `httpkit/client`, `seal` (the runner
+traces and answers its probes), `rego`, `seal` (the runner
 seals workspaces), `expr` (the runner renders workflow command templates) and
 `mask` (the runner masks secrets in its log output). The 8 hexagons
 are `runs`, `vcs`, `workers`, `access`, `registry`, `events`, `intelligence`

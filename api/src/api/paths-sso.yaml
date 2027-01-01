@@ -79,6 +79,7 @@ components:
         claimMapping:
           $ref: '#/components/schemas/ClaimMappingInput'
         clientCredentials:
+          writeOnly: true
           description: The client secret, stored sealed and never answered.
           type: string
         clientId:
@@ -180,6 +181,9 @@ paths:
         member's session needs a re-authentication through an identity provider within the last 10
         minutes, else 403 forbidden; the break-glass admin's needs none.
       operationId: accountToggleEnforcingMFA
+      x-infraweave-audit-action: organization.mfa_enforce
+      x-infraweave-audit-resource-type: ORGANIZATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: mfa
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -329,6 +333,9 @@ paths:
         revoking every session signed in through it, and answer its settings as they were. The oldest
         remaining OIDC provider, if any, becomes the default.
       operationId: oidcDelete
+      x-infraweave-audit-action: identity_provider.delete
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: oidc-sso
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -382,6 +389,9 @@ paths:
         provider and hasSSO stays false. An organization that has a default OIDC provider answers 409
         already-exists; a different host or client means deleting it first.
       operationId: oidcCreate
+      x-infraweave-audit-action: identity_provider.create
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: oidc-sso
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -447,6 +457,9 @@ paths:
         claims through the new mapping. Its host and client never change: delete the provider and
         create another.
       operationId: oidcUpdate
+      x-infraweave-audit-action: identity_provider.update
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: oidc-sso
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -610,6 +623,9 @@ paths:
         revoking every session signed in through it, and answer its settings as they were. The oldest
         remaining SAML provider, if any, becomes the default.
       operationId: samlDelete
+      x-infraweave-audit-action: identity_provider.delete
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: saml-sso
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -670,6 +686,9 @@ paths:
         provider and hasSSO stays false. An organization that has a default SAML provider answers 409
         already-exists; a metadata URL that cannot be read answers 502 upstream-error.
       operationId: samlCreate
+      x-infraweave-audit-action: identity_provider.create
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: saml-sso
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -738,6 +757,9 @@ paths:
         attributes through the new mapping. Its metadata and NameID format never change: delete the
         provider and create another.
       operationId: samlUpdate
+      x-infraweave-audit-action: identity_provider.update
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: saml-sso
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -848,6 +870,9 @@ paths:
         Delete the SCIM client of the organization's default SAML provider when it is enabled, else its default OIDC provider, ending its tokens; answers true. The members it
         provisioned stay, and a sign-in through the provider creates members again.
       operationId: deleteOauthClientForSCIM
+      x-infraweave-audit-action: scim_client.delete
+      x-infraweave-audit-resource-type: SCIM_CLIENT
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: scim
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -948,6 +973,9 @@ paths:
         has not provisioned is refused. A provider that has a SCIM client answers 409 already-exists, and
         422 validation-failed answers when neither provider is enabled.
       operationId: createOauthClientForSCIM
+      x-infraweave-audit-action: scim_client.create
+      x-infraweave-audit-resource-type: SCIM_CLIENT
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: scim
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -1003,6 +1031,9 @@ paths:
         this once; the old secret and every token it was traded for stop working. 404 when it has no
         SCIM client.
       operationId: resetOauthClientForSCIM
+      x-infraweave-audit-action: scim_client.reset
+      x-infraweave-audit-resource-type: SCIM_CLIENT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: scim
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization

@@ -584,6 +584,9 @@ paths:
     post:
       description: Create a new Terraform provider version.
       operationId: terraformProviderVersionCreate
+      x-infraweave-audit-action: terraform_provider_version.create
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: CREATE
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -648,6 +651,9 @@ paths:
     delete:
       description: Delete a draft Terraform provider version.
       operationId: terraformProviderVersionDelete
+      x-infraweave-audit-action: terraform_provider_version.delete
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: DELETE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -699,6 +705,9 @@ paths:
     patch:
       description: Change the members of TerraformProviderVersionUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderVersionUpdate, so it validates and persists as the PUT does.
       operationId: terraformProviderVersionPatch
+      x-infraweave-audit-action: terraform_provider_version.update
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -761,6 +770,9 @@ paths:
     put:
       description: Update an existing Terraform provider version.
       operationId: terraformProviderVersionUpdate
+      x-infraweave-audit-action: terraform_provider_version.update
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -926,6 +938,9 @@ paths:
     post:
       description: Publish an existing Terraform provider version.
       operationId: terraformProviderVersionPublish
+      x-infraweave-audit-action: terraform_provider_version.publish
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -982,6 +997,9 @@ paths:
         This mutation is similar to terraformProviderVersionRegisterPlatform,
         but it also returns the optional uploadHeaders required for the upload request.
       operationId: terraformProviderVersionRegisterPlatformV2
+      x-infraweave-audit-action: terraform_provider_version.register_platform
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -1050,6 +1068,9 @@ paths:
     post:
       description: Revoke a published Terraform provider version.
       operationId: terraformProviderVersionRevoke
+      x-infraweave-audit-action: terraform_provider_version.revoke
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -1104,6 +1125,9 @@ paths:
     post:
       description: Upload documentation for a Terraform provider version.
       operationId: terraformProviderVersionUploadDocs
+      x-infraweave-audit-action: terraform_provider_version.upload_docs
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -1168,6 +1192,9 @@ paths:
         Verify the GPG signature of the SHA256SUMS file, confirm the file
         contains entries for all registered platform archives and verify their checksums.
       operationId: terraformProviderVersionVerify
+      x-infraweave-audit-action: terraform_provider_version.verify
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -1268,6 +1295,9 @@ paths:
         Creates a new Terraform provider. Note that the type needs to be unique within
         the account, and it can then be used as the provider's ID.
       operationId: terraformProviderCreate
+      x-infraweave-audit-action: terraform_provider.create
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER
+      x-infraweave-audit-event-type: CREATE
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -1324,6 +1354,9 @@ paths:
     delete:
       description: Deletes a Terraform Provider
       operationId: terraformProviderDelete
+      x-infraweave-audit-action: terraform_provider.delete
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER
+      x-infraweave-audit-event-type: DELETE
       parameters:
         - in: path
           name: terraformProviderId
@@ -1425,6 +1458,9 @@ paths:
     patch:
       description: Change the members of TerraformProviderUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderUpdate, so it validates and persists as the PUT does.
       operationId: terraformProviderPatch
+      x-infraweave-audit-action: terraform_provider.update
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderId
@@ -1487,6 +1523,9 @@ paths:
     put:
       description: Updates an existing Terraform Provider
       operationId: terraformProviderUpdate
+      x-infraweave-audit-action: terraform_provider.update
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderId
@@ -1551,6 +1590,9 @@ paths:
     post:
       description: Changes public visibility of the Terraform Provider
       operationId: terraformProviderSetVisibility
+      x-infraweave-audit-action: terraform_provider.set_visibility
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderId

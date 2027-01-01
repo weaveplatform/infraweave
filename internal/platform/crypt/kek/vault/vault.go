@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // TokenEnv is the variable the token method reads when
@@ -46,7 +47,7 @@ func New(c kek.VaultConfig, o Options) (*Provider, error) {
 	if err := (kek.Config{Provider: kek.Vault, Vault: c}).Validate(); err != nil {
 		return nil, err //nolint:wrapcheck // names its key
 	}
-	client, err := NewClient(c, o)
+	client, err := NewClient(outbound.KEK, c, o)
 	if err != nil {
 		return nil, err
 	}
@@ -76,18 +77,22 @@ type Client struct {
 
 // NewClient returns the client c's address and auth method configure; it
 // reads no Transit key of c's. The token method reads its token now;
-// kubernetes and approle log in on the first call.
-func NewClient(c kek.VaultConfig, o Options) (*Client, error) {
+// kubernetes and approle log in on the first call. Its calls count as d's.
+func NewClient(d outbound.Dependency, c kek.VaultConfig, o Options) (*Client, error) {
 	if err := c.ValidateConnection(); err != nil {
 		return nil, err //nolint:wrapcheck // names its key
 	}
-	if o.Client == nil {
-		o.Client = &http.Client{Timeout: 30 * time.Second}
+	measured := outbound.Client(nil)
+	if o.Client != nil {
+		*measured = *o.Client
+	} else {
+		measured.Timeout = 30 * time.Second
 	}
+	measured.Transport = outbound.Transport(d, measured.Transport)
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	cl := &Client{c: c, client: o.Client, now: o.Now}
+	cl := &Client{c: c, client: measured, now: o.Now}
 	if c.Auth.Method == kek.VaultToken {
 		token := os.Getenv(TokenEnv)
 		if c.Auth.TokenFile != "" {

@@ -868,6 +868,9 @@ paths:
     post:
       description: Create a new Module.
       operationId: moduleCreate
+      x-infraweave-audit-action: module.create
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_CREATE
       x-infraweave-subject: any
@@ -935,6 +938,9 @@ paths:
     delete:
       description: Delete an existing Module, assuming it has no active versions.
       operationId: moduleDelete
+      x-infraweave-audit-action: module.delete
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: modules
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:moduleId:module
@@ -1036,6 +1042,9 @@ paths:
     patch:
       description: Change the members of ModuleUpdateV2Input that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through moduleUpdateV2, so it validates and persists as the PUT does.
       operationId: modulePatch
+      x-infraweave-audit-action: module.update
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
       x-infraweave-forbidden: "unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack"
@@ -1099,6 +1108,9 @@ paths:
     put:
       description: Update an existing Module (v2 API).
       operationId: moduleUpdateV2
+      x-infraweave-audit-action: module.update
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
       x-infraweave-forbidden: "unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack"
@@ -1533,6 +1545,9 @@ paths:
     post:
       description: Disable the module, so it cannot create new runs.
       operationId: moduleDisable
+      x-infraweave-audit-action: module.disable
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_DISABLE
       x-infraweave-subject: path:moduleId:module
@@ -1587,6 +1602,9 @@ paths:
     post:
       description: Enable the module.
       operationId: moduleEnable
+      x-infraweave-audit-action: module.enable
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_ENABLE
       x-infraweave-subject: path:moduleId:module
@@ -1694,6 +1712,9 @@ paths:
     post:
       description: Change Terraform registry from private to public.
       operationId: modulePublish
+      x-infraweave-audit-action: module.publish
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_PUBLISH
       x-infraweave-subject: path:moduleId:module
@@ -1977,6 +1998,9 @@ paths:
     post:
       description: Share a module with another account or another space
       operationId: moduleShare
+      x-infraweave-audit-action: module.share
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: module-sharing
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:moduleId:module
@@ -2214,6 +2238,9 @@ paths:
     post:
       description: Create Version based on optional SHA or branch head.
       operationId: versionCreate
+      x-infraweave-audit-action: version.create
+      x-infraweave-audit-resource-type: VERSION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_TRIGGER_VERSION
       x-infraweave-subject: path:moduleId:module
@@ -2334,6 +2361,9 @@ paths:
     delete:
       description: Delete version. This action cannot be undone.
       operationId: versionDelete
+      x-infraweave-audit-action: version.delete
+      x-infraweave-audit-resource-type: VERSION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_VERSION_DELETE
       x-infraweave-subject: path:moduleId:module
@@ -2388,6 +2418,9 @@ paths:
     post:
       description: Set notes on the Version.
       operationId: versionAnnotate
+      x-infraweave-audit-action: version.annotate
+      x-infraweave-audit-resource-type: VERSION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: SPACE_WRITE
       x-infraweave-subject: path:moduleId:module
@@ -2455,6 +2488,9 @@ paths:
     post:
       description: Trigger failed Version.
       operationId: versionTrigger
+      x-infraweave-audit-action: version.trigger
+      x-infraweave-audit-resource-type: VERSION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_TRIGGER_VERSION
       x-infraweave-subject: path:moduleId:module
@@ -2515,6 +2551,9 @@ paths:
     post:
       description: Yank the version (mark it as bad). This action cannot be undone.
       operationId: versionYank
+      x-infraweave-audit-action: version.yank
+      x-infraweave-audit-resource-type: VERSION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_MARK_AS_BAD
       x-infraweave-subject: path:moduleId:module
@@ -2587,6 +2626,9 @@ paths:
         uploaded workspace. The module must allow local previews. No version
         is created.
       operationId: versionProposeLocalWorkspace
+      x-infraweave-audit-action: version.propose_local_workspace
+      x-infraweave-audit-resource-type: VERSION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_PROPOSE_LOCAL_WORKSPACE
       x-infraweave-subject: path:moduleId:module
@@ -2659,6 +2701,9 @@ paths:
         full 40-character SHA, recorded as given, and the commit's URL is
         the tarball's.
       operationId: versionPush
+      x-infraweave-audit-action: version.push
+      x-infraweave-audit-resource-type: VERSION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_TRIGGER_VERSION
       x-infraweave-forbidden: "unauthorized: you need 'Module trigger version' permission or Space admin role to trigger version for this module"
@@ -2730,6 +2775,7 @@ paths:
         among them, and every other member empty; only the name, label and
         moduleProvider predicates and the full text reach them.
       operationId: searchModules
+      x-infraweave-audit-action: none
       x-infraweave-feature: modules
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -2782,6 +2828,7 @@ paths:
         the modules the predicates keep hold and how many hold each. Only
         modules in spaces the caller may read are counted.
       operationId: searchModulesSuggestions
+      x-infraweave-audit-action: none
       x-infraweave-feature: modules
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list

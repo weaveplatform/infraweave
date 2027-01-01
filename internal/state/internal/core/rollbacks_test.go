@@ -128,7 +128,7 @@ func TestUnitRollback(t *testing.T) {
 	e := h.m.audits[0]
 	var meta map[string]any
 	_ = json.Unmarshal(e.AffectedResource.Metadata, &meta)
-	if e.Action != ActionRollback || e.EventType != "UPDATE" || e.Actor.Username != "alice" ||
+	if e.Action != ActionRollback || e.EventType != "UPDATE" || e.Actor.Username != "oidc::alice" ||
 		e.AccountID != h.st.Account.ULID || e.AffectedResource.Type != ResourceStack ||
 		e.AffectedResource.ID != h.st.ID.String() || e.RemoteIP != "192.0.2.1" ||
 		meta["versionId"] != v.ID.String() || meta["rolledBackFrom"] != from.ID.String() ||

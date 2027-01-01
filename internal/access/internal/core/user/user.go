@@ -13,16 +13,17 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/organization"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 )
 
 // The audit actions this service records on the account's trail.
 const (
-	ActionInvite            = "managed_user.invite"
-	ActionUpdate            = "managed_user.update"
-	ActionDelete            = "managed_user.delete"
-	ActionResendInvite      = "managed_user.resend_invite"
-	ActionRequestInvite     = "managed_user.request_invite"
-	ActionRequestRoleChange = "managed_user.request_role_change"
+	ActionInvite            = audit.ManagedUserInvite
+	ActionUpdate            = audit.ManagedUserUpdate
+	ActionDelete            = audit.ManagedUserDelete
+	ActionResendInvite      = audit.ManagedUserResendInvite
+	ActionRequestInvite     = audit.ManagedUserRequestInvite
+	ActionRequestRoleChange = audit.ManagedUserRequestRoleChange
 	// ResourceManagedUser and ResourceSpace are the audit resource types
 	// of a managed user and a space.
 	ResourceManagedUser = "MANAGED_USER"
@@ -354,7 +355,7 @@ func (s *Service) PersonalAPIKeys(ctx context.Context, p kernel.Principal, id st
 func (s *Service) entry(p kernel.Principal, remoteIP, action, eventType string, res kernel.AuditResource, body map[string]any) kernel.AuditEntry {
 	e := kernel.AuditEntry{
 		AccountID:        p.AccountID.ULID,
-		Actor:            kernel.AuditActor{Username: p.Login},
+		Actor:            audit.ActorOf(p),
 		Action:           action,
 		EventType:        eventType,
 		AffectedResource: res,

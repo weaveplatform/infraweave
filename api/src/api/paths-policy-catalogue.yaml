@@ -122,6 +122,7 @@ paths:
     /policy-templates/search:
         post:
             operationId: searchPolicyTemplates
+            x-infraweave-audit-action: none
             requestBody:
                 content:
                     application/json:

@@ -169,6 +169,9 @@ func TestAccPlaceReadFailures(t *testing.T) {
 	if _, err := w.store.Workspaces(ctx, w.acct, runs); !errors.Is(err, context.Canceled) {
 		t.Errorf("Workspaces = %v", err)
 	}
+	if _, err := w.store.Traces(ctx, w.acct, runs); !errors.Is(err, context.Canceled) {
+		t.Errorf("Traces = %v", err)
+	}
 	for _, fail := range []string{"places", "workspaces"} {
 		run := mustUnconfirmedOnce(t, w)
 		reader := read.New(read.Deps{

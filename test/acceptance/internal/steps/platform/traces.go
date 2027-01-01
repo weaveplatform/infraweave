@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -48,6 +49,9 @@ func (s *traceSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the collector eventually has a job linked to that span$`, s.job)
 	harness.ProcessOnly(sc, `^the collector has no span$`, s.none)
 	harness.ProcessOnly(sc, `^no span holds "([^"]+)"$`, s.without)
+	harness.ProcessOnly(sc, `^the trace of the last request is kept as "(\w+)"$`, s.keep)
+	harness.ProcessOnly(sc, `^the collector eventually has the run's span "([^"]+)" in the trace "([^"]+)"$`,
+		func(ctx context.Context, name, trace string) error { return s.within(ctx, name, s.w.Resolve(trace)) })
 	harness.ProcessOnly(sc, `^the "request" log line of "([^"]+)" names (that span's|a) trace$`, s.logged)
 }
 
@@ -152,6 +156,28 @@ func (s *traceSteps) logged(ctx context.Context, id, whose string) error {
 				return false, fmt.Errorf("%w: the line names the trace %q and the span %q", harness.ErrStep, trace, span)
 			}
 			return true, nil
+		}
+		return false, nil
+	})
+}
+
+// keep keeps the trace ID that the last request's access log line names, on
+// whichever server took it, as {name}.
+func (s *traceSteps) keep(ctx context.Context, name string) error {
+	id := s.w.Last().Header.Get("X-Request-Id")
+	return deps.Eventually(ctx, "the access log line of "+id, func(context.Context) (bool, error) {
+		for _, srv := range s.w.Servers {
+			for line := range bytes.Lines(srv.Stdout()) {
+				var l struct {
+					Msg     string `json:"msg"`
+					Request string `json:"request_id"` //nolint:tagliatelle // the log's own name
+					Trace   string `json:"trace_id"`   //nolint:tagliatelle // the log's own name
+				}
+				if json.Unmarshal(line, &l) == nil && l.Msg == "request" && l.Request == id && l.Trace != "" {
+					s.w.IDs[name] = l.Trace
+					return true, nil
+				}
+			}
 		}
 		return false, nil
 	})

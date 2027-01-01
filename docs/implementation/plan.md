@@ -562,7 +562,7 @@ with a clean run over the whole tree.
    decision 0004 that nothing under `pkg/` imports `internal/`.
    `agent-isolation` is an allow list: outside its own tree, `internal/agent`
    imports only `internal/kernel`, `internal/iac`, `pkg/flows/app/v1` and the
-   platform packages `buildinfo`, `observe`, `rego`, `httpkit/client`,
+   platform packages `buildinfo`, `observe`, `rego`,
    `httpkit/serve`, `seal` and `expr`. No domain exists yet, so no
    `graph-<domain>` rule lands here; each domain's phase adds its own
    ([adding a domain](#adding-a-domain)). depguard rejects a rule with an
@@ -3211,8 +3211,9 @@ own records, and the metrics and traces operators run infraweave with.
    Feature: `platform/observability_metrics.feature`. Records DV-060, DV-061.
 4. Traces: OTLP export, sampling, spans for HTTP, pgx, object storage,
    jobs and policy evaluations; trace context carried into runs and the
-   launcher's phase spans; `runTraceSpans` reads a run's spans. Feature:
-   `platform/observability_tracing.feature`.
+   runner's state and hook spans; `runTraceSpans` reads a run's spans.
+   Features: `platform/observability_tracing.feature`,
+   `runs/trace_spans.feature`.
    Records DV-063, DV-064.
 5. Run diagnostics from the run's traces: `runWorkerMetrics`, each
    state's, hook's, resource's and provider's duration against the
@@ -3235,8 +3236,8 @@ own records, and the metrics and traces operators run infraweave with.
 **Exit criteria**
 - Audit Trail meets decision 0016's evidence rule, and every mutating
   operation in `api/api.openapi.yaml` carries an audit action.
-- One trace ID spans a run's API request, its job, the launcher's phases and
-  the runner's environment.
+- One trace ID spans a run's API request, its job, the runner's states and
+  its commands' environment.
 - `runWorkerMetrics` meets decision 0016's evidence rule.
 - With one VCS provider failing, the metrics, the integration's `health`, the
   account's inbox and the shipped alert all say so, and all but the inbox

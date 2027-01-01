@@ -98,6 +98,8 @@ components:
           type: string
           maxLength: 64
           description: The launcher's version.
+        resources:
+          $ref: '#/components/schemas/Resources'
         wait:
           type: integer
           format: int32
@@ -107,6 +109,42 @@ components:
           description: >-
             How many seconds the server may hold the poll when it has nothing
             to answer. The server holds it no longer than its own maximum.
+    Resources:
+      description: >-
+        What the launcher's host uses, or its control group where that has
+        limits. A launcher that cannot read every figure sends none of them.
+      type: object
+      additionalProperties: false
+      required: [cpuUtilization, memoryUsedBytes, memoryTotalBytes, diskUsedBytes, diskTotalBytes]
+      properties:
+        cpuUtilization:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: The share of the available CPUs in use since the last poll.
+        memoryUsedBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Memory in use; at most memoryTotalBytes.
+        memoryTotalBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The host's memory, or the control group's limit.
+        diskUsedBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Space in use on the file system of the launcher's cache
+            directory; at most diskTotalBytes.
+        diskTotalBytes:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The size of that file system.
     ContainerExit:
       description: >-
         How the container of the run a poll names ended: its root process's

@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
 	kekgcpkms "github.com/weaveplatform/infraweave/internal/platform/crypt/kek/gcpkms"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // versionName is a CryptoKeyVersion's resource name. AsymmetricSign takes
@@ -67,7 +68,7 @@ func New(ctx context.Context, name string, alg jose.SignatureAlgorithm, opts ...
 			ref,
 		)
 	}
-	client, err := kekgcpkms.NewClient(ctx, opts...)
+	client, err := kekgcpkms.NewClient(ctx, outbound.Signer, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", ref, err)
 	}

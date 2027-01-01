@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/session"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/token"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 )
 
 // The break-glass sign-in's trail entry: it changes nothing, so its event
@@ -24,7 +25,7 @@ import (
 //
 // ref: decision 0015
 const (
-	ActionBreakGlassSignIn = "organization.break_glass_sign_in"
+	ActionBreakGlassSignIn = audit.OrganizationBreakGlassSignIn
 	eventNone              = "NONE"
 	resourceOrganization   = "ORGANIZATION"
 )

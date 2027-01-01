@@ -146,7 +146,7 @@ func newWorld() *world {
 		store: newMemory(), st: &stacks{all: map[string]stacksapi.Stack{"web": web}, vendor: "terraform"},
 		authz: &authz{}, rt: &runtime{}, web: web,
 		states: &states{state: finished}, ends: &ends{busy: map[kernel.ULID]bool{}},
-		p:   kernel.Principal{Kind: kernel.PrincipalUser, AccountID: acct, Login: "alice"},
+		p:   kernel.Principal{Kind: kernel.PrincipalUser, AccountID: acct, Login: "alice", Source: "oidc", Identity: "alice"},
 		now: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
 	}
 	w.svc = New(Deps{
@@ -174,7 +174,7 @@ func TestUnitService(t *testing.T) {
 		t.Errorf("created %+v, holds %v", run, w.st.holds)
 	}
 	if e := w.store.audits[0]; e.Action != "scheduled_run.create" || e.EventType != "CREATE" ||
-		e.AffectedResource.Type != "SCHEDULED_RUN" || e.Actor.Username != "alice" ||
+		e.AffectedResource.Type != "SCHEDULED_RUN" || e.Actor.Username != "oidc::alice" ||
 		e.RemoteIP != "10.0.0.1" ||
 		string(e.AffectedResource.Metadata) != `{"id":"`+run.ID.String()+`","stackId":"web"}` {
 		t.Errorf("audit %+v", e)

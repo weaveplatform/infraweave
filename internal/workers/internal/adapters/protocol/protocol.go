@@ -179,6 +179,12 @@ func (s Server) WorkerPoll(ctx context.Context, req gen.WorkerPollRequestObject)
 	if req.Body.Version != nil {
 		in.Version = *req.Body.Version
 	}
+	if r := req.Body.Resources; r != nil {
+		in.Resources = &worker.Resources{
+			CPUUtilization: r.CpuUtilization, MemoryUsed: r.MemoryUsedBytes, MemoryTotal: r.MemoryTotalBytes,
+			DiskUsed: r.DiskUsedBytes, DiskTotal: r.DiskTotalBytes,
+		}
+	}
 	if req.Body.Wait != nil {
 		in.Wait = time.Duration(*req.Body.Wait) * time.Second
 	}
@@ -319,6 +325,7 @@ func runSpec(spec worker.RunSpec) gen.RunSpec {
 		Environment: make([]gen.RunSpecVariable, 0, len(spec.Environment)),
 		Files:       make([]gen.RunSpecFile, 0, len(spec.Files)),
 		Sealed:      spec.Sealed,
+		Traceparent: optional(spec.TraceParent), Tracestate: optional(spec.TraceState),
 	}
 	if spec.PublicPool != nil {
 		out.PublicPool = &gen.PublicPoolPolicy{AllowedRegistries: nonNil(spec.PublicPool.AllowedRegistries)}

@@ -161,7 +161,10 @@ func TestAccWorkerSeenWaitsForResetAndDoesNotMutateStaleGeneration(t *testing.T)
 	}()
 	<-locked
 	seen := make(chan error, 1)
-	go func() { _, _, err := f.store.Seen(t.Context(), w.ID, w.Serial, true, "", time.Now()); seen <- err }()
+	go func() {
+		_, _, err := f.store.Seen(t.Context(), w.ID, w.Serial, worker.Heartbeat{Busy: true}, time.Now())
+		seen <- err
+	}()
 	waitForLock(t, f.db)
 	unlock()
 	if err := <-resetDone; err != nil {
@@ -526,7 +529,7 @@ func TestAccPublicWorkersShareGenerationFence(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := slots[0]
-	if _, _, err := f.store.Seen(ctx, before.ID, before.Serial, true, "", time.Now()); !errors.Is(err, worker.ErrNotFound) {
+	if _, _, err := f.store.Seen(ctx, before.ID, before.Serial, worker.Heartbeat{Busy: true}, time.Now()); !errors.Is(err, worker.ErrNotFound) {
 		t.Fatalf("stale public generation changed liveness: %v", err)
 	}
 	after, _, err := f.store.Worker(ctx, before.ID, false)

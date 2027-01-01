@@ -8,13 +8,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// traceOf is the W3C trace context of ctx's span, empty without one.
-func traceOf(ctx context.Context) (parent, state string) {
-	c := propagation.MapCarrier{}
-	propagation.TraceContext{}.Inject(ctx, c)
-	return c["traceparent"], c["tracestate"]
-}
-
 // span starts the span of one run of j: a trace of its own, since a job can
 // run long after the request that asked for it was answered, linked to that
 // request's.

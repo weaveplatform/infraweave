@@ -6,8 +6,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"cloud.google.com/go/compute/metadata"
+
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // Metadata is the service account of the server's Google Cloud host, as
@@ -17,10 +20,16 @@ type Metadata struct {
 }
 
 // NewMetadata answers the host's service account, read through client,
-// the metadata package's own when nil, which reaches the metadata server
-// directly, past any proxy the environment names.
+// one of its own when nil, which reaches the metadata server directly, past
+// any proxy the environment names.
 func NewMetadata(client *http.Client) *Metadata {
-	return &Metadata{md: metadata.NewClient(client)}
+	measured := outbound.Client(outbound.Direct(outbound.GCP))
+	measured.Timeout = 5 * time.Second
+	if client != nil {
+		*measured = *client
+		measured.Transport = outbound.Transport(outbound.GCP, client.Transport)
+	}
+	return &Metadata{md: metadata.NewClient(measured)}
 }
 
 // Token asks the metadata server for an ID token of the default service

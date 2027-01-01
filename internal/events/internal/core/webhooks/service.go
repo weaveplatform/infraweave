@@ -12,6 +12,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -112,7 +113,7 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in Input) (Web
 		if err := s.d.Store.CreateWebhook(ctx, w, secret(in.Secret)); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.audit(ctx, p, "create", "CREATE", w, in)
+		return s.audit(ctx, p, audit.NamedWebhookCreate, "CREATE", w, in)
 	})
 	return w, err
 }
@@ -142,7 +143,7 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, e
 		if err := s.d.Store.WriteWebhook(ctx, *w, secret(in.Secret)); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.audit(ctx, p, "update", "UPDATE", *w, in)
+		return s.audit(ctx, p, audit.NamedWebhookUpdate, "UPDATE", *w, in)
 	})
 }
 
@@ -177,7 +178,7 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 		if err := s.d.Store.DeleteWebhook(ctx, w.Account, w.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.audit(ctx, p, "delete", "DELETE", *w, nil)
+		return s.audit(ctx, p, audit.NamedWebhookDelete, "DELETE", *w, nil)
 	})
 }
 
@@ -205,7 +206,7 @@ func (s *Service) SetHeaders(ctx context.Context, p kernel.Principal, slug strin
 		}
 		set.Headers = Labels(set.Headers)
 		w.Headers = Labels(append(w.Headers, set.Headers...))
-		return s.audit(ctx, p, "set_headers", "UPDATE", *w, set)
+		return s.audit(ctx, p, audit.NamedWebhookSetHeaders, "UPDATE", *w, set)
 	})
 }
 
@@ -221,7 +222,7 @@ func (s *Service) DeleteHeaders(ctx context.Context, p kernel.Principal, slug st
 			return errUnchanged
 		}
 		w.Headers = slices.DeleteFunc(slices.Clone(w.Headers), func(name string) bool { return slices.Contains(removed, name) })
-		return s.audit(ctx, p, "delete_headers", "UPDATE", *w, headerNames{Headers: Labels(removed)})
+		return s.audit(ctx, p, audit.NamedWebhookDeleteHeaders, "UPDATE", *w, headerNames{Headers: Labels(removed)})
 	})
 	if errors.Is(err, errUnchanged) {
 		return s.Get(ctx, p.AccountID, slug)
@@ -263,30 +264,19 @@ func (s *Service) space(ctx context.Context, p kernel.Principal, slug string) (k
 const ResourceType = "NAMED_WEBHOOKS_INTEGRATION"
 
 // audit records p's change of w. No secret is part of w or body.
-func (s *Service) audit(ctx context.Context, p kernel.Principal, verb, event string, w Webhook, body any) error {
-	return s.append(ctx, p, "named_webhook."+verb, event, body, kernel.AuditResource{
+func (s *Service) audit(ctx context.Context, p kernel.Principal, action, event string, w Webhook, body any) error {
+	return s.append(ctx, p, action, event, body, kernel.AuditResource{
 		Type: ResourceType, ID: w.Slug, Metadata: metadata(map[string]string{"id": w.Slug, "name": w.Name}),
 	})
 }
 
 func (s *Service) append(ctx context.Context, p kernel.Principal, action, event string, body any, affected kernel.AuditResource) error {
-	e := kernel.AuditEntry{AccountID: p.AccountID.ULID, Actor: ActorOf(p), Action: action, EventType: event, AffectedResource: affected}
+	e := kernel.AuditEntry{AccountID: p.AccountID.ULID, Actor: audit.ActorOf(p), Action: action, EventType: event, AffectedResource: affected}
 	if body != nil {
 		// Every body is plain fields, so it always encodes.
 		e.Body, _ = json.Marshal(body)
 	}
 	return s.d.Store.Audit(ctx, e) //nolint:wrapcheck // the store names the write
-}
-
-// ActorOf is p as the audit trail names who made a change.
-func ActorOf(p kernel.Principal) kernel.AuditActor {
-	switch {
-	case p.Kind == kernel.PrincipalRun:
-		return kernel.AuditActor{Username: "infraweave", Run: p.ActorID}
-	case p.Login != "":
-		return kernel.AuditActor{Username: p.Login}
-	}
-	return kernel.AuditActor{Username: p.ActorID.String()}
 }
 
 // SpaceGuard is the domain's say in deletes and moves of spaces.

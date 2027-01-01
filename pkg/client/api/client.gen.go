@@ -2264,6 +2264,54 @@ func (e RunState) Valid() bool {
 	}
 }
 
+// Defines values for RunTraceSpanStatus.
+const (
+	RunTraceSpanStatusERROR RunTraceSpanStatus = "ERROR"
+	RunTraceSpanStatusOK    RunTraceSpanStatus = "OK"
+	RunTraceSpanStatusUNSET RunTraceSpanStatus = "UNSET"
+)
+
+// Valid indicates whether the value is a known member of the RunTraceSpanStatus enum.
+func (e RunTraceSpanStatus) Valid() bool {
+	switch e {
+	case RunTraceSpanStatusERROR:
+		return true
+	case RunTraceSpanStatusOK:
+		return true
+	case RunTraceSpanStatusUNSET:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunTraceSpanType.
+const (
+	INFRAWEAVEHOOK          RunTraceSpanType = "INFRAWEAVE_HOOK"
+	INFRAWEAVEROOT          RunTraceSpanType = "INFRAWEAVE_ROOT"
+	INFRAWEAVESTATE         RunTraceSpanType = "INFRAWEAVE_STATE"
+	OPENTOFUPROVIDERINSTALL RunTraceSpanType = "OPENTOFU_PROVIDER_INSTALL"
+	OPENTOFURESOURCE        RunTraceSpanType = "OPENTOFU_RESOURCE"
+)
+
+// Valid indicates whether the value is a known member of the RunTraceSpanType enum.
+func (e RunTraceSpanType) Valid() bool {
+	switch e {
+	case INFRAWEAVEHOOK:
+		return true
+	case INFRAWEAVEROOT:
+		return true
+	case INFRAWEAVESTATE:
+		return true
+	case OPENTOFUPROVIDERINSTALL:
+		return true
+	case OPENTOFURESOURCE:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunType.
 const (
 	RunTypeDESTROY  RunType = "DESTROY"
@@ -9301,6 +9349,102 @@ type RunTileWithApproval struct {
 	RunTile  RunTile `json:"runTile"`
 }
 
+// RunTraceSpan One OpenTelemetry span that a run's worker or OpenTofu recorded.
+type RunTraceSpan struct {
+	// Attributes The span's attributes as a JSON object.
+	Attributes string `json:"attributes"`
+
+	// ChildCount How many spans name this one as their parent, which parentSpanId lists.
+	ChildCount      int32   `json:"childCount"`
+	DurationSeconds float32 `json:"durationSeconds"`
+
+	// Events The span's events as a JSON array, such as the exception event that
+	// holds the full error message of a failed operation.
+	Events string `json:"events"`
+	Name   string `json:"name"`
+
+	// ParentSpanId Hex ID of the parent span. Null for a root span. The first root span
+	// of a run created by a traced request names that request's span, which
+	// is not among the run's.
+	ParentSpanId *string `json:"parentSpanId,omitempty"`
+
+	// Scope The instrumentation scope that produced the span, such as
+	// "github.com/opentofu/opentofu/internal/tofu".
+	Scope string `json:"scope"`
+
+	// SpanId Hex span ID.
+	SpanId string `json:"spanId"`
+
+	// StartTime Unix timestamp of when the span started.
+	StartTime int32 `json:"startTime"`
+
+	// State RunState represents a discrete state of a Run.
+	State RunState `json:"state"`
+
+	// Status The OpenTelemetry status a span ended with.
+	Status RunTraceSpanStatus `json:"status"`
+
+	// StatusMessage The message recorded with an ERROR status. Null when there is none.
+	StatusMessage *string `json:"statusMessage,omitempty"`
+
+	// TraceId Hex trace ID. A run executed twice has one trace per execution.
+	TraceId string `json:"traceId"`
+
+	// Type What a span describes. Absent for OpenTofu's other steps.
+	Type *RunTraceSpanType `json:"type,omitempty"`
+}
+
+// RunTraceSpanStatus The OpenTelemetry status a span ended with.
+type RunTraceSpanStatus string
+
+// RunTraceSpanType What a span describes. Absent for OpenTofu's other steps.
+type RunTraceSpanType string
+
+// RunTraceSpansInput Selects which of a run's spans are listed. Filters that are set combine with AND.
+type RunTraceSpansInput struct {
+	// ErrorsOnly Only the spans that ended with an error status.
+	ErrorsOnly *bool `json:"errorsOnly,omitempty"`
+
+	// MinDurationSeconds Only the spans that took at least this many seconds.
+	MinDurationSeconds *float32 `json:"minDurationSeconds,omitempty"`
+
+	// NameContains Only the spans whose name contains this text, ignoring case.
+	NameContains *string `json:"nameContains,omitempty"`
+
+	// ParentSpanId Only the direct children of this span (hex).
+	ParentSpanId *string `json:"parentSpanId,omitempty"`
+
+	// SpanType What a span describes. Absent for OpenTofu's other steps.
+	SpanType *RunTraceSpanType `json:"spanType,omitempty"`
+
+	// State RunState represents a discrete state of a Run.
+	State *RunState `json:"state,omitempty"`
+
+	// Token The nextToken of the previous page. Pass it with the same filters as
+	// that page: the token marks a position, and a different filter reads a
+	// different list from that position on.
+	Token *string `json:"token,omitempty"`
+
+	// TraceId Only the spans of this trace (hex). A run executed twice has one trace
+	// per execution.
+	TraceId *string `json:"traceId,omitempty"`
+}
+
+// RunTraceSpansResult defines model for RunTraceSpansResponse.
+type RunTraceSpansResult struct {
+	// HasMore Whether a page follows this one.
+	HasMore bool `json:"hasMore"`
+
+	// NextToken Token for the next page. Null on the last page.
+	NextToken *string `json:"nextToken,omitempty"`
+
+	// Spans The spans of this page, oldest first.
+	Spans []RunTraceSpan `json:"spans"`
+
+	// TotalCount How many spans match the filter, across every page.
+	TotalCount int32 `json:"totalCount"`
+}
+
 // RunTriggerBatchInput defines model for RunTriggerBatchInput.
 type RunTriggerBatchInput struct {
 	// ForceApply ForceApplyMode controls whether a run should force apply even when delta is zero.
@@ -13331,8 +13475,13 @@ type Worker struct {
 	Metadata *string `json:"metadata,omitempty"`
 
 	// Os The operating system the launcher runs on, such as `linux`.
-	Os     string       `json:"os"`
-	Status WorkerStatus `json:"status"`
+	Os string `json:"os"`
+
+	// Resources What the worker's host uses, as its launcher last reported it.
+	// Absent until a poll carried the figures: a launcher reports them on
+	// Linux alone, and one that the Kubernetes controller hosts reports none.
+	Resources *WorkerResources `json:"resources,omitempty"`
+	Status    WorkerStatus     `json:"status"`
 
 	// Version The launcher's version, as its last poll named it.
 	Version string `json:"version"`
@@ -13590,6 +13739,29 @@ type WorkerPoolUserConnection struct {
 
 	// Node WorkerPoolUser represents a user (module or stacks) of the worker pool.
 	Node WorkerPoolUser `json:"node"`
+}
+
+// WorkerResources What the worker's host uses, as its launcher last reported it.
+// Absent until a poll carried the figures: a launcher reports them on
+// Linux alone, and one that the Kubernetes controller hosts reports none.
+type WorkerResources struct {
+	// CpuUtilization The share of the available CPUs in use, from 0 to 1.
+	CpuUtilization float64 `json:"cpuUtilization"`
+
+	// DiskTotalBytes The size of the file system that holds the launcher's cache directory.
+	DiskTotalBytes int64 `json:"diskTotalBytes"`
+
+	// DiskUsedBytes The space in use on that file system.
+	DiskUsedBytes int64 `json:"diskUsedBytes"`
+
+	// MemoryTotalBytes The host's memory, or the limit of the launcher's control group.
+	MemoryTotalBytes int64 `json:"memoryTotalBytes"`
+
+	// MemoryUsedBytes The memory in use.
+	MemoryUsedBytes int64 `json:"memoryUsedBytes"`
+
+	// ReportedAt Unix timestamp (in seconds) of the poll that carried the figures.
+	ReportedAt int32 `json:"reportedAt"`
 }
 
 // WorkerStatus defines model for WorkerStatus.
@@ -15396,6 +15568,11 @@ type RunPolicyReceiptSampleParams struct {
 type RunStreamParams struct {
 	// LastEventID The `id` of the last message a client received. The stream goes on after it. Without it, a run's log starts at its beginning and every other stream with what happens next.
 	LastEventID *LastEventID `json:"Last-Event-ID,omitempty"`
+}
+
+// RunTraceSpansParams defines parameters for RunTraceSpans.
+type RunTraceSpansParams struct {
+	Input *RunTraceSpansInput `form:"input,omitempty" json:"input,omitempty"`
 }
 
 // SamlCreateParams defines parameters for SamlCreate.
@@ -23169,6 +23346,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /runs/{runId}/stream (the `RunStream` operationId).
 	RunStream(ctx context.Context, runId string, params *RunStreamParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RunTraceSpans Run trace spans
+	//
+	// A page of up to 50 of the OpenTelemetry spans that the run's workers and OpenTofu recorded, oldest first. Most are OpenTofu's own steps; spanType INFRAWEAVE_STATE gives one span for each state the run executed, and parentSpanId the spans below one. errorsOnly finds the failures, and minDurationSeconds what was slow. The spans of a state can be read once it has ended; the run's observabilityStatus.traces says whether they are complete. Spans that retention or the deletion of the run's logs removed are left out. A tool other than OpenTofu, and OpenTofu before 1.10, records none of its own.
+	//
+	// Corresponds with GET /runs/{runId}/trace-spans (the `RunTraceSpans` operationId).
+	RunTraceSpans(ctx context.Context, runId string, params *RunTraceSpansParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SamlDelete Saml Delete
 	//
@@ -34889,6 +35073,23 @@ func (c *Client) RunStack(ctx context.Context, runId string, reqEditors ...Reque
 // Corresponds with GET /runs/{runId}/stream (the `RunStream` operationId).
 func (c *Client) RunStream(ctx context.Context, runId string, params *RunStreamParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRunStreamRequest(c.Server, runId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RunTraceSpans Run trace spans
+//
+// A page of up to 50 of the OpenTelemetry spans that the run's workers and OpenTofu recorded, oldest first. Most are OpenTofu's own steps; spanType INFRAWEAVE_STATE gives one span for each state the run executed, and parentSpanId the spans below one. errorsOnly finds the failures, and minDurationSeconds what was slow. The spans of a state can be read once it has ended; the run's observabilityStatus.traces says whether they are complete. Spans that retention or the deletion of the run's logs removed are left out. A tool other than OpenTofu, and OpenTofu before 1.10, records none of its own.
+//
+// Corresponds with GET /runs/{runId}/trace-spans (the `RunTraceSpans` operationId).
+func (c *Client) RunTraceSpans(ctx context.Context, runId string, params *RunTraceSpansParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunTraceSpansRequest(c.Server, runId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -59270,6 +59471,65 @@ func NewRunStreamRequest(server string, runId string, params *RunStreamParams) (
 	return req, nil
 }
 
+// NewRunTraceSpansRequest constructs an http.Request for the RunTraceSpans method
+func NewRunTraceSpansRequest(server string, runId string, params *RunTraceSpansParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "runId", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runs/" + pathParam0 + "/trace-spans"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Input != nil {
+
+			if queryParamBuf, err := runtime.JSONMarshal(*params.Input); err != nil {
+				return nil, err
+			} else {
+				queryValues.Add("input", string(queryParamBuf))
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewSamlDeleteRequest constructs an http.Request for the SamlDelete method
 func NewSamlDeleteRequest(server string) (*http.Request, error) {
 	var err error
@@ -77181,6 +77441,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /runs/{runId}/stream (the `RunStream` operationId).
 	RunStreamWithResponse(ctx context.Context, runId string, params *RunStreamParams, reqEditors ...RequestEditorFn) (*RunStreamResponse, error)
+
+	// RunTraceSpansWithResponse Run trace spans
+	//
+	// A page of up to 50 of the OpenTelemetry spans that the run's workers and OpenTofu recorded, oldest first. Most are OpenTofu's own steps; spanType INFRAWEAVE_STATE gives one span for each state the run executed, and parentSpanId the spans below one. errorsOnly finds the failures, and minDurationSeconds what was slow. The spans of a state can be read once it has ended; the run's observabilityStatus.traces says whether they are complete. Spans that retention or the deletion of the run's logs removed are left out. A tool other than OpenTofu, and OpenTofu before 1.10, records none of its own.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /runs/{runId}/trace-spans (the `RunTraceSpans` operationId).
+	RunTraceSpansWithResponse(ctx context.Context, runId string, params *RunTraceSpansParams, reqEditors ...RequestEditorFn) (*RunTraceSpansResponse, error)
 
 	// SamlDeleteWithResponse Saml Delete
 	//
@@ -115051,6 +115320,101 @@ func (r RunStreamResponse) ContentType() string {
 	return ""
 }
 
+// RunTraceSpansResponse200Headers the declared response headers of an HTTP 200 response for RunTraceSpans
+type RunTraceSpansResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// RunTraceSpansResponse429Headers the declared response headers of an HTTP 429 response for RunTraceSpans
+type RunTraceSpansResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// RunTraceSpansResponse503Headers the declared response headers of an HTTP 503 response for RunTraceSpans
+type RunTraceSpansResponse503Headers struct {
+	RetryAfter *int
+}
+
+type RunTraceSpansResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunTraceSpansResult
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *RunTraceSpansResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *RunTraceSpansResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *RunTraceSpansResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RunTraceSpansResponse) GetJSON200() *RunTraceSpansResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RunTraceSpansResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r RunTraceSpansResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RunTraceSpansResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RunTraceSpansResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RunTraceSpansResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RunTraceSpansResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RunTraceSpansResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RunTraceSpansResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // SamlDeleteResponse200Headers the declared response headers of an HTTP 200 response for SamlDelete
 type SamlDeleteResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -147278,6 +147642,21 @@ func (c *ClientWithResponses) RunStreamWithResponse(ctx context.Context, runId s
 		return nil, err
 	}
 	return ParseRunStreamResponse(rsp)
+}
+
+// RunTraceSpansWithResponse Run trace spans
+//
+// A page of up to 50 of the OpenTelemetry spans that the run's workers and OpenTofu recorded, oldest first. Most are OpenTofu's own steps; spanType INFRAWEAVE_STATE gives one span for each state the run executed, and parentSpanId the spans below one. errorsOnly finds the failures, and minDurationSeconds what was slow. The spans of a state can be read once it has ended; the run's observabilityStatus.traces says whether they are complete. Spans that retention or the deletion of the run's logs removed are left out. A tool other than OpenTofu, and OpenTofu before 1.10, records none of its own.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /runs/{runId}/trace-spans (the `RunTraceSpans` operationId).
+func (c *ClientWithResponses) RunTraceSpansWithResponse(ctx context.Context, runId string, params *RunTraceSpansParams, reqEditors ...RequestEditorFn) (*RunTraceSpansResponse, error) {
+	rsp, err := c.RunTraceSpans(ctx, runId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunTraceSpansResponse(rsp)
 }
 
 // SamlDeleteWithResponse Saml Delete
@@ -196923,6 +197302,128 @@ func ParseRunStreamResponse(rsp *http.Response) (*RunStreamResponse, error) {
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers RunStreamResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRunTraceSpansResponse parses an HTTP response from a RunTraceSpansWithResponse call
+func ParseRunTraceSpansResponse(rsp *http.Response) (*RunTraceSpansResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RunTraceSpansResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunTraceSpansResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers RunTraceSpansResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers RunTraceSpansResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers RunTraceSpansResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

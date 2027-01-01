@@ -12,13 +12,14 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/binding"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 )
 
 // The audit actions this service records on the account's trail.
 const (
-	ActionCreate = "managed_user_group_integration.create"
-	ActionUpdate = "managed_user_group_integration.update"
-	ActionDelete = "managed_user_group_integration.delete"
+	ActionCreate = audit.ManagedUserGroupIntegrationCreate
+	ActionUpdate = audit.ManagedUserGroupIntegrationUpdate
+	ActionDelete = audit.ManagedUserGroupIntegrationDelete
 	// ResourceGrant is the audit resource type of a grant.
 	ResourceGrant = "MANAGED_USER_GROUP_INTEGRATION"
 )
@@ -235,7 +236,7 @@ func (s *Service) entry(p kernel.Principal, remoteIP, action, eventType string, 
 		"integrationName": g.Name, "integrationType": string(g.System), words[g.System] + "ChannelID": g.Channel,
 	})
 	return kernel.AuditEntry{
-		AccountID: p.AccountID.ULID, Actor: kernel.AuditActor{Username: p.Login}, Action: action, EventType: eventType,
+		AccountID: p.AccountID.ULID, Actor: audit.ActorOf(p), Action: action, EventType: eventType,
 		AffectedResource: kernel.AuditResource{Type: ResourceGrant, ID: g.ID.String()}, Body: body, RemoteIP: remoteIP, CreatedAt: s.d.Now(),
 	}
 }

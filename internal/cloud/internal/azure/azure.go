@@ -28,7 +28,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/hostidentity"
 	"github.com/weaveplatform/infraweave/internal/kernel"
-	outgoing "github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // The public cloud's endpoints, which Settings' empty fields mean.
@@ -356,16 +356,15 @@ func (c *Client) load() (*runtime.Pipeline, error) {
 func (c *Client) clientOptions() (azcore.ClientOptions, error) {
 	o := azcore.ClientOptions{Transport: c.opts.Transport}
 	if o.Transport == nil {
-		t := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // net/http's own type
-		t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+		t := &tls.Config{MinVersion: tls.VersionTLS12}
 		if c.settings.CAFile != "" {
 			pool, err := roots(c.settings.CAFile)
 			if err != nil {
 				return azcore.ClientOptions{}, err
 			}
-			t.TLSClientConfig.RootCAs = pool
+			t.RootCAs = pool
 		}
-		o.Transport = &http.Client{Transport: outgoing.Transport{Dependency: outgoing.Azure, Next: t}}
+		o.Transport = outbound.Client(outbound.New(outbound.Azure, t))
 	}
 	if c.settings.AuthorityHost != "" {
 		o.Cloud = cloud.Configuration{ActiveDirectoryAuthorityHost: c.settings.AuthorityHost}

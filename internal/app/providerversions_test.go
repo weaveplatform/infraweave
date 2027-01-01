@@ -64,7 +64,7 @@ func newProviderServer(t *testing.T, driver string) providerServer {
 	if err := d.Features.Seed(ctx); err != nil {
 		t.Fatal(err)
 	}
-	op := kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOperator})
+	op := kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOperator, Source: "api", Identity: "key"})
 	if _, err := d.Access.OperatorAPI().OrganizationCreate(op, opapi.OrganizationCreateRequestObject{
 		Body: &opapi.OrganizationCreateInput{
 			Slug: "widgets", Name: "Widgets", Account: opapi.AccountInput{Slug: "widgets", Name: "Widgets"},

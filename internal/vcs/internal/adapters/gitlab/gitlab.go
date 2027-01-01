@@ -18,7 +18,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
-	outgoing "github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/ratelimit"
@@ -72,9 +72,7 @@ var (
 
 // New returns the provider, reaching GitLab over TLS 1.2 or later.
 func New(o Options) *Provider {
-	tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the standard library's
-	tr.TLSClientConfig = &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12}
-	return newProvider(calllog.Transport{Provider: "GITLAB", Log: o.Log, Next: outgoing.Transport{Dependency: outgoing.GitLab, Next: tr}})
+	return newProvider(calllog.Transport{Provider: "GITLAB", Log: o.Log, Next: outbound.New(outbound.GitLab, &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12})})
 }
 
 func newProvider(rt http.RoundTripper) *Provider { return &Provider{rt: rt} }
@@ -127,7 +125,7 @@ func (p *Provider) client(in port.Integration) (*gitlab.Client, host, error) {
 	base, _ := url.Parse(h.api) // hostOf has validated the absolute API URL.
 	c, err := gitlab.NewClient(tok,
 		gitlab.WithBaseURL(h.api),
-		gitlab.WithHTTPClient(&http.Client{Transport: routeTransport{base: base, next: p.rt}}),
+		gitlab.WithHTTPClient(outbound.Client(routeTransport{base: base, next: p.rt})),
 		gitlab.WithoutRetries(),
 		gitlab.WithCustomLimiter(rate.NewLimiter(rate.Inf, 0)),
 	)

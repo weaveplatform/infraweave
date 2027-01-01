@@ -60,6 +60,7 @@ paths:
         post:
             description: Compile and evaluate caller-supplied policy source and edited JSON through the normal bounded runtime. Returns the full decision as a JSON string, including type defaults. It does not save a policy, receipt, sample, capture, budget charge, session grant or target run. Source is limited to 256 KiB and decoded input to 4 MiB; operator limits still apply. Print is bounded internally and is not logged or added to the recorded decision-string contract.
             operationId: policySimulatev2
+            x-infraweave-audit-action: none
             parameters:
                 - $ref: '#/components/parameters/IdempotencyKey'
             requestBody:

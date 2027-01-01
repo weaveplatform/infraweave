@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/runmessage"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
@@ -500,19 +501,19 @@ func (s *Service) do(ctx context.Context, p kernel.Principal, r Request, t *targ
 		if err = s.d.Stacks.Hold(ctx, p.AccountID, t.owner.ID); err == nil {
 			err = s.d.Store.Subscribe(ctx, p.AccountID, t.owner, posting.Channel(r.Chat.Channel), s.d.Now())
 		}
-		return a, kernel.AuditEntry{Action: "stack.chat_subscribe", EventType: "UPDATE", AffectedResource: stack}, err //nolint:wrapcheck // the store names the write
+		return a, kernel.AuditEntry{Action: audit.StackChatSubscribe, EventType: "UPDATE", AffectedResource: stack}, err //nolint:wrapcheck // the store names the write
 	case Unsubscribe:
 		a = Answer{Text: "Unsubscribed from " + t.slug, Public: true}
 		err = s.d.Store.Unsubscribe(ctx, p.AccountID, t.owner, r.Chat.Channel.ID)
-		return a, kernel.AuditEntry{Action: "stack.chat_unsubscribe", EventType: "UPDATE", AffectedResource: stack}, err //nolint:wrapcheck // as above
+		return a, kernel.AuditEntry{Action: audit.StackChatUnsubscribe, EventType: "UPDATE", AffectedResource: stack}, err //nolint:wrapcheck // as above
 	case Trigger:
 		var id kernel.ULID
 		id, err = s.d.Runs.Trigger(ctx, p, t.slug)
-		run.Action, run.EventType, run.AffectedResource.ID = "run.trigger", "CREATE", id.String()
+		run.Action, run.EventType, run.AffectedResource.ID = audit.RunTrigger, "CREATE", id.String()
 	case Confirm:
-		run.Action, err = "run.confirm", s.d.Runs.Confirm(ctx, p, t.slug, t.run)
+		run.Action, err = audit.RunConfirm, s.d.Runs.Confirm(ctx, p, t.slug, t.run)
 	case Discard:
-		run.Action, err = "run.discard", s.d.Runs.Discard(ctx, p, t.slug, t.run)
+		run.Action, err = audit.RunDiscard, s.d.Runs.Discard(ctx, p, t.slug, t.run)
 	case Help, Show, Hide:
 	}
 	return a, run, err //nolint:wrapcheck // the runs domain names the action
@@ -521,21 +522,29 @@ func (s *Service) do(ctx context.Context, p kernel.Principal, r Request, t *targ
 func (s *Service) entry(p kernel.Principal, r Request, access accessapi.ChatAccess, e kernel.AuditEntry) kernel.AuditEntry {
 	// A map of strings always marshals.
 	body, _ := json.Marshal(map[string]string{
-		"system": string(r.Chat.System), "channelID": r.Chat.Channel.ID, "userID": r.Chat.User.ID, "managedUser": access.Login,
+		"system": string(r.Chat.System), "channelID": r.Chat.Channel.ID, "userID": r.Chat.User.ID, "displayName": displayName(r.Chat.User), "managedUser": access.Login,
 	})
-	e.AccountID, e.Actor, e.Body, e.CreatedAt = p.AccountID.ULID, kernel.AuditActor{Username: p.Login}, body, s.d.Now()
+	e.AccountID, e.Actor, e.Body, e.CreatedAt = p.AccountID.ULID, audit.ActorOf(p), body, s.d.Now()
 	return e
 }
 
+// sources are where the audit trail says a chat person's identity comes from.
+var sources = map[accessapi.ChatSystem]string{
+	accessapi.Slack: kernel.SourceSlack, accessapi.MicrosoftTeams: kernel.SourceTeams,
+}
+
+func displayName(u accessapi.ChatUser) string { return printable(cmp.Or(u.DisplayName, u.RealName)) }
+
 // principal is the person as the run's history and the audit trail name
-// them. The chat system's ID comes before the name, which people choose
+// them: the trail by their chat system's ID, whether or not a managed user
+// stands behind it, and the history with their name. The chat system's ID comes before the name, which people choose
 // themselves and could make look like someone else's.
 func principal(system string, r accessapi.ChatRequest, access accessapi.ChatAccess) kernel.Principal {
 	login := system + " user " + r.User.ID
-	if name := printable(cmp.Or(r.User.DisplayName, r.User.RealName)); name != "" {
+	if name := displayName(r.User); name != "" {
 		login += " (" + name + ")"
 	}
-	p := kernel.Principal{Kind: kernel.PrincipalChat, AccountID: r.Account, Login: login}
+	p := kernel.Principal{Kind: kernel.PrincipalChat, AccountID: r.Account, Login: login, Name: displayName(r.User), Source: sources[r.System], Identity: r.User.ID}
 	if !access.Member.IsZero() {
 		p.Kind, p.ActorID, p.MemberID = kernel.PrincipalUser, access.Member.ULID, access.Member
 		p.Login = access.Login + ", " + login

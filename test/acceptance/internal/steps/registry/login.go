@@ -526,14 +526,15 @@ func browserSecret() (string, string) {
 // and has the browser hold its cookie.
 func (s *loginSteps) signInAgain(ctx context.Context) error {
 	value, hash := browserSecret()
-	if _, err := s.w.Query(ctx, fmt.Sprintf(`
+	if _, err := s.w.Query(ctx, harness.SeedProvider()+fmt.Sprintf(`
 		INSERT INTO sessions (organization_id, account_id, id, channel, actor_kind, actor_id,
-				member_id, login, name, email, expires_at, idle_expires_at, secret_hash)
+				member_id, login, name, email, expires_at, idle_expires_at, secret_hash,
+				identity_provider_id)
 			VALUES ('%[1]s', '%[2]s', gen_random_uuid(), 'WEB', 'user', '%[3]s', '%[3]s', 'alice',
 				'Alice', 'alice@example.com', now() + interval '10 hours',
-				now() + interval '10 hours', '\x%[4]s')`,
+				now() + interval '10 hours', '\x%[4]s', '%[5]s')`,
 		harness.UUIDOf(harness.AccountAdmin.Org), harness.UUIDOf(harness.AccountAdmin.Account),
-		harness.UUIDOf(harness.MemberID), hash)); err != nil {
+		harness.UUIDOf(harness.MemberID), hash, harness.UUIDOf(harness.MemberProvider))); err != nil {
 		return err //nolint:wrapcheck // the harness names the query
 	}
 	s.w.Jar.Hold(value)
@@ -545,20 +546,21 @@ func (s *loginSteps) signInAgain(ctx context.Context) error {
 // hold its cookie in place of the one it held.
 func (s *loginSteps) otherMember(ctx context.Context, login string) error {
 	value, hash := browserSecret()
-	if _, err := s.w.Query(ctx, fmt.Sprintf(`
+	if _, err := s.w.Query(ctx, harness.SeedProvider()+fmt.Sprintf(`
 		WITH m AS (INSERT INTO members (organization_id, id, login, name, email, status)
 				VALUES ('%[1]s', gen_random_uuid(), '%[3]s', '%[3]s', '%[3]s@example.com', 'active')
 				RETURNING id),
 			u AS (INSERT INTO account_users (account_id, organization_id, member_id)
 				SELECT '%[2]s', '%[1]s', id FROM m)
 		INSERT INTO sessions (organization_id, account_id, id, channel, actor_kind, actor_id,
-				member_id, login, name, email, expires_at, idle_expires_at, secret_hash)
+				member_id, login, name, email, expires_at, idle_expires_at, secret_hash,
+				identity_provider_id)
 			SELECT '%[1]s', '%[2]s', gen_random_uuid(), 'WEB', 'user', id, id, '%[3]s', '%[3]s',
 				'%[3]s@example.com', now() + interval '10 hours', now() + interval '10 hours',
-				'\x%[4]s'
+				'\x%[4]s', '%[5]s'
 			FROM m`,
 		harness.UUIDOf(harness.AccountAdmin.Org), harness.UUIDOf(harness.AccountAdmin.Account),
-		login, hash)); err != nil {
+		login, hash, harness.UUIDOf(harness.MemberProvider))); err != nil {
 		return err //nolint:wrapcheck // the harness names the query
 	}
 	s.w.Jar.Hold(value)

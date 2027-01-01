@@ -10,8 +10,9 @@
 // missing), compares the fields and enum values of those served, checks the
 // result against the parity baseline, checks the capabilities register's states against the acceptance results with
 // --states, and rewrites the parity baseline; actions writes or checks
-// Deploy's action catalogue, internal/access/api/actions.gen.go. Logic lives in
-// internal/devtools/specref.
+// Deploy's action catalogue, internal/access/api/actions.gen.go, and
+// audit-actions the audit trail's, internal/platform/audit/actions.gen.go.
+// Logic lives in internal/devtools/specref.
 //
 // ref: report 29
 package main
@@ -466,8 +467,29 @@ func newRoot() *cobra.Command {
 	af.String("catalogue", specref.ActionCatalogue, "the hand-maintained catalogue rows")
 	af.String("generated", specref.ActionsGo, "the generated file")
 	af.Bool("check", false, "fail if the generated file is stale instead of writing it")
-	root.AddCommand(fetch, generate, check, scaffold, inventory, parity, actions)
+	root.AddCommand(fetch, generate, check, scaffold, inventory, parity, actions, newAuditActions(v))
 	return root
+}
+
+// newAuditActions is the audit-actions command.
+func newAuditActions(v *viper.Viper) *cobra.Command {
+	audit := &cobra.Command{
+		Use:   "audit-actions",
+		Short: "Write the audit trail's actions, actions.gen.go, from the served specification",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			c, err := decode(v)
+			if err != nil {
+				return err
+			}
+			return specref.AuditActionsFile(c.Served, c.Generated, c.Check)
+		},
+	}
+	uf := audit.Flags()
+	uf.String("served", specref.ServedSpec, "the served specification")
+	uf.String("generated", specref.AuditActionsGo, "the generated file")
+	uf.Bool("check", false, "fail if the generated file is stale instead of writing it")
+	return audit
 }
 
 // states prints the computed state of each of the product's capability

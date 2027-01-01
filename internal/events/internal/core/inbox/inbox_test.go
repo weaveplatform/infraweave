@@ -403,7 +403,7 @@ func TestUnitDeliverRefusals(t *testing.T) {
 
 func TestUnitDismissalIsAudited(t *testing.T) {
 	first, second := kernel.NewULID(), kernel.NewULID()
-	admin := kernel.Principal{AccountID: account, Login: "github::ada"}
+	admin := kernel.Principal{AccountID: account, Login: "ada", Source: "github", Identity: "ada"}
 	w := newWorld()
 	w.store.dismissed = []inbox.Entry{{ID: first}, {ID: second}}
 	got, err := w.service().Dismiss(t.Context(), admin, []string{first.String(), "nonsense", second.String()})
@@ -432,9 +432,9 @@ func TestUnitDismissalIsAudited(t *testing.T) {
 		w.store.audited[0].AffectedResource.ID != "group" || w.store.audited[0].Actor != (kernel.AuditActor{Username: "infraweave", Run: run.ActorID}) {
 		t.Errorf("a group: %+v, %v", w.store.audited, err)
 	}
-	key := kernel.Principal{AccountID: account, ActorID: kernel.NewULID()}
+	key := kernel.Principal{AccountID: account, ActorID: kernel.NewULID(), Source: "api", Identity: "01KEY"}
 	if n, err := w.service().DismissAll(t.Context(), key); err != nil || n != 2 || len(w.store.audited) != 2 ||
-		w.store.audited[1].Action != "notification.dismiss_all" || w.store.audited[1].Actor.Username != key.ActorID.String() {
+		w.store.audited[1].Action != "notification.dismiss_all" || w.store.audited[1].Actor.Username != "api::01KEY" {
 		t.Errorf("all: %d, %+v, %v", n, w.store.audited, err)
 	}
 	w.store.err = errDown

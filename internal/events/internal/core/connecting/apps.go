@@ -8,6 +8,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 )
 
@@ -133,7 +134,7 @@ const ResourceType = "EXTERNAL_INTEGRATION"
 func Entry(p kernel.Principal, action, event, id, name string) kernel.AuditEntry {
 	metadata, _ := json.Marshal(map[string]string{"id": id, "name": name}) //nolint:errchkjson // strings always encode
 	return kernel.AuditEntry{
-		AccountID: p.AccountID.ULID, Actor: webhooks.ActorOf(p), Action: action, EventType: event,
+		AccountID: p.AccountID.ULID, Actor: audit.ActorOf(p), Action: action, EventType: event,
 		AffectedResource: kernel.AuditResource{Type: ResourceType, ID: id, Metadata: metadata},
 	}
 }

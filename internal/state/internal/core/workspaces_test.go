@@ -10,6 +10,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -144,7 +145,7 @@ func (f fixture) target(name string) Target {
 // user is a member of the fixture's account who acts as login.
 func (f fixture) user(login string) kernel.Principal {
 	return kernel.Principal{
-		Kind: kernel.PrincipalUser, AccountID: f.st.Account, ActorID: kernel.NewULID(), Login: login,
+		Kind: kernel.PrincipalUser, AccountID: f.st.Account, ActorID: kernel.NewULID(), Login: login, Source: "oidc", Identity: login,
 	}
 }
 
@@ -219,7 +220,7 @@ func TestUnitUnlockWorkspace(t *testing.T) {
 	}
 	e := f.m.audits[0]
 	meta := string(e.AffectedResource.Metadata)
-	if e.AccountID != f.st.Account.ULID || e.Actor != (kernel.AuditActor{Username: "dave"}) ||
+	if e.AccountID != f.st.Account.ULID || e.Actor != (kernel.AuditActor{Username: "oidc::dave"}) ||
 		e.Action != ActionBreakLock || e.EventType != "DELETE" ||
 		e.AffectedResource.Type != ResourceStack || e.AffectedResource.ID != f.st.ID.String() ||
 		!strings.Contains(meta, `"workspaceId":"`+f.def.String()+`"`) ||
@@ -239,7 +240,7 @@ func TestUnitUnlockWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := f.m.audits[len(f.m.audits)-1].Actor; got != (kernel.AuditActor{
-		Username: Actor, Run: run.ActorID,
+		Username: audit.Infraweave, Run: run.ActorID,
 	}) {
 		t.Errorf("an in-run release recorded %+v", got)
 	}

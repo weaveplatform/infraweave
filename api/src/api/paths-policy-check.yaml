@@ -30,6 +30,7 @@ paths:
   /policies/check:
     post:
       operationId: policyCheck
+      x-infraweave-audit-action: none
       summary: Check Policy
       description: Compile a Rego body with the policy domain's preamble, capabilities and limits. Invalid source returns diagnostics with submitted-body ranges; no policy, receipt or sample is written.
       tags:

@@ -41,7 +41,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/egress"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
-	"github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
@@ -327,7 +327,7 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 	calls := calling.New(calling.Deps{
 		Store:     store,
 		Bodies:    d.Objects,
-		Transport: client.Transport{Dependency: client.Webhook, Next: guard.Transport(net.DefaultResolver)},
+		Transport: outbound.Transport(outbound.Webhook, guard.Transport(net.DefaultResolver)),
 		Policies:  d.Identities,
 		Spaces:    d.Spaces,
 		Accounts:  d.Accounts,

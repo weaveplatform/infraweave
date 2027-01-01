@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
 	kekawskms "github.com/weaveplatform/infraweave/internal/platform/crypt/kek/awskms"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // signings are the KMS signing algorithms that sign each JWS algorithm.
@@ -57,7 +58,7 @@ func New(ctx context.Context, keyID string, alg jose.SignatureAlgorithm, opts ..
 	if a, err := arn.Parse(keyID); err == nil {
 		region = a.Region
 	}
-	client, err := kekawskms.NewClient(ctx, region, opts...)
+	client, err := kekawskms.NewClient(ctx, outbound.Signer, region, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", ref, err)
 	}

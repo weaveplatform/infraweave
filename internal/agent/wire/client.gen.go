@@ -638,6 +638,9 @@ type PollRequest struct {
 	// Exit How the container of the run a poll names ended: its root process's exit code, and why it ended.
 	Exit *ContainerExit `json:"exit,omitempty"`
 
+	// Resources What the launcher's host uses, or its control group where that has limits. A launcher that cannot read every figure sends none of them.
+	Resources *Resources `json:"resources,omitempty"`
+
 	// Retiring Whether the launcher is retiring: it takes no further run and exits once it holds none, so the poll is assigned no run.
 	Retiring *bool `json:"retiring,omitempty"`
 
@@ -762,6 +765,24 @@ type ResolvedModule struct {
 	Version string `json:"version"`
 }
 
+// Resources What the launcher's host uses, or its control group where that has limits. A launcher that cannot read every figure sends none of them.
+type Resources struct {
+	// CpuUtilization The share of the available CPUs in use since the last poll.
+	CpuUtilization float64 `json:"cpuUtilization"`
+
+	// DiskTotalBytes The size of that file system.
+	DiskTotalBytes int64 `json:"diskTotalBytes"`
+
+	// DiskUsedBytes Space in use on the file system of the launcher's cache directory; at most diskTotalBytes.
+	DiskUsedBytes int64 `json:"diskUsedBytes"`
+
+	// MemoryTotalBytes The host's memory, or the control group's limit.
+	MemoryTotalBytes int64 `json:"memoryTotalBytes"`
+
+	// MemoryUsedBytes Memory in use; at most memoryTotalBytes.
+	MemoryUsedBytes int64 `json:"memoryUsedBytes"`
+}
+
 // RunReport What happened to a phase of the run: it started, succeeded, failed or stopped.
 type RunReport struct {
 	// Delta What the run's plan changes, which a succeeded report of PLANNING carries and no other report does: the resources it adds, changes, deletes, imports, moves and forgets, whether any output changes, and how many resources the state held before the plan. An absent move, forget or resources is zero.
@@ -862,6 +883,12 @@ type RunSpec struct {
 
 	// Tool The infrastructure tool the launcher mounts into the run. Absent for a vendor that mounts none. A Terragrunt stack's run mounts the tool its Terragrunt drives, tofu for OPEN_TOFU and terraform for TERRAFORM_FOSS, whose version constraint is the stack's terraformVersion, else its Terragrunt settings' terraformVersion.
 	Tool *RunSpecTool `json:"tool,omitempty"`
+
+	// Traceparent The W3C trace context of the request or event that created the run, which the run's first execution on a worker continues. Absent for a later execution and for a run created without one, which begin a trace of their own.
+	Traceparent *string `json:"traceparent,omitempty"`
+
+	// Tracestate The vendors' state of traceparent's trace. Absent when it has none.
+	Tracestate *string `json:"tracestate,omitempty"`
 }
 
 // RunSpecAzureExchange The Entra token exchange the run's worker makes for this phase, for an Azure integration that trusts the worker's own identity. The worker obtains its identity's token for the audience api://AzureADTokenExchange from identityProvider, presents it to Entra ID as the client assertion of clientId in tenantId, and hands the run the token in ARM_OIDC_TOKEN, masked, unless environment sets that name; environment carries ARM_CLIENT_ID, ARM_TENANT_ID, ARM_USE_OIDC and any ARM_SUBSCRIPTION_ID. Entra refusing the exchange fails the phase in preparation, naming the integration and Entra's AADSTS code. None of its members is a secret. Absent when no such integration serves the phase.

@@ -77,3 +77,33 @@ func (s *Store) Workspaces(ctx context.Context, acct kernel.AccountID, runs []ke
 	}
 	return out, nil
 }
+
+// Traces reads the spans recorded for each of acct's runs, by state version;
+// a run with none is absent.
+func (s *Store) Traces(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID][]read.Trace, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT a.run_id, t.state, a.object_key
+		FROM run_artifacts a JOIN run_state_transitions t ON t.account_id = a.account_id
+			AND t.run_id = a.run_id AND t.sequence = a.state_version
+		WHERE a.account_id = $1 AND a.run_id = ANY($2) AND a.kind = 'observability'
+			AND a.name = 'trace-' || t.state || '.otlp'
+		ORDER BY a.run_id, a.state_version`, acct, runs)
+	if err != nil {
+		return nil, fmt.Errorf("runs: read the runs' traces: %w", sql.Unavailable(err))
+	}
+	defer rows.Close()
+	out := map[kernel.ULID][]read.Trace{}
+	for rows.Next() {
+		var (
+			run kernel.ULID
+			o   read.Trace
+		)
+		if err := rows.Scan(&run, &o.State, &o.Key); err != nil {
+			return nil, fmt.Errorf("runs: read a run's trace: %w", sql.Unavailable(err))
+		}
+		out[run] = append(out[run], o)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("runs: read the runs' traces: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}

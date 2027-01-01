@@ -10,6 +10,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 )
 
@@ -148,7 +149,9 @@ func New(d Deps) *Service {
 		d.Now = time.Now
 	}
 	d.Public = strings.TrimSuffix(d.Public, "/")
-	return &Service{d: d, own: connecting.Own[App, Credentials]{Store: d.Store, Atomic: d.Atomic, Action: "teams_app_config", Missing: ErrNoApp}}
+	return &Service{d: d, own: connecting.Own[App, Credentials]{
+		Store: d.Store, Atomic: d.Atomic, SetAction: audit.TeamsAppConfigSet, DeleteAction: audit.TeamsAppConfigDelete, Missing: ErrNoApp,
+	}}
 }
 
 // DefaultApp names the installation's bot in its inbound address. It is no

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -117,7 +118,7 @@ func (s *Service) CreateDetection(ctx context.Context, p kernel.Principal, remot
 			return err //nolint:wrapcheck // the store names the write
 		}
 		out = d
-		return s.store.Audit(ctx, detectionEntry(p, remoteIP, "create", "CREATE", st)) //nolint:wrapcheck // as above
+		return s.store.Audit(ctx, detectionEntry(p, remoteIP, audit.DriftDetectionIntegrationCreate, "CREATE", st)) //nolint:wrapcheck // as above
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -150,7 +151,7 @@ func (s *Service) UpdateDetection(ctx context.Context, p kernel.Principal, remot
 			return err //nolint:wrapcheck // the store names the write
 		}
 		out = d
-		return s.store.Audit(ctx, detectionEntry(p, remoteIP, "update", "UPDATE", st)) //nolint:wrapcheck // as above
+		return s.store.Audit(ctx, detectionEntry(p, remoteIP, audit.DriftDetectionIntegrationUpdate, "UPDATE", st)) //nolint:wrapcheck // as above
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -176,7 +177,7 @@ func (s *Service) DeleteDetection(ctx context.Context, p kernel.Principal, remot
 			return err //nolint:wrapcheck // the store names the write
 		}
 		out = d
-		return s.store.Audit(ctx, detectionEntry(p, remoteIP, "delete", "DELETE", st)) //nolint:wrapcheck // as above
+		return s.store.Audit(ctx, detectionEntry(p, remoteIP, audit.DriftDetectionIntegrationDelete, "DELETE", st)) //nolint:wrapcheck // as above
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -268,23 +269,19 @@ func (d Detection) Projection(busy bool) stacksapi.DriftDetection {
 // ref: decision 0015 § "Audit trail"
 const detectionResource = "DRIFT_DETECTION_INTEGRATION"
 
-// detectionEntry is the audit entry of p's verb on the drift detection
+// detectionEntry is the audit entry of p's action on the drift detection
 // configuration of the stack st, from remoteIP. The configuration has no
 // ID of its own, so the resource names the stack's.
-func detectionEntry(p kernel.Principal, remoteIP, verb, eventType string, st stacksapi.Stack) kernel.AuditEntry {
+func detectionEntry(p kernel.Principal, remoteIP, action, eventType string, st stacksapi.Stack) kernel.AuditEntry {
 	// Both fields are strings, so the metadata always encodes.
 	meta, _ := json.Marshal(struct {
 		ID    string `json:"id"`
 		Stack string `json:"stackId"`
 	}{st.ID.String(), st.Slug})
-	username := p.Login
-	if username == "" {
-		username = p.ActorID.String()
-	}
 	return kernel.AuditEntry{
 		AccountID: p.AccountID.ULID,
-		Actor:     kernel.AuditActor{Username: username},
-		Action:    "drift_detection_integration." + verb,
+		Actor:     audit.ActorOf(p),
+		Action:    action,
 		EventType: eventType,
 		AffectedResource: kernel.AuditResource{
 			Type: detectionResource, ID: st.ID.String(), Metadata: meta,

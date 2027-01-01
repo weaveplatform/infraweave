@@ -13,14 +13,15 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/organization"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 )
 
 // The organization trail's actions and the resource type they affect.
 const (
-	ActionCreate          = "organization.create"
-	ActionDelete          = "organization.delete"
-	ActionBreakGlassSet   = "organization.break_glass_set"
-	ActionBreakGlassUnset = "organization.break_glass_delete"
+	ActionCreate          = audit.OrganizationCreate
+	ActionDelete          = audit.OrganizationDelete
+	ActionBreakGlassSet   = audit.OrganizationBreakGlassSet
+	ActionBreakGlassUnset = audit.OrganizationBreakGlassDelete
 	ResourceOrganization  = "ORGANIZATION"
 )
 

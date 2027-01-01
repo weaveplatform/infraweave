@@ -15,6 +15,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -474,12 +475,12 @@ func (s *Service) stack(ctx context.Context, acct kernel.AccountID, slug string)
 // The audit trail's actions of the domain's writes, on its resource type.
 const (
 	ResourceType     = "AWS_INTEGRATION"
-	ActionCreate     = "aws_integration.create"
-	ActionUpdate     = "aws_integration.update"
-	ActionDelete     = "aws_integration.delete"
-	ActionAttach     = "aws_integration.attach"
-	ActionDetach     = "aws_integration.detach"
-	ActionAttachment = "aws_integration.update_attachment"
+	ActionCreate     = audit.AWSIntegrationCreate
+	ActionUpdate     = audit.AWSIntegrationUpdate
+	ActionDelete     = audit.AWSIntegrationDelete
+	ActionAttach     = audit.AWSIntegrationAttach
+	ActionDetach     = audit.AWSIntegrationDetach
+	ActionAttachment = audit.AWSIntegrationUpdateAttachment
 	resourceStack    = "STACK"
 	resourceModule   = "MODULE"
 )
@@ -509,7 +510,7 @@ func (s *Service) auditAs(ctx context.Context, p kernel.Principal, action, event
 	}{i.Name, i.RoleARN, i.Legacy})
 	e := kernel.AuditEntry{
 		AccountID: p.AccountID.ULID,
-		Actor:     actorOf(p),
+		Actor:     audit.ActorOf(p),
 		Action:    action,
 		EventType: event,
 		AffectedResource: kernel.AuditResource{
@@ -523,17 +524,4 @@ func (s *Service) auditAs(ctx context.Context, p kernel.Principal, action, event
 		e.RelatedResource = &kernel.AuditResource{Type: kind, ID: related.ID.String()}
 	}
 	return s.store.Audit(ctx, e) //nolint:wrapcheck // the store names the write
-}
-
-// Actor is the audit trail's username of a change a run makes.
-const Actor = "infraweave"
-
-func actorOf(p kernel.Principal) kernel.AuditActor {
-	switch {
-	case p.Kind == kernel.PrincipalRun:
-		return kernel.AuditActor{Username: Actor, Run: p.ActorID}
-	case p.Login != "":
-		return kernel.AuditActor{Username: p.Login}
-	}
-	return kernel.AuditActor{Username: p.ActorID.String()}
 }

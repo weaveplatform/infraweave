@@ -11,6 +11,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -206,7 +207,7 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, ins []Input, a
 			if err := s.store.Create(ctx, d); err != nil {
 				return createError(err, d)
 			}
-			if err := s.audit(ctx, p, "create", "CREATE", d, nil); err != nil {
+			if err := s.audit(ctx, p, audit.StackDependencyCreate, "CREATE", d, nil); err != nil {
 				return err
 			}
 		}
@@ -321,7 +322,7 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, id string, exp
 		if err := s.store.Write(ctx, d); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.audit(ctx, p, "update", "UPDATE", d, map[string]bool{"triggerAlways": triggerAlways})
+		return s.audit(ctx, p, audit.StackDependencyUpdate, "UPDATE", d, map[string]bool{"triggerAlways": triggerAlways})
 	})
 	return d, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -341,7 +342,7 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, id string, exp
 		if err := s.store.Delete(ctx, p.AccountID, d.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.audit(ctx, p, "delete", "DELETE", d, nil)
+		return s.audit(ctx, p, audit.StackDependencyDelete, "DELETE", d, nil)
 	})
 	return d, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -383,7 +384,7 @@ func (s *Service) ReferenceSpaceOf(ctx context.Context, acct kernel.AccountID, i
 // by ID and name.
 //
 // ref: report 18 § "4.2 Operations"
-func (s *Service) audit(ctx context.Context, p kernel.Principal, verb, event string, d Dependency, body any) error {
+func (s *Service) audit(ctx context.Context, p kernel.Principal, action, event string, d Dependency, body any) error {
 	// Plain fields, so they always encode.
 	meta, _ := json.Marshal(struct {
 		ID                 string `json:"id"`
@@ -394,8 +395,8 @@ func (s *Service) audit(ctx context.Context, p kernel.Principal, verb, event str
 	}{d.ID.String(), d.Stack.Slug, d.Stack.Name, d.DependsOn.Slug, d.DependsOn.Name})
 	e := kernel.AuditEntry{
 		AccountID: p.AccountID.ULID,
-		Actor:     actorOf(p),
-		Action:    ResourceAction + "." + verb,
+		Actor:     audit.ActorOf(p),
+		Action:    action,
 		EventType: event,
 		AffectedResource: kernel.AuditResource{
 			Type: ResourceType, ID: d.ID.String(), Metadata: meta,
@@ -408,25 +409,8 @@ func (s *Service) audit(ctx context.Context, p kernel.Principal, verb, event str
 	return s.store.Audit(ctx, e) //nolint:wrapcheck // the store names the write
 }
 
-// ResourceType is the audit trail's resource type of a dependency, and
-// ResourceAction the resource its entries' actions name.
-const (
-	ResourceType   = "STACK_DEPENDENCY"
-	ResourceAction = "stack_dependency"
-)
-
-// actor is the audit trail's username of a change a run makes.
-const actor = "infraweave"
-
-func actorOf(p kernel.Principal) kernel.AuditActor {
-	switch {
-	case p.Kind == kernel.PrincipalRun:
-		return kernel.AuditActor{Username: actor, Run: p.ActorID}
-	case p.Login != "":
-		return kernel.AuditActor{Username: p.Login}
-	}
-	return kernel.AuditActor{Username: p.ActorID.String()}
-}
+// ResourceType is the audit trail's resource type of a dependency.
+const ResourceType = "STACK_DEPENDENCY"
 
 // reads decides what one caller may read and change, deciding each
 // space's SPACE_READ once.

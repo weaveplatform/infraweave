@@ -192,15 +192,19 @@ type Run struct {
 	Commit         stacksapi.Commit
 	// Commits are the hashes a push bundled into the run, none for a run on
 	// Commit alone.
-	Commits        []string
-	TriggeredBy    string
-	Priority       kernel.RunPriority
-	DriftDetection bool
-	RuntimeConfig  json.RawMessage
-	ResolvedConfig *runtimeconfig.Record
-	ForceApply     string
-	LocalWorkspace string
-	WorkerPool     *kernel.ULID
+	Commits []string
+	// TraceParent and TraceState are the W3C trace context of the request or
+	// job that created the run, which the store reads from the creating
+	// context; empty when it had none.
+	TraceParent, TraceState string
+	TriggeredBy             string
+	Priority                kernel.RunPriority
+	DriftDetection          bool
+	RuntimeConfig           json.RawMessage
+	ResolvedConfig          *runtimeconfig.Record
+	ForceApply              string
+	LocalWorkspace          string
+	WorkerPool              *kernel.ULID
 	// PublicWorkerPool binds public execution to its installation identity
 	// across apply and replan; nil before the first public assignment.
 	PublicWorkerPool *kernel.ULID

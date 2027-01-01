@@ -17,7 +17,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
-	"github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // The limits on fetching an issuer's documents, from a URL that whoever
@@ -60,9 +60,9 @@ var algorithms = []jose.SignatureAlgorithm{
 // Verifier is port.OIDC over HTTPS, caching each issuer's JWKS.
 type Verifier struct {
 	client *http.Client
-	// transport trusts the system's roots and Options.RootCAs.
-	transport http.RoundTripper
-	now       func() time.Time
+	// trusted are the system's roots and Options.RootCAs.
+	trusted *tls.Config
+	now     func() time.Time
 
 	mu      sync.Mutex
 	issuers map[string]*issuer
@@ -104,34 +104,26 @@ func New(o Options) (*Verifier, error) {
 	if now == nil {
 		now = time.Now
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the standard library's
-	transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
-	return &Verifier{
-		client: &http.Client{
-			Timeout:   Timeout,
-			Transport: client.Transport{Dependency: client.OIDC, Next: transport},
-			CheckRedirect: func(r *http.Request, _ []*http.Request) error {
-				if r.URL.Scheme != "https" {
-					return fmt.Errorf("%w: redirected to %s", ErrIssuer, r.URL.Redacted())
-				}
-				return nil
-			},
-		},
-		transport: transport,
-		now:       now,
-		issuers:   map[string]*issuer{},
-		docs:      map[string]discovered{},
-	}, nil
+	trusted := &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+	v := &Verifier{trusted: trusted, now: now, issuers: map[string]*issuer{}, docs: map[string]discovered{}}
+	v.client = v.Client(outbound.OIDC)
+	return v, nil
 }
 
 // Client is the verifier's outbound HTTPS client, which the SAML adapter
 // fetches identity provider metadata through and the GitHub adapter
 // reaches GitHub servers through, trusting the same roots. Its requests go
 // to d.
-func (v *Verifier) Client(d client.Dependency) *http.Client {
-	c := *v.client
-	c.Transport = client.Transport{Dependency: d, Next: v.transport}
-	return &c
+func (v *Verifier) Client(d outbound.Dependency) *http.Client {
+	c := outbound.Client(outbound.New(d, v.trusted))
+	c.Timeout = Timeout
+	c.CheckRedirect = func(r *http.Request, _ []*http.Request) error {
+		if r.URL.Scheme != "https" {
+			return fmt.Errorf("%w: redirected to %s", ErrIssuer, r.URL.Redacted())
+		}
+		return nil
+	}
+	return c
 }
 
 // Verify implements port.OIDC.

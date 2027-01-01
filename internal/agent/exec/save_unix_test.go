@@ -251,8 +251,8 @@ func TestUnitExecSaveOutputs(t *testing.T) {
 				t.Fatal(err)
 			}
 			equal(t, "reports", w.events(), []string{"APPLYING started 8", "APPLYING succeeded 9"})
-			equal(t, "taken", w.w.taken[len(w.w.taken)-2:], []string{
-				"artifacts 9: artifact outputs.json", "report APPLYING succeeded",
+			equal(t, "taken", w.w.taken[len(w.w.taken)-3:], []string{
+				"artifacts 9: artifact outputs.json", "artifacts 9: observability trace-APPLYING.otlp", "report APPLYING succeeded",
 			})
 			if got := string(w.openedIn(kernel.RunStateApplying, 9, exec.OutputsArtifact)); got !=
 				c.want {

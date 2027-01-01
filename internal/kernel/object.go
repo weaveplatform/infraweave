@@ -22,3 +22,25 @@ func RunObjectKey(acct AccountID, run ULID, state RunState, version int64, name 
 func CPUProfileName(state RunState) string {
 	return "cpu-" + string(state) + ".pprof"
 }
+
+// TraceName is the name of the spans a run's worker recorded in state, the
+// observability object the runner uploads and the server reads, built here
+// so the two cannot disagree on it.
+//
+// ref: decision 0008 § "Logs and artifacts"
+func TraceName(state RunState) string { return "trace-" + string(state) + ".otlp" }
+
+// The attributes the runner marks its own spans with, which the server
+// reads a span's type and state by, and the span types.
+const (
+	SpanTypeAttribute  = "infraweave.span.type"
+	SpanStateAttribute = "infraweave.run.state"
+	// SpansDroppedAttribute is on a state's span when its object held more
+	// than the largest the server takes: how many of the tool's spans the
+	// runner left out.
+	SpansDroppedAttribute = "infraweave.spans_dropped"
+
+	SpanTypeRoot  = "INFRAWEAVE_ROOT"
+	SpanTypeState = "INFRAWEAVE_STATE"
+	SpanTypeHook  = "INFRAWEAVE_HOOK"
+)

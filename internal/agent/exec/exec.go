@@ -53,7 +53,10 @@ type Deps struct {
 	Workspace  string
 	Environ    []string
 	Stop       <-chan os.Signal
-	Now        func() time.Time
+	// Exports sends the run's spans to the operator's collector; nil uses
+	// http.DefaultClient.
+	Exports *http.Client
+	Now     func() time.Time
 }
 
 // Report retries: a report whose answer was lost, or that the server
@@ -108,6 +111,7 @@ func Run(ctx context.Context, h handoff.Handoff, d Deps) error {
 		return err //nolint:wrapcheck // runlog names the step
 	}
 	r := &run{h: h, d: d, log: log}
+	r.trace(ctx)
 	defer r.close(ctx)
 	watched := make(chan struct{})
 	defer close(watched)
@@ -123,7 +127,9 @@ func Run(ctx context.Context, h handoff.Handoff, d Deps) error {
 			if err := r.log.Begin(ctx, step.StateVersion); err != nil {
 				d.Log.WarnContext(ctx, "log not synced", "run", h.Run, "state", state, "error", err)
 			}
+			r.spans.begin(state)
 			rep := r.phase(ctx, state, step.StateVersion)
+			r.saveSpans(ctx, rep)
 			if err := r.log.End(ctx); err != nil {
 				d.Log.WarnContext(
 					ctx,
@@ -177,7 +183,12 @@ type run struct {
 	exposure    phaseinputs.Exposure
 	profiled    []profiled
 	profiles    int
-	stop        stop
+	spans       *spans
+	// tools takes the tool's spans; nil when it can't listen.
+	tools *collector
+	// exports are the spans on their way to the operator's collector.
+	exports sync.WaitGroup
+	stop    stop
 	// refreshed stops the federation token's refresh and waits for it to
 	// end; nil until the refresh starts. oidc holds the tokens each
 	// refresh put in the token's file.
@@ -575,7 +586,9 @@ func (r *run) commands(ctx context.Context, state wire.WorkerState) ([]step, err
 // variables set for it alone, each NAME=value.
 type step struct {
 	text, what, command string
-	env                 []string
+	// hook names the hook the step runs, as in before_plan 1.
+	hook string
+	env  []string
 }
 
 // hooks are the steps of the specification's hooks of phase, in order.
@@ -583,7 +596,10 @@ func (r *run) hooks(phase string) []step {
 	texts := r.h.Spec.Hooks[phase]
 	out := make([]step, len(texts))
 	for i, t := range texts {
-		out[i] = step{text: t, what: fmt.Sprintf("The %s hook %d of %d", phase, i+1, len(texts))}
+		out[i] = step{
+			text: t, what: fmt.Sprintf("The %s hook %d of %d", phase, i+1, len(texts)),
+			hook: fmt.Sprintf("%s %d", phase, i+1),
+		}
 	}
 	return out
 }
@@ -615,16 +631,32 @@ func (r *run) steps(ctx context.Context, lists ...[]step) string {
 			if r.halted() {
 				return ""
 			}
-			code, err := r.exec(ctx, s)
-			switch {
-			case errors.Is(err, ErrExited):
-				return fmt.Sprintf("%s ended the run's shell with exit status %d.", s.what, code)
-			case err != nil:
-				return fmt.Sprintf("%s could not run: %v.", s.what, err)
-			case code != 0:
-				return fmt.Sprintf("%s failed with exit status %d.", s.what, code)
+			if s.hook != "" {
+				r.spans.beginHook(s.hook)
+			}
+			d := r.step(ctx, s)
+			if s.hook != "" {
+				r.spans.endHook(d)
+			}
+			if d != "" {
+				return d
 			}
 		}
+	}
+	return ""
+}
+
+// step runs s in the session and answers the report's details of its
+// failure; empty when it succeeds.
+func (r *run) step(ctx context.Context, s step) string {
+	code, err := r.exec(ctx, s)
+	switch {
+	case errors.Is(err, ErrExited):
+		return fmt.Sprintf("%s ended the run's shell with exit status %d.", s.what, code)
+	case err != nil:
+		return fmt.Sprintf("%s could not run: %v.", s.what, err)
+	case code != 0:
+		return fmt.Sprintf("%s failed with exit status %d.", s.what, code)
 	}
 	return ""
 }
@@ -775,6 +807,15 @@ func (r *run) close(ctx context.Context) {
 	if r.shell != nil {
 		_ = r.shell.close()
 	}
+	if r.tools != nil {
+		r.tools.close()
+	}
+	// What the after_run hooks did is left, which the worker API takes no
+	// object of, since the run has ended.
+	if data, err := r.spans.take(r.resource(), "", MaxTrace); err == nil {
+		r.export(ctx, data)
+	}
+	r.exports.Wait()
 	if err := r.log.Close(ctx); err != nil {
 		r.d.Log.WarnContext(ctx, "log not flushed", "run", r.h.Run, "error", err)
 	}

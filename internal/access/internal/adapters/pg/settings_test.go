@@ -318,7 +318,7 @@ func TestAccRequestPersonalAPIKeys(t *testing.T) {
 	x := seed(t, db, "raviga-two")
 	if err := x.s.RequestPersonalAPIKeys(ctx, kernel.AuditEntry{
 		AccountID:        x.acct.ULID,
-		Actor:            kernel.AuditActor{Username: "alice"},
+		Actor:            kernel.AuditActor{Username: "oidc::alice"},
 		Action:           settings.ActionRequestPersonalAPIKeys,
 		EventType:        "NONE",
 		AffectedResource: kernel.AuditResource{Type: settings.ResourceAccount, ID: x.acct.String()},

@@ -93,11 +93,11 @@ func (w *world) samples(name string) map[string]int64 {
 }
 
 // artifacts are the records the fake worker took, as "artifacts
-// <version>: <kind> <name>, ...".
+// <version>: <kind> <name>, ...", without the states' traces.
 func (w *world) artifacts() []string {
 	var out []string
 	for _, e := range w.w.taken {
-		if strings.HasPrefix(e, "artifacts ") {
+		if strings.HasPrefix(e, "artifacts ") && !strings.Contains(e, "observability trace-") {
 			out = append(out, e)
 		}
 	}

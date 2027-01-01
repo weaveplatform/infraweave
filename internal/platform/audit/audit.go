@@ -15,9 +15,10 @@ var (
 	// ErrNoTransaction reports a Record made outside a transaction, whose
 	// entry could outlive or miss the change it describes.
 	ErrNoTransaction = errors.New("audit entry recorded outside a transaction")
-	// ErrEntry reports an entry without an account, actor, action, event
-	// type or affected resource, or with a related resource without a type
-	// or ID.
+	// ErrEntry reports an entry without an account, action, event type or
+	// affected resource, with an actor that is neither infraweave nor
+	// <source>::<identity>, with a related resource without a type or ID,
+	// or with a body that isn't JSON.
 	ErrEntry = errors.New("invalid audit entry")
 )
 
@@ -31,8 +32,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, nullif($14, ''),
 // Record inserts e into its account's trail inside the transaction on ctx,
 // so the entry exists exactly when the change does; without a transaction
 // it returns ErrNoTransaction. It assigns the entry's ID, sets CreatedAt
-// when it is zero, and returns the entry as stored. Body is stored as
-// given.
+// when it is zero, and returns the entry as stored. Each secret of the
+// action's request in Body is stored as its hash.
 func Record(ctx context.Context, e kernel.AuditEntry) (kernel.AuditEntry, error) {
 	if err := validate(e); err != nil {
 		return kernel.AuditEntry{}, err
@@ -40,7 +41,11 @@ func Record(ctx context.Context, e kernel.AuditEntry) (kernel.AuditEntry, error)
 	if !tx.In(ctx) {
 		return kernel.AuditEntry{}, ErrNoTransaction
 	}
-	e.ID = kernel.NewULID()
+	body, err := sanitize(e.Action, e.Body)
+	if err != nil {
+		return kernel.AuditEntry{}, err
+	}
+	e.Body, e.ID = body, kernel.NewULID()
 	if e.CreatedAt.IsZero() {
 		e.CreatedAt = time.Now()
 	}
@@ -48,7 +53,7 @@ func Record(ctx context.Context, e kernel.AuditEntry) (kernel.AuditEntry, error)
 	if e.RelatedResource != nil {
 		related = *e.RelatedResource
 	}
-	_, err := tx.Q(ctx, nil).Exec(ctx, insert, e.AccountID, e.ID, e.Actor.Username, e.Actor.Run,
+	_, err = tx.Q(ctx, nil).Exec(ctx, insert, e.AccountID, e.ID, e.Actor.Username, e.Actor.Run,
 		e.Action, e.EventType, e.AffectedResource.Type, e.AffectedResource.ID,
 		jsonb(e.AffectedResource.Metadata), text(related.Type), text(related.ID),
 		jsonb(related.Metadata), jsonb(e.Body), e.RemoteIP, e.IdentityULID, e.OwnerLogin,
@@ -65,7 +70,7 @@ func Record(ctx context.Context, e kernel.AuditEntry) (kernel.AuditEntry, error)
 
 func validate(e kernel.AuditEntry) error {
 	switch {
-	case e.AccountID.IsZero(), e.Actor.Username == "", e.Action == "", e.EventType == "",
+	case e.AccountID.IsZero(), !named(e.Actor.Username), e.Action == "", e.EventType == "",
 		e.AffectedResource.Type == "", e.AffectedResource.ID == "",
 		e.RelatedResource != nil && (e.RelatedResource.Type == "" || e.RelatedResource.ID == ""):
 		return fmt.Errorf("%w: account %s, actor %q, action %q, event type %q, affected %s %q",

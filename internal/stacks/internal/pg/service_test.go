@@ -150,7 +150,7 @@ func newFixture(t *testing.T) fixture {
 	sp := &spaces{ids: map[string]kernel.ULID{"acme": acct.ULID, "team": team, "hidden": hidden}}
 	principal := func(login string) kernel.Principal {
 		return kernel.Principal{
-			Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: acct, Login: login,
+			Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: acct, Login: login, Source: "oidc", Identity: login,
 		}
 	}
 	admin, writer, reader := principal("admin"), principal("writer"), principal("reader")

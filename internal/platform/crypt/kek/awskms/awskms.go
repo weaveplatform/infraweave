@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -12,6 +13,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/kms/types"
 
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // Provider wraps data keys with AWS KMS Encrypt and Decrypt under one KMS
@@ -28,7 +30,7 @@ func New(ctx context.Context, c kek.AWSKMSConfig, opts ...func(*kms.Options)) (*
 	if err := (kek.Config{Provider: kek.AWSKMS, AWSKMS: c}).Validate(); err != nil {
 		return nil, err //nolint:wrapcheck // names its key
 	}
-	client, err := NewClient(ctx, c.Region, opts...)
+	client, err := NewClient(ctx, outbound.KEK, c.Region, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("%s:%s: %w", kek.AWSKMS, c.KeyID, err)
 	}
@@ -37,8 +39,8 @@ func New(ctx context.Context, c kek.AWSKMSConfig, opts ...func(*kms.Options)) (*
 
 // NewClient returns a KMS client in region, or the SDK's when region is
 // empty, with credentials from the SDK's default chain. The awskms signing
-// backend calls KMS through it too.
-func NewClient(ctx context.Context, region string, opts ...func(*kms.Options)) (*kms.Client, error) {
+// backend calls KMS through it too. Its calls count as d's.
+func NewClient(ctx context.Context, d outbound.Dependency, region string, opts ...func(*kms.Options)) (*kms.Client, error) {
 	var load []func(*config.LoadOptions) error
 	if region != "" {
 		load = append(load, config.WithRegion(region))
@@ -47,7 +49,9 @@ func NewClient(ctx context.Context, region string, opts ...func(*kms.Options)) (
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the caller names the key
 	}
-	return kms.NewFromConfig(cfg, opts...), nil
+	return kms.NewFromConfig(cfg, append(slices.Clone(opts), func(o *kms.Options) {
+		o.HTTPClient = outbound.Wrap(d, o.HTTPClient)
+	})...), nil
 }
 
 // Ref is awskms:<key ID>, as secrets.kek.awskms.key_id names it.

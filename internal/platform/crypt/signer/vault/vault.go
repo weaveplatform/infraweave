@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
 	kekvault "github.com/weaveplatform/infraweave/internal/platform/crypt/kek/vault"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // keyTypes are the Transit key types that sign each algorithm.
@@ -66,7 +67,7 @@ func New(ctx context.Context, c kek.VaultConfig, ref string, alg jose.SignatureA
 		return nil, fmt.Errorf("%w: %s: want <mount>/<key name>/<version>", signer.ErrRef, s.ref)
 	}
 	s.mount, s.name = ref[:j], ref[j+1:i]
-	if s.client, err = kekvault.NewClient(c, o); err != nil {
+	if s.client, err = kekvault.NewClient(outbound.Signer, c, o); err != nil {
 		return nil, err //nolint:wrapcheck // names its key
 	}
 	// A key's versions are objects only for an asymmetric type; a

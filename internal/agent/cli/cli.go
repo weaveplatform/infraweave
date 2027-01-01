@@ -20,6 +20,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/agent/executor/docker"
 	"github.com/weaveplatform/infraweave/internal/agent/initcommand"
 	"github.com/weaveplatform/infraweave/internal/agent/launcher"
+	"github.com/weaveplatform/infraweave/internal/agent/resources"
 	"github.com/weaveplatform/infraweave/internal/agent/runner"
 	"github.com/weaveplatform/infraweave/internal/agent/wire"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
@@ -109,7 +110,7 @@ func launch(cmd *cobra.Command, d deps) error {
 	l, err := launcher.NewContext(ctx, launcher.Deps{
 		Config: lc, Doer: d.doer, Executor: e, Log: log,
 		Version: buildinfo.Version(), OS: runtime.GOOS, Arch: runtime.GOARCH,
-		Inputs: launcher.Host{Config: lc},
+		Inputs: launcher.Host{Config: lc}, Resources: resources.New(lc.CacheDir),
 	})
 	if err != nil {
 		return err //nolint:wrapcheck // launcher names the setting

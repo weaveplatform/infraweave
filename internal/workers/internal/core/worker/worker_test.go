@@ -170,7 +170,7 @@ func (s *store) Resume(_ context.Context, w worker.Worker) error {
 	return nil
 }
 
-func (s *store) Seen(_ context.Context, id kernel.ULID, serial int64, busy bool, version string, now time.Time) (worker.Worker, int64, error) {
+func (s *store) Seen(_ context.Context, id kernel.ULID, serial int64, beat worker.Heartbeat, now time.Time) (worker.Worker, int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.down("Seen"); err != nil {
@@ -183,9 +183,9 @@ func (s *store) Seen(_ context.Context, id kernel.ULID, serial int64, busy bool,
 	if serial <= 0 || serial != w.Serial || serial != s.pools[w.Pool].Serial {
 		return worker.Worker{}, 0, worker.ErrNotFound
 	}
-	w.LastSeenAt, w.Busy, w.Offline = now, busy, false
-	if version != "" {
-		w.Version = version
+	w.LastSeenAt, w.Busy, w.Offline = now, beat.Busy, false
+	if beat.Version != "" {
+		w.Version = beat.Version
 	}
 	w.Polls++
 	s.workers[id] = w

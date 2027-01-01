@@ -13,6 +13,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/blobs"
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
 )
@@ -52,6 +53,7 @@ func measure(meters metric.MeterProvider, d Domains, q *queue.Queue, db *sql.DB)
 		runsErr, workersErr, stateErr, depthsErr, storedErr, orphansErr,
 		d.Policies.Measure(meters.Meter("infraweave/policies")),
 		db.Measure(meter),
+		outbound.Measure(meters.Meter("infraweave/outbound")),
 		poolGauge(meter, db.Primary(), db.Read()),
 	); err != nil {
 		return nil, fmt.Errorf("metrics: %w", err)

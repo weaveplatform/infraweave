@@ -19,6 +19,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // Bucket is an S3 bucket, on AWS or an S3-compatible service.
@@ -52,6 +53,7 @@ func New(ctx context.Context, c objectstore.S3Config, bucket string, partSize in
 			o.BaseEndpoint = aws.String(c.Endpoint)
 		}
 		o.UsePathStyle = c.PathStyle
+		o.HTTPClient = outbound.Wrap(outbound.ObjectStore, o.HTTPClient)
 		// Every write carries its SHA-256 explicitly; the SDK adds no
 		// checksum of its own.
 		o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired

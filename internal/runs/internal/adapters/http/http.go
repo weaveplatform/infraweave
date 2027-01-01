@@ -24,6 +24,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/logs"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/review"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/traces"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/trigger"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/usage"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -41,6 +42,7 @@ type Server struct {
 	// list as unavailable.
 	moduleRange *read.ModuleRange
 	usage       *usage.Service
+	traces      *traces.Service
 }
 
 // New returns the partial over the trigger, read, control, logs and
@@ -483,13 +485,17 @@ func runOf(v read.View) api.Run {
 		StackId:                   stack,
 		State:                     api.RunState(r.State),
 		SupportsDetailedResources: v.DetailedResources,
-		Title:                     title,
-		ExpectFailure:             r.ExpectFailure,
-		TriggeredBy:               triggeredBy,
-		TriggeredRuns:             linksOf(v.Chain.Triggered),
-		Type:                      api.RunType(r.Type),
-		UpdatedAt:                 unix(r.UpdatedAt.Unix()),
-		WorkflowId:                r.WorkflowID().String(),
+		ObservabilityStatus: &api.RunObservabilityStatus{
+			Traces:  api.ObservabilityProcessingStatus(v.Traces),
+			Metrics: api.ObservabilityProcessingStatus(read.TracesUnavailable),
+		},
+		Title:         title,
+		ExpectFailure: r.ExpectFailure,
+		TriggeredBy:   triggeredBy,
+		TriggeredRuns: linksOf(v.Chain.Triggered),
+		Type:          api.RunType(r.Type),
+		UpdatedAt:     unix(r.UpdatedAt.Unix()),
+		WorkflowId:    r.WorkflowID().String(),
 	}
 }
 

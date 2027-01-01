@@ -15,24 +15,25 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 )
 
 // The organization trail's actions of the tag, and the resource types they
 // affect.
 const (
-	ActionUpdate         = "organization.update"
-	ActionAccountCreate  = "account.create"
-	ActionAccountClaim   = "account.claim"
-	ActionAccountUpdate  = "account.update"
-	ActionAccountDelete  = "account.delete"
-	ActionLimitSet       = "account.limit_set"
-	ActionLimitClear     = "account.limit_clear"
-	ActionDeactivate     = "member.deactivate"
-	ActionAdminGrant     = "member.organization_admin_grant"
-	ActionAdminRevoke    = "member.organization_admin_revoke"
-	ActionKeyCreate      = "organization_key.create"
-	ActionKeyDisable     = "organization_key.disable"
-	ActionKeyDelete      = "organization_key.delete"
+	ActionUpdate         = audit.OrganizationUpdate
+	ActionAccountCreate  = audit.AccountCreate
+	ActionAccountClaim   = audit.AccountClaim
+	ActionAccountUpdate  = audit.AccountUpdate
+	ActionAccountDelete  = audit.AccountDelete
+	ActionLimitSet       = audit.AccountLimitSet
+	ActionLimitClear     = audit.AccountLimitClear
+	ActionDeactivate     = audit.MemberDeactivate
+	ActionAdminGrant     = audit.MemberOrganizationAdminGrant
+	ActionAdminRevoke    = audit.MemberOrganizationAdminRevoke
+	ActionKeyCreate      = audit.OrganizationKeyCreate
+	ActionKeyDisable     = audit.OrganizationKeyDisable
+	ActionKeyDelete      = audit.OrganizationKeyDelete
 	ResourceOrganization = "ORGANIZATION"
 	ResourceAccount      = "ACCOUNT"
 	ResourceMember       = "MEMBER"

@@ -149,7 +149,7 @@ func TestUnitDeliveryReplay(t *testing.T) {
 			}
 			admin := &adminStore{s: f.store}
 			f.svc.d.Admin = admin
-			p := kernel.Principal{AccountID: f.store.d.Account, ActorID: kernel.NewULID(), Kind: principal}
+			p := kernel.Principal{AccountID: f.store.d.Account, ActorID: kernel.NewULID(), Kind: principal, Source: "api", Identity: "01KEY"}
 			out, err := f.svc.Replay(t.Context(), p, f.store.d.Integration, f.store.d.ID, "127.0.0.1")
 			if err != nil {
 				t.Fatal(err)

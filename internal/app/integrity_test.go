@@ -45,7 +45,7 @@ func TestAccOrphans(t *testing.T) {
 	if err := d.Features.Seed(ctx); err != nil {
 		t.Fatal(err)
 	}
-	op := kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOperator})
+	op := kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOperator, Source: "api", Identity: "key"})
 	if _, err := d.Access.OperatorAPI().
 		OrganizationCreate(op, opapi.OrganizationCreateRequestObject{
 			Body: &opapi.OrganizationCreateInput{

@@ -608,6 +608,9 @@ paths:
         rule. The rules apply while the account manages its users; under login
         policies the policies decide each request.
       operationId: managedUserGroupIntegrationCreate
+      x-infraweave-audit-action: managed_user_group_integration.create
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_CREATE
       x-infraweave-subject: account
@@ -670,6 +673,9 @@ paths:
         Delete the integration and answer it as it was. The people in the channel
         lose what it gave them at their next request.
       operationId: managedUserGroupIntegrationDelete
+      x-infraweave-audit-action: managed_user_group_integration.delete
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_DELETE
       x-infraweave-subject: account
@@ -775,6 +781,9 @@ paths:
         and keep the rest; null resets a member to its default. It runs
         through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: managedUserGroupIntegrationPatch
+      x-infraweave-audit-action: managed_user_group_integration.update
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
       x-infraweave-subject: account
@@ -840,6 +849,9 @@ paths:
         its access rules, as managedUserGroupIntegrationCreate sets them. Its
         type never changes. The change holds from the channel's next request.
       operationId: managedUserGroupIntegrationUpdate
+      x-infraweave-audit-action: managed_user_group_integration.update
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
       x-infraweave-subject: account
@@ -963,6 +975,9 @@ paths:
         the caller does not administer, answers 422 validation-failed naming the
         element, and nothing is created.
       operationId: managedUserGroupCreateV2
+      x-infraweave-audit-action: managed_user_group.create
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_CREATE
       x-infraweave-subject: account
@@ -1024,6 +1039,9 @@ paths:
         Delete the account's managed user group and answer it as it was. Its
         members stay managed users of the account.
       operationId: managedUserGroupDelete
+      x-infraweave-audit-action: managed_user_group.delete
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_DELETE
       x-infraweave-subject: account
@@ -1130,6 +1148,9 @@ paths:
         and keep the rest; null resets a member to its default. It runs
         through managedUserGroupUpdateV2, so it validates and persists as the PUT does.
       operationId: managedUserGroupPatch
+      x-infraweave-audit-action: managed_user_group.update
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
       x-infraweave-subject: account
@@ -1193,6 +1214,9 @@ paths:
       description: >-
         Set the description of the account's managed user group.
       operationId: managedUserGroupUpdateV2
+      x-infraweave-audit-action: managed_user_group.update
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
       x-infraweave-subject: account
@@ -1366,6 +1390,9 @@ paths:
         Nothing is delivered (no e-mail is sent): the request is recorded on the
         account's audit trail as managed_user.request_invite. Answers true.
       operationId: managedUserRequestInvite
+      x-infraweave-audit-action: managed_user.request_invite
+      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -1483,6 +1510,9 @@ paths:
         the caller does not administer, answers 422 validation-failed naming the
         element, and nothing is created.
       operationId: managedUserInviteV2
+      x-infraweave-audit-action: managed_user.invite
+      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_INVITE
       x-infraweave-subject: account
@@ -1547,6 +1577,9 @@ paths:
         in it are disabled as DEPROVISIONED. They stay a member of the
         organization, and keep their seat while another account admits them.
       operationId: managedUserDelete
+      x-infraweave-audit-action: managed_user.delete
+      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_DELETE
       x-infraweave-subject: account
@@ -1658,6 +1691,9 @@ paths:
         and keep the rest; null resets a member to its default. It runs
         through managedUserUpdate, so it validates and persists as the PUT does.
       operationId: managedUserPatch
+      x-infraweave-audit-action: managed_user.update
+      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_UPDATE
       x-infraweave-subject: account
@@ -1727,6 +1763,9 @@ paths:
         the caller does not administer answers 422 validation-failed naming the
         rule.
       operationId: managedUserUpdate
+      x-infraweave-audit-action: managed_user.update
+      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_UPDATE
       x-infraweave-subject: account
@@ -1852,6 +1891,9 @@ paths:
         so restarts its 24 hours; nothing is delivered. A managed user who has
         accepted their invitation, or has none, answers 409 invalid-state.
       operationId: managedUserResendInvite
+      x-infraweave-audit-action: managed_user.resend_invite
+      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_INVITE
       x-infraweave-subject: account
@@ -1963,6 +2005,9 @@ paths:
         the account's audit trail as managed_user.request_role_change. Answers
         true.
       operationId: managedUserRequestRoleChange
+      x-infraweave-audit-action: managed_user.request_role_change
+      x-infraweave-audit-resource-type: SPACE
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: path:spaceId:space

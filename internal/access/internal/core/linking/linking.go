@@ -11,6 +11,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/organization"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/sso"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 )
 
 // TTL is how long a link waits for its two sign-ins.
@@ -21,9 +22,9 @@ const TTL = time.Hour
 // The organization trail's actions of identity linking, and the resource
 // types they affect.
 const (
-	ActionCreate     = "member.link_create"
-	ActionMerge      = "member.merge"
-	ActionUnlink     = "identity.unlink"
+	ActionCreate     = audit.MemberLinkCreate
+	ActionMerge      = audit.MemberMerge
+	ActionUnlink     = audit.IdentityUnlink
 	ResourceMember   = "MEMBER"
 	ResourceIdentity = "IDENTITY"
 )

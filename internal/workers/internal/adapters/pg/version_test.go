@@ -1,6 +1,7 @@
 package pg_test
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -21,9 +22,37 @@ func TestAccPollStoresTheVersion(t *testing.T) {
 	for _, tc := range []struct{ polled, want string }{
 		{"", w.Version}, {"9.8.7", "9.8.7"}, {"", "9.8.7"},
 	} {
-		got, _, err := f.store.Seen(t.Context(), w.ID, w.Serial, false, tc.polled, time.Now())
+		got, _, err := f.store.Seen(t.Context(), w.ID, w.Serial, worker.Heartbeat{Version: tc.polled}, time.Now())
 		if err != nil || got.Version != tc.want {
 			t.Errorf("polled %q: version %q, %v, want %q", tc.polled, got.Version, err, tc.want)
+		}
+	}
+}
+
+// TestAccPollStoresTheResources polls without figures, which keeps the last
+// reported and their time, and with them, which replaces both.
+func TestAccPollStoresTheResources(t *testing.T) {
+	f := newFixture(t)
+	p, err := f.svc.Create(t.Context(), f.admin, pool.Input{Name: "Builders"}, f.csr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, at := f.newWorker(t, p, time.Now()), time.Now().UTC().Truncate(time.Second)
+	first := worker.Resources{CPUUtilization: 0.25, MemoryUsed: 1 << 40, MemoryTotal: 1 << 41, DiskUsed: 3, DiskTotal: 4}
+	idle := worker.Resources{}
+	want := first
+	want.At = at.Add(time.Minute)
+	zero := worker.Resources{At: at.Add(3 * time.Minute)}
+	for i, tc := range []struct{ polled, want *worker.Resources }{{nil, nil}, {&first, &want}, {nil, &want}, {&idle, &zero}} {
+		got, _, err := f.store.Seen(t.Context(), w.ID, w.Serial, worker.Heartbeat{Resources: tc.polled}, at.Add(time.Duration(i)*time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Resources != nil {
+			got.Resources.At = got.Resources.At.UTC()
+		}
+		if !reflect.DeepEqual(got.Resources, tc.want) {
+			t.Errorf("poll %d: %+v, want %+v", i, got.Resources, tc.want)
 		}
 	}
 }
@@ -41,7 +70,7 @@ func TestAccVersionStatusSearch(t *testing.T) {
 	}
 	for i, v := range versions {
 		w := f.newWorker(t, p, time.Now().Add(time.Duration(i)*time.Second))
-		if _, _, err := f.store.Seen(t.Context(), w.ID, w.Serial, false, v, time.Now()); err != nil {
+		if _, _, err := f.store.Seen(t.Context(), w.ID, w.Serial, worker.Heartbeat{Version: v}, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}

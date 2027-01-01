@@ -1,0 +1,16 @@
+# Applied to the generators' copy of the API document alone. oapi-codegen
+# makes every writeOnly property an optional pointer, a required one too, so
+# a client could leave out a secret the API requires.
+overlay: 1.0.0
+info:
+  title: Go generation of the API
+  version: 1.0.0
+actions:
+  - target: $.components.schemas..[?(@.writeOnly == true)]
+    update:
+      writeOnly: false
+  # The client names each operation's answer <Operation>Response, which the
+  # schema of runTraceSpans' answer is called in the API too.
+  - target: $.components.schemas.RunTraceSpansResponse
+    update:
+      x-go-name: RunTraceSpansResult

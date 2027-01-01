@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
@@ -15,7 +16,7 @@ import (
 // ActionRollback is the audit action of a state rollback.
 //
 // ref: decision 0010 § "Rollback, searches and retention"
-const ActionRollback = "stack.state_rollback"
+const ActionRollback = audit.StackStateRollback
 
 // ErrNoVersion reports a rollback's target that the stack's default
 // workspace does not hold: an ID that names no version of it, or one
@@ -151,7 +152,7 @@ func rolledBack(p kernel.Principal, remoteIP string, v Version) kernel.AuditEntr
 	}{DefaultName, v.ID.String(), v.RolledBackFrom.String()})
 	return kernel.AuditEntry{
 		AccountID: p.AccountID.ULID,
-		Actor:     actorOf(p),
+		Actor:     audit.ActorOf(p),
 		Action:    ActionRollback,
 		EventType: "UPDATE",
 		AffectedResource: kernel.AuditResource{

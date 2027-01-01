@@ -38,7 +38,7 @@ func newOffice(t *testing.T) *office {
 		t: t, db: db, a: d, acct: acct, b: mustNew(t, Deps{DB: db.Primary(), Settings: DefaultSettings()}),
 		admin: claimed(t, d, db, acct), spaces: map[string]kernel.ULID{"top": acct.ID.ULID, "dev": dev.ID},
 	}
-	o.admin.Login = "alice"
+	o.admin.Login, o.admin.Source, o.admin.Identity = "alice", "oidc", "alice"
 	o.dev = dev.Slug
 	for _, sp := range []struct{ name, under string }{{"Team", dev.Slug}, {"Isolated", acct.Slug.String()}} {
 		made, err := d.spaces.Create(t.Context(), admin(acct.ID), sp.under, space.Space{Name: sp.name, InheritEntities: sp.name == "Team"})

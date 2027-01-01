@@ -229,7 +229,7 @@ func (r *rollbackSteps) audited(ctx context.Context, n int, slug, tenant string)
 			AND affected_metadata::jsonb->>'versionId' <> ''
 			AND affected_metadata::jsonb->>'rolledBackFrom' <> ''
 			AND coalesce(remote_ip, '') <> ''`,
-		[]any{acct, stack.String(), harness.Tenants[tenant].Key}, &got); err != nil {
+		[]any{acct, stack.String(), harness.Tenants[tenant].Actor()}, &got); err != nil {
 		return err
 	}
 	if got != n {

@@ -122,7 +122,7 @@ func TestAccWebhookRotation(t *testing.T) {
 	if err := f.db.QueryRow(ctx, `SELECT count(*) FROM audit_trail_entries WHERE account_id=$1 AND
 		action='vcs_integration.rotate_webhook_secret' AND actor_username=$2 AND event_type='UPDATE'
 		AND affected_type='VCS_INTEGRATION' AND affected_id=$3 AND remote_ip='192.0.2.1' AND body IS NULL`,
-		f.acct, f.admin.Login, in.ID.String()).Scan(&audits); err != nil || audits != 2 {
+		f.acct, "oidc::"+f.admin.Login, in.ID.String()).Scan(&audits); err != nil || audits != 2 {
 		t.Fatal("rotation audit", audits, err)
 	}
 	for _, secret := range [][]byte{[]byte("hook-secret"), current.Reveal(), second.Current} {

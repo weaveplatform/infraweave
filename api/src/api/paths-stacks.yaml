@@ -1160,6 +1160,7 @@ components:
           type: string
         value:
           type: string
+          writeOnly: true
       required:
         - key
         - value
@@ -1173,6 +1174,7 @@ components:
           description: Key of an environment variable
           type: string
         value:
+          writeOnly: true
           description: Value of an environment variable
           type: string
       required:
@@ -6713,6 +6715,7 @@ components:
           x-terraform:
             - spacelift_webhook.retry_on_failure
         secret:
+          writeOnly: true
           description: Secret to count SHA1
           nullable: true
           type: string
@@ -6761,6 +6764,8 @@ components:
         os:
           description: The operating system the launcher runs on, such as `linux`.
           type: string
+        resources:
+          $ref: '#/components/schemas/WorkerResources'
         status:
           $ref: '#/components/schemas/WorkerStatus'
         version:
@@ -6781,6 +6786,44 @@ components:
         - versionStatus
       type: object
       x-graphql-type: Worker
+    WorkerResources:
+      description: |-
+        What the worker's host uses, as its launcher last reported it.
+        Absent until a poll carried the figures: a launcher reports them on
+        Linux alone, and one that the Kubernetes controller hosts reports none.
+      properties:
+        cpuUtilization:
+          description: The share of the available CPUs in use, from 0 to 1.
+          format: double
+          type: number
+        diskTotalBytes:
+          description: The size of the file system that holds the launcher's cache directory.
+          format: int64
+          type: integer
+        diskUsedBytes:
+          description: The space in use on that file system.
+          format: int64
+          type: integer
+        memoryTotalBytes:
+          description: The host's memory, or the limit of the launcher's control group.
+          format: int64
+          type: integer
+        memoryUsedBytes:
+          description: The memory in use.
+          format: int64
+          type: integer
+        reportedAt:
+          description: Unix timestamp (in seconds) of the poll that carried the figures.
+          format: int32
+          type: integer
+      required:
+        - cpuUtilization
+        - diskTotalBytes
+        - diskUsedBytes
+        - memoryTotalBytes
+        - memoryUsedBytes
+        - reportedAt
+      type: object
     WorkerPool:
       description: WorkerPool represents a single WorkerPool.
       properties:
@@ -7049,6 +7092,9 @@ paths:
     post:
       description: Create a new stack dependency.
       operationId: stackDependencyCreate
+      x-infraweave-audit-action: stack_dependency.create
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: body:stackId:stack
@@ -7106,6 +7152,9 @@ paths:
     delete:
       description: Delete a stack dependency.
       operationId: stackDependencyDelete
+      x-infraweave-audit-action: stack_dependency.delete
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
@@ -7160,6 +7209,9 @@ paths:
         and keep the rest; null resets a member to its default. It runs
         through stackDependencyUpdate, so it validates and persists as the PUT does.
       operationId: stackDependencyPatch
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
@@ -7222,6 +7274,9 @@ paths:
     put:
       description: Update an existing stack dependency.
       operationId: stackDependencyUpdate
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
@@ -7287,6 +7342,9 @@ paths:
     post:
       description: Adds reference output/input
       operationId: stackDependenciesAddReference
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
@@ -7356,6 +7414,9 @@ paths:
     post:
       description: Adds multiple references output/input in a single request.
       operationId: stackDependenciesAddReferences
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
@@ -7424,6 +7485,9 @@ paths:
     post:
       description: Creates multiple stack dependencies in a single request.
       operationId: stackDependenciesCreateInBatch
+      x-infraweave-audit-action: stack_dependency.create
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: any
@@ -7484,6 +7548,9 @@ paths:
     delete:
       description: Deletes multiple references from stack dependency.
       operationId: stackDependenciesDeleteReferences
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: any
@@ -7533,6 +7600,9 @@ paths:
     put:
       description: Updates multiple references output/input in a single request.
       operationId: stackDependenciesUpdateReferences
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: any
@@ -7587,6 +7657,9 @@ paths:
     delete:
       description: Deletes reference output/input from stack dependency
       operationId: stackDependenciesDeleteReference
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:referenceId:stack_dependency_reference
@@ -7634,6 +7707,9 @@ paths:
     put:
       description: Updates reference output/input
       operationId: stackDependenciesUpdateReference
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:referenceId:stack_dependency_reference
@@ -7742,6 +7818,9 @@ paths:
         version, for a stack whose existing state infraweave takes over. The
         stack and its imported state are created together or not at all.
       operationId: stackCreate
+      x-infraweave-audit-action: stack.create
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_CREATE
       x-infraweave-subject: body:input.space
@@ -7807,6 +7886,9 @@ paths:
     delete:
       description: Delete an existing stack.
       operationId: stackDelete
+      x-infraweave-audit-action: stack.delete
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_DELETE
       x-infraweave-subject: path:stackId:stack
@@ -7922,6 +8004,9 @@ paths:
         and keep the rest; null resets a member to its default. It runs
         through stackUpdate, so it validates and persists as the PUT does.
       operationId: stackPatch
+      x-infraweave-audit-action: stack.update
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
       x-infraweave-forbidden: "unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack"
@@ -7985,6 +8070,9 @@ paths:
     put:
       description: Update an existing stack.
       operationId: stackUpdate
+      x-infraweave-audit-action: stack.update
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
       x-infraweave-forbidden: "unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack"
@@ -8395,6 +8483,9 @@ paths:
         the elements of their kind alone, and replacing an element of the
         other kind takes both.
       operationId: stackConfigAdd
+      x-infraweave-audit-action: stack.add_config
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [STACK_ADD_CONFIG, STACK_ADD_PLAINTEXT_CONFIG, STACK_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
@@ -8483,6 +8574,9 @@ paths:
         and STACK_DELETE_SECRET_CONFIG each delete the elements of their
         kind alone.
       operationId: stackConfigDelete
+      x-infraweave-audit-action: stack.delete_config
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [STACK_DELETE_CONFIG, STACK_DELETE_PLAINTEXT_CONFIG, STACK_DELETE_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
@@ -8544,6 +8638,9 @@ paths:
         the elements of their kind alone, and replacing an element of the
         other kind takes both.
       operationId: stackConfigSet
+      x-infraweave-audit-action: stack.set_config
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [STACK_ADD_CONFIG, STACK_ADD_PLAINTEXT_CONFIG, STACK_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
@@ -8673,6 +8770,9 @@ paths:
     post:
       description: Disable the stack, so it cannot create new runs.
       operationId: stackDisable
+      x-infraweave-audit-action: stack.disable
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_DISABLE
       x-infraweave-subject: path:stackId:stack
@@ -8727,6 +8827,9 @@ paths:
     post:
       description: Enable the stack.
       operationId: stackEnable
+      x-infraweave-audit-action: stack.enable
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_ENABLE
       x-infraweave-subject: path:stackId:stack
@@ -8834,6 +8937,9 @@ paths:
     post:
       description: Lock the stack for exclusive use.
       operationId: stackLock
+      x-infraweave-audit-action: stack.lock
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_LOCK
       x-infraweave-subject: path:stackId:stack
@@ -8907,6 +9013,9 @@ paths:
         upload is deleted once imported, and the import is recorded on the
         audit trail.
       operationId: stackManagedStateImport
+      x-infraweave-audit-action: stack.state_import
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_MANAGED_STATE_IMPORT
       x-infraweave-subject: path:stackId:stack
@@ -8983,6 +9092,9 @@ paths:
         created on the stack while the rollback runs, and the rollback is
         recorded on the audit trail. It answers the new version.
       operationId: stackManagedStateRollback
+      x-infraweave-audit-action: stack.state_rollback
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_MANAGED_STATE_ROLLBACK
       x-infraweave-subject: path:stackId:stack
@@ -9047,6 +9159,9 @@ paths:
         Migrate stack vendor configuration.
         Supports bidirectional migration between Terraform stacks with 'terragrunt' label and native Terragrunt.
       operationId: stackMigrateVendor
+      x-infraweave-audit-action: stack.migrate_vendor
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -9224,6 +9339,9 @@ paths:
         shares them; one without answers the proposed run of the same commit that
         has not ended, as runTrigger does.
       operationId: proposeWithOverrides
+      x-infraweave-audit-action: run.propose_with_overrides
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: RUN_PROPOSE_WITH_OVERRIDES
       x-infraweave-subject: path:stackId:stack
@@ -9290,6 +9408,9 @@ paths:
         Terraform resources then some of those resources will be recreated. Make
         sure you know exactly what you're doing!
       operationId: stackReslug
+      x-infraweave-audit-action: stack.reslug
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_RESLUG
       x-infraweave-subject: path:stackId:stack
@@ -9561,6 +9682,9 @@ paths:
         commit, against the HEAD of the Stack's tracked branch. These defaults can
         be overridden.
       operationId: runTrigger
+      x-infraweave-audit-action: run.trigger
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: RUN_TRIGGER
       x-infraweave-subject: path:stackId:stack
@@ -9747,6 +9871,9 @@ paths:
     post:
       description: Create a new ScheduledDelete for stack
       operationId: stackScheduledDeleteCreate
+      x-infraweave-audit-action: scheduled_delete.create
+      x-infraweave-audit-resource-type: SCHEDULED_DELETE
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_DELETE_CREATE
       x-infraweave-subject: path:stackId:stack
@@ -9815,6 +9942,9 @@ paths:
     delete:
       description: Delete ScheduledDelete for stack
       operationId: stackScheduledDeleteDelete
+      x-infraweave-audit-action: scheduled_delete.delete
+      x-infraweave-audit-resource-type: SCHEDULED_DELETE
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_DELETE_DELETE
       x-infraweave-subject: path:stackId:stack
@@ -9875,6 +10005,9 @@ paths:
         and keep the rest; null resets a member to its default. It runs
         through stackScheduledDeleteUpdate, so it validates and persists as the PUT does.
       operationId: stackScheduledDeletePatch
+      x-infraweave-audit-action: scheduled_delete.update
+      x-infraweave-audit-resource-type: SCHEDULED_DELETE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_DELETE_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -9941,6 +10074,9 @@ paths:
     put:
       description: Update ScheduledDelete for stack
       operationId: stackScheduledDeleteUpdate
+      x-infraweave-audit-action: scheduled_delete.update
+      x-infraweave-audit-resource-type: SCHEDULED_DELETE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_DELETE_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -10066,6 +10202,9 @@ paths:
     post:
       description: Create a new ScheduledRun for stack
       operationId: stackScheduledRunCreate
+      x-infraweave-audit-action: scheduled_run.create
+      x-infraweave-audit-resource-type: SCHEDULED_RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_RUN_CREATE
       x-infraweave-subject: path:stackId:stack
@@ -10135,6 +10274,9 @@ paths:
     delete:
       description: Delete ScheduledRun for stack
       operationId: stackScheduledRunDelete
+      x-infraweave-audit-action: scheduled_run.delete
+      x-infraweave-audit-resource-type: SCHEDULED_RUN
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_RUN_DELETE
       x-infraweave-subject: path:stackId:stack
@@ -10195,6 +10337,9 @@ paths:
         and keep the rest; null resets a member to its default. It runs
         through stackScheduledRunUpdate, so it validates and persists as the PUT does.
       operationId: stackScheduledRunPatch
+      x-infraweave-audit-action: scheduled_run.update
+      x-infraweave-audit-resource-type: SCHEDULED_RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_RUN_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -10261,6 +10406,9 @@ paths:
     put:
       description: Update ScheduledRun for stack
       operationId: stackScheduledRunUpdate
+      x-infraweave-audit-action: scheduled_run.update
+      x-infraweave-audit-resource-type: SCHEDULED_RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_RUN_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -10387,6 +10535,9 @@ paths:
     post:
       description: Create a new ScheduledTask for stack
       operationId: stackScheduledTaskCreate
+      x-infraweave-audit-action: scheduled_task.create
+      x-infraweave-audit-resource-type: SCHEDULED_TASK
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_TASK_CREATE
       x-infraweave-subject: path:stackId:stack
@@ -10451,6 +10602,9 @@ paths:
     delete:
       description: Delete ScheduledTask for stack
       operationId: stackScheduledTaskDelete
+      x-infraweave-audit-action: scheduled_task.delete
+      x-infraweave-audit-resource-type: SCHEDULED_TASK
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_TASK_DELETE
       x-infraweave-subject: path:stackId:stack
@@ -10511,6 +10665,9 @@ paths:
         and keep the rest; null resets a member to its default. It runs
         through stackScheduledTaskUpdate, so it validates and persists as the PUT does.
       operationId: stackScheduledTaskPatch
+      x-infraweave-audit-action: scheduled_task.update
+      x-infraweave-audit-resource-type: SCHEDULED_TASK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_TASK_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -10577,6 +10734,9 @@ paths:
     put:
       description: Update ScheduledTask for stack
       operationId: stackScheduledTaskUpdate
+      x-infraweave-audit-action: scheduled_task.update
+      x-infraweave-audit-resource-type: SCHEDULED_TASK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_TASK_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -11039,6 +11199,9 @@ paths:
         Set the current commit on an existing stack. The current commit is what is
         used for tasks and - by default - for triggering tracked runs (deployments).
       operationId: stackSetCurrentCommit
+      x-infraweave-audit-action: stack.set_current_commit
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_SET_CURRENT_COMMIT
       x-infraweave-subject: path:stackId:stack
@@ -11101,6 +11264,9 @@ paths:
     put:
       description: Sets or unsets star on a Stack or Module.
       operationId: starSet
+      x-infraweave-audit-action: stack.set_star
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_SET_STAR
       x-infraweave-subject: path:stackId:attachment_target
@@ -11159,6 +11325,7 @@ paths:
         Generate pre-signed state download URL for a stack.
         Requires external state access to be enabled on the stack.
       operationId: stateDownloadUrl
+      x-infraweave-audit-action: none
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_STATE_DOWNLOAD
       x-infraweave-subject: path:stackId:stack
@@ -11217,6 +11384,9 @@ paths:
     post:
       description: Sync the tracked commit of the stack.
       operationId: stackSyncCommit
+      x-infraweave-audit-action: stack.sync_commit
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_SYNC_COMMIT
       x-infraweave-subject: path:stackId:stack
@@ -11327,6 +11497,9 @@ paths:
     post:
       description: Create a Task from a command.
       operationId: taskCreate
+      x-infraweave-audit-action: task.create
+      x-infraweave-audit-resource-type: TASK
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: tasks
       x-infraweave-action: TASK_CREATE
       x-infraweave-subject: path:stackId:attachment_target
@@ -11393,6 +11566,9 @@ paths:
     post:
       description: Unlock the stack.
       operationId: stackUnlock
+      x-infraweave-audit-action: stack.unlock
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_UNLOCK
       x-infraweave-subject: path:stackId:stack
@@ -11449,6 +11625,9 @@ paths:
         Adds a webhook to a stack or a module, called at every change of state of its runs. An
         endpoint is used once per stack or module. No answer holds the secret.
       operationId: webhooksIntegrationCreate
+      x-infraweave-audit-action: webhook.create
+      x-infraweave-audit-resource-type: WEBHOOK
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: webhooks
       x-infraweave-action: STACK_WEBHOOK_CREATE
       x-infraweave-subject: path:stackId:attachment_target
@@ -11518,6 +11697,9 @@ paths:
       description: >-
         Deletes a stack's or module's webhook. A delivery that waits is not sent.
       operationId: webhooksIntegrationDelete
+      x-infraweave-audit-action: webhook.delete
+      x-infraweave-audit-resource-type: WEBHOOK
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: webhooks
       x-infraweave-action: STACK_WEBHOOK_DELETE
       x-infraweave-subject: path:stackId:attachment_target
@@ -11578,6 +11760,9 @@ paths:
         and keep the rest; null resets a member to its default. It runs
         through webhooksIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: webhooksIntegrationPatch
+      x-infraweave-audit-action: webhook.update
+      x-infraweave-audit-resource-type: WEBHOOK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: webhooks
       x-infraweave-action: STACK_WEBHOOK_UPDATE
       x-infraweave-subject: path:stackId:attachment_target
@@ -11646,6 +11831,9 @@ paths:
         Replaces the settings of a stack's or module's webhook. A secret that is left out or empty
         keeps the one stored. Switching the webhook on again counts its failed deliveries anew.
       operationId: webhooksIntegrationUpdate
+      x-infraweave-audit-action: webhook.update
+      x-infraweave-audit-resource-type: WEBHOOK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: webhooks
       x-infraweave-action: STACK_WEBHOOK_UPDATE
       x-infraweave-subject: path:stackId:attachment_target
@@ -11879,6 +12067,7 @@ paths:
     post:
       description: Search Stacks with a set of predicates, ordering and paging.
       operationId: searchStacks
+      x-infraweave-audit-action: none
       x-infraweave-feature: stacks
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -11930,6 +12119,7 @@ paths:
         stacks the predicates keep hold and how many hold each. Only stacks in
         spaces the caller may read are counted.
       operationId: searchStacksSuggestions
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -11977,6 +12167,7 @@ paths:
     post:
       description: Generate pre-signed state upload URL.
       operationId: stateUploadUrl
+      x-infraweave-audit-action: none
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_MANAGED_STATE_IMPORT
       x-infraweave-subject: any

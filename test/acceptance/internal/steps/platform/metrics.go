@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -180,8 +181,16 @@ func (s *metricSteps) orphanLock(ctx context.Context) error {
 
 func (s *metricSteps) collect(ctx context.Context) error {
 	c, err := harness.StartCollector(ctx)
-	s.collector = c
-	return err
+	if err != nil {
+		return err //nolint:wrapcheck // names the collector
+	}
+	u, err := url.Parse(c.URL)
+	if err != nil {
+		return fmt.Errorf("%w: the collector's URL: %w", harness.ErrStep, err)
+	}
+	s.collector, s.w.IDs["collector"] = c, c.URL
+	s.w.HostPorts = append(s.w.HostPorts, u.Port())
+	return nil
 }
 
 func (s *metricSteps) pushing(ctx context.Context, protocol string) error {

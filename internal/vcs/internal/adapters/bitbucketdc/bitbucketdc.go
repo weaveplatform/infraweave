@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
-	outgoing "github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/ratelimit"
@@ -88,13 +88,17 @@ var (
 
 // New returns the provider, reaching each host over TLS 1.2 or later.
 func New(o Options) *Provider {
-	tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the standard library's
-	tr.TLSClientConfig = &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12}
-	return newProvider(calllog.Transport{Provider: "BITBUCKET_DATACENTER", Log: o.Log, Next: outgoing.Transport{Dependency: outgoing.BitbucketDatacenter, Next: tr}})
+	return newProvider(
+		calllog.Transport{
+			Provider: "BITBUCKET_DATACENTER",
+			Log:      o.Log,
+			Next:     outbound.New(outbound.BitbucketDatacenter, &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12}),
+		},
+	)
 }
 
 func newProvider(rt http.RoundTripper) *Provider {
-	return &Provider{client: &http.Client{Transport: allowlist{next: rt}}}
+	return &Provider{client: outbound.Client(allowlist{next: rt})}
 }
 
 // host is an integration's API host with any context path, its REST

@@ -37,6 +37,7 @@ func newImportWorld(t *testing.T) importWorld {
 		kernel.Principal{
 			Kind: kernel.PrincipalUser, ActorID: kernel.NewULID(), AccountID: w.acct,
 			MemberID: kernel.NewMemberID(),
+			Source:   "api", Identity: "key",
 		})}
 }
 

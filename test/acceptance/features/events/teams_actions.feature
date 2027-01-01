@@ -87,7 +87,7 @@ Feature: Acting on runs from Microsoft Teams
       And it answers 200
       When "Eve" says "@infraweave trigger infra" in the Teams channel "ops" through B
       Then every Teams request is done and 1 was answered in "ops"
-      And the accountAdmin account's audit trail holds "run.trigger" by "alice, Teams user 88888888-8888-4888-8888-888888888888 (Eve)"
+      And the accountAdmin account's audit trail holds "run.trigger" by "teams::88888888-8888-4888-8888-888888888888", shown as "Eve"
 
     @op:managedUserGroupIntegrationCreate @case:failure
     Scenario: An unknown stack is explained to the person, and a channel nobody told of is looked up
@@ -112,7 +112,7 @@ Feature: Acting on runs from Microsoft Teams
       And it answers 200
       When "Grace" says "@infraweave trigger infra" in the Teams channel "ops" through A
       Then every Teams request is done and 0 were answered in "ops"
-      And the accountAdmin account's audit trail holds "run.trigger" by "alice, Teams user 66666666-6666-4666-8666-666666666666 (Grace)"
+      And the accountAdmin account's audit trail holds "run.trigger" by "teams::66666666-6666-4666-8666-666666666666", shown as "Grace"
 
     @op:policyCreatev2 @op:policyPatch @case:denial @case:success
     Scenario: Under a login policy the policy decides, and refuses when it fails
@@ -183,7 +183,7 @@ Feature: Acting on runs from Microsoft Teams
         | run.discard |
         | UNCONFIRMED |
       And every Teams request is done and 0 were answered in "ops"
-      And the accountAdmin account's audit trail holds "run.confirm" by "Teams user 66666666-6666-4666-8666-666666666666 (Grace)"
+      And the accountAdmin account's audit trail holds "run.confirm" by "teams::66666666-6666-4666-8666-666666666666", shown as "Grace"
 
     @op:managedUserGroupIntegrationCreate @op:runDiscard @case:success @case:failure
     Scenario: A discarded run stays discarded, and who comes late is told

@@ -9,6 +9,7 @@ import (
 
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -112,4 +113,12 @@ func (c *countedSpans) ExportSpans(ctx context.Context, spans []sdktrace.ReadOnl
 		c.warnings.Warn(ctx, "otlp", "trace export failed", "error", err)
 	}
 	return nil
+}
+
+// TraceContext is the W3C trace context of ctx's span, for work that carries
+// it on later, as a job and a run do; empty without one.
+func TraceContext(ctx context.Context) (parent, state string) {
+	c := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, c)
+	return c["traceparent"], c["tracestate"]
 }

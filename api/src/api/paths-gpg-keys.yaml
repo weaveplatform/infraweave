@@ -129,6 +129,9 @@ paths:
     post:
       description: Creates a new GPG key to be used for signing binaries.
       operationId: gpgKeyCreate
+      x-infraweave-audit-action: gpg_key.create
+      x-infraweave-audit-resource-type: GPG_KEY
+      x-infraweave-audit-event-type: CREATE
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -188,6 +191,9 @@ paths:
     patch:
       description: Change the members of GpgKeyUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through gpgKeyUpdate, so it validates and persists as the PUT does.
       operationId: gpgKeyPatch
+      x-infraweave-audit-action: gpg_key.update
+      x-infraweave-audit-resource-type: GPG_KEY
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: gpgKeyId
@@ -250,6 +256,9 @@ paths:
     put:
       description: Updates the description on the GPG key.
       operationId: gpgKeyUpdate
+      x-infraweave-audit-action: gpg_key.update
+      x-infraweave-audit-resource-type: GPG_KEY
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: gpgKeyId
@@ -312,6 +321,9 @@ paths:
     post:
       description: Revokes a GPG key to be used for signing binaries.
       operationId: gpgKeyRevoke
+      x-infraweave-audit-action: gpg_key.revoke
+      x-infraweave-audit-resource-type: GPG_KEY
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: gpgKeyId

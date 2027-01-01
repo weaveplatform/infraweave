@@ -170,7 +170,7 @@ func TestAccStoreWorkspaces(t *testing.T) {
 		}
 	}
 
-	p := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: acct, Login: "dave"}
+	p := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: acct, Login: "dave", Source: "oidc", Identity: "dave"}
 	find := func(in search.Input) search.Result[core.Workspace] {
 		t.Helper()
 		res, err := s.SearchWorkspaces(ctx, p, in)
@@ -290,7 +290,7 @@ func TestAccStoreWorkspaces(t *testing.T) {
 		(SELECT count(*) FROM state_locks WHERE account_id = $1 AND stack_id = $2),
 		(SELECT count(*) FROM state_broken_locks WHERE account_id = $1 AND stack_id = $2),
 		(SELECT count(*) FROM audit_trail_entries WHERE account_id = $1
-			AND action = $3 AND actor_username = 'dave' AND affected_id = $4
+			AND action = $3 AND actor_username = 'oidc::dave' AND affected_id = $4
 			AND remote_ip = '192.0.2.9')`,
 		acct, app.ID, core.ActionBreakLock, app.ID.String()).Scan(&left, &broken,
 		&entries); err != nil || left != 0 || broken != 3 || entries != 2 {

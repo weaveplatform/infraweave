@@ -548,6 +548,9 @@ paths:
         so it answers 403 installation-unsupported.
         The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionDelete
+      x-infraweave-audit-action: billing_subscription.delete
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -633,6 +636,9 @@ paths:
         so it answers 403 installation-unsupported.
         The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionCreate
+      x-infraweave-audit-action: billing_subscription.create
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -697,6 +703,9 @@ paths:
         so it answers 403 installation-unsupported.
         The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionUpdateV2
+      x-infraweave-audit-action: billing_subscription.update
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -749,6 +758,9 @@ paths:
         so it answers 403 installation-unsupported.
         The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionUpdateInfo
+      x-infraweave-audit-action: billing_subscription.update_info
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -813,6 +825,9 @@ paths:
         so it answers 403 installation-unsupported.
         The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionUpdateTier
+      x-infraweave-audit-action: billing_subscription.update_tier
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account

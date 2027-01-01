@@ -20,7 +20,7 @@ import (
 var (
 	errDown = errors.New("the database is away")
 	then    = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	caller  = kernel.Principal{AccountID: kernel.NewAccountID(), ActorID: kernel.NewULID(), Login: "octo"}
+	caller  = kernel.Principal{AccountID: kernel.NewAccountID(), ActorID: kernel.NewULID(), Login: "octo", Source: "oidc", Identity: "octo"}
 )
 
 // store keeps one account's webhooks in memory. fail names the call that
@@ -386,22 +386,13 @@ func TestUnitNoAuditEntryHoldsASecret(t *testing.T) {
 		actions = append(actions, e.Actor.Username+" "+e.Action)
 	}
 	if want := []string{
-		"octo named_webhook.create", "octo named_webhook.update", "octo named_webhook.set_headers", "octo named_webhook.delete_headers",
+		"oidc::octo named_webhook.create", "oidc::octo named_webhook.update", "oidc::octo named_webhook.set_headers", "oidc::octo named_webhook.delete_headers",
 		"infraweave named_webhook.delete",
 	}; !slices.Equal(actions, want) {
 		t.Errorf("audited %q, want %q", actions, want)
 	}
 	if got := string(f.store.audits[2].Body); got != `{"headers":["X-Token"]}` {
 		t.Errorf("setting a header is audited with %s", got)
-	}
-}
-
-func TestUnitAKeyIsAuditedByItsID(t *testing.T) {
-	f := newFixture()
-	key := caller
-	key.Login = ""
-	if _, err := f.Create(t.Context(), key, input()); err != nil || f.store.audits[0].Actor.Username != key.ActorID.String() {
-		t.Errorf("audited %+v, %v", f.store.audits, err)
 	}
 }
 
