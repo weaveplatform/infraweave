@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -298,7 +300,7 @@ func (r *runSteps) eventually(ctx context.Context, token, key, state, replica st
 				)
 			}
 			if string(run.State) != state && run.State.Terminal() {
-				return false, ended(run.State, terminalNote(run.History))
+				return false, r.refused(ctx, token, replica, r.w.IDs[key], ended(run.State, terminalNote(run.History)))
 			}
 			if string(run.State) != state {
 				return false, fmt.Errorf("%w: the run is %s", harness.ErrStep, run.State)
@@ -306,6 +308,37 @@ func (r *runSteps) eventually(ctx context.Context, token, key, state, replica st
 			return true, nil
 		},
 	)
+}
+
+// refusals are the log lines that say why federation-read.sh failed.
+var refusals = regexp.MustCompile(`^(?:federation: refused .*|curl: \(\d+\) .*)$`)
+
+// refused is cause with what the run's planning log says federation-read.sh
+// was refused with. The rest of the log stays out of it: the message goes to
+// CI's public log, and the log names the clouds' accounts.
+func (r *runSteps) refused(ctx context.Context, token, replica, run string, cause error) error {
+	resp, err := r.w.Do(ctx, replica, token, http.MethodGet, "/api/v1/runs/"+run+"/logs?sanitize=true&state=PLANNING", nil)
+	if err != nil {
+		return cause
+	}
+	var page struct {
+		Messages []struct {
+			Message string `json:"message"`
+		} `json:"messages"`
+	}
+	if resp.Status != http.StatusOK || json.Unmarshal(resp.Body, &page) != nil {
+		return cause
+	}
+	var why []string
+	for _, m := range page.Messages {
+		if line := strings.TrimSpace(m.Message); refusals.MatchString(line) {
+			why = append(why, line)
+		}
+	}
+	if len(why) == 0 {
+		return cause
+	}
+	return fmt.Errorf("%w; its log says: %s", cause, strings.Join(why, "; "))
 }
 
 // lists checks the last answer, a page of runs or a run search, against
