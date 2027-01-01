@@ -93,13 +93,19 @@ type Bench struct {
 	// The ports are chosen before anything listens, because the container
 	// that joins the runs to the machine and the tunnel need them first.
 	frontPort, serverPort, adminPort, launcherPort string
-	network                                        string
+	// held are the listeners that keep the chosen ports from other programs,
+	// containers among them, until each port's own user listens on it.
+	held    map[string]net.Listener
+	network string
 }
 
 // Start builds and starts everything. It has removed what it started when it
 // fails.
 func Start(ctx context.Context, o Options) (*Bench, error) {
 	b := &Bench{o: o}
+	if err := b.reserve(ctx); err != nil {
+		return nil, errors.Join(err, b.Close()) //nolint:contextcheck // the removal outlives an interrupt
+	}
 	for _, step := range []struct {
 		doing string
 		run   func(context.Context) error
@@ -223,23 +229,57 @@ func (b *Bench) services(ctx context.Context) error {
 	return errors.Join(errs[:]...) //nolint:wrapcheck // each names its service
 }
 
-// join picks the ports and, where Docker runs in a virtual machine, starts
-// the container whose network the runs and the tunnel share: there
-// 127.0.0.1 reaches this machine's own ports.
-func (b *Bench) join(ctx context.Context) error {
-	for _, port := range []*string{&b.frontPort, &b.serverPort, &b.adminPort, &b.launcherPort} {
-		// The listeners stay open until every port is chosen, so that no two
-		// are the same.
-		l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:0")
-		if err != nil {
-			return fmt.Errorf("find a port: %w", err)
+// reserve chooses the ports and holds them.
+func (b *Bench) reserve(ctx context.Context) error {
+	b.held = map[string]net.Listener{}
+	b.undo(func(context.Context) error {
+		for port := range b.held {
+			b.free(port)
 		}
-		defer func() { _ = l.Close() }()
-		_, *port, _ = net.SplitHostPort(l.Addr().String())
+		return nil
+	})
+	front := b.o.Port
+	if front == "" {
+		front = "0"
 	}
-	if b.o.Port != "" {
-		b.frontPort = b.o.Port
+	for _, p := range []struct {
+		port *string
+		want string
+	}{{&b.frontPort, front}, {&b.serverPort, "0"}, {&b.adminPort, "0"}, {&b.launcherPort, "0"}} {
+		port, err := b.hold(ctx, p.want)
+		if err != nil {
+			return err
+		}
+		*p.port = port
 	}
+	return nil
+}
+
+// hold listens on a port of 127.0.0.1, 0 being any free one, and answers it.
+func (b *Bench) hold(ctx context.Context, want string) (string, error) {
+	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:"+want)
+	if err != nil {
+		return "", fmt.Errorf("hold port %s: %w", want, err)
+	}
+	_, port, _ := net.SplitHostPort(l.Addr().String())
+	b.held[port] = l
+	return port, nil
+}
+
+// free lets go of held ports, for the program about to listen on them.
+func (b *Bench) free(ports ...string) {
+	for _, port := range ports {
+		if l, ok := b.held[port]; ok {
+			_ = l.Close()
+			delete(b.held, port)
+		}
+	}
+}
+
+// join starts, where Docker runs in a virtual machine, the container whose
+// network the runs and the tunnel share: there 127.0.0.1 reaches this
+// machine's own ports.
+func (b *Bench) join(ctx context.Context) error {
 	store, err := url.Parse(b.store.Endpoint)
 	if err != nil {
 		return fmt.Errorf("the object store's address: %w", err)
@@ -284,6 +324,7 @@ func (b *Bench) serve(ctx context.Context) error {
 	for name, section := range b.o.Settings {
 		sections[name] = section
 	}
+	b.free(b.serverPort, b.adminPort)
 	if err := b.start(ctx, "all", sections, b.adminPort, "/livez",
 		"INFRAWEAVE_SECRETS_KEK="+base64.StdEncoding.EncodeToString(random()),
 		"AWS_ACCESS_KEY_ID="+b.store.AccessKey, "AWS_SECRET_ACCESS_KEY="+b.store.SecretKey, "AWS_EC2_METADATA_DISABLED=true"); err != nil {
@@ -303,7 +344,7 @@ func (b *Bench) serve(ctx context.Context) error {
 	if b.client, err = sdk.New(local, sdk.WithAPIKey(b.key, b.secret)); err != nil {
 		return fmt.Errorf("the API client: %w", err)
 	}
-	return b.open(ctx, local)
+	return b.open(local)
 }
 
 func random() []byte {
@@ -312,20 +353,23 @@ func random() []byte {
 	return out
 }
 
-// open starts the front.
-func (b *Bench) open(ctx context.Context, server string) error {
+// open starts the front on the port held for it.
+func (b *Bench) open(server string) error {
 	target, err := url.Parse(server)
 	if err != nil {
 		return fmt.Errorf("the server's address: %w", err)
 	}
 	b.Front = front.New(target, b.token)
-	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "127.0.0.1:"+b.frontPort)
-	if err != nil {
-		return fmt.Errorf("listen for the public address: %w", err)
-	}
+	l := b.held[b.frontPort]
+	delete(b.held, b.frontPort)
 	s := &http.Server{Handler: b.Front.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = s.Serve(l) }()
-	b.undo(func(context.Context) error { return s.Close() })
+	b.undo(func(context.Context) error {
+		err := s.Close()
+		// A server closed before it began to serve leaves the listener open.
+		_ = l.Close()
+		return err //nolint:wrapcheck // the removal names nothing
+	})
 	return nil
 }
 
