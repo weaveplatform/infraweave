@@ -3,11 +3,13 @@ package intake
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
@@ -73,9 +75,42 @@ func TestUnitDispatchFenceAndPreparation(t *testing.T) {
 				t.Fatal("prepared work did not share dispatch completion")
 			}
 			if fault == "prepare" || fault == "last prepare" {
-				if err == nil || strings.Contains(err.Error(), "current-secret") || f.store.d.LastError != errDispatch.Error() || committed != 0 {
+				if err == nil || strings.Contains(err.Error(), "current-secret") || f.store.d.LastError != errDispatch.Error()+" (push)" || committed != 0 {
 					t.Fatal("unsafe preparation failure escaped", err)
 				}
+			}
+		})
+	}
+}
+
+// TestUnitPreparationFailureReason checks that a failed preparation names the
+// events it was for and what the provider answered, and nothing else of the
+// error.
+func TestUnitPreparationFailureReason(t *testing.T) {
+	refused := &kernel.ProviderFailure{Provider: "GitHub", Status: 403, Message: "Resource not accessible by integration"}
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"a refusal":     {fmt.Errorf("%w: %w: current-secret", port.ErrCredential, refused), "GitHub answered 403: Resource not accessible by integration"},
+		"a missing ref": {fmt.Errorf("%w: current-secret", port.ErrNotFound), "the provider has no such repository or commit"},
+		"another error": {errors.New("current-secret"), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			if _, err := f.receive(t, []byte(`{"type":"push"}`)); err != nil {
+				t.Fatal(err)
+			}
+			f.svc.d.Dispatcher = dispatcher{prepare: func(context.Context, Delivery, []vcsapi.Event) (DispatchPlan, error) {
+				return nil, tc.err
+			}}
+			want := errDispatch.Error() + " (push)"
+			if tc.want != "" {
+				want += ": " + tc.want
+			}
+			err := f.svc.Processed(t.Context(), f.job())
+			if err == nil || err.Error() != want || f.store.d.LastError != want || !errors.Is(err, errDispatch) {
+				t.Errorf("got %v, kept %q, want %q", err, f.store.d.LastError, want)
 			}
 		})
 	}

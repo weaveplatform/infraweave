@@ -4,13 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
+	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
 )
 
@@ -62,12 +66,10 @@ func (s *Service) Processed(ctx context.Context, j queue.Job) error {
 			if !now.Before(d.Deadline) {
 				return s.complete(ctx, j, p, Expired)
 			}
-			// Provider diagnostics may echo raw data or credentials. Only
-			// the bounded reset time survives a rate-limit refusal.
 			if limited, ok := errors.AsType[*port.RateLimited](err); ok {
 				return queue.Snooze(min(max(time.Second, limited.Reset.Sub(now)), d.Deadline.Sub(now))) //nolint:wrapcheck // the queue interprets its scheduling control
 			}
-			return s.failed(ctx, j, p, errDispatch)
+			return s.failed(ctx, j, p, undispatched(events, err))
 		}
 	}
 	state := Dispatched
@@ -78,6 +80,26 @@ func (s *Service) Processed(ctx context.Context, j queue.Job) error {
 		return s.complete(ctx, j, p, state)
 	}
 	return s.dispatched(ctx, j, p, plan)
+}
+
+// undispatched is errDispatch with the types of the events and what the
+// provider answered. The rest of err may echo raw data or a credential, so it
+// reaches neither last_error nor a log.
+func undispatched(events []vcsapi.Event, err error) error {
+	types := make([]string, 0, len(events))
+	for _, event := range events {
+		if !slices.Contains(types, event.Type) {
+			types = append(types, event.Type)
+		}
+	}
+	out := fmt.Errorf("%w (%s)", errDispatch, strings.Join(types, ", "))
+	if failure, ok := errors.AsType[*kernel.ProviderFailure](err); ok {
+		return fmt.Errorf("%w: %w", out, failure)
+	}
+	if errors.Is(err, port.ErrNotFound) {
+		return fmt.Errorf("%w: the provider has no such repository or commit", out)
+	}
+	return out
 }
 
 func (s *Service) dispatched(ctx context.Context, j queue.Job, p job, plan DispatchPlan) error {
