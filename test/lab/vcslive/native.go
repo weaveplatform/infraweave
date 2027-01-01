@@ -272,7 +272,13 @@ func (n *Native) sendOnce(ctx context.Context, method, path string, body, out an
 		return response.Header, fmt.Errorf("%w: %w: %s", ErrNative, errStatusNotFound, providerMessage(response.Body, credential))
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return response.Header, fmt.Errorf("%w: %w%s: %s", ErrNative, refusedStatus(response.StatusCode), refusalReason(response.Header), providerMessage(response.Body, credential))
+		return response.Header, fmt.Errorf(
+			"%w: %w%s: %s",
+			ErrNative,
+			refusedStatus(response.StatusCode),
+			refusalReason(response.Header),
+			providerMessage(response.Body, credential),
+		)
 	}
 	if out != nil && json.NewDecoder(io.LimitReader(response.Body, 8<<20)).Decode(out) != nil {
 		return response.Header, fmt.Errorf("%w: invalid native response", ErrNative)

@@ -74,7 +74,8 @@ func (s *Service) Evaluated(ctx context.Context, job queue.Job) error {
 		if remaining <= 0 {
 			return s.finish(ctx, job, input, Expired)
 		}
-		return queue.SnoozeFor(min(max(time.Second, limited.Reset.Sub(s.d.Now())), remaining), limited) //nolint:wrapcheck // late native preparation preserves the queue's non-consuming wait
+		wait := min(max(time.Second, limited.Reset.Sub(s.d.Now())), remaining)
+		return queue.SnoozeFor(wait, limited) //nolint:wrapcheck // late native preparation preserves the queue's non-consuming wait
 	}
 	if errors.Is(err, errExpired) || errors.Is(err, context.DeadlineExceeded) && !s.d.Now().Before(input.Deadline) {
 		return s.finish(ctx, job, input, Expired)

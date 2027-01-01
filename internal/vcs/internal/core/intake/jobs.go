@@ -67,7 +67,8 @@ func (s *Service) Processed(ctx context.Context, j queue.Job) error {
 				return s.complete(ctx, j, p, Expired)
 			}
 			if limited, ok := errors.AsType[*port.RateLimited](err); ok {
-				return queue.SnoozeFor(min(max(time.Second, limited.Reset.Sub(now)), d.Deadline.Sub(now)), limited) //nolint:wrapcheck // the queue interprets its scheduling control
+				wait := min(max(time.Second, limited.Reset.Sub(now)), d.Deadline.Sub(now))
+				return queue.SnoozeFor(wait, limited) //nolint:wrapcheck // the queue interprets its scheduling control
 			}
 			return s.failed(ctx, j, p, undispatched(events, err))
 		}
@@ -124,7 +125,7 @@ func cause(err error) string {
 	}
 	for {
 		inner := errors.Unwrap(err)
-		if inner == kernel.ErrUnavailable { //nolint:errorlint // the text beside the sentinel is infraweave's own, a deeper error's is not
+		if inner == kernel.ErrUnavailable { //nolint:errorlint,err113 // the text beside the sentinel is infraweave's own, a deeper error's is not
 			return err.Error()
 		}
 		if inner == nil {
