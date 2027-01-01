@@ -21,6 +21,7 @@ import (
 	"github.com/aws/smithy-go"
 
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/hostidentity"
+	outgoing "github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
 )
 
 // DefaultRegion is the STS region a call goes to when neither its input
@@ -225,6 +226,7 @@ func (c *Client) load(ctx context.Context) (*sts.Client, awssdk.CredentialsProvi
 	opts := make([]func(*sts.Options), 0, 1+len(c.opts))
 	opts = append(opts, func(o *sts.Options) {
 		o.Region = c.region
+		o.HTTPClient = outgoing.Doer{Dependency: outgoing.AWS, Next: o.HTTPClient}
 		if c.settings.STSEndpoint != "" {
 			o.BaseEndpoint = awssdk.String(c.settings.STSEndpoint)
 		}

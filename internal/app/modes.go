@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/weaveplatform/infraweave/internal/app/config"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
@@ -86,18 +87,33 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger, m Mode) error {
 	if err != nil {
 		return err //nolint:wrapcheck // names the metrics
 	}
-	// Last of all, so the final push holds what the shutdown itself did.
+	traces := observe.NewTraces(ctx, c.Telemetry, metrics, log)
+	// Last of all, so the final push holds what the shutdown itself did, and
+	// at once, so both signals share one deadline.
 	defer func() {
-		if err := metrics.Shutdown(ctx); err != nil {
-			log.Warn("the last metrics were not pushed", "error", err)
-		}
+		var flushes sync.WaitGroup
+		defer flushes.Wait()
+		flushes.Go(func() {
+			if err := metrics.Shutdown(ctx); err != nil {
+				log.Warn("the last metrics were not pushed", "error", err)
+			}
+		})
+		flushes.Go(func() {
+			if err := traces.Shutdown(ctx); err != nil {
+				log.Warn("the last traces were not exported", "error", err)
+			}
+		})
 	}()
-	return runMeasured(ctx, c, log, m, metrics, metrics.Provider())
+	return runObserved(ctx, c, log, m, metrics, metrics.Provider(), traces.Provider())
 }
 
-// runMeasured is Run with c checked and its metrics built: scrape answers GET
-// /metrics, and every instrument is created on meters.
-func runMeasured(ctx context.Context, c config.Config, log *slog.Logger, m Mode, scrape http.Handler, meters metric.MeterProvider) error {
+// runObserved is Run with c checked and its telemetry built: scrape answers
+// GET /metrics, every instrument is created on meters, and requests and jobs
+// start their traces on tracers.
+func runObserved(
+	ctx context.Context, c config.Config, log *slog.Logger, m Mode,
+	scrape http.Handler, meters metric.MeterProvider, tracers trace.TracerProvider,
+) error {
 	// Every mode Run starts seals, so each needs the KEK; migrate and
 	// version never call Run.
 	provider, closeKEK, err := openKEK(ctx, c.Secrets.KEK)
@@ -146,7 +162,9 @@ func runMeasured(ctx context.Context, c config.Config, log *slog.Logger, m Mode,
 		if g.Buckets, err = ratelimit.Counted(g.Buckets, meters.Meter("infraweave/ratelimit")); err != nil {
 			return err //nolint:wrapcheck // names the instrument
 		}
-		if g.Telemetry, err = middleware.NewTelemetry(meters.Meter("infraweave/http")); err != nil {
+		if g.Telemetry, err = middleware.NewTelemetry(
+			meters.Meter("infraweave/http"), tracers.Tracer("infraweave/http"), c.Telemetry.Traces.TrustIncoming,
+		); err != nil {
 			return err //nolint:wrapcheck // names the metrics
 		}
 	}
@@ -212,6 +230,7 @@ func runMeasured(ctx context.Context, c config.Config, log *slog.Logger, m Mode,
 				domains.Schedules.Jobs(), domains.Registry.Jobs(), domains.Events.Jobs()),
 			domains,
 			meters,
+			tracers,
 			figures,
 			log,
 			health,

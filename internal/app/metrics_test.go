@@ -16,6 +16,7 @@ import (
 	"github.com/prometheus/common/model"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
@@ -261,7 +262,8 @@ func TestAccMetricNames(t *testing.T) {
 	defer stop()
 	done := make(chan error, 1)
 	go func() {
-		done <- runMeasured(ctx, c, slog.New(slog.DiscardHandler), ModeAll, metrics, namingProvider{metrics.Provider(), registered})
+		done <- runObserved(ctx, c, slog.New(slog.DiscardHandler), ModeAll, metrics,
+			namingProvider{metrics.Provider(), registered}, tracenoop.NewTracerProvider())
 	}()
 	var scraped string
 	err = deps.Eventually(t.Context(), "a scrape to show the gauges", func(ctx context.Context) (bool, error) {

@@ -17,6 +17,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
+	"github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
 )
 
 // The limits on fetching an issuer's documents, from a URL that whoever
@@ -59,7 +60,9 @@ var algorithms = []jose.SignatureAlgorithm{
 // Verifier is port.OIDC over HTTPS, caching each issuer's JWKS.
 type Verifier struct {
 	client *http.Client
-	now    func() time.Time
+	// transport trusts the system's roots and Options.RootCAs.
+	transport http.RoundTripper
+	now       func() time.Time
 
 	mu      sync.Mutex
 	issuers map[string]*issuer
@@ -106,7 +109,7 @@ func New(o Options) (*Verifier, error) {
 	return &Verifier{
 		client: &http.Client{
 			Timeout:   Timeout,
-			Transport: transport,
+			Transport: client.Transport{Dependency: client.OIDC, Next: transport},
 			CheckRedirect: func(r *http.Request, _ []*http.Request) error {
 				if r.URL.Scheme != "https" {
 					return fmt.Errorf("%w: redirected to %s", ErrIssuer, r.URL.Redacted())
@@ -114,16 +117,22 @@ func New(o Options) (*Verifier, error) {
 				return nil
 			},
 		},
-		now:     now,
-		issuers: map[string]*issuer{},
-		docs:    map[string]discovered{},
+		transport: transport,
+		now:       now,
+		issuers:   map[string]*issuer{},
+		docs:      map[string]discovered{},
 	}, nil
 }
 
 // Client is the verifier's outbound HTTPS client, which the SAML adapter
 // fetches identity provider metadata through and the GitHub adapter
-// reaches GitHub servers through, trusting the same roots.
-func (v *Verifier) Client() *http.Client { return v.client }
+// reaches GitHub servers through, trusting the same roots. Its requests go
+// to d.
+func (v *Verifier) Client(d client.Dependency) *http.Client {
+	c := *v.client
+	c.Transport = client.Transport{Dependency: d, Next: v.transport}
+	return &c
+}
 
 // Verify implements port.OIDC.
 func (v *Verifier) Verify(ctx context.Context, iss, audience, raw string) (map[string]any, error) {

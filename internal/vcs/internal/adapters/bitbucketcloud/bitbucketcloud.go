@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	outgoing "github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/ratelimit"
@@ -101,7 +102,7 @@ const APITokenUser = "x-bitbucket-api-token-auth" //nolint:gosec // a username, 
 func New(o Options) *Provider {
 	tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the standard library's
 	tr.TLSClientConfig = &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12}
-	return newProvider(calllog.Transport{Provider: "BITBUCKET_CLOUD", Log: o.Log, Next: tr}, o.APIHost)
+	return newProvider(calllog.Transport{Provider: "BITBUCKET_CLOUD", Log: o.Log, Next: outgoing.Transport{Dependency: outgoing.BitbucketCloud, Next: tr}}, o.APIHost)
 }
 
 func newProvider(rt http.RoundTripper, apiHost string) *Provider {

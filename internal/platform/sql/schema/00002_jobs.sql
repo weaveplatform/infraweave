@@ -29,6 +29,10 @@ CREATE TABLE jobs (
     lease_owner  text,
     rerun        boolean     NOT NULL DEFAULT false,
     last_error   text,
+    -- The W3C trace context of the transaction that enqueued the job, which
+    -- the job's own trace links to; NULL outside a trace.
+    traceparent  text,
+    tracestate   text,
     created_at   timestamptz NOT NULL DEFAULT now(),
     finished_at  timestamptz,
     CHECK ((state = 'running') = (lease_until IS NOT NULL))

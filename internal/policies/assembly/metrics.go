@@ -8,6 +8,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 )
@@ -31,10 +32,28 @@ type measured struct {
 	duration    metric.Float64Histogram
 }
 
-func (m measured) Evaluated(ctx context.Context, kind policyapi.Type, outcome policyapi.Outcome, took time.Duration) {
+func (m measured) Evaluated(ctx context.Context, kind policyapi.Type, outcome policyapi.Outcome, started time.Time, took time.Duration) {
+	span(ctx, kind, outcome, started, took)
 	t := attribute.String("type", string(kind))
 	m.evaluations.Add(ctx, 1, metric.WithAttributes(t, attribute.String("outcome", string(outcome))))
 	if took > 0 {
 		m.duration.Record(ctx, took.Seconds(), metric.WithAttributes(t))
 	}
+}
+
+// span records the evaluation in the trace of ctx. It is made once the
+// evaluation has committed, when its outcome is known, with the times it
+// really ran.
+//
+// ref: decision 0017 § "Traces"
+func span(ctx context.Context, kind policyapi.Type, outcome policyapi.Outcome, started time.Time, took time.Duration) {
+	if started.IsZero() {
+		started = time.Now()
+	}
+	_, s := trace.SpanFromContext(ctx).TracerProvider().Tracer("infraweave/policies").Start(ctx, "POLICY "+string(kind),
+		trace.WithTimestamp(started), trace.WithAttributes(
+			attribute.String("infraweave.policy.type", string(kind)),
+			attribute.String("infraweave.policy.outcome", string(outcome)),
+		))
+	s.End(trace.WithTimestamp(started.Add(took)))
 }

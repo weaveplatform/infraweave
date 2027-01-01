@@ -41,6 +41,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/egress"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
+	"github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
@@ -324,9 +325,24 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 	})
 	hooks := webhooks.New(webhooks.Deps{Store: store, Spaces: d.Spaces, Authz: d.Authz, Stacks: d.Stacks, Modules: d.Modules, Atomic: atomic, Now: d.Now})
 	calls := calling.New(calling.Deps{
-		Store: store, Bodies: d.Objects, Transport: guard.Transport(net.DefaultResolver), Policies: d.Identities, Spaces: d.Spaces, Accounts: d.Accounts,
-		Stacks: d.Stacks, Modules: d.Modules, Runs: d.RunFacts, Events: d.Events, Allowed: d.WebhooksAllowed, Atomic: atomic,
-		SHA1: !d.Webhooks.FIPS && !fips140.Enforced(), Timeout: d.Webhooks.Timeout, MaxBody: d.Webhooks.MaxBody, Version: buildinfo.Version(), Now: d.Now, Log: d.Log,
+		Store:     store,
+		Bodies:    d.Objects,
+		Transport: client.Transport{Dependency: client.Webhook, Next: guard.Transport(net.DefaultResolver)},
+		Policies:  d.Identities,
+		Spaces:    d.Spaces,
+		Accounts:  d.Accounts,
+		Stacks:    d.Stacks,
+		Modules:   d.Modules,
+		Runs:      d.RunFacts,
+		Events:    d.Events,
+		Allowed:   d.WebhooksAllowed,
+		Atomic:    atomic,
+		SHA1:      !d.Webhooks.FIPS && !fips140.Enforced(),
+		Timeout:   d.Webhooks.Timeout,
+		MaxBody:   d.Webhooks.MaxBody,
+		Version:   buildinfo.Version(),
+		Now:       d.Now,
+		Log:       d.Log,
 	})
 	streams := streaming.New(streaming.Deps{
 		Events: d.Events, Logs: d.RunLogs, Authz: d.Authz, Recheck: accessapi.Recheck, Metrics: observed, Now: d.Now,

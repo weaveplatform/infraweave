@@ -24,6 +24,7 @@ import (
 	"github.com/go-git/go-git/v5/storage/memory"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	outgoing "github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
@@ -72,7 +73,7 @@ func Client(o Options) transport.Transport {
 	tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the standard library's
 	tr.TLSClientConfig = &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12}
 	tr.ForceAttemptHTTP2 = true
-	return client(calllog.Transport{Provider: "GIT", Log: o.Log, Next: tr})
+	return client(calllog.Transport{Provider: "GIT", Log: o.Log, Next: outgoing.Transport{Dependency: outgoing.Git, Next: tr}})
 }
 
 func newSource(rt http.RoundTripper) *Source { return &Source{git: client(rt)} }

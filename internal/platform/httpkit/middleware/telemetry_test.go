@@ -1,13 +1,21 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 // TestUnitRequestsAreMeasuredByRoutePattern holds the labels to what the
@@ -16,7 +24,7 @@ import (
 func TestUnitRequestsAreMeasuredByRoutePattern(t *testing.T) {
 	t.Parallel()
 	reader := sdkmetric.NewManualReader()
-	tel, err := NewTelemetry(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"))
+	tel, err := NewTelemetry(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"), tracenoop.NewTracerProvider().Tracer("test"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,5 +92,38 @@ func TestUnitTheZeroTelemetryMeasuresNothing(t *testing.T) {
 	serve(t, Telemetry{}.Requests(nil)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { served = true })), http.MethodGet, "/")
 	if !served {
 		t.Error("the handler did not run")
+	}
+}
+
+// TestUnitSpanAttributes checks that a request's span holds neither its
+// credentials nor its path, and how it treats the caller's own trace.
+func TestUnitSpanAttributes(t *testing.T) {
+	t.Parallel()
+	const callers = "4bf92f3577b34da6a3ce929d0e0e4736"
+	for _, trust := range []bool{false, true} {
+		recorded := tracetest.NewSpanRecorder()
+		tel, err := NewTelemetry(noop.Meter{}, sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorded)).Tracer("test"), trust)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := chi.NewRouter()
+		r.Use(RequestID, tel.Requests(func(*http.Request) string { return "/things/{id}" }))
+		r.Get("/things/{id}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/things/s3cret?token=s3cret", nil)
+		req.Header.Set("Authorization", "Bearer s3cret")
+		req.Header.Set("X-Request-Id", "one")
+		req.Header.Set("traceparent", "00-"+callers+"-00f067aa0ba902b7-01")
+		r.ServeHTTP(httptest.NewRecorder(), req)
+
+		span := tracetest.SpanStubsFromReadOnlySpans(recorded.Ended())[0]
+		text := fmt.Sprint(span.Attributes)
+		if span.Name != "GET /things/{id}" || span.Status.Code != codes.Error || !strings.Contains(text, "one") || strings.Contains(text, "s3cret") {
+			t.Errorf("the span is %q with %v and %s", span.Name, span.Status, text)
+		}
+		continued := span.SpanContext.TraceID().String() == callers
+		linked := len(span.Links) == 1 && span.Links[0].SpanContext.TraceID().String() == callers
+		if continued != trust || linked == trust {
+			t.Errorf("trust %t: continued %t, linked %t", trust, continued, linked)
+		}
 	}
 }

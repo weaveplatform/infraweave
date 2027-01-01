@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/notify"
@@ -221,6 +223,8 @@ type Workers struct {
 	// attempts, latency and duration are nil until Measure.
 	attempts          metric.Int64Counter
 	latency, duration metric.Float64Histogram
+	// tracer is nil until Trace.
+	tracer trace.Tracer
 }
 
 // NewWorkers runs reg's handlers on q's jobs as cfg says. wake delivers
@@ -257,6 +261,10 @@ func (w *Workers) Measure(meter metric.Meter) error {
 	w.attempts, w.latency, w.duration = attempts, latency, duration
 	return nil
 }
+
+// Trace gives each job the workers run a span from tracer, which its
+// handler's context and its log lines carry.
+func (w *Workers) Trace(tracer trace.Tracer) { w.tracer = tracer }
 
 type pool struct {
 	name  Name
@@ -434,6 +442,8 @@ func (w *Workers) Skipped() int64 { return w.skipped.Load() }
 
 // run runs one claimed job and records its outcome.
 func (w *Workers) run(base context.Context, j Job) {
+	base, span := w.span(base, j)
+	defer span.End()
 	r := w.reg.kinds[j.Kind]
 	log := w.log.With("kind", j.Kind, "job", j.ID, "attempt", j.Attempt)
 	if w.withheld(base, log, r, j) {
@@ -471,7 +481,7 @@ func (w *Workers) run(base context.Context, j Job) {
 		switch {
 		case errors.As(err, &s):
 			if s.why != nil {
-				log.Info("job waits", "for", s.d.String(), "error", s.why)
+				log.InfoContext(settle, "job waits", "for", s.d.String(), "error", s.why)
 			}
 			w.record(settle, log, j.Kind, "snoozed", w.q.Snooze(settle, j, s.d))
 		case errors.As(err, &p):
@@ -500,7 +510,7 @@ func (w *Workers) withheld(base context.Context, log *slog.Logger, r registered,
 		w.fail(settle, log, r, j, fmt.Errorf("check entitlement: %w", err))
 	case !ok:
 		w.skipped.Add(1)
-		log.Info("job skipped: feature outside the account's entitlement", "feature", r.feature)
+		log.InfoContext(settle, "job skipped: feature outside the account's entitlement", "feature", r.feature)
 		w.record(settle, log, j.Kind, "skipped", w.q.Complete(settle, j))
 	default:
 		return false
@@ -547,12 +557,13 @@ func (w *Workers) fail(ctx context.Context, log *slog.Logger, r registered, j Jo
 // failed logs a failed attempt whose outcome, recorded with err, is that
 // its job is dead for reason, or runs again.
 func (w *Workers) failed(ctx context.Context, log *slog.Logger, kind, reason string, cause error, dead bool, err error) {
+	trace.SpanFromContext(ctx).SetStatus(codes.Error, cause.Error())
 	if dead {
-		log.Warn("job dead: "+reason, "error", cause)
+		log.WarnContext(ctx, "job dead: "+reason, "error", cause)
 		w.record(ctx, log, kind, "dead", err)
 		return
 	}
-	log.Info("job failed; retrying", "error", cause)
+	log.InfoContext(ctx, "job failed; retrying", "error", cause)
 	w.record(ctx, log, kind, "retried", err)
 }
 
@@ -567,6 +578,7 @@ const (
 func (w *Workers) record(ctx context.Context, log *slog.Logger, kind, outcome string, err error) {
 	counted := outcome
 	defer func() {
+		ended(ctx, counted)
 		if w.attempts != nil {
 			w.attempts.Add(ctx, 1, metric.WithAttributes(
 				attribute.String("kind", kind), attribute.String("outcome", counted)))
@@ -575,12 +587,12 @@ func (w *Workers) record(ctx context.Context, log *slog.Logger, kind, outcome st
 	switch {
 	case errors.Is(err, ErrLeaseLost):
 		counted = leaseLost
-		log.Warn("job lease lost; its result is discarded", "outcome", outcome)
+		log.WarnContext(ctx, "job lease lost; its result is discarded", "outcome", outcome)
 	case err != nil:
 		counted = unrecorded
-		log.Warn("job outcome not recorded; the lease will lapse", "outcome", outcome, "error", err)
+		log.WarnContext(ctx, "job outcome not recorded; the lease will lapse", "outcome", outcome, "error", err)
 	default:
-		log.Debug("job finished", "outcome", outcome)
+		log.DebugContext(ctx, "job finished", "outcome", outcome)
 	}
 }
 

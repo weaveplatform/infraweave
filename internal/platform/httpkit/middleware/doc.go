@@ -8,7 +8,7 @@
 // in base32, echoes it, and carries it on the context for RequestIDFrom.
 // Recover turns a panic into a 500 problem whose detail reveals nothing, and
 // re-raises http.ErrAbortHandler. AccessLog logs one line per request.
-// Telemetry records each request's duration.
+// Telemetry records each request's span and its duration.
 // Uncacheable marks every answer Cache-Control: no-store and
 // X-Content-Type-Options: nosniff, those of the controls behind it too.
 // LimitBodies bounds each request body to the bytes its caller names,
@@ -33,6 +33,6 @@
 // # Dependencies
 //
 // It imports chi and chi's middleware for the router and the response
-// writer that counts bytes, the OpenTelemetry metric API, and platform/httpkit/problem for the bodies.
+// writer that counts bytes, the OpenTelemetry metric and trace APIs, and platform/httpkit/problem for the bodies.
 // internal/app and platform/observe import it.
 package middleware

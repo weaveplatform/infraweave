@@ -1,15 +1,20 @@
 package middleware
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // methods are the request methods a label may hold. Any other is a word the
@@ -19,14 +24,20 @@ var methods = []string{
 	http.MethodPatch, http.MethodPost, http.MethodPut, http.MethodTrace,
 }
 
-// Telemetry measures the requests a listener answers. The zero Telemetry
-// measures nothing.
+// Telemetry measures and traces the requests a listener answers. The zero
+// Telemetry does neither.
 type Telemetry struct {
 	duration metric.Float64Histogram
+	tracer   trace.Tracer
+	trust    bool
 }
 
-// NewTelemetry measures on meter.
-func NewTelemetry(meter metric.Meter) (Telemetry, error) {
+// NewTelemetry measures on meter and traces with tracer. trust continues a
+// client's own trace. Without it the request's trace only links to the
+// client's, so no caller decides what is sampled.
+//
+// ref: decision 0017 § "Traces"
+func NewTelemetry(meter metric.Meter, tracer trace.Tracer, trust bool) (Telemetry, error) {
 	// The semantic convention's name, attributes and bucket boundaries.
 	// The server.address attribute is absent because a client chooses it,
 	// in its Host header.
@@ -37,10 +48,10 @@ func NewTelemetry(meter metric.Meter) (Telemetry, error) {
 	if err != nil {
 		return Telemetry{}, fmt.Errorf("http metrics: %w", err)
 	}
-	return Telemetry{duration: d}, nil
+	return Telemetry{duration: d, tracer: tracer, trust: trust}, nil
 }
 
-// Requests records each request's duration under its method, route pattern
+// Requests records each request's span, and its duration, under its method, route pattern
 // and status. route finds the pattern that serves a request, empty for none:
 // chi's own route context names it only once the request has passed every
 // control, so those a control refuses would all count as unrouted.
@@ -50,27 +61,54 @@ func (t Telemetry) Requests(route func(*http.Request) string) func(http.Handler)
 			return next
 		}
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx, start := r.Context(), time.Now()
+			pattern, start := route(r), time.Now()
+			ctx, span := t.span(r, pattern)
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			finished := false
-			pattern := route(r)
 			defer func() {
-				t.duration.Record(ctx, time.Since(start).Seconds(),
-					metric.WithAttributes(requestAttributes(r, pattern, statusOf(ww, finished))...))
+				status := statusOf(ww, finished)
+				attributes := requestAttributes(r, pattern, status)
+				t.duration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attributes...))
+				span.SetAttributes(attributes...)
+				if status >= http.StatusInternalServerError {
+					span.SetStatus(codes.Error, "")
+				}
+				span.End()
 			}()
-			next.ServeHTTP(ww, r)
+			next.ServeHTTP(ww, r.WithContext(ctx))
 			finished = true
 		})
 	}
 }
 
-func requestAttributes(r *http.Request, route string, status int) []attribute.KeyValue {
-	method := r.Method
-	if !slices.Contains(methods, method) {
-		method = "_OTHER"
+// span starts r's span. Its name and attributes hold the route's pattern
+// and never the path, whose segments a client chooses.
+func (t Telemetry) span(r *http.Request, route string) (context.Context, trace.Span) {
+	options := []trace.SpanStartOption{
+		trace.WithSpanKind(trace.SpanKindServer),
+		trace.WithAttributes(attribute.String("infraweave.request_id", RequestIDFrom(r.Context()))),
 	}
+	ctx := r.Context()
+	sent := propagation.TraceContext{}.Extract(ctx, propagation.HeaderCarrier(r.Header))
+	if caller := trace.SpanContextFromContext(sent); t.trust {
+		ctx = sent
+	} else if caller.IsValid() {
+		options = append(options, trace.WithLinks(trace.Link{SpanContext: caller}))
+	}
+	return t.tracer.Start(ctx, strings.TrimSpace(methodOf(r)+" "+route), options...) //nolint:spancheck // the caller ends it
+}
+
+// methodOf is r's method as a label or a span may hold it.
+func methodOf(r *http.Request) string {
+	if !slices.Contains(methods, r.Method) {
+		return "_OTHER"
+	}
+	return r.Method
+}
+
+func requestAttributes(r *http.Request, route string, status int) []attribute.KeyValue {
 	out := []attribute.KeyValue{
-		attribute.String("http.request.method", method),
+		attribute.String("http.request.method", methodOf(r)),
 		attribute.Int("http.response.status_code", status),
 	}
 	if route != "" {

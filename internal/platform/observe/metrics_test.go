@@ -32,9 +32,9 @@ func scrape(t *testing.T, m *Metrics) string {
 }
 
 func pushing(endpoint, protocol string) TelemetryConfig {
-	return TelemetryConfig{
-		Metrics: MetricsConfig{Exporter: ExporterOTLP}, OTLP: OTLPConfig{Endpoint: endpoint, Protocol: protocol},
-	}
+	c := TelemetryDefaults()
+	c.Metrics.Exporter, c.OTLP = ExporterOTLP, OTLPConfig{Endpoint: endpoint, Protocol: protocol}
+	return c
 }
 
 func TestUnitTelemetryConfig(t *testing.T) {

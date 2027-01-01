@@ -54,6 +54,8 @@ type Outcome struct {
 	// Took is how long the policy's evaluation ran, its compilation and its
 	// wait for a slot included; zero when the combined deadline passed first.
 	Took time.Duration
+	// Started is when it began, zero when it never did.
+	Started time.Time
 }
 
 // Errors distinguish limits, invalid policy metadata, malformed inputs and an
@@ -311,7 +313,7 @@ func (e *Engine) EvaluateAll(ctx context.Context, requests []Request) []Outcome 
 func (e *Engine) timed(ctx context.Context, req Request) Outcome {
 	start := time.Now()
 	result, err := e.Evaluate(ctx, req)
-	return Outcome{Result: result, Err: err, Took: time.Since(start)}
+	return Outcome{Result: result, Err: err, Took: time.Since(start), Started: start}
 }
 
 type printBuffer struct {
