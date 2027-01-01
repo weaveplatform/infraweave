@@ -500,7 +500,7 @@
       "id": "C23",
       "kind": "capture",
       "area": "Platform, API and clients (reports 01 to 06)",
-      "question": "What do the server sides of the browser login (`/cli_login`, `/auth_success`, `/auth_failure`) and of `GET /usageanalytics/csv` accept and return? Only the client halves are known. Settled by infraweave's implementation (`docs/research/decisions/0006-authentication-and-tokens.md`, `docs/research/decisions/0021-capability-scope-and-supersession.md`), as infraweave's rule with Spacelift parity unverified: infraweave defines its own server sides for both. The CLI uses a loopback login through its OAuth authorization server. The usage CSV export is computed from infraweave's run and worker records over a trailing 30 days",
+      "question": "What do the server sides of the browser login (`/cli_login`, `/auth_success`, `/auth_failure`) and of `GET /usageanalytics/csv` accept and return? Only the client halves are known. Settled by infraweave's implementation (`docs/research/decisions/0006-authentication-and-tokens.md`, `docs/research/decisions/0021-capability-scope-and-supersession.md`), as infraweave's rule with Spacelift parity unverified: infraweave defines its own server sides for both. The CLI uses a loopback login through its OAuth authorization server. The usage CSV export is computed from infraweave's run and worker records over the trailing 30 days, or over the window `since` and `until` name",
       "howToCapture": "Capture a `spacectl profile login` and a CSV export",
       "blocks": "the browser login and usage export endpoints",
       "reports": [
@@ -4025,12 +4025,13 @@
       "id": "C280",
       "kind": "capture",
       "area": "Console survey (report 32)",
-      "question": "Does `usage` cover 30 days or the 31 the console's runs tab shows, and does its worker aspect follow the billing cycle and count private workers only?",
+      "question": "Does `usage` cover 30 days or the 31 the console's runs tab shows, and does its worker aspect follow the billing cycle and count private workers only? Settled by infraweave's implementation (`internal/runs/internal/core/usage`, `docs/research/decisions/0021-capability-scope-and-supersession.md`), as infraweave's rule with Spacelift parity unverified: both cover the 30 UTC days before today and count private workers only. Observed on a Free account on 2027-01-01: `runMinutesUsage` refuses a window that is not at midnight UTC or is longer than 62 days and moves a later `endTime` back to the start of today; `usage` answers null prices and billing period and an upcoming invoice of 0, and its `usedMinutes` was 319 where the `runMinutesUsage` totals of the same 30 days were 50.6, so the two are not the same quantity there; `billableLimit` is refused with \"billable usage is not enabled for this account\". The worker figures need a private worker, which the plan has none of",
       "howToCapture": "Export both usage CSVs from the console and from `usage`, and compare their date ranges and rows",
       "blocks": "P18b's usage window and worker aspect",
       "reports": [
         "docs/research/reference/32-spacelift-console-survey.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C281",

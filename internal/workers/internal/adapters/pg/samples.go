@@ -107,3 +107,48 @@ func (s *Store) BusyPercentile(ctx context.Context, acct kernel.AccountID, perce
 	}
 	return busy, nil
 }
+
+// MostRegistered reads the most workers acct's pools had registered together
+// in a minute from from up to, not including, to.
+func (s *Store) MostRegistered(ctx context.Context, acct kernel.AccountID, from, to time.Time) (int64, error) {
+	var n int64
+	if err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT coalesce(max(workers), 0)
+		FROM (SELECT sum(registered_workers) AS workers FROM worker_pool_samples
+			WHERE account_id = $1 AND sampled_at >= $2 AND sampled_at < $3
+			GROUP BY sampled_at) AS minutes`, acct, from, to).Scan(&n); err != nil {
+		return 0, fmt.Errorf("workers: read account %s's registered workers: %w", acct, sql.Unavailable(err))
+	}
+	return n, nil
+}
+
+// Registered counts the minutes of each day acct's pools had each number of
+// workers registered together.
+func (s *Store) Registered(ctx context.Context, acct kernel.AccountID, from, to time.Time) ([]sample.Registered, error) {
+	return collect[sample.Registered](ctx, s, acct, `SELECT date_trunc('day', sampled_at, 'UTC'), workers, count(*)
+		FROM (SELECT sampled_at, sum(registered_workers)::bigint AS workers FROM worker_pool_samples
+			WHERE account_id = $1 AND sampled_at >= $2 AND sampled_at < $3
+			GROUP BY sampled_at) AS minutes
+		GROUP BY 1, 2 ORDER BY 1, 2`, acct, from, to)
+}
+
+// RegisteredByPool lists each of acct's pools' registered workers in each
+// minute it had any. A deleted pool's samples go with it.
+func (s *Store) RegisteredByPool(ctx context.Context, acct kernel.AccountID, from, to time.Time) ([]workersapi.PoolWorkers, error) {
+	return collect[workersapi.PoolWorkers](ctx, s, acct, `SELECT s.sampled_at, p.name, s.registered_workers::bigint
+		FROM worker_pool_samples s
+		JOIN worker_pools p ON p.account_id = s.account_id AND p.id = s.worker_pool_id
+		WHERE s.account_id = $1 AND s.sampled_at >= $2 AND s.sampled_at < $3 AND s.registered_workers > 0
+		ORDER BY s.sampled_at, p.name`, acct, from, to)
+}
+
+// collect reads query's rows, whose columns are T's fields in order.
+func collect[T any](ctx context.Context, s *Store, acct kernel.AccountID, query string, args ...any) ([]T, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, query, args...)
+	if err == nil {
+		var out []T
+		if out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[T]); err == nil {
+			return out, nil
+		}
+	}
+	return nil, fmt.Errorf("workers: read account %s's registered workers: %w", acct, sql.Unavailable(err))
+}

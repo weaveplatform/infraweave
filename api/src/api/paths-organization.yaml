@@ -349,7 +349,9 @@ components:
         - value
       type: object
     OrganizationAccountUsage:
-      description: One account's use of each limit, with the account's own limit where one is set.
+      description: |-
+        One account's use of each limit, with the account's own limit where one is set, and
+        its run-minutes and private workers over the 30 UTC days before today.
       properties:
         account:
           $ref: '#/components/schemas/OrganizationAccount'
@@ -358,9 +360,17 @@ components:
           items:
             $ref: '#/components/schemas/OrganizationLimit'
           type: array
+        privateWorkers:
+          description: The most private workers registered in any one minute of the 30 days.
+          format: int64
+          type: integer
+        runMinutes:
+          $ref: '#/components/schemas/RunMinutesTotals'
       required:
         - account
         - limits
+        - privateWorkers
+        - runMinutes
       type: object
     OrganizationUsagePage:
       description: One page of a cursor-paginated list.

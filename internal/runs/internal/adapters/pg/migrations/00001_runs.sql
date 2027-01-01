@@ -234,6 +234,9 @@ CREATE TABLE run_state_transitions (
     FOREIGN KEY (account_id, run_id) REFERENCES runs (account_id, id) ON DELETE CASCADE
 );
 
+-- Usage reads an account's transitions in a window of days.
+CREATE INDEX run_state_transitions_at ON run_state_transitions (account_id, timestamp);
+
 -- Historical policy IDs are account-qualified snapshots, not live cross-domain
 -- foreign keys: deleting a policy keeps the evidence for an existing run.
 CREATE TABLE run_policy_receipts (

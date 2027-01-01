@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/account"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/apikey"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/member"
@@ -77,6 +78,7 @@ type Limit struct {
 type AccountUsage struct {
 	Account account.Account
 	Limits  []Limit
+	Figures accessapi.AccountFigures
 }
 
 // Store keeps what the tag reads and writes. Each write records e, its
@@ -227,7 +229,12 @@ func (s *Service) Update(ctx context.Context, by Actor, u Update) (organization.
 // the service refuses a member that does not hold it.
 //
 // ref: decision 0021 § "The organization API"
-type Service struct{ d Deps }
+type Service struct {
+	d Deps
+	// figures is the back edge BindUsage binds; without it the figures are
+	// zero.
+	figures accessapi.UsageFigures
+}
 
 // NewService returns the service on d.
 func NewService(d Deps) *Service { return &Service{d: d} }
@@ -642,8 +649,18 @@ func (s *Service) usage(ctx context.Context, a account.Account) (AccountUsage, e
 	if err != nil {
 		return AccountUsage{}, err //nolint:wrapcheck // the store names the read
 	}
-	return AccountUsage{Account: a, Limits: s.limits(own, used.Account)}, nil
+	out := AccountUsage{Account: a, Limits: s.limits(own, used.Account)}
+	if s.figures != nil {
+		if out.Figures, err = s.figures.Figures(ctx, a.ID); err != nil {
+			return AccountUsage{}, err //nolint:wrapcheck // the runs domain names the read
+		}
+	}
+	return out, nil
 }
+
+// BindUsage binds the runs domain's reads of what an account used, during the
+// application's construction.
+func (s *Service) BindUsage(f accessapi.UsageFigures) { s.figures = f }
 
 // pool is the organization's limits as they apply now: none while billing
 // is off or without the features domain.

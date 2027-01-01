@@ -84,7 +84,30 @@ Feature: Pool projections count what the caller's account may read
     Then the answer's contractedLimit is '3'
     And the answer's multiAccountContract is 'true'
 
-  @op:publicWorkerPool @op:publicWorkerPoolSearchUsers @op:publicWorkerPoolSearchUsersSuggestions @op:publicWorkerPoolSearchSchedulableRuns @op:publicWorkerPoolSearchSchedulableRunsSuggestions @op:defaultPublicWorkerPoolRunnerImage @op:outgoingIPAddresses @op:outgoingIPv6CIDRs @op:workerUsage @op:workerPoolSearchUsers @op:workerPoolSearchUsersSuggestions @op:workerPoolSearchSchedulableRuns @op:workerPoolSearchSchedulableRunsSuggestions @case:denial
+  @op:workerUsageDaily @op:workerUsageConcurrencyPercentiles @case:success
+  Scenario: The last cycle's private workers are read by day and by percentile
+    Given the last month's first day has 4 workers of the pool "one" and 1 of the pool "two" registered all day
+    When token "h" sends "GET /api/v1/worker-usage/daily?input=%7B%22cyclesAgo%22%3A1%7D&percentiles=100&percentiles=50" through A
+    Then the answer's 0.max is '5'
+    And the answer's 0.concurrencyAtPercentilesToDate is '[{"percentile":100,"value":5},{"percentile":50,"value":5}]'
+    And the answer's 27.max is '0'
+    And the answer's 27.concurrencyAtPercentilesToDate is '[{"percentile":100,"value":5},{"percentile":50,"value":0}]'
+    When token "h" sends "GET /api/v1/worker-usage/concurrency-percentiles?input=%7B%22cyclesAgo%22%3A1%7D" through B
+    Then the answer is '[{"percentile":75,"value":0},{"percentile":90,"value":0},{"percentile":95,"value":0},{"percentile":99,"value":5}]'
+
+  @op:workerUsageDaily @op:workerUsageConcurrencyPercentiles @case:failure
+  Scenario: A cycle out of reach, a sixth percentile and one above 100 are refused
+    When token "h" sends "GET /api/v1/worker-usage/daily?input=%7B%22cyclesAgo%22%3A6%7D" through A
+    Then it answers a 422 problem "validation-failed"
+    And the problem refuses the field "#/query/input" as "rule"
+    When token "h" sends "GET /api/v1/worker-usage/concurrency-percentiles?input=%7B%22cyclesAgo%22%3A6%7D" through B
+    Then it answers a 422 problem "validation-failed"
+    When token "h" sends "GET /api/v1/worker-usage/daily?percentiles=101" through A
+    Then it answers a 400 problem "invalid-request"
+    When token "h" sends "GET /api/v1/worker-usage/concurrency-percentiles?percentiles=1&percentiles=2&percentiles=3&percentiles=4&percentiles=5&percentiles=6" through B
+    Then it answers a 400 problem "invalid-request"
+
+  @op:publicWorkerPool @op:publicWorkerPoolSearchUsers @op:publicWorkerPoolSearchUsersSuggestions @op:publicWorkerPoolSearchSchedulableRuns @op:publicWorkerPoolSearchSchedulableRunsSuggestions @op:defaultPublicWorkerPoolRunnerImage @op:outgoingIPAddresses @op:outgoingIPv6CIDRs @op:workerUsage @op:workerUsageDaily @op:workerUsageConcurrencyPercentiles @op:workerPoolSearchUsers @op:workerPoolSearchUsersSuggestions @op:workerPoolSearchSchedulableRuns @op:workerPoolSearchSchedulableRunsSuggestions @case:denial
   Scenario: A tier without the pool and account capabilities is refused every projection
     Given token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
     And the answer's id names "pool"
@@ -111,6 +134,10 @@ Feature: Pool projections count what the caller's account may read
     When token "h" sends "GET /api/v1/default-public-worker-pool-runner-image" through B
     Then it answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "account-details"
+    When token "h" sends "GET /api/v1/worker-usage/daily" through A
+    Then it answers a 403 problem "feature-not-in-tier"
+    When token "h" sends "GET /api/v1/worker-usage/concurrency-percentiles" through B
+    Then it answers a 403 problem "feature-not-in-tier"
     When token "h" sends "GET /api/v1/worker-usage" through A
     Then it answers a 403 problem "feature-not-in-tier"
     And the problem names the feature "private-worker-pools"

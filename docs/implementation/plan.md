@@ -3198,9 +3198,9 @@ own records, and the metrics and traces operators run infraweave with.
    `worker_usage` event at 60% of the configured limit. The `Organization`
    tag's usage gains the same figures per account, so organization admins
    see run and worker usage across accounts without any account's data.
-   `billableUsage` and `billableLimit` answer from the same records and
-   the organization's limits, and `WorkerUsage` gains its daily points and
-   concurrency percentiles.
+   `billableUsage` and `billableLimit` answer `installation-unsupported`, and
+   `WorkerUsage` gains its daily points and concurrency percentiles. Feature:
+   `platform/usage.feature`. Test: `TestUnitRunMinutes`.
    Records DV-059.
 3. Metrics in `internal/platform/observe`: the OpenTelemetry metric API,
    `/metrics` on the admin listener, infraweave's own instruments, among

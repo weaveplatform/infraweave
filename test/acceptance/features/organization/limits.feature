@@ -37,6 +37,21 @@ Feature: Organization account limits and usage
     When the browser sends "DELETE /api/v1/organization/accounts/acme-dev/limits/seats" through A
     Then it answers 200
 
+  @op:organizationUsage @case:success
+  Scenario: Usage carries each account's run minutes and private workers, and none of its runs
+    Given the accountAdmin account's member holds organization-admin
+    And 2 days ago the account "acme" had a TRACKED run "first" of the stack "infra" on a public worker that was "QUEUED 600, PLANNING 90"
+    And 2 days ago the account "acme-dev" had a TRACKED run "second" of the stack "other" on the pool "pool" that was "APPLYING 30"
+    And 2 days ago the account "acme-dev" had 3 workers of the pool "pool" registered for 1 minutes
+    When the browser sends "GET /api/v1/organization/usage" through A
+    Then the answer's items.0.account.slug is '"acme"'
+    And the answer's items.0.runMinutes is '{"publicMinutes":1.5,"privateMinutes":0}'
+    And the answer's items.0.privateWorkers is '0'
+    And the answer's items.1.account.slug is '"acme-dev"'
+    And the answer's items.1.runMinutes is '{"publicMinutes":0,"privateMinutes":0.5}'
+    And the answer's items.1.privateWorkers is '3'
+    And no answer of the Organization tag names an account's stack, run, state or secret
+
   @op:organizationAccountLimitSet @case:denial
   Scenario: An account limit below the pool refuses a seat while the pool has room
     Given the accountAdmin account's member holds organization-admin

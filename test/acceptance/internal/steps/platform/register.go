@@ -19,4 +19,5 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	(&operatorSteps{w: w}).register(sc)
 	(&contentsSteps{w: w}).register(sc)
 	(&metricSteps{w: w}).register(sc)
+	(&usageSteps{w: w}).register(sc)
 }

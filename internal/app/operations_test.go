@@ -30,6 +30,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
 	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
+	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
 )
@@ -184,6 +185,10 @@ func TestUnitAPIOperations(t *testing.T) {
 	if r := ops["GET "+eventsassembly.SlackCallbackPattern].Required; r == nil || r.Action != accessapi.ActionAccountAdmin || r.Subject.Kind != accessapi.SubjectAccount {
 		t.Errorf("the page Slack sends an admin back to requires %+v", r)
 	}
+	if op := ops["GET "+runsassembly.UsageExportPattern]; op.Gate.Feature != "usage" || op.Required == nil ||
+		op.Required.Action != accessapi.ActionAccountAdmin {
+		t.Errorf("the usage export has the gate %+v and requires %+v", op.Gate, op.Required)
+	}
 	if r := ops["POST "+BaseURL+"/stacks"].Required; r == nil ||
 		r.Action != accessapi.ActionStackCreate || r.Subject.Field != "input.space" {
 		t.Errorf("stackCreate requires %+v", r)
@@ -196,7 +201,7 @@ func TestUnitAPIOperations(t *testing.T) {
 	}
 	for key, op := range ops {
 		if api := strings.Contains(key, " "+BaseURL+"/") || key == "GET "+policiesassembly.ContractPattern ||
-			key == "GET "+eventsassembly.SlackCallbackPattern; api != (op.Required != nil) {
+			key == "GET "+eventsassembly.SlackCallbackPattern || key == "GET "+runsassembly.UsageExportPattern; api != (op.Required != nil) {
 			t.Errorf("%s requires %+v", key, op.Required)
 		}
 	}

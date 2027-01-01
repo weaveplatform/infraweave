@@ -141,27 +141,17 @@ func (s Server) WorkerUsage(ctx context.Context, req api.WorkerUsageRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	ago := 0
-	if in := req.Params.Input; in != nil && in.CyclesAgo != nil {
-		ago = int(*in.CyclesAgo)
-	}
 	cycles := s.proj.Samples.Cycles()
-	at := slices.IndexFunc(cycles, func(c sample.Cycle) bool { return c.CyclesAgo == ago })
-	if at < 0 {
-		return nil, &kernel.Invalid{
-			Detail: "The billing cycle cannot be selected.",
-			Errors: []kernel.FieldError{{
-				Pointer: "#/query/input", Reason: kernel.ReasonRule,
-				Message: "cyclesAgo names none of the selectable cycles.",
-			}},
-		}
+	cycle, err := selected(cycles, req.Params.Input)
+	if err != nil {
+		return nil, err
 	}
 	q, err := s.proj.Quotas.Quota(ctx, p.OrganizationID, p.AccountID, featuresapi.PrivateWorkers)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the features domain names the read
 	}
 	out := api.WorkerUsage{
-		Cycle:                cycleView(cycles[at]),
+		Cycle:                cycleView(cycle),
 		MultiAccountContract: q.Pooled,
 		SelectableCycles:     make([]api.WorkerUsageCycle, len(cycles)),
 	}
@@ -173,6 +163,88 @@ func (s Server) WorkerUsage(ctx context.Context, req api.WorkerUsageRequestObjec
 		out.SelectableCycles[i] = cycleView(c)
 	}
 	return api.WorkerUsage200JSONResponse{Body: out}, nil
+}
+
+// selected is the one of cycles in names, the current one without in.
+func selected(cycles []sample.Cycle, in *api.WorkerUsageInput) (sample.Cycle, error) {
+	ago := 0
+	if in != nil && in.CyclesAgo != nil {
+		ago = int(*in.CyclesAgo)
+	}
+	at := slices.IndexFunc(cycles, func(c sample.Cycle) bool { return c.CyclesAgo == ago })
+	if at < 0 {
+		return sample.Cycle{}, &kernel.Invalid{
+			Detail: "The billing cycle cannot be selected.",
+			Errors: []kernel.FieldError{{
+				Pointer: "#/query/input", Reason: kernel.ReasonRule,
+				Message: "cyclesAgo names none of the selectable cycles.",
+			}},
+		}
+	}
+	return cycles[at], nil
+}
+
+// WorkerUsageConcurrencyPercentiles answers how many private workers the
+// caller's account had connected together at each percentile of the cycle's
+// closed minutes.
+func (s Server) WorkerUsageConcurrencyPercentiles(
+	ctx context.Context,
+	req api.WorkerUsageConcurrencyPercentilesRequestObject,
+) (api.WorkerUsageConcurrencyPercentilesResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cycle, err := selected(s.proj.Samples.Cycles(), req.Params.Input)
+	if err != nil {
+		return nil, err
+	}
+	percentiles := []int32{75, 90, 95, 99}
+	if req.Params.Percentiles != nil {
+		percentiles = *req.Params.Percentiles
+	}
+	values, err := s.proj.Samples.Percentiles(ctx, p.AccountID, cycle, percentiles)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	return api.WorkerUsageConcurrencyPercentiles200JSONResponse{Body: percentileViews(percentiles, values)}, nil
+}
+
+// WorkerUsageDaily answers the caller's account's private workers on each of
+// the cycle's closed days.
+func (s Server) WorkerUsageDaily(ctx context.Context, req api.WorkerUsageDailyRequestObject) (api.WorkerUsageDailyResponseObject, error) {
+	p, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cycle, err := selected(s.proj.Samples.Cycles(), req.Params.Input)
+	if err != nil {
+		return nil, err
+	}
+	var percentiles []int32
+	if req.Params.Percentiles != nil {
+		percentiles = *req.Params.Percentiles
+	}
+	days, err := s.proj.Samples.Daily(ctx, p.AccountID, cycle, percentiles)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	out := make([]api.WorkerUsageDailyPoint, len(days))
+	for i, d := range days {
+		out[i] = api.WorkerUsageDailyPoint{
+			Day: unix(d.Day.Unix()), Max: count(int(d.Max)),
+			ConcurrencyAtPercentilesToDate: percentileViews(percentiles, d.Percentiles),
+		}
+	}
+	return api.WorkerUsageDaily200JSONResponse{Body: out}, nil
+}
+
+func percentileViews(percentiles []int32, values []int64) []api.WorkerUsagePercentile {
+	out := make([]api.WorkerUsagePercentile, len(percentiles))
+	for i, p := range percentiles {
+		out[i] = api.WorkerUsagePercentile{Percentile: p, Value: count(int(values[i]))}
+	}
+	return out
 }
 
 func cycleView(c sample.Cycle) api.WorkerUsageCycle {

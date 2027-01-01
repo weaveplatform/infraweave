@@ -1,0 +1,566 @@
+components:
+  schemas:
+    BillableLimit:
+      properties:
+        blocked:
+          description: True when new work for this product is refused right now.
+          type: boolean
+        limit:
+          description: 'The cap: baseAllowance + extraAllowance. Null when there is no limit.'
+          format: int32
+          nullable: true
+          type: integer
+        limitReached:
+          description: True when used >= limit. Always false when there is no limit.
+          type: boolean
+        overLimitBehavior:
+          $ref: '#/components/schemas/BillableOverLimitBehavior'
+        product:
+          $ref: '#/components/schemas/BillableProduct'
+        resetsAt:
+          description: When the cap resets, unix seconds. Equals billableUsage.period.end.
+          format: int32
+          type: integer
+        used:
+          description: Used so far in the period, including today.
+          format: int32
+          type: integer
+      required:
+        - blocked
+        - limitReached
+        - product
+        - resetsAt
+        - used
+      type: object
+      x-graphql-type: BillableLimit
+    BillableOverLimitBehavior:
+      description: What happens once usage passes the allowance.
+      enum:
+        - BLOCKED
+        - BILLED
+      type: string
+      x-enum-descriptions:
+        BILLED: Work keeps going, and extra units are billed at overageUnitPrice.
+        BLOCKED: New work can't start until the period resets.
+      x-graphql-type: BillableOverLimitBehavior
+    BillableProduct:
+      enum:
+        - DEPLOY_MINUTES
+        - INTELLIGENCE_CREDITS
+        - FLOWS_EXECUTIONS
+      type: string
+      x-graphql-type: BillableProduct
+    BillableUsage:
+      properties:
+        baseAllowance:
+          description: Allowance from the plan. Null when there is no limit.
+          format: int32
+          nullable: true
+          type: integer
+        crossedThreshold:
+          description: |-
+            Highest configured alert threshold, as a percent of baseAllowance +
+            extraAllowance, that current usage is at or above. Null when none.
+          format: int32
+          nullable: true
+          type: integer
+        daily:
+          description: One point per day from the period start through today, zeros included.
+          items:
+            $ref: '#/components/schemas/BillableUsageDailyPoint'
+          type: array
+        extraAllowance:
+          description: Extra allowance that applies to this period. 0 when none.
+          format: int32
+          type: integer
+        overLimitBehavior:
+          $ref: '#/components/schemas/BillableOverLimitBehavior'
+        overageCost:
+          description: Extra usage cost so far in the period, in cents.
+          format: int32
+          type: integer
+        overageUnitPrice:
+          description: |-
+            Price of one extra unit, in cents. Set if and only if overLimitBehavior
+            is BILLED.
+          format: int32
+          nullable: true
+          type: integer
+        period:
+          $ref: '#/components/schemas/BillableUsagePeriod'
+        product:
+          $ref: '#/components/schemas/BillableProduct'
+        used:
+          description: Used so far in the period, including today.
+          format: int32
+          type: integer
+      required:
+        - daily
+        - extraAllowance
+        - overageCost
+        - period
+        - product
+        - used
+      type: object
+      x-graphql-omitted:
+        dailyBreakdown: takes arguments; not reachable from an item route
+      x-graphql-type: BillableUsage
+    BillableUsageDailyPoint:
+      properties:
+        day:
+          description: Unix seconds at midnight UTC.
+          format: int32
+          type: integer
+        value:
+          format: int32
+          type: integer
+      required:
+        - day
+        - value
+      type: object
+      x-graphql-type: BillableUsageDailyPoint
+    BillableUsagePeriod:
+      properties:
+        end:
+          description: Unix seconds at midnight UTC, exclusive.
+          format: int32
+          type: integer
+        start:
+          description: Unix seconds at midnight UTC, inclusive.
+          format: int32
+          type: integer
+      required:
+        - end
+        - start
+      type: object
+      x-graphql-type: BillableUsagePeriod
+    RunMinutesDailyByRunState:
+      properties:
+        day:
+          description: Unix seconds at midnight UTC.
+          format: int32
+          type: integer
+        minutes:
+          type: number
+        runState:
+          $ref: '#/components/schemas/RunState'
+      required:
+        - day
+        - minutes
+        - runState
+      type: object
+      x-graphql-type: RunMinutesDailyByRunState
+    RunMinutesDailyByRunType:
+      properties:
+        day:
+          description: Unix seconds at midnight UTC.
+          format: int32
+          type: integer
+        minutes:
+          type: number
+        runType:
+          $ref: '#/components/schemas/RunType'
+      required:
+        - day
+        - minutes
+        - runType
+      type: object
+      x-graphql-type: RunMinutesDailyByRunType
+    RunMinutesTotals:
+      description: |-
+        Minutes that ran on a worker, split by whether that worker belonged to the
+        public (default) pool. Only executing run states count: a run waiting in the
+        queue has no worker assigned, so its minutes are recorded as private, and
+        counting them would report queue time as private worker time. That filter is
+        why these two numbers sum to less than dailyByRunType / dailyByRunState.
+      properties:
+        privateMinutes:
+          description: Minutes that ran on a private worker pool.
+          type: number
+        publicMinutes:
+          description: Minutes that ran on the public (default) worker pool.
+          type: number
+      required:
+        - privateMinutes
+        - publicMinutes
+      type: object
+      x-graphql-type: RunMinutesTotals
+    RunMinutesUsage:
+      description: |-
+        Run-minutes are state durations - the time between consecutive run state
+        transitions - so a run contributes minutes to every state it passes through,
+        not just the ones that occupy a worker. A duration counts in full against the
+        day its state *started*; it is never split across day boundaries. A state
+        entered at 23:50 and left 20 minutes later puts all 20 minutes on the earlier
+        day, so a day's minutes can include time that elapsed later. Terminal states
+        never appear: they have no next transition, hence no duration.
+      properties:
+        dailyByRunState:
+          description: Run-minutes per day, broken down by run state.
+          items:
+            $ref: '#/components/schemas/RunMinutesDailyByRunState'
+          type: array
+        dailyByRunType:
+          description: |-
+            Run-minutes per day, broken down by run type. One entry per (day, runType)
+            that has minutes; days with no runs are absent.
+          items:
+            $ref: '#/components/schemas/RunMinutesDailyByRunType'
+          type: array
+        totals:
+          $ref: '#/components/schemas/RunMinutesTotals'
+        window:
+          $ref: '#/components/schemas/RunMinutesUsageWindow'
+      required:
+        - dailyByRunState
+        - dailyByRunType
+        - totals
+        - window
+      type: object
+      x-graphql-type: RunMinutesUsage
+    RunMinutesUsageInput:
+      additionalProperties: false
+      description: |-
+        Window to report run-minutes over, half-open as [startTime, endTime). Both bounds
+        are unix seconds and must be midnight UTC - a whole multiple of 86400 - because
+        minutes are counted per UTC day. A bound that is not midnight is rejected rather than rounded,
+        so being a few hours off cannot silently drop a day. The span may be at most 62 days.
+      properties:
+        endTime:
+          description: |-
+            Exclusive upper bound, clamped to the start of today: only days that
+            have closed count, so today is never reported. A window entirely
+            in the future is not an error - it reports an empty window and no data.
+          format: int32
+          type: integer
+        startTime:
+          description: |-
+            Inclusive lower bound. Days whose runs have been deleted report zero.
+          format: int32
+          type: integer
+      required:
+        - endTime
+        - startTime
+      type: object
+      x-graphql-type: RunMinutesUsageInput
+    RunMinutesUsageWindow:
+      properties:
+        end:
+          description: Unix seconds at midnight UTC, exclusive.
+          format: int32
+          type: integer
+        start:
+          description: Unix seconds at midnight UTC, inclusive.
+          format: int32
+          type: integer
+      required:
+        - end
+        - start
+      type: object
+      x-graphql-type: RunMinutesUsageWindow
+    Usage:
+      description: |-
+        The account's use over the 30 UTC days before today.
+      properties:
+        allowedMinutes:
+          description: Null, since infraweave has no limit on minutes.
+          format: int32
+          nullable: true
+          type: integer
+        allowedSeats:
+          description: The account's seats limit. Null when nothing limits it.
+          format: int32
+          nullable: true
+          type: integer
+        billingPeriodEnd:
+          description: Null, since infraweave has no billing period.
+          format: int32
+          nullable: true
+          type: integer
+        billingPeriodStart:
+          description: Null, since infraweave has no billing period.
+          format: int32
+          nullable: true
+          type: integer
+        logins:
+          description: The users who logged in to the account and whose last login falls in the 30 days, by username.
+          items:
+            $ref: '#/components/schemas/UserLogin'
+          type: array
+        pricePerRunMinute:
+          description: Null, since infraweave sets no price.
+          format: int32
+          nullable: true
+          type: integer
+        pricePerSeat:
+          description: Null, since infraweave sets no price.
+          format: int32
+          nullable: true
+          type: integer
+        pricePerWorker:
+          description: Null, since infraweave sets no price.
+          format: int32
+          nullable: true
+          type: integer
+        subscriptionPrice:
+          description: Null, since infraweave sets no price.
+          format: int32
+          nullable: true
+          type: integer
+        upcomingInvoiceTotalAmount:
+          description: Always 0, since infraweave sends no invoice.
+          format: int32
+          type: integer
+        usedMinutes:
+          description: Run-minutes over the 30 days, rounded up.
+          format: int32
+          type: integer
+        usedPrivateMinutes:
+          description: Run-minutes on private workers over the 30 days, rounded up.
+          format: int32
+          type: integer
+        usedPublicMinutes:
+          description: Run-minutes on public workers over the 30 days, rounded up.
+          format: int32
+          type: integer
+        usedSeats:
+          description: Seats in use now, as the seats limit counts them.
+          format: int32
+          type: integer
+        usedWorkers:
+          description: The most private workers registered in any one minute of the 30 days.
+          format: int32
+          type: integer
+      required:
+        - allowedMinutes
+        - allowedSeats
+        - logins
+        - upcomingInvoiceTotalAmount
+        - usedMinutes
+        - usedPrivateMinutes
+        - usedPublicMinutes
+        - usedSeats
+        - usedWorkers
+      type: object
+      x-graphql-type: Usage
+    UserLogin:
+      description: A user's last login.
+      properties:
+        timestamp:
+          description: Last login timestamp.
+          format: int32
+          type: integer
+        username:
+          description: The user's login name.
+          type: string
+      required:
+        - timestamp
+        - username
+      type: object
+      x-graphql-type: UserLogin
+paths:
+  /billable-limit:
+    get:
+      description: |-
+        Refused with installation-unsupported: an installation has no billable products.
+      operationId: billableLimit
+      parameters:
+        - in: query
+          name: products
+          required: true
+          schema:
+            items:
+              $ref: '#/components/schemas/BillableProduct'
+            type: array
+          x-graphql-arg: products
+        - in: query
+          name: cyclesAgo
+          schema:
+            format: int32
+            type: integer
+          x-graphql-arg: cyclesAgo
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/BillableLimit'
+                type: array
+          description: The billableLimit result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Billable limit
+      tags:
+        - Billing
+      x-graphql:
+        field: billableLimit
+        operation: query
+        type: Query
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-080
+        - rate-limit
+      x-infraweave-feature: usage
+      x-infraweave-subject: account
+      x-rest-style: read
+  /billable-usage:
+    get:
+      description: |-
+        Refused with installation-unsupported: an installation has no billable products.
+      operationId: billableUsage
+      parameters:
+        - in: query
+          name: products
+          required: true
+          schema:
+            items:
+              $ref: '#/components/schemas/BillableProduct'
+            type: array
+          x-graphql-arg: products
+        - in: query
+          name: cyclesAgo
+          schema:
+            format: int32
+            type: integer
+          x-graphql-arg: cyclesAgo
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/BillableUsage'
+                type: array
+          description: The billableUsage result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Billable usage
+      tags:
+        - Billing
+      x-graphql:
+        field: billableUsage
+        operation: query
+        type: Query
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - DV-080
+        - rate-limit
+      x-infraweave-feature: usage
+      x-infraweave-subject: account
+      x-rest-style: read
+  /run-minutes-usage:
+    get:
+      description: |-
+        Run-minutes over a window of completed UTC days, from the account's runs.
+      operationId: runMinutesUsage
+      parameters:
+        - content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunMinutesUsageInput'
+          in: query
+          name: input
+          required: true
+          x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunMinutesUsage'
+          description: The runMinutesUsage result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Run Minutes Usage
+      tags:
+        - Runs
+      x-bruno: Runs/Run Minutes Usage.bru
+      x-graphql:
+        field: runMinutesUsage
+        operation: query
+        type: Query
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - rate-limit
+      x-infraweave-feature: usage
+      x-infraweave-subject: account
+      x-rest-style: read
+  /usage:
+    get:
+      description: |-
+        The account's usage over the last 30 days, from its own runs, workers and logins.
+        No price, billing period or invoice applies.
+      operationId: usage
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usage'
+          description: The usage result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Usage
+      tags:
+        - Billing
+      x-bruno: Advanced/Billing/Usage.bru
+      x-graphql:
+        field: usage
+        operation: query
+        type: Query
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - DV-080
+        - rate-limit
+      x-infraweave-feature: usage
+      x-infraweave-subject: account
+      x-rest-style: read

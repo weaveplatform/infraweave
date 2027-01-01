@@ -199,3 +199,55 @@ func TestAccBusyPercentileIsOfTheAccountsPoolsTogether(t *testing.T) {
 		t.Errorf("sampled accounts %v, %v; want %s and %s", got, err, acct, other)
 	}
 }
+
+// TestAccRegisteredIsOfTheAccountsPoolsTogether has two pools sampled around
+// midnight, one of them empty in the second minute, beside another account's.
+func TestAccRegisteredIsOfTheAccountsPoolsTogether(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	acct, other := kernel.NewAccountID(), kernel.NewAccountID()
+	midnight := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	add := func(acct kernel.AccountID, name string, registered ...int) {
+		t.Helper()
+		id := kernel.NewULID()
+		if _, err := f.db.Exec(ctx, `INSERT INTO worker_pools (account_id, organization_id, id, name,
+				space_id, certificate, serial) VALUES ($1, $2, $3, $4, $5, '', 1)`,
+			acct, kernel.NewOrganizationID(), id, name, kernel.NewULID()); err != nil {
+			t.Fatal(err)
+		}
+		for i, n := range registered {
+			if _, err := f.db.Exec(ctx, `INSERT INTO worker_pool_samples (account_id, worker_pool_id, sampled_at,
+				busy_workers, registered_workers, queued_runs) VALUES ($1, $2, $3, 0, $4, 0)`,
+				acct, id, midnight.Add(time.Duration(i-1)*time.Minute), n); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	add(acct, "builders", 3, 2, 2)
+	add(acct, "arm", 1, 0, 2)
+	add(other, "foreign", 90, 90, 90)
+	from, to := midnight.Add(-time.Hour), midnight.Add(time.Hour)
+
+	if n, err := f.store.MostRegistered(ctx, acct, from, to); err != nil || n != 4 {
+		t.Errorf("the most registered = %d, %v, want 4", n, err)
+	}
+	if n, err := f.store.MostRegistered(ctx, acct, to, to.Add(time.Hour)); err != nil || n != 0 {
+		t.Errorf("the most registered of an unsampled hour = %d, %v, want 0", n, err)
+	}
+	got, err := f.store.Registered(ctx, acct, from, to)
+	if err != nil || len(got) != 3 || !got[0].Day.Equal(midnight.AddDate(0, 0, -1)) || got[0].Workers != 4 ||
+		got[1].Workers != 2 || got[2].Workers != 4 || got[2].Minutes != 1 {
+		t.Errorf("the minutes by day = %+v, %v", got, err)
+	}
+	pools, err := f.store.RegisteredByPool(ctx, acct, from, to)
+	if err != nil || len(pools) != 5 || pools[0].Pool != "arm" || pools[1].Pool != "builders" || pools[1].Workers != 3 {
+		t.Errorf("the pools' minutes = %+v, %v, want five without the empty one", pools, err)
+	}
+
+	f.db.Close()
+	_, most := f.store.MostRegistered(ctx, acct, from, to)
+	_, days := f.store.Registered(ctx, acct, from, to)
+	if most == nil || days == nil {
+		t.Errorf("a closed database answered %v and %v", most, days)
+	}
+}

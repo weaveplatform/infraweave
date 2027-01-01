@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
@@ -42,6 +44,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/surface"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/timers"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/trigger"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/usage"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	vendorsapi "github.com/weaveplatform/infraweave/internal/vendors/api"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
@@ -172,6 +175,11 @@ type Deps struct {
 	Settings            Settings
 	RuntimeSettings     RuntimeSettings
 	LogRetention        time.Duration
+	// Workers, Seats and Quotas are what the account's usage reports beside
+	// its run minutes.
+	Workers workersapi.AccountWorkers
+	Seats   accessapi.AccountSeats
+	Quotas  usage.Quotas
 }
 
 // Domain is the runs domain, constructed once per process.
@@ -197,6 +205,7 @@ type Domain struct {
 	external           *external.Service
 	approvalReconciler *approval.Reconciler
 	timers             *timers.Service
+	usage              *usage.Service
 
 	planningLogs *logs.PlanningReader
 	phaseLogs    *logs.PhaseReader
@@ -356,6 +365,11 @@ func New(d Deps) *Domain {
 		}),
 		timers: timers.New(timers.Deps{
 			DB: d.DB, Store: store, Lifecycle: lc, Settings: d.Settings.Timers, Now: d.Now,
+		}),
+
+		usage: usage.New(usage.Deps{
+			Store: store, Stacks: d.Stacks, Pools: d.PolicyPools, Workers: d.Workers,
+			Seats: d.Seats, Quotas: d.Quotas, Now: d.Now,
 		}),
 
 		planningLogs: logs.NewPlanningReader(store, d.Objects),
@@ -659,5 +673,16 @@ func (d *Domain) API() RunsAPI {
 	if d == nil {
 		return RunsAPI{}
 	}
-	return http.New(d.trigger, d.read, d.control, d.logs, d.changes).WithExternal(d.external).WithModuleRange(d.moduleRange)
+	return http.New(d.trigger, d.read, d.control, d.logs, d.changes).WithExternal(d.external).
+		WithModuleRange(d.moduleRange).WithUsage(d.usage)
 }
+
+// UsageExportPattern is where Routes serves the usage export.
+const UsageExportPattern = http.UsageExportPattern
+
+// Routes mounts the usage export, which is no operation of the API.
+func (d *Domain) Routes(r chi.Router) { d.API().Routes(r) }
+
+// UsageFigures reads what an account used, which internal/app binds into the
+// access domain's organization usage.
+func (d *Domain) UsageFigures() accessapi.UsageFigures { return d.usage }

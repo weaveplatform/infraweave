@@ -216,6 +216,9 @@ func newDomains(
 	runs := runsassembly.New(runsassembly.Deps{
 		RegistryHost:        registryassembly.Host(c.Server.PublicURL),
 		PublicLimits:        features.Entitlements(),
+		Workers:             workers.AccountWorkers(),
+		Seats:               access.AccountSeats(),
+		Quotas:              features.Entitlements(),
 		AccountOrganization: access.AccountOrganization,
 		PublicPoolEnabled:   c.Worker.PublicPool.Enabled,
 		PolicyTaskInputs:    policies.TaskInputBuilder(),
@@ -257,6 +260,7 @@ func newDomains(
 	access.GuardSpaces(runs.SpaceGuard())
 	access.ResolveSubjects(runsassembly.Entity, runs.SpaceOf())
 	access.BindRuns(runs.RunAccess())
+	access.BindUsage(runs.UsageFigures())
 	stacks.SetStackStatus(runs.StackStatus())
 	stacks.BindDestroyer(runs.StackDestroyer())
 	workers.BindScheduler(runs.Scheduler())

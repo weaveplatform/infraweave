@@ -36,7 +36,12 @@ type Store interface {
 	// Between reads acct's samples of pool taken from from up to, not
 	// including, to, oldest first.
 	Between(ctx context.Context, acct kernel.AccountID, pool kernel.ULID, from, to time.Time) ([]workersapi.Sample, error)
+	// Registered counts, for each UTC day from from up to, not including,
+	// to, the minutes acct's pools had each number of workers registered
+	// together. Minutes without a sample are left out.
+	Registered(ctx context.Context, acct kernel.AccountID, from, to time.Time) ([]Registered, error)
 	workersapi.AccountSamples
+	workersapi.AccountWorkers
 }
 
 // Deps are the service's: its Store, Retention, worker.samples.retention,
@@ -131,7 +136,18 @@ func (s *Service) BusyPercentile(ctx context.Context, acct kernel.AccountID, per
 	return s.store.BusyPercentile(ctx, acct, percentile, from, to) //nolint:wrapcheck // the store names the read
 }
 
+// MostRegistered implements workersapi.AccountWorkers.
+func (s *Service) MostRegistered(ctx context.Context, acct kernel.AccountID, from, to time.Time) (int64, error) {
+	return s.store.MostRegistered(ctx, acct, from, to) //nolint:wrapcheck // the store names the read
+}
+
+// RegisteredByPool implements workersapi.AccountWorkers.
+func (s *Service) RegisteredByPool(ctx context.Context, acct kernel.AccountID, from, to time.Time) ([]workersapi.PoolWorkers, error) {
+	return s.store.RegisteredByPool(ctx, acct, from, to) //nolint:wrapcheck // the store names the read
+}
+
 var (
+	_ workersapi.AccountWorkers = (*Service)(nil)
 	_ workersapi.Samples        = (*Service)(nil)
 	_ workersapi.AccountSamples = (*Service)(nil)
 )

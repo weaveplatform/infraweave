@@ -378,6 +378,10 @@ func (d *Domain) Samples() workersapi.Samples { return d.samples }
 // AccountSamples is what the worker usage assessment reads.
 func (d *Domain) AccountSamples() workersapi.AccountSamples { return d.samples }
 
+// AccountWorkers reads how many private workers an account had registered,
+// for the usage the runs domain reports.
+func (d *Domain) AccountWorkers() workersapi.AccountWorkers { return d.samples }
+
 // Pools is what other domains call of the domain's pools, which
 // internal/app hands the stacks domain.
 func (d *Domain) Pools() workersapi.Pools { return d.svc }
