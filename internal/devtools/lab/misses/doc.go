@@ -27,7 +27,10 @@
 // on either side came in setup is not confirmed, failed in setup; one with
 // no shared step is not confirmed, failed differently on the base. Either
 // is no miss: a runner's outage fails the pull request and its base alike
-// and says nothing of main. Every test selection selects
+// and says nothing of main. A pull request can merge while its run fails:
+// a feature that a merged pull request's own run failed the same way was
+// selected, so main is red but it is no miss either, and the report names
+// that pull request. Every test selection selects
 // every package, since Go's test cache, not the sel, decides which
 // packages run, so only a feature can be a miss. The reruns stay per
 // feature: a rerun on the base proves a failure, and rerunning only the
@@ -42,10 +45,10 @@
 // report as Markdown to standard output, saying for each confirmed miss
 // that main is red and the selector is to be fixed, then naming each
 // feature that failed on the base too but is not confirmed, with its
-// reason, and, with --output, writes the base and each confirmed miss's
+// reason, and each that merged while failing, with its pull request, and, with --output, writes the base and each confirmed miss's
 // feature, capability profile, parallel job partition and FIPS mode as
 // JSON, readable by its owner alone, for the selector-miss issue; the
-// features not confirmed stay out of it. rerun prints the runs as JSON.
+// features not confirmed or merged while failing stay out of it. rerun prints the runs as JSON.
 // Neither fails for a failure it reports, only for results or a base it
 // cannot read. Nothing touches the network.
 //

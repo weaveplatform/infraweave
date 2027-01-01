@@ -92,6 +92,10 @@ type Failure struct {
 	// Reason is ReasonSetup or ReasonDifferent for a feature that failed on
 	// the base too but is not a confirmed miss, and empty otherwise.
 	Reason string `json:"reason,omitempty"`
+	// MergedIn is the number of the merged pull request whose own run
+	// failed the feature the same way, and empty when none did. Main is
+	// red, but the test selection selected the feature, so it is no miss.
+	MergedIn string `json:"mergedIn,omitempty"`
 }
 
 // Miss is a confirmed selection miss: a feature that failed the same way
@@ -125,6 +129,10 @@ type Inputs struct {
 	// Results holds the pull request's results, BaseResults the reruns on
 	// the base, each a directory per job.
 	Results, BaseResults string
+	// MergedResults holds the results of the pull requests that merged up
+	// to the base, a directory per pull request number, each laid out as
+	// Results; empty compares with none.
+	MergedResults string
 	// Base is the commit the reruns tested.
 	Base string
 }
@@ -210,7 +218,8 @@ func Reruns(failures []Failure) []Rerun {
 // gherkin feature scenario that failed on both sides in the same step of its own, the
 // same keyword, text and line, and in neither side's setup. A feature
 // that failed on the base too but not the same way keeps the reason in
-// Reason and is no miss.
+// Reason and is no miss, and one that a merged pull request's own run
+// failed the same way keeps its number in MergedIn and is no miss either.
 func Build(in Inputs) (*Report, error) {
 	if !commitPattern.MatchString(in.Base) {
 		return nil, fmt.Errorf("%w: base %q is not a full commit hash", ErrInput, in.Base)
@@ -220,6 +229,10 @@ func Build(in Inputs) (*Report, error) {
 		return nil, err
 	}
 	base, err := read(in.BaseResults)
+	if err != nil {
+		return nil, err
+	}
+	merged, err := readMerged(in.MergedResults)
 	if err != nil {
 		return nil, err
 	}
@@ -241,11 +254,57 @@ func Build(in Inputs) (*Report, error) {
 		if r.Failures[i].Base != BaseFailed {
 			continue
 		}
-		if r.Failures[i].Reason = unconfirmed(f.FailedScenarios, failedOnBase); r.Failures[i].Reason == "" {
+		if r.Failures[i].Reason = unconfirmed(f.FailedScenarios, failedOnBase); r.Failures[i].Reason != "" {
+			continue
+		}
+		if r.Failures[i].MergedIn = mergedIn(merged, f.Feature, failedOnBase); r.Failures[i].MergedIn == "" {
 			r.Misses = append(r.Misses, Miss{Feature: f.Feature, CapabilityProfile: f.CapabilityProfile, ParallelJobPartition: f.ParallelJobPartition, FIPS: f.FIPS})
 		}
 	}
 	return r, nil
+}
+
+// mergedRun is the results of one merged pull request's run.
+type mergedRun struct {
+	number   string
+	outcomes []outcome
+}
+
+// readMerged reads the directory of each merged pull request in dir, or
+// nothing when dir is empty.
+func readMerged(dir string) ([]mergedRun, error) {
+	if dir == "" {
+		return nil, nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("%w: merged results: %w", ErrInput, err)
+	}
+	var out []mergedRun
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		outcomes, err := read(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return nil, fmt.Errorf("pull request #%s: %w", e.Name(), err)
+		}
+		out = append(out, mergedRun{number: e.Name(), outcomes: outcomes})
+	}
+	return out, nil
+}
+
+// mergedIn is the number of a merged pull request whose own run failed
+// feature as the base does, or empty when none did.
+func mergedIn(merged []mergedRun, feature string, base []FailedScenario) string {
+	for _, m := range merged {
+		for _, o := range m.outcomes {
+			if run, ran := o.features[feature]; ran && !run.passed && unconfirmed(run.scenarios, base) == "" {
+				return m.number
+			}
+		}
+	}
+	return ""
 }
 
 // unconfirmed is why a feature that failed in the pull request's
@@ -443,6 +502,8 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 			switch {
 			case f.Reason != "":
 				base = "failed, not confirmed: " + f.Reason
+			case f.MergedIn != "":
+				base = "failed, no miss: failed in #" + f.MergedIn + " before it merged"
 			case base == BaseFailed:
 				base = "**failed: a confirmed miss**"
 			}
@@ -452,6 +513,16 @@ func (r *Report) WriteMarkdown(w io.Writer) error {
 	for _, m := range r.Misses {
 		fmt.Fprintf(&b, "\n`%s` fails on the base %s too, so main is red, and no test selection selected it for the change that broke it: "+
 			"fix the selector so that change selects it.\n", m.Feature, r.Base)
+	}
+	if slices.ContainsFunc(r.Failures, func(f Failure) bool { return f.MergedIn != "" }) {
+		b.WriteString("\n#### Merged while failing\n\n" +
+			"Each of these fails on the base, so main is red, and it failed the same way in the run of a pull request that has merged. " +
+			"The test selection selected it, so none is a miss, and none files an issue: fix main.\n\n")
+		for _, f := range r.Failures {
+			if f.MergedIn != "" {
+				fmt.Fprintf(&b, "- `%s` (%s): failed in #%s before it merged.\n", f.Feature, cmp.Or(f.CapabilityProfile, "unknown"), f.MergedIn)
+			}
+		}
 	}
 	if unconfirmed := r.Unconfirmed(); len(unconfirmed) > 0 {
 		b.WriteString("\n#### Not confirmed\n\n" +

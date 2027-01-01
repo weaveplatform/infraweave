@@ -2184,7 +2184,9 @@ undefined step and whose `result.json` the `capabilityProfile`,
 since Go's test cache, not the test selection, decides which packages run, so only a
 feature can be a miss. A feature that fails on the base too is a confirmed
 miss of an earlier change: `main` is red, and the selector is to be fixed
-so that the change that broke it selects it. Each confirmed miss names the
+so that the change that broke it selects it, unless a pull request in
+`--merged-results` failed it the same way in its own run and merged all
+the same, which the report names instead. Each confirmed miss names the
 feature and the capability profile, parallel job partition and FIPS mode
 that ran it; `--output` writes them as JSON, from which the `misses` job
 opens or updates a `selector-miss` issue per miss. Nothing joins a miss
@@ -2198,6 +2200,7 @@ own jobs decide whether it can merge.
 |---|---|---|---|---|---|
 | `--base` | `misses.base` | Commit the reruns tested: the pull request's base. | a full 40-hex commit hash. | none; the command refuses to run without it. | always; in CI, the pull request's base commit. |
 | `--base-results` | `misses.base-results` | Directory of the reruns on the base. | a directory laid out as --results, one subdirectory per rerun. | none; the command refuses to run without it. | always. |
+| `--merged-results` | `misses.merged-results` | Directory of the merged pull requests' results. | a directory with a subdirectory per pull request number, each laid out as --results. | none; every feature that fails on the base too is a confirmed miss. | in CI, with the newest pull requests merged up to the base. |
 | `--output` | `misses.output` | File to write the confirmed misses to as JSON. | a path; its directory must exist, and an existing file is replaced. | none; only the Markdown report prints. | in CI, for the selector-miss issue. |
 | `--results` | `misses.results` | Directory of the pull request's results. | a directory with a subdirectory per job, holding its cucumber.json files and the result.json infraweave-lab's run wrote; the subdirectory names where each failure failed. | none; the command refuses to run without it. | always. |
 
@@ -3221,6 +3224,7 @@ and default.
 | `maps.max-age` | `--max-age` | `INFRAWEAVE_LAB_MAPS_MAX_AGE` | `maps check` |
 | `misses.results` | `--results` | `INFRAWEAVE_LAB_MISSES_RESULTS` | `misses`, `misses rerun` |
 | `misses.base-results` | `--base-results` | `INFRAWEAVE_LAB_MISSES_BASE_RESULTS` | `misses` |
+| `misses.merged-results` | `--merged-results` | `INFRAWEAVE_LAB_MISSES_MERGED_RESULTS` | `misses` |
 | `misses.base` | `--base` | `INFRAWEAVE_LAB_MISSES_BASE` | `misses` |
 | `misses.output` | `--output` | `INFRAWEAVE_LAB_MISSES_OUTPUT` | `misses` |
 | `bootstrap.directory` | `--directory` | `INFRAWEAVE_LAB_BOOTSTRAP_DIRECTORY` | `bootstrap` |
