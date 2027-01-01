@@ -68,6 +68,10 @@ type modelledClouds struct {
 	// service account does not exist, as Cloud Storage does until IAM has
 	// propagated it.
 	accountLag int
+	// deletedLag is how many policy writes answer after those that a
+	// member the policy shows as deleted is not, as Cloud Storage does
+	// while IAM propagates a service account just created.
+	deletedLag int
 }
 
 func newModelledClouds(t *testing.T) *modelledClouds {
@@ -126,6 +130,13 @@ func newModelledClouds(t *testing.T) *modelledClouds {
 			m.accountLag--
 			writeAnswer(w, http.StatusBadRequest, map[string]any{"error": map[string]any{
 				"code": 400, "message": "Service account " + grantEmail + " does not exist.",
+			}})
+			return
+		}
+		if m.deletedLag > 0 {
+			m.deletedLag--
+			writeAnswer(w, http.StatusBadRequest, map[string]any{"error": map[string]any{
+				"code": 400, "message": "Deleted member 'earlier@integrations.iam.gserviceaccount.com?uid=1' is not deleted.",
 			}})
 			return
 		}
@@ -430,7 +441,7 @@ func TestUnitTheAzureGrantWaitsForGraphToReplicateTheIntegrationsApplication(t *
 
 func TestUnitTheGCPGrantWaitsForIAMToPropagateTheNewServiceAccount(t *testing.T) {
 	m := newModelledClouds(t)
-	m.policy, m.accountLag = bucketPolicy{Etag: "CAE="}, 2
+	m.policy, m.accountLag, m.deletedLag = bucketPolicy{Etag: "CAE="}, 2, 2
 	r := deployedGrantSteps(t, m, azureFederation())
 	if err := r.gcpGrant(t.Context(), "s", "server"); err != nil {
 		t.Fatalf("a grant Cloud Storage takes once the service account exists: %v", err)
