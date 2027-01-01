@@ -40,14 +40,14 @@ func TestUnitFixtures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hc := index.HashiCorp{URL: serve(t, indextest.HashiCorp(tf.Body)) + "/v1/releases/terraform"}
+	hc := index.HashiCorp{Client: http.DefaultClient, URL: serve(t, indextest.HashiCorp(tf.Body)) + "/v1/releases/terraform"}
 	indextest.Run(t, hc, indextest.TerraformFacts)
 	indextest.Run(
 		t,
-		index.OpenTofu{URL: serve(t, indextest.OpenTofu(tofu.Body))},
+		index.OpenTofu{Client: http.DefaultClient, URL: serve(t, indextest.OpenTofu(tofu.Body))},
 		indextest.OpenTofuFacts,
 	)
-	gh := index.GitHub{URL: serve(t, indextest.GitHub(tg.Body)) +
+	gh := index.GitHub{Client: http.DefaultClient, URL: serve(t, indextest.GitHub(tg.Body)) +
 		"/repos/gruntwork-io/terragrunt/releases"}
 	indextest.Run(t, gh, indextest.TerragruntFacts)
 
@@ -121,7 +121,7 @@ func TestUnitHashiCorpSkips(t *testing.T) {
 		{"version":"v-one","is_prerelease":false,"timestamp_created":"2023-10-01T00:00:00Z","status":{"state":"supported"}},
 		{"version":"1.0.0","is_prerelease":false,"timestamp_created":"yesterday","status":{"state":"supported"}}
 	]`
-	rs, err := index.HashiCorp{URL: serve(t, indextest.HashiCorp(json.RawMessage(body)))}.
+	rs, err := index.HashiCorp{Client: http.DefaultClient, URL: serve(t, indextest.HashiCorp(json.RawMessage(body)))}.
 		Releases(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ func TestUnitGitHubSkips(t *testing.T) {
 		asked = req.URL.RawQuery
 		_, _ = w.Write([]byte(body))
 	}))
-	rs, err := index.GitHub{URL: url + "/releases?sort=new"}.Releases(t.Context())
+	rs, err := index.GitHub{Client: http.DefaultClient, URL: url + "/releases?sort=new"}.Releases(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestUnitGitHubLinks(t *testing.T) {
 		}
 		_, _ = fmt.Fprintf(w, `[{"tag_name":"v1.0.%d"}]`, len(seen))
 	}))
-	rs, err := index.GitHub{URL: url + "/releases"}.Releases(t.Context())
+	rs, err := index.GitHub{Client: http.DefaultClient, URL: url + "/releases"}.Releases(t.Context())
 	if err != nil || len(rs) != 3 || rs[0].Version.String() != "1.0.3" ||
 		!slices.Equal(seen, []string{"/releases", "/releases/two", "/releases/three"}) {
 		t.Errorf("releases %+v, %v, after %v", rs, err, seen)
@@ -201,7 +201,7 @@ func TestUnitGitHubLinks(t *testing.T) {
 // TestUnitOpenTofuDuplicates lists a version the index names twice once.
 func TestUnitOpenTofuDuplicates(t *testing.T) {
 	body := `{"versions":[{"id":"1.6.0"},{"id":"1.7.0"},{"id":"1.6.0"},{"id":"1.8.0-beta1"}]}`
-	rs, err := index.OpenTofu{URL: serve(t, indextest.OpenTofu(json.RawMessage(body)))}.
+	rs, err := index.OpenTofu{Client: http.DefaultClient, URL: serve(t, indextest.OpenTofu(json.RawMessage(body)))}.
 		Releases(t.Context())
 	if err != nil || len(rs) != 2 || rs[0].Version.String() != "1.7.0" {
 		t.Errorf("releases %+v, %v", rs, err)
@@ -233,24 +233,24 @@ func TestUnitErrors(t *testing.T) {
 		r    index.Reader
 		want string
 	}{
-		"a failing server":   {index.OpenTofu{URL: answer(http.StatusBadGateway, "")}, "502"},
-		"a refusal":          {index.GitHub{URL: answer(http.StatusForbidden, "{\"message\":\n \"API rate limit exceeded\"}")}, `403 Forbidden: "{\"message\": \"API rate limit exceeded\"}"`},
-		"a body not JSON":    {index.HashiCorp{URL: answer(http.StatusOK, "<html>")}, "invalid character"},
-		"no server":          {index.OpenTofu{URL: gone.URL}, "dial tcp"},
-		"no stable release":  {index.OpenTofu{URL: answer(http.StatusOK, `{"versions":[]}`)}, "no stable release"},
-		"a URL that is none": {index.HashiCorp{URL: "http://[::1"}, "missing ']'"},
-		"a bad request URL":  {index.OpenTofu{URL: "http://a b"}, "invalid character"},
-		"endless pages":      {index.HashiCorp{URL: endless}, "more than 500 pages"},
-		"endless links":      {index.GitHub{URL: linked(`<http://{host}/again>; rel="next"`)}, "more than 500 pages"},
+		"a failing server":   {index.OpenTofu{Client: http.DefaultClient, URL: answer(http.StatusBadGateway, "")}, "502"},
+		"a refusal":          {index.GitHub{Client: http.DefaultClient, URL: answer(http.StatusForbidden, "{\"message\":\n \"API rate limit exceeded\"}")}, `403 Forbidden: "{\"message\": \"API rate limit exceeded\"}"`},
+		"a body not JSON":    {index.HashiCorp{Client: http.DefaultClient, URL: answer(http.StatusOK, "<html>")}, "invalid character"},
+		"no server":          {index.OpenTofu{Client: http.DefaultClient, URL: gone.URL}, "dial tcp"},
+		"no stable release":  {index.OpenTofu{Client: http.DefaultClient, URL: answer(http.StatusOK, `{"versions":[]}`)}, "no stable release"},
+		"a URL that is none": {index.HashiCorp{Client: http.DefaultClient, URL: "http://[::1"}, "missing ']'"},
+		"a bad request URL":  {index.OpenTofu{Client: http.DefaultClient, URL: "http://a b"}, "invalid character"},
+		"endless pages":      {index.HashiCorp{Client: http.DefaultClient, URL: endless}, "more than 500 pages"},
+		"endless links":      {index.GitHub{Client: http.DefaultClient, URL: linked(`<http://{host}/again>; rel="next"`)}, "more than 500 pages"},
 		"a next page elsewhere": {
-			index.GitHub{URL: linked(`<http://169.254.169.254/latest>; rel="next"`)},
+			index.GitHub{Client: http.DefaultClient, URL: linked(`<http://169.254.169.254/latest>; rel="next"`)},
 			"names a next page at http://169.254.169.254",
 		},
 		"a next page that is no URL": {
-			index.GitHub{URL: linked(`<http://[::1>; rel="next"`)}, "no URL",
+			index.GitHub{Client: http.DefaultClient, URL: linked(`<http://[::1>; rel="next"`)}, "no URL",
 		},
-		"a GitHub body not a list": {index.GitHub{URL: answer(http.StatusOK, `{}`)}, "cannot unmarshal"},
-		"a bad GitHub URL":         {index.GitHub{URL: "http://[::1"}, "missing ']'"},
+		"a GitHub body not a list": {index.GitHub{Client: http.DefaultClient, URL: answer(http.StatusOK, `{}`)}, "cannot unmarshal"},
+		"a bad GitHub URL":         {index.GitHub{Client: http.DefaultClient, URL: "http://[::1"}, "missing ']'"},
 	} {
 		_, err := c.r.Releases(t.Context())
 		if !errors.Is(err, index.ErrIndex) || !strings.Contains(err.Error(), c.want) {

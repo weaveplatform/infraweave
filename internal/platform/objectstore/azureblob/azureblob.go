@@ -23,6 +23,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/service"
 
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // delegationLife is how long a fetched user delegation key lasts; Azure
@@ -63,16 +64,23 @@ func New(c objectstore.AzureBlobConfig, containerName string, partSize int64, o 
 	if containerName == "" {
 		containerName = c.Container
 	}
+	var opts service.ClientOptions
+	if o.Client != nil {
+		opts = *o.Client
+	}
+	opts.Transport = outbound.Wrap(outbound.ObjectStore, opts.Transport)
 	var (
 		svc *service.Client
 		err error
 	)
 	if o.SharedKey != nil {
-		svc, err = service.NewClientWithSharedKeyCredential(c.AccountURL, o.SharedKey, o.Client)
+		svc, err = service.NewClientWithSharedKeyCredential(c.AccountURL, o.SharedKey, &opts)
 	} else {
 		var cred azcore.TokenCredential
-		if cred, err = azidentity.NewDefaultAzureCredential(nil); err == nil {
-			svc, err = service.NewClient(c.AccountURL, cred, o.Client)
+		if cred, err = azidentity.NewDefaultAzureCredential(&azidentity.DefaultAzureCredentialOptions{
+			ClientOptions: azcore.ClientOptions{Transport: opts.Transport},
+		}); err == nil {
+			svc, err = service.NewClient(c.AccountURL, cred, &opts)
 		}
 	}
 	if err != nil {

@@ -562,7 +562,7 @@ with a clean run over the whole tree.
    decision 0004 that nothing under `pkg/` imports `internal/`.
    `agent-isolation` is an allow list: outside its own tree, `internal/agent`
    imports only `internal/kernel`, `internal/iac`, `pkg/flows/app/v1` and the
-   platform packages `buildinfo`, `observe`, `rego`, `httpkit/client`,
+   platform packages `buildinfo`, `observe`, `rego`,
    `httpkit/serve`, `seal` and `expr`. No domain exists yet, so no
    `graph-<domain>` rule lands here; each domain's phase adds its own
    ([adding a domain](#adding-a-domain)). depguard rejects a rule with an

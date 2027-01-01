@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
 	kekazurekv "github.com/weaveplatform/infraweave/internal/platform/crypt/kek/azurekv"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // Signer signs with one version of a Key Vault key under one algorithm.
@@ -58,7 +59,7 @@ func New(ctx context.Context, keyID string, alg jose.SignatureAlgorithm, o Optio
 	if !slices.Contains(signer.Algorithms, alg) {
 		return nil, fmt.Errorf("%w: %s: %q", signer.ErrAlgorithm, ref, alg)
 	}
-	client, err := kekazurekv.NewClient("https://"+u.Host, o)
+	client, err := kekazurekv.NewClient(outbound.Signer, "https://"+u.Host, o)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", ref, err)
 	}

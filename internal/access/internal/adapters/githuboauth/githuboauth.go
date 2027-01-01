@@ -32,11 +32,7 @@ var _ sso.GitHub = (*GitHub)(nil)
 // each answer.
 func New(client *http.Client) *GitHub {
 	c := *client
-	base := c.Transport
-	if base == nil {
-		base = http.DefaultTransport
-	}
-	c.Transport = bounded{base}
+	c.Transport = bounded{c.Transport}
 	return &GitHub{client: &c}
 }
 

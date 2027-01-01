@@ -16,7 +16,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
-	"github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // Host is where one Slack environment is: the origin of its web API, and the
@@ -45,11 +45,11 @@ type Client struct {
 
 // New calls the Slack environments at hosts.
 func New(hosts Hosts) *Client {
-	return &Client{hosts: hosts, http: &http.Client{
-		Transport: client.Transport{Dependency: client.Slack}, Timeout: timeout,
-		// A redirect would send the token to an address no setting names.
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}
+	c := outbound.Client(outbound.New(outbound.Slack, nil))
+	c.Timeout = timeout
+	// A redirect would send the token to an address no setting names.
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &Client{hosts: hosts, http: c}
 }
 
 // AuthorizeURL is where an admin of a workspace accepts the app client.

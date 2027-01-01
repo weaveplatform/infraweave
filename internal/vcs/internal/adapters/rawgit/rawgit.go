@@ -24,7 +24,7 @@ import (
 	"github.com/go-git/go-git/v5/storage/memory"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
-	outgoing "github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 	vcsapi "github.com/weaveplatform/infraweave/internal/vcs/api"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/calllog"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/port"
@@ -70,16 +70,13 @@ func New(o Options) *Source { return &Source{git: Client(o)} }
 // its smart HTTP route. The server's other Git fetches build on it, so
 // they keep the same constraints.
 func Client(o Options) transport.Transport {
-	tr := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // the standard library's
-	tr.TLSClientConfig = &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12}
-	tr.ForceAttemptHTTP2 = true
-	return client(calllog.Transport{Provider: "GIT", Log: o.Log, Next: outgoing.Transport{Dependency: outgoing.Git, Next: tr}})
+	return client(calllog.Transport{Provider: "GIT", Log: o.Log, Next: outbound.New(outbound.Git, &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12})})
 }
 
 func newSource(rt http.RoundTripper) *Source { return &Source{git: client(rt)} }
 
 func client(rt http.RoundTripper) transport.Transport {
-	return githttp.NewClient(&http.Client{Transport: smartHTTP{next: rt}})
+	return githttp.NewClient(outbound.Client(smartHTTP{next: rt}))
 }
 
 // smartHTTP names each request by the Git smart HTTP route it calls, with

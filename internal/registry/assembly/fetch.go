@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // FetchClient is the client a pushed version's tarball is fetched
@@ -18,8 +18,7 @@ import (
 //
 // ref: decision 0014 § "Constraints"
 func FetchClient(s Settings) (*http.Client, error) {
-	transport, _ := http.DefaultTransport.(*http.Transport)
-	transport = transport.Clone()
+	var trusted *tls.Config
 	if f := s.Modules.CAFile; f != "" {
 		pem, err := os.ReadFile(f)
 		if err != nil {
@@ -32,9 +31,11 @@ func FetchClient(s Settings) (*http.Client, error) {
 		if !roots.AppendCertsFromPEM(pem) {
 			return nil, fmt.Errorf("%w: registry.modules.ca_file %s holds no PEM certificate", ErrConfig, f)
 		}
-		transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+		trusted = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	}
-	return &http.Client{Transport: client.Transport{Dependency: client.RegistrySource, Next: transport}, CheckRedirect: httpsRedirects}, nil
+	c := outbound.Client(outbound.New(outbound.RegistrySource, trusted))
+	c.CheckRedirect = httpsRedirects
+	return c, nil
 }
 
 // errRedirectLoop refuses a tarball whose redirects do not end.

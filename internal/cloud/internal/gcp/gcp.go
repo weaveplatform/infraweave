@@ -21,7 +21,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/hostidentity"
-	"github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // cloudPlatform is the scope the installation's own token is asked for,
@@ -78,17 +78,20 @@ var _ core.ServiceAccounts = (*Client)(nil)
 func New(s Settings, o Options) (*Client, error) {
 	base := o.Transport
 	if base == nil {
-		t := http.DefaultTransport.(*http.Transport).Clone() //nolint:forcetypeassert // net/http's own type
+		var trusted *tls.Config
 		if s.CAFile != "" {
 			pool, err := roots(s.CAFile)
 			if err != nil {
 				return nil, err
 			}
-			t.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+			trusted = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 		}
-		base = t
+		base = outbound.New(outbound.GCP, trusted)
+	} else {
+		base = outbound.Transport(outbound.GCP, base)
 	}
-	plain := &http.Client{Transport: client.Transport{Dependency: client.GCP, Next: base}, Timeout: DefaultTimeout}
+	plain := outbound.Client(base)
+	plain.Timeout = DefaultTimeout
 	// The token sources keep this context for every exchange they make
 	// over the client's life, so it carries only the HTTP client and is
 	// never cancelled; each call's own context bounds its request.

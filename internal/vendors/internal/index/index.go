@@ -87,9 +87,6 @@ func getJSON(ctx context.Context, client *http.Client, u string, out any) (http.
 		return nil, fmt.Errorf("%w: %s: %w", ErrIndex, u, err)
 	}
 	req.Header.Set("Accept", "application/json")
-	if client == nil {
-		client = http.DefaultClient
-	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrIndex, err)

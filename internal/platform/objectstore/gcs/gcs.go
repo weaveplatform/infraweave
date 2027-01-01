@@ -14,6 +14,7 @@ import (
 	"google.golang.org/api/option"
 
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
+	"github.com/weaveplatform/infraweave/internal/platform/outbound"
 )
 
 // Bucket is a Cloud Storage bucket.
@@ -41,7 +42,11 @@ func New(ctx context.Context, c objectstore.GCSConfig, bucket string, partSize i
 	if bucket == "" {
 		bucket = c.Bucket
 	}
-	client, err := storage.NewClient(ctx, o.Client...)
+	opts, err := outbound.ForGCP(ctx, outbound.ObjectStore, o.Client...)
+	if err != nil {
+		return nil, fmt.Errorf("gcs: %w", err)
+	}
+	client, err := storage.NewClient(ctx, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("gcs: %w", err)
 	}
