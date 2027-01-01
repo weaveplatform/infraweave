@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,6 +59,8 @@ type Native struct {
 	// tokens replaces token with one valid now, for a GitHub App's.
 	tokens func(context.Context) (string, error)
 	client *http.Client
+	// pace spaces the requests; nil sends each at once.
+	pace *pace
 	// wait waits between attempts; nil waits on a timer.
 	wait func(context.Context, time.Duration) error
 }
@@ -111,7 +114,7 @@ func NewNative(tb testing.TB, in NativeConfig) (*Native, error) {
 		}
 		tr.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	}
-	return &Native{
+	n := &Native{
 		Provider:   in.Provider,
 		Host:       base,
 		Namespace:  in.Namespace,
@@ -120,7 +123,11 @@ func NewNative(tb testing.TB, in NativeConfig) (*Native, error) {
 		token:      in.Token,
 		tokens:     in.Tokens,
 		client:     &http.Client{Transport: tr, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-	}, nil
+	}
+	if in.Provider == "gitlab" {
+		n.pace = &pace{every: gitLabPace}
+	}
+	return n, nil
 }
 
 func (n *Native) repoPath() string {
@@ -137,6 +144,33 @@ func (n *Native) repoPath() string {
 	default:
 		return "/" + ns + "/_apis/git/repositories/" + repo
 	}
+}
+
+// gitLabPace is the time between two requests to GitLab. A free GitLab.com
+// user has 100 API requests a minute, which the servers under test and every
+// lab client running at once share.
+//
+// ref: https://docs.gitlab.com/user/gitlab_com/rate_limits/
+const gitLabPace = 3 * time.Second
+
+// pace gives each request a time at least every after the one before.
+type pace struct {
+	every time.Duration
+
+	mu   sync.Mutex
+	last time.Time
+}
+
+// next reserves the next request's time and is how long it is from now.
+func (p *pace) next(now time.Time) time.Duration {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	at := now
+	if after := p.last.Add(p.every); after.After(now) {
+		at = after
+	}
+	p.last = at
+	return at.Sub(now)
 }
 
 func (n *Native) send(ctx context.Context, method, path string, body, out any) error {
@@ -172,6 +206,11 @@ func (n *Native) send(ctx context.Context, method, path string, body, out any) e
 		req.Header.Set("Authorization", "Bearer "+n.token)
 	case "azure-devops":
 		req.SetBasicAuth("", n.token)
+	}
+	if n.pace != nil {
+		if err := n.pause(ctx, n.pace.next(time.Now())); err != nil {
+			return fmt.Errorf("%w: waiting to send: %w", ErrNative, err)
+		}
 	}
 	response, err := n.client.Do(req)
 	var timeout net.Error
