@@ -62,6 +62,15 @@ func (s stacks) InSpaces(_ context.Context, acct kernel.AccountID, spaces []kern
 	return out, nil
 }
 
+func (s stacks) Get(_ context.Context, acct kernel.AccountID, id kernel.ULID) (stacksapi.Stack, error) {
+	for _, st := range s.list {
+		if st.Account == acct && st.ID == id {
+			return st, nil
+		}
+	}
+	return stacksapi.Stack{}, stacksapi.ErrNotFound
+}
+
 func (s stacks) BySlug(_ context.Context, acct kernel.AccountID, slug string) (stacksapi.Stack, error) {
 	for _, st := range s.list {
 		if st.Account == acct && st.Slug == slug {
