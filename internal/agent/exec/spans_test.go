@@ -29,7 +29,7 @@ func sent(size int, n int) []*tracepb.ResourceSpans {
 func TestUnitSpanLimit(t *testing.T) {
 	s := newSpans(t.Context(), "", "", time.Now)
 	s.begin(wire.WorkerStatePLANNING)
-	s.beginHook("before_plan 1")
+	s.beginHook("before_plan 1", "true")
 	s.endHook("")
 	s.received(sent(1000, 10))
 	const limit = 5000

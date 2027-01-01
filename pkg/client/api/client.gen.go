@@ -2902,6 +2902,7 @@ func (e NotificationType) Valid() bool {
 
 // Defines values for ObservabilityProcessingStatus.
 const (
+	ARCHIVEAVAILABLE           ObservabilityProcessingStatus = "ARCHIVE_AVAILABLE"
 	AVAILABLE                  ObservabilityProcessingStatus = "AVAILABLE"
 	NOTELIGIBLE                ObservabilityProcessingStatus = "NOT_ELIGIBLE"
 	NOTELIGIBLETERRAFORMVENDOR ObservabilityProcessingStatus = "NOT_ELIGIBLE_TERRAFORM_VENDOR"
@@ -2913,6 +2914,8 @@ const (
 // Valid indicates whether the value is a known member of the ObservabilityProcessingStatus enum.
 func (e ObservabilityProcessingStatus) Valid() bool {
 	switch e {
+	case ARCHIVEAVAILABLE:
+		return true
 	case AVAILABLE:
 		return true
 	case NOTELIGIBLE:
@@ -3539,6 +3542,7 @@ const (
 	ProviderVersionChange            RunWorkerFindingType = "ProviderVersionChange"
 	ProviderVersionConflict          RunWorkerFindingType = "ProviderVersionConflict"
 	SlowProviderInstallCacheDisabled RunWorkerFindingType = "SlowProviderInstallCacheDisabled"
+	SlowState                        RunWorkerFindingType = "SlowState"
 )
 
 // Valid indicates whether the value is a known member of the RunWorkerFindingType enum.
@@ -3551,6 +3555,26 @@ func (e RunWorkerFindingType) Valid() bool {
 	case ProviderVersionConflict:
 		return true
 	case SlowProviderInstallCacheDisabled:
+		return true
+	case SlowState:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RunWorkerMetricsDiagnosticSeverity.
+const (
+	RunWorkerMetricsDiagnosticSeverityERROR   RunWorkerMetricsDiagnosticSeverity = "ERROR"
+	RunWorkerMetricsDiagnosticSeverityWARNING RunWorkerMetricsDiagnosticSeverity = "WARNING"
+)
+
+// Valid indicates whether the value is a known member of the RunWorkerMetricsDiagnosticSeverity enum.
+func (e RunWorkerMetricsDiagnosticSeverity) Valid() bool {
+	switch e {
+	case RunWorkerMetricsDiagnosticSeverityERROR:
+		return true
+	case RunWorkerMetricsDiagnosticSeverityWARNING:
 		return true
 	default:
 		return false
@@ -11950,6 +11974,295 @@ type RunWorkerFindings struct {
 	Outcome  *RunWorkerOutcome   `json:"outcome,omitempty"`
 }
 
+// RunWorkerMetrics A run's worker metrics grouped by what they describe, each measurement next
+// to the stack comparison it can be judged against. These are measurements
+// only: whether a value is slow is for the reader to decide, and whether the
+// metrics are complete is what `observabilityStatus.metrics` says.
+type RunWorkerMetrics struct {
+	Comparison RunWorkerMetricsComparison `json:"comparison"`
+
+	// Duration A measured duration next to its stack comparison. Either side can be missing
+	// on its own: a run that has not measured yet has a P95 but no seconds, a stack
+	// with too few readings of this measurement has seconds but no P95.
+	Duration        RunWorkerMetricsDuration        `json:"duration"`
+	FailedResources RunWorkerMetricsFailedResources `json:"failedResources"`
+
+	// SlowestModules The modules the run spent the most time installing, longest first. The
+	// run only reports the slowest few modules. Being at the top is not a
+	// verdict: the slowest module of a fast run is not a slow module.
+	SlowestModules []RunWorkerMetricsModule `json:"slowestModules"`
+
+	// SlowestProviders The providers the run spent the most time installing, longest first. The
+	// run only reports the slowest few providers. Being at the top is not a
+	// verdict: the slowest provider of a fast run is not a slow provider.
+	SlowestProviders []RunWorkerMetricsProvider `json:"slowestProviders"`
+
+	// States One entry per run state that either this run or the comparison runs
+	// measured, in execution order. A state the worker does not trace has no
+	// entry.
+	States []RunWorkerMetricsState `json:"states"`
+}
+
+// RunWorkerMetricsComparison defines model for RunWorkerMetricsComparison.
+type RunWorkerMetricsComparison struct {
+	// RequiredRunCount Number of comparison runs a p95 needs before it is published. Below it
+	// every `p95Seconds` is null.
+	RequiredRunCount int32 `json:"requiredRunCount"`
+
+	// RunCount Number of comparison runs: the population a comparison could be drawn
+	// from.
+	RunCount int32 `json:"runCount"`
+
+	// WindowDays Days before the run's creation that comparison runs were drawn from.
+	WindowDays int32 `json:"windowDays"`
+}
+
+// RunWorkerMetricsDiagnostic An error or warning OpenTofu reported in its machine-readable UI. The fields
+// follow https://opentofu.org/docs/cli/commands/validate/#json.
+type RunWorkerMetricsDiagnostic struct {
+	// Detail More detail about the problem, possibly over several paragraphs. Null
+	// when OpenTofu reported none.
+	Detail *string `json:"detail,omitempty"`
+
+	// Range The part of a configuration file a diagnostic points at.
+	Range *RunWorkerMetricsDiagnosticRange `json:"range,omitempty"`
+
+	// Severity The severity OpenTofu gives a diagnostic.
+	Severity RunWorkerMetricsDiagnosticSeverity `json:"severity"`
+
+	// Snippet An excerpt of the configuration around a diagnostic's range.
+	Snippet *RunWorkerMetricsDiagnosticSnippet `json:"snippet,omitempty"`
+
+	// Summary A short description of the problem.
+	Summary string `json:"summary"`
+}
+
+// RunWorkerMetricsDiagnosticPosition One position in a configuration file.
+type RunWorkerMetricsDiagnosticPosition struct {
+	// Byte Zero-based byte offset into the file.
+	Byte int32 `json:"byte"`
+
+	// Column One-based count of Unicode characters from the start of the line.
+	Column int32 `json:"column"`
+
+	// Line One-based line in the file.
+	Line int32 `json:"line"`
+}
+
+// RunWorkerMetricsDiagnosticRange The part of a configuration file a diagnostic points at.
+type RunWorkerMetricsDiagnosticRange struct {
+	// End One position in a configuration file.
+	End RunWorkerMetricsDiagnosticPosition `json:"end"`
+
+	// Filename Path of the file, relative to the working directory of OpenTofu.
+	Filename string `json:"filename"`
+
+	// Start One position in a configuration file.
+	Start RunWorkerMetricsDiagnosticPosition `json:"start"`
+}
+
+// RunWorkerMetricsDiagnosticSeverity The severity OpenTofu gives a diagnostic.
+type RunWorkerMetricsDiagnosticSeverity string
+
+// RunWorkerMetricsDiagnosticSnippet An excerpt of the configuration around a diagnostic's range.
+type RunWorkerMetricsDiagnosticSnippet struct {
+	// Code The code around the range, possibly over several lines.
+	Code string `json:"code"`
+
+	// Context The block the code is in, such as `resource "aws_instance" "web"`. Null
+	// when OpenTofu reported none.
+	Context *string `json:"context,omitempty"`
+
+	// HighlightEndOffset Zero-based character offset into `code` of the end of the expression the
+	// diagnostic points at.
+	HighlightEndOffset int32 `json:"highlightEndOffset"`
+
+	// HighlightStartOffset Zero-based character offset into `code` of the start of the expression
+	// the diagnostic points at.
+	HighlightStartOffset int32 `json:"highlightStartOffset"`
+
+	// StartLine One-based line in the file of the first line of `code`.
+	StartLine int32 `json:"startLine"`
+
+	// Values Expression values that can explain the diagnostic. Empty when there are
+	// none.
+	Values []RunWorkerMetricsDiagnosticValue `json:"values"`
+}
+
+// RunWorkerMetricsDiagnosticValue The value of one expression in a diagnostic's snippet.
+type RunWorkerMetricsDiagnosticValue struct {
+	// Statement A short description of the value, such as `is a string`.
+	Statement string `json:"statement"`
+
+	// Traversal An HCL-like traversal, such as `var.instance_count`.
+	Traversal string `json:"traversal"`
+}
+
+// RunWorkerMetricsDuration A measured duration next to its stack comparison. Either side can be missing
+// on its own: a run that has not measured yet has a P95 but no seconds, a stack
+// with too few readings of this measurement has seconds but no P95.
+type RunWorkerMetricsDuration struct {
+	// P95Ratio Ratio of this run's seconds to the p95Seconds. Null whenever either
+	// seconds or p95Seconds is null.
+	P95Ratio *float32 `json:"p95Ratio,omitempty"`
+
+	// P95Seconds 95th percentile of the same reading across the comparison runs. Null
+	// unless there are at least `RunWorkerMetricsComparison.requiredRunCount`
+	// data points.
+	P95Seconds *float32 `json:"p95Seconds,omitempty"`
+
+	// P95Severity RunObservabilitySeverity says how much attention a run's observability data
+	// reports needs.
+	P95Severity *RunObservabilitySeverity `json:"p95Severity,omitempty"`
+
+	// Seconds This run's reading.
+	Seconds *float32 `json:"seconds,omitempty"`
+}
+
+// RunWorkerMetricsFailedResourceGroup defines model for RunWorkerMetricsFailedResourceGroup.
+type RunWorkerMetricsFailedResourceGroup struct {
+	Count int32 `json:"count"`
+
+	// ResourceType Resource type as the workflow tool names it, such as `aws_s3_bucket`.
+	ResourceType string `json:"resourceType"`
+
+	// RunState RunState represents a discrete state of a Run.
+	RunState RunState `json:"runState"`
+}
+
+// RunWorkerMetricsFailedResources defines model for RunWorkerMetricsFailedResources.
+type RunWorkerMetricsFailedResources struct {
+	// Breakdown The same count by run state and resource type, in execution order then
+	// by type.
+	Breakdown []RunWorkerMetricsFailedResourceGroup `json:"breakdown"`
+
+	// Count Resources that failed, summed over every run state and resource type. A
+	// resource counts once per state it failed in, however many times it
+	// failed there.
+	Count int32 `json:"count"`
+}
+
+// RunWorkerMetricsHook defines model for RunWorkerMetricsHook.
+type RunWorkerMetricsHook struct {
+	// Command The hook's command line as the worker reports it, such as `./seed.sh`.
+	// A hook can be a whole inline script, so a long command line is cut.
+	Command string `json:"command"`
+
+	// DurationSeconds Time the state spent on this hook, summed over every time the state ran
+	// it in this phase.
+	DurationSeconds float32 `json:"durationSeconds"`
+
+	// Phase `before` or `after`, saying whether the hook ran before or after the
+	// command of its run state.
+	Phase string `json:"phase"`
+}
+
+// RunWorkerMetricsInput Selects the days of runs that a run is compared with.
+type RunWorkerMetricsInput struct {
+	// ComparisonWindowDays Days before the run's creation that comparison runs are drawn from, 1
+	// through 90. Defaults to 30.
+	ComparisonWindowDays *int32 `json:"comparisonWindowDays,omitempty"`
+}
+
+// RunWorkerMetricsModule defines model for RunWorkerMetricsModule.
+type RunWorkerMetricsModule struct {
+	// InstallDurationSeconds Time spent installing the module, summed over every run state that
+	// installed it. An install covers the registry lookup, the download and
+	// the read of the module's files. The workflow tool installs modules
+	// during init. A hook that runs init again installs them a second time.
+	// Both installs are summed, so the time can be twice the time of one
+	// install.
+	InstallDurationSeconds float32 `json:"installDurationSeconds"`
+
+	// Local Whether the source starts with `./` or `../`, such as `./modules/vpc`.
+	// Installing a local module only reads its files. Two module calls with
+	// the same relative source, such as `./modules/iam` in two packages, are
+	// one module.
+	Local bool `json:"local"`
+
+	// Source Module source as the workflow tool reports it.
+	Source string `json:"source"`
+}
+
+// RunWorkerMetricsProvider defines model for RunWorkerMetricsProvider.
+type RunWorkerMetricsProvider struct {
+	// Address Provider source address as the workflow tool reports it, such as
+	// `registry.opentofu.org/hashicorp/aws`.
+	Address string `json:"address"`
+
+	// InstallDurationSeconds Time spent installing the provider, summed over every run state that
+	// installed it. The workflow tool installs providers during init. A hook
+	// that runs init again installs them a second time. Both installs are
+	// summed, so the time can be twice the time of one install.
+	InstallDurationSeconds float32 `json:"installDurationSeconds"`
+}
+
+// RunWorkerMetricsResource defines model for RunWorkerMetricsResource.
+type RunWorkerMetricsResource struct {
+	// Address Resource instance address as the workflow tool reports it, such as
+	// `aws_s3_bucket.main` or `module.web.aws_instance.this[0]`.
+	Address string `json:"address"`
+
+	// DurationSeconds Time the state spent on this instance, summed over every operation it
+	// performed on it. A plan state that both reads and refreshes an instance
+	// reports the two together.
+	DurationSeconds float32 `json:"durationSeconds"`
+
+	// Failed Whether this resource reported an error for this instance.
+	Failed bool `json:"failed"`
+
+	// ResourceType Resource type as the workflow tool names it, such as `aws_s3_bucket`.
+	ResourceType string `json:"resourceType"`
+}
+
+// RunWorkerMetricsState defines model for RunWorkerMetricsState.
+type RunWorkerMetricsState struct {
+	// Duration A measured duration next to its stack comparison. Either side can be missing
+	// on its own: a run that has not measured yet has a P95 but no seconds, a stack
+	// with too few readings of this measurement has seconds but no P95.
+	Duration RunWorkerMetricsDuration `json:"duration"`
+
+	// Errors Error details for this failed state, in the order the worker reported
+	// them. Empty when the state did not fail or no details were captured.
+	// Null when an error could not be resolved.
+	Errors *[]RunWorkerMetricsStateError `json:"errors,omitempty"`
+
+	// Failed Whether this run ended in FAILED after an error occurred while executing
+	// this state.
+	Failed bool `json:"failed"`
+
+	// RunState RunState represents a discrete state of a Run.
+	RunState RunState `json:"runState"`
+
+	// SlowestHooks The user hooks this state spent the most time on, longest first. The
+	// state only reports the slowest few hooks. Null for a state that never
+	// runs hooks. Empty for a state that can, but reported none.
+	SlowestHooks *[]RunWorkerMetricsHook `json:"slowestHooks,omitempty"`
+
+	// SlowestResources The resource instances this state spent the most time on, longest first.
+	// The state only reports the slowest few resources. Being at the top is
+	// not a judgement: the slowest instance of a fast state is not a slow
+	// resource. Null for a state that never works on resources, such as
+	// INITIALIZING. Empty for a state that can, but reported none.
+	SlowestResources *[]RunWorkerMetricsResource `json:"slowestResources,omitempty"`
+}
+
+// RunWorkerMetricsStateError defines model for RunWorkerMetricsStateError.
+type RunWorkerMetricsStateError struct {
+	// Diagnostic An error or warning OpenTofu reported in its machine-readable UI. The fields
+	// follow https://opentofu.org/docs/cli/commands/validate/#json.
+	Diagnostic *RunWorkerMetricsDiagnostic `json:"diagnostic,omitempty"`
+
+	// Message The exception message, or the diagnostic's summary and detail in the
+	// same format.
+	Message string `json:"message"`
+
+	// ResourceAddress Resource instance address the error came from, such as `aws_s3_bucket.main`
+	// or `module.web.aws_instance.this[0]`. Null when the error is not tied to a
+	// single resource.
+	ResourceAddress *string `json:"resourceAddress,omitempty"`
+}
+
 // RunWorkerOutcome defines model for RunWorkerOutcome.
 type RunWorkerOutcome struct {
 	// Category The categories go from best to worst.
@@ -18044,6 +18357,11 @@ type RunStreamParams struct {
 // RunTraceSpansParams defines parameters for RunTraceSpans.
 type RunTraceSpansParams struct {
 	Input *RunTraceSpansInput `form:"input,omitempty" json:"input,omitempty"`
+}
+
+// RunWorkerMetricsParams defines parameters for RunWorkerMetrics.
+type RunWorkerMetricsParams struct {
+	Input *RunWorkerMetricsInput `form:"input,omitempty" json:"input,omitempty"`
 }
 
 // SamlCreateParams defines parameters for SamlCreate.
@@ -28209,6 +28527,18 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /runs/{runId}/trace-spans (the `RunTraceSpans` operationId).
 	RunTraceSpans(ctx context.Context, runId string, params *RunTraceSpansParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RunWorkerMetrics Run worker metrics
+	//
+	// Metrics the workers reported while executing this run, next to the
+	// same metrics across finished tracked runs of the same stack that
+	// measured an apply, created within `comparisonWindowDays` before this
+	// run. A run without metrics answers 404: `observabilityStatus.metrics`
+	// says why. OpenTofu from 1.10 reports metrics; Terraform, Terragrunt and
+	// other tools report none. Deleting the run's logs deletes its metrics.
+	//
+	// Corresponds with GET /runs/{runId}/worker-metrics (the `RunWorkerMetrics` operationId).
+	RunWorkerMetrics(ctx context.Context, runId string, params *RunWorkerMetricsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SamlDelete Saml Delete
 	//
@@ -40407,6 +40737,28 @@ func (c *Client) RunStream(ctx context.Context, runId string, params *RunStreamP
 // Corresponds with GET /runs/{runId}/trace-spans (the `RunTraceSpans` operationId).
 func (c *Client) RunTraceSpans(ctx context.Context, runId string, params *RunTraceSpansParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRunTraceSpansRequest(c.Server, runId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RunWorkerMetrics Run worker metrics
+//
+// Metrics the workers reported while executing this run, next to the
+// same metrics across finished tracked runs of the same stack that
+// measured an apply, created within `comparisonWindowDays` before this
+// run. A run without metrics answers 404: `observabilityStatus.metrics`
+// says why. OpenTofu from 1.10 reports metrics; Terraform, Terragrunt and
+// other tools report none. Deleting the run's logs deletes its metrics.
+//
+// Corresponds with GET /runs/{runId}/worker-metrics (the `RunWorkerMetrics` operationId).
+func (c *Client) RunWorkerMetrics(ctx context.Context, runId string, params *RunWorkerMetricsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunWorkerMetricsRequest(c.Server, runId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -65668,6 +66020,65 @@ func NewRunTraceSpansRequest(server string, runId string, params *RunTraceSpansP
 	return req, nil
 }
 
+// NewRunWorkerMetricsRequest constructs an http.Request for the RunWorkerMetrics method
+func NewRunWorkerMetricsRequest(server string, runId string, params *RunWorkerMetricsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "runId", runId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runs/" + pathParam0 + "/worker-metrics"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Input != nil {
+
+			if queryParamBuf, err := runtime.JSONMarshal(*params.Input); err != nil {
+				return nil, err
+			} else {
+				queryValues.Add("input", string(queryParamBuf))
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewSamlDeleteRequest constructs an http.Request for the SamlDelete method
 func NewSamlDeleteRequest(server string) (*http.Request, error) {
 	var err error
@@ -83821,6 +84232,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /runs/{runId}/trace-spans (the `RunTraceSpans` operationId).
 	RunTraceSpansWithResponse(ctx context.Context, runId string, params *RunTraceSpansParams, reqEditors ...RequestEditorFn) (*RunTraceSpansResponse, error)
+
+	// RunWorkerMetricsWithResponse Run worker metrics
+	//
+	// Metrics the workers reported while executing this run, next to the
+	// same metrics across finished tracked runs of the same stack that
+	// measured an apply, created within `comparisonWindowDays` before this
+	// run. A run without metrics answers 404: `observabilityStatus.metrics`
+	// says why. OpenTofu from 1.10 reports metrics; Terraform, Terragrunt and
+	// other tools report none. Deleting the run's logs deletes its metrics.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /runs/{runId}/worker-metrics (the `RunWorkerMetrics` operationId).
+	RunWorkerMetricsWithResponse(ctx context.Context, runId string, params *RunWorkerMetricsParams, reqEditors ...RequestEditorFn) (*RunWorkerMetricsResponse, error)
 
 	// SamlDeleteWithResponse Saml Delete
 	//
@@ -123552,6 +123977,101 @@ func (r RunTraceSpansResponse) ContentType() string {
 	return ""
 }
 
+// RunWorkerMetricsResponse200Headers the declared response headers of an HTTP 200 response for RunWorkerMetrics
+type RunWorkerMetricsResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// RunWorkerMetricsResponse429Headers the declared response headers of an HTTP 429 response for RunWorkerMetrics
+type RunWorkerMetricsResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// RunWorkerMetricsResponse503Headers the declared response headers of an HTTP 503 response for RunWorkerMetrics
+type RunWorkerMetricsResponse503Headers struct {
+	RetryAfter *int
+}
+
+type RunWorkerMetricsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunWorkerMetrics
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *RunWorkerMetricsResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *RunWorkerMetricsResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *RunWorkerMetricsResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RunWorkerMetricsResponse) GetJSON200() *RunWorkerMetrics {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RunWorkerMetricsResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r RunWorkerMetricsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RunWorkerMetricsResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RunWorkerMetricsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RunWorkerMetricsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RunWorkerMetricsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RunWorkerMetricsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RunWorkerMetricsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // SamlDeleteResponse200Headers the declared response headers of an HTTP 200 response for SamlDelete
 type SamlDeleteResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -156177,6 +156697,26 @@ func (c *ClientWithResponses) RunTraceSpansWithResponse(ctx context.Context, run
 		return nil, err
 	}
 	return ParseRunTraceSpansResponse(rsp)
+}
+
+// RunWorkerMetricsWithResponse Run worker metrics
+//
+// Metrics the workers reported while executing this run, next to the
+// same metrics across finished tracked runs of the same stack that
+// measured an apply, created within `comparisonWindowDays` before this
+// run. A run without metrics answers 404: `observabilityStatus.metrics`
+// says why. OpenTofu from 1.10 reports metrics; Terraform, Terragrunt and
+// other tools report none. Deleting the run's logs deletes its metrics.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /runs/{runId}/worker-metrics (the `RunWorkerMetrics` operationId).
+func (c *ClientWithResponses) RunWorkerMetricsWithResponse(ctx context.Context, runId string, params *RunWorkerMetricsParams, reqEditors ...RequestEditorFn) (*RunWorkerMetricsResponse, error) {
+	rsp, err := c.RunWorkerMetrics(ctx, runId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunWorkerMetricsResponse(rsp)
 }
 
 // SamlDeleteWithResponse Saml Delete
@@ -208196,6 +208736,128 @@ func ParseRunTraceSpansResponse(rsp *http.Response) (*RunTraceSpansResponse, err
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers RunTraceSpansResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRunWorkerMetricsResponse parses an HTTP response from a RunWorkerMetricsWithResponse call
+func ParseRunWorkerMetricsResponse(rsp *http.Response) (*RunWorkerMetricsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RunWorkerMetricsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunWorkerMetrics
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers RunWorkerMetricsResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers RunWorkerMetricsResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers RunWorkerMetricsResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

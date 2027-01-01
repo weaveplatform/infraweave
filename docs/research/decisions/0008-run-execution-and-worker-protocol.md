@@ -1257,7 +1257,9 @@ them, and adds `infraweave` to the stack's `ANSIBLE_CALLBACKS_ENABLED`.
   ([0017](0017-observability-and-health.md#traces)). Before a state's
   report it uploads them, masked, as the `observability` artifact
   `trace-<STATE>.otlp`, an OTLP `TracesData` in protobuf. Each object holds
-  the execution's root span as it is so far. An object over 64 MiB keeps
+  the execution's root span as it is so far. A hook's span has its command
+  in `infraweave.hook.command`, and the state's span of an OpenTofu run has
+  `infraweave.provider_cache`, whether the run had one. An object over 64 MiB keeps
   the runner's spans and drops the tool's from the shortest up, their
   number in the attribute `infraweave.spans_dropped` of the state's span. A
   trace that fails to upload is logged and never fails the run. The spans
@@ -1269,7 +1271,8 @@ them, and adds `infraweave` to the stack's `ANSIBLE_CALLBACKS_ENABLED`.
   any more, or `NOT_ELIGIBLE` when no worker ever took the run.
 - **Deleting logs.** `runLogsDelete`, decided as `SPACE_ADMIN` on the
   account's root space, deletes a finished run's chunks, compacted logs,
-  CPU profiles and traces with their records and sets `runs.logs_deleted_at`,
+  CPU profiles and traces with their records, and what was measured from
+  them, and sets `runs.logs_deleted_at`,
   after which both log reads answer `deleted`. `runLogRetentionDays`
   answers `objectstore.retention.run-logs` in whole days.
 - **Deletion.** An account's purge deletes its runs' chunk and artifact

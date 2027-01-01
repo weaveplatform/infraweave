@@ -632,7 +632,7 @@ func (r *run) steps(ctx context.Context, lists ...[]step) string {
 				return ""
 			}
 			if s.hook != "" {
-				r.spans.beginHook(s.hook)
+				r.spans.beginHook(s.hook, shortened(r.log.Masked(s.text)))
 			}
 			d := r.step(ctx, s)
 			if s.hook != "" {

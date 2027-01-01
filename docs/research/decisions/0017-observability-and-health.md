@@ -132,6 +132,46 @@ fails a request, a job or a run.
   the runner also exports the spans of a sampled trace to that collector;
   an export that fails is logged and changes nothing about the run.
 
+### Run diagnostics
+
+Once a run of OpenTofu 1.10 or later ends, a job measures the spans it
+recorded and stores the figures, which `runWorkerMetrics` answers.
+
+- **Figures.** Each state's length, its five slowest hooks and resources, its
+  failed resources by type and its errors; the run's five slowest provider and
+  module installs. A run's length is the sum of its states', so the time it
+  waited for a worker or a person isn't in it.
+- **Comparison.** The figures stand beside the 95th percentile of the stack's
+  finished tracked runs that applied in the 30 days before the run, or in
+  `comparisonWindowDays` of 1 to 90. A duration has no percentile until three of
+  those runs measured it.
+- **Slow.** A duration is slow when it takes more than twice the percentile
+  and at least 10 seconds longer; its severity is then `MAJOR`.
+- **Outcome.** `Run.workerFindings` is null until the run ends. Its category is
+  `Failed`, `Interrupted` (stopped, canceled, discarded or skipped), `Slow` (the
+  run or a state was slow), `Finished` (with findings) or `Healthy`.
+- **Findings,** judged once, over 30 days, when the run is measured:
+
+| Finding | Severity | When |
+|---|---|---|
+| `SlowState` | `MAJOR` | a state was slow |
+| `ProviderVersionConflict` | `MAJOR` | the run installed one provider at several versions |
+| `ProviderVersionChange` | `MINOR` | a provider's version differs from the stack's last measured tracked run |
+| `ProviderRegistryDuplicate` | `MINOR` | one provider came from both `registry.opentofu.org` and `registry.terraform.io` |
+| `SlowProviderInstallCacheDisabled` | `MINOR` | on a private pool and without a provider cache, an install was slow beside the stack's own earlier installs of that provider |
+
+- **Status.** `observabilityStatus.metrics` is `NOT_ELIGIBLE_TERRAFORM_VENDOR`
+  for Terraform, `NOT_ELIGIBLE` for any other tool, for OpenTofu before 1.10
+  and for a run no worker took, `PROCESSING` until the figures are stored,
+  `AVAILABLE`, and `UNAVAILABLE` when the run left no spans or an hour has passed
+  without figures.
+- **Deletion.** Deleting a run's logs deletes its figures and findings, which
+  hold the tool's messages. Its durations stay for later runs to be compared
+  with.
+
+Two of these rules are infraweave's own (DV-166): every slow state is `MAJOR`,
+and a provider's install is slow by the same test as a state.
+
 ### Metrics
 
 - **API.** Code records metrics through the OpenTelemetry metric API.

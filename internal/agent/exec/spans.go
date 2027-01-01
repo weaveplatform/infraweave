@@ -111,9 +111,33 @@ func (s *spans) begin(state wire.WorkerState) {
 	s.state.Attributes = append(s.state.Attributes, text(kernel.SpanStateAttribute, string(state)))
 }
 
+// maxHookCommand is how many characters of a hook's command line its span
+// keeps, as a hook can be a whole script.
+const maxHookCommand = 200
+
+// shortened is command as its hook's span names it.
+func shortened(command string) string {
+	command = strings.TrimSpace(command)
+	if runes := []rune(command); len(runes) > maxHookCommand {
+		return string(runes[:maxHookCommand]) + "…"
+	}
+	return command
+}
+
+// cached records on the state's span whether its tool has a provider cache.
+func (s *spans) cached(cache bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != nil {
+		s.state.Attributes = append(s.state.Attributes, &commonpb.KeyValue{
+			Key: kernel.ProviderCacheAttribute, Value: &commonpb.AnyValue{Value: &commonpb.AnyValue_BoolValue{BoolValue: cache}},
+		})
+	}
+}
+
 // beginHook starts the span of a hook, below the state's or, once the run
 // ended, the root.
-func (s *spans) beginHook(name string) {
+func (s *spans) beginHook(name, command string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	above := s.root
@@ -121,6 +145,7 @@ func (s *spans) beginHook(name string) {
 		above = s.state
 	}
 	s.hook = s.start(name, kernel.SpanTypeHook, above.GetSpanId())
+	s.hook.Attributes = append(s.hook.Attributes, text(kernel.HookCommandAttribute, command))
 }
 
 // endHook ends the hook's span, failed with failure unless that is empty.
@@ -291,6 +316,12 @@ func (r *run) resource() *resourcepb.Resource {
 //
 // ref: decision 0008 § "Logs and artifacts"
 func (r *run) saveSpans(ctx context.Context, rep wire.RunReport) {
+	if r.usesTofu() {
+		r.spans.cached(slices.ContainsFunc(r.variables(), func(e string) bool {
+			value, named := strings.CutPrefix(e, "TF_PLUGIN_CACHE_DIR=")
+			return named && value != "" || e == "TF_PLUGIN_CACHE_DIR"
+		}))
+	}
 	data, err := r.spans.take(r.resource(), r.log.Masked(failure(rep)), MaxTrace)
 	if err == nil {
 		r.export(ctx, data)
@@ -324,17 +355,26 @@ func (r *run) scratch() error {
 	return err //nolint:wrapcheck // names the path
 }
 
-// toolTracing are the variables that send an OpenTofu command's spans to
-// the runner; none for another tool, or when the run sets where its tool's
-// telemetry goes itself.
-func (r *run) toolTracing() []string {
-	if r.tools == nil || r.h.Spec.Tool == nil || r.h.Spec.Tool.Name != wire.Tofu {
-		return nil
-	}
+func (r *run) usesTofu() bool { return r.h.Spec.Tool != nil && r.h.Spec.Tool.Name == wire.Tofu }
+
+// variables are the run's environment, each NAME=value, with the names
+// alone of the variables the worker passes through.
+func (r *run) variables() []string {
 	names := slices.Clone(r.env)
 	for _, v := range r.passthrough(r.exposure) {
 		names = append(names, v.Name)
 	}
+	return names
+}
+
+// toolTracing are the variables that send an OpenTofu command's spans to
+// the runner; none for another tool, or when the run sets where its tool's
+// telemetry goes itself.
+func (r *run) toolTracing() []string {
+	if r.tools == nil || !r.usesTofu() {
+		return nil
+	}
+	names := r.variables()
 	if slices.ContainsFunc(names, func(e string) bool {
 		name, _, _ := strings.Cut(e, "=")
 		return name == "OTEL_TRACES_EXPORTER" || strings.HasPrefix(name, "OTEL_EXPORTER_OTLP_")

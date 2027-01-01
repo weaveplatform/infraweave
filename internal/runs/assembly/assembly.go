@@ -30,6 +30,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/changes"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/control"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/dependencies"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/diagnostics"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/external"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/handover"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/initialization"
@@ -208,6 +209,7 @@ type Domain struct {
 	timers             *timers.Service
 	usage              *usage.Service
 	traces             *traces.Service
+	diagnostics        *diagnostics.Service
 
 	planningLogs *logs.PlanningReader
 	phaseLogs    *logs.PhaseReader
@@ -286,6 +288,7 @@ func New(d Deps) *Domain {
 			SpaceFacts: d.PolicySpaces, Contexts: d.PolicyContexts,
 		},
 	})
+	spans := traces.New(traces.Deps{Store: store, Objects: d.Objects})
 	return &Domain{
 		jobs: d.Jobs,
 		policyTrigger: policytrigger.New(policytrigger.Deps{
@@ -345,7 +348,8 @@ func New(d Deps) *Domain {
 			Spaces:    d.Spaces,
 			Events:    d.Events,
 		}),
-		traces: traces.New(traces.Deps{Store: store, Objects: d.Objects}),
+		traces:      spans,
+		diagnostics: diagnostics.New(diagnostics.Deps{Store: store, Spans: spans}),
 		logs: logs.New(logs.Deps{
 			DB: d.DB, Store: store, Objects: d.Objects, Jobs: d.Jobs, Stacks: d.Stacks,
 			Retention: d.LogRetention, Now: d.Now,
@@ -455,7 +459,7 @@ func (d *Domain) Surfaces() []expr.Surface {
 }
 
 // Jobs are the domain's handlers: durable approval scans and reevaluations,
-// stack scheduling, and log compaction. Compaction may stream as long as the
+// stack scheduling, log compaction and the measuring of ended runs. Compaction may stream as long as the
 // longest handler may run. Registration order carries no scheduling priority.
 func (d *Domain) Jobs() []queue.Registration {
 	return []queue.Registration{
@@ -467,6 +471,7 @@ func (d *Domain) Jobs() []queue.Registration {
 			Kind: lifecycle.CompactKind, Handler: d.logs.Compact,
 			Options: queue.HandlerOptions{Timeout: queue.MaxTimeout},
 		},
+		{Kind: lifecycle.MeasureKind, Handler: d.diagnostics.Handle, Options: queue.HandlerOptions{Timeout: 2 * time.Minute}},
 	}
 }
 
@@ -677,7 +682,7 @@ func (d *Domain) API() RunsAPI {
 		return RunsAPI{}
 	}
 	return http.New(d.trigger, d.read, d.control, d.logs, d.changes).WithExternal(d.external).
-		WithModuleRange(d.moduleRange).WithUsage(d.usage).WithTraces(d.traces)
+		WithModuleRange(d.moduleRange).WithUsage(d.usage).WithTraces(d.traces).WithDiagnostics(d.diagnostics)
 }
 
 // UsageExportPattern is where Routes serves the usage export.

@@ -3218,7 +3218,8 @@ own records, and the metrics and traces operators run infraweave with.
 5. Run diagnostics from the run's traces: `runWorkerMetrics`, each
    state's, hook's, resource's and provider's duration against the
    stack's finished tracked runs, with the run's `workerFindings` and
-   `observabilityStatus`.
+   `observabilityStatus`. Test: `TestUnitRunWorkerMetrics`.
+   Feature: `runs/run_diagnostics.feature`. Records DV-166.
 6. Platform health
    ([0017](../research/decisions/0017-observability-and-health.md#platform-health)):
    every outgoing dependency measured through one client layer; `health` on

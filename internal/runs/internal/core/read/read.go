@@ -115,6 +115,8 @@ type Store interface {
 	// Traces reads the spans recorded for each of acct's runs, by state
 	// version, with a run that has none absent.
 	Traces(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID][]Trace, error)
+	// Diagnoses reads how those of acct's runs that were measured went.
+	Diagnoses(ctx context.Context, acct kernel.AccountID, runs []kernel.ULID) (map[kernel.ULID]Diagnosis, error)
 	// List reads up to q.Limit+1 of acct's stack's runs of types, as q
 	// pages them.
 	List(ctx context.Context, acct kernel.AccountID, stack kernel.ULID, types []kernel.RunType, q Query) ([]lifecycle.Run, error)
@@ -213,6 +215,10 @@ type View struct {
 	Expired bool
 	// Traces is how complete the run's spans are.
 	Traces TraceStatus
+	// Metrics is how complete the run's worker metrics are, and Diagnosis
+	// how the run went, which is empty unless they are available.
+	Metrics   TraceStatus
+	Diagnosis Diagnosis
 	// DeletesStack is whether the run's finish deletes its stack.
 	DeletesStack bool
 	// DetailedResources is whether the run's resource changes can be read.
@@ -541,6 +547,10 @@ func (s *Service) Views(ctx context.Context, p kernel.Principal, runs ...lifecyc
 	if err != nil {
 		return nil, err
 	}
+	metrics, diagnoses, err := s.diagnosed(ctx, acct, runs, histories)
+	if err != nil {
+		return nil, err
+	}
 	settings, held, err := s.permissions(ctx, p, runs, stackIDs)
 	if err != nil {
 		return nil, err
@@ -573,6 +583,7 @@ func (s *Service) Views(ctx context.Context, p kernel.Principal, runs ...lifecyc
 			Reviews: reviews[r.ID], NeedsApproval: waiting, PlanOutcomes: plans[r.ID],
 			Chain: chains[r.ID],
 			Place: places[r.ID], Expired: expired[r.ID], Traces: traced[r.ID],
+			Metrics: metrics[r.ID], Diagnosis: diagnoses[r.ID],
 			DeletesStack: DeletesStack(r, st), DetailedResources: DetailedResources(r, st),
 		}
 		if g.Confirm != "" {

@@ -3,7 +3,6 @@ package read
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
@@ -36,7 +35,7 @@ const (
 // TraceStatusOf is how complete the spans of r are, whose transitions are
 // history; stored is whether the store still holds them.
 func TraceStatusOf(r lifecycle.Run, history []lifecycle.Step, stored bool) TraceStatus {
-	reached := slices.ContainsFunc(history, func(st lifecycle.Step) bool { return st.State == kernel.RunStatePreparing })
+	reached := reachedWorker(history)
 	switch ended := r.State.Terminal(); {
 	case ended && !reached:
 		return TracesNotEligible

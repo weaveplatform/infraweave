@@ -1797,8 +1797,13 @@ components:
         - PROCESSING
         - AVAILABLE
         - UNAVAILABLE
+        - ARCHIVE_AVAILABLE
       type: string
       x-enum-descriptions:
+        ARCHIVE_AVAILABLE: |-
+          ARCHIVE_AVAILABLE means the spans are past the span retention, so they
+          can no longer be queried, but the trace download still works. Only
+          traces report it.
         AVAILABLE: AVAILABLE means the data is stored and can be read.
         NOT_ELIGIBLE: NOT_ELIGIBLE means the run will never produce this data.
         NOT_ELIGIBLE_TERRAFORM_VENDOR: |-
@@ -3142,6 +3147,7 @@ components:
         - ProviderVersionConflict
         - SlowProviderInstallCacheDisabled
         - ProviderRegistryDuplicate
+        - SlowState
       type: string
       x-graphql-type: RunWorkerFindingType
     RunWorkerFindings:

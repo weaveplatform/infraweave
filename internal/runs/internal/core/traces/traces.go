@@ -29,12 +29,15 @@ const (
 	TypeProviderInstall = "OPENTOFU_PROVIDER_INSTALL"
 )
 
-// The attributes OpenTofu gives the spans of those types.
+// The attributes OpenTofu gives its spans. Only an install of a provider has
+// its version, and only an install of a module a source.
 //
 // ref: opentofu v1.11.0 internal/tofu/node_resource_abstract_instance.go, internal/tracing/traceattrs
 const (
-	resourceAddress = "opentofu.resource_instance.address"
-	providerVersion = "opentofu.provider.version"
+	ResourceAddress = "opentofu.resource_instance.address"
+	ProviderAddress = "opentofu.provider.address"
+	ProviderVersion = "opentofu.provider.version"
+	ModuleSource    = "opentofu.module.source"
 )
 
 // PageSize is how many spans a page holds.
@@ -131,31 +134,20 @@ func (s *Service) Spans(ctx context.Context, p kernel.Principal, raw string, f F
 	if err != nil {
 		return Page{}, err
 	}
-	all, err := s.d.Store.Traces(ctx, p.AccountID, []kernel.ULID{run.ID})
+	ordered, release, err := s.load(ctx, p.AccountID, run.ID)
 	if err != nil {
-		return Page{}, err //nolint:wrapcheck // the store names the read
+		return Page{}, err
 	}
-	select {
-	case s.slots <- struct{}{}:
-		defer func() { <-s.slots }()
-	case <-ctx.Done():
-		return Page{}, fmt.Errorf("runs: read run %s's spans: %w: %w", run.ID, kernel.ErrUnavailable, ctx.Err())
-	}
-	found, children := map[ids]held{}, map[ids]int{}
-	for _, o := range all[run.ID] {
-		if err := s.read(ctx, o, found); err != nil {
-			return Page{}, fmt.Errorf("runs: read run %s's spans: %w", run.ID, err)
-		}
-	}
-	for k, h := range found {
-		children[ids{k.trace, string(h.span.GetParentSpanId())}]++
+	defer release()
+	children := map[ids]int{}
+	for _, h := range ordered {
+		children[ids{string(h.span.GetTraceId()), string(h.span.GetParentSpanId())}]++
 	}
 	var (
 		page Page
 		last string
 		more bool
 	)
-	ordered := slices.SortedFunc(maps.Values(found), func(a, b held) int { return strings.Compare(placeOf(a.span), placeOf(b.span)) })
 	for _, h := range ordered {
 		if !f.keeps(h) {
 			continue
@@ -177,6 +169,49 @@ func (s *Service) Spans(ctx context.Context, p kernel.Principal, raw string, f F
 		page.Next = base64.RawURLEncoding.EncodeToString([]byte(last))
 	}
 	return page, nil
+}
+
+// Recorded is a span and the state whose object holds it.
+type Recorded struct {
+	Span  *tracepb.Span
+	State kernel.RunState
+}
+
+// Load reads all the spans of acct's run, oldest first.
+func (s *Service) Load(ctx context.Context, acct kernel.AccountID, run kernel.ULID) ([]Recorded, error) {
+	all, release, err := s.load(ctx, acct, run)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	out := make([]Recorded, len(all))
+	for i, h := range all {
+		out[i] = Recorded{Span: h.span, State: h.state}
+	}
+	return out, nil
+}
+
+// load decodes the spans of acct's run, oldest first, once one of the
+// readers is free; release frees it.
+func (s *Service) load(ctx context.Context, acct kernel.AccountID, run kernel.ULID) (spans []held, release func(), err error) {
+	all, err := s.d.Store.Traces(ctx, acct, []kernel.ULID{run})
+	if err != nil {
+		return nil, nil, err //nolint:wrapcheck // the store names the read
+	}
+	select {
+	case s.slots <- struct{}{}:
+		release = func() { <-s.slots }
+	case <-ctx.Done():
+		return nil, nil, fmt.Errorf("runs: read run %s's spans: %w: %w", run, kernel.ErrUnavailable, ctx.Err())
+	}
+	found := map[ids]held{}
+	for _, o := range all[run] {
+		if err := s.read(ctx, o, found); err != nil {
+			release()
+			return nil, nil, fmt.Errorf("runs: read run %s's spans: %w", run, err)
+		}
+	}
+	return slices.SortedFunc(maps.Values(found), func(a, b held) int { return strings.Compare(placeOf(a.span), placeOf(b.span)) }), release, nil
 }
 
 // placeOf orders spans by their start and, for those of one instant, ID.
@@ -235,25 +270,26 @@ func (f Filter) keeps(h held) bool {
 	return (f.TraceID == "" || strings.EqualFold(f.TraceID, hex.EncodeToString(s.GetTraceId()))) &&
 		(f.ParentSpanID == "" || strings.EqualFold(f.ParentSpanID, hex.EncodeToString(s.GetParentSpanId()))) &&
 		(f.NameContains == "" || strings.Contains(strings.ToLower(s.GetName()), strings.ToLower(f.NameContains))) &&
-		(f.Type == "" || f.Type == typeOf(s)) &&
+		(f.Type == "" || f.Type == TypeOf(s)) &&
 		(f.State == "" || f.State == h.state) &&
-		lasted(s) >= f.MinDuration &&
+		Lasted(s) >= f.MinDuration &&
 		(!f.ErrorsOnly || s.GetStatus().GetCode() == tracepb.Status_STATUS_CODE_ERROR)
 }
 
-func lasted(s *tracepb.Span) time.Duration {
+// Lasted is how long s took.
+func Lasted(s *tracepb.Span) time.Duration {
 	return time.Duration(max(0, int64(s.GetEndTimeUnixNano()-s.GetStartTimeUnixNano()))) //nolint:gosec // a negative length counts as none
 }
 
-// typeOf is what s describes; empty for the rest of a tool's spans.
-func typeOf(s *tracepb.Span) string {
+// TypeOf is what s describes; empty for the rest of a tool's spans.
+func TypeOf(s *tracepb.Span) string {
 	for _, a := range s.GetAttributes() {
 		switch a.GetKey() {
 		case kernel.SpanTypeAttribute:
 			return a.GetValue().GetStringValue()
-		case resourceAddress:
+		case ResourceAddress:
 			return TypeResource
-		case providerVersion:
+		case ProviderVersion:
 			return TypeProviderInstall
 		}
 	}
@@ -275,8 +311,8 @@ func spanOf(h held) Span {
 	return Span{
 		TraceID: hex.EncodeToString(s.GetTraceId()), SpanID: hex.EncodeToString(s.GetSpanId()),
 		ParentSpanID: hex.EncodeToString(s.GetParentSpanId()),
-		Name:         s.GetName(), Type: typeOf(s), Scope: h.scope, State: h.state,
-		Start: instant(s.GetStartTimeUnixNano()), Duration: lasted(s),
+		Name:         s.GetName(), Type: TypeOf(s), Scope: h.scope, State: h.state,
+		Start: instant(s.GetStartTimeUnixNano()), Duration: Lasted(s),
 		Failed:  s.GetStatus().GetCode() == tracepb.Status_STATUS_CODE_ERROR,
 		OK:      s.GetStatus().GetCode() == tracepb.Status_STATUS_CODE_OK,
 		Message: s.GetStatus().GetMessage(), Attributes: string(attributes), Events: string(list),

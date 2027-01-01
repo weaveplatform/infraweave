@@ -1624,6 +1624,15 @@
       "why": "An operator and an account admin should see a failing dependency before the runs that need it fail",
       "impact": "Additional response fields and one operator operation; nothing Spacelift has is changed",
       "source": "[0017 Platform health](../research/decisions/0017-observability-and-health.md#platform-health)"
+    },
+    {
+      "id": "DV-166",
+      "group": "Observability: decision 0017",
+      "spacelift": "A run's `SlowState` finding is `MINOR` or `MAJOR`, by a rule its documentation doesn't give, and so is the test for a slow provider install",
+      "infraweave": "A `SlowState` finding is always `MAJOR`. A provider's install is slow by the test of a state: more than twice the P95 of the stack's own earlier installs and at least 10 seconds longer",
+      "why": "Spacelift documents neither rule, and one test for every duration is the one a reader can check against the figures",
+      "impact": "A finding's severity can differ from Spacelift's; the types, categories and figures are the same",
+      "source": "[0017 Run diagnostics](../research/decisions/0017-observability-and-health.md#run-diagnostics)"
     }
   ]
 }

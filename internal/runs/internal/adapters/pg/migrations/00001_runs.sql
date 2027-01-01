@@ -506,6 +506,25 @@ CREATE TABLE run_artifacts (
     CHECK (kind IN ('artifact', 'workspace', 'observability'))
 );
 
+-- What the spans of a run that ended measured: figures, as the diagnostics
+-- encode them, its outcome and its findings, all NULL for a run that had no
+-- spans or whose logs were deleted. durations names the seconds later runs of
+-- the stack are compared with, and outlives a deletion of the run's logs,
+-- which holds no text of theirs.
+CREATE TABLE run_measurements (
+    account_id  uuid        NOT NULL,
+    run_id      uuid        NOT NULL,
+    figures     jsonb,
+    category    text,
+    findings    jsonb,
+    durations   jsonb,
+    measured_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, run_id),
+    FOREIGN KEY (account_id, run_id) REFERENCES runs (account_id, id) ON DELETE CASCADE,
+    CHECK ((figures IS NULL) = (category IS NULL) AND (figures IS NULL) = (findings IS NULL)),
+    CHECK (category IN ('Healthy', 'Finished', 'Slow', 'Interrupted', 'Failed'))
+);
+
 -- A review is bound to the exact state transition in which it was made. The
 -- credential and person IDs are historical metadata, not held access-domain
 -- references. Deleting or renaming a reviewer never rewrites a policy's facts.

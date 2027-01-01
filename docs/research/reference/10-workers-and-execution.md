@@ -785,7 +785,7 @@ OTEL trace as Jaeger JSON [G].
 | Enum | Values | Meaning | Source |
 |---|---|---|---|
 | `RunWorkerOutcomeCategory` | `Healthy`, `Finished`, `Slow`, `Interrupted`, `Failed` | Best to worst: normal duration and no findings; normal duration with at least one finding; much longer than the stack's P95 overall or in a state (the `MAJOR` duration rule); stopped, canceled, discarded or skipped; ended `FAILED` | [G] |
-| `RunWorkerFindingType` | `ProviderVersionChange`, `ProviderVersionConflict`, `SlowProviderInstallCacheDisabled`, `ProviderRegistryDuplicate` | Finding kinds; the schema leaves them undescribed | [G] |
+| `RunWorkerFindingType` | `ProviderVersionChange`, `ProviderVersionConflict`, `SlowProviderInstallCacheDisabled`, `ProviderRegistryDuplicate`, `SlowState` | A provider's version changed since the last tracked run; one provider at several versions; a slow install on a private pool without a cache; one provider from two registries; a state much slower than the stack's P95 | [G] [D] |
 | `RunObservabilitySeverity` | `NONE`, `MINOR`, `MAJOR` | Nothing to act on; worth knowing; worth acting on | [G] |
 | `ObservabilityProcessingStatus` | `NOT_ELIGIBLE`, `NOT_ELIGIBLE_TERRAFORM_VENDOR`, `PARTIAL_DATA_AVAILABLE`, `PROCESSING`, `AVAILABLE`, `UNAVAILABLE` | Never produced; Terraform vendor captures nothing; partial data from a running run; expected but not landed; stored; missing after the processing window | [G] |
 
@@ -806,8 +806,15 @@ OTEL trace as Jaeger JSON [G].
 The worker traces only the five run states listed, so `PREPARING` and the
 queue states have no worker metrics [G]. Workers upload these artifacts to a
 separate run observability bucket [RN] 2026-09-01. Which vendors besides
-Terraform produce data is not stated; OpenTofu is the likely producer given the
-Terraform-only exclusion *(unverified)* (C69).
+Terraform produce data is not in the schema (C69); the documentation limits it
+to native OpenTofu stacks from OpenTofu 1.10 [D].
+
+The documentation calls a run or a state slow when it takes more than twice the
+P95 and at least 10 seconds longer, with a P95 from three runs on, and lists up
+to five of each slowest kind [D]. It gives a slow state's finding as `MINOR` or
+`MAJOR` without the rule between them, and no test for a slow provider install.
+infraweave's rules for both are in
+[0017](../decisions/0017-observability-and-health.md#run-diagnostics).
 
 ## 12. Environment and usage
 

@@ -122,7 +122,7 @@ func (s *Store) LockChunks(ctx context.Context, acct kernel.AccountID, run kerne
 	return out, nil
 }
 
-// DeleteLogs deletes run's log chunks and observability artifacts,
+// DeleteLogs deletes run's log chunks, observability artifacts and figures,
 // records at as when its logs were deleted, and answers the objects they
 // recorded, with the compacted log of each state that had chunks.
 func (s *Store) DeleteLogs(ctx context.Context, run lifecycle.Run, at time.Time) ([]report.Object, error) {
@@ -164,6 +164,10 @@ func (s *Store) DeleteLogs(ctx context.Context, run lifecycle.Run, at time.Time)
 		return o, r.Scan(&o.Key) //nolint:wrapcheck // the delete names the read
 	})
 	if err != nil {
+		return nil, fmt.Errorf("runs: delete run %s's logs: %w", run.ID, sql.Unavailable(err))
+	}
+	if _, err := q.Exec(ctx, `UPDATE run_measurements SET figures = NULL, category = NULL, findings = NULL
+		WHERE account_id = $1 AND run_id = $2`, run.Account, run.ID); err != nil {
 		return nil, fmt.Errorf("runs: delete run %s's logs: %w", run.ID, sql.Unavailable(err))
 	}
 	if _, err := q.Exec(ctx, `UPDATE runs SET logs_deleted_at = $3, updated_at = $3

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/weaveplatform/infraweave/internal/iac/version"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 )
 
@@ -15,6 +16,30 @@ import (
 type Record struct {
 	Configuration Configuration `json:"configuration"`
 	Execution     Execution     `json:"execution"`
+}
+
+// The names of the tools a record holds.
+const (
+	toolTofu      = "tofu"
+	toolTerraform = "terraform"
+)
+
+// tracing is the first OpenTofu release that records spans.
+var tracing = version.Version{Segments: []int64{1, 10, 0}}
+
+// RecordsSpans reports whether the run's tool is OpenTofu itself, at a
+// release that records spans of the providers and resources it works on.
+func (r *Record) RecordsSpans() bool {
+	if r == nil || r.Execution.Tool == nil || r.Execution.Tool.Name != toolTofu || r.Configuration.Terragrunt != nil {
+		return false
+	}
+	v, err := version.Parse(r.Configuration.TerraformVersion)
+	return err == nil && v.Compare(tracing) >= 0
+}
+
+// UsesTerraform reports whether the run's tool is Terraform itself.
+func (r *Record) UsesTerraform() bool {
+	return r != nil && r.Execution.Tool != nil && r.Execution.Tool.Name == toolTerraform && r.Configuration.Terragrunt == nil
 }
 
 // Execution holds only execution settings absent from Configuration.
