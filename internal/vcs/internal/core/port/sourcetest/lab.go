@@ -65,7 +65,7 @@ func labRoots(tb testing.TB, caFile string) (*x509.CertPool, error) {
 func Lab(repo, missing port.Repository) Repository {
 	return Repository{
 		Repo: repo, Missing: missing,
-		Branch: labrepo.Branch, Tag: labrepo.Tag, Tagged: labrepo.Tagged,
+		Branch: labrepo.Branch, Tag: labrepo.Tag, TagObject: labrepo.TagObject, Tagged: labrepo.Tagged,
 		Base: labrepo.Base, Head: labrepo.Head,
 		File: labrepo.File, Content: []byte(labrepo.Content), Changed: labrepo.Changed(),
 	}

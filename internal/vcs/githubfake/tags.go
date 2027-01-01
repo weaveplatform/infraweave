@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/go-chi/chi/v5"
 )
 
 // tagRefs answers the query of a repository's tags by their commit's date,
@@ -47,4 +49,19 @@ func (f *Fake) tagRefs(w http.ResponseWriter, r *http.Request, body graphqlReque
 		nodes = append(nodes, map[string]any{"name": tag.Name, "target": target})
 	}
 	answer(w, http.StatusOK, map[string]any{"data": map[string]any{"repository": map[string]any{"refs": map[string]any{"nodes": nodes}}}})
+}
+
+// tagObject answers an annotated tag's own object, and 404 for any other ID, a
+// commit's included.
+func (f *Fake) tagObject(w http.ResponseWriter, r *http.Request) {
+	repo := r.Context().Value(repoKey).(*Repo) //nolint:forcetypeassert // reachable sets it
+	tag, err := repo.TagObject(chi.URLParam(r, "object"))
+	if err != nil {
+		answer(w, http.StatusNotFound, message("Not Found"))
+		return
+	}
+	answer(w, http.StatusOK, map[string]any{
+		"tag": tag.Name, "sha": tag.Hash.String(), "message": tag.Message,
+		"object": map[string]string{"sha": tag.Target.String(), "type": tag.TargetType.String()},
+	})
 }

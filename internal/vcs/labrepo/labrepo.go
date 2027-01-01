@@ -22,8 +22,10 @@ const (
 
 	Base   = "a82986037786a1fbed414ff64bf61eb8043bb0c6"
 	Tagged = "87e64426352f1562e4cc55651f47693d5f24b8e8"
-	Head   = "78868ef45ef5734560f520ba30bae54487b303e5"
-	Dev    = "b3749a273800a0a80bc6c325c6f3f0db1e16e233"
+	// TagObject is Tag's own object, which names Tagged.
+	TagObject = "26f4b56013625fae11080d66d20a4f12c8bbe607"
+	Head      = "78868ef45ef5734560f520ba30bae54487b303e5"
+	Dev       = "b3749a273800a0a80bc6c325c6f3f0db1e16e233"
 
 	// File holds Content at Head.
 	File    = "main.tf"
