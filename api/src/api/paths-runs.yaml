@@ -727,6 +727,7 @@ components:
         OPENTOFU_RESOURCE: OpenTofu's work on one resource instance.
       x-graphql-type: RunTraceSpanType
     RunTraceSpansInput:
+      additionalProperties: false
       description: Selects which of a run's spans are listed. Filters that are set combine with AND.
       properties:
         errorsOnly:
