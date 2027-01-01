@@ -3218,6 +3218,19 @@ own records, and the metrics and traces operators run infraweave with.
    state's, hook's, resource's and provider's duration against the
    stack's finished tracked runs, with the run's `workerFindings` and
    `observabilityStatus`.
+6. Platform health
+   ([0017](../research/decisions/0017-observability-and-health.md#platform-health)):
+   every outgoing dependency measured through one client layer; `health` on
+   each integration and one inbox notice when it starts failing; workers'
+   versions, hosts and resources on the API, and metrics from the launcher
+   and the worker controller; runtime, database, object storage and job
+   metrics; the missing health checks and `installationStatus` on the
+   operator API; logs over OTLP, exemplars and profiling; and a dashboard,
+   alert rules and a collector configuration in `deploy/monitoring`.
+   Features: `platform/observability_dependencies.feature`,
+   `platform/integration_health.feature`, `workers/worker_health.feature`,
+   `workers/worker_metrics.feature`, `platform/installation_status.feature`
+   and `platform/observability_logs.feature`. Records DV-165.
 
 **Exit criteria**
 - Audit Trail meets decision 0016's evidence rule, and every mutating
@@ -3225,6 +3238,11 @@ own records, and the metrics and traces operators run infraweave with.
 - One trace ID spans a run's API request, its job, the launcher's phases and
   the runner's environment.
 - `runWorkerMetrics` meets decision 0016's evidence rule.
+- With one VCS provider failing, the metrics, the integration's `health`, the
+  account's inbox and the shipped alert all say so, and all but the inbox
+  entry clear when it recovers.
+- `installationStatus` names every running process, its version and its
+  failing checks.
 - Captures C180 to C183 and C280 replay once recorded; C184 and C279 are
   settled.
 - `make gate` passes at 95% in total and 90% per package.

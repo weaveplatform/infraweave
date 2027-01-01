@@ -1615,6 +1615,15 @@
       "why": "The behaviour can't be observed on Spacelift's free tier, and a rule is needed for each",
       "impact": "A collector's parsing rules written for Spacelift's records need checking against infraweave's",
       "source": "[0015 Destinations](../research/decisions/0015-events-notifications-webhooks-audit.md#destinations)"
+    },
+    {
+      "id": "DV-165",
+      "group": "Observability: decision 0017",
+      "spacelift": "Integrations, workers and the installation show no health beyond webhook deliveries, worker status and the metrics an operator collects",
+      "infraweave": "Integrations answer `health`, workers answer their version, host and resources, and the operator API answers `installationStatus`; dependency metrics, logs over OTLP, profiling and a dashboard with alert rules are served or shipped",
+      "why": "An operator and an account admin should see a failing dependency before the runs that need it fail",
+      "impact": "Additional response fields and one operator operation; nothing Spacelift has is changed",
+      "source": "[0017 Platform health](../research/decisions/0017-observability-and-health.md#platform-health)"
     }
   ]
 }

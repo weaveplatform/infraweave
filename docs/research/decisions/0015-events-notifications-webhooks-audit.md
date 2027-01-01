@@ -359,6 +359,14 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   `worker_pool/<id>`, `aws_integration/<id>` and `azure_integration/<id>`. An
   Azure integration's entry has the type `ACCOUNT`, since `NotificationType`
   names no Azure integration.
+- **A failing integration** raises one `internal_error` of severity `ERROR`
+  when its status changes to `FAILING`, and none when it recovers
+  ([0017](0017-observability-and-health.md#integration-status)). It is grouped
+  by the integration. Its component is an `aws_integration`,
+  `azure_integration`, `vcs_integration`, `slack_integration` or
+  `teams_integration`; the last two have the account's ID, because an
+  account has one of each. Entries for kinds that `NotificationType` doesn't
+  name have the type `ACCOUNT`.
 - **Text.** An `inbox` rule's `title`, `body` and `severity` each replace the
   event's own: an internal error's `error`, `message` and `severity`; a run's
   state and the link to it; a module version's number and state; a worker
