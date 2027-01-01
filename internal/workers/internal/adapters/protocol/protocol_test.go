@@ -87,7 +87,7 @@ func (s *store) Resume(_ context.Context, w worker.Worker) error {
 	return nil
 }
 
-func (s *store) Seen(ctx context.Context, id kernel.ULID, generation int64, busy bool, _ time.Time) (worker.Worker, int64, error) {
+func (s *store) Seen(ctx context.Context, id kernel.ULID, generation int64, busy bool, _ string, _ time.Time) (worker.Worker, int64, error) {
 	w, serial, err := s.Worker(ctx, id, false)
 	if err == nil && (generation <= 0 || w.Serial != generation || serial != generation) {
 		return worker.Worker{}, 0, worker.ErrNotFound

@@ -53,6 +53,7 @@ var instrumentNames = []string{
 	"infraweave.vcs.check_action.refused",
 	"infraweave.vcs.webhook.rejected",
 	"infraweave.workers.connected",
+	"infraweave.workers.outdated",
 }
 
 // names collects the instruments created through a namingProvider.

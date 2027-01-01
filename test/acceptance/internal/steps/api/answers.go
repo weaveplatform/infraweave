@@ -38,7 +38,7 @@ func (a *answerSteps) register(sc *godog.ScenarioContext) {
 	sc.Step(`^it answers (\d+)$`, a.answers)
 	sc.Step(`^it answers a (\d+) problem "([a-z-]+)"$`, a.answersProblem)
 	sc.Step(`^the answer's ([\w.]+) is '([^']*)'$`, a.member)
-	sc.Step(`^the answer's (stateSetAt|lastApplyAt) is a time within the scenario's run$`, a.recent)
+	sc.Step(`^the answer's ([\w.]+) is a time within the scenario's run$`, a.recent)
 	sc.Step(`^the answer leaves out "([^"]+)"$`, a.leavesOut)
 }
 
@@ -83,10 +83,21 @@ func (a *answerSteps) answersProblem(code, slug string) error {
 // member checks the last answer's member name, a dotted path of object
 // members and list positions, against want as JSON, with each {name} resolved.
 func (a *answerSteps) member(name, want string) error {
-	var g, w any
+	var w any
 	r := a.w.Last()
-	if json.Unmarshal(r.Body, &g) != nil || json.Unmarshal([]byte(a.w.Resolve(want)), &w) != nil {
+	g, err := read(r.Body, name)
+	if err != nil || json.Unmarshal([]byte(a.w.Resolve(want)), &w) != nil || !reflect.DeepEqual(g, w) {
 		return fmt.Errorf("%w: %s is not %s: %d %s", harness.ErrStep, name, want, r.Status, r.Body)
+	}
+	return nil
+}
+
+// read is the member of the JSON body at name, a path of keys and list
+// positions joined by points; nil when there is none.
+func read(body []byte, name string) (any, error) {
+	var g any
+	if err := json.Unmarshal(body, &g); err != nil {
+		return nil, fmt.Errorf("the answer: %w", err)
 	}
 	for key := range strings.SplitSeq(name, ".") {
 		if list, ok := g.([]any); ok {
@@ -98,23 +109,20 @@ func (a *answerSteps) member(name, want string) error {
 		obj, _ := g.(map[string]any)
 		g = obj[key]
 	}
-	if !reflect.DeepEqual(g, w) {
-		return fmt.Errorf("%w: %s is not %s: %d %s", harness.ErrStep, name, want, r.Status, r.Body)
-	}
-	return nil
+	return g, nil
 }
 
 // recent checks that the last answer's member name is a Unix time between
 // the scenario's start and now.
 func (a *answerSteps) recent(name string) error {
 	r := a.w.Last()
-	var doc map[string]json.RawMessage
-	var got *int64
-	if json.Unmarshal(r.Body, &doc) != nil || json.Unmarshal(doc[name], &got) != nil || got == nil {
+	g, _ := read(r.Body, name)
+	got, ok := g.(float64)
+	if !ok {
 		return fmt.Errorf("%w: %s is no time: %d %s", harness.ErrStep, name, r.Status, r.Body)
 	}
-	if now := time.Now().Unix(); *got < a.started.Unix() || *got > now {
-		return fmt.Errorf("%w: %s %d is outside the scenario's run, %d to %d", harness.ErrStep, name, *got,
+	if now := time.Now().Unix(); int64(got) < a.started.Unix() || int64(got) > now {
+		return fmt.Errorf("%w: %s %v is outside the scenario's run, %d to %d", harness.ErrStep, name, got,
 			a.started.Unix(), now)
 	}
 	return nil

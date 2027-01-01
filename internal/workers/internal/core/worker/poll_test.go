@@ -720,7 +720,7 @@ func TestUnitAPollItsLauncherGaveUpTakesNoRun(t *testing.T) {
 		abandoned := f.poll(goneBearer, worker.PollInput{Wait: worker.MaxWait})
 		pending(t, held)
 		pending(t, abandoned)
-		if _, _, err := f.store.Seen(t.Context(), gone.ID, gone.Serial, false, time.Now()); err != nil {
+		if _, _, err := f.store.Seen(t.Context(), gone.ID, gone.Serial, false, "", time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		a := sch.wait()

@@ -176,6 +176,9 @@ func (s Server) WorkerPoll(ctx context.Context, req gen.WorkerPollRequestObject)
 	if req.Body.Retiring != nil {
 		in.Retiring = *req.Body.Retiring
 	}
+	if req.Body.Version != nil {
+		in.Version = *req.Body.Version
+	}
 	if req.Body.Wait != nil {
 		in.Wait = time.Duration(*req.Body.Wait) * time.Second
 	}

@@ -89,6 +89,7 @@ func value(kind dto.MetricType, m *dto.Metric) float64 {
 // shows waits for series, at want when the step names a value. A series
 // named without labels is any of the metric's.
 func (s *metricSteps) shows(ctx context.Context, series, want string) error {
+	series = s.w.Resolve(series)
 	return deps.Eventually(ctx, "the scrape to show "+series, func(ctx context.Context) (bool, error) {
 		got, err := s.scrape(ctx)
 		if err != nil {
