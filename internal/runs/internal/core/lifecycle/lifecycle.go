@@ -378,6 +378,14 @@ type Deps struct {
 	Evidence            evidence.Store
 	Plans               evidence.PlanStore
 	Approvals           Approvals
+	// Metrics records the transitions that commit; nil records none.
+	Metrics Metrics
+}
+
+// Metrics records a run's move into its state from from, empty for its
+// creation.
+type Metrics interface {
+	Moved(ctx context.Context, run Run, from kernel.RunState)
 }
 
 // Chain creates the runs of a tracked run's dependants and finds the runs
@@ -417,6 +425,16 @@ func New(d Deps) *Lifecycle {
 // BindSources binds the vcs domain's release of a run's source
 // archive, which every run's end calls.
 func (l *Lifecycle) BindSources(s runsapi.RunSources) { l.d.Sources = s }
+
+// BindMetrics records each transition on m.
+func (l *Lifecycle) BindMetrics(m Metrics) { l.d.Metrics = m }
+
+// moved records run's move from from once it commits.
+func (l *Lifecycle) moved(ctx context.Context, run Run, from kernel.RunState) {
+	if l.d.Metrics != nil {
+		tx.AfterCommit(ctx, func(ctx context.Context) { l.d.Metrics.Moved(ctx, run, from) })
+	}
+}
 
 // BindModules binds the domain told of each stack's tracked run's end, in
 // its transaction. It runs during construction, before a run moves.
@@ -532,6 +550,7 @@ func (l *Lifecycle) Transition(ctx context.Context, req Request) (Run, error) {
 	}
 	from := run.State
 	run.State, run.Version, run.StateChangedAt, run.UpdatedAt = req.To, step.Sequence, now, now
+	l.moved(ctx, run, from)
 	if run.FailedIn == "" {
 		run.FailedIn = step.FailedIn
 	}
@@ -742,6 +761,7 @@ func (l *Lifecycle) Create(ctx context.Context, n NewRun) (Run, bool, error) {
 	if err := l.d.Store.Insert(ctx, run, step); err != nil {
 		return Run{}, false, err //nolint:wrapcheck // the store names the write
 	}
+	l.moved(ctx, run, "")
 	if err := l.seed(ctx, run, n); err != nil {
 		return Run{}, false, err
 	}

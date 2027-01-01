@@ -39,6 +39,35 @@ type store struct {
 	full    bool
 	prunes  int
 	befores []time.Time
+	// registered is what Registered answers from, whatever the account.
+	registered []sample.Registered
+}
+
+func (s *store) Registered(_ context.Context, _ kernel.AccountID, from, to time.Time) ([]sample.Registered, error) {
+	if s.fail == "Registered" {
+		return nil, errInjected
+	}
+	var out []sample.Registered
+	for _, r := range s.registered {
+		if !r.Day.Before(from) && r.Day.Before(to) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+func (s *store) MostRegistered(context.Context, kernel.AccountID, time.Time, time.Time) (int64, error) {
+	if s.fail == "MostRegistered" {
+		return 0, errInjected
+	}
+	return 7, nil
+}
+
+func (s *store) RegisteredByPool(context.Context, kernel.AccountID, time.Time, time.Time) ([]workersapi.PoolWorkers, error) {
+	if s.fail == "RegisteredByPool" {
+		return nil, errInjected
+	}
+	return []workersapi.PoolWorkers{{Pool: "builders", Workers: 7}}, nil
 }
 
 func (s *store) Sample(_ context.Context, at time.Time, queued map[kernel.ULID]int) (int, error) {

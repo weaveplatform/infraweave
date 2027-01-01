@@ -682,6 +682,27 @@ type Samples interface {
 	SamplesBetween(ctx context.Context, acct kernel.AccountID, pool kernel.ULID, from, to time.Time) ([]Sample, error)
 }
 
+// PoolWorkers is how many workers a private pool had registered in the minute
+// At. Pool is its name.
+type PoolWorkers struct {
+	At      time.Time
+	Pool    string
+	Workers int64
+}
+
+// AccountWorkers reads how many private workers an account had registered,
+// from the samples of all its private pools.
+//
+// ref: decision 0008 § "Pool samples"
+type AccountWorkers interface {
+	// MostRegistered is the most workers acct's pools had registered together
+	// in any minute sampled from from up to, not including, to.
+	MostRegistered(ctx context.Context, acct kernel.AccountID, from, to time.Time) (int64, error)
+	// RegisteredByPool lists each pool's registered workers in each of those
+	// minutes that it had any, by minute, then pool.
+	RegisteredByPool(ctx context.Context, acct kernel.AccountID, from, to time.Time) ([]PoolWorkers, error)
+}
+
 // AccountSamples reads the samples of all an account's private pools
 // together.
 //

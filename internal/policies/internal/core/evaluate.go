@@ -120,6 +120,11 @@ func (s *Service) Evaluate(ctx context.Context, req policyapi.EvaluationRequest)
 			}
 		}
 		for i, receipt := range out.Receipts {
+			if s.metrics != nil {
+				tx.AfterCommit(ctx, func(ctx context.Context) {
+					s.metrics.Evaluated(ctx, req.Type, receipt.Outcome, results[i].Took)
+				})
+			}
 			if receipt.Sample {
 				out.Samples = append(
 					out.Samples,

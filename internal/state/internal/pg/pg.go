@@ -297,3 +297,12 @@ func (s *Store) Purge(ctx context.Context, acct kernel.AccountID, stack *kernel.
 	}
 	return nil, true, nil
 }
+
+// CountLocks counts every account's held locks.
+func (s *Store) CountLocks(ctx context.Context) (int, error) {
+	var n int
+	if err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT count(*) FROM state_locks`).Scan(&n); err != nil {
+		return 0, fmt.Errorf("state: count the locks: %w", sql.Unavailable(err))
+	}
+	return n, nil
+}

@@ -10,6 +10,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/open-policy-agent/opa/v1/ast"
@@ -50,6 +51,9 @@ type Result struct {
 type Outcome struct {
 	Result Result
 	Err    error
+	// Took is how long the policy's evaluation ran, its compilation and its
+	// wait for a slot included; zero when the combined deadline passed first.
+	Took time.Duration
 }
 
 // Errors distinguish limits, invalid policy metadata, malformed inputs and an
@@ -283,7 +287,7 @@ func (e *Engine) EvaluateAll(ctx context.Context, requests []Request) []Outcome 
 	for range min(Concurrency, len(requests)) {
 		workers.Go(func() {
 			for i := range jobs {
-				outcomes[i].Result, outcomes[i].Err = e.Evaluate(ctx, requests[i])
+				outcomes[i] = e.timed(ctx, requests[i])
 			}
 		})
 	}
@@ -304,6 +308,12 @@ func (e *Engine) EvaluateAll(ctx context.Context, requests []Request) []Outcome 
 	return outcomes
 }
 
+func (e *Engine) timed(ctx context.Context, req Request) Outcome {
+	start := time.Now()
+	result, err := e.Evaluate(ctx, req)
+	return Outcome{Result: result, Err: err, Took: time.Since(start)}
+}
+
 type printBuffer struct {
 	text      strings.Builder
 	truncated bool
@@ -322,7 +332,7 @@ func (e *Engine) EvaluateSequence(ctx context.Context, requests []Request, advan
 	input := requests[0].Input
 	for i, request := range requests {
 		request.Input = input
-		outcomes[i].Result, outcomes[i].Err = e.Evaluate(ctx, request)
+		outcomes[i] = e.timed(ctx, request)
 		next, err := advance(i, outcomes[i])
 		if err != nil {
 			outcomes[i].Err = err

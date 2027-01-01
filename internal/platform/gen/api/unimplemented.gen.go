@@ -402,6 +402,14 @@ func (UnimplementedStrict) AzureIntegrationConsentConfirm(context.Context, Azure
 	return nil, &problem.NotImplementedError{OperationID: "azureIntegrationConsentConfirm", Route: "POST /azure-integrations/{azureIntegrationId}/consent-confirm"}
 }
 
+func (UnimplementedStrict) BillableLimit(context.Context, BillableLimitRequestObject) (BillableLimitResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "billableLimit", Route: "GET /billable-limit"}
+}
+
+func (UnimplementedStrict) BillableUsage(context.Context, BillableUsageRequestObject) (BillableUsageResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "billableUsage", Route: "GET /billable-usage"}
+}
+
 func (UnimplementedStrict) BilledExternally(context.Context, BilledExternallyRequestObject) (BilledExternallyResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "billedExternally", Route: "GET /billed-externally"}
 }
@@ -1334,6 +1342,10 @@ func (UnimplementedStrict) RunLogRetentionDays(context.Context, RunLogRetentionD
 	return nil, &problem.NotImplementedError{OperationID: "runLogRetentionDays", Route: "GET /run-log-retention-days"}
 }
 
+func (UnimplementedStrict) RunMinutesUsage(context.Context, RunMinutesUsageRequestObject) (RunMinutesUsageResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "runMinutesUsage", Route: "GET /run-minutes-usage"}
+}
+
 func (UnimplementedStrict) RunTriggerBatch(context.Context, RunTriggerBatchRequestObject) (RunTriggerBatchResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "runTriggerBatch", Route: "POST /runs/batch"}
 }
@@ -2146,6 +2158,10 @@ func (UnimplementedStrict) Type(context.Context, TypeRequestObject) (TypeRespons
 	return nil, &problem.NotImplementedError{OperationID: "type", Route: "GET /type"}
 }
 
+func (UnimplementedStrict) Usage(context.Context, UsageRequestObject) (UsageResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "usage", Route: "GET /usage"}
+}
+
 func (UnimplementedStrict) UserGroupRoleBindingBatchCreate(context.Context, UserGroupRoleBindingBatchCreateRequestObject) (UserGroupRoleBindingBatchCreateResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "userGroupRoleBindingBatchCreate", Route: "POST /user-group-role-binding-batches"}
 }
@@ -2368,4 +2384,12 @@ func (UnimplementedStrict) WorkerDrainSet(context.Context, WorkerDrainSetRequest
 
 func (UnimplementedStrict) WorkerUsage(context.Context, WorkerUsageRequestObject) (WorkerUsageResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "workerUsage", Route: "GET /worker-usage"}
+}
+
+func (UnimplementedStrict) WorkerUsageConcurrencyPercentiles(context.Context, WorkerUsageConcurrencyPercentilesRequestObject) (WorkerUsageConcurrencyPercentilesResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "workerUsageConcurrencyPercentiles", Route: "GET /worker-usage/concurrency-percentiles"}
+}
+
+func (UnimplementedStrict) WorkerUsageDaily(context.Context, WorkerUsageDailyRequestObject) (WorkerUsageDailyResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "workerUsageDaily", Route: "GET /worker-usage/daily"}
 }

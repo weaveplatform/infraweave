@@ -18,4 +18,6 @@ func Register(sc *godog.ScenarioContext, w *harness.World) {
 	(&purgeSteps{w: w, held: map[string][2]string{}}).register(sc)
 	(&operatorSteps{w: w}).register(sc)
 	(&contentsSteps{w: w}).register(sc)
+	(&metricSteps{w: w}).register(sc)
+	(&usageSteps{w: w}).register(sc)
 }

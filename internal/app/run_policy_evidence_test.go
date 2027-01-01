@@ -24,7 +24,7 @@ import (
 func TestAccEvaluatorEvidenceSharesTwoReplicaTransitionFence(t *testing.T) {
 	w := newHoldWorld(t)
 	events := testEvents(t, w.q)
-	second, err := newDomains(config.Defaults(), w.db, w.keys, w.blobs.Objects, nil, events, slog.New(slog.DiscardHandler))
+	second, err := newDomains(unmetered, config.Defaults(), w.db, w.keys, w.blobs.Objects, nil, events, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

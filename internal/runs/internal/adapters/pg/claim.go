@@ -187,6 +187,17 @@ func (s *Store) Assign(ctx context.Context, run lifecycle.Run, worker kernel.ULI
 	return nil
 }
 
+// Pending counts the runs in one of states by the private pool they wait
+// for, with those that name none under the zero ID.
+func (s *Store) Pending(ctx context.Context, states []kernel.RunState) (map[kernel.ULID]int, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT coalesce(worker_pool_id, $2::uuid), count(*) FROM runs
+		WHERE state = ANY($1) GROUP BY worker_pool_id`, names(states), kernel.ULID{}.UUID())
+	if err != nil {
+		return nil, fmt.Errorf("runs: count the pending runs: %w", sql.Unavailable(err))
+	}
+	return poolCounts(rows, "pending")
+}
+
 // Waiting counts the runs in one of states of each private pool. The
 // partial index runs_claimable serves it for the claimable states.
 func (s *Store) Waiting(ctx context.Context, states []kernel.RunState) (map[kernel.ULID]int, error) {
@@ -196,17 +207,22 @@ func (s *Store) Waiting(ctx context.Context, states []kernel.RunState) (map[kern
 	if err != nil {
 		return nil, fmt.Errorf("runs: count the queued runs: %w", sql.Unavailable(err))
 	}
+	return poolCounts(rows, "queued")
+}
+
+// poolCounts reads rows of a pool and its count of runs, which are what
+// names in an error.
+func poolCounts(rows pgx.Rows, what string) (map[kernel.ULID]int, error) {
 	out := map[kernel.ULID]int{}
 	var (
 		pool kernel.ULID
 		n    int
 	)
-	_, err = pgx.ForEachRow(rows, []any{&pool, &n}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&pool, &n}, func() error {
 		out[pool] = n
 		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("runs: count the queued runs: %w", sql.Unavailable(err))
+	}); err != nil {
+		return nil, fmt.Errorf("runs: count the %s runs: %w", what, sql.Unavailable(err))
 	}
 	return out, nil
 }

@@ -482,6 +482,10 @@ func usageView(u orgadmin.AccountUsage) api.OrganizationAccountUsage {
 	return api.OrganizationAccountUsage{
 		Account: orgAccountView(u.Account),
 		Limits:  limitsView(u.Limits),
+		RunMinutes: api.RunMinutesTotals{
+			PublicMinutes: float32(u.Figures.PublicMinutes), PrivateMinutes: float32(u.Figures.PrivateMinutes),
+		},
+		PrivateWorkers: u.Figures.PrivateWorkers,
 	}
 }
 

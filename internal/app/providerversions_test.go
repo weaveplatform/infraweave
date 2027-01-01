@@ -57,7 +57,7 @@ func newProviderServer(t *testing.T, driver string) providerServer {
 		t.Fatal(err)
 	}
 	objects := blobs.New(q, queue.New(q), objectstore.WriterOnly(store), keys, c)
-	d, err := newDomains(config.Defaults(), db, keys, objects, nil, testEvents(t, q), discard())
+	d, err := newDomains(unmetered, config.Defaults(), db, keys, objects, nil, testEvents(t, q), discard())
 	if err != nil {
 		t.Fatal(err)
 	}

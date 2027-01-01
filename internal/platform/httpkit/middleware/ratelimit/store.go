@@ -2,8 +2,12 @@ package ratelimit
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 )
 
 // Key names one bucket.
@@ -31,6 +35,32 @@ type Store interface {
 	// Take refills key's bucket under l to now, by the store's clock, then
 	// takes one token if one is there. A bucket never seen starts full.
 	Take(ctx context.Context, key Key, l Limit) (State, error)
+}
+
+// Counted is store, with each request it refuses counted on meter by its cost
+// class.
+func Counted(store Store, meter metric.Meter) (Store, error) {
+	rejections, err := meter.Int64Counter("infraweave.ratelimit.rejections",
+		metric.WithDescription("API requests refused because their caller's budget was spent"),
+		metric.WithUnit("{request}"))
+	if err != nil {
+		return nil, fmt.Errorf("ratelimit: rejections metric: %w", err)
+	}
+	return counted{store, rejections}, nil
+}
+
+type counted struct {
+	Store
+
+	rejections metric.Int64Counter
+}
+
+func (c counted) Take(ctx context.Context, key Key, l Limit) (State, error) {
+	st, err := c.Store.Take(ctx, key, l)
+	if err == nil && !st.Allowed {
+		c.rejections.Add(ctx, 1, metric.WithAttributes(attribute.String("cost_class", string(key.Class))))
+	}
+	return st, err //nolint:wrapcheck // the store names itself
 }
 
 // stateOf is the State of a bucket under l left holding tokens.

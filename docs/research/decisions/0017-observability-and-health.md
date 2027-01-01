@@ -152,10 +152,13 @@ fails a request, a job or a run.
 | `infraweave.state.locks` | gauge | none |
 | `infraweave.ratelimit.rejections` | counter | `cost_class` |
 | `infraweave.db.pool.connections` | gauge | `state` (`acquired`, `idle`, `total`) |
-| `infraweave.telemetry.export_failures` | counter | `signal` (`traces`, `metrics`) |
+| `infraweave.telemetry.export_failures` | counter | `signal` (`traces`, `metrics`, `logs`) |
 | `infraweave.build.info` | gauge, always 1 | `version`, `commit`, `goversion` |
+| `infraweave.integrity.orphans` | gauge | `column`, the column that holds IDs whose row is gone ([0004](0004-repository-architecture.md)) |
 
-The records that own an area define its instruments under the same rules:
+The instruments of platform health are in
+[its own section](#platform-health). The records that own an area define its
+instruments under the same rules:
 [0015](0015-events-notifications-webhooks-audit.md) the `infraweave.events.*`
 and `infraweave.audit.*` instruments,
 [0012](0012-vcs-integration-model.md) `infraweave.vcs.webhook.rejected`, and
@@ -238,6 +241,170 @@ Checks per process mode:
   `{"status": "ok"|"fail", "checks": {"<name>": {"status": …, "error": …}}}`.
   Without `verbose`, the body is `ok` or `fail`.
 
+### Platform health
+
+Every health signal is an OpenTelemetry signal first, and a product view
+reads the same figures. Spacelift's documentation (read on 2027-01-01) sets
+the floor: operators watch the CPU and memory of the server and the drain,
+the load balancer's response time and share of 5xx answers, the database's
+CPU, memory and connections, and queue length; the Kubernetes controller has
+metrics for its workers; and a named webhook shows its deliveries. Each
+subject below says what is above that floor. All of that is infraweave's own.
+
+#### Outgoing dependencies
+
+Above the floor. Every outgoing HTTP call of a server process goes through
+one layer, which names the dependency from a fixed list: `vcs.github`,
+`vcs.gitlab`, `vcs.bitbucket_cloud`, `vcs.bitbucket_datacenter`,
+`vcs.azure_devops`, `vcs.git`, `cloud.aws`, `cloud.azure`, `cloud.gcp`,
+`objectstore`, `kek`, `signer`, `slack`, `teams`, `webhook`,
+`audit_webhook`, `audit_destination`, `oidc`, `saml`, `github_oauth`,
+`registry.source` and `vendor.index`.
+
+| `outcome` | The answer |
+|---|---|
+| `ok` | 2xx or 3xx |
+| `unauthorized` | 401 or 403 |
+| `throttled` | 429 |
+| `client_error` | any other 4xx |
+| `server_error` | 5xx |
+| `unreachable` | none came |
+
+#### Integration status
+
+Above the floor, except that named webhooks keep the delivery log and the
+automatic disabling of
+[0015](0015-events-notifications-webhooks-audit.md#http-delivery) and gain
+nothing here.
+
+- **Where.** Each VCS, AWS and Azure integration, the account's Slack
+  integration and its Teams integration carry `health`: `status` (`UNKNOWN`, `HEALTHY` or `FAILING`), `lastSuccessAt`,
+  `lastFailureAt` and `lastError`. Its `code` is the HTTP status or
+  `unreachable`, and its `message` the first 512 characters of the
+  provider's answer, less any credential the request carried.
+- **Rule.** `unauthorized`, `server_error` and `unreachable` are failures.
+  `throttled` and `client_error` are neither a failure nor a success: the
+  provider answered, and the request may have been at fault. Three failures
+  in a row set `FAILING`; one success sets `HEALTHY`. The count is in the
+  database, so replicas agree on it.
+- **Notice.** The change to `FAILING` raises one `internal_error`
+  ([0015](0015-events-notifications-webhooks-audit.md#inbox)). A recovery
+  raises none. The error a failed job raises is separate and unchanged.
+- **Operators only.** GCP credentials belong to a stack, and OIDC and SAML
+  settings to the organization, so neither has an account's integration to
+  show a status on; both are in the metrics. The same rule keeps a status,
+  under no account, of `objectstore`, `kek` and `signer`. Their `FAILING`
+  raises no `internal_error`, because no account's inbox is theirs; the
+  operator reads it in the installation's status.
+
+#### Workers
+
+The controller's worker and creation metrics are the floor; the rest is
+above it.
+
+- **The poll** carries the launcher's `version` and its `resources`, which
+  decision [0008](0008-run-execution-and-worker-protocol.md#the-worker-api)
+  defines. The server keeps the latest of each worker.
+- **The API** shows a worker's `version`, `os`, `arch`, `lastSeenAt`,
+  `versionStatus` and `resources`, and a pool's `outdatedWorkers`, the count
+  that isn't `CURRENT`.
+
+  | `versionStatus` | The launcher's minor version |
+  |---|---|
+  | `CURRENT` | the server's or newer, or the server is no release |
+  | `BEHIND` | the one before the server's |
+  | `UNSUPPORTED` | older, which a server upgrade can leave behind because the version is checked at registration only |
+
+- **Metrics.** The launcher and the worker controller serve `GET /metrics`
+  on their admin listeners. `launcher.telemetry.metrics.exporter` and
+  `worker_controller.telemetry.metrics.exporter` are `prometheus` (default)
+  or `otlp`, which also pushes.
+
+| Instrument | Kind | Attributes |
+|---|---|---|
+| `infraweave.launcher.polls` | counter | `outcome` |
+| `infraweave.launcher.poll.duration` | histogram, seconds | none |
+| `infraweave.launcher.runs` | counter | `reason`, the container exit reasons of 0008 |
+| `infraweave.launcher.run.startup.duration` | histogram, seconds | none |
+| `infraweave.launcher.busy` | gauge, 0 or 1 | none |
+| `infraweave.launcher.cpu.utilization` | gauge, 0 to 1 | none |
+| `infraweave.launcher.memory.used`, `.memory.total`, `.disk.used`, `.disk.total` | gauges, bytes | none |
+| `infraweave.workerpool.controller.worker.total`, `.worker.idle.total` | gauges | `worker_pool_id` |
+| `infraweave.workerpool.controller.worker.creation.errors.total` | counter | `worker_pool_id` |
+| `infraweave.workerpool.controller.worker.creation.duration` | histogram, seconds | `worker_pool_id` |
+| `infraweave.workerpool.controller.run.startup.duration` | histogram, seconds | `worker_pool_id` |
+
+#### Resources
+
+The process, request, connection and queue figures are the floor; storage,
+dead jobs and the health check gauge are above it. Every process mode, the
+launcher and the controller record the OpenTelemetry Go runtime and process
+metrics under their semantic-convention names, and the API listener records
+`http.server.request.duration` by route pattern, method and status. The
+server's own are:
+
+| Instrument | Kind | Attributes |
+|---|---|---|
+| `infraweave.dependency.requests` | counter | `dependency`, `outcome` |
+| `infraweave.dependency.duration` | histogram, seconds | `dependency` |
+| `infraweave.workers.outdated` | gauge | `worker_pool_id` |
+| `infraweave.queue.job.duration` | histogram, seconds | `queue`, `kind` |
+| `infraweave.queue.dead` | gauge | `queue` |
+| `infraweave.db.size` | gauge, bytes | none |
+| `infraweave.db.pool.acquire_duration` | histogram, seconds | none |
+| `infraweave.objectstore.bytes` | gauge, bytes | `store` |
+| `infraweave.objectstore.objects` | gauge | `store` |
+| `infraweave.health.check` | gauge, 1 when it passes | `check` |
+
+A gauge that reads the database is refreshed on a timer, every 15 seconds,
+because a scrape never touches the database. Every process with the
+scheduler role refreshes its own, so replicas show the same figures, and a
+figure not refreshed for a minute leaves the scrape rather than staying at
+its last value.
+
+#### The installation's status
+
+Above the floor. Each server process records its mode, version, start time
+and latest check results every 15 seconds. `installationStatus`,
+`GET /operator/v1/status` on the operator API, answers:
+
+- the processes seen in the last minute with their checks, and whether their
+  versions agree; `infraweave all` is one process of mode `serve,scheduler`;
+- the status of `objectstore`, `kek` and `signer`;
+- each queue's pending, running and dead jobs and its oldest pending age;
+- each worker pool's workers by status.
+
+It never replaces the probes: an orchestrator decides about one process from
+that process's own answer, which doesn't need the database to be read.
+
+#### Logs over OTLP
+
+Above the floor. `telemetry.logs.exporter` is `none` (default) or `otlp`,
+which sends each log line to the OTLP endpoint as well, with its trace and
+span IDs. Stdout is always written. Run logs are product data and are never
+exported. The launcher has `launcher.telemetry.logs.exporter`.
+
+#### Exemplars
+
+Above the floor. `http.server.request.duration` and
+`infraweave.queue.job.duration` carry the trace ID of a sampled request or
+job, in the OpenMetrics format and over OTLP, so a slow bucket leads to a
+trace.
+
+#### Profiling
+
+Above the floor. `server.admin_pprof` and `launcher.admin_pprof`, default
+`false`, serve Go's profiling routes under `/debug/pprof/` on the admin
+listener. A profile can hold secrets from the process's memory, so the
+routes are off until an operator needs one, and never on the API listener.
+
+#### Shipped monitoring
+
+Above the floor. `deploy/monitoring` holds a Grafana dashboard, Prometheus
+alert rules and an OpenTelemetry Collector configuration. A test holds their
+metric names to the registered instruments, so a renamed instrument can't
+leave an alert that never fires.
+
 ### Shutdown
 
 On `SIGTERM` or `SIGINT` a server process:
@@ -253,7 +420,7 @@ On `SIGTERM` or `SIGINT` a server process:
    server-sent-event stream ([0015](0015-events-notifications-webhooks-audit.md)),
    and the `scheduler` process mode stops leasing jobs and hands back the
    leases it holds without counting an attempt (decision 0011);
-5. flushes traces and metrics, with a 5-second cap;
+5. flushes traces, metrics and logs, with a 5-second cap;
 6. exits 0. A second signal exits at once with status 1.
 
 The launcher's shutdown, including runs in flight, is decision 0008's; its
@@ -263,7 +430,7 @@ The launcher's shutdown, including runs in flight, is decision 0008's; its
 
 | Failure | Behaviour |
 |---|---|
-| OTLP endpoint unreachable or rejecting | spans and metric points are dropped after the batch queue (2048 spans) fills; `infraweave.telemetry.export_failures` counts it; a rate-limited warning is logged; requests are unaffected |
+| OTLP endpoint unreachable or rejecting | spans, metric points and log records are dropped after the batch queue (2048 spans) fills; `infraweave.telemetry.export_failures` counts it; a rate-limited warning is logged; requests are unaffected |
 | OTLP misconfigured at start | the process starts with the exporter disabled and logs an error; telemetry never blocks startup |
 | A log write fails | ignored; the process does not stop for stdout |
 | `/metrics` scrape during load | served from in-memory instruments; never touches the database |
@@ -292,6 +459,15 @@ The launcher's shutdown, including runs in flight, is decision 0008's; its
 - **Rejected: a `/health` route on the API listener.** It would be public
   through ingress and invite probing from outside; orchestrators and load
   balancers reach the admin port directly.
+- **The installation's status is on the operator API**, not the admin
+  listener. It answers for every process at once and names failing
+  dependencies, so it needs a credential, and the admin listener has none.
+- **One outgoing layer** is what makes dependency health trustworthy: an
+  integration that counted its own calls would be missing from the metrics
+  exactly when somebody forgot to count them.
+- **Status from real calls, not from a prober.** A periodic test call would
+  spend each provider's rate limit and could pass while the calls users need
+  fail on another permission.
 - **Rejected: vendor switches like `OBSERVABILITY_VENDOR`.** Each vendor
   SDK adds dependencies and code paths to test; OTLP reaches all of them.
 - **Departure from Spacelift:** no `Datadog` or `AWS` observability
@@ -309,6 +485,10 @@ The launcher's shutdown, including runs in flight, is decision 0008's; its
   run observability bucket. The `run-observability` store holds only the
   tool's CPU profiles, one per run state, which a user downloads
   ([0008](0008-run-execution-and-worker-protocol.md)).
+- **Departure from Spacelift:** platform health beyond the floor above:
+  dependency metrics, `health` on integrations, worker versions and
+  resources on the API, `installationStatus`, logs over OTLP, profiling and
+  shipped monitoring.
 - **Departure from Spacelift:** no per-request query logging at `info`;
   the access log records the route pattern, never the body.
 

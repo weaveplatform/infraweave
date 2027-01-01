@@ -359,6 +359,14 @@ webhook ([19 section 6](../reference/19-events-notifications-audit.md#6-named-we
   `worker_pool/<id>`, `aws_integration/<id>` and `azure_integration/<id>`. An
   Azure integration's entry has the type `ACCOUNT`, since `NotificationType`
   names no Azure integration.
+- **A failing integration** raises one `internal_error` of severity `ERROR`
+  when its status changes to `FAILING`, and none when it recovers
+  ([0017](0017-observability-and-health.md#integration-status)). It is grouped
+  by the integration. Its component is an `aws_integration`,
+  `azure_integration`, `vcs_integration`, `slack_integration` or
+  `teams_integration`; the last two have the account's ID, because an
+  account has one of each. Entries for kinds that `NotificationType` doesn't
+  name have the type `ACCOUNT`.
 - **Text.** An `inbox` rule's `title`, `body` and `severity` each replace the
   event's own: an internal error's `error`, `message` and `severity`; a run's
   state and the link to it; a module version's number and state; a worker
@@ -530,9 +538,11 @@ person is told so.
   verified request's, never a value a button carries, and the stack or run is
   looked up in the account the workspace is connected to. Such a change runs
   through the runs domain's own operation, so locks and approvals are the
-  same. The run's history and the audit entry committed with the change name
-  the chat user, `Slack user <ID> (<name>)`, after the managed user who holds
-  that chat ID (C401). The ID comes first because people choose the name.
+  same. The run's history names the chat user, `Slack user <ID> (<name>)`,
+  after the managed user who holds that chat ID (C401). The ID comes first
+  because people choose the name. The audit entry committed with the change
+  has the actor `slack::<user ID>` or `teams::<user ID>`, and its body holds
+  the display name and that managed user.
 - **Who belongs to a Teams team** is what Microsoft's member list of the
   channel says when the request is made: the person's tenant is the bot's, their
   principal name has no `#EXT#`, and their role, where one is stated, is `user`.
@@ -594,16 +604,34 @@ person is told so.
   the body, `stack_dependency.update` for a reference change, and
   `version.create` with the module as the related resource. The full
   Spacelift vocabulary is unknown (capture C180), so the rest of infraweave's
-  list is derived from the operations and kept as code constants.
+  list is derived from the operations and kept as code constants. The
+  extension's value is `none` for a request that changes nothing, such as a
+  search or a policy check, and for the sign-in and token exchanges of the
+  `Auth` tag. Operations on audit trail destinations use the resource type
+  `AUDIT_TRAIL_DESTINATION`, which Spacelift's schema listed on 2027-01-01.
 - **Fields.** `actor` (`username`, and `run` when an administrative run
   acted, with username `infraweave`), `action`, `eventType`,
   `affectedResource` and `relatedResource` with typed metadata, `body`,
-  `remoteIP`, `identityUlid`, `ownerLogin` and `createdAt`. A member's
-  `username` is `<source>::<login>`, the identity provider's kind and the
-  login it asserted, as Spacelift's trail shows `github::<login>`; the
-  prefixes for API keys and SSO sources are infraweave's while C180 is open.
-  `body` is the operation's arguments as the caller sent them, sanitized
-  below.
+  `remoteIP`, `identityUlid`, `ownerLogin` and `createdAt`. `body` is the
+  operation's arguments as the caller sent them, sanitized below.
+- **Actors.** `actor.username` is `<source>::<identity>`. Spacelift documents
+  that form and shows only `github::<login>`, so every other source is
+  infraweave's (C180):
+
+  | Who acts | `actor.username` |
+  |---|---|
+  | A member | `<identity provider's kind>::<login it asserted>` |
+  | An API key | `api::<key ID>` |
+  | An organization's SCIM client | `scim::<token ID>` |
+  | The operator | `operator::<login>` |
+  | A break-glass sign-in | `break-glass::<login>` |
+  | An organization key | `organization::<login>` |
+  | A person in Slack | `slack::<user ID>` |
+  | A person in Teams | `teams::<user ID>` |
+  | An administrative run | `infraweave` |
+
+  A worker, a runner and an anonymous caller record no account entry. The
+  organization's trail keeps its actor's kind and ID instead.
 - **Sanitizing.** Every field that the spec marks `writeOnly` is replaced in
   `body` and in webhook `data` by `{"SecretSHA": "<hex HMAC-SHA256>"}`,
   keyed by `crypt.DeriveKey("audit-secret-sha")` (decision 0013).
@@ -612,12 +640,15 @@ person is told so.
   the operator API's changes to an organization record entries with the
   organization's ID and no account, in `organization_audit_trail_entries`,
   keyed by organization, so `audit_trail_entries` stays account-scoped.
-  Organization admins list them through
-  the `Organization` tag; no account's listing or audit webhook shows them,
-  because they are not that account's data.
-- **Retention.** `audit.retention`, default 30 days, the value Spacelift's
+  Organization admins list them with `organizationAuditTrailEntries`,
+  `GET /organization/audit-trail-entries`, under the `Organization` tag: 50 a
+  page by cursor, newest first, gated by `audit-trail` and served by the
+  access domain; no account's listing or audit webhook shows them, and no
+  destination gets them, because they are not that account's data.
+- **Retention.** `audit.retention`, a duration of whole days, default `720h`
+  and at least `24h`. The default is the 30 days Spacelift's
   `auditTrailRetentionDays` answers (C279); `auditTrailRetentionDays`
-  answers infraweave's, and a daily job deletes older rows. The 14 days on
+  answers infraweave's setting in days, and a daily job deletes older rows. The 14 days on
   Spacelift's log tab is its default time range, beside presets from an
   hour to 14 days and a custom range.
 - **Search.** `searchAuditTrailEntries` pages 50 entries at a time by
@@ -641,13 +672,66 @@ person is told so.
   failed delivery is recorded, an `internal_error` is raised, and the
   shipper moves on.
 - **Payload** as documented: `account`, `action`, `actor`
-  (`<source>::<identity>`), `actor_roles`, `context` (`{"mutation":
+  (the entry's `actor.username`), `actor_roles`, `context` (`{"mutation":
   "<operationId>"}`, since operation IDs are the reference's root field
   names), `data`, `remoteIP` and `timestamp` (Unix milliseconds). With
   `includeRuns`, run state changes are sent with action `run.state_changed`
   and the run default payload as `data`. That shape is infraweave's until
   capture C182. They are webhook deliveries only: the searchable trail
   never lists run state changes, as Spacelift's does not.
+
+#### Destinations
+
+An audit trail destination is an OpenTelemetry collector that gets the
+account's entries as log records. An account can have several. Spacelift's
+schema describes the operations, its documentation doesn't mention them, and
+they can't be observed on its Free plan (C402).
+
+These rules are the reference's:
+
+- **Protocol.** `OTLP_HTTP`, OTLP logs over HTTP with a protobuf body, is the
+  only one.
+- **Saving.** A destination is created, and a change of its endpoint or
+  headers is saved, only when the endpoint accepts a test event.
+- **Headers.** Their names are kept in lower case and answered; their values
+  never are. An update keeps the headers it doesn't name, and a name in both
+  `setHeaders` and `removeHeaderNames` is set. Moving the endpoint to another
+  scheme, host or port needs every kept header given again in `setHeaders`,
+  so that no header reaches a server it wasn't meant for.
+- **Listing** is oldest first.
+- **States.** `ACTIVE` or `PAUSED`, with the time it changed. A paused
+  destination has a reason: `REQUESTED` by an admin, `SETTINGS_REJECTED` when
+  the endpoint kept refusing its settings, `DELIVERY_FAILING` when deliveries
+  kept failing otherwise, or `OTHER`; and the last delivery error, with the
+  HTTP status, if one came, and what the endpoint answered.
+- **Pausing.** A batch already on its way can still arrive. A destination an
+  admin paused never gets the entries it missed, also when infraweave had
+  paused it before. Pausing one that an admin paused changes nothing.
+- **Resuming.** A destination infraweave paused gets the entries it missed
+  and then the later ones; one an admin paused starts at the next entry. The
+  endpoint isn't tested first. Resuming an active destination changes
+  nothing.
+- **Testing** works in any state and changes nothing. The test event is no
+  entry of the account. An endpoint that refuses it or doesn't answer is
+  reported in the result's `error`, not as an error of the operation.
+
+These are infraweave's own:
+
+- **Endpoint.** It passes the egress guard and the endpoint checks of
+  [HTTP delivery](#http-delivery).
+- **Headers** are sealed ([0013](0013-secrets-at-rest.md)).
+- **Records.** One log record per entry, with the fields of the webhook's
+  payload. A test event is one record marked as a test.
+- **Batches.** `batchSize` defaults to 100 and is between 1 and 1000.
+- **Order.** Each destination ships from its own cursor, in the audit
+  webhook's order and by its back-off, and the cursor advances after a 2xx.
+- **Automatic pause.** Three answers of 400, 401 or 403 in a row pause the
+  destination with `SETTINGS_REJECTED`. After
+  `audit.destination.max_attempts` (default 20) failed attempts of any kind
+  it pauses with `DELIVERY_FAILING`. It never skips a batch, as the webhook
+  does, because a pause keeps the missed entries for the resume.
+- **Retention still applies.** Entries past `audit.retention` are deleted
+  even if a paused destination hasn't had them.
 
 ### Features
 
@@ -668,7 +752,7 @@ background work pauses rather than failing (0021).
 | `slack` | capability | The Slack operations, messages and commands | Slack rules and subscriptions are skipped; commands are refused |
 | `teams` | capability | The Teams operations, messages and commands | Teams rules and subscriptions are skipped; commands are refused |
 | `webhooks` | capability | Named and per-stack webhook operations and deliveries | No HTTP deliveries are created |
-| `audit-trail` | capability | The audit trail operations and the audit webhook | Entries are still recorded; the shipper pauses |
+| `audit-trail` | capability | The audit trail operations, the organization's listing, the audit webhook and the destinations | Entries are still recorded; shipping pauses |
 
 Each event stream belongs to the capability of its polling equivalent, and
 the Flows triggers sink requires `flows-engine`, with nothing delivered to
@@ -706,12 +790,13 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 | `teams_requests` | `(account, SHA-256 of the message's or press's ID)` | A command or button once however often Teams sends it: the sealed request and the answer once it is done; pruned after a day |
 | `stack_teams_subscriptions` | `(owner, channel)` | The Teams channels subscribed to a stack or module, whose names are those in `teams_channels` |
 
-The table of the audit shipper is planned with it, in the
+The tables of audit shipping are planned with it, in the
 [implementation plan](../../implementation/plan.md):
 
 | Table | Key | Purpose |
 |---|---|---|
-| `audit_ship_cursors` | `account` | The audit shipper's position |
+| `audit_ship_cursors` | `account` | The audit webhook shipper's position |
+| `audit_trail_destinations` | `(account, id)` | A destination: its endpoint, sealed headers, batch size, state, pause reason, last error and its own cursor |
 
 A per-stack webhook's endpoint is unique per owner. A duplicate answers 409
 `already-exists` (decision 0022).
@@ -796,6 +881,10 @@ failure remains an event/evaluation fact rather than creating a synthetic run.
   `X-Infraweave-Event` are added to every HTTP delivery.
 - **Departure from Spacelift:** with `retryOnFailure`, network errors,
   timeouts and 429 are retried as well as 5xx.
+- **A destination pauses where the webhook moves on.** The reference gives a
+  destination a state to stop in and promises the missed entries on resume.
+  The webhook has neither, so stopping it would hold every later entry back
+  with nobody told how to release it.
 - **Departure from Spacelift:** audit retention, notification retention and
   delivery retention are operator settings, not fixed values.
 - **Teams as a bot, not a webhook card.** A workflow's webhook cannot edit
@@ -891,10 +980,16 @@ failure remains an event/evaluation fact rather than creating a synthetic run.
   replicas, resume with `Last-Event-ID` after a replica stops, `reset`
   past retention, a permission revoked mid-stream, the per-identity limit,
   and polling returning the same data.
-- `test/acceptance/features/events/audit.feature` (`@postgres`): entries
-  for mutations with sanitized secrets, search, retention, verification on
-  `auditTrailSetWebhook`, and ordered shipping across a receiver that fails
-  three times.
+- `test/acceptance/features/events/audit_search.feature` (`@postgres`): the
+  search, its filters and paging, and retention. Each domain's own features
+  assert the entries its operations record, with secrets sanitized; the
+  `runs` features assert a run's.
+- `test/acceptance/features/events/audit_webhook.feature` (`@postgres`):
+  verification on `auditTrailSetWebhook`, and ordered shipping across a
+  receiver that fails three times.
+- `test/acceptance/features/events/audit_destinations.feature` (`@postgres`)
+  runs against a collector started by the test: batches in order, the test
+  event, each pause reason, and both kinds of resume.
 - `test/acceptance/features/events/slack.feature` (`@postgres`) runs against a
   chi server modelling Slack's Web API. It covers inbound signature checks
   and connecting. `slack_messages.feature` (`@postgres @objectstore @vcs`)

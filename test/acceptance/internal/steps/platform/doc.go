@@ -15,5 +15,6 @@
 // It builds on harness.World and test/deps. The secrets steps load the
 // keyring and serve's blob store from platform/crypt, platform/seal,
 // platform/objectstore and platform/queue, through pgx and platform/tx, to
-// seal and read what no operation serves yet.
+// seal and read what no operation serves yet. The metrics steps parse a
+// scrape as Prometheus does.
 package platform

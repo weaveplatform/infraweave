@@ -462,6 +462,8 @@ func TestUnitLoadRejects(t *testing.T) {
 			"server.idempotency.ttl",
 		},
 		{"not YAML", "server: [\n", nil, "read config"},
+		{"unknown telemetry key", "telemetry:\n  vendor: datadog\n", nil, "vendor"},
+		{"unknown metrics exporter", "telemetry:\n  metrics:\n    exporter: statsd\n", nil, "telemetry.metrics.exporter"},
 		{"unknown log format", "log:\n  format: xml\n", nil, "log.format"},
 		{"unknown log level", "", []string{"--log-level", "loud"}, "log.level"},
 		{

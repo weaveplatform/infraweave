@@ -480,6 +480,14 @@ func (d *Domain) Seats(ctx context.Context, org kernel.OrganizationID, acct kern
 	return d.store.Seats(ctx, org, acct) //nolint:wrapcheck // the store names itself
 }
 
+// AccountSeats reads who uses an account, for the usage the runs domain
+// reports.
+func (d *Domain) AccountSeats() accessapi.AccountSeats { return d.store }
+
+// BindUsage binds the runs domain's reads of what an account used, which an
+// organization's usage carries beside its limits.
+func (d *Domain) BindUsage(f accessapi.UsageFigures) { d.orgAdmin.BindUsage(f) }
+
 // Routes mounts the domain's pages and protocols beside the APIs on r:
 // the break-glass login at accessapi.LoginPattern, the sign-in through an
 // organization's identity providers at the sign-in and OIDC patterns, an

@@ -1,0 +1,162 @@
+package platform
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/cucumber/godog"
+	dto "github.com/prometheus/client_model/go"
+	"github.com/prometheus/common/expfmt"
+	"github.com/prometheus/common/model"
+	metricsv1 "go.opentelemetry.io/proto/otlp/metrics/v1"
+
+	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/test/acceptance/internal/harness"
+	"github.com/weaveplatform/infraweave/test/deps"
+)
+
+// metricSteps scrape the scenario's first server and read what an
+// OpenTelemetry collector was sent.
+//
+// ref: decision 0017 § "Metrics"
+type metricSteps struct {
+	w         *harness.World
+	collector *harness.Collector
+}
+
+func (s *metricSteps) register(sc *godog.ScenarioContext) {
+	sc.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+		if s.collector != nil {
+			return ctx, s.collector.Close()
+		}
+		return ctx, nil
+	})
+	harness.ProcessOnly(sc, `^a scrape of the server eventually shows ["']([^']+?)["'](?: at (\d+))?$`, s.shows)
+	harness.ProcessOnly(sc, `^no label of the scrape but worker_pool_id holds an ID$`, s.bounded)
+	harness.ProcessOnly(sc, `^a state lock is held for a stack and a run that are gone$`, s.orphanLock)
+	harness.ProcessOnly(sc, `^an OpenTelemetry collector$`, s.collect)
+	harness.ProcessOnly(sc, `^a running infraweave server that pushes its metrics to the collector by "([^"]+)"$`, s.pushing)
+	harness.ProcessOnly(sc, `^the collector has the metric "([^"]+)"$`, s.collected)
+}
+
+// scrape reads GET /metrics as its series, each written as Prometheus
+// writes it: the name, then its labels in order.
+func (s *metricSteps) scrape(ctx context.Context) (map[string]float64, error) {
+	resp, err := s.w.Send(ctx, http.MethodGet, "admin", "/metrics")
+	if err != nil {
+		return nil, err
+	}
+	if resp.Status != http.StatusOK {
+		return nil, fmt.Errorf("%w: GET /metrics answered %d: %s", harness.ErrStep, resp.Status, resp.Body)
+	}
+	parser := expfmt.NewTextParser(model.UTF8Validation)
+	families, err := parser.TextToMetricFamilies(bytes.NewReader(resp.Body))
+	if err != nil {
+		return nil, fmt.Errorf("parse the scrape: %w", err)
+	}
+	series := map[string]float64{}
+	for name, family := range families {
+		for _, m := range family.GetMetric() {
+			labels := make([]string, 0, len(m.GetLabel()))
+			for _, l := range m.GetLabel() {
+				labels = append(labels, l.GetName()+"="+strconv.Quote(l.GetValue()))
+			}
+			slices.Sort(labels)
+			series[name+"{"+strings.Join(labels, ",")+"}"] = value(family.GetType(), m)
+		}
+	}
+	return series, nil
+}
+
+// value is a sample's value, or a histogram's count.
+func value(kind dto.MetricType, m *dto.Metric) float64 {
+	switch kind { //nolint:exhaustive // the exporter serves these kinds
+	case dto.MetricType_COUNTER:
+		return m.GetCounter().GetValue()
+	case dto.MetricType_HISTOGRAM:
+		return float64(m.GetHistogram().GetSampleCount())
+	default:
+		return m.GetGauge().GetValue()
+	}
+}
+
+// shows waits for series, at want when the step names a value. A series
+// named without labels is any of the metric's.
+func (s *metricSteps) shows(ctx context.Context, series, want string) error {
+	return deps.Eventually(ctx, "the scrape to show "+series, func(ctx context.Context) (bool, error) {
+		got, err := s.scrape(ctx)
+		if err != nil {
+			return false, err
+		}
+		found := errors.New("no such series")
+		for name, v := range got {
+			if name != series && !strings.HasPrefix(name, series+"{") {
+				continue
+			}
+			if want == "" || strconv.FormatFloat(v, 'f', -1, 64) == want {
+				return true, nil
+			}
+			found = fmt.Errorf("%w: %s is %v, want %s", harness.ErrStep, name, v, want)
+		}
+		return false, found
+	})
+}
+
+// bounded holds the scrape to the cardinality rule: an ID a caller creates is
+// never a label's value.
+func (s *metricSteps) bounded(ctx context.Context) error {
+	series, err := s.scrape(ctx)
+	if err != nil {
+		return err
+	}
+	for name := range series {
+		if !strings.HasPrefix(name, "infraweave_") {
+			continue
+		}
+		for _, label := range strings.Split(name, `"`) {
+			var id kernel.ULID
+			if id.UnmarshalText([]byte(label)) == nil && !strings.Contains(name, `worker_pool_id="`+label) {
+				return fmt.Errorf("%w: %s holds an ID", harness.ErrStep, name)
+			}
+		}
+	}
+	return nil
+}
+
+func (s *metricSteps) orphanLock(ctx context.Context) error {
+	acct, stack, run := kernel.NewULID(), kernel.NewULID(), kernel.NewULID()
+	_, err := s.w.Query(ctx, fmt.Sprintf(`INSERT INTO state_workspaces (account_id, id, stack_id, name)
+			VALUES ('%[1]s', '%[2]s', '%[3]s', 'default');
+		INSERT INTO state_locks (account_id, stack_id, workspace, lock_id, mode, run_id, triggered_by, info)
+			VALUES ('%[1]s', '%[3]s', 'default', 'orphan', 'exclusive', '%[4]s', 'test', '{}')`,
+		acct.UUID(), kernel.NewULID().UUID(), stack.UUID(), run.UUID()))
+	return err
+}
+
+func (s *metricSteps) collect(ctx context.Context) error {
+	c, err := harness.StartCollector(ctx)
+	s.collector = c
+	return err
+}
+
+func (s *metricSteps) pushing(ctx context.Context, protocol string) error {
+	s.w.Settings["telemetry"] = map[string]any{
+		"metrics": map[string]any{"exporter": "otlp"},
+		"otlp":    map[string]any{"endpoint": s.collector.URL, "protocol": protocol},
+	}
+	_, err := s.w.StartServer(ctx, nil)
+	return err
+}
+
+func (s *metricSteps) collected(name string) error {
+	if !slices.ContainsFunc(s.collector.Metrics(), func(m *metricsv1.Metric) bool { return m.GetName() == name }) {
+		return fmt.Errorf("%w: the collector has no %s", harness.ErrStep, name)
+	}
+	return nil
+}

@@ -410,3 +410,30 @@ func TestAccManagedUserGroups(t *testing.T) {
 		t.Fatalf("delete the organization: %v", err)
 	}
 }
+
+// TestAccLoginsSince has a member log in to one of an organization's accounts.
+func TestAccLoginsSince(t *testing.T) {
+	db := pool(t)
+	x := seed(t, db, "aviato")
+	seen := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	exec(t, x, `UPDATE members SET last_seen_at = $2 WHERE id = $1`, x.member, seen)
+	if got, err := x.s.LoginsSince(t.Context(), x.acct, seen); err != nil || len(got) != 0 {
+		t.Errorf("an account nobody entered = %v, %v", got, err)
+	}
+	exec(t, x, `INSERT INTO account_logins (account_id, organization_id, member_id, first_login_at)
+		SELECT $2, organization_id, id, $3 FROM members WHERE id = $1`, x.member, x.acct, seen.AddDate(0, -1, 0))
+	got, err := x.s.LoginsSince(t.Context(), x.acct, seen)
+	if err != nil || len(got) != 1 || got[0].Username != "alice" || !got[0].At.Equal(seen) {
+		t.Errorf("the logins = %v, %v, want alice's last", got, err)
+	}
+	if got, err := x.s.LoginsSince(t.Context(), x.acct, seen.Add(time.Second)); err != nil || len(got) != 0 {
+		t.Errorf("the logins since a later time = %v, %v, want none", got, err)
+	}
+	if n, err := x.s.SeatsInUse(t.Context(), x.org, x.acct); err != nil || n != 0 {
+		t.Errorf("the seats in use = %d, %v, want none, as the account admits no one", n, err)
+	}
+	db.Close()
+	if _, err := x.s.LoginsSince(t.Context(), x.acct, seen); err == nil {
+		t.Error("a closed database answered logins")
+	}
+}

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/sts"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/metric/noop"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
@@ -96,7 +96,7 @@ func (s Settings) Validate() error {
 // in to Entra ID with under cloud.azure.identity platform, the feature
 // switches with the
 // organization each account belongs to, its settings, the meter the
-// maintenance's alarm is counted on, otel's global one when nil, and,
+// maintenance's alarm is counted on, none when nil, and,
 // for a test, the STS client's options, the Graph client's and the Google Cloud
 // client's.
 type Deps struct {
@@ -169,7 +169,7 @@ func New(d Deps) (*Domain, error) {
 	})
 	meter := d.Meter
 	if meter == nil {
-		meter = otel.Meter("infraweave/cloud")
+		meter = noop.Meter{}
 	}
 	failing, err := meter.Int64Counter(FailingMetric,
 		metric.WithDescription("Azure integrations whose client secret maintenance has failed for 48 hours or longer, counted at each pass."),

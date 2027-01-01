@@ -38,6 +38,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/fs"
 	policiesassembly "github.com/weaveplatform/infraweave/internal/policies/assembly"
 	registryassembly "github.com/weaveplatform/infraweave/internal/registry/assembly"
+	runsassembly "github.com/weaveplatform/infraweave/internal/runs/assembly"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 	stateapi "github.com/weaveplatform/infraweave/internal/state/api"
 	vcsassembly "github.com/weaveplatform/infraweave/internal/vcs/assembly"
@@ -721,6 +722,13 @@ var apiOperations = sync.OnceValue(func() Operations {
 		ops[http.MethodPost+" "+pattern] = Operation{
 			Public: true, Unkeyed: true, OwnBodyBound: true, Cost: ratelimit.Standard,
 		}
+	}
+	// The usage export is a CSV file, not an operation of the API, for the
+	// same callers as the usage the API answers.
+	ops[http.MethodGet+" "+runsassembly.UsageExportPattern] = Operation{
+		Cost:     ratelimit.Expensive,
+		Gate:     featuresapi.Gate{Feature: "usage"},
+		Required: &accessapi.Required{Action: accessapi.ActionAccountAdmin, Subject: accessapi.Subject{Kind: accessapi.SubjectAccount}},
 	}
 	// Slack sends the browser of the admin who connects a workspace back here,
 	// so the page needs the session that slackOauthRedirect was called with and

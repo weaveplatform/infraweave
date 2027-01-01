@@ -222,3 +222,22 @@ func (Server) EvaluateFeatureFlags(_ context.Context, req api.EvaluateFeatureFla
 		Body: api.FeatureFlagEvaluationResultPage{Items: []api.FeatureFlagEvaluationResult{}},
 	}, nil
 }
+
+// unbilled is what an account whose usage is not billed by metered products
+// is told, in Spacelift's words.
+//
+// ref: Spacelift as observed, 2027-01-01 (C280)
+func unbilled() error {
+	//nolint:wrapcheck // a problem, answered as it is
+	return problem.InstallationUnsupported.Error("billable usage is not enabled for this account")
+}
+
+// BillableUsage is refused: no installation bills a product by its use.
+func (s Server) BillableUsage(context.Context, api.BillableUsageRequestObject) (api.BillableUsageResponseObject, error) {
+	return nil, unbilled()
+}
+
+// BillableLimit is refused as BillableUsage is.
+func (s Server) BillableLimit(context.Context, api.BillableLimitRequestObject) (api.BillableLimitResponseObject, error) {
+	return nil, unbilled()
+}

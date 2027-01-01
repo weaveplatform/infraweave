@@ -101,7 +101,17 @@ type Events interface {
 type Service struct {
 	deps    Deps
 	modules policyapi.ModuleAttachments // nil until BindModules
+	metrics Metrics                     // nil until BindMetrics
 }
+
+// Metrics records one policy's evaluation: its type, its outcome, and how
+// long it ran, zero when its input stopped it from running.
+type Metrics interface {
+	Evaluated(ctx context.Context, kind policyapi.Type, outcome policyapi.Outcome, took time.Duration)
+}
+
+// BindMetrics records each evaluation that commits on m.
+func (s *Service) BindMetrics(m Metrics) { s.metrics = m }
 
 // New constructs the service without starting background work.
 func New(d Deps) *Service {

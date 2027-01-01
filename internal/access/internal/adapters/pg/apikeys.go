@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/apikey"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/binding"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
@@ -133,6 +134,27 @@ func (s *Store) takeSeat(ctx context.Context, id kernel.ULID) error {
 // Seats counts the seats in use in org and in acct.
 func (s *Store) Seats(ctx context.Context, org kernel.OrganizationID, acct kernel.AccountID) (featuresapi.Usage, error) {
 	return s.countSeats(ctx, org, acct, kernel.ULID{})
+}
+
+// SeatsInUse implements accessapi.AccountSeats.
+func (s *Store) SeatsInUse(ctx context.Context, org kernel.OrganizationID, acct kernel.AccountID) (int64, error) {
+	u, err := s.Seats(ctx, org, acct)
+	return u.Account, err
+}
+
+// LoginsSince implements accessapi.AccountSeats. A member's last sign-in is
+// kept for the organization, not for each account they enter.
+func (s *Store) LoginsSince(ctx context.Context, acct kernel.AccountID, since time.Time) ([]accessapi.AccountLogin, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT m.login, m.last_seen_at
+		FROM account_logins l JOIN members m ON m.organization_id = l.organization_id AND m.id = l.member_id
+		WHERE l.account_id = $1 AND m.last_seen_at >= $2 ORDER BY m.login`, acct, since)
+	if err == nil {
+		var out []accessapi.AccountLogin
+		if out, err = pgx.CollectRows(rows, pgx.RowToStructByPos[accessapi.AccountLogin]); err == nil {
+			return out, nil
+		}
+	}
+	return nil, fmt.Errorf("access: read account %s's logins: %w", acct, sql.Unavailable(err))
 }
 
 // countSeats is the seats query leaving out the key except, none when zero.

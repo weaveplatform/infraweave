@@ -17,18 +17,10 @@
         "auditTrailWebhook",
         "auditTrailWebhookDeleteHeaders",
         "auditTrailWebhookSetHeaders",
-        "billableLimit",
-        "billableUsage",
-        "runMinutesUsage",
         "runTraceSpans",
         "runWorkerMetrics",
         "searchAuditTrailEntries",
-        "searchAuditTrailEntriesSuggestions",
-        "usage"
-      ],
-      "responseFields": [
-        "WorkerUsage.concurrencyPercentiles",
-        "WorkerUsage.daily"
+        "searchAuditTrailEntriesSuggestions"
       ],
       "enumValues": [
         "ObservabilityProcessingStatus.ARCHIVE_AVAILABLE",
@@ -437,8 +429,19 @@
       "reason": "DV-080",
       "note": "Members and API keys share one count.",
       "responseFields": [
+        "BillableUsage.dailyBreakdown",
         "Seats.apiKey",
         "Seats.user"
+      ],
+      "unsetFields": [
+        "Usage.allowedMinutes",
+        "Usage.billingPeriodEnd",
+        "Usage.billingPeriodStart",
+        "Usage.pricePerRunMinute",
+        "Usage.pricePerSeat",
+        "Usage.pricePerWorker",
+        "Usage.subscriptionPrice",
+        "Usage.upcomingInvoiceTotalAmount"
       ]
     },
     {
@@ -486,6 +489,8 @@
     "Version.downloadLink": "Always null, as Spacelift answers for a private module's active versions (C390).",
     "WorkerUsage.burst": "Null without a contract percentile, which the private-workers entitlement never has (WorkerUsage in the served schema).",
     "WorkerUsage.concurrencyAtContractedPercentile": "Null without a contract percentile, which the private-workers entitlement never has (WorkerUsage in the served schema).",
-    "WorkerUsage.contractedPercentile": "Null without a contract percentile, which the private-workers entitlement never has (WorkerUsage in the served schema)."
+    "WorkerUsage.contractedPercentile": "Null without a contract percentile, which the private-workers entitlement never has (WorkerUsage in the served schema).",
+    "WorkerUsageDailyPoint.burstMinutesUsed": "Null without a contract percentile, which the private-workers entitlement never has (WorkerUsageDailyPoint in the served schema).",
+    "WorkerUsageDailyPoint.concurrencyAtContractedPercentileToDate": "Null without a contract percentile, which the private-workers entitlement never has (WorkerUsageDailyPoint in the served schema)."
   }
 }

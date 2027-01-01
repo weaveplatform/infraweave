@@ -500,7 +500,7 @@
       "id": "C23",
       "kind": "capture",
       "area": "Platform, API and clients (reports 01 to 06)",
-      "question": "What do the server sides of the browser login (`/cli_login`, `/auth_success`, `/auth_failure`) and of `GET /usageanalytics/csv` accept and return? Only the client halves are known. Settled by infraweave's implementation (`docs/research/decisions/0006-authentication-and-tokens.md`, `docs/research/decisions/0021-capability-scope-and-supersession.md`), as infraweave's rule with Spacelift parity unverified: infraweave defines its own server sides for both. The CLI uses a loopback login through its OAuth authorization server. The usage CSV export is computed from infraweave's run and worker records over a trailing 30 days",
+      "question": "What do the server sides of the browser login (`/cli_login`, `/auth_success`, `/auth_failure`) and of `GET /usageanalytics/csv` accept and return? Only the client halves are known. Settled by infraweave's implementation (`docs/research/decisions/0006-authentication-and-tokens.md`, `docs/research/decisions/0021-capability-scope-and-supersession.md`), as infraweave's rule with Spacelift parity unverified: infraweave defines its own server sides for both. The CLI uses a loopback login through its OAuth authorization server. The usage CSV export is computed from infraweave's run and worker records over the trailing 30 days, or over the window `since` and `until` name",
       "howToCapture": "Capture a `spacectl profile login` and a CSV export",
       "blocks": "the browser login and usage export endpoints",
       "reports": [
@@ -2505,7 +2505,7 @@
       "id": "C180",
       "kind": "capture",
       "area": "Events, notifications and audit (report 19)",
-      "question": "What is the full set of audit `action` strings, and the `actor` prefixes for API keys, SSO users and other identity sources? The console's trail shows only the mutations of callers, with the actions report 19 lists, and `github::<login>` as a GitHub user's actor (report 32). Settled by infraweave's implementation (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`), as infraweave's rule with Spacelift parity unverified: infraweave derives its audit action list from its operations and keeps it as code constants. The actor username is `<source>::<login>`, and `infraweave` for administrative runs. The full Spacelift vocabulary is still uncaptured",
+      "question": "What is the full set of audit `action` strings, and the `actor` prefixes for API keys, SSO users and other identity sources? The console's trail shows only the mutations of callers, with the actions report 19 lists, and `github::<login>` as a GitHub user's actor (report 32). Settled by infraweave's implementation (`docs/research/decisions/0015-events-notifications-webhooks-audit.md`), as infraweave's rule with Spacelift parity unverified: infraweave derives its audit action list from its operations and keeps it as code constants. The actor username is `<source>::<identity>`: the sign-in provider's kind and login for a member, `api::<key ID>`, `scim::<token ID>`, `operator::<login>`, `break-glass::<login>`, `organization::<login>`, `slack::<user ID>` and `teams::<user ID>`, and `infraweave` for administrative runs. The full Spacelift vocabulary is still uncaptured",
       "howToCapture": "Capture the audit webhook over a broad set of mutations; ask Spacelift",
       "blocks": "audit vocabulary",
       "reports": [
@@ -4025,12 +4025,13 @@
       "id": "C280",
       "kind": "capture",
       "area": "Console survey (report 32)",
-      "question": "Does `usage` cover 30 days or the 31 the console's runs tab shows, and does its worker aspect follow the billing cycle and count private workers only?",
+      "question": "Does `usage` cover 30 days or the 31 the console's runs tab shows, and does its worker aspect follow the billing cycle and count private workers only? Settled by infraweave's implementation (`internal/runs/internal/core/usage`, `docs/research/decisions/0021-capability-scope-and-supersession.md`), as infraweave's rule with Spacelift parity unverified: both cover the 30 UTC days before today and count private workers only. Observed on a Free account on 2027-01-01: `runMinutesUsage` refuses a window that is not at midnight UTC or is longer than 62 days and moves a later `endTime` back to the start of today; `usage` answers null prices and billing period and an upcoming invoice of 0, and its `usedMinutes` was 319 where the `runMinutesUsage` totals of the same 30 days were 50.6, so the two are not the same quantity there; `billableLimit` is refused with \"billable usage is not enabled for this account\". The worker figures need a private worker, which the plan has none of",
       "howToCapture": "Export both usage CSVs from the console and from `usage`, and compare their date ranges and rows",
       "blocks": "P18b's usage window and worker aspect",
       "reports": [
         "docs/research/reference/32-spacelift-console-survey.md"
-      ]
+      ],
+      "status": "resolved"
     },
     {
       "id": "C281",
@@ -5361,6 +5362,18 @@
       "question": "What do `slackIntegration` and a run's history answer about Slack? Observed on 2026-12-27: `slackIntegration` answers `teamID`, `teamName` and `slackEnvironment` once a workspace is connected, and a run confirmed, discarded or triggered from Slack names the Slack user in its history",
       "howToCapture": "Connect a workspace, act on a run from Slack, and read both",
       "blocks": "who a change made from Slack is attributed to",
+      "reports": [
+        "docs/research/reference/19-events-notifications-audit.md"
+      ],
+      "status": "resolved"
+    },
+    {
+      "id": "C402",
+      "kind": "capture",
+      "area": "Events, notifications and audit (report 19)",
+      "question": "How do the audit trail's entries, its webhook deliveries and its destinations behave? Accepted as unobtainable by maintainer decision 2027-01-01: the audit trail is an Enterprise feature and the Spacelift account is on the free tier, where `searchAuditTrailEntries` answers no entries and `auditTrailDestinations` answers \"audit trail destinations are unavailable right now: try again later\" (read on 2027-01-01), and Spacelift's documentation doesn't mention destinations; infraweave builds the destinations from the descriptions in Spacelift's schema, with its own rules for the rest, in Accepted decision [0015](../research/decisions/0015-events-notifications-webhooks-audit.md#destinations)",
+      "howToCapture": "On an Enterprise account, create a destination against a test collector, then pause, resume and fail it",
+      "blocks": "parity of audit trail shipping",
       "reports": [
         "docs/research/reference/19-events-notifications-audit.md"
       ],

@@ -578,7 +578,9 @@ with an honest local meaning, and otherwise refuses with
 | `tier` | A tier object in place of the `BillingTier` enum: `name`, `features` (sorted names) and `limits` (a map from limit name to value; an absent limit has no limit). With billing off, the Enterprise tier |
 | `tierFeatures` | The organization's entitlement, as infraweave feature names |
 | `seats` | The organization's pooled `seats` limit, or no limit, with the organization's count in use; the account's limit when one is set, with the account's count |
-| `usage` and the usage CSV export | Computed from infraweave's own run and worker records over a trailing 30-day window, which is the period `usage` covers on Spacelift; there is no billing period ([19 section 11](../reference/19-events-notifications-audit.md#11-usage-data-and-usage-export)) |
+| `usage` | Computed from infraweave's own run, worker and login records over the 30 UTC days before today. Its minutes are the `runMinutesUsage` totals, rounded up; its workers are the most private workers registered in any one minute. `allowedMinutes`, the prices and the billing period are `null` and the upcoming invoice is 0 ([19 section 11](../reference/19-events-notifications-audit.md#11-usage-data-and-usage-export)) |
+| The usage CSV export | `GET /usageanalytics/csv`, for the callers `usage` serves, from the same records: the trailing 30 days, or the window `since` and `until` name under `runMinutesUsage`'s limits, `until` excluded. `worker-count` has a row for each private pool and minute with workers, `id` being the row's number. `run-minutes` has a row for each state a run entered with `groupBy=run-state`, and with `run-type` a row for each run and day, whose `run_state` is empty. Neither has a zero row. In a module's run the stack columns name the module and `is_stack` is `false` |
+| `billableUsage`, `billableLimit` | `installation-unsupported`: no product is billed by its use |
 | `billingSubscription`, `onTrialUntil` | `null` |
 | `billedExternally` | `true`: no Stripe subscription exists |
 | `availableBillingAddons`, `availableSelfServicePlans` | Empty lists |

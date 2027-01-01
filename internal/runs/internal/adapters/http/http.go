@@ -25,6 +25,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/review"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/trigger"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/usage"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -39,6 +40,7 @@ type Server struct {
 	// moduleRange lists a module's runs in a range; nil answers the
 	// list as unavailable.
 	moduleRange *read.ModuleRange
+	usage       *usage.Service
 }
 
 // New returns the partial over the trigger, read, control, logs and

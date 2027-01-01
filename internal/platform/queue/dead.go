@@ -139,6 +139,53 @@ type Stat struct {
 	InFlight int
 }
 
+// Depth is how many jobs of a kind a logical queue holds in a state.
+type Depth struct {
+	Queue Name
+	Kind  string
+	State string
+	Jobs  int
+}
+
+// Depths counts the pending and running jobs of each queue and kind.
+func (q *Queue) Depths(ctx context.Context) ([]Depth, error) {
+	rows, err := tx.Q(ctx, q.q).Query(ctx, `SELECT queue, kind, state, count(*) FROM jobs
+		WHERE state IN ('pending', 'running') GROUP BY queue, kind, state`)
+	if err != nil {
+		return nil, fmt.Errorf("queue depths: %w", sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Depth])
+	if err != nil {
+		return nil, fmt.Errorf("queue depths: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}
+
+// OldestPending is how long each logical queue's oldest due job has waited,
+// zero for a queue with none.
+func (q *Queue) OldestPending(ctx context.Context) (map[Name]time.Duration, error) {
+	rows, err := tx.Q(ctx, q.q).Query(ctx, `SELECT queue, now() - min(run_at) FROM jobs
+		WHERE state = 'pending' AND run_at <= now() GROUP BY queue`)
+	if err != nil {
+		return nil, fmt.Errorf("queue oldest pending: %w", sql.Unavailable(err))
+	}
+	out := map[Name]time.Duration{}
+	for _, n := range Queues {
+		out[n] = 0
+	}
+	var (
+		name Name
+		age  time.Duration
+	)
+	if _, err := pgx.ForEachRow(rows, []any{&name, &age}, func() error {
+		out[name] = age
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("queue oldest pending: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}
+
 // Stats reports every logical queue's depth, in Queues order, an empty
 // queue included.
 func (q *Queue) Stats(ctx context.Context) ([]Stat, error) {

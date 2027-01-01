@@ -157,6 +157,7 @@ func TestUnitServerListeners(t *testing.T) {
 				Platform{},
 				Blobs{},
 				observe.NewHealth(time.Now),
+				http.NotFoundHandler(),
 			)
 			r, err := serve.Start(t.Context(), c.Server.Config, discard(), api, admin)
 			if err != nil {

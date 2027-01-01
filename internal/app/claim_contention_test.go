@@ -36,7 +36,7 @@ func TestAccRunClaimRetriesAfterOwnerTransactionReleasesWithoutNotification(t *t
 	w := newClaimWorld(t)
 	// This real replica has no WatchPolls subscription: an unrelated or
 	// initial resync notification cannot disguise a missing contention timer.
-	silent, err := newDomains(config.Defaults(), w.db, w.keys, w.blobs.Objects, nil, testEvents(t, w.q), discard())
+	silent, err := newDomains(unmetered, config.Defaults(), w.db, w.keys, w.blobs.Objects, nil, testEvents(t, w.q), discard())
 	if err != nil {
 		t.Fatal(err)
 	}

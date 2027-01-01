@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/metric"
+
 	"github.com/weaveplatform/infraweave/internal/app/config"
 	"github.com/weaveplatform/infraweave/internal/platform/cron"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
@@ -98,7 +100,8 @@ var errNotListening = errors.New("the queue's listening connection is down")
 // consumption and blob.delete over store, the one full objectstore.Store
 // of the process, and the ticker over periodic_tasks and the domains'
 // sources, such as the schedules domain's scheduled_jobs, after
-// registering the periodic tasks in the database. ent decides whether a job's account
+// registering the periodic tasks in the database, and the loop that
+// refreshes figures. ent decides whether a job's account
 // may run its kind's feature, so a downgraded organization's jobs
 // complete as skipped. Their wake-ups come through l, which the caller
 // runs. A registration that fails fails startup. The returned stop ends
@@ -121,6 +124,8 @@ func startScheduler(
 	domainSources []cron.Source,
 	domainJobs []queue.Registration,
 	ent queue.Entitlements,
+	meters metric.MeterProvider,
+	figures *gauges,
 	log *slog.Logger,
 	health *observe.Health,
 ) (stop func(), err error) {
@@ -161,6 +166,9 @@ func startScheduler(
 		return nil
 	})
 	workers := queue.NewWorkers(q, reg, c.Queue, ent, wake.C, log, owner())
+	if err := workers.Measure(meters.Meter("infraweave/queue")); err != nil {
+		return nil, fmt.Errorf("scheduler: %w", err)
+	}
 	ticker := cron.NewTicker(db.Primary(), c.Queue.SchedulerTick, log,
 		append([]cron.Source{tasks}, domainSources...)...)
 
@@ -170,6 +178,7 @@ func startScheduler(
 	workCtx, stopWorkers := context.WithCancel(context.WithoutCancel(ctx))
 	var ticking, working sync.WaitGroup
 	ticking.Go(func() { ticker.Run(tickCtx) })
+	ticking.Go(func() { figures.run(tickCtx, log) })
 	working.Go(func() { workers.Run(workCtx) })
 	return func() {
 		stopTicker()

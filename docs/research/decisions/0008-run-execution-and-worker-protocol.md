@@ -314,7 +314,7 @@ queue lease ([27 section 10](../reference/27-reference-materials.md#10-work-queu
   | `GET /worker/v1/runs/{run}/workspace` | launcher, run token | `307` to a pre-signed `GET` of the run's latest saved workspace; `404` when it has none |
   | `POST /worker/v1/runs/{run}/oidc-token` | runner, run token | A new OIDC federation token, `{token, expiresAt}`, for the phase the run is in (`INITIALIZING`, `PLANNING`, `APPLYING`, `PERFORMING` or `DESTROYING`): the claims and scope of the phase's handover token, the account's current subject template rendered again, and a fresh `jti`, `iat`, `nbf` and `exp` ([0006](0006-authentication-and-tokens.md#oidc-federation-token)); `409` `invalid-state` in any other state or for a run that receives no token, `403` `feature-not-in-tier` or `feature-disabled` for an account that may no longer federate. Each call is a `standard` draw on the run |
 
-- **The poll.** The request carries `{busy, drained, retiring, run, version}`,
+- **The poll.** The request carries `{busy, drained, retiring, run, version, resources}`,
   where `drained` is the drain flag the launcher last learned and `retiring`
   says the launcher takes no further run, so the poll claims none and
   answers at once while idle. The server
@@ -344,6 +344,17 @@ queue lease ([27 section 10](../reference/27-reference-materials.md#10-work-queu
 
   A busy launcher keeps polling, so stop and kill reach it, and its poll is the
   run's heartbeat.
+- **Resources.** The poll's optional `resources` holds `cpuUtilization` (0 to
+  1, the share of the CPUs available), `memoryUsedBytes`, `memoryTotalBytes`,
+  `diskUsedBytes` and `diskTotalBytes`, for the filesystem that holds
+  `launcher.cache_dir`. The launcher reads them on Linux, from its cgroup's
+  limits where they are set and from `/proc` otherwise. It sends none on
+  another operating system, or when the Kubernetes controller hosts it, whose
+  workers run in Pods that Kubernetes already measures. The server refuses a
+  figure out of range and keeps each worker's latest
+  ([0017](0017-observability-and-health.md#platform-health)).
+- **The poll's `version`** replaces the worker's stored one, so an upgraded
+  launcher that resumes its worker is shown at its new version.
 - **Versions.** The runner is the launcher's own executable, so launcher and
   runner always match. The server accepts launchers from its own minor version and
   the one before; an older one is refused at registration with `422`, problem
@@ -1818,6 +1829,9 @@ offers this policy is available to it alone; 0009 lists built-ins.
 - **Launcher:** `launcher.token`, `launcher.private_key`, `launcher.poll_timeout`
   (60s), `launcher.run_timeout` (70m), `launcher.log_timeout` (7m),
   `launcher.cache_dir`, `launcher.metadata`, `launcher.admin_listen` (`:9091`),
+  `launcher.admin_pprof` (`false`), `launcher.telemetry.metrics.exporter`
+  (`prometheus`, or `otlp`), `launcher.telemetry.logs.exporter` (`none`, or
+  `otlp`),
   `launcher.state_lock_timeout` (5m),
   `launcher.max_requests_per_second` (10), `launcher.max_requests_burst` (100),
   `launcher.log.*`, `launcher.default_runner_image` (unset),
@@ -1836,6 +1850,9 @@ offers this policy is available to it alone; 0009 lists built-ins.
   `SPACELIFT_DEBUG` and
   `SPACELIFT_LAUNCHER_WORKSPACE_INIT_TIMEOUT`, whose deadline the pool's
   preparing timeout bounds.
+- **Worker controller**, for its telemetry:
+  `worker_controller.telemetry.metrics.exporter` (`prometheus`, or `otlp`)
+  and `worker_controller.telemetry.otlp.endpoint`.
 
 
 ### Policy artifact and transition ownership

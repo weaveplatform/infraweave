@@ -3159,7 +3159,7 @@ own records, and the metrics and traces operators run infraweave with.
    `internal/platform/audit` `Record` call in each, in the change's own
    transaction, write-only fields as `SecretSHA` under
    `DeriveKey("audit-secret-sha")`; the trail's search, retention and
-   ordered shipper in `internal/events/internal/core/audit`; the
+   ordered shipper in the events domain; the
    organization's trail in `organization_audit_trail_entries`, keyed by
    organization
    ([0015](../research/decisions/0015-events-notifications-webhooks-audit.md)).
@@ -3172,21 +3172,25 @@ own records, and the metrics and traces operators run infraweave with.
    `auditTrailDestinationUpdate`, `auditTrailDestinationDelete`,
    `auditTrailDestinationPause`, `auditTrailDestinationResume` and
    `auditTrailDestinationTest`. Entries record callers' mutations only, with
-   `actor.username` `<source>::<login>`: runs that a push, dependency,
+   `actor.username` `<source>::<identity>`: runs that a push, dependency,
    trigger policy or schedule creates, state changes, policy evaluations,
    versions a push creates and attachments removed with their stack record
-   none. The shipped domains that record no entry yet, stacks, runs,
-   configuration, VCS, workers and cloud, gain theirs; the access and
-   state callers take the actor format. The search pages 50 entries by
+   none. Runs, configuration, workers, the registry, vendors and features
+   record no entry yet, and stacks, VCS, cloud and policies record only some;
+   each gains the rest, and every caller takes the actor format. The search pages 50 entries by
    cursor, newest first, filtered by action, affected and related resource
    type and ID, event type, username and time range; retention defaults to
    30 days, which C279 settles, the console's 14 days being its default
    range ([32](../research/reference/32-spacelift-console-survey.md) sections 9 and 16.9).
-   Test: `TestUnitAuditActionsCoverMutations`. Feature:
-   `events/audit.feature`: ordered shipping across a receiver that fails
-   three times; `includeRuns` adding run state changes to the webhook and
-   never to the search (C182); a run's trigger, confirm, review, discard,
-   retry and targeted replan recorded; a push-created run recording none.
+   Destinations follow decision 0015's own section on them (C402). Organization
+   admins list their trail with `organizationAuditTrailEntries`.
+   Test: `TestUnitAuditActionsCoverMutations`. Features:
+   `events/audit_search.feature`; `events/audit_webhook.feature`: ordered
+   shipping across a receiver that fails three times, and `includeRuns`
+   adding run state changes to the webhook and never to the search (C182);
+   `events/audit_destinations.feature`; and in the `runs` features a run's
+   trigger, confirm, review, discard, retry and targeted replan recorded and
+   a push-created run recording none. Records DV-164.
 2. Usage: `usage` and the usage CSV from a trailing 30-day window of run
    records and P8's `worker_pool_samples`, private workers only for the
    worker aspect, run minutes split by private and public workers and
@@ -3194,9 +3198,9 @@ own records, and the metrics and traces operators run infraweave with.
    `worker_usage` event at 60% of the configured limit. The `Organization`
    tag's usage gains the same figures per account, so organization admins
    see run and worker usage across accounts without any account's data.
-   `billableUsage` and `billableLimit` answer from the same records and
-   the organization's limits, and `WorkerUsage` gains its daily points and
-   concurrency percentiles.
+   `billableUsage` and `billableLimit` answer `installation-unsupported`, and
+   `WorkerUsage` gains its daily points and concurrency percentiles. Feature:
+   `platform/usage.feature`. Test: `TestUnitRunMinutes`.
    Records DV-059.
 3. Metrics in `internal/platform/observe`: the OpenTelemetry metric API,
    `/metrics` on the admin listener, infraweave's own instruments, among
@@ -3214,6 +3218,19 @@ own records, and the metrics and traces operators run infraweave with.
    state's, hook's, resource's and provider's duration against the
    stack's finished tracked runs, with the run's `workerFindings` and
    `observabilityStatus`.
+6. Platform health
+   ([0017](../research/decisions/0017-observability-and-health.md#platform-health)):
+   every outgoing dependency measured through one client layer; `health` on
+   each integration and one inbox notice when it starts failing; workers'
+   versions, hosts and resources on the API, and metrics from the launcher
+   and the worker controller; runtime, database, object storage and job
+   metrics; the missing health checks and `installationStatus` on the
+   operator API; logs over OTLP, exemplars and profiling; and a dashboard,
+   alert rules and a collector configuration in `deploy/monitoring`.
+   Features: `platform/observability_dependencies.feature`,
+   `platform/integration_health.feature`, `workers/worker_health.feature`,
+   `workers/worker_metrics.feature`, `platform/installation_status.feature`
+   and `platform/observability_logs.feature`. Records DV-165.
 
 **Exit criteria**
 - Audit Trail meets decision 0016's evidence rule, and every mutating
@@ -3221,6 +3238,11 @@ own records, and the metrics and traces operators run infraweave with.
 - One trace ID spans a run's API request, its job, the launcher's phases and
   the runner's environment.
 - `runWorkerMetrics` meets decision 0016's evidence rule.
+- With one VCS provider failing, the metrics, the integration's `health`, the
+  account's inbox and the shipped alert all say so, and all but the inbox
+  entry clear when it recovers.
+- `installationStatus` names every running process, its version and its
+  failing checks.
 - Captures C180 to C183 and C280 replay once recorded; C184 and C279 are
   settled.
 - `make gate` passes at 95% in total and 90% per package.

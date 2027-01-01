@@ -737,6 +737,45 @@ func (e AzureIntegrationCredentialType) Valid() bool {
 	}
 }
 
+// Defines values for BillableOverLimitBehavior.
+const (
+	BILLED  BillableOverLimitBehavior = "BILLED"
+	BLOCKED BillableOverLimitBehavior = "BLOCKED"
+)
+
+// Valid indicates whether the value is a known member of the BillableOverLimitBehavior enum.
+func (e BillableOverLimitBehavior) Valid() bool {
+	switch e {
+	case BILLED:
+		return true
+	case BLOCKED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BillableProduct.
+const (
+	DEPLOYMINUTES       BillableProduct = "DEPLOY_MINUTES"
+	FLOWSEXECUTIONS     BillableProduct = "FLOWS_EXECUTIONS"
+	INTELLIGENCECREDITS BillableProduct = "INTELLIGENCE_CREDITS"
+)
+
+// Valid indicates whether the value is a known member of the BillableProduct enum.
+func (e BillableProduct) Valid() bool {
+	switch e {
+	case DEPLOYMINUTES:
+		return true
+	case FLOWSEXECUTIONS:
+		return true
+	case INTELLIGENCECREDITS:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BillingAddonType.
 const (
 	ADDITIONALPUBLICWORKER BillingAddonType = "ADDITIONAL_PUBLIC_WORKER"
@@ -4268,6 +4307,81 @@ type AzureIntegrationUpdateRequest struct {
 	Space                 *string                         `json:"space,omitempty"`
 }
 
+// BillableLimit defines model for BillableLimit.
+type BillableLimit struct {
+	// Blocked True when new work for this product is refused right now.
+	Blocked bool `json:"blocked"`
+
+	// Limit The cap: baseAllowance + extraAllowance. Null when there is no limit.
+	Limit *int32 `json:"limit,omitempty"`
+
+	// LimitReached True when used >= limit. Always false when there is no limit.
+	LimitReached bool `json:"limitReached"`
+
+	// OverLimitBehavior What happens once usage passes the allowance.
+	OverLimitBehavior *BillableOverLimitBehavior `json:"overLimitBehavior,omitempty"`
+	Product           BillableProduct            `json:"product"`
+
+	// ResetsAt When the cap resets, unix seconds. Equals billableUsage.period.end.
+	ResetsAt int32 `json:"resetsAt"`
+
+	// Used Used so far in the period, including today.
+	Used int32 `json:"used"`
+}
+
+// BillableOverLimitBehavior What happens once usage passes the allowance.
+type BillableOverLimitBehavior string
+
+// BillableProduct defines model for BillableProduct.
+type BillableProduct string
+
+// BillableUsage defines model for BillableUsage.
+type BillableUsage struct {
+	// BaseAllowance Allowance from the plan. Null when there is no limit.
+	BaseAllowance *int32 `json:"baseAllowance,omitempty"`
+
+	// CrossedThreshold Highest configured alert threshold, as a percent of baseAllowance +
+	// extraAllowance, that current usage is at or above. Null when none.
+	CrossedThreshold *int32 `json:"crossedThreshold,omitempty"`
+
+	// Daily One point per day from the period start through today, zeros included.
+	Daily []BillableUsageDailyPoint `json:"daily"`
+
+	// ExtraAllowance Extra allowance that applies to this period. 0 when none.
+	ExtraAllowance int32 `json:"extraAllowance"`
+
+	// OverLimitBehavior What happens once usage passes the allowance.
+	OverLimitBehavior *BillableOverLimitBehavior `json:"overLimitBehavior,omitempty"`
+
+	// OverageCost Extra usage cost so far in the period, in cents.
+	OverageCost int32 `json:"overageCost"`
+
+	// OverageUnitPrice Price of one extra unit, in cents. Set if and only if overLimitBehavior
+	// is BILLED.
+	OverageUnitPrice *int32              `json:"overageUnitPrice,omitempty"`
+	Period           BillableUsagePeriod `json:"period"`
+	Product          BillableProduct     `json:"product"`
+
+	// Used Used so far in the period, including today.
+	Used int32 `json:"used"`
+}
+
+// BillableUsageDailyPoint defines model for BillableUsageDailyPoint.
+type BillableUsageDailyPoint struct {
+	// Day Unix seconds at midnight UTC.
+	Day   int32 `json:"day"`
+	Value int32 `json:"value"`
+}
+
+// BillableUsagePeriod defines model for BillableUsagePeriod.
+type BillableUsagePeriod struct {
+	// End Unix seconds at midnight UTC, exclusive.
+	End int32 `json:"end"`
+
+	// Start Unix seconds at midnight UTC, inclusive.
+	Start int32 `json:"start"`
+}
+
 // BillingAddon BillingAddon represents an addon that can be bought along with the plan.
 type BillingAddon struct {
 	// MonthlyPrice Monthly price of the addon in cents.
@@ -7482,13 +7596,24 @@ type OrganizationAccountUpdateRequest struct {
 	Name string `json:"name"`
 }
 
-// OrganizationAccountUsage One account's use of each limit, with the account's own limit where one is set.
+// OrganizationAccountUsage One account's use of each limit, with the account's own limit where one is set, and
+// its run-minutes and private workers over the 30 UTC days before today.
 type OrganizationAccountUsage struct {
 	// Account An account of the caller's organization, as its organization admins see it.
 	Account OrganizationAccount `json:"account"`
 
 	// Limits Every limit of the feature catalogue, in name order; value is the account's limit, null where none is set.
 	Limits []OrganizationLimit `json:"limits"`
+
+	// PrivateWorkers The most private workers registered in any one minute of the 30 days.
+	PrivateWorkers int64 `json:"privateWorkers"`
+
+	// RunMinutes Minutes that ran on a worker, split by whether that worker belonged to the
+	// public (default) pool. Only executing run states count: a run waiting in the
+	// queue has no worker assigned, so its minutes are recorded as private, and
+	// counting them would report queue time as private worker time. That filter is
+	// why these two numbers sum to less than dailyByRunType / dailyByRunState.
+	RunMinutes RunMinutesTotals `json:"runMinutes"`
 }
 
 // OrganizationIdentityProvider An identity provider of the organization: an OIDC, SAML or GitHub OAuth sign-in front end. Its secret is never answered. A provider stays disabled until a first sign-in through it succeeds.
@@ -8844,6 +8969,86 @@ type RunLogLines struct {
 	// State RunState represents a discrete state of a Run.
 	State        RunState `json:"state"`
 	StateVersion int32    `json:"stateVersion"`
+}
+
+// RunMinutesDailyByRunState defines model for RunMinutesDailyByRunState.
+type RunMinutesDailyByRunState struct {
+	// Day Unix seconds at midnight UTC.
+	Day     int32   `json:"day"`
+	Minutes float32 `json:"minutes"`
+
+	// RunState RunState represents a discrete state of a Run.
+	RunState RunState `json:"runState"`
+}
+
+// RunMinutesDailyByRunType defines model for RunMinutesDailyByRunType.
+type RunMinutesDailyByRunType struct {
+	// Day Unix seconds at midnight UTC.
+	Day     int32   `json:"day"`
+	Minutes float32 `json:"minutes"`
+
+	// RunType RunType is a type of the Run.
+	RunType RunType `json:"runType"`
+}
+
+// RunMinutesTotals Minutes that ran on a worker, split by whether that worker belonged to the
+// public (default) pool. Only executing run states count: a run waiting in the
+// queue has no worker assigned, so its minutes are recorded as private, and
+// counting them would report queue time as private worker time. That filter is
+// why these two numbers sum to less than dailyByRunType / dailyByRunState.
+type RunMinutesTotals struct {
+	// PrivateMinutes Minutes that ran on a private worker pool.
+	PrivateMinutes float32 `json:"privateMinutes"`
+
+	// PublicMinutes Minutes that ran on the public (default) worker pool.
+	PublicMinutes float32 `json:"publicMinutes"`
+}
+
+// RunMinutesUsage Run-minutes are state durations - the time between consecutive run state
+// transitions - so a run contributes minutes to every state it passes through,
+// not just the ones that occupy a worker. A duration counts in full against the
+// day its state *started*; it is never split across day boundaries. A state
+// entered at 23:50 and left 20 minutes later puts all 20 minutes on the earlier
+// day, so a day's minutes can include time that elapsed later. Terminal states
+// never appear: they have no next transition, hence no duration.
+type RunMinutesUsage struct {
+	// DailyByRunState Run-minutes per day, broken down by run state.
+	DailyByRunState []RunMinutesDailyByRunState `json:"dailyByRunState"`
+
+	// DailyByRunType Run-minutes per day, broken down by run type. One entry per (day, runType)
+	// that has minutes; days with no runs are absent.
+	DailyByRunType []RunMinutesDailyByRunType `json:"dailyByRunType"`
+
+	// Totals Minutes that ran on a worker, split by whether that worker belonged to the
+	// public (default) pool. Only executing run states count: a run waiting in the
+	// queue has no worker assigned, so its minutes are recorded as private, and
+	// counting them would report queue time as private worker time. That filter is
+	// why these two numbers sum to less than dailyByRunType / dailyByRunState.
+	Totals RunMinutesTotals      `json:"totals"`
+	Window RunMinutesUsageWindow `json:"window"`
+}
+
+// RunMinutesUsageInput Window to report run-minutes over, half-open as [startTime, endTime). Both bounds
+// are unix seconds and must be midnight UTC - a whole multiple of 86400 - because
+// minutes are counted per UTC day. A bound that is not midnight is rejected rather than rounded,
+// so being a few hours off cannot silently drop a day. The span may be at most 62 days.
+type RunMinutesUsageInput struct {
+	// EndTime Exclusive upper bound, clamped to the start of today: only days that
+	// have closed count, so today is never reported. A window entirely
+	// in the future is not an error - it reports an empty window and no data.
+	EndTime int32 `json:"endTime"`
+
+	// StartTime Inclusive lower bound. Days whose runs have been deleted report zero.
+	StartTime int32 `json:"startTime"`
+}
+
+// RunMinutesUsageWindow defines model for RunMinutesUsageWindow.
+type RunMinutesUsageWindow struct {
+	// End Unix seconds at midnight UTC, exclusive.
+	End int32 `json:"end"`
+
+	// Start Unix seconds at midnight UTC, inclusive.
+	Start int32 `json:"start"`
 }
 
 // RunObservabilitySeverity RunObservabilitySeverity says how much attention a run's observability data
@@ -12366,6 +12571,54 @@ type TofuWorkspacesConnection struct {
 	Node TofuWorkspace `json:"node"`
 }
 
+// Usage The account's use over the 30 UTC days before today.
+type Usage struct {
+	// AllowedMinutes Null, since infraweave has no limit on minutes.
+	AllowedMinutes *int32 `json:"allowedMinutes"`
+
+	// AllowedSeats The account's seats limit. Null when nothing limits it.
+	AllowedSeats *int32 `json:"allowedSeats"`
+
+	// BillingPeriodEnd Null, since infraweave has no billing period.
+	BillingPeriodEnd *int32 `json:"billingPeriodEnd,omitempty"`
+
+	// BillingPeriodStart Null, since infraweave has no billing period.
+	BillingPeriodStart *int32 `json:"billingPeriodStart,omitempty"`
+
+	// Logins The users who logged in to the account and whose last login falls in the 30 days, by username.
+	Logins []UserLogin `json:"logins"`
+
+	// PricePerRunMinute Null, since infraweave sets no price.
+	PricePerRunMinute *int32 `json:"pricePerRunMinute,omitempty"`
+
+	// PricePerSeat Null, since infraweave sets no price.
+	PricePerSeat *int32 `json:"pricePerSeat,omitempty"`
+
+	// PricePerWorker Null, since infraweave sets no price.
+	PricePerWorker *int32 `json:"pricePerWorker,omitempty"`
+
+	// SubscriptionPrice Null, since infraweave sets no price.
+	SubscriptionPrice *int32 `json:"subscriptionPrice,omitempty"`
+
+	// UpcomingInvoiceTotalAmount Always 0, since infraweave sends no invoice.
+	UpcomingInvoiceTotalAmount int32 `json:"upcomingInvoiceTotalAmount"`
+
+	// UsedMinutes Run-minutes over the 30 days, rounded up.
+	UsedMinutes int32 `json:"usedMinutes"`
+
+	// UsedPrivateMinutes Run-minutes on private workers over the 30 days, rounded up.
+	UsedPrivateMinutes int32 `json:"usedPrivateMinutes"`
+
+	// UsedPublicMinutes Run-minutes on public workers over the 30 days, rounded up.
+	UsedPublicMinutes int32 `json:"usedPublicMinutes"`
+
+	// UsedSeats Seats in use now, as the seats limit counts them.
+	UsedSeats int32 `json:"usedSeats"`
+
+	// UsedWorkers The most private workers registered in any one minute of the 30 days.
+	UsedWorkers int32 `json:"usedWorkers"`
+}
+
 // User The user, or the API key, a token acts as.
 type User struct {
 	// Actions actions that the user can perform in spaces.
@@ -12501,6 +12754,15 @@ type UserGroupWithAccessToSpaceNode struct {
 type UserGroupsWithAccessToSpaceOutput struct {
 	Edges    []UserGroupWithAccessToSpaceEdge `json:"edges"`
 	PageInfo PageInfo                         `json:"pageInfo"`
+}
+
+// UserLogin A user's last login.
+type UserLogin struct {
+	// Timestamp Last login timestamp.
+	Timestamp int32 `json:"timestamp"`
+
+	// Username The user's login name.
+	Username string `json:"username"`
 }
 
 // UserRole defines model for UserRole.
@@ -13358,6 +13620,24 @@ type WorkerUsageCycle struct {
 	Start int32 `json:"start"`
 }
 
+// WorkerUsageDailyPoint defines model for WorkerUsageDailyPoint.
+type WorkerUsageDailyPoint struct {
+	// BurstMinutesUsed Null, since the private-workers entitlement bills no percentile and so has no burst budget.
+	BurstMinutesUsed *int32 `json:"burstMinutesUsed,omitempty"`
+
+	// ConcurrencyAtContractedPercentileToDate Null, since the private-workers entitlement bills no percentile.
+	ConcurrencyAtContractedPercentileToDate *int32 `json:"concurrencyAtContractedPercentileToDate,omitempty"`
+
+	// ConcurrencyAtPercentilesToDate The concurrency at each percentile asked for, over the cycle's minutes up to the end of the day.
+	ConcurrencyAtPercentilesToDate []WorkerUsagePercentile `json:"concurrencyAtPercentilesToDate"`
+
+	// Day Unix seconds at the day's midnight UTC.
+	Day int32 `json:"day"`
+
+	// Max The most private workers connected together in one minute of the day.
+	Max int32 `json:"max"`
+}
+
 // WorkerUsageInput Selects the billing cycle returned by `workerUsage`. Omitting `input`, passing
 // an empty input, omitting `cyclesAgo`, and setting `cyclesAgo` to 0 all select
 // the current cycle.
@@ -13367,6 +13647,14 @@ type WorkerUsageInput struct {
 	// A value that is not the `cyclesAgo` of one of `selectableCycles` is
 	// refused.
 	CyclesAgo *int32 `json:"cyclesAgo,omitempty"`
+}
+
+// WorkerUsagePercentile defines model for WorkerUsagePercentile.
+type WorkerUsagePercentile struct {
+	Percentile int32 `json:"percentile"`
+
+	// Value A number of workers that were connected together in some minute, never one between two.
+	Value int32 `json:"value"`
 }
 
 // Cursor defines model for Cursor.
@@ -13930,6 +14218,18 @@ type AzureIntegrationConsentClearParams struct {
 type AzureIntegrationConsentConfirmParams struct {
 	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// BillableLimitParams defines parameters for BillableLimit.
+type BillableLimitParams struct {
+	Products  []BillableProduct `form:"products" json:"products"`
+	CyclesAgo *int32            `form:"cyclesAgo,omitempty" json:"cyclesAgo,omitempty"`
+}
+
+// BillableUsageParams defines parameters for BillableUsage.
+type BillableUsageParams struct {
+	Products  []BillableProduct `form:"products" json:"products"`
+	CyclesAgo *int32            `form:"cyclesAgo,omitempty" json:"cyclesAgo,omitempty"`
 }
 
 // BillingSubscriptionCreateParams defines parameters for BillingSubscriptionCreate.
@@ -14983,6 +15283,11 @@ type RoleUpdateParams struct {
 type RunExternalDependencyMarkAsCompletedParams struct {
 	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// RunMinutesUsageParams defines parameters for RunMinutesUsage.
+type RunMinutesUsageParams struct {
+	Input RunMinutesUsageInput `form:"input" json:"input"`
 }
 
 // RunTriggerBatchParams defines parameters for RunTriggerBatch.
@@ -16224,6 +16529,20 @@ type WorkerPoolStreamParams struct {
 // WorkerUsageParams defines parameters for WorkerUsage.
 type WorkerUsageParams struct {
 	Input *WorkerUsageInput `form:"input,omitempty" json:"input,omitempty"`
+}
+
+// WorkerUsageConcurrencyPercentilesParams defines parameters for WorkerUsageConcurrencyPercentiles.
+type WorkerUsageConcurrencyPercentilesParams struct {
+	// Input Selects the billing cycle, as in `workerUsage`.
+	Input       *WorkerUsageInput `form:"input,omitempty" json:"input,omitempty"`
+	Percentiles *[]int32          `form:"percentiles,omitempty" json:"percentiles,omitempty"`
+}
+
+// WorkerUsageDailyParams defines parameters for WorkerUsageDaily.
+type WorkerUsageDailyParams struct {
+	// Input Selects the billing cycle, as in `workerUsage`.
+	Input       *WorkerUsageInput `form:"input,omitempty" json:"input,omitempty"`
+	Percentiles *[]int32          `form:"percentiles,omitempty" json:"percentiles,omitempty"`
 }
 
 // ApiKeyEnableNonAdminManagersJSONRequestBody defines body for ApiKeyEnableNonAdminManagers for application/json ContentType.
@@ -19910,6 +20229,20 @@ type ClientInterface interface {
 	// Corresponds with POST /azure-integrations/{azureIntegrationId}/consent-confirm (the `AzureIntegrationConsentConfirm` operationId).
 	AzureIntegrationConsentConfirm(ctx context.Context, azureIntegrationId string, params *AzureIntegrationConsentConfirmParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// BillableLimit Billable limit
+	//
+	// Refused with installation-unsupported: an installation has no billable products.
+	//
+	// Corresponds with GET /billable-limit (the `BillableLimit` operationId).
+	BillableLimit(ctx context.Context, params *BillableLimitParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// BillableUsage Billable usage
+	//
+	// Refused with installation-unsupported: an installation has no billable products.
+	//
+	// Corresponds with GET /billable-usage (the `BillableUsage` operationId).
+	BillableUsage(ctx context.Context, params *BillableUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// BilledExternally Billed Externally
 	//
 	// true: no Stripe subscription exists.
@@ -22594,6 +22927,13 @@ type ClientInterface interface {
 	// Corresponds with GET /run-log-retention-days (the `RunLogRetentionDays` operationId).
 	RunLogRetentionDays(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// RunMinutesUsage Run Minutes Usage
+	//
+	// Run-minutes over a window of completed UTC days, from the account's runs.
+	//
+	// Corresponds with GET /run-minutes-usage (the `RunMinutesUsage` operationId).
+	RunMinutesUsage(ctx context.Context, params *RunMinutesUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// RunTriggerBatchWithBody Trigger Run Batch
 	//
 	// Trigger a tracked run on each of several stacks as one batch: every run is
@@ -25185,6 +25525,14 @@ type ClientInterface interface {
 	// Corresponds with GET /type (the `Type` operationId).
 	Type(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// Usage Usage
+	//
+	// The account's usage over the last 30 days, from its own runs, workers and logins.
+	// No price, billing period or invoice applies.
+	//
+	// Corresponds with GET /usage (the `Usage` operationId).
+	Usage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// UserGroupRoleBindingBatchCreateWithBody Batch Create User Group Role Bindings
 	//
 	// Takes any type of body and a specified content type.
@@ -25735,6 +26083,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /worker-usage (the `WorkerUsage` operationId).
 	WorkerUsage(ctx context.Context, params *WorkerUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// WorkerUsageConcurrencyPercentiles Get Worker Usage Concurrency Percentiles
+	//
+	// How many private workers were connected together at each percentile of the
+	// cycle's minutes, in the order asked for. Minutes without a worker count as
+	// zero, and the current cycle counts up to the start of today in UTC.
+	//
+	// Corresponds with GET /worker-usage/concurrency-percentiles (the `WorkerUsageConcurrencyPercentiles` operationId).
+	WorkerUsageConcurrencyPercentiles(ctx context.Context, params *WorkerUsageConcurrencyPercentilesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// WorkerUsageDaily Get Worker Usage Daily
+	//
+	// One point per closed UTC day of the cycle: the most private workers connected
+	// together in one of its minutes, and the concurrency at each percentile asked
+	// for over the cycle's minutes up to the end of that day.
+	//
+	// Corresponds with GET /worker-usage/daily (the `WorkerUsageDaily` operationId).
+	WorkerUsageDaily(ctx context.Context, params *WorkerUsageDailyParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // ApiKeyEnableNonAdminManagersWithBody Enable Non-Admin Managers
@@ -28172,6 +28538,40 @@ func (c *Client) AzureIntegrationConsentClear(ctx context.Context, azureIntegrat
 // Corresponds with POST /azure-integrations/{azureIntegrationId}/consent-confirm (the `AzureIntegrationConsentConfirm` operationId).
 func (c *Client) AzureIntegrationConsentConfirm(ctx context.Context, azureIntegrationId string, params *AzureIntegrationConsentConfirmParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAzureIntegrationConsentConfirmRequest(c.Server, azureIntegrationId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BillableLimit Billable limit
+//
+// Refused with installation-unsupported: an installation has no billable products.
+//
+// Corresponds with GET /billable-limit (the `BillableLimit` operationId).
+func (c *Client) BillableLimit(ctx context.Context, params *BillableLimitParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBillableLimitRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// BillableUsage Billable usage
+//
+// Refused with installation-unsupported: an installation has no billable products.
+//
+// Corresponds with GET /billable-usage (the `BillableUsage` operationId).
+func (c *Client) BillableUsage(ctx context.Context, params *BillableUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewBillableUsageRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -34086,6 +34486,23 @@ func (c *Client) RunLogRetentionDays(ctx context.Context, reqEditors ...RequestE
 	return c.Client.Do(req)
 }
 
+// RunMinutesUsage Run Minutes Usage
+//
+// Run-minutes over a window of completed UTC days, from the account's runs.
+//
+// Corresponds with GET /run-minutes-usage (the `RunMinutesUsage` operationId).
+func (c *Client) RunMinutesUsage(ctx context.Context, params *RunMinutesUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRunMinutesUsageRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // RunTriggerBatchWithBody Trigger Run Batch
 //
 // Trigger a tracked run on each of several stacks as one batch: every run is
@@ -39601,6 +40018,24 @@ func (c *Client) Type(ctx context.Context, reqEditors ...RequestEditorFn) (*http
 	return c.Client.Do(req)
 }
 
+// Usage Usage
+//
+// The account's usage over the last 30 days, from its own runs, workers and logins.
+// No price, billing period or invoice applies.
+//
+// Corresponds with GET /usage (the `Usage` operationId).
+func (c *Client) Usage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUsageRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // UserGroupRoleBindingBatchCreateWithBody Batch Create User Group Role Bindings
 //
 // Takes any type of body and a specified content type.
@@ -40872,6 +41307,44 @@ func (c *Client) WorkerDrainSet(ctx context.Context, workerPoolId string, worker
 // Corresponds with GET /worker-usage (the `WorkerUsage` operationId).
 func (c *Client) WorkerUsage(ctx context.Context, params *WorkerUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewWorkerUsageRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// WorkerUsageConcurrencyPercentiles Get Worker Usage Concurrency Percentiles
+//
+// How many private workers were connected together at each percentile of the
+// cycle's minutes, in the order asked for. Minutes without a worker count as
+// zero, and the current cycle counts up to the start of today in UTC.
+//
+// Corresponds with GET /worker-usage/concurrency-percentiles (the `WorkerUsageConcurrencyPercentiles` operationId).
+func (c *Client) WorkerUsageConcurrencyPercentiles(ctx context.Context, params *WorkerUsageConcurrencyPercentilesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewWorkerUsageConcurrencyPercentilesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// WorkerUsageDaily Get Worker Usage Daily
+//
+// One point per closed UTC day of the cycle: the most private workers connected
+// together in one of its minutes, and the concurrency at each percentile asked
+// for over the cycle's minutes up to the end of that day.
+//
+// Corresponds with GET /worker-usage/daily (the `WorkerUsageDaily` operationId).
+func (c *Client) WorkerUsageDaily(ctx context.Context, params *WorkerUsageDailyParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewWorkerUsageDailyRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -45909,6 +46382,138 @@ func NewAzureIntegrationConsentConfirmRequest(server string, azureIntegrationId 
 			req.Header.Set("Idempotency-Key", headerParam0)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewBillableLimitRequest constructs an http.Request for the BillableLimit method
+func NewBillableLimitRequest(server string, params *BillableLimitParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/billable-limit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Products != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "products", params.Products, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.CyclesAgo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cyclesAgo", *params.CyclesAgo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewBillableUsageRequest constructs an http.Request for the BillableUsage method
+func NewBillableUsageRequest(server string, params *BillableUsageParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/billable-usage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Products != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "products", params.Products, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.CyclesAgo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cyclesAgo", *params.CyclesAgo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -57861,6 +58466,54 @@ func NewRunLogRetentionDaysRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewRunMinutesUsageRequest constructs an http.Request for the RunMinutesUsage method
+func NewRunMinutesUsageRequest(server string, params *RunMinutesUsageParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/run-minutes-usage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryParamBuf, err := runtime.JSONMarshal(params.Input); err != nil {
+			return nil, err
+		} else {
+			queryValues.Add("input", string(queryParamBuf))
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewRunTriggerBatchRequest calls the generic RunTriggerBatch builder with application/json body
 func NewRunTriggerBatchRequest(server string, params *RunTriggerBatchParams, body RunTriggerBatchJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -68889,6 +69542,33 @@ func NewTypeRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewUsageRequest constructs an http.Request for the Usage method
+func NewUsageRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/usage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewUserGroupRoleBindingBatchCreateRequest calls the generic UserGroupRoleBindingBatchCreate builder with application/json body
 func NewUserGroupRoleBindingBatchCreateRequest(server string, params *UserGroupRoleBindingBatchCreateParams, body UserGroupRoleBindingBatchCreateJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -71826,6 +72506,134 @@ func NewWorkerUsageRequest(server string, params *WorkerUsageParams) (*http.Requ
 	return req, nil
 }
 
+// NewWorkerUsageConcurrencyPercentilesRequest constructs an http.Request for the WorkerUsageConcurrencyPercentiles method
+func NewWorkerUsageConcurrencyPercentilesRequest(server string, params *WorkerUsageConcurrencyPercentilesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/worker-usage/concurrency-percentiles"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Input != nil {
+
+			if queryParamBuf, err := runtime.JSONMarshal(*params.Input); err != nil {
+				return nil, err
+			} else {
+				queryValues.Add("input", string(queryParamBuf))
+			}
+
+		}
+
+		if params.Percentiles != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "percentiles", *params.Percentiles, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewWorkerUsageDailyRequest constructs an http.Request for the WorkerUsageDaily method
+func NewWorkerUsageDailyRequest(server string, params *WorkerUsageDailyParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/worker-usage/daily"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Input != nil {
+
+			if queryParamBuf, err := runtime.JSONMarshal(*params.Input); err != nil {
+				return nil, err
+			} else {
+				queryValues.Add("input", string(queryParamBuf))
+			}
+
+		}
+
+		if params.Percentiles != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "percentiles", *params.Percentiles, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -73118,6 +73926,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /azure-integrations/{azureIntegrationId}/consent-confirm (the `AzureIntegrationConsentConfirm` operationId).
 	AzureIntegrationConsentConfirmWithResponse(ctx context.Context, azureIntegrationId string, params *AzureIntegrationConsentConfirmParams, reqEditors ...RequestEditorFn) (*AzureIntegrationConsentConfirmResponse, error)
+
+	// BillableLimitWithResponse Billable limit
+	//
+	// Refused with installation-unsupported: an installation has no billable products.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /billable-limit (the `BillableLimit` operationId).
+	BillableLimitWithResponse(ctx context.Context, params *BillableLimitParams, reqEditors ...RequestEditorFn) (*BillableLimitResponse, error)
+
+	// BillableUsageWithResponse Billable usage
+	//
+	// Refused with installation-unsupported: an installation has no billable products.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /billable-usage (the `BillableUsage` operationId).
+	BillableUsageWithResponse(ctx context.Context, params *BillableUsageParams, reqEditors ...RequestEditorFn) (*BillableUsageResponse, error)
 
 	// BilledExternallyWithResponse Billed Externally
 	//
@@ -76091,6 +76917,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /run-log-retention-days (the `RunLogRetentionDays` operationId).
 	RunLogRetentionDaysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RunLogRetentionDaysResponse, error)
 
+	// RunMinutesUsageWithResponse Run Minutes Usage
+	//
+	// Run-minutes over a window of completed UTC days, from the account's runs.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /run-minutes-usage (the `RunMinutesUsage` operationId).
+	RunMinutesUsageWithResponse(ctx context.Context, params *RunMinutesUsageParams, reqEditors ...RequestEditorFn) (*RunMinutesUsageResponse, error)
+
 	// RunTriggerBatchWithBodyWithResponse Trigger Run Batch
 	//
 	// Trigger a tracked run on each of several stacks as one batch: every run is
@@ -78908,6 +79743,16 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /type (the `Type` operationId).
 	TypeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*TypeResponse, error)
 
+	// UsageWithResponse Usage
+	//
+	// The account's usage over the last 30 days, from its own runs, workers and logins.
+	// No price, billing period or invoice applies.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /usage (the `Usage` operationId).
+	UsageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*UsageResponse, error)
+
 	// UserGroupRoleBindingBatchCreateWithBodyWithResponse Batch Create User Group Role Bindings
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -79536,6 +80381,28 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /worker-usage (the `WorkerUsage` operationId).
 	WorkerUsageWithResponse(ctx context.Context, params *WorkerUsageParams, reqEditors ...RequestEditorFn) (*WorkerUsageResponse, error)
+
+	// WorkerUsageConcurrencyPercentilesWithResponse Get Worker Usage Concurrency Percentiles
+	//
+	// How many private workers were connected together at each percentile of the
+	// cycle's minutes, in the order asked for. Minutes without a worker count as
+	// zero, and the current cycle counts up to the start of today in UTC.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /worker-usage/concurrency-percentiles (the `WorkerUsageConcurrencyPercentiles` operationId).
+	WorkerUsageConcurrencyPercentilesWithResponse(ctx context.Context, params *WorkerUsageConcurrencyPercentilesParams, reqEditors ...RequestEditorFn) (*WorkerUsageConcurrencyPercentilesResponse, error)
+
+	// WorkerUsageDailyWithResponse Get Worker Usage Daily
+	//
+	// One point per closed UTC day of the cycle: the most private workers connected
+	// together in one of its minutes, and the concurrency at each percentile asked
+	// for over the cycle's minutes up to the end of that day.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /worker-usage/daily (the `WorkerUsageDaily` operationId).
+	WorkerUsageDailyWithResponse(ctx context.Context, params *WorkerUsageDailyParams, reqEditors ...RequestEditorFn) (*WorkerUsageDailyResponse, error)
 }
 
 // ApiKeyEnableNonAdminManagersResponse200Headers the declared response headers of an HTTP 200 response for ApiKeyEnableNonAdminManagers
@@ -89103,6 +89970,182 @@ func (r AzureIntegrationConsentConfirmResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AzureIntegrationConsentConfirmResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// BillableLimitResponse200Headers the declared response headers of an HTTP 200 response for BillableLimit
+type BillableLimitResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// BillableLimitResponse429Headers the declared response headers of an HTTP 429 response for BillableLimit
+type BillableLimitResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// BillableLimitResponse503Headers the declared response headers of an HTTP 503 response for BillableLimit
+type BillableLimitResponse503Headers struct {
+	RetryAfter *int
+}
+
+type BillableLimitResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]BillableLimit
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *BillableLimitResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *BillableLimitResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *BillableLimitResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BillableLimitResponse) GetJSON200() *[]BillableLimit {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r BillableLimitResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r BillableLimitResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r BillableLimitResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r BillableLimitResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BillableLimitResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BillableLimitResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BillableLimitResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// BillableUsageResponse200Headers the declared response headers of an HTTP 200 response for BillableUsage
+type BillableUsageResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// BillableUsageResponse429Headers the declared response headers of an HTTP 429 response for BillableUsage
+type BillableUsageResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// BillableUsageResponse503Headers the declared response headers of an HTTP 503 response for BillableUsage
+type BillableUsageResponse503Headers struct {
+	RetryAfter *int
+}
+
+type BillableUsageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]BillableUsage
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *BillableUsageResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *BillableUsageResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *BillableUsageResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r BillableUsageResponse) GetJSON200() *[]BillableUsage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r BillableUsageResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r BillableUsageResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r BillableUsageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r BillableUsageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r BillableUsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r BillableUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r BillableUsageResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -112649,6 +113692,94 @@ func (r RunLogRetentionDaysResponse) ContentType() string {
 	return ""
 }
 
+// RunMinutesUsageResponse200Headers the declared response headers of an HTTP 200 response for RunMinutesUsage
+type RunMinutesUsageResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// RunMinutesUsageResponse429Headers the declared response headers of an HTTP 429 response for RunMinutesUsage
+type RunMinutesUsageResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// RunMinutesUsageResponse503Headers the declared response headers of an HTTP 503 response for RunMinutesUsage
+type RunMinutesUsageResponse503Headers struct {
+	RetryAfter *int
+}
+
+type RunMinutesUsageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RunMinutesUsage
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *RunMinutesUsageResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *RunMinutesUsageResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *RunMinutesUsageResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RunMinutesUsageResponse) GetJSON200() *RunMinutesUsage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r RunMinutesUsageResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RunMinutesUsageResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RunMinutesUsageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RunMinutesUsageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RunMinutesUsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RunMinutesUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RunMinutesUsageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // RunTriggerBatchResponse200Headers the declared response headers of an HTTP 200 response for RunTriggerBatch
 type RunTriggerBatchResponse200Headers struct {
 	XRateLimitLimit     *int
@@ -133160,6 +134291,94 @@ func (r TypeResponse) ContentType() string {
 	return ""
 }
 
+// UsageResponse200Headers the declared response headers of an HTTP 200 response for Usage
+type UsageResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// UsageResponse429Headers the declared response headers of an HTTP 429 response for Usage
+type UsageResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// UsageResponse503Headers the declared response headers of an HTTP 503 response for Usage
+type UsageResponse503Headers struct {
+	RetryAfter *int
+}
+
+type UsageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Usage
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *UsageResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *UsageResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *UsageResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UsageResponse) GetJSON200() *Usage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r UsageResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r UsageResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r UsageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r UsageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UsageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // UserGroupRoleBindingBatchCreateResponse201Headers the declared response headers of an HTTP 201 response for UserGroupRoleBindingBatchCreate
 type UserGroupRoleBindingBatchCreateResponse201Headers struct {
 	XRateLimitLimit     *int
@@ -138543,6 +139762,182 @@ func (r WorkerUsageResponse) ContentType() string {
 	return ""
 }
 
+// WorkerUsageConcurrencyPercentilesResponse200Headers the declared response headers of an HTTP 200 response for WorkerUsageConcurrencyPercentiles
+type WorkerUsageConcurrencyPercentilesResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// WorkerUsageConcurrencyPercentilesResponse429Headers the declared response headers of an HTTP 429 response for WorkerUsageConcurrencyPercentiles
+type WorkerUsageConcurrencyPercentilesResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// WorkerUsageConcurrencyPercentilesResponse503Headers the declared response headers of an HTTP 503 response for WorkerUsageConcurrencyPercentiles
+type WorkerUsageConcurrencyPercentilesResponse503Headers struct {
+	RetryAfter *int
+}
+
+type WorkerUsageConcurrencyPercentilesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]WorkerUsagePercentile
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *WorkerUsageConcurrencyPercentilesResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *WorkerUsageConcurrencyPercentilesResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *WorkerUsageConcurrencyPercentilesResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r WorkerUsageConcurrencyPercentilesResponse) GetJSON200() *[]WorkerUsagePercentile {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r WorkerUsageConcurrencyPercentilesResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r WorkerUsageConcurrencyPercentilesResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r WorkerUsageConcurrencyPercentilesResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r WorkerUsageConcurrencyPercentilesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r WorkerUsageConcurrencyPercentilesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r WorkerUsageConcurrencyPercentilesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r WorkerUsageConcurrencyPercentilesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// WorkerUsageDailyResponse200Headers the declared response headers of an HTTP 200 response for WorkerUsageDaily
+type WorkerUsageDailyResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// WorkerUsageDailyResponse429Headers the declared response headers of an HTTP 429 response for WorkerUsageDaily
+type WorkerUsageDailyResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// WorkerUsageDailyResponse503Headers the declared response headers of an HTTP 503 response for WorkerUsageDaily
+type WorkerUsageDailyResponse503Headers struct {
+	RetryAfter *int
+}
+
+type WorkerUsageDailyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]WorkerUsageDailyPoint
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *WorkerUsageDailyResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *WorkerUsageDailyResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *WorkerUsageDailyResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r WorkerUsageDailyResponse) GetJSON200() *[]WorkerUsageDailyPoint {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r WorkerUsageDailyResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r WorkerUsageDailyResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r WorkerUsageDailyResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r WorkerUsageDailyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r WorkerUsageDailyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r WorkerUsageDailyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r WorkerUsageDailyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // ApiKeyEnableNonAdminManagersWithBodyWithResponse Enable Non-Admin Managers
 //
 // Enable or disable non-admin managers of API keys. True lets admins of
@@ -140582,6 +141977,36 @@ func (c *ClientWithResponses) AzureIntegrationConsentConfirmWithResponse(ctx con
 		return nil, err
 	}
 	return ParseAzureIntegrationConsentConfirmResponse(rsp)
+}
+
+// BillableLimitWithResponse Billable limit
+//
+// Refused with installation-unsupported: an installation has no billable products.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /billable-limit (the `BillableLimit` operationId).
+func (c *ClientWithResponses) BillableLimitWithResponse(ctx context.Context, params *BillableLimitParams, reqEditors ...RequestEditorFn) (*BillableLimitResponse, error) {
+	rsp, err := c.BillableLimit(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBillableLimitResponse(rsp)
+}
+
+// BillableUsageWithResponse Billable usage
+//
+// Refused with installation-unsupported: an installation has no billable products.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /billable-usage (the `BillableUsage` operationId).
+func (c *ClientWithResponses) BillableUsageWithResponse(ctx context.Context, params *BillableUsageParams, reqEditors ...RequestEditorFn) (*BillableUsageResponse, error) {
+	rsp, err := c.BillableUsage(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseBillableUsageResponse(rsp)
 }
 
 // BilledExternallyWithResponse Billed Externally
@@ -145488,6 +146913,21 @@ func (c *ClientWithResponses) RunLogRetentionDaysWithResponse(ctx context.Contex
 	return ParseRunLogRetentionDaysResponse(rsp)
 }
 
+// RunMinutesUsageWithResponse Run Minutes Usage
+//
+// Run-minutes over a window of completed UTC days, from the account's runs.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /run-minutes-usage (the `RunMinutesUsage` operationId).
+func (c *ClientWithResponses) RunMinutesUsageWithResponse(ctx context.Context, params *RunMinutesUsageParams, reqEditors ...RequestEditorFn) (*RunMinutesUsageResponse, error) {
+	rsp, err := c.RunMinutesUsage(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRunMinutesUsageResponse(rsp)
+}
+
 // RunTriggerBatchWithBodyWithResponse Trigger Run Batch
 //
 // Trigger a tracked run on each of several stacks as one batch: every run is
@@ -150061,6 +151501,22 @@ func (c *ClientWithResponses) TypeWithResponse(ctx context.Context, reqEditors .
 	return ParseTypeResponse(rsp)
 }
 
+// UsageWithResponse Usage
+//
+// The account's usage over the last 30 days, from its own runs, workers and logins.
+// No price, billing period or invoice applies.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /usage (the `Usage` operationId).
+func (c *ClientWithResponses) UsageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*UsageResponse, error) {
+	rsp, err := c.Usage(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUsageResponse(rsp)
+}
+
 // UserGroupRoleBindingBatchCreateWithBodyWithResponse Batch Create User Group Role Bindings
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -151126,6 +152582,40 @@ func (c *ClientWithResponses) WorkerUsageWithResponse(ctx context.Context, param
 		return nil, err
 	}
 	return ParseWorkerUsageResponse(rsp)
+}
+
+// WorkerUsageConcurrencyPercentilesWithResponse Get Worker Usage Concurrency Percentiles
+//
+// How many private workers were connected together at each percentile of the
+// cycle's minutes, in the order asked for. Minutes without a worker count as
+// zero, and the current cycle counts up to the start of today in UTC.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /worker-usage/concurrency-percentiles (the `WorkerUsageConcurrencyPercentiles` operationId).
+func (c *ClientWithResponses) WorkerUsageConcurrencyPercentilesWithResponse(ctx context.Context, params *WorkerUsageConcurrencyPercentilesParams, reqEditors ...RequestEditorFn) (*WorkerUsageConcurrencyPercentilesResponse, error) {
+	rsp, err := c.WorkerUsageConcurrencyPercentiles(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseWorkerUsageConcurrencyPercentilesResponse(rsp)
+}
+
+// WorkerUsageDailyWithResponse Get Worker Usage Daily
+//
+// One point per closed UTC day of the cycle: the most private workers connected
+// together in one of its minutes, and the concurrency at each percentile asked
+// for over the cycle's minutes up to the end of that day.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /worker-usage/daily (the `WorkerUsageDaily` operationId).
+func (c *ClientWithResponses) WorkerUsageDailyWithResponse(ctx context.Context, params *WorkerUsageDailyParams, reqEditors ...RequestEditorFn) (*WorkerUsageDailyResponse, error) {
+	rsp, err := c.WorkerUsageDaily(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseWorkerUsageDailyResponse(rsp)
 }
 
 // ParseApiKeyEnableNonAdminManagersResponse parses an HTTP response from a ApiKeyEnableNonAdminManagersWithResponse call
@@ -163425,6 +164915,236 @@ func ParseAzureIntegrationConsentConfirmResponse(rsp *http.Response) (*AzureInte
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers AzureIntegrationConsentConfirmResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseBillableLimitResponse parses an HTTP response from a BillableLimitWithResponse call
+func ParseBillableLimitResponse(rsp *http.Response) (*BillableLimitResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BillableLimitResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []BillableLimit
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers BillableLimitResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers BillableLimitResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers BillableLimitResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseBillableUsageResponse parses an HTTP response from a BillableUsageWithResponse call
+func ParseBillableUsageResponse(rsp *http.Response) (*BillableUsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &BillableUsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []BillableUsage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers BillableUsageResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers BillableUsageResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers BillableUsageResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
@@ -193515,6 +195235,121 @@ func ParseRunLogRetentionDaysResponse(rsp *http.Response) (*RunLogRetentionDaysR
 	return response, nil
 }
 
+// ParseRunMinutesUsageResponse parses an HTTP response from a RunMinutesUsageWithResponse call
+func ParseRunMinutesUsageResponse(rsp *http.Response) (*RunMinutesUsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RunMinutesUsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RunMinutesUsage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers RunMinutesUsageResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers RunMinutesUsageResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers RunMinutesUsageResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseRunTriggerBatchResponse parses an HTTP response from a RunTriggerBatchWithResponse call
 func ParseRunTriggerBatchResponse(rsp *http.Response) (*RunTriggerBatchResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -219645,6 +221480,121 @@ func ParseTypeResponse(rsp *http.Response) (*TypeResponse, error) {
 	return response, nil
 }
 
+// ParseUsageResponse parses an HTTP response from a UsageWithResponse call
+func ParseUsageResponse(rsp *http.Response) (*UsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Usage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers UsageResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers UsageResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers UsageResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseUserGroupRoleBindingBatchCreateResponse parses an HTTP response from a UserGroupRoleBindingBatchCreateWithResponse call
 func ParseUserGroupRoleBindingBatchCreateResponse(rsp *http.Response) (*UserGroupRoleBindingBatchCreateResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -226569,6 +228519,236 @@ func ParseWorkerUsageResponse(rsp *http.Response) (*WorkerUsageResponse, error) 
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers WorkerUsageResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseWorkerUsageConcurrencyPercentilesResponse parses an HTTP response from a WorkerUsageConcurrencyPercentilesWithResponse call
+func ParseWorkerUsageConcurrencyPercentilesResponse(rsp *http.Response) (*WorkerUsageConcurrencyPercentilesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &WorkerUsageConcurrencyPercentilesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []WorkerUsagePercentile
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers WorkerUsageConcurrencyPercentilesResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers WorkerUsageConcurrencyPercentilesResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers WorkerUsageConcurrencyPercentilesResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseWorkerUsageDailyResponse parses an HTTP response from a WorkerUsageDailyWithResponse call
+func ParseWorkerUsageDailyResponse(rsp *http.Response) (*WorkerUsageDailyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &WorkerUsageDailyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []WorkerUsageDailyPoint
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers WorkerUsageDailyResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers WorkerUsageDailyResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers WorkerUsageDailyResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

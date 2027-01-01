@@ -467,8 +467,8 @@ components:
         - selectableCycles
       type: object
       x-graphql-omitted:
-        concurrencyPercentiles: takes arguments; not reachable from an item route
-        daily: takes arguments; not reachable from an item route
+        concurrencyPercentiles: served by GET /worker-usage/concurrency-percentiles
+        daily: served by GET /worker-usage/daily
       x-graphql-type: WorkerUsage
     WorkerUsageBurst:
       description: |-
@@ -517,6 +517,37 @@ components:
         - start
       type: object
       x-graphql-type: WorkerUsageCycle
+    WorkerUsageDailyPoint:
+      properties:
+        burstMinutesUsed:
+          description: Null, since the private-workers entitlement bills no percentile and so has no burst budget.
+          format: int32
+          nullable: true
+          type: integer
+        concurrencyAtContractedPercentileToDate:
+          description: Null, since the private-workers entitlement bills no percentile.
+          format: int32
+          nullable: true
+          type: integer
+        concurrencyAtPercentilesToDate:
+          description: The concurrency at each percentile asked for, over the cycle's minutes up to the end of the day.
+          items:
+            $ref: '#/components/schemas/WorkerUsagePercentile'
+          type: array
+        day:
+          description: Unix seconds at the day's midnight UTC.
+          format: int32
+          type: integer
+        max:
+          description: The most private workers connected together in one minute of the day.
+          format: int32
+          type: integer
+      required:
+        - concurrencyAtPercentilesToDate
+        - day
+        - max
+      type: object
+      x-graphql-type: WorkerUsageDailyPoint
     WorkerUsageInput:
       additionalProperties: false
       description: |-
@@ -535,6 +566,20 @@ components:
           type: integer
       type: object
       x-graphql-type: WorkerUsageInput
+    WorkerUsagePercentile:
+      properties:
+        percentile:
+          format: int32
+          type: integer
+        value:
+          description: A number of workers that were connected together in some minute, never one between two.
+          format: int32
+          type: integer
+      required:
+        - percentile
+        - value
+      type: object
+      x-graphql-type: WorkerUsagePercentile
 paths:
   /public-worker-pool:
     get:
@@ -1915,3 +1960,128 @@ paths:
         - rate-limit
       x-infraweave-subject: list
       x-rest-style: read
+  /worker-usage/concurrency-percentiles:
+    get:
+      description: |-
+        How many private workers were connected together at each percentile of the
+        cycle's minutes, in the order asked for. Minutes without a worker count as
+        zero, and the current cycle counts up to the start of today in UTC.
+      operationId: workerUsageConcurrencyPercentiles
+      parameters:
+        - content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerUsageInput'
+          description: Selects the billing cycle, as in `workerUsage`.
+          in: query
+          name: input
+        - in: query
+          name: percentiles
+          schema:
+            default: [75, 90, 95, 99]
+            items:
+              format: int32
+              maximum: 100
+              minimum: 0
+              type: integer
+            maxItems: 5
+            type: array
+          x-graphql-arg: percentiles
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/WorkerUsagePercentile'
+                type: array
+          description: The workerUsageConcurrencyPercentiles result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Get Worker Usage Concurrency Percentiles
+      tags:
+        - Worker Pools
+      x-graphql:
+        field: concurrencyPercentiles
+        operation: query
+        type: WorkerUsage
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - rate-limit
+      x-infraweave-feature: private-worker-pools
+      x-infraweave-subject: list
+      x-rest-style: field
+  /worker-usage/daily:
+    get:
+      description: |-
+        One point per closed UTC day of the cycle: the most private workers connected
+        together in one of its minutes, and the concurrency at each percentile asked
+        for over the cycle's minutes up to the end of that day.
+      operationId: workerUsageDaily
+      parameters:
+        - content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkerUsageInput'
+          description: Selects the billing cycle, as in `workerUsage`.
+          in: query
+          name: input
+        - in: query
+          name: percentiles
+          schema:
+            items:
+              format: int32
+              maximum: 100
+              minimum: 0
+              type: integer
+            maxItems: 5
+            type: array
+          x-graphql-arg: percentiles
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/WorkerUsageDailyPoint'
+                type: array
+          description: The workerUsageDaily result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Get Worker Usage Daily
+      tags:
+        - Worker Pools
+      x-graphql:
+        field: daily
+        operation: query
+        type: WorkerUsage
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - rate-limit
+      x-infraweave-feature: private-worker-pools
+      x-infraweave-subject: list
+      x-rest-style: field

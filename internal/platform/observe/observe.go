@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware"
 )
 
@@ -159,7 +161,17 @@ func (h *Health) readyReport(ctx context.Context) report {
 // method is a problem detail.
 //
 // ref: decision 0017
-func Probes(log *slog.Logger, h *Health) http.Handler {
+func Probes(log *slog.Logger, h *Health) http.Handler { return probes(log, h) }
+
+// Admin is the handler of a server mode's admin listener: Probes' routes,
+// and GET /metrics, which scrape answers.
+func Admin(log *slog.Logger, h *Health, scrape http.Handler) http.Handler {
+	r := probes(log, h)
+	r.Method(http.MethodGet, "/metrics", scrape)
+	return r
+}
+
+func probes(log *slog.Logger, h *Health) chi.Router {
 	r := middleware.NewRouter(log)
 	r.Get("/livez", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
