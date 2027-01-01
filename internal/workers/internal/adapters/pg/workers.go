@@ -470,3 +470,26 @@ func (s *Store) SuggestWorkers(ctx context.Context, acct kernel.AccountID, pool,
 	}
 	return out, nil
 }
+
+// PoolCount is one private pool and how many of its registered workers there
+// are, run something and take no new run.
+type PoolCount struct {
+	Account                kernel.AccountID
+	Pool                   kernel.ULID
+	Name                   string
+	Workers, Busy, Drained int
+}
+
+// PoolCounts counts the workers of every account's pools.
+func (s *Store) PoolCounts(ctx context.Context) ([]PoolCount, error) {
+	// A failed Query returns rows that carry its error to CollectRows.
+	rows, _ := tx.Q(ctx, s.db).Query(ctx, `SELECT p.account_id, p.id, p.name, count(w.id),
+			count(w.id) FILTER (WHERE w.busy), count(w.id) FILTER (WHERE w.drained)
+		FROM worker_pools p LEFT JOIN workers w ON w.account_id = p.account_id AND w.pool_id = p.id
+		GROUP BY p.account_id, p.id ORDER BY p.account_id, p.id`)
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[PoolCount])
+	if err != nil {
+		return nil, fmt.Errorf("workers: count every pool's workers: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}

@@ -36,11 +36,11 @@ func TestUnitSpanAttributes(t *testing.T) {
 		}
 		text := ""
 		for _, a := range s.Attributes {
-			if strings.Contains(a.Value.Emit(), "s3cret") {
+			if strings.Contains(a.Value.String(), "s3cret") {
 				t.Errorf("%s holds an argument", a.Key)
 			}
 			if a.Key == "db.query.text" {
-				text = a.Value.Emit()
+				text = a.Value.String()
 			}
 		}
 		if text != "select id\nFROM t WHERE a = $1" {

@@ -196,7 +196,7 @@ and `infraweave.audit.*` instruments,
 
 - **Configuration**, mirroring promex's flags:
   `telemetry.account_metrics.enabled` (default `true`),
-  `.collectors` (default all four), `.scrape_timeout` (default `5s`, one
+  `.collectors` (default all but `aggregates`), `.scrape_timeout` (default `5s`, one
   deadline for the whole scrape) and `.partial_scrapes` (default `false`).
   Collectors run concurrently.
 - **Failure semantics** are promex's: in strict mode any failed collector
@@ -205,8 +205,11 @@ and `infraweave.audit.*` instruments,
   only when none succeeds. `infraweave_scrape_collector_success`,
   `_supported`, `_duration_seconds`, `infraweave_scrape_duration_seconds`
   and `infraweave_build_info` (carrying infraweave's version) are computed
-  as promex computes their counterparts. A collector disabled by configuration is absent, not
-  unsupported.
+  as promex computes their counterparts. `aggregates` is not supported until
+  the `metrics` read exists: an operator who names it gets promex's answer for
+  an unsupported collector, and its `_supported` series reads 0. An account
+  without a limit on public workers has no parallelism series. A collector
+  disabled by configuration is absent, not unsupported.
 
 ### Health
 

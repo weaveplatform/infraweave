@@ -192,7 +192,7 @@ func (s *Service) PublicQueue(ctx context.Context, p kernel.Principal) (workersa
 	if err != nil {
 		return workersapi.QueueCounts{}, err
 	}
-	waiting, busy, err := s.d.Queue.CountPublic(ctx, p.AccountID, machine.Claimable(), onWorker(), scope)
+	waiting, busy, err := s.d.Queue.CountPublic(ctx, p.AccountID, machine.Claimable(), OnWorker(), scope)
 	if err != nil {
 		return workersapi.QueueCounts{}, err //nolint:wrapcheck // the store names the read
 	}
@@ -203,8 +203,8 @@ func (s *Service) PublicQueue(ctx context.Context, p kernel.Principal) (workersa
 	return out, nil
 }
 
-// onWorker are the states in which a worker holds a run.
-func onWorker() []kernel.RunState {
+// OnWorker are the states in which a worker holds a run.
+func OnWorker() []kernel.RunState {
 	var out []kernel.RunState
 	for _, st := range kernel.RunStates() {
 		if st.OnWorker() {

@@ -22,10 +22,20 @@ type AccountSeats interface {
 	LoginsSince(ctx context.Context, acct kernel.AccountID, since time.Time) ([]AccountLogin, error)
 }
 
-// AccountFigures is what an account used over the 30 UTC days before today:
-// the minutes its runs executed on public and on private workers, and the
+// InstallationAccount is one of the installation's accounts and its
+// organization.
+type InstallationAccount struct {
+	ID               kernel.AccountID
+	Slug             string
+	Organization     kernel.OrganizationID
+	OrganizationSlug string
+}
+
+// AccountFigures is what an account used over the 30 UTC days before today,
+// from From up to, not including, To: the minutes its runs executed on public and on private workers, and the
 // most private workers registered in any one minute.
 type AccountFigures struct {
+	From, To                      time.Time
 	PublicMinutes, PrivateMinutes float64
 	PrivateWorkers                int64
 }

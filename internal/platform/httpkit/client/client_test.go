@@ -55,7 +55,7 @@ func TestUnitSpanAttributes(t *testing.T) {
 		span, sent := send(t, status)
 		got := map[string]string{}
 		for _, a := range span.Attributes {
-			got[string(a.Key)] = a.Value.Emit()
+			got[string(a.Key)] = a.Value.String()
 		}
 		expected := map[string]string{
 			"infraweave.dependency": "vcs.github", "http.request.method": "GET", "server.address": "api.example",

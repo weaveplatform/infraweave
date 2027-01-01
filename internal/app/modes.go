@@ -239,6 +239,11 @@ func runObserved(
 		}
 	}
 	wg.Go(func() { l.Run(background) })
+	routes := observe.Routes{Metrics: scrape, Profiles: c.Server.AdminPprof}
+	if m.API && c.Telemetry.AccountMetrics.Enabled {
+		routes.Accounts = observe.NewAccountMetrics(
+			c.Telemetry.AccountMetrics, accountSources(domains, c.Worker.PublicPool.Enabled), log)
+	}
 	api, admin := handlers(
 		log,
 		c.Server,
@@ -248,7 +253,7 @@ func runObserved(
 		platform(db.Primary(), provider),
 		blobRecords,
 		health,
-		scrape,
+		routes,
 	)
 	err = serve.Run(ctx, c.Server.Config, log, api, admin, health.Stop)
 	stopScheduler()
@@ -289,12 +294,12 @@ func keyringCheck(h *observe.Health, keys *crypt.Keyring) {
 // controls whose state g holds, serving the operations of the domains d
 // and the installation's own through p, and holding objects as b, or nil
 // when m serves no API, so serve binds no API listener; and the probes,
-// which answer from health, with the metrics, which scrape serves.
-func handlers(log *slog.Logger, c config.Server, m Mode, g Guards, d Domains, p Platform, b Blobs, health *observe.Health, scrape http.Handler) (api, admin http.Handler) {
+// which answer from health, with routes.
+func handlers(log *slog.Logger, c config.Server, m Mode, g Guards, d Domains, p Platform, b Blobs, health *observe.Health, routes observe.Routes) (api, admin http.Handler) {
 	if m.API {
 		api = API(log, c, g, d, p, b)
 	}
-	return api, observe.Admin(log, health, observe.Routes{Metrics: scrape, Profiles: c.AdminPprof})
+	return api, observe.Admin(log, health, routes)
 }
 
 // postgresGuards keeps the controls' state in db, shared by every replica,

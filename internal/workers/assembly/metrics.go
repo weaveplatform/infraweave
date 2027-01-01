@@ -65,3 +65,24 @@ func poolID(pool kernel.ULID, public bool) attribute.KeyValue {
 	}
 	return attribute.String("worker_pool_id", pool.String())
 }
+
+// PoolWorkers is one private pool of Account and its registered workers.
+type PoolWorkers struct {
+	Account                kernel.AccountID
+	Pool                   kernel.ULID
+	Name                   string
+	Workers, Busy, Drained int
+}
+
+// PoolWorkers counts the workers of every account's pools.
+func (d *Domain) PoolWorkers(ctx context.Context) ([]PoolWorkers, error) {
+	counts, err := d.store.PoolCounts(ctx)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names the read
+	}
+	out := make([]PoolWorkers, len(counts))
+	for i, c := range counts {
+		out[i] = PoolWorkers(c)
+	}
+	return out, nil
+}

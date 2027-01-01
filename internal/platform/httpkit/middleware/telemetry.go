@@ -51,8 +51,8 @@ func NewTelemetry(meter metric.Meter, tracer trace.Tracer, trust bool) (Telemetr
 	return Telemetry{duration: d, tracer: tracer, trust: trust}, nil
 }
 
-// Requests records each request's span, and its duration, under its method, route pattern
-// and status. route finds the pattern that serves a request, empty for none:
+// Requests records each request's span and duration under its method, route
+// pattern and status. route finds the pattern that serves a request, empty for none:
 // chi's own route context names it only once the request has passed every
 // control, so those a control refuses would all count as unrouted.
 func (t Telemetry) Requests(route func(*http.Request) string) func(http.Handler) http.Handler {
@@ -61,8 +61,8 @@ func (t Telemetry) Requests(route func(*http.Request) string) func(http.Handler)
 			return next
 		}
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			pattern, start := route(r), time.Now()
-			ctx, span := t.span(r, pattern)
+			received, pattern, start := r.Context(), route(r), time.Now()
+			ctx, span := t.span(received, r, pattern)
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			finished := false
 			defer func() {
@@ -83,12 +83,11 @@ func (t Telemetry) Requests(route func(*http.Request) string) func(http.Handler)
 
 // span starts r's span. Its name and attributes hold the route's pattern
 // and never the path, whose segments a client chooses.
-func (t Telemetry) span(r *http.Request, route string) (context.Context, trace.Span) {
+func (t Telemetry) span(ctx context.Context, r *http.Request, route string) (context.Context, trace.Span) {
 	options := []trace.SpanStartOption{
 		trace.WithSpanKind(trace.SpanKindServer),
-		trace.WithAttributes(attribute.String("infraweave.request_id", RequestIDFrom(r.Context()))),
+		trace.WithAttributes(attribute.String("infraweave.request_id", RequestIDFrom(ctx))),
 	}
-	ctx := r.Context()
 	sent := propagation.TraceContext{}.Extract(ctx, propagation.HeaderCarrier(r.Header))
 	if caller := trace.SpanContextFromContext(sent); t.trust {
 		ctx = sent

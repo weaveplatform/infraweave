@@ -38,6 +38,8 @@ func (s *metricSteps) register(sc *godog.ScenarioContext) {
 	})
 	harness.ProcessOnly(sc, `^a scrape of the server eventually shows ["']([^']+?)["'](?: at (\d+))?$`, s.shows)
 	harness.ProcessOnly(sc, `^a scrape of the server eventually shows ["']([^']+?)["'] above 0$`, s.above)
+	harness.ProcessOnly(sc, `^the scrape of the accounts shows ["']([^']+?)["'](?: at (\d+))?$`, s.accountShows)
+	harness.ProcessOnly(sc, `^an infraweave server that serves no account metrics$`, s.withoutAccounts)
 	harness.ProcessOnly(sc, `^an object of (\d+) bytes is stored in "([a-z-]+)"$`, s.stored)
 	harness.ProcessOnly(sc, `^no label of the scrape but worker_pool_id holds an ID$`, s.bounded)
 	harness.ProcessOnly(sc, `^a state lock is held for a stack and a run that are gone$`, s.orphanLock)
@@ -46,15 +48,15 @@ func (s *metricSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^the collector has the metric "([^"]+)"$`, s.collected)
 }
 
-// scrape reads GET /metrics as its series, each written as Prometheus
-// writes it: the name, then its labels in order.
-func (s *metricSteps) scrape(ctx context.Context) (map[string]float64, error) {
-	resp, err := s.w.Send(ctx, http.MethodGet, "admin", "/metrics")
+// scrape reads GET path as its series, each written as Prometheus writes it:
+// the name, then its labels in order.
+func (s *metricSteps) scrape(ctx context.Context, path string) (map[string]float64, error) {
+	resp, err := s.w.Send(ctx, http.MethodGet, "admin", path)
 	if err != nil {
 		return nil, err
 	}
 	if resp.Status != http.StatusOK {
-		return nil, fmt.Errorf("%w: GET /metrics answered %d: %s", harness.ErrStep, resp.Status, resp.Body)
+		return nil, fmt.Errorf("%w: GET %s answered %d: %s", harness.ErrStep, path, resp.Status, resp.Body)
 	}
 	parser := expfmt.NewTextParser(model.UTF8Validation)
 	families, err := parser.TextToMetricFamilies(bytes.NewReader(resp.Body))
@@ -90,19 +92,32 @@ func value(kind dto.MetricType, m *dto.Metric) float64 {
 // shows waits for series, at want when the step names a value. A series
 // named without labels is any of the metric's.
 func (s *metricSteps) shows(ctx context.Context, series, want string) error {
-	return s.eventually(ctx, series, "at "+want, func(v float64) bool {
-		return want == "" || strconv.FormatFloat(v, 'f', -1, 64) == want
-	})
+	return s.eventually(ctx, "/metrics", series, "at "+want, at(want))
+}
+
+// accountShows is shows for the accounts' scrape.
+func (s *metricSteps) accountShows(ctx context.Context, series, want string) error {
+	return s.eventually(ctx, "/metrics/accounts", series, "at "+want, at(want))
+}
+
+func at(want string) func(float64) bool {
+	return func(v float64) bool { return want == "" || strconv.FormatFloat(v, 'f', -1, 64) == want }
+}
+
+func (s *metricSteps) withoutAccounts(ctx context.Context) error {
+	s.w.Settings["telemetry"] = map[string]any{"account_metrics": map[string]any{"enabled": false}}
+	_, err := s.w.StartServer(ctx, nil)
+	return err
 }
 
 func (s *metricSteps) above(ctx context.Context, series string) error {
-	return s.eventually(ctx, series, "above 0", func(v float64) bool { return v > 0 })
+	return s.eventually(ctx, "/metrics", series, "above 0", func(v float64) bool { return v > 0 })
 }
 
-func (s *metricSteps) eventually(ctx context.Context, series, want string, ok func(float64) bool) error {
+func (s *metricSteps) eventually(ctx context.Context, path, series, want string, ok func(float64) bool) error {
 	series = s.w.Resolve(series)
 	return deps.Eventually(ctx, "the scrape to show "+series, func(ctx context.Context) (bool, error) {
-		got, err := s.scrape(ctx)
+		got, err := s.scrape(ctx, path)
 		if err != nil {
 			return false, err
 		}
@@ -138,7 +153,7 @@ func (s *metricSteps) stored(ctx context.Context, size int, store string) error 
 // bounded holds the scrape to the cardinality rule: an ID a caller creates is
 // never a label's value.
 func (s *metricSteps) bounded(ctx context.Context) error {
-	series, err := s.scrape(ctx)
+	series, err := s.scrape(ctx, "/metrics")
 	if err != nil {
 		return err
 	}

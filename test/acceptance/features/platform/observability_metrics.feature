@@ -94,3 +94,27 @@ Feature: Metrics
     And a scrape of the server eventually shows 'infraweave_runs_transitions_total{from="QUEUED",run_type="TRACKED",to="READY"}' at 1
     And a scrape of the server eventually shows 'infraweave_policy_evaluations_total{outcome="NOTIFY",type="NOTIFICATION"}' at 1
     And no label of the scrape but worker_pool_id holds an ID
+
+  Scenario: Two accounts' metrics differ only by their labels
+    Given two infraweave servers, A and B, on one database, with an operator key
+    And the accountAdmin key is exchanged through A for token "h"
+    And the otherAccount key is exchanged through A for token "o"
+    And the otherOrg key is exchanged through A for token "g"
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And 3 days ago the account "acme" had a PROPOSED run "plan" of the stack "infra" on a public worker that was "QUEUED 600, PLANNING 90"
+    And 3 days ago the account "acme-dev" had a TRACKED run "apply" of the stack "other" on the pool "theirs" that was "QUEUED 60, APPLYING 30"
+    Then the scrape of the accounts shows 'infraweave_current_billing_period_used_public_seconds{account="acme",organization="acme"}' at 90
+    And the scrape of the accounts shows 'infraweave_current_billing_period_used_public_seconds{account="acme-dev",organization="acme"}' at 0
+    And the scrape of the accounts shows 'infraweave_current_billing_period_used_private_seconds{account="acme",organization="acme"}' at 0
+    And the scrape of the accounts shows 'infraweave_current_billing_period_used_private_seconds{account="acme-dev",organization="acme"}' at 30
+    And the scrape of the accounts shows 'infraweave_current_billing_period_used_seats{account="globex",organization="globex"}'
+    And the scrape of the accounts shows 'infraweave_worker_pool_workers{account="acme",organization="acme",worker_pool_id="{pool}",worker_pool_name="Builders"}' at 0
+    And the scrape of the accounts shows 'infraweave_public_worker_pool_runs_pending{account="acme-dev",organization="acme"}' at 0
+    And the scrape of the accounts shows 'infraweave_scrape_collector_success{collector="usage"}' at 1
+    And "GET /metrics/accounts" on the API listener answers a 404 problem
+
+  Scenario: The accounts' metrics can be turned off
+    Given an infraweave server that serves no account metrics
+    Then "GET /metrics/accounts" on the admin listener answers 404

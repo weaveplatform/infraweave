@@ -168,6 +168,8 @@ func Probes(log *slog.Logger, h *Health) http.Handler { return probes(log, h) }
 type Routes struct {
 	// Metrics answers GET /metrics; nil serves none.
 	Metrics http.Handler
+	// Accounts answers GET /metrics/accounts; nil serves none.
+	Accounts http.Handler
 	// Profiles serves Go's profiling routes under /debug/pprof/. A profile
 	// can hold secrets from the process's memory.
 	Profiles bool
@@ -179,6 +181,9 @@ func Admin(log *slog.Logger, h *Health, routes Routes) http.Handler {
 	r := probes(log, h)
 	if routes.Metrics != nil {
 		r.Method(http.MethodGet, "/metrics", routes.Metrics)
+	}
+	if routes.Accounts != nil {
+		r.Method(http.MethodGet, "/metrics/accounts", routes.Accounts)
 	}
 	if routes.Profiles {
 		profiles(r)

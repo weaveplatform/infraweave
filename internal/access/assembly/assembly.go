@@ -485,6 +485,12 @@ func (d *Domain) Seats(ctx context.Context, org kernel.OrganizationID, acct kern
 // reports.
 func (d *Domain) AccountSeats() accessapi.AccountSeats { return d.store }
 
+// InstallationAccounts lists every account, by slug, for the metrics an
+// operator scrapes of all of them.
+func (d *Domain) InstallationAccounts(ctx context.Context) ([]accessapi.InstallationAccount, error) {
+	return d.store.InstallationAccounts(ctx) //nolint:wrapcheck // the store names the read
+}
+
 // BindUsage binds the runs domain's reads of what an account used, which an
 // organization's usage carries beside its limits.
 func (d *Domain) BindUsage(f accessapi.UsageFigures) { d.orgAdmin.BindUsage(f) }

@@ -33,7 +33,7 @@ func TestUnitSpanAttributes(t *testing.T) {
 	}
 	got := map[string]string{}
 	for _, a := range ran.Attributes {
-		got[string(a.Key)] = a.Value.Emit()
+		got[string(a.Key)] = a.Value.String()
 	}
 	if want := "map[infraweave.policy.outcome:DENY infraweave.policy.type:PLAN]"; fmt.Sprint(got) != want {
 		t.Errorf("the span has %v, want %s", got, want)

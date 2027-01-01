@@ -49,6 +49,8 @@ type TelemetryConfig struct {
 	Metrics MetricsConfig `mapstructure:"metrics"`
 	Traces  TracesConfig  `mapstructure:"traces"`
 	OTLP    OTLPConfig    `mapstructure:"otlp"`
+	// AccountMetrics is GET /metrics/accounts.
+	AccountMetrics AccountMetricsConfig `mapstructure:"account_metrics"`
 	// Environment names the installation, such as production, as every
 	// signal's deployment.environment.name.
 	Environment string `mapstructure:"environment"`
@@ -75,6 +77,11 @@ func TelemetryDefaults() TelemetryConfig {
 	return TelemetryConfig{
 		Metrics: MetricsConfig{Exporter: ExporterPrometheus},
 		Traces:  TracesConfig{Exporter: ExporterNone, SampleRatio: 0.1},
+		AccountMetrics: AccountMetricsConfig{
+			Enabled:       true,
+			Collectors:    []string{CollectPublicWorkerPool, CollectWorkerPools, CollectUsage},
+			ScrapeTimeout: 5 * time.Second,
+		},
 	}
 }
 
@@ -84,7 +91,7 @@ var ErrTelemetryConfig = errors.New("invalid telemetry configuration")
 // Validate rejects an exporter, sample ratio, endpoint or protocol
 // infraweave can't use.
 func (c TelemetryConfig) Validate() error {
-	var errs []error
+	errs := []error{c.AccountMetrics.validate()}
 	if e := c.Metrics.Exporter; e != ExporterPrometheus && e != ExporterOTLP {
 		errs = append(errs, fmt.Errorf("%w: telemetry.metrics.exporter must be %s or %s, got %q",
 			ErrTelemetryConfig, ExporterPrometheus, ExporterOTLP, e))
