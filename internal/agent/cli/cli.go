@@ -122,7 +122,7 @@ func launch(cmd *cobra.Command, d deps) error {
 	srv, err := serve.Start(ctx, serve.Config{
 		Listen: serve.Defaults().Listen, AdminListen: lc.AdminListen,
 		Shutdown: serve.Shutdown{Timeout: shutdownTimeout}, Timeouts: serve.DefaultTimeouts(),
-	}, log, nil, observe.Probes(log, h))
+	}, log, nil, observe.Admin(log, h, observe.Routes{Profiles: lc.AdminPprof}))
 	if err != nil {
 		return err //nolint:wrapcheck // serve names the listener
 	}

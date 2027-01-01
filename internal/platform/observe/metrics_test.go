@@ -23,7 +23,7 @@ import (
 func scrape(t *testing.T, m *Metrics) string {
 	t.Helper()
 	w := httptest.NewRecorder()
-	Admin(slog.New(slog.DiscardHandler), NewHealth(time.Now), m).
+	Admin(slog.New(slog.DiscardHandler), NewHealth(time.Now), Routes{Metrics: m}).
 		ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET /metrics answered %d: %s", w.Code, w.Body)

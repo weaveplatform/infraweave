@@ -15,6 +15,7 @@ list of the settings themselves.
 |---|---|---|---|
 | `server.listen` | `--listen` | `INFRAWEAVE_SERVER_LISTEN` | `:8080` |
 | `server.admin_listen` | `--admin-listen` | `INFRAWEAVE_SERVER_ADMIN_LISTEN` | `:9090` |
+| `server.admin_pprof` | | `INFRAWEAVE_SERVER_ADMIN_PPROF` | `false`. `true` serves Go's profiling routes under `/debug/pprof/` on the admin listener. A profile can hold secrets from the process's memory, so enable it only while you need one |
 | `server.shutdown.ready_delay` | | `INFRAWEAVE_SERVER_SHUTDOWN_READY_DELAY` | `5s` |
 | `server.shutdown.timeout` | `--shutdown-timeout` | `INFRAWEAVE_SERVER_SHUTDOWN_TIMEOUT` | `30s` |
 | `server.rate_limit.standard.rate` | | `INFRAWEAVE_SERVER_RATE_LIMIT_STANDARD_RATE` | `10` (per second) |

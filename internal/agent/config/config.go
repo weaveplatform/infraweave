@@ -98,10 +98,12 @@ type Launcher struct {
 	Metadata map[string]string `mapstructure:"metadata"`
 	// AdminListen is the admin listener's address, which serves /livez,
 	// /startupz and /readyz.
-	AdminListen string            `mapstructure:"admin_listen"`
-	Log         observe.LogConfig `mapstructure:"log"`
-	Docker      Docker            `mapstructure:"docker"`
-	Cloud       Cloud             `mapstructure:"cloud"`
+	AdminListen string `mapstructure:"admin_listen"`
+	// AdminPprof serves Go's profiling routes on the admin listener.
+	AdminPprof bool              `mapstructure:"admin_pprof"`
+	Log        observe.LogConfig `mapstructure:"log"`
+	Docker     Docker            `mapstructure:"docker"`
+	Cloud      Cloud             `mapstructure:"cloud"`
 }
 
 // Cloud holds the cloud.* settings of the identities the launcher signs

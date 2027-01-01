@@ -16,10 +16,13 @@ import (
 //
 // ref: decisions 0017 and 0020
 type Config struct {
-	Listen      string   `mapstructure:"listen"`
-	AdminListen string   `mapstructure:"admin_listen"`
-	Shutdown    Shutdown `mapstructure:"shutdown"`
-	Timeouts    Timeouts `mapstructure:"timeouts"`
+	Listen      string `mapstructure:"listen"`
+	AdminListen string `mapstructure:"admin_listen"`
+	// AdminPprof serves Go's profiling routes on the admin listener, which
+	// the caller's handler does.
+	AdminPprof bool     `mapstructure:"admin_pprof"`
+	Shutdown   Shutdown `mapstructure:"shutdown"`
+	Timeouts   Timeouts `mapstructure:"timeouts"`
 }
 
 // Timeouts bound the time a connection holds a listener, so a slow or idle

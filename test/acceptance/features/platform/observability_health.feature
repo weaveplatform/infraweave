@@ -79,3 +79,14 @@ Feature: Observability and health
     And the server logs a 503 for a POST
     And its PostgreSQL starts again
     Then the request sent with the default retries is answered 201
+
+  Scenario: No profile is served until an operator asks for it
+    Given a running infraweave server
+    Then "GET /debug/pprof/heap" on the admin listener answers 404
+    And "GET /debug/pprof/heap" on the API listener answers 404
+
+  Scenario: The admin listener alone serves profiles once enabled
+    Given a running infraweave server whose admin listener serves profiles
+    Then "GET /debug/pprof/heap" on the admin listener answers a Go profile
+    And "GET /debug/pprof/" on the admin listener answers 200
+    And "GET /debug/pprof/heap" on the API listener answers 404

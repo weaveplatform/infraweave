@@ -271,7 +271,7 @@ func handlers(log *slog.Logger, c config.Server, m Mode, g Guards, d Domains, p 
 	if m.API {
 		api = API(log, c, g, d, p, b)
 	}
-	return api, observe.Admin(log, health, scrape)
+	return api, observe.Admin(log, health, observe.Routes{Metrics: scrape, Profiles: c.AdminPprof})
 }
 
 // postgresGuards keeps the controls' state in db, shared by every replica,
