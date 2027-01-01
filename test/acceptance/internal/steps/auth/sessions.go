@@ -247,22 +247,24 @@ func (a *authSteps) memberSession(ctx context.Context) error {
 	if err := harness.AccountAdmin.Seed(ctx, db); err != nil {
 		return err
 	}
-	_, err = db.Query(ctx, fmt.Sprintf(
+	_, err = db.Query(ctx, harness.SeedProvider()+fmt.Sprintf(
 		`
 		INSERT INTO members (organization_id, id, login, name, email, status)
 			VALUES ('%[1]s', '%[2]s', 'alice', 'Alice', 'alice@example.com', 'active');
 		INSERT INTO account_users (account_id, organization_id, member_id)
 			VALUES ('%[3]s', '%[1]s', '%[2]s');
 		INSERT INTO sessions (organization_id, account_id, id, channel, actor_kind, actor_id,
-				member_id, login, name, email, ip_address, expires_at, idle_expires_at)
+				member_id, login, name, email, ip_address, expires_at, idle_expires_at, identity_provider_id)
 			VALUES ('%[1]s', '%[3]s', '%[4]s', 'WEB', 'user', '%[2]s', '%[2]s', 'alice', 'Alice',
-				'alice@example.com', '192.0.2.44', now() + interval '10 hours', now() + interval '10 hours');`,
+				'alice@example.com', '192.0.2.44', now() + interval '10 hours', now() + interval '10 hours',
+				'%[5]s');`,
 		harness.UUIDOf(
 			harness.AccountAdmin.Org,
 		),
 		harness.UUIDOf(harness.MemberID),
 		harness.UUIDOf(harness.AccountAdmin.Account),
 		harness.UUIDOf(harness.MemberSession),
+		harness.UUIDOf(harness.MemberProvider),
 	))
 	return err
 }

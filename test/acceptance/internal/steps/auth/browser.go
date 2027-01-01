@@ -476,16 +476,17 @@ func (b *browserSteps) memberSession(ctx context.Context, admitted, noRole strin
 	}
 	value, hash := newSecret()
 	// The session ends in whole seconds, as a CLI token's exp counts them.
-	if _, err := db.Query(ctx, fmt.Sprintf(
+	if _, err := db.Query(ctx, harness.SeedProvider()+fmt.Sprintf(
 		`
 		INSERT INTO members (organization_id, id, login, name, email, status)
 			VALUES ('%[1]s', '%[2]s', 'alice', 'Alice', 'alice@example.com', 'active');
 		INSERT INTO account_users (account_id, organization_id, member_id) VALUES %[6]s;
 		INSERT INTO sessions (organization_id, account_id, id, channel, actor_kind, actor_id,
-				member_id, login, name, email, expires_at, idle_expires_at, secret_hash)
+				member_id, login, name, email, expires_at, idle_expires_at, secret_hash,
+				identity_provider_id)
 			VALUES ('%[1]s', '%[3]s', '%[4]s', 'WEB', 'user', '%[2]s', '%[2]s', 'alice', 'Alice',
 				'alice@example.com', date_trunc('second', now()) + interval '10 hours',
-				now() + interval '10 hours', '\x%[5]s');%[8]s%[7]s`,
+				now() + interval '10 hours', '\x%[5]s', '%[9]s');%[8]s%[7]s`,
 		harness.UUIDOf(
 			harness.AccountAdmin.Org,
 		),
@@ -496,6 +497,7 @@ func (b *browserSteps) memberSession(ctx context.Context, admitted, noRole strin
 		strings.Join(rows, ", "),
 		harness.AuthzChanged(harness.AccountAdmin.Account),
 		binding,
+		harness.UUIDOf(harness.MemberProvider),
 	)); err != nil {
 		return err //nolint:wrapcheck // the querier names the query
 	}
@@ -515,20 +517,22 @@ func (b *browserSteps) unadmitted(ctx context.Context) error {
 	}
 	const bob, bobSession = "01KACME0000000000000000008", "01KACME0000000000000000009"
 	value, hash := newSecret()
-	if _, err := db.Query(ctx, fmt.Sprintf(
+	if _, err := db.Query(ctx, harness.SeedProvider()+fmt.Sprintf(
 		`
 		INSERT INTO members (organization_id, id, login, name, email, status)
 			VALUES ('%[1]s', '%[2]s', 'bob', 'Bob', 'bob@example.com', 'active');
 		INSERT INTO sessions (organization_id, id, channel, actor_kind, actor_id, member_id,
-				login, name, email, expires_at, idle_expires_at, secret_hash)
+				login, name, email, expires_at, idle_expires_at, secret_hash, identity_provider_id)
 			VALUES ('%[1]s', '%[3]s', 'WEB', 'user', '%[2]s', '%[2]s', 'bob', 'Bob',
-				'bob@example.com', now() + interval '10 hours', now() + interval '10 hours', '\x%[4]s');`,
+				'bob@example.com', now() + interval '10 hours', now() + interval '10 hours', '\x%[4]s',
+				'%[5]s');`,
 		harness.UUIDOf(
 			harness.AccountAdmin.Org,
 		),
 		harness.UUIDOf(bob),
 		harness.UUIDOf(bobSession),
 		hash,
+		harness.UUIDOf(harness.MemberProvider),
 	)); err != nil {
 		return err //nolint:wrapcheck // the querier names the query
 	}
