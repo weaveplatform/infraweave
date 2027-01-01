@@ -75,7 +75,7 @@ func TestUnitDispatchFenceAndPreparation(t *testing.T) {
 				t.Fatal("prepared work did not share dispatch completion")
 			}
 			if fault == "prepare" || fault == "last prepare" {
-				if err == nil || strings.Contains(err.Error(), "current-secret") || f.store.d.LastError != errDispatch.Error()+" (push)" || committed != 0 {
+				if err == nil || strings.Contains(err.Error(), "current-secret") || !strings.HasPrefix(f.store.d.LastError, errDispatch.Error()+" (push): ") || committed != 0 {
 					t.Fatal("unsafe preparation failure escaped", err)
 				}
 			}
@@ -83,18 +83,30 @@ func TestUnitDispatchFenceAndPreparation(t *testing.T) {
 	}
 }
 
+// sqlState is a database's error with its code.
+type sqlState string
+
+func (sqlState) Error() string      { return "current-secret" }
+func (s sqlState) SQLState() string { return string(s) }
+
 // TestUnitPreparationFailureReason checks that a failed preparation names the
-// events it was for and what the provider answered, and nothing else of the
-// error.
+// events it was for and its cause, and nothing else of the error.
 func TestUnitPreparationFailureReason(t *testing.T) {
 	refused := &kernel.ProviderFailure{Provider: "GitHub", Status: 403, Message: "Resource not accessible by integration"}
 	for name, tc := range map[string]struct {
 		err  error
 		want string
 	}{
-		"a refusal":     {fmt.Errorf("%w: %w: current-secret", port.ErrCredential, refused), "GitHub answered 403: Resource not accessible by integration"},
-		"a missing ref": {fmt.Errorf("%w: current-secret", port.ErrNotFound), "the provider has no such repository or commit"},
-		"another error": {errors.New("current-secret"), ""},
+		"a refusal":          {fmt.Errorf("%w: %w: current-secret", port.ErrCredential, refused), "GitHub answered 403: Resource not accessible by integration"},
+		"a missing ref":      {fmt.Errorf("%w: current-secret", port.ErrNotFound), "the provider has no such repository or commit"},
+		"another repository": {fmt.Errorf("%w: current-secret", port.ErrRepositoryIdentity), "vcs: repository identity or path changed"},
+		"a slow provider":    {fmt.Errorf("current-secret: %w", context.DeadlineExceeded), "the preparation ran out of time"},
+		"a database error":   {fmt.Errorf("current-secret: %w", sqlState("40P01")), "the database answered SQLSTATE 40P01"},
+		"its own refusal": {
+			fmt.Errorf("current-secret: %w", fmt.Errorf("%w: provider resolved another push commit", kernel.ErrUnavailable)),
+			"unavailable: provider resolved another push commit",
+		},
+		"another error": {errors.New("current-secret"), "an internal error (*errors.errorString)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
@@ -104,10 +116,7 @@ func TestUnitPreparationFailureReason(t *testing.T) {
 			f.svc.d.Dispatcher = dispatcher{prepare: func(context.Context, Delivery, []vcsapi.Event) (DispatchPlan, error) {
 				return nil, tc.err
 			}}
-			want := errDispatch.Error() + " (push)"
-			if tc.want != "" {
-				want += ": " + tc.want
-			}
+			want := errDispatch.Error() + " (push): " + tc.want
 			err := f.svc.Processed(t.Context(), f.job())
 			if err == nil || err.Error() != want || f.store.d.LastError != want || !errors.Is(err, errDispatch) {
 				t.Errorf("got %v, kept %q, want %q", err, f.store.d.LastError, want)

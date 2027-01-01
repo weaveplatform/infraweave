@@ -94,7 +94,7 @@ func (s *Service) reportDeployment(ctx context.Context, d Deployment, state kern
 	next, _ := deploymentState(state)
 	err = provider.Report(ctx, port.Repository{Namespace: d.Namespace, Name: d.Repository, Integration: &in}, d.Stack, d.Run, next)
 	if limit, ok := errors.AsType[*port.RateLimited](err); ok {
-		return queue.Snooze(max(time.Until(limit.Reset), time.Second)) //nolint:wrapcheck // queue control classification
+		return queue.SnoozeFor(max(time.Until(limit.Reset), time.Second), limit) //nolint:wrapcheck // queue control classification
 	}
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrDeploymentReport, err)

@@ -241,7 +241,7 @@ func (s *Service) track(ctx context.Context, acct kernel.AccountID, stack kernel
 	}
 	if limited, ok := errors.AsType[*port.RateLimited](err); ok {
 		//nolint:wrapcheck // queue scheduling control consumes no attempt
-		return queue.Snooze(max(limited.Reset.Sub(started), time.Second))
+		return queue.SnoozeFor(max(limited.Reset.Sub(started), time.Second), limited)
 	}
 	if err != nil {
 		return fmt.Errorf("vcs: track %s of stack %s: %w", st.Branch, stack, err)

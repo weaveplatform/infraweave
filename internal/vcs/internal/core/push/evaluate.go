@@ -46,7 +46,7 @@ func (s *Service) Evaluated(ctx context.Context, job queue.Job) error {
 		if remaining <= 0 {
 			return s.finish(ctx, job, input, Expired)
 		}
-		return queue.Snooze(min(max(time.Second, limited.Reset.Sub(s.d.Now())), remaining)) //nolint:wrapcheck // queue scheduling control consumes no attempt
+		return queue.SnoozeFor(min(max(time.Second, limited.Reset.Sub(s.d.Now())), remaining), limited) //nolint:wrapcheck // queue scheduling control consumes no attempt
 	}
 	if err == nil {
 		var requests map[int]requestBackfill
@@ -74,7 +74,7 @@ func (s *Service) Evaluated(ctx context.Context, job queue.Job) error {
 		if remaining <= 0 {
 			return s.finish(ctx, job, input, Expired)
 		}
-		return queue.Snooze(min(max(time.Second, limited.Reset.Sub(s.d.Now())), remaining)) //nolint:wrapcheck // late native preparation preserves the queue's non-consuming wait
+		return queue.SnoozeFor(min(max(time.Second, limited.Reset.Sub(s.d.Now())), remaining), limited) //nolint:wrapcheck // late native preparation preserves the queue's non-consuming wait
 	}
 	if errors.Is(err, errExpired) || errors.Is(err, context.DeadlineExceeded) && !s.d.Now().Before(input.Deadline) {
 		return s.finish(ctx, job, input, Expired)

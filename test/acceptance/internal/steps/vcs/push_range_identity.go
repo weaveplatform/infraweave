@@ -106,8 +106,9 @@ func (s *eventSteps) refusedRangeIdentity(ctx context.Context, name string) erro
 			return false, fmt.Errorf("%w: mismatched or missing identity reached native source objects/history", deps.ErrPermanent)
 		}
 		var safe, failed bool
-		err := s.comments.w.Row(ctx, `SELECT state='failed',runs_created=0 AND last_error IN
-  ('vcs: webhook payload could not be parsed','vcs: delivery preparation failed')
+		err := s.comments.w.Row(ctx, `SELECT state='failed',runs_created=0 AND (last_error='vcs: webhook payload could not be parsed'
+  OR last_error LIKE 'vcs: delivery preparation failed (%): vcs: repository identity or path changed'
+  OR last_error LIKE 'vcs: delivery preparation failed (%): unavailable: missing signed push repository identity')
   AND NOT EXISTS(SELECT 1 FROM vcs_prepared_events p WHERE p.account_id=d.account_id AND p.delivery_id=d.id)
   AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.account_id=d.account_id AND j.kind='vcs.evaluate_event' AND j.payload->>'delivery'=$3)
   AND EXISTS(SELECT 1 FROM jobs j WHERE j.account_id=d.account_id AND j.kind='vcs.process_delivery' AND j.payload->>'id'=$3 AND j.state='dead' AND j.attempt=1)
