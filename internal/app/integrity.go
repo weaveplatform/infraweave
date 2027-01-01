@@ -6,12 +6,15 @@ import (
 	"slices"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
 	cloudassembly "github.com/weaveplatform/infraweave/internal/cloud/assembly"
 	configurationassembly "github.com/weaveplatform/infraweave/internal/configuration/assembly"
 	eventsassembly "github.com/weaveplatform/infraweave/internal/events/assembly"
 	featuresassembly "github.com/weaveplatform/infraweave/internal/features/assembly"
 	"github.com/weaveplatform/infraweave/internal/platform/cron"
+	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/integrity"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -74,11 +77,11 @@ func keys() []integrity.Key {
 }
 
 // orphansTask counts, through q, each held column's IDs whose row is gone,
-// and logs each column that has any at warn. A purge removes a deleted
+// shows the counts in orphans, and logs each column that has any at warn. A purge removes a deleted
 // account's rows soon after the deletion, so a count that stays above zero
 // from one night to the next names a purge that failed for good, or rows
 // deleted outside one.
-func orphansTask(q tx.Querier, log *slog.Logger) cron.Task {
+func orphansTask(q tx.Querier, log *slog.Logger, orphans *observe.Gauge) cron.Task {
 	return cron.Task{
 		Kind:  CountOrphans,
 		Every: orphansEvery,
@@ -87,12 +90,17 @@ func orphansTask(q tx.Querier, log *slog.Logger) cron.Task {
 			if err != nil {
 				return err //nolint:wrapcheck // names the column
 			}
-			for _, c := range counts {
+			readings := make([]observe.Reading, len(counts))
+			for i, c := range counts {
+				readings[i] = observe.Reading{
+					Value: float64(c.Count), Attributes: []attribute.KeyValue{attribute.String("column", c.Held.String())},
+				}
 				if c.Count > 0 {
 					log.Warn("held IDs whose row is gone",
 						"held", c.Held.String(), "entity", c.Held.Entity, "ids", c.Count)
 				}
 			}
+			orphans.Set(readings)
 			return nil
 		},
 	}

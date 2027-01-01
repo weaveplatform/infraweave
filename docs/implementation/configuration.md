@@ -108,6 +108,9 @@ list of the settings themselves.
 | `worker.public_pool.preparing_timeout` | | `INFRAWEAVE_WORKER_PUBLIC_POOL_PREPARING_TIMEOUT` | `15m`, positive whole seconds: how long a public run may prepare |
 | `log.format` | | `INFRAWEAVE_LOG_FORMAT` | `json` (or `text`) |
 | `log.level` | `--log-level` | `INFRAWEAVE_LOG_LEVEL` | `info` (`debug`, `warn`, `error`) |
+| `telemetry.metrics.exporter` | | `INFRAWEAVE_TELEMETRY_METRICS_EXPORTER` | `prometheus`: `GET /metrics` on the admin listener. `otlp` also pushes the same metrics to the OTLP endpoint |
+| `telemetry.otlp.endpoint` | | `INFRAWEAVE_TELEMETRY_OTLP_ENDPOINT` | none: the standard `OTEL_EXPORTER_OTLP_*` variables then name the collector. An `http` or `https` URL, such as `http://collector:4317` |
+| `telemetry.otlp.protocol` | | `INFRAWEAVE_TELEMETRY_OTLP_PROTOCOL` | `grpc`, or what `OTEL_EXPORTER_OTLP_PROTOCOL` names; `http/protobuf` sends to `/v1/metrics` under the endpoint |
 
 ## Sizing the database
 

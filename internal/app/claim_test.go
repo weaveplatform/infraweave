@@ -45,7 +45,7 @@ func newClaimWorldConfig(t *testing.T, c config.Config) *claimWorld {
 		cancel()
 		wg.Wait()
 	})
-	b, err := newDomains(c, h.db, h.keys, h.blobs.Objects, nil, testEvents(t, h.q),
+	b, err := newDomains(unmetered, c, h.db, h.keys, h.blobs.Objects, nil, testEvents(t, h.q),
 		discard())
 	if err != nil {
 		t.Fatal(err)

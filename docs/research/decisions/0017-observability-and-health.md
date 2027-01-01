@@ -154,6 +154,7 @@ fails a request, a job or a run.
 | `infraweave.db.pool.connections` | gauge | `state` (`acquired`, `idle`, `total`) |
 | `infraweave.telemetry.export_failures` | counter | `signal` (`traces`, `metrics`, `logs`) |
 | `infraweave.build.info` | gauge, always 1 | `version`, `commit`, `goversion` |
+| `infraweave.integrity.orphans` | gauge | `column`, the column that holds IDs whose row is gone ([0004](0004-repository-architecture.md)) |
 
 The instruments of platform health are in
 [its own section](#platform-health). The records that own an area define its
@@ -355,8 +356,11 @@ server's own are:
 | `infraweave.objectstore.objects` | gauge | `store` |
 | `infraweave.health.check` | gauge, 1 when it passes | `check` |
 
-A gauge that reads the database is refreshed by a periodic job, because a
-scrape never touches the database.
+A gauge that reads the database is refreshed on a timer, every 15 seconds,
+because a scrape never touches the database. Every process with the
+scheduler role refreshes its own, so replicas show the same figures, and a
+figure not refreshed for a minute leaves the scrape rather than staying at
+its last value.
 
 #### The installation's status
 

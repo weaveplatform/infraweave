@@ -38,6 +38,7 @@ func TestAccPurges(t *testing.T) {
 	keys := testKeyring(t, q)
 	objects := testObjects(t, q, keys).Objects
 	d, err := newDomains(
+		unmetered,
 		config.Defaults(),
 		db,
 		keys,
@@ -53,6 +54,7 @@ func TestAccPurges(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := newDomains(
+		unmetered,
 		config.Defaults(),
 		db,
 		keys,

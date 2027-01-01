@@ -38,7 +38,7 @@ func TestAccRepositoryRenamePreservesTrackedCommit(t *testing.T) {
 	c.VCS.CAFile = g.CAFile
 	h := newHoldWorldConfig(t, c)
 	box := testEvents(t, h.q)
-	h.d, err = newDomains(c, h.db, h.keys, h.blobs.Objects, nil, box, discard())
+	h.d, err = newDomains(unmetered, c, h.db, h.keys, h.blobs.Objects, nil, box, discard())
 	if err != nil {
 		t.Fatal(err)
 	}

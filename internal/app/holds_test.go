@@ -69,6 +69,7 @@ func newHoldWorldConfig(t *testing.T, c config.Config) holdWorld {
 	keys := testKeyring(t, q)
 	b := testObjects(t, q, keys)
 	d, err := newDomains(
+		unmetered,
 		c,
 		db,
 		keys,

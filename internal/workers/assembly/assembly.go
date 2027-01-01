@@ -154,6 +154,7 @@ type Deps struct {
 
 // Domain is the workers domain, constructed once per process.
 type Domain struct {
+	store   *pg.Store
 	svc     *pool.Service
 	workers *worker.Service
 	samples *sample.Service
@@ -182,7 +183,7 @@ func New(d Deps) *Domain {
 	}
 	samples := sample.New(sample.Deps{Store: store, Retention: d.SampleRetention, Now: d.Now})
 	return &Domain{
-		svc: svc, workers: wk, samples: samples, log: log,
+		store: store, svc: svc, workers: wk, samples: samples, log: log,
 		api: http.New(svc, images.New(store), wk, d.Authz, d.Spaces).WithOptions(http.Options{
 			Quotas: d.Quotas, PublicEnabled: d.PublicPool.Enabled,
 			Egress: d.PublicPool.OutgoingIPAddresses, EgressIPv6: d.PublicPool.OutgoingIPv6CIDRs, Samples: samples,

@@ -11,8 +11,8 @@ import (
 	"os"
 	"time"
 
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/metric/noop"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
@@ -562,5 +562,5 @@ func domainMeter(d Deps) metric.Meter {
 	if d.Meter != nil {
 		return d.Meter
 	}
-	return otel.Meter("infraweave/vcs")
+	return noop.Meter{}
 }

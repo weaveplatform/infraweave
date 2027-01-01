@@ -1,5 +1,5 @@
-// Package observe is what a process tells the outside about itself: its logs
-// and its health.
+// Package observe is what a process tells the outside about itself: its
+// logs, its metrics and its health.
 //
 // NewLogger is the process's slog.Logger: JSON, one object per line, or text
 // for local work (LogConfig, log.format and log.level), with the standard
@@ -17,9 +17,14 @@
 // GET /livez answers 200 while the process serves HTTP, /startupz and
 // /readyz answer 200 or 503 from the checks, as ok or fail or, with
 // ?verbose, as JSON; every other path or method is a problem detail.
+// NewMetrics is the process's meter provider, which answers a scrape in the
+// Prometheus format and, when telemetry.metrics.exporter is otlp, pushes the
+// same instruments to the OTLP endpoint; Admin serves the scrape as GET
+// /metrics beside the probes. Gauge holds figures read from the database
+// between refreshes.
 // WebhookRejected records refused VCS signatures through an OpenTelemetry
 // meter, with the provider and fixed refusal reason as attributes. The caller
-// supplies the meter and owns exporter configuration.
+// supplies the meter.
 //
 // ref: decision 0017
 //
@@ -29,12 +34,14 @@
 // mode. FollowLevel reads a signal channel and calls the given read
 // function. Probes answers HTTP on whichever listener it is mounted on and
 // runs the registered checks, which reach whatever the mode's checks reach.
+// A push goes to the collector the telemetry settings, or the standard
+// OTEL_EXPORTER_OTLP_* variables, name.
 // A panic in a probe is logged through the given slog.Logger.
 //
 // # Dependencies
 //
 // It imports platform/httpkit/middleware for the router and the request ID,
-// platform/buildinfo for the version and the OpenTelemetry metric API for
-// counters. internal/app and app/config import
+// platform/buildinfo for the version, and the OpenTelemetry metric API, SDK
+// and exporters. internal/app and app/config import
 // it, and the agent process modes may (repo layout, agent-isolation).
 package observe

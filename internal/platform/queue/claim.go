@@ -36,6 +36,8 @@ type Job struct {
 	Attempt     int
 	MaxAttempts int
 	Generation  int64
+	// Waited is how long the job was due before this claim took it.
+	Waited time.Duration
 
 	// done is set once CompleteTx's transaction commits, so the worker
 	// records nothing more; it is shared by every copy of the Job.
@@ -62,7 +64,8 @@ WITH due AS (
 UPDATE jobs j SET state = 'running', attempt = j.attempt + 1, generation = j.generation + 1,
     lease_until = now() + $5 * interval '1 microsecond', lease_owner = $3, rerun = false
 FROM due WHERE j.id = due.id
-RETURNING j.id, j.kind, j.queue, j.payload, j.account_id, j.attempt, j.max_attempts, j.generation`
+RETURNING j.id, j.kind, j.queue, j.payload, j.account_id, j.attempt, j.max_attempts, j.generation,
+    now() - j.run_at`
 
 // Claim takes up to n due jobs of queue whose kind is one of kinds, for a
 // lease of the given length, and names owner on them for diagnosis. Jobs
@@ -75,7 +78,7 @@ func (q *Queue) Claim(ctx context.Context, queue Name, kinds []string, n int, le
 	jobs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Job, error) {
 		j := Job{done: new(atomic.Bool)}
 		err := r.Scan(&j.ID, &j.Kind, &j.Queue, &j.Payload, &j.Account, &j.Attempt, &j.MaxAttempts,
-			&j.Generation)
+			&j.Generation, &j.Waited)
 		return j, err //nolint:wrapcheck // wrapped below
 	})
 	if err != nil {

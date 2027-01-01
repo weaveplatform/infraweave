@@ -40,8 +40,12 @@ type Config struct {
 	Database sql.Config        `mapstructure:"database"`
 	Log      observe.LogConfig `mapstructure:"log"`
 	Queue    queue.Config      `mapstructure:"queue"`
-	Events   EventsSettings    `mapstructure:"events"`
-	Secrets  crypt.Config      `mapstructure:"secrets"`
+	// Telemetry is where the process's metrics go.
+	//
+	// ref: decision 0017
+	Telemetry observe.TelemetryConfig `mapstructure:"telemetry"`
+	Events    EventsSettings          `mapstructure:"events"`
+	Secrets   crypt.Config            `mapstructure:"secrets"`
 	// Expressions are the limits every expression evaluation runs under.
 	//
 	// ref: decision 0024
@@ -154,6 +158,7 @@ func Defaults() Config {
 		Database:    sql.Defaults(),
 		Log:         observe.LogDefaults(),
 		Queue:       queue.Defaults(),
+		Telemetry:   observe.TelemetryDefaults(),
 		Events:      defaultEventsSettings(),
 		Slack:       eventsassembly.DefaultSlack(),
 		Teams:       eventsassembly.DefaultTeams(),
@@ -305,6 +310,7 @@ func Load(fs *pflag.FlagSet) (*Config, error) {
 		c.Server.Validate(),
 		c.Database.Validate(),
 		c.Log.Validate(),
+		c.Telemetry.Validate(),
 		c.Queue.Validate(),
 		c.Events.Validate(),
 		c.Slack.Validate(),

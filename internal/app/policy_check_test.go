@@ -21,7 +21,7 @@ func TestAccPolicyCheckUnavailableSurface(t *testing.T) {
 	ctx := t.Context()
 	db := sqltest.Open(t)
 	c := config.Defaults()
-	d, err := newDomains(c, db, testKeyring(t, db.Primary()), nil, nil, testEvents(t, db.Primary()), slog.New(slog.DiscardHandler))
+	d, err := newDomains(unmetered, c, db, testKeyring(t, db.Primary()), nil, nil, testEvents(t, db.Primary()), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

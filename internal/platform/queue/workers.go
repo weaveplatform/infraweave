@@ -11,6 +11,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/notify"
 )
@@ -208,6 +211,9 @@ type Workers struct {
 	// the kind's feature, the infraweave.features.skipped metric.
 	// ref: decision 0011
 	skipped atomic.Int64
+	// attempts and latency are nil until Measure.
+	attempts metric.Int64Counter
+	latency  metric.Float64Histogram
 }
 
 // NewWorkers runs reg's handlers on q's jobs as cfg says. wake delivers
@@ -218,6 +224,28 @@ func NewWorkers(q *Queue, reg *Registry, cfg Config, ent Entitlements, wake <-ch
 		q: q, reg: reg, cfg: cfg, ent: ent, wake: wake, log: log, owner: owner,
 		settleTimeout: settleTimeout,
 	}
+}
+
+// Measure records on meter what the workers do: each attempt's outcome, how
+// long a due job waited to be claimed, and the jobs skipped for their
+// account's entitlement.
+func (w *Workers) Measure(meter metric.Meter) error {
+	attempts, attemptsErr := meter.Int64Counter("infraweave.queue.attempts",
+		metric.WithDescription("Attempts at a job, by how they ended"), metric.WithUnit("{attempt}"))
+	latency, latencyErr := meter.Float64Histogram("infraweave.queue.claim_latency",
+		metric.WithDescription("Time a job was due before a worker claimed it"), metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(.01, .05, .1, .5, 1, 5, 15, 30, 60, 300, 900))
+	_, skippedErr := meter.Int64ObservableCounter("infraweave.features.skipped",
+		metric.WithDescription("Jobs completed unrun because their account lacks the feature"), metric.WithUnit("{job}"),
+		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+			o.Observe(w.skipped.Load())
+			return nil
+		}))
+	if err := errors.Join(attemptsErr, latencyErr, skippedErr); err != nil {
+		return fmt.Errorf("queue: metrics: %w", err)
+	}
+	w.attempts, w.latency = attempts, latency
+	return nil
 }
 
 type pool struct {
@@ -302,7 +330,7 @@ func (w *Workers) claim(ctx context.Context, p *pool, n int) ([]Job, error) {
 	settle, cancel := w.settle(ctx)
 	defer cancel()
 	for _, j := range jobs {
-		w.record(w.log.With("kind", j.Kind, "job", j.ID, "attempt", j.Attempt), "released", w.q.Release(settle, j))
+		w.record(ctx, w.log.With("kind", j.Kind, "job", j.ID, "attempt", j.Attempt), j.Kind, "released", w.q.Release(settle, j))
 	}
 	return nil, nil
 }
@@ -328,6 +356,10 @@ func (w *Workers) poll(ctx, base context.Context, p *pool, running *sync.WaitGro
 				w.log.Info("queue claim recovered", "queue", string(p.name))
 			}
 			for _, j := range jobs {
+				if w.latency != nil {
+					w.latency.Record(ctx, max(0, j.Waited).Seconds(),
+						metric.WithAttributes(attribute.String("queue", string(p.name))))
+				}
 				p.slots <- struct{}{}
 				running.Go(func() {
 					defer func() {
@@ -411,22 +443,22 @@ func (w *Workers) run(base context.Context, j Job) {
 	defer cancel()
 	switch {
 	case err == nil && j.completed():
-		w.record(log, "succeeded", nil)
+		w.record(settle, log, j.Kind, "succeeded", nil)
 	case errors.Is(cause, ErrLeaseLost):
-		log.Warn("job lease lost; its result is discarded", "error", err)
+		w.record(settle, log.With("error", err), j.Kind, "discarded", ErrLeaseLost)
 	case err == nil:
-		w.record(log, "succeeded", w.q.Complete(settle, j))
+		w.record(settle, log, j.Kind, "succeeded", w.q.Complete(settle, j))
 	case errors.Is(context.Cause(base), errShutdown):
-		w.record(log, "released", w.q.Release(settle, j))
+		w.record(settle, log, j.Kind, "released", w.q.Release(settle, j))
 	default:
 		var s snoozed
 		var p permanent
 		switch {
 		case errors.As(err, &s):
-			w.record(log, "snoozed", w.q.Snooze(settle, j, s.d))
+			w.record(settle, log, j.Kind, "snoozed", w.q.Snooze(settle, j, s.d))
 		case errors.As(err, &p):
 			dead, kerr := w.q.kill(settle, j, p.err)
-			w.failed(log, "permanent failure", p.err, dead, kerr)
+			w.failed(settle, log, j.Kind, "permanent failure", p.err, dead, kerr)
 		default:
 			if errors.Is(cause, errTimeout) {
 				err = fmt.Errorf("%w after %s: %w", errTimeout, r.timeout, err)
@@ -451,7 +483,7 @@ func (w *Workers) withheld(base context.Context, log *slog.Logger, r registered,
 	case !ok:
 		w.skipped.Add(1)
 		log.Info("job skipped: feature outside the account's entitlement", "feature", r.feature)
-		w.record(log, "skipped", w.q.Complete(settle, j))
+		w.record(settle, log, j.Kind, "skipped", w.q.Complete(settle, j))
 	default:
 		return false
 	}
@@ -491,27 +523,43 @@ func (w *Workers) keep(
 
 func (w *Workers) fail(ctx context.Context, log *slog.Logger, r registered, j Job, cause error) {
 	dead, err := w.q.FailAfter(ctx, j, cause, r.retry(j.Attempt))
-	w.failed(log, "attempts exhausted", cause, dead, err)
+	w.failed(ctx, log, j.Kind, "attempts exhausted", cause, dead, err)
 }
 
 // failed logs a failed attempt whose outcome, recorded with err, is that
 // its job is dead for reason, or runs again.
-func (w *Workers) failed(log *slog.Logger, reason string, cause error, dead bool, err error) {
+func (w *Workers) failed(ctx context.Context, log *slog.Logger, kind, reason string, cause error, dead bool, err error) {
 	if dead {
 		log.Warn("job dead: "+reason, "error", cause)
-		w.record(log, "dead", err)
+		w.record(ctx, log, kind, "dead", err)
 		return
 	}
 	log.Info("job failed; retrying", "error", cause)
-	w.record(log, "retried", err)
+	w.record(ctx, log, kind, "retried", err)
 }
 
-// record logs an attempt's outcome, or why it could not be recorded.
-func (w *Workers) record(log *slog.Logger, outcome string, err error) {
+// The outcomes of an attempt whose result the jobs table does not hold.
+const (
+	leaseLost  = "lease_lost"
+	unrecorded = "unrecorded"
+)
+
+// record logs and counts an attempt's outcome, or why it could not be
+// recorded.
+func (w *Workers) record(ctx context.Context, log *slog.Logger, kind, outcome string, err error) {
+	counted := outcome
+	defer func() {
+		if w.attempts != nil {
+			w.attempts.Add(ctx, 1, metric.WithAttributes(
+				attribute.String("kind", kind), attribute.String("outcome", counted)))
+		}
+	}()
 	switch {
 	case errors.Is(err, ErrLeaseLost):
+		counted = leaseLost
 		log.Warn("job lease lost; its result is discarded", "outcome", outcome)
 	case err != nil:
+		counted = unrecorded
 		log.Warn("job outcome not recorded; the lease will lapse", "outcome", outcome, "error", err)
 	default:
 		log.Debug("job finished", "outcome", outcome)

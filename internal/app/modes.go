@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/metric"
+
 	"github.com/weaveplatform/infraweave/internal/app/config"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
@@ -79,6 +81,22 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger, m Mode) error {
 	if err := errors.Join(errs...); err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
+	metrics, err := observe.NewMetrics(ctx, c.Telemetry, m.String(), log)
+	if err != nil {
+		return err //nolint:wrapcheck // names the metrics
+	}
+	// Last of all, so the final push holds what the shutdown itself did.
+	defer func() {
+		if err := metrics.Shutdown(ctx); err != nil {
+			log.Warn("the last metrics were not pushed", "error", err)
+		}
+	}()
+	return runMeasured(ctx, c, log, m, metrics, metrics.Provider())
+}
+
+// runMeasured is Run with c checked and its metrics built: scrape answers GET
+// /metrics, and every instrument is created on meters.
+func runMeasured(ctx context.Context, c config.Config, log *slog.Logger, m Mode, scrape http.Handler, meters metric.MeterProvider) error {
 	// Every mode Run starts seals, so each needs the KEK; migrate and
 	// version never call Run.
 	provider, closeKEK, err := openKEK(ctx, c.Secrets.KEK)
@@ -124,14 +142,21 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger, m Mode) error {
 	var g Guards
 	if m.API {
 		g = postgresGuards(background, &wg, c.Server, db, keys, l)
+		if g.Buckets, err = ratelimit.Counted(g.Buckets, meters.Meter("infraweave/ratelimit")); err != nil {
+			return err //nolint:wrapcheck // names the instrument
+		}
 	}
 	// Every domain appends to and subscribes on this one outbox, and
 	// registers its event kinds, before the scheduler starts.
 	events := outbox.New(db.Primary(), queue.New(db.Primary()), newKinds())
 	blobRecords := serving(c.ObjectStore, db.Primary(), keys, objs)
-	domains, err := newDomains(c, db, keys, blobRecords.Objects, kms, events, log)
+	domains, err := newDomains(meters, c, db, keys, blobRecords.Objects, kms, events, log)
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
+	}
+	figures, err := measure(meters, domains, queue.New(db.Primary()), db.Primary(), db.Read())
+	if err != nil {
+		return err
 	}
 	// After the migrations, which Open ran, and before any role reads a
 	// tier; every replica seeds, and the seed's lock makes all but the
@@ -177,11 +202,13 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger, m Mode) error {
 			l,
 			events,
 			objs.store,
-			domains.cron(db.Primary(), log),
+			domains.cron(db.Primary(), log, figures.orphans),
 			domains.Schedules.Sources(),
 			slices.Concat(domains.VCS.Jobs(), domains.Runs.Jobs(), domains.State.Jobs(), domains.Policies.Jobs(),
 				domains.Schedules.Jobs(), domains.Registry.Jobs(), domains.Events.Jobs()),
 			domains,
+			meters,
+			figures,
 			log,
 			health,
 		); err != nil {
@@ -198,6 +225,7 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger, m Mode) error {
 		platform(db.Primary(), provider),
 		blobRecords,
 		health,
+		scrape,
 	)
 	err = serve.Run(ctx, c.Server.Config, log, api, admin, health.Stop)
 	stopScheduler()
@@ -238,12 +266,12 @@ func keyringCheck(h *observe.Health, keys *crypt.Keyring) {
 // controls whose state g holds, serving the operations of the domains d
 // and the installation's own through p, and holding objects as b, or nil
 // when m serves no API, so serve binds no API listener; and the probes,
-// which answer from health.
-func handlers(log *slog.Logger, c config.Server, m Mode, g Guards, d Domains, p Platform, b Blobs, health *observe.Health) (api, admin http.Handler) {
+// which answer from health, with the metrics, which scrape serves.
+func handlers(log *slog.Logger, c config.Server, m Mode, g Guards, d Domains, p Platform, b Blobs, health *observe.Health, scrape http.Handler) (api, admin http.Handler) {
 	if m.API {
 		api = API(log, c, g, d, p, b)
 	}
-	return api, observe.Probes(log, health)
+	return api, observe.Admin(log, health, scrape)
 }
 
 // postgresGuards keeps the controls' state in db, shared by every replica,

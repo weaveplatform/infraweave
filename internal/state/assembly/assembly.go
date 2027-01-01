@@ -119,6 +119,7 @@ type Deps struct {
 
 // Domain is the state domain.
 type Domain struct {
+	store   *pg.Store
 	state   *core.Service
 	backend *backend.Handler
 	urls    urls.Server
@@ -126,11 +127,13 @@ type Domain struct {
 
 // New constructs the domain over d.
 func New(d Deps) *Domain {
+	store := pg.New(d.DB)
 	svc := core.New(core.Deps{
-		DB: d.DB, Store: pg.New(d.DB), Stacks: d.Stacks, Authz: d.Authz, Objects: d.Objects,
+		DB: d.DB, Store: store, Stacks: d.Stacks, Authz: d.Authz, Objects: d.Objects,
 		Jobs: d.Jobs, Runs: d.Runs, Ends: d.Ends, Retention: d.Settings.NoncurrentRetention,
 	})
 	return &Domain{
+		store:   store,
 		state:   svc,
 		backend: backend.New(d.Access, d.Reader, d.Stacks, svc, d.Settings.MaxSize),
 		urls: urls.New(urls.Deps{

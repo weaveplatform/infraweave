@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"go.opentelemetry.io/otel/metric"
+
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	accessassembly "github.com/weaveplatform/infraweave/internal/access/assembly"
 	"github.com/weaveplatform/infraweave/internal/app/config"
@@ -22,6 +24,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/rego"
@@ -97,7 +100,16 @@ type Objects interface {
 // registered, and subscribe their purges there, logging to log. It fails
 // on a setting a domain reads a file for, and on an outbox whose purges
 // are already subscribed.
-func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Objects, kms []signer.KMS, events *outbox.Outbox, log *slog.Logger) (Domains, error) {
+func newDomains(
+	meters metric.MeterProvider,
+	c config.Config,
+	db *sql.DB,
+	keys *crypt.Keyring,
+	objects Objects,
+	kms []signer.KMS,
+	events *outbox.Outbox,
+	log *slog.Logger,
+) (Domains, error) {
 	features := featuresassembly.New(featuresassembly.Deps{
 		DB:       db.Primary(),
 		Settings: c.Features,
@@ -299,6 +311,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Features:     features.Entitlements(),
 		Organization: access.AccountOrganization,
 		Settings:     c.Cloud,
+		Meter:        meters.Meter("infraweave/cloud"),
 		Log:          log,
 		Events:       events,
 	})
@@ -384,6 +397,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		CommitRuns:       runs.CommitRuns(),
 		CheckFacts:       runs.CheckFacts(),
 		Settings:         c.VCS,
+		Meter:            meters.Meter("infraweave/vcs"),
 		Public:           c.Server.PublicURL,
 		Log:              log,
 		Events:           events,
@@ -452,6 +466,7 @@ func newDomains(c config.Config, db *sql.DB, keys *crypt.Keyring, objects Object
 		Inbox:        c.Events.Notifications,
 		Webhooks:     c.Events.Webhooks,
 		Streams:      c.Events.Streams,
+		Meter:        meters.Meter("infraweave/events"),
 		Slack:        c.Slack,
 		Teams:        c.Teams,
 		Retention:    c.Events.Retention,
@@ -602,8 +617,8 @@ func newKinds() *outbox.Kinds {
 
 // cron is every domain's periodic tasks, with the nightly orphan count
 // over q, which the scheduler role runs, logging to log.
-func (d Domains) cron(q tx.Querier, log *slog.Logger) []cron.Task {
+func (d Domains) cron(q tx.Querier, log *slog.Logger, orphans *observe.Gauge) []cron.Task {
 	return slices.Concat(d.Access.Cron(), d.Vendors.Cron(log), d.Workers.Cron(),
 		d.Policies.Cron(), d.Runs.Cron(log), d.State.Cron(log), d.Cloud.Cron(log), d.VCS.Cron(), d.Events.Cron(),
-		[]cron.Task{orphansTask(q, log)})
+		[]cron.Task{orphansTask(q, log, orphans)})
 }

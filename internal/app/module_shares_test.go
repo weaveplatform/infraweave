@@ -111,7 +111,7 @@ func TestAccModuleSharesPurgedWithTheirTargetAccount(t *testing.T) {
 	db := sqltest.Open(t)
 	q := db.Primary()
 	events := testEvents(t, q)
-	d, err := newDomains(config.Defaults(), db, testKeyring(t, q), nil, nil, events, slog.New(slog.DiscardHandler))
+	d, err := newDomains(unmetered, config.Defaults(), db, testKeyring(t, q), nil, nil, events, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

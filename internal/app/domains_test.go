@@ -24,7 +24,7 @@ import (
 // outputs are read through at a dependant's handover.
 func TestAccRunsReadStateVersions(t *testing.T) {
 	db := sqltest.Open(t)
-	d, err := newDomains(config.Defaults(), db, testKeyring(t, db.Primary()), nil, nil,
+	d, err := newDomains(unmetered, config.Defaults(), db, testKeyring(t, db.Primary()), nil, nil,
 		testEvents(t, db.Primary()), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
@@ -51,6 +51,7 @@ func TestAccJobEntitlements(t *testing.T) {
 	c := config.Defaults()
 	c.Features.Disabled = []string{"scans"}
 	d, err := newDomains(
+		unmetered,
 		c,
 		db,
 		testKeyring(t, db.Primary()),
@@ -114,6 +115,7 @@ func TestAccSeatRace(t *testing.T) {
 	c := config.Defaults()
 	c.Server.PublicURL = "http://iw.test"
 	d, err := newDomains(
+		unmetered,
 		c,
 		db,
 		testKeyring(t, db.Primary()),

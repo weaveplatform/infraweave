@@ -8,10 +8,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"go.opentelemetry.io/otel/metric/noop"
 
 	"github.com/weaveplatform/infraweave/internal/app/config"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	opapi "github.com/weaveplatform/infraweave/internal/platform/gen/operator"
+	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/sqltest"
 )
@@ -26,6 +30,7 @@ func TestAccOrphans(t *testing.T) {
 	db := sqltest.Open(t)
 	q := db.Primary()
 	d, err := newDomains(
+		unmetered,
 		config.Defaults(),
 		db,
 		testKeyring(t, q),
@@ -90,9 +95,13 @@ func TestAccOrphans(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	orphans, err := observe.NewGauge(noop.Meter{}, "orphans", "", "", time.Hour, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
 	run := func() []map[string]any {
 		var buf bytes.Buffer
-		task := orphansTask(q, slog.New(slog.NewJSONHandler(&buf, nil)))
+		task := orphansTask(q, slog.New(slog.NewJSONHandler(&buf, nil)), orphans)
 		if task.Kind != CountOrphans || task.Every != orphansEvery {
 			t.Errorf("task %+v", task)
 		}
@@ -412,7 +421,7 @@ func TestAccOrphans(t *testing.T) {
 		}
 	}
 	db.Close()
-	if err := orphansTask(q, discard()).Handler(ctx, queue.Job{}); err == nil {
+	if err := orphansTask(q, discard(), orphans).Handler(ctx, queue.Job{}); err == nil {
 		t.Error("a closed database counted")
 	}
 }

@@ -70,7 +70,7 @@ func newCheckActionApp(t *testing.T) *checkActionApp {
 	w.admin = kernel.WithPrincipal(w.admin, principal)
 	w.box = testEvents(t, h.q)
 	var err error
-	w.d, err = newDomains(c, h.db, h.keys, h.blobs.Objects, nil, w.box, slog.New(slog.NewJSONHandler(&w.logs, nil)))
+	w.d, err = newDomains(unmetered, c, h.db, h.keys, h.blobs.Objects, nil, w.box, slog.New(slog.NewJSONHandler(&w.logs, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

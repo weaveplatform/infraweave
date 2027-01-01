@@ -349,6 +349,29 @@ func (s *Store) OfPools(ctx context.Context, acct kernel.AccountID, pools []kern
 const workerStatus = `CASE WHEN w.offline THEN 'OFFLINE' WHEN w.drained THEN 'DRAINED'
 	WHEN w.busy THEN 'BUSY' ELSE 'IDLE' END`
 
+// StatusCount is how many of a pool's workers have a status. Public is set
+// for the installation's own workers, which belong to no account.
+type StatusCount struct {
+	Pool    kernel.ULID
+	Public  bool
+	Status  worker.Status
+	Workers int
+}
+
+// Statuses counts every pool's workers by their status.
+func (s *Store) Statuses(ctx context.Context) ([]StatusCount, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT w.pool_id, w.account_id IS NULL, `+workerStatus+`, count(*)
+		FROM workers w GROUP BY 1, 2, 3`)
+	if err != nil {
+		return nil, fmt.Errorf("workers: count the workers: %w", sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[StatusCount])
+	if err != nil {
+		return nil, fmt.Errorf("workers: count the workers: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}
+
 // workerColumn is the SQL of each of worker.Fields.
 var workerColumn = map[string]sqlsearch.Column{
 	"id":        {Expr: "w.id::text", Cast: "text", Text: true},

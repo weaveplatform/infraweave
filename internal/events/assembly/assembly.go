@@ -9,8 +9,8 @@ import (
 	"net"
 	"time"
 
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/metric/noop"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	eventsapi "github.com/weaveplatform/infraweave/internal/events/api"
@@ -305,7 +305,7 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 	}
 	meter := d.Meter
 	if meter == nil {
-		meter = otel.Meter("github.com/weaveplatform/infraweave/internal/events")
+		meter = noop.Meter{}
 	}
 	observed, err := metrics.New(meter)
 	if err != nil {

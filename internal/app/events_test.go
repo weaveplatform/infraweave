@@ -32,7 +32,7 @@ func newEventWorld(t *testing.T) eventWorld {
 	t.Helper()
 	w := newHoldWorld(t)
 	box := testEvents(t, w.q)
-	d, err := newDomains(config.Defaults(), w.db, w.keys, w.blobs.Objects, nil, box, discard())
+	d, err := newDomains(unmetered, config.Defaults(), w.db, w.keys, w.blobs.Objects, nil, box, discard())
 	if err != nil {
 		t.Fatal(err)
 	}
