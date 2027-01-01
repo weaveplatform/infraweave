@@ -626,7 +626,7 @@ func (s *liveLabSteps) pendingCheck(ctx context.Context, run string) error {
 		pending := slices.Contains(lab.PendingStates, current.State)
 		if !pending && s.w.Deployed() {
 			if pending, err = s.native.WasPending(ctx, s.w.IDs["liveHead"], name, current); err != nil {
-				return false, fmt.Errorf("%w: the check's history: %w", deps.ErrPermanent, err)
+				return false, fmt.Errorf("the check's history: %w", err)
 			}
 			if !pending {
 				return false, fmt.Errorf("%w: the provider records the check %s only as %s", deps.ErrPermanent, current.ID, current.State)

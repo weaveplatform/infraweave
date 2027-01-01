@@ -407,7 +407,7 @@ func TestUnitAClusterThatNeverBecomesReadyNamesTheFailedCheck(t *testing.T) {
 	r, _ := readiness(t, srv.URL, &docker{labels: ownedLabels(), exports: documents(t, id.bootstrap())})
 	r.Bound = 50 * time.Millisecond
 	err := r.Wait(t.Context())
-	if !errors.Is(err, kube.ErrNotReady) || !strings.HasSuffix(err.Error(), "the last check failed: kubernetes probe: Kubernetes node is not Ready") {
+	if !errors.Is(err, kube.ErrNotReady) || !strings.Contains(err.Error(), "the last check failed: kubernetes probe: Kubernetes node is not Ready") {
 		t.Errorf("Wait = %v", err)
 	}
 }
@@ -595,5 +595,35 @@ func TestUnitACancelledReadinessStops(t *testing.T) {
 	}
 	if err := r.Wait(ctx); !errors.Is(err, context.Canceled) {
 		t.Errorf("Wait while sleeping = %v", err)
+	}
+}
+
+// TestUnitNotReadyNamesWhatDockerAndTheClusterSaid checks that a cluster that
+// never answers fails with docker's own message and the end of its log.
+func TestUnitNotReadyNamesWhatDockerAndTheClusterSaid(t *testing.T) {
+	d := &docker{labels: ownedLabels()}
+	r, f := readiness(t, "https://127.0.0.1:1", d)
+	r.Interval = 0
+	logs := reply{stdout: "starting k3s\n", stderr: "level=fatal msg=\"no space left on device\"\n"}
+	f.answer = func(c call) reply {
+		switch c.args[0] {
+		case "exec":
+			return reply{code: 1, stderr: "The connection to the server was refused\n"}
+		case "logs":
+			return logs
+		}
+		return d.answer(c)
+	}
+	const refused = "the last check failed: docker exec: exit status 1: The connection to the server was refused\n"
+	for _, want := range []string{
+		refused + "the cluster's log ends:\nstarting k3s\nlevel=fatal msg=\"no space left on device\"",
+		refused + "the cluster's log cannot be read: exit status 1",
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			if err := r.Wait(t.Context()); !errors.Is(err, kube.ErrNotReady) || !strings.HasSuffix(err.Error(), want) {
+				t.Errorf("Wait = %v, want it to end %q", err, want)
+			}
+		})
+		logs = reply{code: 1}
 	}
 }

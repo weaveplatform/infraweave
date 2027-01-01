@@ -62,7 +62,7 @@ func (s *Service) Checked(ctx context.Context, job queue.Job) error {
 		return s.checkHeld(ctx, job, request, binding, resource)
 	})
 	if limited, ok := errors.AsType[*port.RateLimited](err); ok {
-		return queue.Snooze(max(limited.Reset.Sub(s.checks.Now()), time.Second)) //nolint:wrapcheck // queue control classification
+		return queue.SnoozeFor(max(limited.Reset.Sub(s.checks.Now()), time.Second), limited) //nolint:wrapcheck // queue control classification
 	}
 	if err != nil && job.MaxAttempts > 0 && job.Attempt >= job.MaxAttempts && !errors.Is(err, queue.ErrLeaseLost) && !errors.Is(err, context.Canceled) {
 		s.checks.Log.ErrorContext(ctx, "VCS commit check exhausted attempts", "run", request.Binding.Run.String(), "check", request.Name, "error", err)

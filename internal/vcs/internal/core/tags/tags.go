@@ -244,7 +244,7 @@ func (s *Service) failed(ctx context.Context, k Key, err error) error {
 	if limited, ok := errors.AsType[*port.RateLimited](err); ok {
 		s.d.Log.WarnContext(ctx, "vcs: tag listing waits for the provider's rate limit",
 			"integration", k.Integration, "repository", path(k.Namespace, k.Name), "error", named)
-		return queue.Snooze(max(retryRace, limited.Reset.Sub(s.d.Now()))) //nolint:wrapcheck // the handler's result
+		return queue.SnoozeFor(max(retryRace, limited.Reset.Sub(s.d.Now())), limited) //nolint:wrapcheck // the handler's result
 	}
 	if errors.Is(err, port.ErrNotFound) || errors.Is(err, port.ErrCredential) || errors.Is(err, port.ErrNoIntegration) {
 		return queue.Permanent(named) //nolint:wrapcheck // marks it

@@ -143,7 +143,7 @@ func (s *Service) minimizePlans(ctx context.Context, c Comment, repo port.Reposi
 
 func commentFailure(err error) error {
 	if limit, ok := errors.AsType[*port.RateLimited](err); ok {
-		return queue.Snooze(max(time.Until(limit.Reset), time.Second)) //nolint:wrapcheck // queue control classification
+		return queue.SnoozeFor(max(time.Until(limit.Reset), time.Second), limit) //nolint:wrapcheck // queue control classification
 	}
 	return fmt.Errorf("%w: %w", ErrCommentReport, err)
 }

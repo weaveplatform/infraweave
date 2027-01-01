@@ -205,7 +205,8 @@ func TestUnitSourceRefused(t *testing.T) {
 // TestUnitTrack checks that a stack tracks its branch's head, set by
 // infraweave; that a stack deleted since, or on a provider with no source,
 // has nothing to track; that a branch the repository lacks fails for good;
-// and that a provider that does not answer fails to be retried.
+// that a provider that does not answer fails to be retried; and that a spent
+// rate limit waits for its reset without spending an attempt.
 func TestUnitTrack(t *testing.T) {
 	url := "https://git.example/acme/infra.git"
 	head := vcsapi.Commit{Hash: "abc", Message: "init", Timestamp: time.Unix(1, 0)}
@@ -246,6 +247,10 @@ func TestUnitTrack(t *testing.T) {
 		source{repo: &got, err: kernel.ErrUnavailable},
 	); !errors.Is(err, kernel.ErrUnavailable) || permanent(err) {
 		t.Errorf("Track with the provider down = %v", err)
+	}
+	limited := source{repo: &got, err: &port.RateLimited{Reset: time.Now().Add(time.Hour)}}
+	if err := track(stacks{settings: settings("GIT", &url)}, limited); fmt.Sprintf("%T", err) != fmt.Sprintf("%T", queue.Snooze(0)) {
+		t.Errorf("Track with the rate limit spent = %v", err)
 	}
 }
 

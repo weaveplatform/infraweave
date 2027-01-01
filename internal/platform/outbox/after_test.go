@@ -109,6 +109,9 @@ FOR EACH ROW WHEN (NEW.sequence = 99) EXECUTE FUNCTION wait_before_commit()`)
 	var at outbox.Place
 	var got []kernel.ULID
 	eventually(t, "both events", func() bool {
+		// Counted before the read: an event placed between the two would
+		// otherwise end the wait unread.
+		placed := h.count(t, `SELECT count(*) FROM events WHERE position IS NULL`) == 0
 		read, through, err := h.o.After(t.Context(), account, at, finished, 10)
 		if err != nil {
 			t.Fatal(err)
@@ -117,7 +120,7 @@ FOR EACH ROW WHEN (NEW.sequence = 99) EXECUTE FUNCTION wait_before_commit()`)
 		for _, e := range read {
 			got = append(got, e.ID)
 		}
-		return h.count(t, `SELECT count(*) FROM events WHERE position IS NULL`) == 0 && len(read) == 0
+		return placed && len(read) == 0
 	})
 	if want := []kernel.ULID{first.ID, second.ID}; !slices.Equal(got, want) {
 		t.Errorf("read %v, want %v", got, want)
