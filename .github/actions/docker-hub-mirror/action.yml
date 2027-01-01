@@ -18,5 +18,13 @@ runs:
         current=$(sudo cat "$config" 2>/dev/null || echo '{}')
         # The runner image's own settings stay.
         jq '."registry-mirrors" = ["https://mirror.gcr.io"]' <<< "$current" | sudo tee "$config" > /dev/null
-        sudo systemctl restart docker
+        # A daemon that fails to start is refused further starts until its
+        # failures are reset.
+        for try in 1 2 3; do
+          sudo systemctl restart docker && break
+          sudo journalctl --unit docker --no-pager --lines 20
+          [ "$try" -lt 3 ] || { echo "::error::the Docker daemon did not start with the mirror"; exit 1; }
+          sleep 5
+          sudo systemctl reset-failed docker
+        done
         docker info --format '{{join .RegistryConfig.Mirrors " "}}' | grep -F https://mirror.gcr.io
