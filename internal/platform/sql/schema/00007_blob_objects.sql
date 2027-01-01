@@ -36,3 +36,6 @@ COMMENT ON TABLE blob_objects IS
 -- blob.expire's two scans.
 CREATE INDEX blob_objects_expired ON blob_objects (expires_at) WHERE state = 'live';
 CREATE INDEX blob_objects_abandoned ON blob_objects (created_at) WHERE state = 'pending' AND NOT kept;
+
+-- The size of each store, read from the index alone.
+CREATE INDEX blob_objects_live ON blob_objects (store) INCLUDE (size) WHERE state = 'live';

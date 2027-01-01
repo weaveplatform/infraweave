@@ -11,8 +11,10 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/weaveplatform/infraweave/internal/platform/objectstore/blobs"
 	"github.com/weaveplatform/infraweave/internal/platform/observe"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
+	"github.com/weaveplatform/infraweave/internal/platform/sql"
 )
 
 // figuresEvery is how often the gauges that read the database are refreshed,
@@ -36,33 +38,38 @@ type gauges struct {
 }
 
 // measure registers the instruments that no single domain's constructor
-// does: those of domains d, the queue q and the connection pools.
-func measure(meters metric.MeterProvider, d Domains, q *queue.Queue, pools ...*pgxpool.Pool) (*gauges, error) {
+// does: those of domains d, the queue q, the database and its objects.
+func measure(meters metric.MeterProvider, d Domains, q *queue.Queue, db *sql.DB) (*gauges, error) {
 	runs, runsErr := d.Runs.Measure(meters.Meter("infraweave/runs"), figuresKept)
 	workers, workersErr := d.Workers.Measure(meters.Meter("infraweave/workers"), figuresKept)
 	state, stateErr := d.State.Measure(meters.Meter("infraweave/state"), figuresKept)
 	meter := meters.Meter("infraweave/app")
 	depths, depthsErr := queueGauges(meter, q)
+	stored, storedErr := storageGauges(meter, db)
 	orphans, orphansErr := observe.NewGauge(meter, "infraweave.integrity.orphans",
 		"IDs a column holds whose row is gone, at the last nightly count", "{id}", orphansKept, time.Now)
 	if err := errors.Join(
-		runsErr, workersErr, stateErr, depthsErr, orphansErr,
+		runsErr, workersErr, stateErr, depthsErr, storedErr, orphansErr,
 		d.Policies.Measure(meters.Meter("infraweave/policies")),
-		poolGauge(meter, pools),
+		db.Measure(meter),
+		poolGauge(meter, db.Primary(), db.Read()),
 	); err != nil {
 		return nil, fmt.Errorf("metrics: %w", err)
 	}
-	return &gauges{refreshers: []refresher{runs, workers, state, depths}, orphans: orphans}, nil
+	return &gauges{refreshers: []refresher{runs, workers, state, depths, stored}, orphans: orphans}, nil
 }
 
-// queueGauges register how many jobs each queue holds and how long its
-// oldest due job has waited, and answer what reads them.
+// queueGauges register how many jobs each queue holds, how many of them are
+// dead and how long its oldest due job has waited, and answer what reads
+// them.
 func queueGauges(meter metric.Meter, q *queue.Queue) (refresher, error) {
 	jobs, jobsErr := observe.NewGauge(meter, "infraweave.queue.jobs",
 		"Pending and running jobs", "{job}", figuresKept, time.Now)
 	oldest, oldestErr := observe.NewGauge(meter, "infraweave.queue.oldest_pending",
 		"Time the queue's oldest due job has waited", "s", figuresKept, time.Now)
-	if err := errors.Join(jobsErr, oldestErr); err != nil {
+	dead, deadErr := observe.NewGauge(meter, "infraweave.queue.dead",
+		"Jobs that used up their attempts and wait for an operator", "{job}", figuresKept, time.Now)
+	if err := errors.Join(jobsErr, oldestErr, deadErr); err != nil {
 		return nil, err //nolint:wrapcheck // names the instrument
 	}
 	return func(ctx context.Context) error {
@@ -71,6 +78,10 @@ func queueGauges(meter metric.Meter, q *queue.Queue) (refresher, error) {
 			return err //nolint:wrapcheck // names the read
 		}
 		ages, err := q.OldestPending(ctx)
+		if err != nil {
+			return err //nolint:wrapcheck // names the read
+		}
+		died, err := q.Dead(ctx)
 		if err != nil {
 			return err //nolint:wrapcheck // names the read
 		}
@@ -87,15 +98,56 @@ func queueGauges(meter metric.Meter, q *queue.Queue) (refresher, error) {
 				Value: age.Seconds(), Attributes: []attribute.KeyValue{attribute.String("queue", string(name))},
 			})
 		}
+		lost := make([]observe.Reading, 0, len(died))
+		for name, n := range died {
+			lost = append(lost, observe.Reading{
+				Value: float64(n), Attributes: []attribute.KeyValue{attribute.String("queue", string(name))},
+			})
+		}
 		jobs.Set(held)
+		dead.Set(lost)
 		oldest.Set(waits)
+		return nil
+	}, nil
+}
+
+// storageGauges register the sizes of the database and of each object store,
+// and answer what reads them.
+func storageGauges(meter metric.Meter, db *sql.DB) (refresher, error) {
+	size, sizeErr := observe.NewGauge(meter, "infraweave.db.size",
+		"The database's size on disk", "By", figuresKept, time.Now)
+	stored, storedErr := observe.NewGauge(meter, "infraweave.objectstore.bytes",
+		"Size of the live objects, by their records in the database", "By", figuresKept, time.Now)
+	objects, objectsErr := observe.NewGauge(meter, "infraweave.objectstore.objects",
+		"Live objects, by their records in the database", "{object}", figuresKept, time.Now)
+	if err := errors.Join(sizeErr, storedErr, objectsErr); err != nil {
+		return nil, err //nolint:wrapcheck // names the instrument
+	}
+	return func(ctx context.Context) error {
+		n, err := db.Size(ctx)
+		if err != nil {
+			return err //nolint:wrapcheck // names the read
+		}
+		usage, err := blobs.Stored(ctx, db.Primary())
+		if err != nil {
+			return err //nolint:wrapcheck // names the read
+		}
+		size.Set([]observe.Reading{{Value: float64(n)}})
+		held, counted := make([]observe.Reading, 0, len(usage)), make([]observe.Reading, 0, len(usage))
+		for name, u := range usage {
+			store := []attribute.KeyValue{attribute.String("store", string(name))}
+			held = append(held, observe.Reading{Value: float64(u.Bytes), Attributes: store})
+			counted = append(counted, observe.Reading{Value: float64(u.Objects), Attributes: store})
+		}
+		stored.Set(held)
+		objects.Set(counted)
 		return nil
 	}, nil
 }
 
 // poolGauge registers the process's database connections, which the pools
 // count in memory.
-func poolGauge(meter metric.Meter, pools []*pgxpool.Pool) error {
+func poolGauge(meter metric.Meter, pools ...*pgxpool.Pool) error {
 	_, err := meter.Int64ObservableGauge("infraweave.db.pool.connections",
 		metric.WithDescription("The process's PostgreSQL connections"), metric.WithUnit("{connection}"),
 		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {

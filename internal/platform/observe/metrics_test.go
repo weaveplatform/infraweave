@@ -76,6 +76,8 @@ func TestUnitMetricsScrape(t *testing.T) {
 		for _, want := range []string{
 			`infraweave_test_things_total{kind="a"} 2`, `infraweave_build_info{commit=`,
 			`infraweave_telemetry_export_failures_total{signal="metrics"} 0`, `service_name="` + service + `"`,
+			"\ngo_goroutine_count ", "\ngo_memory_used_bytes{", "\nprocess_memory_usage_bytes ",
+			`process_cpu_time_seconds_total{cpu_mode="user"}`, `process_cpu_time_seconds_total{cpu_mode="system"}`,
 		} {
 			if !strings.Contains(got, want) {
 				t.Errorf("%s: no %s in\n%s", mode, want, got)

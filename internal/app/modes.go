@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
+	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/idempotency"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/ratelimit"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/serve"
@@ -145,6 +146,9 @@ func runMeasured(ctx context.Context, c config.Config, log *slog.Logger, m Mode,
 		if g.Buckets, err = ratelimit.Counted(g.Buckets, meters.Meter("infraweave/ratelimit")); err != nil {
 			return err //nolint:wrapcheck // names the instrument
 		}
+		if g.Telemetry, err = middleware.NewTelemetry(meters.Meter("infraweave/http")); err != nil {
+			return err //nolint:wrapcheck // names the metrics
+		}
 	}
 	// Every domain appends to and subscribes on this one outbox, and
 	// registers its event kinds, before the scheduler starts.
@@ -154,7 +158,7 @@ func runMeasured(ctx context.Context, c config.Config, log *slog.Logger, m Mode,
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
-	figures, err := measure(meters, domains, queue.New(db.Primary()), db.Primary(), db.Read())
+	figures, err := measure(meters, domains, queue.New(db.Primary()), db)
 	if err != nil {
 		return err
 	}

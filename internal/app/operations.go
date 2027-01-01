@@ -1011,6 +1011,8 @@ type Guards struct {
 	// account, which decides an operation's ModuleRequired; nil names
 	// none.
 	Modules stacksapi.ModuleIDs
+	// Telemetry measures every request, one a control refuses too.
+	Telemetry middleware.Telemetry
 }
 
 // Gated builds the feature middleware from a resolver of each request's
@@ -1067,7 +1069,10 @@ func Guarded(log *slog.Logger, c config.Server, ops Operations, g Guards, auth a
 		}
 	}
 	r = chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.Uncacheable, middleware.AccessLog(log), webhookAnswers, scimAnswers,
+	r.Use(middleware.RequestID, g.Telemetry.Requests(func(req *http.Request) string {
+		pattern, _ := find(req)
+		return pattern
+	}), middleware.Uncacheable, middleware.AccessLog(log), webhookAnswers, scimAnswers,
 		middleware.Recover(log))
 	r.NotFound(middleware.NotFound)
 	r.MethodNotAllowed(middleware.MethodNotAllowed)

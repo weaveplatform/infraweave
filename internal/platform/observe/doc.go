@@ -20,7 +20,8 @@
 // NewMetrics is the process's meter provider, which answers a scrape in the
 // Prometheus format and, when telemetry.metrics.exporter is otlp, pushes the
 // same instruments to the OTLP endpoint; Admin serves the scrape as GET
-// /metrics beside the probes. Gauge holds figures read from the database
+// /metrics beside the probes. Every provider also carries what the Go runtime
+// and the operating system say the process uses. Gauge holds figures read from the database
 // between refreshes.
 // WebhookRejected records refused VCS signatures through an OpenTelemetry
 // meter, with the provider and fixed refusal reason as attributes. The caller
@@ -41,7 +42,8 @@
 // # Dependencies
 //
 // It imports platform/httpkit/middleware for the router and the request ID,
-// platform/buildinfo for the version, and the OpenTelemetry metric API, SDK
-// and exporters. internal/app and app/config import
+// platform/buildinfo for the version, the OpenTelemetry metric API, SDK,
+// exporters and Go runtime instrumentation, and gopsutil for the process's
+// memory and CPU time. internal/app and app/config import
 // it, and the agent process modes may (repo layout, agent-isolation).
 package observe

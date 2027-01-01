@@ -32,6 +32,40 @@ Feature: Metrics
     And the collector has the metric "infraweave.build.info"
     And the collector has the metric "infraweave.queue.attempts"
 
+  Scenario: The process, its requests and its database show what they use
+    Given a running infraweave server
+    Then a scrape of the server eventually shows "go_goroutine_count" above 0
+    And a scrape of the server eventually shows "process_memory_usage_bytes" above 0
+    And a scrape of the server eventually shows "infraweave_db_size_bytes" above 0
+    And a scrape of the server eventually shows "infraweave_db_pool_acquire_duration_seconds" above 0
+    When "GET /api/v1/stacks/01KACME000000000000000000A" is sent on the API listener with X-Request-Id "one"
+    Then a scrape of the server eventually shows 'http_server_request_duration_seconds{http_request_method="GET",http_response_status_code="404",http_route="/api/v1/stacks/{stackId}"}' at 1
+    And no label of the scrape but worker_pool_id holds an ID
+
+  Scenario: Stored objects show by store
+    Given a running infraweave server
+    Then a scrape of the server eventually shows 'infraweave_objectstore_bytes{store="states"}' at 0
+    When an object of 1024 bytes is stored in "states"
+    Then a scrape of the server eventually shows 'infraweave_objectstore_bytes{store="states"}' at 1024
+    And a scrape of the server eventually shows 'infraweave_objectstore_objects{store="states"}' at 1
+
+  Scenario: Jobs show how long they took and which died
+    Given two infraweave all instances, A and B, on one database with a 2-second queue lease and an operator key
+    And each platform periodic task has run once across both instances
+    Then a scrape of the server eventually shows 'infraweave_queue_dead{queue="maintenance"}' at 0
+    When the idempotency_keys table is renamed away
+    And the "idempotency.purge" periodic task falls due
+    Then the newest "idempotency.purge" job eventually dies after 5 attempts with an error naming "idempotency_keys"
+    And a scrape of the server eventually shows 'infraweave_queue_dead{queue="maintenance"}' at 1
+    And a scrape of the server eventually shows 'infraweave_queue_job_duration_seconds{kind="queue.prune",queue="maintenance"}' above 0
+
+  Scenario: A scrape answers while PostgreSQL is down
+    Given a running infraweave server on a PostgreSQL of its own
+    Then a scrape of the server eventually shows "infraweave_db_size_bytes" above 0
+    When its PostgreSQL stops
+    Then a scrape of the server eventually shows "infraweave_db_size_bytes" above 0
+    And a scrape of the server eventually shows "infraweave_build_info" at 1
+
   @objectstore @vcs @notification-policies
   Scenario: A webhook delivery is counted once
     Given the release indexes serve the recorded fixtures

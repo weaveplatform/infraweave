@@ -194,7 +194,7 @@ func (m *Metrics) register() error {
 			o.Observe(m.failures.Load(), metric.WithAttributes(attribute.String("signal", "metrics")))
 			return nil
 		}))
-	return errors.Join(err, failed)
+	return errors.Join(err, failed, measureProcess(m.provider))
 }
 
 // Provider gives each domain its meter.

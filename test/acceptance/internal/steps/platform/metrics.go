@@ -3,7 +3,6 @@ package platform
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -38,6 +37,8 @@ func (s *metricSteps) register(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 	harness.ProcessOnly(sc, `^a scrape of the server eventually shows ["']([^']+?)["'](?: at (\d+))?$`, s.shows)
+	harness.ProcessOnly(sc, `^a scrape of the server eventually shows ["']([^']+?)["'] above 0$`, s.above)
+	harness.ProcessOnly(sc, `^an object of (\d+) bytes is stored in "([a-z-]+)"$`, s.stored)
 	harness.ProcessOnly(sc, `^no label of the scrape but worker_pool_id holds an ID$`, s.bounded)
 	harness.ProcessOnly(sc, `^a state lock is held for a stack and a run that are gone$`, s.orphanLock)
 	harness.ProcessOnly(sc, `^an OpenTelemetry collector$`, s.collect)
@@ -89,24 +90,49 @@ func value(kind dto.MetricType, m *dto.Metric) float64 {
 // shows waits for series, at want when the step names a value. A series
 // named without labels is any of the metric's.
 func (s *metricSteps) shows(ctx context.Context, series, want string) error {
+	return s.eventually(ctx, series, "at "+want, func(v float64) bool {
+		return want == "" || strconv.FormatFloat(v, 'f', -1, 64) == want
+	})
+}
+
+func (s *metricSteps) above(ctx context.Context, series string) error {
+	return s.eventually(ctx, series, "above 0", func(v float64) bool { return v > 0 })
+}
+
+func (s *metricSteps) eventually(ctx context.Context, series, want string, ok func(float64) bool) error {
 	series = s.w.Resolve(series)
 	return deps.Eventually(ctx, "the scrape to show "+series, func(ctx context.Context) (bool, error) {
 		got, err := s.scrape(ctx)
 		if err != nil {
 			return false, err
 		}
-		found := errors.New("no such series")
+		metric, _, _ := strings.Cut(series, "{")
+		var others []string
+		for name := range got {
+			if strings.HasPrefix(name, metric+"{") {
+				others = append(others, name)
+			}
+		}
+		slices.Sort(others)
+		found := fmt.Errorf("%w: no such series among %q", harness.ErrStep, others)
 		for name, v := range got {
 			if name != series && !strings.HasPrefix(name, series+"{") {
 				continue
 			}
-			if want == "" || strconv.FormatFloat(v, 'f', -1, 64) == want {
+			if ok(v) {
 				return true, nil
 			}
-			found = fmt.Errorf("%w: %s is %v, want %s", harness.ErrStep, name, v, want)
+			found = fmt.Errorf("%w: %s is %v, want it %s", harness.ErrStep, name, v, want)
 		}
 		return false, found
 	})
+}
+
+// stored records an object as a store's writer does once its upload ended.
+func (s *metricSteps) stored(ctx context.Context, size int, store string) error {
+	_, err := s.w.Query(ctx, fmt.Sprintf(`INSERT INTO blob_objects (store, key, size, sha256, state)
+		VALUES ('%s', '%s/object', %d, sha256('object'), 'live')`, store, kernel.NewULID(), size))
+	return err
 }
 
 // bounded holds the scrape to the cardinality rule: an ID a caller creates is
@@ -117,9 +143,6 @@ func (s *metricSteps) bounded(ctx context.Context) error {
 		return err
 	}
 	for name := range series {
-		if !strings.HasPrefix(name, "infraweave_") {
-			continue
-		}
 		for _, label := range strings.Split(name, `"`) {
 			var id kernel.ULID
 			if id.UnmarshalText([]byte(label)) == nil && !strings.Contains(name, `worker_pool_id="`+label) {

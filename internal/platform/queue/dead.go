@@ -161,6 +161,30 @@ func (q *Queue) Depths(ctx context.Context) ([]Depth, error) {
 	return out, nil
 }
 
+// Dead counts the dead jobs of each logical queue, zero for a queue with
+// none.
+func (q *Queue) Dead(ctx context.Context) (map[Name]int, error) {
+	rows, err := tx.Q(ctx, q.q).Query(ctx, `SELECT queue, count(*) FROM jobs WHERE state = 'dead' GROUP BY queue`)
+	if err != nil {
+		return nil, fmt.Errorf("queue dead jobs: %w", sql.Unavailable(err))
+	}
+	out := map[Name]int{}
+	for _, n := range Queues {
+		out[n] = 0
+	}
+	var (
+		name Name
+		n    int
+	)
+	if _, err := pgx.ForEachRow(rows, []any{&name, &n}, func() error {
+		out[name] = n
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("queue dead jobs: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}
+
 // OldestPending is how long each logical queue's oldest due job has waited,
 // zero for a queue with none.
 func (q *Queue) OldestPending(ctx context.Context) (map[Name]time.Duration, error) {

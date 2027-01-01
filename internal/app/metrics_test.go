@@ -31,18 +31,25 @@ var unmetered = noop.NewMeterProvider()
 //
 // ref: decision 0017 § "Metrics"
 var instrumentNames = []string{
+	"http.server.request.duration",
 	"infraweave.cloud.azure.rotation.failing",
+	"infraweave.db.pool.acquire_duration",
 	"infraweave.db.pool.connections",
+	"infraweave.db.size",
 	"infraweave.events.deliveries",
 	"infraweave.events.delivery_duration",
 	"infraweave.events.streams",
 	"infraweave.events.streams_ended",
 	"infraweave.features.skipped",
 	"infraweave.integrity.orphans",
+	"infraweave.objectstore.bytes",
+	"infraweave.objectstore.objects",
 	"infraweave.policy.duration",
 	"infraweave.policy.evaluations",
 	"infraweave.queue.attempts",
 	"infraweave.queue.claim_latency",
+	"infraweave.queue.dead",
+	"infraweave.queue.job.duration",
 	"infraweave.queue.jobs",
 	"infraweave.queue.oldest_pending",
 	"infraweave.ratelimit.rejections",
@@ -160,7 +167,9 @@ func (m namingMeter) Float64ObservableGauge(name string, o ...metric.Float64Obse
 	return m.Meter.Float64ObservableGauge(name, o...)
 }
 
-var ownName = regexp.MustCompile(`^infraweave(\.[a-z][a-z0-9_]*){2,}$`)
+// ownName is the form of an instrument's name: infraweave's own, or the
+// semantic convention's for an HTTP server.
+var ownName = regexp.MustCompile(`^infraweave(\.[a-z][a-z0-9_]*){2,}$|^http\.server\.`)
 
 // nameFaults are what is wrong with got, the instruments a server
 // registered, against want.
@@ -195,9 +204,6 @@ func labelFaults(t testing.TB, scrape string) []string {
 	unbounded := []string{"stack", "stack_id", "run", "run_id", "user", "user_id", "account", "account_id", "request_id"}
 	var out []string
 	for name, family := range families {
-		if !strings.HasPrefix(name, "infraweave_") {
-			continue
-		}
 		for _, m := range family.GetMetric() {
 			for _, l := range m.GetLabel() {
 				var id kernel.ULID
@@ -279,8 +285,10 @@ func TestAccMetricNames(t *testing.T) {
 	if faults := labelFaults(t, scraped); len(faults) > 0 {
 		t.Errorf("labels:\n%s", strings.Join(faults, "\n"))
 	}
-	// These two belong to the meter provider itself.
-	for _, name := range []string{"infraweave_build_info{", "infraweave_telemetry_export_failures_total{"} {
+	// These belong to the meter provider itself.
+	for _, name := range []string{
+		"infraweave_build_info{", "infraweave_telemetry_export_failures_total{", "go_goroutine_count ", "process_memory_usage_bytes ",
+	} {
 		if !strings.Contains(scraped, name) {
 			t.Errorf("the scrape has no %s", name)
 		}

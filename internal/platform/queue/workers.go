@@ -218,9 +218,9 @@ type Workers struct {
 	// the kind's feature, the infraweave.features.skipped metric.
 	// ref: decision 0011
 	skipped atomic.Int64
-	// attempts and latency are nil until Measure.
-	attempts metric.Int64Counter
-	latency  metric.Float64Histogram
+	// attempts, latency and duration are nil until Measure.
+	attempts          metric.Int64Counter
+	latency, duration metric.Float64Histogram
 }
 
 // NewWorkers runs reg's handlers on q's jobs as cfg says. wake delivers
@@ -234,13 +234,16 @@ func NewWorkers(q *Queue, reg *Registry, cfg Config, ent Entitlements, wake <-ch
 }
 
 // Measure records on meter what the workers do: each attempt's outcome, how
-// long a due job waited to be claimed, and the jobs skipped for their
-// account's entitlement.
+// long a due job waited to be claimed, how long its handler ran, and the
+// jobs skipped for their account's entitlement.
 func (w *Workers) Measure(meter metric.Meter) error {
 	attempts, attemptsErr := meter.Int64Counter("infraweave.queue.attempts",
 		metric.WithDescription("Attempts at a job, by how they ended"), metric.WithUnit("{attempt}"))
 	latency, latencyErr := meter.Float64Histogram("infraweave.queue.claim_latency",
 		metric.WithDescription("Time a job was due before a worker claimed it"), metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(.01, .05, .1, .5, 1, 5, 15, 30, 60, 300, 900))
+	duration, durationErr := meter.Float64Histogram("infraweave.queue.job.duration",
+		metric.WithDescription("Time a job's handler ran, whatever its outcome"), metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(.01, .05, .1, .5, 1, 5, 15, 30, 60, 300, 900))
 	_, skippedErr := meter.Int64ObservableCounter("infraweave.features.skipped",
 		metric.WithDescription("Jobs completed unrun because their account lacks the feature"), metric.WithUnit("{job}"),
@@ -248,10 +251,10 @@ func (w *Workers) Measure(meter metric.Meter) error {
 			o.Observe(w.skipped.Load())
 			return nil
 		}))
-	if err := errors.Join(attemptsErr, latencyErr, skippedErr); err != nil {
+	if err := errors.Join(attemptsErr, latencyErr, durationErr, skippedErr); err != nil {
 		return fmt.Errorf("queue: metrics: %w", err)
 	}
-	w.attempts, w.latency = attempts, latency
+	w.attempts, w.latency, w.duration = attempts, latency, duration
 	return nil
 }
 
@@ -442,7 +445,12 @@ func (w *Workers) run(base context.Context, j Job) {
 	defer stop()
 	kept := make(chan struct{})
 	go w.keep(hctx, j, lose, kept)
+	start := time.Now()
 	err := call(hctx, log, r.handle, j)
+	if w.duration != nil {
+		w.duration.Record(base, time.Since(start).Seconds(), metric.WithAttributes(
+			attribute.String("queue", string(r.kind.Queue)), attribute.String("kind", j.Kind)))
+	}
 	cause := context.Cause(hctx)
 	stop()
 	<-kept
