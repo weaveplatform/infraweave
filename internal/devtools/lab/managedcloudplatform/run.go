@@ -172,6 +172,8 @@ type wholeRun struct {
 	r        testinfrastructure.Run
 	result   *journal.Result
 	outcomes []ProfileOutcome
+	// began is when the run did, before any of its servers started.
+	began time.Time
 	// manifest is the deployment manifest attach wrote, which each
 	// capability profile reads under its own name.
 	manifest deployment.Manifest
@@ -188,6 +190,7 @@ func (w *wholeRun) line(message string) {
 
 // run is the whole run but its records.
 func (w *wholeRun) run(ctx context.Context) error {
+	w.began = w.p.now()
 	pre, err := w.p.Preflight(ctx, w.r)
 	if err != nil {
 		w.skip(0, SkippedPreflight)

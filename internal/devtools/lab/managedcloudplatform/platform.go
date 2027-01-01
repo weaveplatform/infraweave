@@ -80,6 +80,10 @@ type Platform struct {
 	// AuditInterval is the pause between two reads of the audit records;
 	// zero is AuditInterval.
 	AuditInterval time.Duration
+	// StartLineBound bounds the wait for a restarted server's start line
+	// to reach its cloud's log service, and StartLinePoll spaces the
+	// reads; zero is StartLineBound and StartLinePoll.
+	StartLineBound, StartLinePoll time.Duration
 	// RunState is the run-state store a teardown destroys through: it
 	// gives each stage its backend and keeps the state each destroy
 	// leaves. Down fails without one.

@@ -77,6 +77,7 @@ type Provider struct {
 	renewals    []time.Time
 	audit       []provider.AuditRecord
 	noAudit     bool
+	restarted   func()
 }
 
 var _ interface {

@@ -2,6 +2,7 @@ package managedcloudplatform
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -40,6 +41,13 @@ const uncertifiedModule = "latest"
 // controllerStartMessage is the message of the line a worker controller
 // logs as it starts, with the same attributes as the server's.
 const controllerStartMessage = "worker controller starting"
+
+// The wait for a restarted server's start line to reach its cloud's log
+// service, which takes minutes to show a line, and the pause between reads.
+const (
+	StartLineBound = 15 * time.Minute
+	StartLinePoll  = 15 * time.Second
+)
 
 // ErrFIPS is returned for a --fips run a deployed process does not prove
 // was in FIPSMode on the test binary's certified module.
@@ -147,13 +155,44 @@ func (w *wholeRun) testBinaryModule() (string, error) {
 	return module, nil
 }
 
-// serverStarts are the server processes whose start lines the hosting
-// cloud's server log holds; a log without one is an error.
+// serverStarts are the server processes of this run whose start lines the
+// hosting cloud's server log holds. A cloud can begin to collect the log
+// after the first processes start, as Azure Container Apps does, so a log
+// without one is read again once the server has restarted; one that still
+// holds none is an error.
 func (w *wholeRun) serverStarts(ctx context.Context, j journal.Deployment) ([]FIPSProcess, error) {
 	pr, err := w.p.providers().Lookup(w.env.Name)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the registry names the cloud
 	}
+	out, err := w.loggedStarts(ctx, pr, j)
+	if err != nil || len(out) > 0 {
+		return out, err
+	}
+	// A profile's credentials can be older than the cloud's CLI accepts.
+	stop := w.keepFresh(ctx)
+	defer stop()
+	w.line("the server's log holds no start line: restarting the server")
+	if err := pr.FlushCoverage(ctx, hostingDeployment(j)); err != nil {
+		return nil, fmt.Errorf("its log holds %w, and it did not restart: %w", errNoStartLine, err)
+	}
+	wait, cancel := context.WithTimeout(ctx, cmp.Or(w.p.StartLineBound, StartLineBound))
+	defer cancel()
+	for {
+		if out, err = w.loggedStarts(ctx, pr, j); err != nil || len(out) > 0 {
+			return out, err
+		}
+		if sleepUntil(wait, cmp.Or(w.p.StartLinePoll, StartLinePoll)) != nil {
+			return nil, fmt.Errorf("its log holds %w", errNoStartLine)
+		}
+	}
+}
+
+// loggedStarts reads the hosting cloud's server log once. It leaves out what
+// was logged before the run began: a log store can outlive its deployment, as
+// a Log Analytics workspace does, which Azure restores with its rows when a
+// later run creates one of the same name.
+func (w *wholeRun) loggedStarts(ctx context.Context, pr provider.Provider, j journal.Deployment) ([]FIPSProcess, error) {
 	r, err := pr.ServerLog(ctx, hostingDeployment(j), time.Time{})
 	if err != nil {
 		return nil, fmt.Errorf("read its log: %w", err)
@@ -165,10 +204,10 @@ func (w *wholeRun) serverStarts(ctx context.Context, j journal.Deployment) ([]FI
 	}
 	var out []FIPSProcess
 	for _, entry := range startLines(raw, provider.ServerStartMessage) {
+		if entry.at.Before(w.began) {
+			continue
+		}
 		out = append(out, FIPSProcess{Process: "server " + strconv.Itoa(len(out)+1), Cloud: w.env.Name, Mode: entry.mode, Module: entry.module})
-	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("its log holds %w", errNoStartLine)
 	}
 	return out, nil
 }
@@ -214,20 +253,24 @@ func (p *Platform) controllerStarts(ctx context.Context, workers deployment.Work
 }
 
 // started is what a start line reports.
-type started struct{ mode, module string }
+type started struct {
+	at           time.Time
+	mode, module string
+}
 
-// startLines are the mode and module of each JSON line of raw whose msg
+// startLines are the time, mode and module of each JSON line of raw whose msg
 // is message, in order.
 func startLines(raw []byte, message string) []started {
 	var out []started
 	for line := range bytes.Lines(raw) {
 		var entry struct {
-			Msg    string `json:"msg"`
-			Mode   string `json:"fips140"`
-			Module string `json:"fips140_module"` //nolint:tagliatelle // the log attribute's key
+			Time   time.Time `json:"time"`
+			Msg    string    `json:"msg"`
+			Mode   string    `json:"fips140"`
+			Module string    `json:"fips140_module"` //nolint:tagliatelle // the log attribute's key
 		}
 		if json.Unmarshal(line, &entry) == nil && entry.Msg == message {
-			out = append(out, started{mode: entry.Mode, module: entry.Module})
+			out = append(out, started{at: entry.Time, mode: entry.Mode, module: entry.Module})
 		}
 	}
 	return out

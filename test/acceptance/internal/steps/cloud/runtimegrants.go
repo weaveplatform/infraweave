@@ -387,7 +387,9 @@ type bucketBinding struct {
 // binding and writes the policy back under the etag it read, reading
 // again when another writer changed it in between, or when Cloud Storage
 // answers that the service account the server just created does not
-// exist: IAM propagates a new account within a minute or more.
+// exist, or that a member the policy shows as deleted is not: IAM
+// propagates a new account within a minute or more, and until then a
+// policy can name one as deleted.
 // ref: https://docs.cloud.google.com/iam/docs/service-accounts-create
 // ref: https://docs.cloud.google.com/iam/docs/access-change-propagation
 func (r *relyingPartySteps) deployedGCPGrant(ctx context.Context, email string, p deployment.RelyingParty) error {
@@ -429,7 +431,7 @@ func (r *relyingPartySteps) deployedGCPGrant(ctx context.Context, email string, 
 		case status == http.StatusOK:
 			return nil
 		case status == http.StatusPreconditionFailed && attempt < g.retries:
-		case status == http.StatusBadRequest && errorMessage(body) == "Service account "+email+" does not exist." && attempt < g.retries:
+		case status == http.StatusBadRequest && unpropagated(errorMessage(body), email) && attempt < g.retries:
 			if err := sleep(ctx, g.wait); err != nil {
 				return err
 			}
@@ -437,6 +439,14 @@ func (r *relyingPartySteps) deployedGCPGrant(ctx context.Context, email string, 
 			return fmt.Errorf("%w: writing the policy of the bucket %s answered %d %s", harness.ErrStep, bucket, status, body)
 		}
 	}
+}
+
+// unpropagated reports whether message is a refusal Cloud Storage gives only
+// until IAM has propagated a new service account: email itself, or any
+// member the bucket's policy names as deleted.
+func unpropagated(message, email string) bool {
+	return message == "Service account "+email+" does not exist." ||
+		strings.HasPrefix(message, "Deleted member '") && strings.HasSuffix(message, "' is not deleted.")
 }
 
 // addMember adds member to role's unconditional binding of pol, making
