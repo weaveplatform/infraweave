@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/cucumber/godog"
 	"github.com/getkin/kin-openapi/openapi3"
@@ -32,17 +31,15 @@ import (
 // ref: decision 0014
 type protocolSteps struct {
 	w *harness.World
-	// started is when the scenario began, and pulled each version's
-	// last_pulled_at, in unix seconds, as time passing last put it.
-	started time.Time
-	pulled  map[string]int64
+	// pulled is each version's last_pulled_at, in unix seconds, as time
+	// passing last put it.
+	pulled map[string]int64
 }
 
 func (s *protocolSteps) register(sc *godog.ScenarioContext) {
-	s.started, s.pulled = time.Now(), map[string]int64{}
+	s.pulled = map[string]int64{}
 	sc.Step(`^(\d+) seconds pass for the last pull of the version "([\w.-]+)"$`, s.pass)
-	sc.Step(`^the answer's lastPulledAt is (?:a time within the scenario's run|where time passing put the version "([\w.-]+)")$`,
-		s.lastPulled)
+	sc.Step(`^the answer's lastPulledAt is where time passing put the version "([\w.-]+)"$`, s.lastPulled)
 	sc.Step(`^the registry is asked "(GET|HEAD) ([^"]+)" with (no credential|a bearer that is no credential|`+
 		`the API key token of the (?:\w+) key|token "(?:\w+)") through ([AB])$`, s.ask)
 	sc.Step(`^the protocol answers (\d+)(?: as "([^"]+)")?(?: with the body '(.*)')?$`, s.answers)
@@ -461,9 +458,8 @@ func (s *protocolSteps) pass(ctx context.Context, seconds int, name string) erro
 	return nil
 }
 
-// lastPulled checks the last answer's lastPulledAt: a unix time between
-// the scenario's start and now, or, when name is given, the time pass
-// last put the version kept as name at.
+// lastPulled checks the last answer's lastPulledAt is the time pass last
+// put the version kept as name at.
 func (s *protocolSteps) lastPulled(name string) error {
 	r := s.w.Last()
 	var doc struct {
@@ -472,16 +468,8 @@ func (s *protocolSteps) lastPulled(name string) error {
 	if err := json.Unmarshal(r.Body, &doc); err != nil || doc.LastPulledAt == nil {
 		return fmt.Errorf("%w: lastPulledAt is unset: %d %s", harness.ErrStep, r.Status, r.Body)
 	}
-	got := *doc.LastPulledAt
-	if name != "" {
-		if want, ok := s.pulled[name]; !ok || got != want {
-			return fmt.Errorf("%w: lastPulledAt is %d, want %d", harness.ErrStep, got, want)
-		}
-		return nil
-	}
-	if now := time.Now().Unix(); got < s.started.Unix() || got > now {
-		return fmt.Errorf("%w: lastPulledAt %d is outside the scenario's run, %d to %d", harness.ErrStep, got,
-			s.started.Unix(), now)
+	if want, ok := s.pulled[name]; !ok || *doc.LastPulledAt != want {
+		return fmt.Errorf("%w: lastPulledAt is %d, want %d", harness.ErrStep, *doc.LastPulledAt, want)
 	}
 	return nil
 }

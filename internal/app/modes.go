@@ -110,10 +110,7 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger, m Mode) error {
 // runObserved is Run with c checked and its telemetry built: scrape answers
 // GET /metrics, every instrument is created on meters, and requests and jobs
 // start their traces on tracers.
-func runObserved(
-	ctx context.Context, c config.Config, log *slog.Logger, m Mode,
-	scrape http.Handler, meters metric.MeterProvider, tracers trace.TracerProvider,
-) error {
+func runObserved(ctx context.Context, c config.Config, log *slog.Logger, m Mode, scrape http.Handler, meters metric.MeterProvider, tracers trace.TracerProvider) error {
 	// Every mode Run starts seals, so each needs the KEK; migrate and
 	// version never call Run.
 	provider, closeKEK, err := openKEK(ctx, c.Secrets.KEK)

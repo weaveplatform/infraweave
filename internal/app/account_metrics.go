@@ -63,10 +63,7 @@ func tenant(a accessapi.InstallationAccount) observe.Tenant {
 
 // eachAccount reads one figure of every account, accountReads at a time, and
 // labels it with its tenant.
-func eachAccount[T any](
-	ctx context.Context, d Domains,
-	read func(context.Context, accessapi.InstallationAccount) (T, error), label func(*T, observe.Tenant),
-) ([]T, error) {
+func eachAccount[T any](ctx context.Context, d Domains, read func(context.Context, accessapi.InstallationAccount) (T, error), label func(*T, observe.Tenant)) ([]T, error) {
 	accounts, err := d.Access.InstallationAccounts(ctx)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the domain names the read
