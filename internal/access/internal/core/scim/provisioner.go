@@ -11,17 +11,18 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/sso"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 )
 
 // The organization trail's actions on provisioned users and groups, and
 // the resource types they affect.
 const (
-	ActionUserCreate  = "scim_user.create"
-	ActionUserUpdate  = "scim_user.update"
-	ActionUserDelete  = "scim_user.delete"
-	ActionGroupCreate = "scim_group.create"
-	ActionGroupUpdate = "scim_group.update"
-	ActionGroupDelete = "scim_group.delete"
+	ActionUserCreate  = audit.SCIMUserCreate
+	ActionUserUpdate  = audit.SCIMUserUpdate
+	ActionUserDelete  = audit.SCIMUserDelete
+	ActionGroupCreate = audit.SCIMGroupCreate
+	ActionGroupUpdate = audit.SCIMGroupUpdate
+	ActionGroupDelete = audit.SCIMGroupDelete
 	ResourceUser      = "SCIM_USER"
 	ResourceGroup     = "SCIM_GROUP"
 )

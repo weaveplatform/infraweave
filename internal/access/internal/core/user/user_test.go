@@ -160,7 +160,7 @@ func newWorld() *world {
 		s: &store{acct: acct, users: map[kernel.MemberID]user.User{}},
 		p: kernel.Principal{
 			Kind: kernel.PrincipalUser, OrganizationID: kernel.NewOrganizationID(),
-			AccountID: acct, MemberID: kernel.NewMemberID(), Login: "alice",
+			AccountID: acct, MemberID: kernel.NewMemberID(), Login: "alice", Source: "oidc", Identity: "alice",
 		},
 	}
 	w.svc = user.NewService(user.Deps{
@@ -233,7 +233,7 @@ func TestUnitUserInvite(t *testing.T) {
 	}
 	e := w.s.trail[0]
 	var body map[string]string
-	if e.Action != user.ActionInvite || e.RemoteIP != "192.0.2.1" || e.Actor.Username != "alice" ||
+	if e.Action != user.ActionInvite || e.RemoteIP != "192.0.2.1" || e.Actor.Username != "oidc::alice" ||
 		e.AccountID != w.p.AccountID.ULID || json.Unmarshal(e.Body, &body) != nil ||
 		body["username"] != "bob" {
 		t.Errorf("entry = %+v", e)

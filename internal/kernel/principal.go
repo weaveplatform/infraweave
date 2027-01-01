@@ -69,6 +69,20 @@ func ParsePrincipalKind(s string) (PrincipalKind, error) {
 	return "", fmt.Errorf("%w: %q", ErrPrincipalKind, s)
 }
 
+// The sources of an audit trail's actors beside the identity provider kinds,
+// whose lower-case names a member's sign-in gives.
+//
+// ref: decision 0015 § "Audit trail"
+const (
+	SourceAPIKey       = "api"
+	SourceSCIM         = "scim"
+	SourceOperator     = "operator"
+	SourceBreakGlass   = "break-glass"
+	SourceOrganization = "organization"
+	SourceSlack        = "slack"
+	SourceTeams        = "teams"
+)
+
 // Principal is who a request acts as. ActorID is the user, API key,
 // organization key or run, and the organization for break_glass;
 // anonymous has none. A principal names the organization it
@@ -89,6 +103,14 @@ type Principal struct {
 	Login string
 	Name  string
 	Teams []string
+	// Source and Identity name the actor in an audit trail as
+	// <source>::<identity>: where its identity comes from, such as github,
+	// oidc, api or slack, and its login or ID there. A run, a worker and a
+	// runner have none.
+	//
+	// ref: decision 0015 § "Audit trail"
+	Source   string
+	Identity string
 	// Admin is whether the session's actor is an account admin.
 	Admin bool
 	// Channel is the session's channel, such as UNKNOWN or WEB.

@@ -87,7 +87,7 @@ func TestAccDeliveryReplayAtomicity(t *testing.T) {
 			var actor, resource, ip string
 			if err := w.f.db.QueryRow(t.Context(), `SELECT actor_username,affected_id,remote_ip FROM audit_trail_entries WHERE account_id=$1 AND action='vcs_integration.replay_delivery'`, w.f.acct).
 				Scan(&actor, &resource, &ip); err != nil ||
-				actor != w.f.admin.Login ||
+				actor != "oidc::admin" ||
 				resource != w.id.String() ||
 				ip != "192.0.2.41" {
 				t.Fatal("replay audit lost caller", actor, resource, ip, err)

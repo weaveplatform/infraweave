@@ -84,7 +84,7 @@ func newHoldWorldConfig(t *testing.T, c config.Config) holdWorld {
 	if err := d.Features.Seed(ctx); err != nil {
 		t.Fatal(err)
 	}
-	op := kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOperator})
+	op := kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOperator, Source: "api", Identity: "key"})
 	if _, err := d.Access.OperatorAPI().
 		OrganizationCreate(op, opapi.OrganizationCreateRequestObject{
 			Body: &opapi.OrganizationCreateInput{
@@ -138,6 +138,7 @@ func newHoldWorldConfig(t *testing.T, c config.Config) holdWorld {
 	admin := kernel.WithPrincipal(ctx, kernel.Principal{
 		Kind: kernel.PrincipalUser, ActorID: member.ULID,
 		OrganizationID: org, AccountID: acct, MemberID: member,
+		Source: "api", Identity: "key",
 	})
 	return holdWorld{
 		d: d, db: db, keys: keys, blobs: b, q: q, acct: acct, kept: kept, gone: gone,

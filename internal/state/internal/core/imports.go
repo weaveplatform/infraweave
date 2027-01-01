@@ -8,6 +8,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -17,7 +18,7 @@ import (
 // ActionImport is the audit action of a state import.
 //
 // ref: decision 0010 § "Upload, import and download URLs"
-const ActionImport = "stack.state_import"
+const ActionImport = audit.StackStateImport
 
 // invalidDetail is the detail of an import's *kernel.Invalid, whose
 // field names the check that refused it.
@@ -219,7 +220,7 @@ func refused(pointer, reason, message string) error {
 	}}}
 }
 
-// username is the name an import and the audit trail record of p: its
+// username is the name an import records of p: its
 // login, or its actor's ID when it has none.
 func username(p kernel.Principal) string {
 	if p.Login != "" {
@@ -242,7 +243,7 @@ func imported(p kernel.Principal, remoteIP string, v Version) kernel.AuditEntry 
 	}{DefaultName, v.ID.String(), v.ClientEncrypted})
 	return kernel.AuditEntry{
 		AccountID: p.AccountID.ULID,
-		Actor:     actorOf(p),
+		Actor:     audit.ActorOf(p),
 		Action:    ActionImport,
 		EventType: "UPDATE",
 		AffectedResource: kernel.AuditResource{

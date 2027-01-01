@@ -531,6 +531,7 @@ components:
           description: At most 100 characters, not blank.
           type: string
         secret:
+          writeOnly: true
           description: The OIDC or GitHub OAuth client secret, which is stored sealed and never answered.
           type: string
         settings:
@@ -554,6 +555,7 @@ components:
           description: At most 100 characters, not blank.
           type: string
         secret:
+          writeOnly: true
           description: A new OIDC or GitHub OAuth client secret.
           type: string
         settings:
@@ -640,6 +642,9 @@ paths:
         limits below the installation's. A session limit needs the mfa feature; one that is not
         positive or is above the installation's answers 422 validation-failed naming it.
       operationId: organizationUpdate
+      x-infraweave-audit-action: organization.update
+      x-infraweave-audit-resource-type: ORGANIZATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -730,6 +735,9 @@ paths:
         first account admin and the account admits it. A slug another account of any organization holds
         answers 409 already-exists, and an admin that is no active member of the organization 422.
       operationId: organizationAccountCreate
+      x-infraweave-audit-action: account.create
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -781,6 +789,9 @@ paths:
         Delete an account of the organization and everything the access domain holds for it, revoking its
         sessions. Deleting the organization's last account answers 409 invalid-state.
       operationId: organizationAccountDelete
+      x-infraweave-audit-action: account.delete
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -824,6 +835,9 @@ paths:
       description: |-
         Rename an account of the organization; its slug never changes.
       operationId: organizationAccountUpdate
+      x-infraweave-audit-action: account.update
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -875,6 +889,9 @@ paths:
         Claim an unclaimed account: the member the body names becomes its first account admin and the
         account admits it. A claimed account stays claimed, so claiming it again answers 409 invalid-state.
       operationId: organizationAccountClaim
+      x-infraweave-audit-action: account.claim
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -929,6 +946,9 @@ paths:
         Clear an account limit, so the organization's pool alone applies to the account. Clearing none is
         no change. It answers the account's use of every limit.
       operationId: organizationAccountLimitClear
+      x-infraweave-audit-action: account.limit_clear
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -975,6 +995,9 @@ paths:
         A value above the pool as it applies now, a negative value or a name that is no limit answers 422
         validation-failed naming the limit. It answers the account's use of every limit.
       operationId: organizationAccountLimitSet
+      x-infraweave-audit-action: account.limit_set
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -1065,6 +1088,9 @@ paths:
         provider of a kind is that kind's default. An OIDC provider needs the oidc-sso feature and a SAML
         provider saml-sso; a SAML provider's service provider signing key, RSA-2048, is generated.
       operationId: organizationIdentityProviderCreate
+      x-infraweave-audit-action: identity_provider.create
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -1117,6 +1143,9 @@ paths:
         signed in through it. Deleting a kind's default makes the oldest remaining provider of the kind its
         default.
       operationId: organizationIdentityProviderDelete
+      x-infraweave-audit-action: identity_provider.delete
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -1159,6 +1188,9 @@ paths:
         Change an identity provider's name, claim mapping, secret, or SAML metadata or metadata URL. A
         member the patch leaves out keeps its value.
       operationId: organizationIdentityProviderUpdate
+      x-infraweave-audit-action: identity_provider.update
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -1213,6 +1245,9 @@ paths:
         Make an identity provider the default of its kind, in place of the one that was. Making the default
         the default is no change.
       operationId: organizationIdentityProviderSetDefault
+      x-infraweave-audit-action: identity_provider.set_default
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -1303,6 +1338,9 @@ paths:
         Create an organization key. The answer carries its secret, which no later answer does; only its
         SHA-256 is stored. Its token reaches the Organization tag alone and takes no seat.
       operationId: organizationKeyCreate
+      x-infraweave-audit-action: organization_key.create
+      x-infraweave-audit-resource-type: ORGANIZATION_KEY
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -1353,6 +1391,9 @@ paths:
       description: |-
         Delete an organization key, revoking every session of its tokens.
       operationId: organizationKeyDelete
+      x-infraweave-audit-action: organization_key.delete
+      x-infraweave-audit-resource-type: ORGANIZATION_KEY
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -1396,6 +1437,9 @@ paths:
         Disable an organization key, revoking every session of its tokens. Disabling a disabled key is no
         change.
       operationId: organizationKeyDisable
+      x-infraweave-audit-action: organization_key.disable
+      x-infraweave-audit-resource-type: ORGANIZATION_KEY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -1525,6 +1569,9 @@ paths:
         Deactivate a member: it signs in no more, its sessions are revoked, its personal API keys are
         disabled as DEPROVISIONED, and it holds no seat. Deactivating a deactivated member is no change.
       operationId: organizationMemberDeactivate
+      x-infraweave-audit-action: member.deactivate
+      x-infraweave-audit-resource-type: MEMBER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -1580,6 +1627,9 @@ paths:
         deactivated member or a member without an identity 422 validation-failed; and a pair that has an
         open link already 409 already-exists.
       operationId: organizationMemberLinkCreate
+      x-infraweave-audit-action: member.link_create
+      x-infraweave-audit-resource-type: MEMBER
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -1634,6 +1684,9 @@ paths:
         Revoke a member's organization role organization-admin. Revoking a role the member does not hold
         is no change.
       operationId: organizationAdminRevoke
+      x-infraweave-audit-action: member.organization_admin_revoke
+      x-infraweave-audit-resource-type: MEMBER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -1676,6 +1729,9 @@ paths:
         Grant a member the organization role organization-admin, which reaches the Organization tag and
         no account's data. Granting a role the member holds is no change.
       operationId: organizationAdminGrant
+      x-infraweave-audit-action: member.organization_admin_grant
+      x-infraweave-audit-resource-type: MEMBER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization

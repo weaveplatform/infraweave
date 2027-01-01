@@ -51,6 +51,10 @@ type Session struct {
 	// independently of the member's other linked identities.
 	IdentityProviderID kernel.ULID
 	IDPSubject         *string
+	// IdentitySource is the provider's kind as an audit trail names it:
+	// oidc, saml or github. It is the provider's, read with the session,
+	// not the session's own.
+	IdentitySource string
 	// IDPSID is the provider's session the ID token named as sid, which a
 	// back-channel logout ends the session by; empty when it named none.
 	IDPSID string
@@ -121,7 +125,41 @@ func (s Session) Principal() kernel.Principal {
 		Admin:          s.Admin,
 		Channel:        string(s.Channel),
 		Scopes:         s.Scopes,
+		Source:         s.source(),
+		Identity:       s.identity(),
 	}
+}
+
+// source and identity name the session's actor in an audit trail: a member
+// by the login its identity provider asserted, an API key by its ID and any
+// other by the login its session has. A run has neither.
+func (s Session) source() string {
+	switch s.ActorKind {
+	case kernel.PrincipalUser:
+		return s.IdentitySource
+	case kernel.PrincipalAPIKey:
+		return kernel.SourceAPIKey
+	case kernel.PrincipalOrganization:
+		return kernel.SourceOrganization
+	case kernel.PrincipalBreakGlass:
+		return kernel.SourceBreakGlass
+	case kernel.PrincipalOperator:
+		return kernel.SourceOperator
+	case kernel.PrincipalSCIM:
+		return kernel.SourceSCIM
+	case kernel.PrincipalRun, kernel.PrincipalWorker, kernel.PrincipalRunner, kernel.PrincipalAnonymous, kernel.PrincipalChat:
+	}
+	return ""
+}
+
+func (s Session) identity() string {
+	switch {
+	case s.source() == "":
+		return ""
+	case s.ActorKind == kernel.PrincipalAPIKey:
+		return s.ActorID.String()
+	}
+	return s.Login
 }
 
 // keyPrefix starts a session's message on infraweave_invalidate.

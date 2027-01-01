@@ -11,6 +11,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -287,7 +288,7 @@ func unlocked(p kernel.Principal, remoteIP string, w Workspace, held []Lock) ker
 	}{w.Name, w.ID.String(), released})
 	return kernel.AuditEntry{
 		AccountID: p.AccountID.ULID,
-		Actor:     actorOf(p),
+		Actor:     audit.ActorOf(p),
 		Action:    ActionBreakLock,
 		EventType: "DELETE",
 		AffectedResource: kernel.AuditResource{
@@ -295,14 +296,4 @@ func unlocked(p kernel.Principal, remoteIP string, w Workspace, held []Lock) ker
 		},
 		RemoteIP: remoteIP,
 	}
-}
-
-// actorOf is the actor of an entry p's call records: a run's in-run
-// token acts as the administrative run it is, under Actor, and any other
-// caller under its username.
-func actorOf(p kernel.Principal) kernel.AuditActor {
-	if p.Kind == kernel.PrincipalRun {
-		return kernel.AuditActor{Username: Actor, Run: p.ActorID}
-	}
-	return kernel.AuditActor{Username: username(p)}
 }

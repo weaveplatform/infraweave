@@ -168,7 +168,7 @@ func open(in connecting.Installation) *world {
 }
 
 func admin() kernel.Principal {
-	return kernel.Principal{AccountID: kernel.AccountID{ULID: kernel.NewULID()}, ActorID: kernel.NewULID(), Login: "ada"}
+	return kernel.Principal{AccountID: kernel.AccountID{ULID: kernel.NewULID()}, ActorID: kernel.NewULID(), Login: "ada", Source: "oidc", Identity: "ada"}
 }
 
 func own(name string) connecting.Input {
@@ -446,7 +446,7 @@ func TestUnitNoSecretIsAudited(t *testing.T) {
 	actions := make([]string, 0, len(w.store.audits))
 	for _, e := range w.store.audits {
 		actions = append(actions, e.Action)
-		if raw := fmt.Sprintf("%+v %s", e, e.AffectedResource.Metadata); strings.Contains(raw, "secret") || strings.Contains(raw, "token-of") || e.Actor.Username != "ada" {
+		if raw := fmt.Sprintf("%+v %s", e, e.AffectedResource.Metadata); strings.Contains(raw, "secret") || strings.Contains(raw, "token-of") || e.Actor.Username != "oidc::ada" {
 			t.Errorf("the entry holds %s", raw)
 		}
 	}

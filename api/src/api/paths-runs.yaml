@@ -759,6 +759,9 @@ paths:
         dependency waiting; once a dependency is FINISHED, FAILED or
         SKIPPED, every later mark of it is refused.
       operationId: runExternalDependencyMarkAsCompleted
+      x-infraweave-audit-action: run.complete_external_dependency
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       x-infraweave-action: SPACE_WRITE
       x-infraweave-subject: any
@@ -827,6 +830,9 @@ paths:
         deleted, and a commit its repository lacks, refuse the whole batch, each at
         its entry's pointer.
       operationId: runTriggerBatch
+      x-infraweave-audit-action: run.trigger
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: RUN_TRIGGER
       x-infraweave-subject: any
@@ -1345,6 +1351,7 @@ paths:
         Offset paging trades keyset's stability for random access, so pages can
         skip or repeat rows if runs are created or deleted mid-scan.
       operationId: searchRuns
+      x-infraweave-audit-action: none
       x-infraweave-feature: runs
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -1397,6 +1404,7 @@ paths:
         runs the predicates keep hold and how many hold each. Only runs of
         stacks in spaces the caller may read are counted.
       operationId: searchRunsSuggestions
+      x-infraweave-audit-action: none
       x-infraweave-feature: runs
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -1455,6 +1463,9 @@ paths:
         since its last destroy run finished. So is a Stack that is disabled,
         has no commit to run on yet, or another caller has locked.
       operationId: runDestroyTrigger
+      x-infraweave-audit-action: run.trigger_destroy
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: RUN_DESTROY_TRIGGER
       x-infraweave-subject: path:stackId:stack
@@ -1514,6 +1525,7 @@ paths:
         previews; a module's proposal checks its own. The upload expires a
         day after it starts unless a run is proposed on it.
       operationId: uploadLocalWorkspace
+      x-infraweave-audit-action: none
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -1579,6 +1591,9 @@ paths:
     post:
       description: Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation. The path takes a module's ID as it takes a stack's, for a review of one of the module's test runs.
       operationId: runReview
+      x-infraweave-audit-action: run.review
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -1642,6 +1657,9 @@ paths:
         applies its plan. If the Run ID is not passed, the Run that holds the
         stack's lock, which blocks the stack's other runs, is confirmed.
       operationId: runConfirm
+      x-infraweave-audit-action: run.confirm
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -1707,6 +1725,9 @@ paths:
         applying its plan and releases the stack's lock. If the Run ID is not
         passed, the Run that holds the stack's lock is discarded.
       operationId: runDiscard
+      x-infraweave-audit-action: run.discard
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -1773,6 +1794,9 @@ paths:
         of its own. The answer lists the runs discarded, and the IDs of those
         another change moved on before they could be.
       operationId: runDiscardAll
+      x-infraweave-audit-action: run.discard_all
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -1839,6 +1863,9 @@ paths:
         with no environment variable overrides, answers its run while that
         has not ended; a proposal with overrides always creates a run.
       operationId: runProposeLocalWorkspace
+      x-infraweave-audit-action: run.propose_local_workspace
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -1905,6 +1932,9 @@ paths:
         stack's other runs, also needs RUN_CANCEL_BLOCKING, and releases the
         lock.
       operationId: runCancel
+      x-infraweave-audit-action: run.cancel
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -1975,6 +2005,9 @@ paths:
         answer is the comment; the run's reads answer its comments, oldest
         first.
       operationId: runComment
+      x-infraweave-audit-action: run.comment
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -2050,6 +2083,9 @@ paths:
         left it, the answer is a 409 that names the run's state. A run
         already killed is answered as it is.
       operationId: runKill
+      x-infraweave-audit-action: run.kill
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -2121,6 +2157,9 @@ paths:
         deleted. Needs SPACE_ADMIN on the account's root space. Deleting the
         logs of a run whose logs are already deleted answers the run as it is.
       operationId: runLogsDelete
+      x-infraweave-audit-action: run.delete_logs
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -2183,6 +2222,9 @@ paths:
         Sets the priority preset of a run that has not ended.
         Controls run scheduling priority with named presets.
       operationId: runPrioritySet
+      x-infraweave-audit-action: run.set_priority
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       x-infraweave-action: RUN_PRIORITIZE_SET
       x-infraweave-subject: path:runId:run
@@ -2256,6 +2298,9 @@ paths:
         than the stack's tracked commit; canPromote and promoteBlocker say
         whether and why not. The answer is the tracked run.
       operationId: runPromote
+      x-infraweave-audit-action: run.promote
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -2326,6 +2371,9 @@ paths:
         resolves it afresh. An existing unended run of the same type and
         commit is answered instead when the retry has no variable overrides.
       operationId: runRetry
+      x-infraweave-audit-action: run.retry
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -2394,6 +2442,9 @@ paths:
         A run already asked to stop is answered as it is, and its worker
         gets one SIGINT.
       operationId: runStop
+      x-infraweave-audit-action: run.stop
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -2469,6 +2520,9 @@ paths:
         in any other state is refused with a 409 that names its state. The
         answer is the run.
       operationId: runTargetedReplan
+      x-infraweave-audit-action: run.targeted_replan
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: targeted-replan
       parameters:
         - in: path

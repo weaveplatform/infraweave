@@ -196,6 +196,12 @@ func ActionsFile(dir, catalogue, out string, check bool) error {
 	if err != nil {
 		return err
 	}
+	return writeOrCheck(out, gen, check)
+}
+
+// writeOrCheck writes gen to out, or, with check, reports an out that
+// differs.
+func writeOrCheck(out string, gen []byte, check bool) error {
 	if check {
 		if got, err := os.ReadFile(out); err != nil || !bytes.Equal(got, gen) {
 			return fmt.Errorf("%w: %s (run make generate)", refgen.ErrDrift, out)

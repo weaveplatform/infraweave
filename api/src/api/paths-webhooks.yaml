@@ -9,6 +9,7 @@ components:
           type: string
         value:
           type: string
+          writeOnly: true
       required:
         - key
         - value
@@ -145,6 +146,7 @@ components:
           x-terraform:
             - spacelift_named_webhook.retry_on_failure
         secret:
+          writeOnly: true
           description: >-
             Signs each request's body, with HMAC-SHA256 in `X-Signature-256` and with
             HMAC-SHA1 in `X-Signature`. It is never answered.
@@ -283,6 +285,9 @@ paths:
         Creates a webhook in a space. Its ID is made from its name and stays when it is renamed. No
         answer holds the secret or a secret header value.
       operationId: namedWebhooksIntegrationCreate
+      x-infraweave-audit-action: named_webhook.create
+      x-infraweave-audit-resource-type: NAMED_WEBHOOKS_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: webhooks
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:space
@@ -344,6 +349,9 @@ paths:
     delete:
       description: Deletes a webhook with its secret headers. Deliveries that still wait fail as not found.
       operationId: namedWebhooksIntegrationDelete
+      x-infraweave-audit-action: named_webhook.delete
+      x-infraweave-audit-resource-type: NAMED_WEBHOOKS_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: webhooks
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
@@ -445,6 +453,9 @@ paths:
     patch:
       description: Change the members of NamedWebhooksIntegrationInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through namedWebhooksIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: namedWebhooksIntegrationPatch
+      x-infraweave-audit-action: named_webhook.update
+      x-infraweave-audit-resource-type: NAMED_WEBHOOKS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: webhooks
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
@@ -510,6 +521,9 @@ paths:
         secret it has; a new one replaces it. Switching a webhook on again starts its count of
         failed deliveries anew. A move to another space also needs that space's admin.
       operationId: namedWebhooksIntegrationUpdate
+      x-infraweave-audit-action: named_webhook.update
+      x-infraweave-audit-resource-type: NAMED_WEBHOOKS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: webhooks
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
@@ -580,6 +594,9 @@ paths:
     post:
       description: Removes secret headers from a webhook. A name it does not have changes nothing.
       operationId: namedWebhooksIntegrationDeleteHeaders
+      x-infraweave-audit-action: named_webhook.delete_headers
+      x-infraweave-audit-resource-type: NAMED_WEBHOOKS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: webhooks
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
@@ -645,6 +662,9 @@ paths:
         Adds secret headers to a webhook's requests, or replaces the values of those it has. A
         name keeps its case, and two names that differ in case are two headers.
       operationId: namedWebhooksIntegrationSetHeaders
+      x-infraweave-audit-action: named_webhook.set_headers
+      x-infraweave-audit-resource-type: NAMED_WEBHOOKS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: webhooks
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
@@ -710,6 +730,7 @@ paths:
     post:
       description: Searches the webhooks of the spaces the caller may read.
       operationId: searchNamedWebhooksIntegrations
+      x-infraweave-audit-action: none
       x-infraweave-feature: webhooks
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -760,6 +781,7 @@ paths:
         The fields a webhook search filters and orders by, with the values the
         webhooks the predicates keep hold and how many hold each.
       operationId: searchNamedWebhooksIntegrationsSuggestions
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:

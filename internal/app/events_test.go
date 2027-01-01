@@ -178,7 +178,7 @@ func (w eventWorld) consume(t *testing.T, event outbox.Event) (func(context.Cont
 }
 
 func (w eventWorld) delete(ctx context.Context) error {
-	ctx = kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOperator})
+	ctx = kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOperator, Source: "api", Identity: "key"})
 	_, err := w.d.Access.OperatorAPI().OrganizationDelete(ctx, opapi.OrganizationDeleteRequestObject{Organization: "hold"})
 	return err
 }

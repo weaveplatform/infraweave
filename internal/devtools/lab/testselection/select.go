@@ -76,7 +76,8 @@ var (
 	// make verify-generate diffs each output directory.
 	generatedDirs = []string{"api", "docs/data", "internal/platform/gen", "internal/agent/wire", "pkg/client", "internal/platform/runnerimages"}
 	// generatedFiles: the single files make generate reads or writes: the
-	// dataview outputs, specref actions' catalogue and output, the worker
+	// dataview outputs, specref actions' catalogue and output, specref
+	// audit-actions' output, the worker
 	// chart's CRD that workerchart reads, its values and the schema it
 	// writes, and what infraweave-image runner generate reads (versions.json,
 	// the image lock, the Ansible dependency lock) and renders (each runner
@@ -84,6 +85,7 @@ var (
 	generatedFiles = []string{
 		"docs/implementation/tiers.md", "internal/features/catalogue.gen.go",
 		"internal/access/api/actions.yaml", "internal/access/api/actions.gen.go",
+		"internal/platform/audit/actions.gen.go",
 		"deploy/helm/infraweave-workers/crds/workerpools.yaml", "deploy/helm/infraweave-workers/values.yaml",
 		"deploy/helm/infraweave-workers/values.schema.json",
 		"deploy/images/versions.json", "deploy/images/images.lock.json", "deploy/images/runner-ansible/requirements.lock",

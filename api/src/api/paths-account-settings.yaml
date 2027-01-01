@@ -376,6 +376,9 @@ paths:
         Members stay in the organization. An account not marked for deletion,
         or the organization's last account, answers 409 invalid-state.
       operationId: accountConfirmDelete
+      x-infraweave-audit-action: account.delete
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -424,6 +427,9 @@ paths:
         Ask the account's admins to enable personal API keys. The request is
         recorded in the account's audit trail; no message is delivered.
       operationId: accountRequestPersonalApiKeysEnabling
+      x-infraweave-audit-action: account.request_personal_api_keys_enabling
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: NONE
       x-infraweave-feature: account-settings
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -474,6 +480,9 @@ paths:
         deletes nothing: a preview's background work pauses and its stored
         options read as their defaults until the account opts in again.
       operationId: accountSetFeaturePreviewsEnabled
+      x-infraweave-audit-action: account.set_feature_previews_enabled
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -533,6 +542,9 @@ paths:
         else answers 422 validation-failed naming the entry. There is no
         built-in list of client hosts.
       operationId: accountSetOAuthRedirectAllowlist
+      x-infraweave-audit-action: account.set_oauth_redirect_allowlist
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -599,6 +611,9 @@ paths:
         {callerType}, {callerId}, {runId}, {runType} and {scope}; anything
         else answers 422 validation-failed naming the offending part.
       operationId: accountSetOIDCSubjectTemplate
+      x-infraweave-audit-action: account.set_oidc_subject_template
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: oidc-federation
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -656,6 +671,9 @@ paths:
         enabled false and disableExistingKeys true, every personal key of the
         account is disabled and its sessions revoked.
       operationId: accountSetPersonalApiKeysEnabled
+      x-infraweave-audit-action: account.set_personal_api_keys_enabled
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -717,6 +735,9 @@ paths:
         administer. The spaces they create always inherit their parent's
         entities.
       operationId: accountToggleAllowNonAdminSpaceCreation
+      x-infraweave-audit-action: account.toggle_allow_non_admin_space_creation
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -768,6 +789,9 @@ paths:
         forbidden. Only a human session, a member's or the break-glass
         admin's, may flip it.
       operationId: accountToggleAPIKeyManagementFromNonHumans
+      x-infraweave-audit-action: account.toggle_api_key_management_from_non_humans
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -816,6 +840,9 @@ paths:
         Mark the account for deletion, recording the reason and description,
         or clear the mark; answers whether the account is now marked.
       operationId: accountToggleDeletionMark
+      x-infraweave-audit-action: account.toggle_deletion_mark
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -869,6 +896,9 @@ paths:
         Record the account's answer to the survey of how it heard of the
         product, and answer it.
       operationId: accountUpdateAwarenessSourceSurvey
+      x-infraweave-audit-action: account.update_awareness_source_survey
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -929,6 +959,9 @@ paths:
         characters, or holding a space or a control character, answers 422
         validation-failed. The answer is the images as stored.
       operationId: accountUpdateDefaultWorkerPoolRunnerImages
+      x-infraweave-audit-action: account.update_default_worker_pool_runner_images
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -986,6 +1019,9 @@ paths:
         an e-mail address answers 422 validation-failed; an empty one clears
         it.
       operationId: accountUpdateSecurityEmail
+      x-infraweave-audit-action: account.update_security_email
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -1255,6 +1291,9 @@ paths:
         not personal or a run, answers 403 forbidden; a personal API key
         sets its owner's setting.
       operationId: featurePreviewSetPersonalEnabled
+      x-infraweave-audit-action: user.set_feature_previews_enabled
+      x-infraweave-audit-resource-type: USER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -1310,6 +1349,9 @@ paths:
         its owner's setting. A key that names no feature in preview answers
         404.
       operationId: featurePreviewSetPersonalFeatureEnabled
+      x-infraweave-audit-action: user.set_feature_preview_enabled
+      x-infraweave-audit-resource-type: USER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -1581,6 +1623,9 @@ paths:
         administration only for its current session, without extending its
         lifetime. Setting the current strategy again is a no-op.
       operationId: accountUpdateAuthorizationScheme
+      x-infraweave-audit-action: account.update_authorization_scheme
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account

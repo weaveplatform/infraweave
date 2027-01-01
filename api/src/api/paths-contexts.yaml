@@ -276,6 +276,9 @@ paths:
         the context's autoattach label made is refused; removing the label
         from the context, or the label it names from the stack, detaches it.
       operationId: contextDetach
+      x-infraweave-audit-action: context.detach
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: contexts
       x-infraweave-action: STACK_CONTEXT_DETACH
       x-infraweave-subject: path:attachmentId:context_attachment
@@ -373,6 +376,9 @@ paths:
         CONTEXT_CREATE_PLAINTEXT creates one without write-only config
         elements alone.
       operationId: contextCreateV2
+      x-infraweave-audit-action: context.create
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: contexts
       x-infraweave-action: [CONTEXT_CREATE, CONTEXT_CREATE_PLAINTEXT]
       x-infraweave-subject: body:space
@@ -435,6 +441,9 @@ paths:
         attachment its autoattach label made never refuses it. The delete
         removes every attachment.
       operationId: contextDelete
+      x-infraweave-audit-action: context.delete
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: contexts
       x-infraweave-action: CONTEXT_DELETE
       x-infraweave-subject: path:contextId:context
@@ -541,6 +550,9 @@ paths:
     patch:
       description: Change the members of ContextUpdateV2Request that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through contextUpdateV2, so it validates and persists as the PUT does.
       operationId: contextPatch
+      x-infraweave-audit-action: context.update
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: contexts
       x-infraweave-action: CONTEXT_UPDATE
       x-infraweave-subject: path:contextId:context
@@ -609,6 +621,9 @@ paths:
         refused with 422 when a stack attached to the context could no
         longer reach it.
       operationId: contextUpdateV2
+      x-infraweave-audit-action: context.update
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: contexts
       x-infraweave-action: CONTEXT_UPDATE
       x-infraweave-subject: path:contextId:context
@@ -788,6 +803,9 @@ paths:
         write the elements of their kind alone, and replacing an element of
         the other kind takes both.
       operationId: contextConfigAdd
+      x-infraweave-audit-action: context.add_config
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: contexts
       x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_ADD_PLAINTEXT_CONFIG, CONTEXT_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
@@ -876,6 +894,9 @@ paths:
         CONTEXT_DELETE_PLAINTEXT_CONFIG and CONTEXT_DELETE_SECRET_CONFIG
         each delete the elements of their kind alone.
       operationId: contextConfigDelete
+      x-infraweave-audit-action: context.delete_config
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: contexts
       x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_DELETE_PLAINTEXT_CONFIG, CONTEXT_DELETE_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
@@ -934,6 +955,9 @@ paths:
         CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind
         alone, and replacing an element of the other kind takes both.
       operationId: contextConfigSet
+      x-infraweave-audit-action: context.set_config
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: contexts
       x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_ADD_PLAINTEXT_CONFIG, CONTEXT_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
@@ -1005,6 +1029,7 @@ paths:
   /contexts/search:
     post:
       operationId: searchContexts
+      x-infraweave-audit-action: none
       x-infraweave-feature: contexts
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -1056,6 +1081,7 @@ paths:
         the contexts the predicates keep hold and how many hold each. Only
         contexts in spaces the caller may read are counted.
       operationId: searchContextsSuggestions
+      x-infraweave-audit-action: none
       x-infraweave-feature: contexts
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -1108,6 +1134,9 @@ paths:
         the stack's space and the ancestors it inherits from is refused
         with 422.
       operationId: contextAttach
+      x-infraweave-audit-action: context.attach
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: contexts
       x-infraweave-action: [STACK_CONTEXT_ATTACH, STACK_MANAGE]
       x-infraweave-forbidden: "unauthorized: you need 'Stack context attach' or 'Stack manage' permission or Space admin role to attach contexts to this stack"

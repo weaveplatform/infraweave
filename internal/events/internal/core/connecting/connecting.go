@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 )
 
@@ -170,7 +171,9 @@ func New(d Deps) *Service {
 		d.Now = time.Now
 	}
 	d.Public = strings.TrimSuffix(d.Public, "/")
-	return &Service{d: d, own: Own[App, Credentials]{Store: d.Store, Atomic: d.Atomic, Action: "slack_app_config", Missing: ErrNoApp}}
+	return &Service{d: d, own: Own[App, Credentials]{
+		Store: d.Store, Atomic: d.Atomic, SetAction: audit.SlackAppConfigSet, DeleteAction: audit.SlackAppConfigDelete, Missing: ErrNoApp,
+	}}
 }
 
 // Config is the Slack app an account uses. ClientID is empty without one.
@@ -301,7 +304,7 @@ func (s *Service) Connect(ctx context.Context, p kernel.Principal, in Callback) 
 		if err := s.d.Store.Connect(ctx, w, got.Token); err != nil {
 			return err //nolint:wrapcheck // the store names the write, or ErrTaken
 		}
-		return s.d.Store.Audit(ctx, Entry(p, "slack_integration.connect", "CREATE", w.TeamID, w.TeamName)) //nolint:wrapcheck // the store names the write
+		return s.d.Store.Audit(ctx, Entry(p, audit.SlackIntegrationConnect, "CREATE", w.TeamID, w.TeamName)) //nolint:wrapcheck // the store names the write
 	})
 }
 

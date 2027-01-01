@@ -15,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 )
 
@@ -63,7 +64,7 @@ func (s *Service) CreateCode(ctx context.Context, p kernel.Principal) (Code, err
 			return err //nolint:wrapcheck // as above
 		}
 		//nolint:wrapcheck // as above
-		return s.d.Store.Audit(ctx, connecting.Entry(p, "teams_connect_code.create", "CREATE", app.ID, app.AppID))
+		return s.d.Store.Audit(ctx, connecting.Entry(p, audit.TeamsConnectCodeCreate, "CREATE", app.ID, app.AppID))
 	})
 }
 
@@ -193,8 +194,8 @@ func (s *Service) join(ctx context.Context, app App, account kernel.AccountID, e
 		if err := s.d.Store.ConnectTeam(ctx, t); err != nil {
 			return err //nolint:wrapcheck // the store names the write, or ErrTaken
 		}
-		entry := connecting.Entry(kernel.Principal{AccountID: account}, "teams_integration.connect", "CREATE", t.ID, t.Name)
-		entry.Actor = kernel.AuditActor{Username: "Teams user " + e.User}
+		by := kernel.Principal{Kind: kernel.PrincipalChat, AccountID: account, Source: kernel.SourceTeams, Identity: e.User}
+		entry := connecting.Entry(by, audit.TeamsIntegrationConnect, "CREATE", t.ID, t.Name)
 		if err := s.d.Store.Audit(ctx, entry); err != nil {
 			return err //nolint:wrapcheck // as above
 		}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
 
@@ -405,7 +406,7 @@ func TestUnitUnlock(t *testing.T) {
 			}
 			e := m.audits[0]
 			if e.AccountID != at.Account.ULID || e.Actor != (kernel.AuditActor{
-				Username: Actor, Run: me,
+				Username: audit.Infraweave, Run: me,
 			}) || e.Action != ActionBreakLock || e.EventType != "DELETE" ||
 				e.AffectedResource.Type != ResourceStack ||
 				e.AffectedResource.ID != at.Stack.String() ||

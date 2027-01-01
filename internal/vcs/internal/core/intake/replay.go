@@ -16,6 +16,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -159,15 +160,8 @@ func (s *Service) Replay(ctx context.Context, p kernel.Principal, integration, i
 			queue.Account(out.Account.ULID), queue.UniqueKey(ProcessKey(out.ID, out.Replays)), queue.OrderingKey(out.Integration.String()+"/"+out.Repository)); err != nil {
 			return err
 		}
-		actor := kernel.AuditActor{Username: p.Login}
-		if actor.Username == "" {
-			actor.Username = p.ActorID.String()
-		}
-		if p.Kind == kernel.PrincipalRun {
-			actor = kernel.AuditActor{Username: "infraweave", Run: p.ActorID}
-		}
 		return s.d.Admin.Audit(ctx, kernel.AuditEntry{
-			AccountID: p.AccountID.ULID, Actor: actor, Action: "vcs_integration.replay_delivery", EventType: "UPDATE",
+			AccountID: p.AccountID.ULID, Actor: audit.ActorOf(p), Action: audit.VCSIntegrationReplayDelivery, EventType: "UPDATE",
 			AffectedResource: kernel.AuditResource{Type: "VCS_INTEGRATION", ID: integration.String()},
 			RemoteIP:         remoteIP, CreatedAt: admittedAt,
 		})

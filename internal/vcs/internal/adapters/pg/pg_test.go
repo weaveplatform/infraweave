@@ -157,7 +157,7 @@ func newFixture(t *testing.T) *fixture {
 			Kind:      kernel.PrincipalAPIKey,
 			ActorID:   kernel.NewULID(),
 			AccountID: f.acct,
-			Login:     login,
+			Login:     login, Source: "oidc", Identity: login,
 		}
 	}
 	f.admin, f.reader = principal("admin"), principal("reader")

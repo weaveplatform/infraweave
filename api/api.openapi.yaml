@@ -98,6 +98,9 @@ paths:
         own permissions, and lets a key's creator delete it whatever their
         current permissions.
       operationId: apiKeyEnableNonAdminManagers
+      x-infraweave-audit-action: account.set_api_key_non_admin_managers
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: api-keys
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -227,6 +230,9 @@ paths:
       description: >-
         Delete the caller's account and everything it holds: its API keys, sessions, admitted members and account limits, in one transaction. Members stay in the organization. An account not marked for deletion, or the organization's last account, answers 409 invalid-state.
       operationId: accountConfirmDelete
+      x-infraweave-audit-action: account.delete
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -274,6 +280,9 @@ paths:
       description: >-
         Ask the account's admins to enable personal API keys. The request is recorded in the account's audit trail; no message is delivered.
       operationId: accountRequestPersonalApiKeysEnabling
+      x-infraweave-audit-action: account.request_personal_api_keys_enabling
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: NONE
       x-infraweave-feature: account-settings
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -321,6 +330,9 @@ paths:
       description: >-
         Opt the account in to feature previews, or out of them, and answer the account's feature previews as featurePreview does. Opting out deletes nothing: a preview's background work pauses and its stored options read as their defaults until the account opts in again.
       operationId: accountSetFeaturePreviewsEnabled
+      x-infraweave-audit-action: account.set_feature_previews_enabled
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -376,6 +388,9 @@ paths:
       description: >-
         Replace the account's OAuth redirect host allowlist, which the OAuth authorization server checks a client's https redirect URI against. Each entry is a bare host or a host with one leading "*."; anything else answers 422 validation-failed naming the entry. There is no built-in list of client hosts.
       operationId: accountSetOAuthRedirectAllowlist
+      x-infraweave-audit-action: account.set_oauth_redirect_allowlist
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -434,6 +449,9 @@ paths:
       description: >-
         Set the subject template of the account's OIDC federation tokens, which every run of the account renders into its token's sub claim, and answer the template now in effect. A null or empty template restores the default, space:{spaceId}:{callerType}:{callerId}:run_type:{runType}:scope:{scope}. A template holds at most 1000 characters: letters, digits, "-", "_", ":", "/", "|" and the placeholders {spaceId}, {spacePath}, {callerType}, {callerId}, {runId}, {runType} and {scope}; anything else answers 422 validation-failed naming the offending part.
       operationId: accountSetOIDCSubjectTemplate
+      x-infraweave-audit-action: account.set_oidc_subject_template
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: oidc-federation
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -489,6 +507,9 @@ paths:
       description: >-
         Allow or refuse personal API key creation for the account. With enabled false and disableExistingKeys true, every personal key of the account is disabled and its sessions revoked.
       operationId: accountSetPersonalApiKeysEnabled
+      x-infraweave-audit-action: account.set_personal_api_keys_enabled
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -545,6 +566,9 @@ paths:
       description: >-
         Flip whether admins of spaces below the account's top space may create, move and delete spaces below the spaces they administer, and answer the new value. Off by default: while off, such an admin may change only the name, description and labels of the spaces they administer. The spaces they create always inherit their parent's entities.
       operationId: accountToggleAllowNonAdminSpaceCreation
+      x-infraweave-audit-action: account.toggle_allow_non_admin_space_creation
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -592,6 +616,9 @@ paths:
       description: >-
         Flip whether non-human sessions, API keys, may manage API keys, and answer the new value. Off by default: while off, an API key that creates, updates, resets, disables or deletes a key answers 403 forbidden. Only a human session, a member's or the break-glass admin's, may flip it.
       operationId: accountToggleAPIKeyManagementFromNonHumans
+      x-infraweave-audit-action: account.toggle_api_key_management_from_non_humans
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -639,6 +666,9 @@ paths:
       description: >-
         Mark the account for deletion, recording the reason and description, or clear the mark; answers whether the account is now marked.
       operationId: accountToggleDeletionMark
+      x-infraweave-audit-action: account.toggle_deletion_mark
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -698,6 +728,9 @@ paths:
         member's session needs a re-authentication through an identity provider within the last 10
         minutes, else 403 forbidden; the break-glass admin's needs none.
       operationId: accountToggleEnforcingMFA
+      x-infraweave-audit-action: organization.mfa_enforce
+      x-infraweave-audit-resource-type: ORGANIZATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: mfa
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -751,6 +784,9 @@ paths:
       description: >-
         Select the account's authorization strategy while retaining inactive configuration. The switch, caller-session grant, peer-session revocation and audit/outbox evidence commit together. The caller retains account administration only for its current session, without extending its lifetime. Setting the current strategy again is a no-op.
       operationId: accountUpdateAuthorizationScheme
+      x-infraweave-audit-action: account.update_authorization_scheme
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -804,6 +840,9 @@ paths:
       description: >-
         Record the account's answer to the survey of how it heard of the product, and answer it.
       operationId: accountUpdateAwarenessSourceSurvey
+      x-infraweave-audit-action: account.update_awareness_source_survey
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -859,6 +898,9 @@ paths:
       description: >-
         Set the account's default runner images, replacing both: the image a run on a private or on the public worker pool uses when neither its runtime configuration nor its stack names one. Each is trimmed, and null or empty takes the launcher's default. An image longer than 255 characters, or holding a space or a control character, answers 422 validation-failed. The answer is the images as stored.
       operationId: accountUpdateDefaultWorkerPoolRunnerImages
+      x-infraweave-audit-action: account.update_default_worker_pool_runner_images
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -914,6 +956,9 @@ paths:
       description: >-
         Set the account's security contact address. An address that is not an e-mail address answers 422 validation-failed; an empty one clears it.
       operationId: accountUpdateSecurityEmail
+      x-infraweave-audit-action: account.update_security_email
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -972,6 +1017,9 @@ paths:
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
       operationId: accountUpdateVCSEventTriggeredRunsLimit
+      x-infraweave-audit-action: account.update_vcs_event_triggered_runs_limit
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -1098,6 +1146,9 @@ paths:
   /api-key-role-binding-batches:
     post:
       operationId: apiKeyRoleBindingBatchCreate
+      x-infraweave-audit-action: api_key_role_binding.create
+      x-infraweave-audit-resource-type: API_KEY_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: any
@@ -1157,6 +1208,9 @@ paths:
   /api-key-role-bindings:
     post:
       operationId: apiKeyRoleBindingCreate
+      x-infraweave-audit-action: api_key_role_binding.create
+      x-infraweave-audit-resource-type: API_KEY_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:spaceID
@@ -1213,6 +1267,9 @@ paths:
   /api-key-role-bindings/{apiKeyRoleBindingId}:
     delete:
       operationId: apiKeyRoleBindingDelete
+      x-infraweave-audit-action: api_key_role_binding.delete
+      x-infraweave-audit-resource-type: API_KEY_ROLE_BINDING
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:apiKeyRoleBindingId:api_key_role_binding
@@ -1313,6 +1370,9 @@ paths:
     patch:
       description: Change the members of ApiKeyRoleBindingInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through apiKeyRoleBindingUpdate, so it validates and persists as the PUT does.
       operationId: apiKeyRoleBindingPatch
+      x-infraweave-audit-action: api_key_role_binding.update
+      x-infraweave-audit-resource-type: API_KEY_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:apiKeyRoleBindingId:api_key_role_binding
@@ -1374,6 +1434,9 @@ paths:
       x-upstream: none
     put:
       operationId: apiKeyRoleBindingUpdate
+      x-infraweave-audit-action: api_key_role_binding.update
+      x-infraweave-audit-resource-type: API_KEY_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:apiKeyRoleBindingId:api_key_role_binding
@@ -1598,6 +1661,9 @@ paths:
     post:
       description: Create an API key.
       operationId: apiKeyCreate
+      x-infraweave-audit-action: api_key.create
+      x-infraweave-audit-resource-type: API_KEY
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: api-keys
       x-infraweave-action: API_KEY_CREATE
       x-infraweave-subject: any
@@ -1848,6 +1914,9 @@ paths:
     delete:
       description: Delete an API key.
       operationId: apiKeyDelete
+      x-infraweave-audit-action: api_key.delete
+      x-infraweave-audit-resource-type: API_KEY
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: api-keys
       x-infraweave-action: API_KEY_DELETE
       x-infraweave-subject: any
@@ -1949,6 +2018,9 @@ paths:
       description: >-
         Change the members of ApiKeyUpdateInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through apiKeyUpdate, so it validates and persists as the PUT does.
       operationId: apiKeyPatch
+      x-infraweave-audit-action: api_key.update
+      x-infraweave-audit-resource-type: API_KEY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: api-keys
       x-infraweave-action: API_KEY_UPDATE
       x-infraweave-subject: any
@@ -2010,6 +2082,9 @@ paths:
     put:
       description: Update an API key.
       operationId: apiKeyUpdate
+      x-infraweave-audit-action: api_key.update
+      x-infraweave-audit-resource-type: API_KEY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: api-keys
       x-infraweave-action: API_KEY_UPDATE
       x-infraweave-subject: any
@@ -2125,6 +2200,9 @@ paths:
     post:
       description: Reset the secret of an API key.
       operationId: apiKeyReset
+      x-infraweave-audit-action: api_key.reset
+      x-infraweave-audit-resource-type: API_KEY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: api-keys
       x-infraweave-action: API_KEY_RESET
       x-infraweave-subject: any
@@ -2586,6 +2664,7 @@ paths:
         padding, each in unpadded base64url, which the browser hands to the CLI's loopback listener as its key
         and token query parameters.
       operationId: cliConfirmationToken
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -2646,6 +2725,7 @@ paths:
         provider answers enabled false. The organization is the installation's only one unless the organization
         parameter names it; a tier without the provider's feature answers 403 feature-not-in-tier.
       operationId: oauthRedirect
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -2702,6 +2782,7 @@ paths:
         The answer is the new browser session's ID, and the cookie carries its credential. A bad or used state or
         a wrong temporaryToken answers 401, and GitHub failing or timing out 502 upstream-error.
       operationId: oauthToken
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -2769,6 +2850,7 @@ paths:
         organization 403 forbidden, and GitHub failing or timing out 502 upstream-error. An organization without
         an enabled GitHub OAuth provider answers 404.
       operationId: oauthUser
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -2827,6 +2909,7 @@ paths:
     post:
       description: End the current session. A browser session's answer also clears its cookie, and a session signed in through an OIDC provider with an end-session endpoint answers logoutUrl.
       operationId: logout
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -2929,6 +3012,7 @@ paths:
         redirect URI that is neither loopback nor on a host of the account's oauthRedirectAllowedHosts. A
         request that was approved or denied already, or that is past its end, answers 404.
       operationId: authOAuthRequestApprove
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -2985,6 +3069,7 @@ paths:
         access_denied. Only a member's browser session denies; any other credential answers 403. A request that
         was approved or denied already, or that is past its end, answers 404.
       operationId: authOAuthRequestDeny
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -3039,6 +3124,7 @@ paths:
         that holds a role binding; the first switch makes the member a managed user, taking a seat, and with no
         seat left answers 403 limit-reached.
       operationId: authSessionAccount
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -3090,6 +3176,7 @@ paths:
     post:
       description: Exchange a secret API key for an API token, which the Users jwt carries until validUntil.
       operationId: apiKeyUser
+      x-infraweave-audit-action: none
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -3421,6 +3508,9 @@ paths:
       description: >-
         Detaches an AWS integration from a stack, by the attachment's ID. An attachment an autoattach label makes is refused; removing the label from the integration or the stack detaches it.
       operationId: awsIntegrationDetach
+      x-infraweave-audit-action: aws_integration.detach
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AWS_INTEGRATION_DETACH
       x-infraweave-subject: path:attachmentId:aws_integration_attachment
@@ -3469,6 +3559,9 @@ paths:
       description: >-
         Changes whether an attachment serves read phases, write phases or both. At least one is set, a stack keeps at most one read and one write attachment, and a side the server assumes is tested against the role's trust policy first.
       operationId: awsIntegrationAttachmentUpdate
+      x-infraweave-audit-action: aws_integration.update_attachment
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AWS_INTEGRATION_UPDATE
       x-infraweave-subject: path:attachmentId:aws_integration_attachment
@@ -3626,6 +3719,9 @@ paths:
       description: >-
         Creates an AWS integration in a space, the account's top space when none is named. The caller administers that space.
       operationId: awsIntegrationCreate
+      x-infraweave-audit-action: aws_integration.create
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:space
@@ -3724,6 +3820,9 @@ paths:
     delete:
       description: Deletes an AWS integration with its attachments, and answers it as it was.
       operationId: awsIntegrationDelete
+      x-infraweave-audit-action: aws_integration.delete
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:awsIntegrationId:aws_integration
@@ -3826,6 +3925,9 @@ paths:
     patch:
       description: Change the members of AwsIntegrationUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through awsIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: awsIntegrationPatch
+      x-infraweave-audit-action: aws_integration.update
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:awsIntegrationId:aws_integration
@@ -3889,6 +3991,9 @@ paths:
       description: >-
         Replaces an AWS integration's settings. A move to another space needs the caller to administer that space too, and is refused when a stack attached to the integration would no longer reach it. The role's trust policy is not tested again; the next run that assumes it does.
       operationId: awsIntegrationUpdate
+      x-infraweave-audit-action: aws_integration.update
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:awsIntegrationId:aws_integration
@@ -4078,6 +4183,9 @@ paths:
     post:
       description: Creates the Azure DevOps Repo integration.
       operationId: azureDevOpsRepoIntegrationCreate
+      x-infraweave-audit-action: azure_devops_repo_integration.create
+      x-infraweave-audit-resource-type: AZURE_DEVOPS_REPO_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:customInput.spaceID
@@ -4134,6 +4242,9 @@ paths:
     delete:
       description: Deletes the Azure DevOps Repo integration.
       operationId: azureDevOpsRepoIntegrationDelete
+      x-infraweave-audit-action: azure_devops_repo_integration.delete
+      x-infraweave-audit-resource-type: AZURE_DEVOPS_REPO_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureDevOpsRepoIntegrationId:vcs_integration
@@ -4235,6 +4346,9 @@ paths:
     patch:
       description: Change the members of AzureDevOpsRepoIntegrationUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through azureDevOpsRepoIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: azureDevOpsRepoIntegrationPatch
+      x-infraweave-audit-action: azure_devops_repo_integration.update
+      x-infraweave-audit-resource-type: AZURE_DEVOPS_REPO_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureDevOpsRepoIntegrationId:vcs_integration
@@ -4298,6 +4412,9 @@ paths:
     put:
       description: Updates the Azure DevOps Repo integration with new properties.
       operationId: azureDevOpsRepoIntegrationUpdate
+      x-infraweave-audit-action: azure_devops_repo_integration.update
+      x-infraweave-audit-resource-type: AZURE_DEVOPS_REPO_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureDevOpsRepoIntegrationId:vcs_integration
@@ -4361,6 +4478,9 @@ paths:
       description: >-
         Regenerates the Azure DevOps webhook password and returns the admin integration view, including webhookPassword. The preceding password remains accepted for vcs.webhook_secret_overlap (24 hours by default). A second regeneration replaces that preceding password.
       operationId: azureDevOpsRepoIntegrationRegenerateWebhookSecret
+      x-infraweave-audit-action: vcs_integration.rotate_webhook_secret
+      x-infraweave-audit-resource-type: VCS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureDevOpsRepoIntegrationId:vcs_integration
@@ -4412,6 +4532,7 @@ paths:
     post:
       description: Tests the Azure DevOps Repo integration.
       operationId: azureDevOpsRepoIntegrationTest
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureDevOpsRepoIntegrationId:vcs_integration
@@ -4506,6 +4627,9 @@ paths:
       description: >-
         Detaches an Azure integration from a stack, by the attachment's ID. An attachment an autoattach label makes is refused; removing the label from the integration or the stack detaches it.
       operationId: azureIntegrationDetach
+      x-infraweave-audit-action: azure_integration.detach
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AZURE_INTEGRATION_DETACH
       x-infraweave-subject: path:attachmentId:azure_integration_attachment
@@ -4554,6 +4678,9 @@ paths:
       description: >-
         Changes whether an attachment serves read phases, write phases or both, and the subscription it uses. At least one side is set, and a stack keeps at most one read and one write attachment. An absent subscriptionId uses the integration's defaultSubscriptionId.
       operationId: azureIntegrationAttachmentUpdate
+      x-infraweave-audit-action: azure_integration.update_attachment
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AZURE_INTEGRATION_UPDATE
       x-infraweave-subject: path:attachmentId:azure_integration_attachment
@@ -4704,6 +4831,9 @@ paths:
       description: >-
         Creates an Azure integration for a customer's Entra tenant in a space, the account's top space when none is named. The caller administers that space. The installation creates a dedicated multi-tenant Entra application for the integration through its own registered application, and answers the URL an admin of the customer's tenant grants consent at. An installation without a registered application answers installation-unsupported, and a Microsoft Graph failure answers service-unavailable and stores nothing.
       operationId: azureIntegrationCreate
+      x-infraweave-audit-action: azure_integration.create
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:space
@@ -4803,6 +4933,9 @@ paths:
       description: >-
         Deletes an Azure integration with its attachments and its Entra application, and answers it as it was. A Microsoft Graph failure answers service-unavailable and keeps the integration.
       operationId: azureIntegrationDelete
+      x-infraweave-audit-action: azure_integration.delete
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureIntegrationId:azure_integration
@@ -4905,6 +5038,9 @@ paths:
     patch:
       description: Change the members of AzureIntegrationUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through azureIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: azureIntegrationPatch
+      x-infraweave-audit-action: azure_integration.update
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureIntegrationId:azure_integration
@@ -4969,6 +5105,9 @@ paths:
       description: >-
         Replaces an Azure integration's settings. The tenant is fixed at creation, so the body names none. A move to another space needs the caller to administer that space too, and is refused when a stack attached to the integration would no longer reach it. Enabling auto-attachment needs a defaultSubscriptionId.
       operationId: azureIntegrationUpdate
+      x-infraweave-audit-action: azure_integration.update
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureIntegrationId:azure_integration
@@ -5089,6 +5228,9 @@ paths:
       description: >-
         Records that admin consent is no longer granted to the integration's Entra application, with the caller and the time. It neither revokes consent in Entra nor asks Entra anything.
       operationId: azureIntegrationConsentClear
+      x-infraweave-audit-action: azure_integration.clear_consent
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: AZURE_INTEGRATION_CLEAR_CONSENT
       x-infraweave-subject: path:azureIntegrationId:azure_integration
@@ -5143,6 +5285,9 @@ paths:
       description: >-
         Records an admin's statement that consent was granted to the integration's Entra application in the customer's tenant, with the caller and the time. The statement is never checked against Entra.
       operationId: azureIntegrationConsentConfirm
+      x-infraweave-audit-action: azure_integration.confirm_consent
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: AZURE_INTEGRATION_CONFIRM_CONSENT
       x-infraweave-subject: path:azureIntegrationId:azure_integration
@@ -5352,6 +5497,9 @@ paths:
       description: >-
         Would cancel the Stripe subscription through a billing service. infraweave has none, so it answers 403 installation-unsupported. The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionDelete
+      x-infraweave-audit-action: billing_subscription.delete
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -5435,6 +5583,9 @@ paths:
       description: >-
         Would create a Stripe subscription through a billing service. infraweave has none, so it answers 403 installation-unsupported. The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionCreate
+      x-infraweave-audit-action: billing_subscription.create
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -5497,6 +5648,9 @@ paths:
       description: >-
         Would change the Stripe subscription through a billing service. infraweave has none, so it answers 403 installation-unsupported. The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionUpdateV2
+      x-infraweave-audit-action: billing_subscription.update
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -5547,6 +5701,9 @@ paths:
       description: >-
         Would change the subscription's billing details through a billing service. infraweave has none, so it answers 403 installation-unsupported. The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionUpdateInfo
+      x-infraweave-audit-action: billing_subscription.update_info
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -5609,6 +5766,9 @@ paths:
       description: >-
         Would change the subscription's tier through a billing service. infraweave has none, so it answers 403 installation-unsupported. The operator changes an organization's tier through the operator API.
       operationId: billingSubscriptionUpdateTier
+      x-infraweave-audit-action: billing_subscription.update_tier
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: usage
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -5664,6 +5824,9 @@ paths:
     post:
       description: Creates the Bitbucket Cloud integration.
       operationId: bitbucketCloudIntegrationCreateV2
+      x-infraweave-audit-action: bitbucket_cloud_integration.create
+      x-infraweave-audit-resource-type: BITBUCKET_CLOUD_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:customInput.spaceID
@@ -5720,6 +5883,9 @@ paths:
     delete:
       description: Deletes the Bitbucket Cloud integration.
       operationId: bitbucketCloudIntegrationDelete
+      x-infraweave-audit-action: bitbucket_cloud_integration.delete
+      x-infraweave-audit-resource-type: BITBUCKET_CLOUD_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketCloudIntegrationId:vcs_integration
@@ -5821,6 +5987,9 @@ paths:
     patch:
       description: Change the members of BitbucketCloudIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through bitbucketCloudIntegrationUpdateV2, so it validates and persists as the PUT does.
       operationId: bitbucketCloudIntegrationPatch
+      x-infraweave-audit-action: bitbucket_cloud_integration.update
+      x-infraweave-audit-resource-type: BITBUCKET_CLOUD_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketCloudIntegrationId:vcs_integration
@@ -5884,6 +6053,9 @@ paths:
     put:
       description: Updates the Bitbucket Cloud integration with new properties.
       operationId: bitbucketCloudIntegrationUpdateV2
+      x-infraweave-audit-action: bitbucket_cloud_integration.update
+      x-infraweave-audit-resource-type: BITBUCKET_CLOUD_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketCloudIntegrationId:vcs_integration
@@ -5948,6 +6120,9 @@ paths:
       description: >-
         Regenerates the webhook secret and returns the admin integration view. The preceding secret remains accepted for vcs.webhook_secret_overlap (24 hours by default). A second regeneration replaces that preceding secret.
       operationId: bitbucketCloudIntegrationRegenerateWebhookSecret
+      x-infraweave-audit-action: vcs_integration.rotate_webhook_secret
+      x-infraweave-audit-resource-type: VCS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketCloudIntegrationId:vcs_integration
@@ -6002,6 +6177,7 @@ paths:
     post:
       description: Tests the Bitbucket Cloud integration.
       operationId: bitbucketCloudIntegrationTest
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketCloudIntegrationId:vcs_integration
@@ -6095,6 +6271,9 @@ paths:
     post:
       description: Creates the Bitbucket Datacenter integration.
       operationId: bitbucketDatacenterIntegrationCreate
+      x-infraweave-audit-action: bitbucket_datacenter_integration.create
+      x-infraweave-audit-resource-type: BITBUCKET_DATACENTER_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:customInput.spaceID
@@ -6152,6 +6331,9 @@ paths:
     delete:
       description: Deletes the Bitbucket Datacenter integration.
       operationId: bitbucketDatacenterIntegrationDelete
+      x-infraweave-audit-action: bitbucket_datacenter_integration.delete
+      x-infraweave-audit-resource-type: BITBUCKET_DATACENTER_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketDatacenterIntegrationId:vcs_integration
@@ -6253,6 +6435,9 @@ paths:
     patch:
       description: Change the members of BitbucketDatacenterIntegrationUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through bitbucketDatacenterIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: bitbucketDatacenterIntegrationPatch
+      x-infraweave-audit-action: bitbucket_datacenter_integration.update
+      x-infraweave-audit-resource-type: BITBUCKET_DATACENTER_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketDatacenterIntegrationId:vcs_integration
@@ -6316,6 +6501,9 @@ paths:
     put:
       description: Updates the Bitbucket Datacenter integration with new properties.
       operationId: bitbucketDatacenterIntegrationUpdate
+      x-infraweave-audit-action: bitbucket_datacenter_integration.update
+      x-infraweave-audit-resource-type: BITBUCKET_DATACENTER_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketDatacenterIntegrationId:vcs_integration
@@ -6379,6 +6567,9 @@ paths:
       description: >-
         Regenerates the webhook secret and returns the admin integration view. The preceding secret remains accepted for vcs.webhook_secret_overlap (24 hours by default). A second regeneration replaces that preceding secret.
       operationId: bitbucketDatacenterIntegrationRegenerateWebhookSecret
+      x-infraweave-audit-action: vcs_integration.rotate_webhook_secret
+      x-infraweave-audit-resource-type: VCS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketDatacenterIntegrationId:vcs_integration
@@ -6433,6 +6624,7 @@ paths:
     post:
       description: Tests the Bitbucket Datacenter integration.
       operationId: bitbucketDatacenterIntegrationTest
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketDatacenterIntegrationId:vcs_integration
@@ -6600,6 +6792,9 @@ paths:
       description: >-
         Detach a context from a stack, by the attachment's ID. An attachment the context's autoattach label made is refused; removing the label from the context, or the label it names from the stack, detaches it.
       operationId: contextDetach
+      x-infraweave-audit-action: context.detach
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: contexts
       x-infraweave-action: STACK_CONTEXT_DETACH
       x-infraweave-subject: path:attachmentId:context_attachment
@@ -6693,6 +6888,9 @@ paths:
       description: >-
         Create a context in the space the input names, the account's top space when it names none, with its config elements and stack attachments. Its slug is made from its name and never changes. CONTEXT_CREATE_PLAINTEXT creates one without write-only config elements alone.
       operationId: contextCreateV2
+      x-infraweave-audit-action: context.create
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: contexts
       x-infraweave-action: [CONTEXT_CREATE, CONTEXT_CREATE_PLAINTEXT]
       x-infraweave-subject: body:space
@@ -6750,6 +6948,7 @@ paths:
   /contexts/search:
     post:
       operationId: searchContexts
+      x-infraweave-audit-action: none
       x-infraweave-feature: contexts
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -6799,6 +6998,7 @@ paths:
       description: >-
         The fields a context search filters and orders by, with the values the contexts the predicates keep hold and how many hold each. Only contexts in spaces the caller may read are counted.
       operationId: searchContextsSuggestions
+      x-infraweave-audit-action: none
       x-infraweave-feature: contexts
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -6847,6 +7047,9 @@ paths:
       description: >-
         Delete a context with its config elements. A context attached to a stack or module by hand is refused unless force is true; an attachment its autoattach label made never refuses it. The delete removes every attachment.
       operationId: contextDelete
+      x-infraweave-audit-action: context.delete
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: contexts
       x-infraweave-action: CONTEXT_DELETE
       x-infraweave-subject: path:contextId:context
@@ -6953,6 +7156,9 @@ paths:
     patch:
       description: Change the members of ContextUpdateV2Request that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through contextUpdateV2, so it validates and persists as the PUT does.
       operationId: contextPatch
+      x-infraweave-audit-action: context.update
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: contexts
       x-infraweave-action: CONTEXT_UPDATE
       x-infraweave-subject: path:contextId:context
@@ -7016,6 +7222,9 @@ paths:
       description: >-
         Replace a context's name, description, labels, hooks and space. Its config elements change only when replaceConfigElements is true: they become input.configAttachments, and an element left out is deleted. A move to another space needs CONTEXT_CREATE there, and is refused with 422 when a stack attached to the context could no longer reach it.
       operationId: contextUpdateV2
+      x-infraweave-audit-action: context.update
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: contexts
       x-infraweave-action: CONTEXT_UPDATE
       x-infraweave-subject: path:contextId:context
@@ -7190,6 +7399,9 @@ paths:
       description: >-
         Add a config element to a context, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
       operationId: contextConfigAdd
+      x-infraweave-audit-action: context.add_config
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: contexts
       x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_ADD_PLAINTEXT_CONFIG, CONTEXT_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
@@ -7276,6 +7488,9 @@ paths:
       description: >-
         Delete a config element of a context. CONTEXT_DELETE_PLAINTEXT_CONFIG and CONTEXT_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
       operationId: contextConfigDelete
+      x-infraweave-audit-action: context.delete_config
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: contexts
       x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_DELETE_PLAINTEXT_CONFIG, CONTEXT_DELETE_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
@@ -7330,6 +7545,9 @@ paths:
       description: >-
         Create or replace the config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. CONTEXT_ADD_PLAINTEXT_CONFIG and CONTEXT_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
       operationId: contextConfigSet
+      x-infraweave-audit-action: context.set_config
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: contexts
       x-infraweave-action: [CONTEXT_UPDATE, CONTEXT_ADD_PLAINTEXT_CONFIG, CONTEXT_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:contextId:context
@@ -7584,6 +7802,7 @@ paths:
       description: >-
         Parse and type-check an expression or a template against a surface and one of its contexts, answering its diagnostics with their ranges, its result type and its estimated cost. An unknown surface answers 422 validation-failed naming the surface field.
       operationId: expressionCheck
+      x-infraweave-audit-action: none
       x-infraweave-feature: expressions
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -7634,6 +7853,7 @@ paths:
       description: >-
         The completion items at a cursor in an expression or a template: the variables, the fields of an object or of a map's sample value, a namespace's functions, and the functions and macros that may follow, with their types and signatures. A cursor outside a template's ${{ … }} has none.
       operationId: expressionComplete
+      x-infraweave-audit-action: none
       x-infraweave-feature: expressions
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -7684,6 +7904,7 @@ paths:
       description: >-
         Evaluate an expression or a template against its context's sample values, under the limits every evaluation runs under; a secret is evaluated as a masked placeholder. A source that does not type-check, or an evaluation that fails or goes over a limit, answers 422 validation-failed naming the source field with the fault's range.
       operationId: expressionEvaluate
+      x-infraweave-audit-action: none
       x-infraweave-feature: expressions
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -7774,6 +7995,9 @@ paths:
       description: >-
         Opt the calling member out of feature previews, or back in, and answer the account's feature previews as featurePreview does. The setting hides previews in the member's own clients and refuses no request. A caller that is not a member, such as an API key that is not personal or a run, answers 403 forbidden; a personal API key sets its owner's setting.
       operationId: featurePreviewSetPersonalEnabled
+      x-infraweave-audit-action: user.set_feature_previews_enabled
+      x-infraweave-audit-resource-type: USER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -7822,6 +8046,9 @@ paths:
       description: >-
         Opt the calling member out of one feature preview, or back in, and answer the account's feature previews as featurePreview does. The setting hides that preview in the member's own clients and refuses no request; the member's setting for every preview is unchanged. A caller that is not a member, such as an API key that is not personal or a run, answers 403 forbidden; a personal API key sets its owner's setting. A key that names no feature in preview answers 404.
       operationId: featurePreviewSetPersonalFeatureEnabled
+      x-infraweave-audit-action: user.set_feature_preview_enabled
+      x-infraweave-audit-resource-type: USER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: account-settings
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -7880,6 +8107,7 @@ paths:
       description: >-
         Opens a manifest form that creates a GitHub App on github.com or a GitHub Enterprise Server. The form stays open for an hour; the App's host redirects back with a code, which githubAppCreateFromManifest turns into a GitHub Enterprise integration.
       operationId: githubAppGenerateManifest
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: account
@@ -7928,6 +8156,9 @@ paths:
     post:
       description: Creates the GitHub Enterprise integration
       operationId: githubEnterpriseIntegrationCreate
+      x-infraweave-audit-action: github_enterprise_integration.create
+      x-infraweave-audit-resource-type: GITHUB_ENTERPRISE_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:customInput.spaceID
@@ -7990,6 +8221,9 @@ paths:
       description: >-
         Creates a GitHub Enterprise integration from the App a manifest form created. customInput sets its name, space, description, labels, checks and whether it is the default, as on a create. Without it the integration lives in the account's top space, is named after the App and is the default when the account has no default GitHub Enterprise integration. Each form completes once; a refused customInput leaves it open.
       operationId: githubAppCreateFromManifest
+      x-infraweave-audit-action: github_enterprise_integration.create
+      x-infraweave-audit-resource-type: GITHUB_ENTERPRISE_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: account
@@ -8038,6 +8272,9 @@ paths:
     delete:
       description: Deletes the GitHub Enterprise integration
       operationId: githubEnterpriseIntegrationDelete
+      x-infraweave-audit-action: github_enterprise_integration.delete
+      x-infraweave-audit-resource-type: GITHUB_ENTERPRISE_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:githubEnterpriseIntegrationId:vcs_integration
@@ -8141,6 +8378,9 @@ paths:
     patch:
       description: Change the members of GithubEnterpriseIntegrationUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through githubEnterpriseIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: githubEnterpriseIntegrationPatch
+      x-infraweave-audit-action: github_enterprise_integration.update
+      x-infraweave-audit-resource-type: GITHUB_ENTERPRISE_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:githubEnterpriseIntegrationId:vcs_integration
@@ -8204,6 +8444,9 @@ paths:
     put:
       description: Updates the GitHub Enterprise integration
       operationId: githubEnterpriseIntegrationUpdate
+      x-infraweave-audit-action: github_enterprise_integration.update
+      x-infraweave-audit-resource-type: GITHUB_ENTERPRISE_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:githubEnterpriseIntegrationId:vcs_integration
@@ -8267,6 +8510,9 @@ paths:
       description: >-
         Regenerates the webhook secret and returns the admin integration view. The preceding secret remains accepted for vcs.webhook_secret_overlap (24 hours by default). A second regeneration replaces that preceding secret.
       operationId: githubEnterpriseIntegrationRegenerateWebhookSecret
+      x-infraweave-audit-action: vcs_integration.rotate_webhook_secret
+      x-infraweave-audit-resource-type: VCS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:githubEnterpriseIntegrationId:vcs_integration
@@ -8321,6 +8567,7 @@ paths:
     post:
       description: Tests the GitHub Enterprise integration
       operationId: githubEnterpriseIntegrationTest
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:githubEnterpriseIntegrationId:vcs_integration
@@ -8420,6 +8667,9 @@ paths:
     post:
       description: Creates the GitLab integration.
       operationId: gitlabIntegrationCreate
+      x-infraweave-audit-action: gitlab_integration.create
+      x-infraweave-audit-resource-type: GITLAB_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:customInput.spaceID
@@ -8476,6 +8726,9 @@ paths:
     delete:
       description: Deletes the GitLab integration.
       operationId: gitlabIntegrationDelete
+      x-infraweave-audit-action: gitlab_integration.delete
+      x-infraweave-audit-resource-type: GITLAB_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:gitlabIntegrationId:vcs_integration
@@ -8579,6 +8832,9 @@ paths:
     patch:
       description: Change the members of GitlabIntegrationUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through gitlabIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: gitlabIntegrationPatch
+      x-infraweave-audit-action: gitlab_integration.update
+      x-infraweave-audit-resource-type: GITLAB_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:gitlabIntegrationId:vcs_integration
@@ -8642,6 +8898,9 @@ paths:
     put:
       description: Updates the GitLab integration with a new access token and (optionally) API host or User Facing Host.
       operationId: gitlabIntegrationUpdate
+      x-infraweave-audit-action: gitlab_integration.update
+      x-infraweave-audit-resource-type: GITLAB_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:gitlabIntegrationId:vcs_integration
@@ -8705,6 +8964,9 @@ paths:
       description: >-
         Regenerates the webhook secret and returns the admin integration view. The preceding secret remains accepted for vcs.webhook_secret_overlap (24 hours by default). A second regeneration replaces that preceding secret.
       operationId: gitlabIntegrationRegenerateWebhookSecret
+      x-infraweave-audit-action: vcs_integration.rotate_webhook_secret
+      x-infraweave-audit-resource-type: VCS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:gitlabIntegrationId:vcs_integration
@@ -8759,6 +9021,7 @@ paths:
     post:
       description: Tests the GitLab integration.
       operationId: gitlabIntegrationTest
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:gitlabIntegrationId:vcs_integration
@@ -8896,6 +9159,9 @@ paths:
     post:
       description: Creates a new GPG key to be used for signing binaries.
       operationId: gpgKeyCreate
+      x-infraweave-audit-action: gpg_key.create
+      x-infraweave-audit-resource-type: GPG_KEY
+      x-infraweave-audit-event-type: CREATE
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -8955,6 +9221,9 @@ paths:
     patch:
       description: Change the members of GpgKeyUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through gpgKeyUpdate, so it validates and persists as the PUT does.
       operationId: gpgKeyPatch
+      x-infraweave-audit-action: gpg_key.update
+      x-infraweave-audit-resource-type: GPG_KEY
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: gpgKeyId
@@ -9017,6 +9286,9 @@ paths:
     put:
       description: Updates the description on the GPG key.
       operationId: gpgKeyUpdate
+      x-infraweave-audit-action: gpg_key.update
+      x-infraweave-audit-resource-type: GPG_KEY
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: gpgKeyId
@@ -9079,6 +9351,9 @@ paths:
     post:
       description: Revokes a GPG key to be used for signing binaries.
       operationId: gpgKeyRevoke
+      x-infraweave-audit-action: gpg_key.revoke
+      x-infraweave-audit-resource-type: GPG_KEY
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: gpgKeyId
@@ -9226,6 +9501,9 @@ paths:
         API key. Any other, such as the break-glass admin's session, an organization key's token or an API
         key that is not personal, answers 403 forbidden.
       operationId: identityFederationUnlink
+      x-infraweave-audit-action: identity.unlink
+      x-infraweave-audit-resource-type: IDENTITY
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: auth
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -9448,6 +9726,9 @@ paths:
       description: >-
         Let the people in a Slack or Microsoft Teams channel act on the account from it. This covers members of the workspace or team the account is connected to, and gives nothing to people of another company who share the channel. Type SLACK needs slackChannelID and type MICROSOFT_TEAMS teamsChannelID, and neither takes the other. A READ rule allows subscribing and showing planned changes, and WRITE also triggering, confirming and discarding, in the rule's space and those below it. A channel that has an integration answers 409 already-exists. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule. The rules apply while the account manages its users; under login policies the policies decide each request.
       operationId: managedUserGroupIntegrationCreate
+      x-infraweave-audit-action: managed_user_group_integration.create
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_CREATE
       x-infraweave-subject: account
@@ -9509,6 +9790,9 @@ paths:
       description: >-
         Delete the integration and answer it as it was. The people in the channel lose what it gave them at their next request.
       operationId: managedUserGroupIntegrationDelete
+      x-infraweave-audit-action: managed_user_group_integration.delete
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_DELETE
       x-infraweave-subject: account
@@ -9612,6 +9896,9 @@ paths:
       description: >-
         Change the members of ManagedUserGroupIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: managedUserGroupIntegrationPatch
+      x-infraweave-audit-action: managed_user_group_integration.update
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
       x-infraweave-subject: account
@@ -9675,6 +9962,9 @@ paths:
       description: >-
         Rename the integration, move it to another channel of its type and replace its access rules, as managedUserGroupIntegrationCreate sets them. Its type never changes. The change holds from the channel's next request.
       operationId: managedUserGroupIntegrationUpdate
+      x-infraweave-audit-action: managed_user_group_integration.update
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
       x-infraweave-subject: account
@@ -9790,6 +10080,9 @@ paths:
       description: >-
         Create a managed user group of the account, matching the identity provider group groupName names. A name another group of the account holds answers 409 already-exists. Each of roleBindings binds the group to a role of the account in a space, in the group's creation, and needs SPACE_ADMIN on that space; a role or space the account lacks, or a space the caller does not administer, answers 422 validation-failed naming the element, and nothing is created.
       operationId: managedUserGroupCreateV2
+      x-infraweave-audit-action: managed_user_group.create
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_CREATE
       x-infraweave-subject: account
@@ -9850,6 +10143,9 @@ paths:
       description: >-
         Delete the account's managed user group and answer it as it was. Its members stay managed users of the account.
       operationId: managedUserGroupDelete
+      x-infraweave-audit-action: managed_user_group.delete
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_DELETE
       x-infraweave-subject: account
@@ -9953,6 +10249,9 @@ paths:
       description: >-
         Change the members of ManagedUserGroupUpdateInputV2Body that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserGroupUpdateV2, so it validates and persists as the PUT does.
       operationId: managedUserGroupPatch
+      x-infraweave-audit-action: managed_user_group.update
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
       x-infraweave-subject: account
@@ -10016,6 +10315,9 @@ paths:
       description: >-
         Set the description of the account's managed user group.
       operationId: managedUserGroupUpdateV2
+      x-infraweave-audit-action: managed_user_group.update
+      x-infraweave-audit-resource-type: MANAGED_USER_GROUP
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_GROUP_UPDATE
       x-infraweave-subject: account
@@ -10185,6 +10487,9 @@ paths:
       description: >-
         Ask the account's admins to invite the person email and userName name. Nothing is delivered (no e-mail is sent): the request is recorded on the account's audit trail as managed_user.request_invite. Answers true.
       operationId: managedUserRequestInvite
+      x-infraweave-audit-action: managed_user.request_invite
+      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -10286,6 +10591,9 @@ paths:
       description: >-
         Invite a person to the account. A member of the organization with the login username names is admitted to the account; otherwise a PENDING member is created with that login. The invitation is recorded with invitationEmail and its sentAt, and no e-mail is sent: the person accepts by signing in through the invitation's link, never by an e-mail match. A member the account already admits, or an email with a pending invitation in the account, answers 409 invalid-state; a deactivated member 409 invalid-state. The invitation takes the member a seat unless another account of the organization already admits them; with billing on, a seat beyond the pool or the account's limit answers 403 limit-reached. Each of roleBindings binds the member to a role of the account in a space, in the invitation's transaction, and needs SPACE_ADMIN on that space; a role or space the account lacks, or a space the caller does not administer, answers 422 validation-failed naming the element, and nothing is created.
       operationId: managedUserInviteV2
+      x-infraweave-audit-action: managed_user.invite
+      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_INVITE
       x-infraweave-subject: account
@@ -10346,6 +10654,9 @@ paths:
       description: >-
         Remove the managed user from the account and answer them as they were: the account no longer admits them, their sessions in the account are revoked, their invitations to it are deleted and their personal API keys in it are disabled as DEPROVISIONED. They stay a member of the organization, and keep their seat while another account admits them.
       operationId: managedUserDelete
+      x-infraweave-audit-action: managed_user.delete
+      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_DELETE
       x-infraweave-subject: account
@@ -10449,6 +10760,9 @@ paths:
       description: >-
         Change the members of ManagedUserUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through managedUserUpdate, so it validates and persists as the PUT does.
       operationId: managedUserPatch
+      x-infraweave-audit-action: managed_user.update
+      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_UPDATE
       x-infraweave-subject: account
@@ -10512,6 +10826,9 @@ paths:
       description: >-
         Set the managed user's slackMemberID and teamsUserID and replace the space access levels accessRules grants: each rule is a binding of space-reader, space-writer or space-admin by its level, which accessRules reads back, and a level of NONE grants nothing. Role bindings made otherwise stay. Each space needs SPACE_ADMIN of the caller; a space the account lacks or the caller does not administer answers 422 validation-failed naming the rule.
       operationId: managedUserUpdate
+      x-infraweave-audit-action: managed_user.update
+      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_UPDATE
       x-infraweave-subject: account
@@ -10634,6 +10951,9 @@ paths:
       description: >-
         Resend the managed user's invitation, which moves its sentAt to now and so restarts its 24 hours; nothing is delivered. A managed user who has accepted their invitation, or has none, answers 409 invalid-state.
       operationId: managedUserResendInvite
+      x-infraweave-audit-action: managed_user.resend_invite
+      x-infraweave-audit-resource-type: MANAGED_USER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: managed-users
       x-infraweave-action: MANAGED_USER_INVITE
       x-infraweave-subject: account
@@ -10955,6 +11275,9 @@ paths:
     post:
       description: Create a new Module.
       operationId: moduleCreate
+      x-infraweave-audit-action: module.create
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_CREATE
       x-infraweave-subject: any
@@ -11023,6 +11346,7 @@ paths:
       description: >-
         Search Modules with a set of predicates, ordering and paging. With returnModuleSharing, the modules shared to the caller follow its own, each with only the members a consumer reads, its owner's subdomain among them, and every other member empty; only the name, label and moduleProvider predicates and the full text reach them.
       operationId: searchModules
+      x-infraweave-audit-action: none
       x-infraweave-feature: modules
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -11073,6 +11397,7 @@ paths:
       description: >-
         The fields a module search filters and orders by, with the values the modules the predicates keep hold and how many hold each. Only modules in spaces the caller may read are counted.
       operationId: searchModulesSuggestions
+      x-infraweave-audit-action: none
       x-infraweave-feature: modules
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -11120,6 +11445,9 @@ paths:
     delete:
       description: Delete an existing Module, assuming it has no active versions.
       operationId: moduleDelete
+      x-infraweave-audit-action: module.delete
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: modules
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:moduleId:module
@@ -11221,6 +11549,9 @@ paths:
     patch:
       description: Change the members of ModuleUpdateV2Input that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through moduleUpdateV2, so it validates and persists as the PUT does.
       operationId: modulePatch
+      x-infraweave-audit-action: module.update
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
       x-infraweave-forbidden: "unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack"
@@ -11284,6 +11615,9 @@ paths:
     put:
       description: Update an existing Module (v2 API).
       operationId: moduleUpdateV2
+      x-infraweave-audit-action: module.update
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
       x-infraweave-forbidden: "unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack"
@@ -11718,6 +12052,9 @@ paths:
     post:
       description: Disable the module, so it cannot create new runs.
       operationId: moduleDisable
+      x-infraweave-audit-action: module.disable
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_DISABLE
       x-infraweave-subject: path:moduleId:module
@@ -11772,6 +12109,9 @@ paths:
     post:
       description: Enable the module.
       operationId: moduleEnable
+      x-infraweave-audit-action: module.enable
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_ENABLE
       x-infraweave-subject: path:moduleId:module
@@ -11879,6 +12219,9 @@ paths:
     post:
       description: Change Terraform registry from private to public.
       operationId: modulePublish
+      x-infraweave-audit-action: module.publish
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_PUBLISH
       x-infraweave-subject: path:moduleId:module
@@ -12162,6 +12505,9 @@ paths:
     post:
       description: Share a module with another account or another space
       operationId: moduleShare
+      x-infraweave-audit-action: module.share
+      x-infraweave-audit-resource-type: MODULE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: module-sharing
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:moduleId:module
@@ -12399,6 +12745,9 @@ paths:
     post:
       description: Create Version based on optional SHA or branch head.
       operationId: versionCreate
+      x-infraweave-audit-action: version.create
+      x-infraweave-audit-resource-type: VERSION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_TRIGGER_VERSION
       x-infraweave-subject: path:moduleId:module
@@ -12520,6 +12869,9 @@ paths:
       description: >-
         Create Version test run based on provided local workspace: one TESTING run of each of the module's test cases that the workspace's configuration file names, narrowed to testIds when given, on the uploaded workspace. The module must allow local previews. No version is created.
       operationId: versionProposeLocalWorkspace
+      x-infraweave-audit-action: version.propose_local_workspace
+      x-infraweave-audit-resource-type: VERSION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_PROPOSE_LOCAL_WORKSPACE
       x-infraweave-subject: path:moduleId:module
@@ -12586,6 +12938,9 @@ paths:
       description: >-
         Release a version from a gzipped tarball a caller packaged, at an https URL that answers with its Content-Length. The tarball's files sit under one top-level directory, which is unwrapped; they are repacked as the version's archive and described as its metadata. The version is ACTIVE at once and runs no test case. commitSha is a full 40-character SHA, recorded as given, and the commit's URL is the tarball's.
       operationId: versionPush
+      x-infraweave-audit-action: version.push
+      x-infraweave-audit-resource-type: VERSION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_TRIGGER_VERSION
       x-infraweave-forbidden: "unauthorized: you need 'Module trigger version' permission or Space admin role to trigger version for this module"
@@ -12652,6 +13007,9 @@ paths:
     delete:
       description: Delete version. This action cannot be undone.
       operationId: versionDelete
+      x-infraweave-audit-action: version.delete
+      x-infraweave-audit-resource-type: VERSION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_VERSION_DELETE
       x-infraweave-subject: path:moduleId:module
@@ -12706,6 +13064,9 @@ paths:
     post:
       description: Set notes on the Version.
       operationId: versionAnnotate
+      x-infraweave-audit-action: version.annotate
+      x-infraweave-audit-resource-type: VERSION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: SPACE_WRITE
       x-infraweave-subject: path:moduleId:module
@@ -12773,6 +13134,9 @@ paths:
     post:
       description: Trigger failed Version.
       operationId: versionTrigger
+      x-infraweave-audit-action: version.trigger
+      x-infraweave-audit-resource-type: VERSION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_TRIGGER_VERSION
       x-infraweave-subject: path:moduleId:module
@@ -12833,6 +13197,9 @@ paths:
     post:
       description: Yank the version (mark it as bad). This action cannot be undone.
       operationId: versionYank
+      x-infraweave-audit-action: version.yank
+      x-infraweave-audit-resource-type: VERSION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: modules
       x-infraweave-action: MODULE_MARK_AS_BAD
       x-infraweave-subject: path:moduleId:module
@@ -12940,6 +13307,9 @@ paths:
       description: >-
         Creates a webhook in a space. Its ID is made from its name and stays when it is renamed. No answer holds the secret or a secret header value.
       operationId: namedWebhooksIntegrationCreate
+      x-infraweave-audit-action: named_webhook.create
+      x-infraweave-audit-resource-type: NAMED_WEBHOOKS_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: webhooks
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:space
@@ -13001,6 +13371,7 @@ paths:
     post:
       description: Searches the webhooks of the spaces the caller may read.
       operationId: searchNamedWebhooksIntegrations
+      x-infraweave-audit-action: none
       x-infraweave-feature: webhooks
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -13050,6 +13421,7 @@ paths:
       description: >-
         The fields a webhook search filters and orders by, with the values the webhooks the predicates keep hold and how many hold each.
       operationId: searchNamedWebhooksIntegrationsSuggestions
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -13097,6 +13469,9 @@ paths:
     delete:
       description: Deletes a webhook with its secret headers. Deliveries that still wait fail as not found.
       operationId: namedWebhooksIntegrationDelete
+      x-infraweave-audit-action: named_webhook.delete
+      x-infraweave-audit-resource-type: NAMED_WEBHOOKS_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: webhooks
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
@@ -13198,6 +13573,9 @@ paths:
     patch:
       description: Change the members of NamedWebhooksIntegrationInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through namedWebhooksIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: namedWebhooksIntegrationPatch
+      x-infraweave-audit-action: named_webhook.update
+      x-infraweave-audit-resource-type: NAMED_WEBHOOKS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: webhooks
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
@@ -13261,6 +13639,9 @@ paths:
       description: >-
         Replaces a webhook's settings. Without a secret, or with an empty one, it keeps the secret it has; a new one replaces it. Switching a webhook on again starts its count of failed deliveries anew. A move to another space also needs that space's admin.
       operationId: namedWebhooksIntegrationUpdate
+      x-infraweave-audit-action: named_webhook.update
+      x-infraweave-audit-resource-type: NAMED_WEBHOOKS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: webhooks
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
@@ -13331,6 +13712,9 @@ paths:
     post:
       description: Removes secret headers from a webhook. A name it does not have changes nothing.
       operationId: namedWebhooksIntegrationDeleteHeaders
+      x-infraweave-audit-action: named_webhook.delete_headers
+      x-infraweave-audit-resource-type: NAMED_WEBHOOKS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: webhooks
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
@@ -13507,6 +13891,9 @@ paths:
       description: >-
         Adds secret headers to a webhook's requests, or replaces the values of those it has. A name keeps its case, and two names that differ in case are two headers.
       operationId: namedWebhooksIntegrationSetHeaders
+      x-infraweave-audit-action: named_webhook.set_headers
+      x-infraweave-audit-resource-type: NAMED_WEBHOOKS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: webhooks
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:namedWebhooksIntegrationId:named_webhook
@@ -13614,6 +14001,9 @@ paths:
       description: >-
         Dismiss the open entries of one group and answer them as they are now. The entries of a group concern the same problem and differ in their text. A group without an open entry answers an empty list.
       operationId: dismissNotificationGroup
+      x-infraweave-audit-action: notification.dismiss_group
+      x-infraweave-audit-resource-type: NOTIFICATION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: groupingKey
@@ -13669,6 +14059,9 @@ paths:
       description: >-
         Dismiss entries by ID and answer them as they are now. An ID that names no open entry of the account is left out of the answer.
       operationId: dismissNotifications
+      x-infraweave-audit-action: notification.dismiss
+      x-infraweave-audit-resource-type: NOTIFICATION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -13727,6 +14120,9 @@ paths:
       description: >-
         Dismiss every open entry of the account and answer how many there were.
       operationId: dismissAllNotifications
+      x-infraweave-audit-action: notification.dismiss_all
+      x-infraweave-audit-resource-type: NOTIFICATION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
@@ -13775,6 +14171,7 @@ paths:
       description: >-
         Search the account's notification inbox, the latest occurrence first. The fields `title`, `body`, `target`, `groupingKey`, `severity`, `type`, `dismissed`, `timestamp` and `lastOccurrenceAt` filter, and the full text phrase looks in the title, the body and the target. Dismissed entries are among the results. An entry is removed some time after its last occurrence, two weeks unless the installation says otherwise.
       operationId: searchNotifications
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -13823,6 +14220,7 @@ paths:
       description: >-
         The fields a notification search filters and orders by, with the values the entries the predicates keep hold and how many hold each.
       operationId: searchNotificationsSuggestions
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -13918,6 +14316,9 @@ paths:
         revoking every session signed in through it, and answer its settings as they were. The oldest
         remaining OIDC provider, if any, becomes the default.
       operationId: oidcDelete
+      x-infraweave-audit-action: identity_provider.delete
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: oidc-sso
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -13971,6 +14372,9 @@ paths:
         provider and hasSSO stays false. An organization that has a default OIDC provider answers 409
         already-exists; a different host or client means deleting it first.
       operationId: oidcCreate
+      x-infraweave-audit-action: identity_provider.create
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: oidc-sso
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -14036,6 +14440,9 @@ paths:
         claims through the new mapping. Its host and client never change: delete the provider and
         create another.
       operationId: oidcUpdate
+      x-infraweave-audit-action: identity_provider.update
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: oidc-sso
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -14373,6 +14780,9 @@ paths:
         limits below the installation's. A session limit needs the mfa feature; one that is not
         positive or is above the installation's answers 422 validation-failed naming it.
       operationId: organizationUpdate
+      x-infraweave-audit-action: organization.update
+      x-infraweave-audit-resource-type: ORGANIZATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -14463,6 +14873,9 @@ paths:
         first account admin and the account admits it. A slug another account of any organization holds
         answers 409 already-exists, and an admin that is no active member of the organization 422.
       operationId: organizationAccountCreate
+      x-infraweave-audit-action: account.create
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -14514,6 +14927,9 @@ paths:
         Delete an account of the organization and everything the access domain holds for it, revoking its
         sessions. Deleting the organization's last account answers 409 invalid-state.
       operationId: organizationAccountDelete
+      x-infraweave-audit-action: account.delete
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -14557,6 +14973,9 @@ paths:
       description: |-
         Rename an account of the organization; its slug never changes.
       operationId: organizationAccountUpdate
+      x-infraweave-audit-action: account.update
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -14608,6 +15027,9 @@ paths:
         Claim an unclaimed account: the member the body names becomes its first account admin and the
         account admits it. A claimed account stays claimed, so claiming it again answers 409 invalid-state.
       operationId: organizationAccountClaim
+      x-infraweave-audit-action: account.claim
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -14662,6 +15084,9 @@ paths:
         Clear an account limit, so the organization's pool alone applies to the account. Clearing none is
         no change. It answers the account's use of every limit.
       operationId: organizationAccountLimitClear
+      x-infraweave-audit-action: account.limit_clear
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -14708,6 +15133,9 @@ paths:
         A value above the pool as it applies now, a negative value or a name that is no limit answers 422
         validation-failed naming the limit. It answers the account's use of every limit.
       operationId: organizationAccountLimitSet
+      x-infraweave-audit-action: account.limit_set
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -14798,6 +15226,9 @@ paths:
         provider of a kind is that kind's default. An OIDC provider needs the oidc-sso feature and a SAML
         provider saml-sso; a SAML provider's service provider signing key, RSA-2048, is generated.
       operationId: organizationIdentityProviderCreate
+      x-infraweave-audit-action: identity_provider.create
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -14850,6 +15281,9 @@ paths:
         signed in through it. Deleting a kind's default makes the oldest remaining provider of the kind its
         default.
       operationId: organizationIdentityProviderDelete
+      x-infraweave-audit-action: identity_provider.delete
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -14892,6 +15326,9 @@ paths:
         Change an identity provider's name, claim mapping, secret, or SAML metadata or metadata URL. A
         member the patch leaves out keeps its value.
       operationId: organizationIdentityProviderUpdate
+      x-infraweave-audit-action: identity_provider.update
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -14946,6 +15383,9 @@ paths:
         Make an identity provider the default of its kind, in place of the one that was. Making the default
         the default is no change.
       operationId: organizationIdentityProviderSetDefault
+      x-infraweave-audit-action: identity_provider.set_default
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -15036,6 +15476,9 @@ paths:
         Create an organization key. The answer carries its secret, which no later answer does; only its
         SHA-256 is stored. Its token reaches the Organization tag alone and takes no seat.
       operationId: organizationKeyCreate
+      x-infraweave-audit-action: organization_key.create
+      x-infraweave-audit-resource-type: ORGANIZATION_KEY
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -15086,6 +15529,9 @@ paths:
       description: |-
         Delete an organization key, revoking every session of its tokens.
       operationId: organizationKeyDelete
+      x-infraweave-audit-action: organization_key.delete
+      x-infraweave-audit-resource-type: ORGANIZATION_KEY
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -15129,6 +15575,9 @@ paths:
         Disable an organization key, revoking every session of its tokens. Disabling a disabled key is no
         change.
       operationId: organizationKeyDisable
+      x-infraweave-audit-action: organization_key.disable
+      x-infraweave-audit-resource-type: ORGANIZATION_KEY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -15258,6 +15707,9 @@ paths:
         Deactivate a member: it signs in no more, its sessions are revoked, its personal API keys are
         disabled as DEPROVISIONED, and it holds no seat. Deactivating a deactivated member is no change.
       operationId: organizationMemberDeactivate
+      x-infraweave-audit-action: member.deactivate
+      x-infraweave-audit-resource-type: MEMBER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -15313,6 +15765,9 @@ paths:
         deactivated member or a member without an identity 422 validation-failed; and a pair that has an
         open link already 409 already-exists.
       operationId: organizationMemberLinkCreate
+      x-infraweave-audit-action: member.link_create
+      x-infraweave-audit-resource-type: MEMBER
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -15367,6 +15822,9 @@ paths:
         Revoke a member's organization role organization-admin. Revoking a role the member does not hold
         is no change.
       operationId: organizationAdminRevoke
+      x-infraweave-audit-action: member.organization_admin_revoke
+      x-infraweave-audit-resource-type: MEMBER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -15409,6 +15867,9 @@ paths:
         Grant a member the organization role organization-admin, which reaches the Organization tag and
         no account's data. Granting a role the member holds is no change.
       operationId: organizationAdminGrant
+      x-infraweave-audit-action: member.organization_admin_grant
+      x-infraweave-audit-resource-type: MEMBER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: organization
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -15623,6 +16084,9 @@ paths:
       description: >-
         Create a personal API key owned by the calling member. Its token acts as the owner in this account, never beyond them, and stops working when the owner is removed from the account or deactivated. Only a member's own session may create one, and only while the account's personalApiKeysEnabled is on; any other caller answers 403. The secret is answered once.
       operationId: personalApiKeyCreate
+      x-infraweave-audit-action: api_key.create_personal
+      x-infraweave-audit-resource-type: API_KEY
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: personal-api-keys
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -15760,6 +16224,9 @@ paths:
       description: >-
         Disable one of the account's personal API keys and end every session of it. A key that is not personal answers 404.
       operationId: personalApiKeyDisable
+      x-infraweave-audit-action: api_key.disable_personal
+      x-infraweave-audit-resource-type: API_KEY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: personal-api-keys
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -15858,6 +16325,9 @@ paths:
     post:
       description: Create a policy after bounded compilation of its infraweave module. An omitted engineType stores REGO_V1. Management does not enable the type's workflow integration.
       operationId: policyCreatev2
+      x-infraweave-audit-action: policy.create
+      x-infraweave-audit-resource-type: POLICY
+      x-infraweave-audit-event-type: CREATE
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -15917,6 +16387,7 @@ paths:
   /policies/check:
     post:
       operationId: policyCheck
+      x-infraweave-audit-action: none
       summary: Check Policy
       description: Compile a Rego body with the policy domain's preamble, capabilities and limits. Invalid source returns diagnostics with submitted-body ranges; no policy, receipt or sample is written.
       tags:
@@ -15968,6 +16439,7 @@ paths:
   /policies/search:
     post:
       operationId: searchPolicies
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -16016,6 +16488,7 @@ paths:
     post:
       description: The fields a policy search filters and orders by, with the values the policies the predicates keep hold and how many hold each. Only policies in spaces the caller may read are counted.
       operationId: searchPoliciesSuggestions
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -16063,6 +16536,7 @@ paths:
     post:
       description: Compile and evaluate caller-supplied policy source and edited JSON through the normal bounded runtime. Returns the full decision as a JSON string, including type defaults. It does not save a policy, receipt, sample, capture, budget charge, session grant or target run. Source is limited to 256 KiB and decoded input to 4 MiB; operator limits still apply. Print is bounded internally and is not logged or added to the recorded decision-string contract.
       operationId: policySimulatev2
+      x-infraweave-audit-action: none
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -16123,6 +16597,9 @@ paths:
     delete:
       description: Delete an existing Policy.
       operationId: policyDelete
+      x-infraweave-audit-action: policy.delete
+      x-infraweave-audit-resource-type: POLICY
+      x-infraweave-audit-event-type: DELETE
       parameters:
         - in: path
           name: policyId
@@ -16229,6 +16706,9 @@ paths:
     patch:
       description: Change the members of PolicyUpdateInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through policyUpdatev2, so it validates and persists as the PUT does.
       operationId: policyUpdatev2Patch
+      x-infraweave-audit-action: policy.update
+      x-infraweave-audit-resource-type: POLICY
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: policyId
@@ -16291,6 +16771,9 @@ paths:
     put:
       description: Replace mutable policy settings after compiling the new body. Omitted engineType preserves the stored dialect. If-Match fences stale writes.
       operationId: policyUpdatev2
+      x-infraweave-audit-action: policy.update
+      x-infraweave-audit-resource-type: POLICY
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: policyId
@@ -16573,6 +17056,9 @@ paths:
     delete:
       description: Detach Policy from a Stack.
       operationId: policyDetach
+      x-infraweave-audit-action: policy.detach
+      x-infraweave-audit-resource-type: POLICY
+      x-infraweave-audit-event-type: DELETE
       parameters:
         - in: path
           name: attachmentId
@@ -16760,6 +17246,7 @@ paths:
   /policy-templates/search:
     post:
       operationId: searchPolicyTemplates
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -16808,6 +17295,7 @@ paths:
     post:
       description: ℹ **ADVANCED** — Autocomplete helper that powers search filters in the UI.
       operationId: searchPolicyTemplatesSuggestions
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -17189,6 +17677,9 @@ paths:
       description: >-
         Create a custom role from actions of the catalogue, its slug derived from its name. A disabled action answers 422 validation-failed naming it; a deprecated action, which the Action enum leaves out, answers 400 invalid-request naming it, as any value outside the enum does. A slug the account already has answers 409 already-exists.
       operationId: roleCreate
+      x-infraweave-audit-action: role.create
+      x-infraweave-audit-resource-type: ROLE
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -17247,6 +17738,9 @@ paths:
       description: >-
         Delete a custom role. A system role answers 422 validation-failed, and a role that still has bindings answers 409 invalid-state.
       operationId: roleDelete
+      x-infraweave-audit-action: role.delete
+      x-infraweave-audit-resource-type: ROLE
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: roles
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -17347,6 +17841,9 @@ paths:
     patch:
       description: Change the members of RoleUpdateInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through roleUpdate, so it validates and persists as the PUT does.
       operationId: rolePatch
+      x-infraweave-audit-action: role.update
+      x-infraweave-audit-resource-type: ROLE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -17410,6 +17907,9 @@ paths:
       description: >-
         Change a custom role's name, description and actions, keeping each member the body leaves out or sets to null; its slug never changes. A system role answers 422 validation-failed, as a disabled action does; a deprecated action, outside the Action enum, answers 400 invalid-request.
       operationId: roleUpdate
+      x-infraweave-audit-action: role.update
+      x-infraweave-audit-resource-type: ROLE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -17476,6 +17976,9 @@ paths:
       description: >-
         Experimental: mark an external dependency as completed. The mark applies to every run of the account that carries the dependency, and needs write access to the space of each such run's stack; without it the mark is refused and nothing changes. A run waits in QUEUED until each of its external dependencies is FINISHED or SKIPPED, and one FAILED dependency fails it. A dependency no run carries can be marked too, and the answer's phantom is true; a run created later with that dependency starts with the mark. PENDING leaves a dependency waiting; once a dependency is FINISHED, FAILED or SKIPPED, every later mark of it is refused.
       operationId: runExternalDependencyMarkAsCompleted
+      x-infraweave-audit-action: run.complete_external_dependency
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       x-infraweave-action: SPACE_WRITE
       x-infraweave-subject: any
@@ -17635,6 +18138,9 @@ paths:
         deleted, and a commit its repository lacks, refuse the whole batch, each at
         its entry's pointer.
       operationId: runTriggerBatch
+      x-infraweave-audit-action: run.trigger
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: RUN_TRIGGER
       x-infraweave-subject: any
@@ -17705,6 +18211,7 @@ paths:
         Offset paging trades keyset's stability for random access, so pages can
         skip or repeat rows if runs are created or deleted mid-scan.
       operationId: searchRuns
+      x-infraweave-audit-action: none
       x-infraweave-feature: runs
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -17755,6 +18262,7 @@ paths:
       description: >-
         The fields a run search filters and orders by, with the values the runs the predicates keep hold and how many hold each. Only runs of stacks in spaces the caller may read are counted.
       operationId: searchRunsSuggestions
+      x-infraweave-audit-action: none
       x-infraweave-feature: runs
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -18409,6 +18917,9 @@ paths:
         revoking every session signed in through it, and answer its settings as they were. The oldest
         remaining SAML provider, if any, becomes the default.
       operationId: samlDelete
+      x-infraweave-audit-action: identity_provider.delete
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: saml-sso
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -18469,6 +18980,9 @@ paths:
         provider and hasSSO stays false. An organization that has a default SAML provider answers 409
         already-exists; a metadata URL that cannot be read answers 502 upstream-error.
       operationId: samlCreate
+      x-infraweave-audit-action: identity_provider.create
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: saml-sso
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -18537,6 +19051,9 @@ paths:
         attributes through the new mapping. Its metadata and NameID format never change: delete the
         provider and create another.
       operationId: samlUpdate
+      x-infraweave-audit-action: identity_provider.update
+      x-infraweave-audit-resource-type: IDENTITY_PROVIDER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: saml-sso
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -18647,6 +19164,9 @@ paths:
         Delete the SCIM client of the organization's default SAML provider when it is enabled, else its default OIDC provider, ending its tokens; answers true. The members it
         provisioned stay, and a sign-in through the provider creates members again.
       operationId: deleteOauthClientForSCIM
+      x-infraweave-audit-action: scim_client.delete
+      x-infraweave-audit-resource-type: SCIM_CLIENT
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: scim
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -18747,6 +19267,9 @@ paths:
         has not provisioned is refused. A provider that has a SCIM client answers 409 already-exists, and
         422 validation-failed answers when neither provider is enabled.
       operationId: createOauthClientForSCIM
+      x-infraweave-audit-action: scim_client.create
+      x-infraweave-audit-resource-type: SCIM_CLIENT
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: scim
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -18802,6 +19325,9 @@ paths:
         this once; the old secret and every token it was traded for stop working. 404 when it has no
         SCIM client.
       operationId: resetOauthClientForSCIM
+      x-infraweave-audit-action: scim_client.reset
+      x-infraweave-audit-resource-type: SCIM_CLIENT
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: scim
       x-infraweave-action: ORGANIZATION_ADMIN
       x-infraweave-subject: organization
@@ -18938,6 +19464,9 @@ paths:
         enforces MFA the deletion is refused with 422 validation-failed, as it would leave the member
         no key to sign in with; a caller that is no member, as the break-glass admin, answers 403.
       operationId: userSecurityKeyDeleteAll
+      x-infraweave-audit-action: security_key.delete
+      x-infraweave-audit-resource-type: SECURITY_KEY
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: mfa
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -19037,6 +19566,9 @@ paths:
         admin. Another member's key answers 404 to a member that is no organization admin. A member's
         own last key, while the organization enforces MFA, answers 422 validation-failed.
       operationId: securityKeyDelete
+      x-infraweave-audit-action: security_key.delete
+      x-infraweave-audit-resource-type: SECURITY_KEY
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: mfa
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -19093,6 +19625,9 @@ paths:
     delete:
       description: Invalidate all account sessions except for the session making the request. Returns the deleted sessions.
       operationId: sessionDeleteAll
+      x-infraweave-audit-action: session.delete_all
+      x-infraweave-audit-resource-type: SESSION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: sessions
       x-infraweave-action: SESSION_DELETE
       x-infraweave-subject: account
@@ -19177,6 +19712,9 @@ paths:
     delete:
       description: 'Invalidate a session.'
       operationId: sessionDelete
+      x-infraweave-audit-action: session.delete
+      x-infraweave-audit-resource-type: SESSION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: sessions
       x-infraweave-action: SESSION_DELETE
       x-infraweave-subject: account
@@ -19271,6 +19809,9 @@ paths:
       description: >-
         Deletes the account's own Slack app and the connection to the workspace that was made with it, and answers the app the account uses from then on. The address in the app's manifest stays the account's.
       operationId: slackAppConfigDelete
+      x-infraweave-audit-action: slack_app_config.delete
+      x-infraweave-audit-resource-type: EXTERNAL_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: slack
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -19350,6 +19891,9 @@ paths:
       description: >-
         Enters the account's own Slack app, made in Slack from slackAppManifest, which then takes the place of the installation's for this account. Another client ID than before ends the connection to the workspace.
       operationId: slackAppConfigSet
+      x-infraweave-audit-action: slack_app_config.set
+      x-infraweave-audit-resource-type: EXTERNAL_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: slack
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -19487,6 +20031,7 @@ paths:
       description: >-
         Starts connecting a Slack workspace: answers the address in Slack where one of the workspace's admins accepts the app. Slack then sends the browser back, which must still hold the caller's session, within 10 minutes and once. A workspace belongs to one account per app; connecting another replaces the account's. temporaryToken is always empty. Without an app of the account's or the installation's the answer is 409 invalid-state.
       operationId: slackOauthRedirect
+      x-infraweave-audit-action: none
       x-infraweave-feature: slack
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -19540,6 +20085,7 @@ paths:
       description: >-
         Search the contexts a stack in the space may attach that the caller may read: those in the space, and, marked inherited, those in each ancestor reached through an unbroken chain of spaces that inherit their parent's entities.
       operationId: searchSpaceContexts
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -19590,6 +20136,7 @@ paths:
       description: >-
         The fields a search of the space's contexts filters and orders by, with the values the contexts it keeps hold and how many hold each.
       operationId: searchSpaceContextsSuggestions
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -19638,6 +20185,7 @@ paths:
     post:
       description: Paginated policies created in or inherited by the given space.
       operationId: searchSpacePolicies
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -19687,6 +20235,7 @@ paths:
     post:
       description: The fields a search of the space's policies filters and orders by, with the values the policies it keeps hold and how many hold each.
       operationId: searchSpacePoliciesSuggestions
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -19788,6 +20337,9 @@ paths:
       description: >-
         Create a space below parentSpace. Its slug is its name, lowercased with each run of other characters a hyphen, then a hyphen and a ULID. Account admins create spaces anywhere. Admins of the parent space may while allowNonAdminSpaceCreation is on, and the spaces they create inherit their parent's entities.
       operationId: spaceCreate
+      x-infraweave-audit-action: space.create
+      x-infraweave-audit-resource-type: SPACE
+      x-infraweave-audit-event-type: CREATE
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -19848,6 +20400,7 @@ paths:
       description: >-
         Search the spaces the caller may read with a set of predicates, ordering and paging. Every page before the last is full. The fields are id, name, description, label, inheritEntities, parentSpace and space, the tree; id and name order, by id when the search names no order.
       operationId: searchSpaces
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -19897,6 +20450,7 @@ paths:
       description: >-
         The fields a space search filters and orders by, with the values the spaces the predicates keep hold and how many hold each. Only spaces the caller may read are counted.
       operationId: searchSpacesSuggestions
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -19945,6 +20499,9 @@ paths:
       description: >-
         Delete a space and answer it as it was. The top space, legacy, a space with child spaces and a space that still holds entities, whose kinds the answer names, are refused. Admins of a space below the top space may delete it only while allowNonAdminSpaceCreation is on.
       operationId: spaceDelete
+      x-infraweave-audit-action: space.delete
+      x-infraweave-audit-resource-type: SPACE
+      x-infraweave-audit-event-type: DELETE
       parameters:
         - in: path
           name: spaceId
@@ -20048,6 +20605,9 @@ paths:
       description: >-
         Change the members of SpaceInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through spaceUpdate, so it validates and persists as the PUT does.
       operationId: spacePatch
+      x-infraweave-audit-action: space.update
+      x-infraweave-audit-resource-type: SPACE
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: spaceId
@@ -20110,6 +20670,9 @@ paths:
       description: >-
         Change a space's name, description, labels and inheritance, and move it, with its subtree, below parentSpace. A move below its own subtree, or one that would cut a stack off an entity it uses, is refused, as is a change of the top space's parentSpace or inheritEntities. Admins of a space below the top space change only its name, description and labels while allowNonAdminSpaceCreation is off; while it is on they also move it below a space they administer, and may not stop it inheriting.
       operationId: spaceUpdate
+      x-infraweave-audit-action: space.update
+      x-infraweave-audit-resource-type: SPACE
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: spaceId
@@ -20179,6 +20742,9 @@ paths:
       description: >-
         Ask the account's admins for requestedAccessLevel on the space spaceId names. Only a member may ask; another caller answers 403 forbidden. The account's root space is its only space until spaces arrive, so another spaceId answers 404. Nothing is delivered: the request is recorded on the account's audit trail as managed_user.request_role_change. Answers true.
       operationId: managedUserRequestRoleChange
+      x-infraweave-audit-action: managed_user.request_role_change
+      x-infraweave-audit-resource-type: SPACE
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: managed-users
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: path:spaceId:space
@@ -20241,6 +20807,9 @@ paths:
     post:
       description: Create a new stack dependency.
       operationId: stackDependencyCreate
+      x-infraweave-audit-action: stack_dependency.create
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: body:stackId:stack
@@ -20298,6 +20867,9 @@ paths:
     post:
       description: Creates multiple stack dependencies in a single request.
       operationId: stackDependenciesCreateInBatch
+      x-infraweave-audit-action: stack_dependency.create
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: any
@@ -20358,6 +20930,9 @@ paths:
     delete:
       description: Delete a stack dependency.
       operationId: stackDependencyDelete
+      x-infraweave-audit-action: stack_dependency.delete
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
@@ -20410,6 +20985,9 @@ paths:
       description: >-
         Change the members of StackDependencyUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackDependencyUpdate, so it validates and persists as the PUT does.
       operationId: stackDependencyPatch
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
@@ -20472,6 +21050,9 @@ paths:
     put:
       description: Update an existing stack dependency.
       operationId: stackDependencyUpdate
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
@@ -20537,6 +21118,9 @@ paths:
     post:
       description: Adds reference output/input
       operationId: stackDependenciesAddReference
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
@@ -20606,6 +21190,9 @@ paths:
     post:
       description: Adds multiple references output/input in a single request.
       operationId: stackDependenciesAddReferences
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:stackDependencyId:stack_dependency
@@ -20674,6 +21261,9 @@ paths:
     delete:
       description: Deletes multiple references from stack dependency.
       operationId: stackDependenciesDeleteReferences
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: any
@@ -20723,6 +21313,9 @@ paths:
     put:
       description: Updates multiple references output/input in a single request.
       operationId: stackDependenciesUpdateReferences
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: any
@@ -20777,6 +21370,9 @@ paths:
     delete:
       description: Deletes reference output/input from stack dependency
       operationId: stackDependenciesDeleteReference
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:referenceId:stack_dependency_reference
@@ -20824,6 +21420,9 @@ paths:
     put:
       description: Updates reference output/input
       operationId: stackDependenciesUpdateReference
+      x-infraweave-audit-action: stack_dependency.update
+      x-infraweave-audit-resource-type: STACK_DEPENDENCY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [SPACE_ADMIN, STACK_DEPENDENCIES_REFERENCES_MANAGE]
       x-infraweave-subject: path:referenceId:stack_dependency_reference
@@ -20883,6 +21482,9 @@ paths:
   /stack-role-binding-batches:
     post:
       operationId: stackRoleBindingBatchCreate
+      x-infraweave-audit-action: stack_role_binding.create
+      x-infraweave-audit-resource-type: STACK_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: STACK_MANAGE
       x-infraweave-subject: any
@@ -20942,6 +21544,9 @@ paths:
   /stack-role-bindings:
     post:
       operationId: stackRoleBindingCreate
+      x-infraweave-audit-action: stack_role_binding.create
+      x-infraweave-audit-resource-type: STACK_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: STACK_MANAGE
       x-infraweave-subject: body:stackID:stack
@@ -20998,6 +21603,9 @@ paths:
   /stack-role-bindings/{stackRoleBindingId}:
     delete:
       operationId: stackRoleBindingDelete
+      x-infraweave-audit-action: stack_role_binding.delete
+      x-infraweave-audit-resource-type: STACK_ROLE_BINDING
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: roles
       x-infraweave-action: STACK_MANAGE
       x-infraweave-subject: path:stackRoleBindingId:stack_role_binding
@@ -21098,6 +21706,9 @@ paths:
     patch:
       description: Change the members of StackRoleBindingUpdateInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackRoleBindingUpdate, so it validates and persists as the PUT does.
       operationId: stackRoleBindingPatch
+      x-infraweave-audit-action: stack_role_binding.update
+      x-infraweave-audit-resource-type: STACK_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: STACK_MANAGE
       x-infraweave-subject: path:stackRoleBindingId:stack_role_binding
@@ -21159,6 +21770,9 @@ paths:
       x-upstream: none
     put:
       operationId: stackRoleBindingUpdate
+      x-infraweave-audit-action: stack_role_binding.update
+      x-infraweave-audit-resource-type: STACK_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: STACK_MANAGE
       x-infraweave-subject: path:stackRoleBindingId:stack_role_binding
@@ -21269,6 +21883,9 @@ paths:
       description: >-
         Create a new stack. stackObjectID is optional, and names a state file uploaded through stateUploadUrl that becomes the stack's first state version, for a stack whose existing state infraweave takes over. The stack and its imported state are created together or not at all.
       operationId: stackCreate
+      x-infraweave-audit-action: stack.create
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_CREATE
       x-infraweave-subject: body:input.space
@@ -21459,6 +22076,7 @@ paths:
     post:
       description: Search Stacks with a set of predicates, ordering and paging.
       operationId: searchStacks
+      x-infraweave-audit-action: none
       x-infraweave-feature: stacks
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -21508,6 +22126,7 @@ paths:
       description: >-
         The fields a stack search filters and orders by, with the values the stacks the predicates keep hold and how many hold each. Only stacks in spaces the caller may read are counted.
       operationId: searchStacksSuggestions
+      x-infraweave-audit-action: none
       requestBody:
         content:
           application/json:
@@ -21555,6 +22174,9 @@ paths:
     delete:
       description: Delete an existing stack.
       operationId: stackDelete
+      x-infraweave-audit-action: stack.delete
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_DELETE
       x-infraweave-subject: path:stackId:stack
@@ -21668,6 +22290,9 @@ paths:
       description: >-
         Change the members of StackInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackUpdate, so it validates and persists as the PUT does.
       operationId: stackPatch
+      x-infraweave-audit-action: stack.update
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
       x-infraweave-forbidden: "unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack"
@@ -21731,6 +22356,9 @@ paths:
     put:
       description: Update an existing stack.
       operationId: stackUpdate
+      x-infraweave-audit-action: stack.update
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [STACK_UPDATE, STACK_MANAGE]
       x-infraweave-forbidden: "unauthorized: you need 'Stack update' or 'Stack manage' permission or Space admin role to update this stack"
@@ -22073,6 +22701,9 @@ paths:
         integration lives in the stack's space or one the stack inherits from. For an integration the
         server assumes, the role's trust policy is tested for each side first.
       operationId: awsIntegrationAttach
+      x-infraweave-audit-action: aws_integration.attach
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AWS_INTEGRATION_ATTACH
       x-infraweave-subject: path:stackId:attachment_target
@@ -22140,6 +22771,9 @@ paths:
       description: >-
         Deletes the stack's legacy AWS role, the integration stackIntegrationAwsCreate made. Superseded by awsIntegrationDetach.
       operationId: stackIntegrationAwsDelete
+      x-infraweave-audit-action: aws_integration.delete
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AWS_INTEGRATION_DETACH
       x-infraweave-subject: path:stackId:stack
@@ -22189,6 +22823,9 @@ paths:
       description: >-
         Sets the stack's legacy AWS role: an integration bound to this stack alone, attached for read and write, with the external ID <account>@<stack>. Superseded by awsIntegrationCreate and awsIntegrationAttach.
       operationId: stackIntegrationAwsCreate
+      x-infraweave-audit-action: aws_integration.create
+      x-infraweave-audit-resource-type: AWS_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AWS_INTEGRATION_ATTACH
       x-infraweave-subject: path:stackId:stack
@@ -22254,6 +22891,9 @@ paths:
         integration lives in the stack's space or one the stack inherits from. subscriptionId
         overrides the integration's defaultSubscriptionId for this stack.
       operationId: azureIntegrationAttach
+      x-infraweave-audit-action: azure_integration.attach
+      x-infraweave-audit-resource-type: AZURE_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_AZURE_INTEGRATION_ATTACH
       x-infraweave-subject: path:stackId:attachment_target
@@ -22376,6 +23016,9 @@ paths:
       description: >-
         Add a config element to a stack, or replace the element with its ID: 201 when it is created and 200 when it replaces one. A write-only value is never answered; its checksum is. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /id. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
       operationId: stackConfigAdd
+      x-infraweave-audit-action: stack.add_config
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [STACK_ADD_CONFIG, STACK_ADD_PLAINTEXT_CONFIG, STACK_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
@@ -22462,6 +23105,9 @@ paths:
       description: >-
         Delete a config element of a stack. STACK_DELETE_PLAINTEXT_CONFIG and STACK_DELETE_SECRET_CONFIG each delete the elements of their kind alone.
       operationId: stackConfigDelete
+      x-infraweave-audit-action: stack.delete_config
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [STACK_DELETE_CONFIG, STACK_DELETE_PLAINTEXT_CONFIG, STACK_DELETE_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
@@ -22516,6 +23162,9 @@ paths:
       description: >-
         Create or replace the stack's config element at configId, the variable's name or the file's path: 201 when it is created and 200 when it replaces one. A new element may not take a name a directly or automatically attached context sets; this answers 422 at /configId. Replacing an existing element stays allowed. STACK_ADD_PLAINTEXT_CONFIG and STACK_ADD_SECRET_CONFIG each write the elements of their kind alone, and replacing an element of the other kind takes both.
       operationId: stackConfigSet
+      x-infraweave-audit-action: stack.set_config
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: [STACK_ADD_CONFIG, STACK_ADD_PLAINTEXT_CONFIG, STACK_ADD_SECRET_CONFIG]
       x-infraweave-subject: path:stackId:attachment_target
@@ -22589,6 +23238,9 @@ paths:
       description: >-
         Attach a context to a stack with a priority, or change the priority of its attachment. Contexts attached to a stack sort by priority, lowest first, and a lower value takes precedence. A context outside the stack's space and the ancestors it inherits from is refused with 422.
       operationId: contextAttach
+      x-infraweave-audit-action: context.attach
+      x-infraweave-audit-resource-type: CONTEXT
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: contexts
       x-infraweave-action: [STACK_CONTEXT_ATTACH, STACK_MANAGE]
       x-infraweave-forbidden: "unauthorized: you need 'Stack context attach' or 'Stack manage' permission or Space admin role to attach contexts to this stack"
@@ -22723,6 +23375,9 @@ paths:
         since its last destroy run finished. So is a Stack that is disabled,
         has no commit to run on yet, or another caller has locked.
       operationId: runDestroyTrigger
+      x-infraweave-audit-action: run.trigger_destroy
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: RUN_DESTROY_TRIGGER
       x-infraweave-subject: path:stackId:stack
@@ -22777,6 +23432,9 @@ paths:
     post:
       description: Disable the stack, so it cannot create new runs.
       operationId: stackDisable
+      x-infraweave-audit-action: stack.disable
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_DISABLE
       x-infraweave-subject: path:stackId:stack
@@ -22832,6 +23490,9 @@ paths:
       description: >-
         Delete the stack's drift detection configuration and answer it as it was, marked deleted. No further drift detection run is created; a run already created goes on.
       operationId: stackIntegrationDriftDetectionDelete
+      x-infraweave-audit-action: drift_detection_integration.delete
+      x-infraweave-audit-resource-type: DRIFT_DETECTION_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: drift-detection
       x-infraweave-action: DRIFT_DETECTION_INTEGRATION_DELETE
       x-infraweave-subject: path:stackId:stack
@@ -22884,6 +23545,9 @@ paths:
       description: >-
         Change the members of DriftDetectionIntegrationInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackIntegrationDriftDetectionUpdate, so it validates and persists as the PUT does.
       operationId: stackIntegrationDriftDetectionPatch
+      x-infraweave-audit-action: drift_detection_integration.update
+      x-infraweave-audit-resource-type: DRIFT_DETECTION_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: drift-detection
       x-infraweave-action: DRIFT_DETECTION_INTEGRATION_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -22946,6 +23610,9 @@ paths:
       description: >-
         Create the stack's drift detection configuration. At each time of its cron expressions, read in its timezone, UTC when it names none, a proposed run that detects drift is created on the stack's tracked commit while the stack is FINISHED, or in any state with ignoreState, unless an earlier detection or its reconciliation is still in progress. Such a run is taken only by a private worker pool, behind every other run of its normal or low priority; on a pool that disables drift detection it is created failed, with a note saying why. A run that finds drift raises drift_detected, and with reconcile creates a tracked run that repairs it, unless the stack's tracked commit changed since the detection began. A stack has one configuration, so a second create answers 409 already-exists. A stack on the public worker pool keeps its configuration, which creates no run while the stack selects that pool.
       operationId: stackIntegrationDriftDetectionCreate
+      x-infraweave-audit-action: drift_detection_integration.create
+      x-infraweave-audit-resource-type: DRIFT_DETECTION_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: drift-detection
       x-infraweave-action: DRIFT_DETECTION_INTEGRATION_CREATE
       x-infraweave-subject: path:stackId:stack
@@ -23016,6 +23683,9 @@ paths:
       description: >-
         Replace the stack's drift detection configuration with the body, checked as its create checks it.
       operationId: stackIntegrationDriftDetectionUpdate
+      x-infraweave-audit-action: drift_detection_integration.update
+      x-infraweave-audit-resource-type: DRIFT_DETECTION_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: drift-detection
       x-infraweave-action: DRIFT_DETECTION_INTEGRATION_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -23084,6 +23754,9 @@ paths:
     post:
       description: Enable the stack.
       operationId: stackEnable
+      x-infraweave-audit-action: stack.enable
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_ENABLE
       x-infraweave-subject: path:stackId:stack
@@ -23192,6 +23865,9 @@ paths:
       description: >-
         Deletes the stack's Google Cloud integration: the service account the installation created for the stack, then the integration, answering it inactive. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
       operationId: stackIntegrationGcpDelete
+      x-infraweave-audit-action: stack.gcp_integration_delete
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_GCP_INTEGRATION_DELETE
       x-infraweave-subject: path:stackId:stack
@@ -23240,6 +23916,9 @@ paths:
       description: >-
         Gives the stack a Google Cloud integration: the installation creates a service account dedicated to the stack in its own Google Cloud project, and hands each run and task of the stack a one-hour access token for it with tokenScopes, as GOOGLE_OAUTH_ACCESS_TOKEN. The customer grants the account roles in their own projects. Setting the integration again keeps the service account and replaces the scopes. The answer comes once the installation can read the new service account. After 45 seconds without that, it is an upstream-error with the status, code and message Google Cloud last answered; the integration is kept, and sending the request again waits again. Google Cloud makes a service account known to its other services in its own time, so granting the account a role may still be refused for a while after a successful answer. With generateCredentialsInWorker, the stack's private worker obtains the token instead, impersonating the customer's own service account through the customer's workload identity provider, and the installation holds no Google Cloud credential for the stack. The OIDC federation token is the recommended way for a stack to reach Google Cloud.
       operationId: stackIntegrationGcpCreate
+      x-infraweave-audit-action: stack.gcp_integration_create
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: cloud-integrations
       x-infraweave-action: STACK_GCP_INTEGRATION_CREATE
       x-infraweave-subject: path:stackId:stack
@@ -23298,6 +23977,7 @@ paths:
       description: >-
         Start the upload of a local workspace, a tar.gz archive of the project of a stack or a module, which the ID names, for a proposed run or a module's test runs to preview. A stack must allow local previews; a module's proposal checks its own. The upload expires a day after it starts unless a run is proposed on it.
       operationId: uploadLocalWorkspace
+      x-infraweave-audit-action: none
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -23363,6 +24043,9 @@ paths:
     post:
       description: Lock the stack for exclusive use.
       operationId: stackLock
+      x-infraweave-audit-action: stack.lock
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_LOCK
       x-infraweave-subject: path:stackId:stack
@@ -23425,6 +24108,9 @@ paths:
       description: >-
         Import a state file uploaded through stateUploadUrl, named by its objectId in `state`, into the stack's default workspace as its new current state version, marked imported by the caller, even when it matches the current version. The stack must have its state managed by infraweave, the caller must hold the stack's lock, and no tracked run, task or destroy run on the stack may be under way; otherwise the import answers 409. The upload must be the caller's own, at most 100 MiB, and a JSON state of format version 4 or an OpenTofu client-encrypted state; otherwise the import answers 422 pointing at `/state`. No run is created on the stack while the import runs. The upload is deleted once imported, and the import is recorded on the audit trail.
       operationId: stackManagedStateImport
+      x-infraweave-audit-action: stack.state_import
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_MANAGED_STATE_IMPORT
       x-infraweave-subject: path:stackId:stack
@@ -23488,6 +24174,9 @@ paths:
       description: >-
         Roll the stack's default workspace back to an earlier state version, named by its ID in `managedStateVersionId`, by writing a copy of it as the new current version, marked as a rollback by the caller. The copy keeps the earlier version's run and, for an imported version, who imported it and when. The stack must have its state managed by infraweave, the caller must hold the stack's lock, and no tracked run, task or destroy run on the stack may be under way; otherwise the rollback answers 409. A version the stack's default workspace does not hold, or no longer holds, answers 404, and the current version answers 409. Only the state changes, never the infrastructure: the next run plans against the restored state, and the stack's isStateRollback is true until a run or an import writes a newer version. No run is created on the stack while the rollback runs, and the rollback is recorded on the audit trail. It answers the new version.
       operationId: stackManagedStateRollback
+      x-infraweave-audit-action: stack.state_rollback
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_MANAGED_STATE_ROLLBACK
       x-infraweave-subject: path:stackId:stack
@@ -23552,6 +24241,9 @@ paths:
         Migrate stack vendor configuration.
         Supports bidirectional migration between Terraform stacks with 'terragrunt' label and native Terragrunt.
       operationId: stackMigrateVendor
+      x-infraweave-audit-action: stack.migrate_vendor
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -23614,6 +24306,9 @@ paths:
     put:
       description: Attach Policy to a Stack.
       operationId: policyAttach
+      x-infraweave-audit-action: policy.attach
+      x-infraweave-audit-resource-type: POLICY
+      x-infraweave-audit-event-type: CREATE
       parameters:
         - description: ID of the stack to attach the policy to
           in: path
@@ -23786,6 +24481,9 @@ paths:
         shares them; one without answers the proposed run of the same commit that
         has not ended, as runTrigger does.
       operationId: proposeWithOverrides
+      x-infraweave-audit-action: run.propose_with_overrides
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: RUN_PROPOSE_WITH_OVERRIDES
       x-infraweave-subject: path:stackId:stack
@@ -23852,6 +24550,9 @@ paths:
         Terraform resources then some of those resources will be recreated. Make
         sure you know exactly what you're doing!
       operationId: stackReslug
+      x-infraweave-audit-action: stack.reslug
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_RESLUG
       x-infraweave-subject: path:stackId:stack
@@ -24123,6 +24824,9 @@ paths:
         commit, against the HEAD of the Stack's tracked branch. These defaults can
         be overridden.
       operationId: runTrigger
+      x-infraweave-audit-action: run.trigger
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: stacks
       x-infraweave-action: RUN_TRIGGER
       x-infraweave-subject: path:stackId:stack
@@ -24257,6 +24961,9 @@ paths:
       description: >-
         Confirm a Run that's waiting for confirmation, so that a worker applies its plan. If the Run ID is not passed, the Run that holds the stack's lock, which blocks the stack's other runs, is confirmed.
       operationId: runConfirm
+      x-infraweave-audit-action: run.confirm
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -24320,6 +25027,9 @@ paths:
       description: >-
         Discard a Run that's waiting for confirmation, which ends it without applying its plan and releases the stack's lock. If the Run ID is not passed, the Run that holds the stack's lock is discarded.
       operationId: runDiscard
+      x-infraweave-audit-action: run.discard
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -24383,6 +25093,9 @@ paths:
       description: >-
         Discard every run of the stack that can be discarded: each queued or ready run, and each run waiting for confirmation, each in a transition of its own. The answer lists the runs discarded, and the IDs of those another change moved on before they could be.
       operationId: runDiscardAll
+      x-infraweave-audit-action: run.discard_all
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -24445,6 +25158,9 @@ paths:
       description: >-
         Create a proposed run that previews an uploaded local workspace instead of a commit of the stack's repository, with the stack's tracked commit as its commit. Proposing again on the same upload, with no environment variable overrides, answers its run while that has not ended; a proposal with overrides always creates a run.
       operationId: runProposeLocalWorkspace
+      x-infraweave-audit-action: run.propose_local_workspace
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -24507,6 +25223,9 @@ paths:
     post:
       description: Add an authorized review to the current QUEUED, UNCONFIRMED or PENDING_REVIEW state and evaluate applicable approval policies. Approving UNCONFIRMED still requires a separate confirmation. The path takes a module's ID as it takes a stack's, for a review of one of the module's test runs.
       operationId: runReview
+      x-infraweave-audit-action: run.review
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -24622,6 +25341,9 @@ paths:
       description: >-
         Cancel a Run that has not yet started: a queued run, or a ready one. Canceling the run that holds the stack's lock, which blocks the stack's other runs, also needs RUN_CANCEL_BLOCKING, and releases the lock.
       operationId: runCancel
+      x-infraweave-audit-action: run.cancel
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -24690,6 +25412,9 @@ paths:
       description: >-
         Comment on the run, in Markdown of at most 10000 characters. The answer is the comment; the run's reads answer its comments, oldest first.
       operationId: runComment
+      x-infraweave-audit-action: run.comment
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -24759,6 +25484,9 @@ paths:
       description: >-
         Kill the container of a Run that a stop did not end: the run fails with the note "killed", or the request's note, and releases the stack's lock if it holds it. Valid once a stop was requested, while the run is on a worker. Killing the run that holds the stack's lock also needs RUN_KILL_BLOCKING. When state is given and the run has left it, the answer is a 409 that names the run's state. A run already killed is answered as it is.
       operationId: runKill
+      x-infraweave-audit-action: run.kill
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -24827,6 +25555,9 @@ paths:
       description: >-
         Permanently delete the stored logs of a finished Run, ahead of the account's log retention period, after which both log reads answer deleted. Needs SPACE_ADMIN on the account's root space. Deleting the logs of a run whose logs are already deleted answers the run as it is.
       operationId: runLogsDelete
+      x-infraweave-audit-action: run.delete_logs
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -24889,6 +25620,9 @@ paths:
         Sets the priority preset of a run that has not ended.
         Controls run scheduling priority with named presets.
       operationId: runPrioritySet
+      x-infraweave-audit-action: run.set_priority
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       x-infraweave-action: RUN_PRIORITIZE_SET
       x-infraweave-subject: path:runId:run
@@ -24958,6 +25692,9 @@ paths:
       description: >-
         Promote a proposed Run to a tracked one: a tracked run is queued on the proposed run's commit, which becomes the stack's tracked commit. Valid on a stack that allows promotion, for a proposed run on a commit newer than the stack's tracked commit; canPromote and promoteBlocker say whether and why not. The answer is the tracked run.
       operationId: runPromote
+      x-infraweave-audit-action: run.promote
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -25019,6 +25756,9 @@ paths:
       description: >-
         Retry a proposed or tracked Run that ended other than in FINISHED: a new run of its type is queued on its commit with the configuration it recorded at its first handover and its environment variable overrides. Variables and mounted files are read afresh. A tracked run's commit must still be its stack's tracked commit, and its retry also needs RUN_RETRY_BLOCKING. canRetry and retryBlocker say whether and why not; a run whose commit its stack's repository no longer has is refused. A run that ended before recording configuration resolves it afresh. An existing unended run of the same type and commit is answered instead when the retry has no variable overrides.
       operationId: runRetry
+      x-infraweave-audit-action: run.retry
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -25080,6 +25820,9 @@ paths:
       description: >-
         Stop a Run that is initializing, or a proposed or tracked Run that is planning: its worker sends the running command SIGINT, and the run becomes STOPPED once the command ends. A command that ignores the signal keeps running until runKill. Stopping the run that holds the stack's lock also needs RUN_STOP_BLOCKING. When state is given and the run has left it, the answer is a 409 that names the run's state. A run already asked to stop is answered as it is, and its worker gets one SIGINT.
       operationId: runStop
+      x-infraweave-audit-action: run.stop
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: runs
       parameters:
         - in: path
@@ -25148,6 +25891,9 @@ paths:
       description: >-
         Plan a tracked Run that waits for confirmation again, against the resource addresses targets names: the run moves to REPLAN_REQUESTED, a worker restores the workspace its planning saved and plans again with one -target for each address, and the run then waits for confirmation again, or finishes when the new plan changes nothing. A run whose saved workspace cannot be restored fails. A run in any other state is refused with a 409 that names its state. The answer is the run.
       operationId: runTargetedReplan
+      x-infraweave-audit-action: run.targeted_replan
+      x-infraweave-audit-resource-type: RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: targeted-replan
       parameters:
         - in: path
@@ -25271,6 +26017,9 @@ paths:
     post:
       description: Create a new ScheduledDelete for stack
       operationId: stackScheduledDeleteCreate
+      x-infraweave-audit-action: scheduled_delete.create
+      x-infraweave-audit-resource-type: SCHEDULED_DELETE
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_DELETE_CREATE
       x-infraweave-subject: path:stackId:stack
@@ -25339,6 +26088,9 @@ paths:
     delete:
       description: Delete ScheduledDelete for stack
       operationId: stackScheduledDeleteDelete
+      x-infraweave-audit-action: scheduled_delete.delete
+      x-infraweave-audit-resource-type: SCHEDULED_DELETE
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_DELETE_DELETE
       x-infraweave-subject: path:stackId:stack
@@ -25397,6 +26149,9 @@ paths:
       description: >-
         Change the members of ScheduledDeleteInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackScheduledDeleteUpdate, so it validates and persists as the PUT does.
       operationId: stackScheduledDeletePatch
+      x-infraweave-audit-action: scheduled_delete.update
+      x-infraweave-audit-resource-type: SCHEDULED_DELETE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_DELETE_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -25463,6 +26218,9 @@ paths:
     put:
       description: Update ScheduledDelete for stack
       operationId: stackScheduledDeleteUpdate
+      x-infraweave-audit-action: scheduled_delete.update
+      x-infraweave-audit-resource-type: SCHEDULED_DELETE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_DELETE_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -25588,6 +26346,9 @@ paths:
     post:
       description: Create a new ScheduledRun for stack
       operationId: stackScheduledRunCreate
+      x-infraweave-audit-action: scheduled_run.create
+      x-infraweave-audit-resource-type: SCHEDULED_RUN
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_RUN_CREATE
       x-infraweave-subject: path:stackId:stack
@@ -25657,6 +26418,9 @@ paths:
     delete:
       description: Delete ScheduledRun for stack
       operationId: stackScheduledRunDelete
+      x-infraweave-audit-action: scheduled_run.delete
+      x-infraweave-audit-resource-type: SCHEDULED_RUN
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_RUN_DELETE
       x-infraweave-subject: path:stackId:stack
@@ -25715,6 +26479,9 @@ paths:
       description: >-
         Change the members of ScheduledRunInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackScheduledRunUpdate, so it validates and persists as the PUT does.
       operationId: stackScheduledRunPatch
+      x-infraweave-audit-action: scheduled_run.update
+      x-infraweave-audit-resource-type: SCHEDULED_RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_RUN_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -25781,6 +26548,9 @@ paths:
     put:
       description: Update ScheduledRun for stack
       operationId: stackScheduledRunUpdate
+      x-infraweave-audit-action: scheduled_run.update
+      x-infraweave-audit-resource-type: SCHEDULED_RUN
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_RUN_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -25907,6 +26677,9 @@ paths:
     post:
       description: Create a new ScheduledTask for stack
       operationId: stackScheduledTaskCreate
+      x-infraweave-audit-action: scheduled_task.create
+      x-infraweave-audit-resource-type: SCHEDULED_TASK
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_TASK_CREATE
       x-infraweave-subject: path:stackId:stack
@@ -25971,6 +26744,9 @@ paths:
     delete:
       description: Delete ScheduledTask for stack
       operationId: stackScheduledTaskDelete
+      x-infraweave-audit-action: scheduled_task.delete
+      x-infraweave-audit-resource-type: SCHEDULED_TASK
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_TASK_DELETE
       x-infraweave-subject: path:stackId:stack
@@ -26029,6 +26805,9 @@ paths:
       description: >-
         Change the members of ScheduledTaskInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackScheduledTaskUpdate, so it validates and persists as the PUT does.
       operationId: stackScheduledTaskPatch
+      x-infraweave-audit-action: scheduled_task.update
+      x-infraweave-audit-resource-type: SCHEDULED_TASK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_TASK_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -26095,6 +26874,9 @@ paths:
     put:
       description: Update ScheduledTask for stack
       operationId: stackScheduledTaskUpdate
+      x-infraweave-audit-action: scheduled_task.update
+      x-infraweave-audit-resource-type: SCHEDULED_TASK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: scheduling
       x-infraweave-action: STACK_SCHEDULED_TASK_UPDATE
       x-infraweave-subject: path:stackId:stack
@@ -26554,6 +27336,9 @@ paths:
         Set the current commit on an existing stack. The current commit is what is
         used for tasks and - by default - for triggering tracked runs (deployments).
       operationId: stackSetCurrentCommit
+      x-infraweave-audit-action: stack.set_current_commit
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_SET_CURRENT_COMMIT
       x-infraweave-subject: path:stackId:stack
@@ -26616,6 +27401,9 @@ paths:
     put:
       description: Sets or unsets star on a Stack or Module.
       operationId: starSet
+      x-infraweave-audit-action: stack.set_star
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_SET_STAR
       x-infraweave-subject: path:stackId:attachment_target
@@ -26674,6 +27462,7 @@ paths:
         Generate pre-signed state download URL for a stack.
         Requires external state access to be enabled on the stack.
       operationId: stateDownloadUrl
+      x-infraweave-audit-action: none
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_STATE_DOWNLOAD
       x-infraweave-subject: path:stackId:stack
@@ -26732,6 +27521,9 @@ paths:
     post:
       description: Sync the tracked commit of the stack.
       operationId: stackSyncCommit
+      x-infraweave-audit-action: stack.sync_commit
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_SYNC_COMMIT
       x-infraweave-subject: path:stackId:stack
@@ -26842,6 +27634,9 @@ paths:
     post:
       description: Create a Task from a command.
       operationId: taskCreate
+      x-infraweave-audit-action: task.create
+      x-infraweave-audit-resource-type: TASK
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: tasks
       x-infraweave-action: TASK_CREATE
       x-infraweave-subject: path:stackId:attachment_target
@@ -26909,6 +27704,9 @@ paths:
       description: >-
         Release every lock held on each workspace of the stack, in one transaction, and answer the workspaces that were locked. A run whose lock is released gets 423 on its next write of the state and on its own release of the lock. Each released workspace is recorded on the audit trail.
       operationId: tofuWorkspaceUnlockAll
+      x-infraweave-audit-action: stack.state_lock_break
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: tofu-workspaces
       parameters:
         - in: path
@@ -26963,6 +27761,9 @@ paths:
     post:
       description: Unlock the stack.
       operationId: stackUnlock
+      x-infraweave-audit-action: stack.unlock
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_UNLOCK
       x-infraweave-subject: path:stackId:stack
@@ -27018,6 +27819,9 @@ paths:
       description: >-
         Adds a webhook to a stack or a module, called at every change of state of its runs. An endpoint is used once per stack or module. No answer holds the secret.
       operationId: webhooksIntegrationCreate
+      x-infraweave-audit-action: webhook.create
+      x-infraweave-audit-resource-type: WEBHOOK
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: webhooks
       x-infraweave-action: STACK_WEBHOOK_CREATE
       x-infraweave-subject: path:stackId:attachment_target
@@ -27087,6 +27891,9 @@ paths:
       description: >-
         Deletes a stack's or module's webhook. A delivery that waits is not sent.
       operationId: webhooksIntegrationDelete
+      x-infraweave-audit-action: webhook.delete
+      x-infraweave-audit-resource-type: WEBHOOK
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: webhooks
       x-infraweave-action: STACK_WEBHOOK_DELETE
       x-infraweave-subject: path:stackId:attachment_target
@@ -27145,6 +27952,9 @@ paths:
       description: >-
         Change the members of WebhooksIntegrationInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through webhooksIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: webhooksIntegrationPatch
+      x-infraweave-audit-action: webhook.update
+      x-infraweave-audit-resource-type: WEBHOOK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: webhooks
       x-infraweave-action: STACK_WEBHOOK_UPDATE
       x-infraweave-subject: path:stackId:attachment_target
@@ -27212,6 +28022,9 @@ paths:
       description: >-
         Replaces the settings of a stack's or module's webhook. A secret that is left out or empty keeps the one stored. Switching the webhook on again counts its failed deliveries anew.
       operationId: webhooksIntegrationUpdate
+      x-infraweave-audit-action: webhook.update
+      x-infraweave-audit-resource-type: WEBHOOK
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: webhooks
       x-infraweave-action: STACK_WEBHOOK_UPDATE
       x-infraweave-subject: path:stackId:attachment_target
@@ -27445,6 +28258,7 @@ paths:
     post:
       description: Generate pre-signed state upload URL.
       operationId: stateUploadUrl
+      x-infraweave-audit-action: none
       x-infraweave-feature: stacks
       x-infraweave-action: STACK_MANAGED_STATE_IMPORT
       x-infraweave-subject: any
@@ -27486,6 +28300,9 @@ paths:
       description: >-
         Deletes the account's own Teams bot and the connections to the teams that were made with it, and answers the bot the account uses from then on. The messaging endpoint stays the account's.
       operationId: teamsAppConfigDelete
+      x-infraweave-audit-action: teams_app_config.delete
+      x-infraweave-audit-resource-type: EXTERNAL_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: teams
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -27555,6 +28372,9 @@ paths:
       description: >-
         Enters the account's own Teams bot, which was registered in Entra with the messaging endpoint that teamsAppConfig answers. It then takes the place of the installation's for this account. Another app ID than before ends the connections to the teams.
       operationId: teamsAppConfigSet
+      x-infraweave-audit-action: teams_app_config.set
+      x-infraweave-audit-resource-type: EXTERNAL_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: teams
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -27679,6 +28499,9 @@ paths:
       description: >-
         Makes a code that connects one team of the installation's bot to the account, once and within 10 minutes: add the app to the team and send the command that the answer holds in one of its channels. A team belongs to one account per bot. A bot of the account's own needs no code, because each team it is added to is the account's; then, and without any bot, the answer is 409 invalid-state.
       operationId: teamsConnectCodeCreate
+      x-infraweave-audit-action: teams_connect_code.create
+      x-infraweave-audit-resource-type: EXTERNAL_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: teams
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -27767,6 +28590,9 @@ paths:
     post:
       description: Create a new Terraform provider version.
       operationId: terraformProviderVersionCreate
+      x-infraweave-audit-action: terraform_provider_version.create
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: CREATE
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -27831,6 +28657,9 @@ paths:
     delete:
       description: Delete a draft Terraform provider version.
       operationId: terraformProviderVersionDelete
+      x-infraweave-audit-action: terraform_provider_version.delete
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: DELETE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -27882,6 +28711,9 @@ paths:
     patch:
       description: Change the members of TerraformProviderVersionUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderVersionUpdate, so it validates and persists as the PUT does.
       operationId: terraformProviderVersionPatch
+      x-infraweave-audit-action: terraform_provider_version.update
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -27944,6 +28776,9 @@ paths:
     put:
       description: Update an existing Terraform provider version.
       operationId: terraformProviderVersionUpdate
+      x-infraweave-audit-action: terraform_provider_version.update
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -28109,6 +28944,9 @@ paths:
     post:
       description: Publish an existing Terraform provider version.
       operationId: terraformProviderVersionPublish
+      x-infraweave-audit-action: terraform_provider_version.publish
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -28165,6 +29003,9 @@ paths:
         This mutation is similar to terraformProviderVersionRegisterPlatform,
         but it also returns the optional uploadHeaders required for the upload request.
       operationId: terraformProviderVersionRegisterPlatformV2
+      x-infraweave-audit-action: terraform_provider_version.register_platform
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -28233,6 +29074,9 @@ paths:
     post:
       description: Revoke a published Terraform provider version.
       operationId: terraformProviderVersionRevoke
+      x-infraweave-audit-action: terraform_provider_version.revoke
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -28287,6 +29131,9 @@ paths:
     post:
       description: Upload documentation for a Terraform provider version.
       operationId: terraformProviderVersionUploadDocs
+      x-infraweave-audit-action: terraform_provider_version.upload_docs
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -28351,6 +29198,9 @@ paths:
         Verify the GPG signature of the SHA256SUMS file, confirm the file
         contains entries for all registered platform archives and verify their checksums.
       operationId: terraformProviderVersionVerify
+      x-infraweave-audit-action: terraform_provider_version.verify
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER_VERSION
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderVersionId
@@ -28451,6 +29301,9 @@ paths:
         Creates a new Terraform provider. Note that the type needs to be unique within
         the account, and it can then be used as the provider's ID.
       operationId: terraformProviderCreate
+      x-infraweave-audit-action: terraform_provider.create
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER
+      x-infraweave-audit-event-type: CREATE
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -28507,6 +29360,9 @@ paths:
     delete:
       description: Deletes a Terraform Provider
       operationId: terraformProviderDelete
+      x-infraweave-audit-action: terraform_provider.delete
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER
+      x-infraweave-audit-event-type: DELETE
       parameters:
         - in: path
           name: terraformProviderId
@@ -28608,6 +29464,9 @@ paths:
     patch:
       description: Change the members of TerraformProviderUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through terraformProviderUpdate, so it validates and persists as the PUT does.
       operationId: terraformProviderPatch
+      x-infraweave-audit-action: terraform_provider.update
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderId
@@ -28670,6 +29529,9 @@ paths:
     put:
       description: Updates an existing Terraform Provider
       operationId: terraformProviderUpdate
+      x-infraweave-audit-action: terraform_provider.update
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderId
@@ -28734,6 +29596,9 @@ paths:
     post:
       description: Changes public visibility of the Terraform Provider
       operationId: terraformProviderSetVisibility
+      x-infraweave-audit-action: terraform_provider.set_visibility
+      x-infraweave-audit-resource-type: TERRAFORM_PROVIDER
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - in: path
           name: terraformProviderId
@@ -28984,6 +29849,7 @@ paths:
       description: >-
         Search the workspaces of the stacks in spaces the caller may read, filtering by name, stack and isLocked, ordered by name unless the search names an order. A stack's default workspace is named default.
       operationId: searchTofuWorkspaces
+      x-infraweave-audit-action: none
       x-infraweave-feature: tofu-workspaces
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -29033,6 +29899,7 @@ paths:
       description: >-
         The fields a workspace search filters and orders by, with the names and stacks the workspaces the predicates keep hold and how many hold each. Only workspaces of stacks in spaces the caller may read are counted.
       operationId: searchTofuWorkspacesSuggestions
+      x-infraweave-audit-action: none
       x-infraweave-feature: tofu-workspaces
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -29081,6 +29948,9 @@ paths:
       description: >-
         Release every lock held on the workspace, such as one a stopped run left, in one transaction, and answer the workspace. A free workspace answers as it is. A run whose lock is released gets 423 on its next write of the state and on its own release of the lock, and the release is recorded on the audit trail.
       operationId: tofuWorkspaceUnlock
+      x-infraweave-audit-action: stack.state_lock_break
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: tofu-workspaces
       parameters:
         - in: path
@@ -29215,6 +30085,9 @@ paths:
   /user-group-role-binding-batches:
     post:
       operationId: userGroupRoleBindingBatchCreate
+      x-infraweave-audit-action: user_group_role_binding.create
+      x-infraweave-audit-resource-type: USER_GROUP_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: any
@@ -29274,6 +30147,9 @@ paths:
   /user-group-role-bindings:
     post:
       operationId: userGroupRoleBindingCreate
+      x-infraweave-audit-action: user_group_role_binding.create
+      x-infraweave-audit-resource-type: USER_GROUP_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:spaceID
@@ -29330,6 +30206,9 @@ paths:
   /user-group-role-bindings/{userGroupRoleBindingId}:
     delete:
       operationId: userGroupRoleBindingDelete
+      x-infraweave-audit-action: user_group_role_binding.delete
+      x-infraweave-audit-resource-type: USER_GROUP_ROLE_BINDING
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:userGroupRoleBindingId:user_group_role_binding
@@ -29430,6 +30309,9 @@ paths:
     patch:
       description: Change the members of UserGroupRoleBindingInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through userGroupRoleBindingUpdate, so it validates and persists as the PUT does.
       operationId: userGroupRoleBindingPatch
+      x-infraweave-audit-action: user_group_role_binding.update
+      x-infraweave-audit-resource-type: USER_GROUP_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:userGroupRoleBindingId:user_group_role_binding
@@ -29491,6 +30373,9 @@ paths:
       x-upstream: none
     put:
       operationId: userGroupRoleBindingUpdate
+      x-infraweave-audit-action: user_group_role_binding.update
+      x-infraweave-audit-resource-type: USER_GROUP_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:userGroupRoleBindingId:user_group_role_binding
@@ -29667,6 +30552,9 @@ paths:
   /user-role-binding-batches:
     post:
       operationId: userRoleBindingBatchCreate
+      x-infraweave-audit-action: user_role_binding.create
+      x-infraweave-audit-resource-type: USER_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: any
@@ -29726,6 +30614,9 @@ paths:
   /user-role-bindings:
     post:
       operationId: userRoleBindingCreate
+      x-infraweave-audit-action: user_role_binding.create
+      x-infraweave-audit-resource-type: USER_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:spaceID
@@ -29782,6 +30673,9 @@ paths:
   /user-role-bindings/{userRoleBindingId}:
     delete:
       operationId: userRoleBindingDelete
+      x-infraweave-audit-action: user_role_binding.delete
+      x-infraweave-audit-resource-type: USER_ROLE_BINDING
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:userRoleBindingId:user_role_binding
@@ -29882,6 +30776,9 @@ paths:
     patch:
       description: Change the members of UserRoleBindingInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through userRoleBindingUpdate, so it validates and persists as the PUT does.
       operationId: userRoleBindingPatch
+      x-infraweave-audit-action: user_role_binding.update
+      x-infraweave-audit-resource-type: USER_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:userRoleBindingId:user_role_binding
@@ -29943,6 +30840,9 @@ paths:
       x-upstream: none
     put:
       operationId: userRoleBindingUpdate
+      x-infraweave-audit-action: user_role_binding.update
+      x-infraweave-audit-resource-type: USER_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:userRoleBindingId:user_role_binding
@@ -30233,6 +31133,7 @@ paths:
   /v-cs-integrations/search:
     post:
       operationId: searchVCSIntegrations
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -30282,6 +31183,7 @@ paths:
       description: >-
         The fields a VCS integration search filters and orders by, with the values the integrations the predicates keep hold and how many hold each. Only integrations in spaces the caller may read are counted.
       operationId: searchVCSIntegrationsSuggestions
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -30524,11 +31426,13 @@ paths:
   /vcs-integrations/{vcsIntegrationId}/deliveries/{deliveryId}/replay:
     post:
       operationId: vcsIntegrationDeliveryReplay
+      x-infraweave-audit-action: vcs_integration.replay_delivery
+      x-infraweave-audit-resource-type: VCS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       summary: Replay an integration delivery
       description: >-
         Verify the retained body with the current or eligible previous webhook secret and schedule a new processing attempt. Existing runs on the same stack, type and commit are preserved. Active work, an expired inbox body or a signature that no longer verifies is refused with 409.
       x-infraweave-cost: expensive
-      x-infraweave-audit-action: vcs_integration.replay_delivery
       x-upstream: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
@@ -30863,6 +31767,9 @@ paths:
     post:
       description: Create a new WorkerPool.
       operationId: workerPoolCreate
+      x-infraweave-audit-action: worker_pool.create
+      x-infraweave-audit-resource-type: WORKER_POOL
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: private-worker-pools
       x-infraweave-subject: body:space
       parameters:
@@ -31155,6 +32062,7 @@ paths:
       description: >-
         Search the private worker pools of the account by name, description, label, space and timestamps. Only pools in spaces the caller may read are answered.
       operationId: searchWorkerPools
+      x-infraweave-audit-action: none
       x-infraweave-feature: private-worker-pools
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -31204,6 +32112,7 @@ paths:
       description: >-
         The fields a worker pool search filters and orders by, with the values the pools the predicates keep hold and how many hold each. Only pools in spaces the caller may read are counted.
       operationId: searchWorkerPoolsSuggestions
+      x-infraweave-audit-action: none
       x-infraweave-feature: private-worker-pools
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -31251,6 +32160,9 @@ paths:
     delete:
       description: Delete an existing WorkerPool.
       operationId: workerPoolDelete
+      x-infraweave-audit-action: worker_pool.delete
+      x-infraweave-audit-resource-type: WORKER_POOL
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: private-worker-pools
       parameters:
         - in: path
@@ -31352,6 +32264,9 @@ paths:
     patch:
       description: Change the members of WorkerPoolUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through workerPoolUpdate, so it validates and persists as the PUT does.
       operationId: workerPoolPatch
+      x-infraweave-audit-action: worker_pool.update
+      x-infraweave-audit-resource-type: WORKER_POOL
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: private-worker-pools
       parameters:
         - in: path
@@ -31414,6 +32329,9 @@ paths:
     put:
       description: Update an existing WorkerPool.
       operationId: workerPoolUpdate
+      x-infraweave-audit-action: worker_pool.update
+      x-infraweave-audit-resource-type: WORKER_POOL
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: private-worker-pools
       parameters:
         - in: path
@@ -31480,6 +32398,9 @@ paths:
     post:
       description: Cycles the workerpool
       operationId: workerPoolCycle
+      x-infraweave-audit-action: worker_pool.cycle
+      x-infraweave-audit-resource-type: WORKER_POOL
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: private-worker-pools
       parameters:
         - in: path
@@ -31536,6 +32457,9 @@ paths:
         Recreate the credentials necessary to connect WorkerPool's workers to the
         control plane.
       operationId: workerPoolReset
+      x-infraweave-audit-action: worker_pool.reset
+      x-infraweave-audit-resource-type: WORKER_POOL
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: private-worker-pools
       parameters:
         - in: path
@@ -32096,6 +33020,9 @@ paths:
     put:
       description: Toggles draining on the worker.
       operationId: workerDrainSet
+      x-infraweave-audit-action: worker.set_drain
+      x-infraweave-audit-resource-type: WORKER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: private-worker-pools
       parameters:
         - in: path
@@ -33567,6 +34494,7 @@ components:
           type: string
         secret:
           type: string
+          writeOnly: true
       required:
         - id
         - secret
@@ -34177,6 +35105,7 @@ components:
         organizationURL:
           type: string
         personalAccessToken:
+          writeOnly: true
           description: The Azure DevOps personal access token
           type: string
           x-terraform:
@@ -34207,6 +35136,7 @@ components:
         organizationURL:
           type: string
         personalAccessToken:
+          writeOnly: true
           nullable: true
           type: string
         userFacingHost:
@@ -34955,6 +35885,7 @@ components:
       properties:
         apiToken:
           type: string
+          writeOnly: true
         customInput:
           $ref: '#/components/schemas/CustomVCSInput'
         email:
@@ -34968,6 +35899,7 @@ components:
       additionalProperties: false
       properties:
         apiToken:
+          writeOnly: true
           nullable: true
           type: string
         customInput:
@@ -35048,6 +35980,7 @@ components:
       description: The arguments of bitbucketDatacenterIntegrationCreate not carried in the path.
       properties:
         accessToken:
+          writeOnly: true
           description: User access token from Bitbucket
           type: string
           x-terraform:
@@ -35082,6 +36015,7 @@ components:
       description: The arguments of bitbucketDatacenterIntegrationUpdate not carried in the path.
       properties:
         accessToken:
+          writeOnly: true
           nullable: true
           type: string
         apiHost:
@@ -36482,6 +37416,7 @@ components:
           type: string
         value:
           type: string
+          writeOnly: true
       required:
         - key
         - value
@@ -36495,6 +37430,7 @@ components:
           description: Key of an environment variable
           type: string
         value:
+          writeOnly: true
           description: Value of an environment variable
           type: string
       required:
@@ -37405,6 +38341,7 @@ components:
       description: The code a GitHub App's host redirected back with, and the form's state.
       properties:
         code:
+          writeOnly: true
           description: The code the App's host redirected back with.
           type: string
         customInput:
@@ -37507,6 +38444,7 @@ components:
           $ref: '#/components/schemas/CustomVCSInput'
         privateKey:
           type: string
+          writeOnly: true
         triggerRunPerCommit:
           description: >-
             Whether a push of several commits starts a run for each of them rather than one for the last. It is off when omitted.
@@ -37516,6 +38454,7 @@ components:
           nullable: true
           type: string
         webhookSecret:
+          writeOnly: true
           nullable: true
           type: string
       required:
@@ -37553,6 +38492,7 @@ components:
         customInput:
           $ref: '#/components/schemas/CustomVCSUpdateInputBody'
         privateKey:
+          writeOnly: true
           nullable: true
           type: string
         triggerRunPerCommit:
@@ -37565,6 +38505,7 @@ components:
           type: string
         webhookSecret:
           type: string
+          writeOnly: true
       required:
         - apiHost
         - customInput
@@ -37638,6 +38579,7 @@ components:
         customInput:
           $ref: '#/components/schemas/CustomVCSInput'
         privateToken:
+          writeOnly: true
           description: The GitLab API Token
           type: string
           x-terraform:
@@ -37664,6 +38606,7 @@ components:
         customInput:
           $ref: '#/components/schemas/CustomVCSUpdateInputBody'
         privateToken:
+          writeOnly: true
           nullable: true
           type: string
         userFacingHost:
@@ -37978,6 +38921,7 @@ components:
           type: string
         value:
           type: string
+          writeOnly: true
       required:
         - key
         - value
@@ -39829,6 +40773,7 @@ components:
           x-terraform:
             - spacelift_named_webhook.retry_on_failure
         secret:
+          writeOnly: true
           description: >-
             Signs each request's body, with HMAC-SHA256 in `X-Signature-256` and with HMAC-SHA1 in `X-Signature`. It is never answered.
           nullable: true
@@ -40034,12 +40979,14 @@ components:
       description: The code and state GitHub sent the browser back with, and the temporary token oauthRedirect answered.
       properties:
         code:
+          writeOnly: true
           description: The code GitHub sent the browser back with.
           type: string
         state:
           description: The state GitHub sent the browser back with.
           type: string
         temporaryToken:
+          writeOnly: true
           description: The temporaryToken oauthRedirect answered.
           type: string
       required:
@@ -40053,6 +41000,7 @@ components:
       description: A GitHub token of the person signing in.
       properties:
         token:
+          writeOnly: true
           description: A GitHub token that reads the user, its e-mails, its teams and its organization membership.
           type: string
       required:
@@ -40096,6 +41044,7 @@ components:
         claimMapping:
           $ref: '#/components/schemas/ClaimMappingInput'
         clientCredentials:
+          writeOnly: true
           description: The client secret, stored sealed and never answered.
           type: string
         clientId:
@@ -40363,6 +41312,7 @@ components:
           description: At most 100 characters, not blank.
           type: string
         secret:
+          writeOnly: true
           description: The OIDC or GitHub OAuth client secret, which is stored sealed and never answered.
           type: string
         settings:
@@ -40465,6 +41415,7 @@ components:
           description: At most 100 characters, not blank.
           type: string
         secret:
+          writeOnly: true
           description: A new OIDC or GitHub OAuth client secret.
           type: string
         settings:
@@ -45028,8 +45979,10 @@ components:
           type: string
         clientSecret:
           type: string
+          writeOnly: true
         signingSecret:
           type: string
+          writeOnly: true
       required:
         - clientId
         - clientSecret
@@ -47966,6 +48919,7 @@ components:
           type: string
         clientSecret:
           type: string
+          writeOnly: true
         cloud:
           allOf:
             - $ref: '#/components/schemas/TeamsCloud'
@@ -49971,6 +50925,7 @@ components:
           x-terraform:
             - spacelift_webhook.retry_on_failure
         secret:
+          writeOnly: true
           description: Secret to count SHA1
           nullable: true
           type: string

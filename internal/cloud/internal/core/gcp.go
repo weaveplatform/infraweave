@@ -15,6 +15,7 @@ import (
 
 	cloudapi "github.com/weaveplatform/infraweave/internal/cloud/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -694,8 +695,8 @@ func (s *Service) PurgeGCP(ctx context.Context, acct kernel.AccountID, batch int
 // The audit trail's actions of a stack's Google Cloud integration's
 // writes, on the stack's resource type.
 const (
-	GCPActionCreate = "stack.gcp_integration_create"
-	GCPActionDelete = "stack.gcp_integration_delete"
+	GCPActionCreate = audit.StackGCPIntegrationCreate
+	GCPActionDelete = audit.StackGCPIntegrationDelete
 )
 
 // auditGCP records p's action on the integration i of the stack st, in
@@ -715,7 +716,7 @@ func (s *Service) auditGCP(ctx context.Context, p kernel.Principal, action, even
 	}{i.TokenScopes, i.Worker, i.WorkloadIdentityProvider, i.Audience})
 	return s.store.Audit(ctx, kernel.AuditEntry{ //nolint:wrapcheck // the store names the write
 		AccountID: p.AccountID.ULID,
-		Actor:     actorOf(p),
+		Actor:     audit.ActorOf(p),
 		Action:    action,
 		EventType: event,
 		AffectedResource: kernel.AuditResource{

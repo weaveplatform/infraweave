@@ -35,14 +35,15 @@ type OwnStore[A Known, C any] interface {
 	Audit(ctx context.Context, e kernel.AuditEntry) error
 }
 
-// Own manages the apps accounts enter for one chat system. Action names them
-// in the audit trail, and Missing is the refusal to delete one that is not
+// Own manages the apps accounts enter for one chat system. SetAction and
+// DeleteAction are its audit actions, and Missing is the refusal to delete one that is not
 // there.
 type Own[A Known, C any] struct {
-	Store   OwnStore[A, C]
-	Atomic  func(context.Context, func(context.Context) error) error
-	Action  string
-	Missing error
+	Store        OwnStore[A, C]
+	Atomic       func(context.Context, func(context.Context) error) error
+	SetAction    string
+	DeleteAction string
+	Missing      error
 }
 
 // ID is the name of account's own app in its inbound address. The account
@@ -79,7 +80,7 @@ func (o Own[A, C]) Set(ctx context.Context, p kernel.Principal, client string, c
 		if err := o.Store.SetApp(ctx, p.AccountID, c); err != nil {
 			return err //nolint:wrapcheck // as above
 		}
-		return o.Store.Audit(ctx, Entry(p, o.Action+".set", "UPDATE", id.String(), client)) //nolint:wrapcheck // as above
+		return o.Store.Audit(ctx, Entry(p, o.SetAction, "UPDATE", id.String(), client)) //nolint:wrapcheck // as above
 	})
 }
 
@@ -100,7 +101,7 @@ func (o Own[A, C]) Delete(ctx context.Context, p kernel.Principal) error {
 		if err := o.Store.ClearApp(ctx, p.AccountID); err != nil {
 			return err //nolint:wrapcheck // as above
 		}
-		return o.Store.Audit(ctx, Entry(p, o.Action+".delete", "DELETE", address, client)) //nolint:wrapcheck // as above
+		return o.Store.Audit(ctx, Entry(p, o.DeleteAction, "DELETE", address, client)) //nolint:wrapcheck // as above
 	})
 }
 

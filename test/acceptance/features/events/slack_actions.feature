@@ -88,7 +88,7 @@ Feature: Acting on runs from Slack
       And it answers 200
       When "U0EVE" of the workspace "T0ONE" sends "/infraweave trigger infra" in the channel "C0OPS" through B
       Then every Slack request is done and 1 was answered
-      And the accountAdmin account's audit trail holds "run.trigger" by "alice, Slack user U0EVE (eve)"
+      And the accountAdmin account's audit trail holds "run.trigger" by "slack::U0EVE", shown as "eve"
 
     @op:managedUserGroupIntegrationCreate @case:failure
     Scenario: An unknown stack or workspace, and a private channel the app is not in, are explained to the person
@@ -112,7 +112,7 @@ Feature: Acting on runs from Slack
       And it answers 200
       When "U0GRACE" of the workspace "T0ONE" sends "/infraweave trigger infra" in the channel "C0OPS" through A
       Then every Slack request is done and 0 were answered
-      And the accountAdmin account's audit trail holds "run.trigger" by "alice, Slack user U0GRACE (grace)"
+      And the accountAdmin account's audit trail holds "run.trigger" by "slack::U0GRACE", shown as "grace"
 
     @op:policyCreatev2 @op:policyPatch @case:denial @case:success
     Scenario: Under a login policy the policy decides, and refuses when it fails
@@ -178,7 +178,7 @@ Feature: Acting on runs from Slack
         | run.discard |
         | UNCONFIRMED |
       And every Slack request is done and 1 was answered
-      And the accountAdmin account's audit trail holds "run.confirm" by "Slack user U0GRACE (grace)"
+      And the accountAdmin account's audit trail holds "run.confirm" by "slack::U0GRACE", shown as "grace"
 
     @op:managedUserGroupIntegrationCreate @op:runDiscard @case:success @case:failure
     Scenario: A discarded run stays discarded, and who comes late is told

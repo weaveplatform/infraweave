@@ -13,15 +13,16 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 )
 
 // The organization trail's actions on identity providers, and the resource
 // type they affect.
 const (
-	ActionCreate     = "identity_provider.create"
-	ActionUpdate     = "identity_provider.update"
-	ActionDelete     = "identity_provider.delete"
-	ActionSetDefault = "identity_provider.set_default"
+	ActionCreate     = audit.IdentityProviderCreate
+	ActionUpdate     = audit.IdentityProviderUpdate
+	ActionDelete     = audit.IdentityProviderDelete
+	ActionSetDefault = audit.IdentityProviderSetDefault
 	ResourceProvider = "IDENTITY_PROVIDER"
 )
 

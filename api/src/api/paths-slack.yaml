@@ -35,8 +35,10 @@ components:
           type: string
         clientSecret:
           type: string
+          writeOnly: true
         signingSecret:
           type: string
+          writeOnly: true
       required:
         - clientId
         - clientSecret
@@ -124,6 +126,9 @@ paths:
         Deletes the account's own Slack app and the connection to the workspace that was made with it, and
         answers the app the account uses from then on. The address in the app's manifest stays the account's.
       operationId: slackAppConfigDelete
+      x-infraweave-audit-action: slack_app_config.delete
+      x-infraweave-audit-resource-type: EXTERNAL_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: slack
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -205,6 +210,9 @@ paths:
         Enters the account's own Slack app, made in Slack from slackAppManifest, which then takes the place of
         the installation's for this account. Another client ID than before ends the connection to the workspace.
       operationId: slackAppConfigSet
+      x-infraweave-audit-action: slack_app_config.set
+      x-infraweave-audit-resource-type: EXTERNAL_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: slack
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -347,6 +355,7 @@ paths:
         account's. temporaryToken is always empty. Without an app of the account's or the installation's the
         answer is 409 invalid-state.
       operationId: slackOauthRedirect
+      x-infraweave-audit-action: none
       x-infraweave-feature: slack
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account

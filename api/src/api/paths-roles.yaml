@@ -304,6 +304,9 @@ paths:
   /api-key-role-binding-batches:
     post:
       operationId: apiKeyRoleBindingBatchCreate
+      x-infraweave-audit-action: api_key_role_binding.create
+      x-infraweave-audit-resource-type: API_KEY_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: any
@@ -363,6 +366,9 @@ paths:
   /api-key-role-bindings:
     post:
       operationId: apiKeyRoleBindingCreate
+      x-infraweave-audit-action: api_key_role_binding.create
+      x-infraweave-audit-resource-type: API_KEY_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:spaceID
@@ -419,6 +425,9 @@ paths:
   /api-key-role-bindings/{apiKeyRoleBindingId}:
     delete:
       operationId: apiKeyRoleBindingDelete
+      x-infraweave-audit-action: api_key_role_binding.delete
+      x-infraweave-audit-resource-type: API_KEY_ROLE_BINDING
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:apiKeyRoleBindingId:api_key_role_binding
@@ -519,6 +528,9 @@ paths:
     patch:
       description: Change the members of ApiKeyRoleBindingInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through apiKeyRoleBindingUpdate, so it validates and persists as the PUT does.
       operationId: apiKeyRoleBindingPatch
+      x-infraweave-audit-action: api_key_role_binding.update
+      x-infraweave-audit-resource-type: API_KEY_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:apiKeyRoleBindingId:api_key_role_binding
@@ -580,6 +592,9 @@ paths:
       x-upstream: none
     put:
       operationId: apiKeyRoleBindingUpdate
+      x-infraweave-audit-action: api_key_role_binding.update
+      x-infraweave-audit-resource-type: API_KEY_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:apiKeyRoleBindingId:api_key_role_binding
@@ -698,6 +713,9 @@ paths:
         invalid-request naming it, as any value outside the enum does. A slug
         the account already has answers 409 already-exists.
       operationId: roleCreate
+      x-infraweave-audit-action: role.create
+      x-infraweave-audit-resource-type: ROLE
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -757,6 +775,9 @@ paths:
         Delete a custom role. A system role answers 422 validation-failed,
         and a role that still has bindings answers 409 invalid-state.
       operationId: roleDelete
+      x-infraweave-audit-action: role.delete
+      x-infraweave-audit-resource-type: ROLE
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: roles
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -857,6 +878,9 @@ paths:
     patch:
       description: Change the members of RoleUpdateInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through roleUpdate, so it validates and persists as the PUT does.
       operationId: rolePatch
+      x-infraweave-audit-action: role.update
+      x-infraweave-audit-resource-type: ROLE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -924,6 +948,9 @@ paths:
         does; a deprecated action, outside the Action enum, answers 400
         invalid-request.
       operationId: roleUpdate
+      x-infraweave-audit-action: role.update
+      x-infraweave-audit-resource-type: ROLE
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
@@ -988,6 +1015,9 @@ paths:
   /stack-role-binding-batches:
     post:
       operationId: stackRoleBindingBatchCreate
+      x-infraweave-audit-action: stack_role_binding.create
+      x-infraweave-audit-resource-type: STACK_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: STACK_MANAGE
       x-infraweave-subject: any
@@ -1047,6 +1077,9 @@ paths:
   /stack-role-bindings:
     post:
       operationId: stackRoleBindingCreate
+      x-infraweave-audit-action: stack_role_binding.create
+      x-infraweave-audit-resource-type: STACK_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: STACK_MANAGE
       x-infraweave-subject: body:stackID:stack
@@ -1103,6 +1136,9 @@ paths:
   /stack-role-bindings/{stackRoleBindingId}:
     delete:
       operationId: stackRoleBindingDelete
+      x-infraweave-audit-action: stack_role_binding.delete
+      x-infraweave-audit-resource-type: STACK_ROLE_BINDING
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: roles
       x-infraweave-action: STACK_MANAGE
       x-infraweave-subject: path:stackRoleBindingId:stack_role_binding
@@ -1203,6 +1239,9 @@ paths:
     patch:
       description: Change the members of StackRoleBindingUpdateInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through stackRoleBindingUpdate, so it validates and persists as the PUT does.
       operationId: stackRoleBindingPatch
+      x-infraweave-audit-action: stack_role_binding.update
+      x-infraweave-audit-resource-type: STACK_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: STACK_MANAGE
       x-infraweave-subject: path:stackRoleBindingId:stack_role_binding
@@ -1264,6 +1303,9 @@ paths:
       x-upstream: none
     put:
       operationId: stackRoleBindingUpdate
+      x-infraweave-audit-action: stack_role_binding.update
+      x-infraweave-audit-resource-type: STACK_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: STACK_MANAGE
       x-infraweave-subject: path:stackRoleBindingId:stack_role_binding
@@ -1328,6 +1370,9 @@ paths:
   /user-group-role-binding-batches:
     post:
       operationId: userGroupRoleBindingBatchCreate
+      x-infraweave-audit-action: user_group_role_binding.create
+      x-infraweave-audit-resource-type: USER_GROUP_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: any
@@ -1387,6 +1432,9 @@ paths:
   /user-group-role-bindings:
     post:
       operationId: userGroupRoleBindingCreate
+      x-infraweave-audit-action: user_group_role_binding.create
+      x-infraweave-audit-resource-type: USER_GROUP_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:spaceID
@@ -1443,6 +1491,9 @@ paths:
   /user-group-role-bindings/{userGroupRoleBindingId}:
     delete:
       operationId: userGroupRoleBindingDelete
+      x-infraweave-audit-action: user_group_role_binding.delete
+      x-infraweave-audit-resource-type: USER_GROUP_ROLE_BINDING
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:userGroupRoleBindingId:user_group_role_binding
@@ -1543,6 +1594,9 @@ paths:
     patch:
       description: Change the members of UserGroupRoleBindingInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through userGroupRoleBindingUpdate, so it validates and persists as the PUT does.
       operationId: userGroupRoleBindingPatch
+      x-infraweave-audit-action: user_group_role_binding.update
+      x-infraweave-audit-resource-type: USER_GROUP_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:userGroupRoleBindingId:user_group_role_binding
@@ -1604,6 +1658,9 @@ paths:
       x-upstream: none
     put:
       operationId: userGroupRoleBindingUpdate
+      x-infraweave-audit-action: user_group_role_binding.update
+      x-infraweave-audit-resource-type: USER_GROUP_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:userGroupRoleBindingId:user_group_role_binding
@@ -1669,6 +1726,9 @@ paths:
   /user-role-binding-batches:
     post:
       operationId: userRoleBindingBatchCreate
+      x-infraweave-audit-action: user_role_binding.create
+      x-infraweave-audit-resource-type: USER_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: any
@@ -1728,6 +1788,9 @@ paths:
   /user-role-bindings:
     post:
       operationId: userRoleBindingCreate
+      x-infraweave-audit-action: user_role_binding.create
+      x-infraweave-audit-resource-type: USER_ROLE_BINDING
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:spaceID
@@ -1784,6 +1847,9 @@ paths:
   /user-role-bindings/{userRoleBindingId}:
     delete:
       operationId: userRoleBindingDelete
+      x-infraweave-audit-action: user_role_binding.delete
+      x-infraweave-audit-resource-type: USER_ROLE_BINDING
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:userRoleBindingId:user_role_binding
@@ -1884,6 +1950,9 @@ paths:
     patch:
       description: Change the members of UserRoleBindingInput that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through userRoleBindingUpdate, so it validates and persists as the PUT does.
       operationId: userRoleBindingPatch
+      x-infraweave-audit-action: user_role_binding.update
+      x-infraweave-audit-resource-type: USER_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:userRoleBindingId:user_role_binding
@@ -1945,6 +2014,9 @@ paths:
       x-upstream: none
     put:
       operationId: userRoleBindingUpdate
+      x-infraweave-audit-action: user_role_binding.update
+      x-infraweave-audit-resource-type: USER_ROLE_BINDING
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: roles
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:userRoleBindingId:user_role_binding

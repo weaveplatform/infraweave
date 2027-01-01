@@ -71,7 +71,7 @@ func newImports() imports {
 			ID: kernel.NewULID(), Type: kernel.RunTypeProposed, State: kernel.RunStatePlanning,
 		}}},
 		p: kernel.Principal{
-			Kind: kernel.PrincipalUser, ActorID: kernel.NewULID(), AccountID: acct, Login: "alice",
+			Kind: kernel.PrincipalUser, ActorID: kernel.NewULID(), AccountID: acct, Login: "alice", Source: "oidc", Identity: "alice",
 		},
 		st:  stacksapi.Stack{ID: kernel.NewULID(), Account: acct, Slug: "web"},
 		now: time.Unix(1_800_000_000, 0).UTC(),
@@ -165,7 +165,7 @@ func TestUnitImportAtCreation(t *testing.T) {
 	e := i.m.audits[0]
 	var meta map[string]any
 	_ = json.Unmarshal(e.AffectedResource.Metadata, &meta)
-	if e.Action != ActionImport || e.EventType != "UPDATE" || e.Actor.Username != "alice" ||
+	if e.Action != ActionImport || e.EventType != "UPDATE" || e.Actor.Username != "oidc::alice" ||
 		e.AccountID != i.st.Account.ULID || e.AffectedResource.Type != ResourceStack ||
 		e.AffectedResource.ID != i.st.ID.String() || e.RemoteIP != "192.0.2.1" ||
 		meta["versionId"] != v.ID.String() || meta["workspace"] != DefaultName ||

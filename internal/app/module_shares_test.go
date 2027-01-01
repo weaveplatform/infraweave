@@ -118,7 +118,7 @@ func TestAccModuleSharesPurgedWithTheirTargetAccount(t *testing.T) {
 	if err := d.Features.Seed(ctx); err != nil {
 		t.Fatal(err)
 	}
-	op := kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOperator})
+	op := kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOperator, Source: "api", Identity: "key"})
 	account := func(slug string) kernel.AccountID {
 		if _, err := d.Access.OperatorAPI().OrganizationCreate(op, opapi.OrganizationCreateRequestObject{
 			Body: &opapi.OrganizationCreateInput{Slug: slug, Name: slug, Account: opapi.AccountInput{Slug: slug, Name: slug}},

@@ -238,7 +238,7 @@ func open(installation bool) *world {
 }
 
 func admin() kernel.Principal {
-	return kernel.Principal{AccountID: kernel.AccountID{ULID: kernel.NewULID()}, ActorID: kernel.NewULID(), Login: "ada"}
+	return kernel.Principal{AccountID: kernel.AccountID{ULID: kernel.NewULID()}, ActorID: kernel.NewULID(), Login: "ada", Source: "oidc", Identity: "ada"}
 }
 
 func own() joining.Input {
@@ -408,7 +408,7 @@ func TestUnitAddingTheAccountsBotRecordsTheTeamsChannels(t *testing.T) {
 	if !slices.Equal(w.microsoft.asked, []string{mine + " at " + where}) {
 		t.Errorf("Microsoft was asked as %v", w.microsoft.asked)
 	}
-	if last := w.store.audits[len(w.store.audits)-1]; last.Action != "teams_integration.connect" || last.Actor.Username != "Teams user the-person" {
+	if last := w.store.audits[len(w.store.audits)-1]; last.Action != "teams_integration.connect" || last.Actor.Username != "teams::the-person" {
 		t.Errorf("the audit trail ends with %+v", last)
 	}
 	w.hear(t, app, joining.Event{Kind: joining.Added})

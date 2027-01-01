@@ -70,7 +70,7 @@ func (s *rotationStore) Audit(_ context.Context, entry kernel.AuditEntry) error 
 
 func TestUnitWebhookRotationClock(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		p := kernel.Principal{AccountID: kernel.NewAccountID(), Login: "admin", ActorID: kernel.NewULID()}
+		p := kernel.Principal{AccountID: kernel.NewAccountID(), Login: "admin", Source: "oidc", Identity: "admin", ActorID: kernel.NewULID()}
 		id := kernel.NewULID()
 		store := &rotationStore{
 			row:     integration.Integration{Account: p.AccountID, ID: id, Provider: integration.GitLab, Version: 1},
@@ -94,7 +94,7 @@ func TestUnitWebhookRotationClock(t *testing.T) {
 			t.Fatalf("second rotation did not replace the overlap: until=%s version=%d audits=%d", store.until, store.row.Version, len(store.audits))
 		}
 		for _, entry := range store.audits {
-			if entry.Actor.Username != "admin" || entry.RemoteIP != "192.0.2.1" || entry.AccountID != p.AccountID.ULID ||
+			if entry.Actor.Username != "oidc::admin" || entry.RemoteIP != "192.0.2.1" || entry.AccountID != p.AccountID.ULID ||
 				entry.Action != "vcs_integration.rotate_webhook_secret" || entry.EventType != "UPDATE" ||
 				entry.AffectedResource.Type != "VCS_INTEGRATION" || entry.AffectedResource.ID != id.String() ||
 				len(entry.AffectedResource.Metadata) != 0 || len(entry.Body) != 0 {

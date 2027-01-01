@@ -78,6 +78,9 @@ paths:
         personalApiKeysEnabled is on; any other caller answers 403. The
         secret is answered once.
       operationId: personalApiKeyCreate
+      x-infraweave-audit-action: api_key.create_personal
+      x-infraweave-audit-resource-type: API_KEY
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: personal-api-keys
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account
@@ -176,6 +179,9 @@ paths:
         Disable one of the account's personal API keys and end every session
         of it. A key that is not personal answers 404.
       operationId: personalApiKeyDisable
+      x-infraweave-audit-action: api_key.disable_personal
+      x-infraweave-audit-resource-type: API_KEY
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: personal-api-keys
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: account

@@ -131,7 +131,7 @@ func (s *workspaceSteps) audited(ctx context.Context, n int, ws, tenant string) 
 				AND actor_username = $2 AND affected_metadata::jsonb->>'workspaceId' = $3
 				AND jsonb_array_length(affected_metadata::jsonb->'released') > 0
 				AND coalesce(remote_ip, '') <> ''`,
-				[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.Tenants[tenant].Key, id}, &got)
+				[]any{harness.UUIDOf(harness.AccountAdmin.Account), harness.Tenants[tenant].Actor(), id}, &got)
 			return got == n, err
 		})
 }

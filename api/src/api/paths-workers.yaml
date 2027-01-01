@@ -668,6 +668,9 @@ paths:
     post:
       description: Create a new WorkerPool.
       operationId: workerPoolCreate
+      x-infraweave-audit-action: worker_pool.create
+      x-infraweave-audit-resource-type: WORKER_POOL
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: private-worker-pools
       x-infraweave-subject: body:space
       parameters:
@@ -959,6 +962,9 @@ paths:
     delete:
       description: Delete an existing WorkerPool.
       operationId: workerPoolDelete
+      x-infraweave-audit-action: worker_pool.delete
+      x-infraweave-audit-resource-type: WORKER_POOL
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: private-worker-pools
       parameters:
         - in: path
@@ -1060,6 +1066,9 @@ paths:
     patch:
       description: Change the members of WorkerPoolUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through workerPoolUpdate, so it validates and persists as the PUT does.
       operationId: workerPoolPatch
+      x-infraweave-audit-action: worker_pool.update
+      x-infraweave-audit-resource-type: WORKER_POOL
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: private-worker-pools
       parameters:
         - in: path
@@ -1122,6 +1131,9 @@ paths:
     put:
       description: Update an existing WorkerPool.
       operationId: workerPoolUpdate
+      x-infraweave-audit-action: worker_pool.update
+      x-infraweave-audit-resource-type: WORKER_POOL
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: private-worker-pools
       parameters:
         - in: path
@@ -1188,6 +1200,9 @@ paths:
     post:
       description: Cycles the workerpool
       operationId: workerPoolCycle
+      x-infraweave-audit-action: worker_pool.cycle
+      x-infraweave-audit-resource-type: WORKER_POOL
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: private-worker-pools
       parameters:
         - in: path
@@ -1244,6 +1259,9 @@ paths:
         Recreate the credentials necessary to connect WorkerPool's workers to the
         control plane.
       operationId: workerPoolReset
+      x-infraweave-audit-action: worker_pool.reset
+      x-infraweave-audit-resource-type: WORKER_POOL
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: private-worker-pools
       parameters:
         - in: path
@@ -1751,6 +1769,9 @@ paths:
     put:
       description: Toggles draining on the worker.
       operationId: workerDrainSet
+      x-infraweave-audit-action: worker.set_drain
+      x-infraweave-audit-resource-type: WORKER
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: private-worker-pools
       parameters:
         - in: path
@@ -1817,6 +1838,7 @@ paths:
         label, space and timestamps. Only pools in spaces the caller may read
         are answered.
       operationId: searchWorkerPools
+      x-infraweave-audit-action: none
       x-infraweave-feature: private-worker-pools
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -1868,6 +1890,7 @@ paths:
         the pools the predicates keep hold and how many hold each. Only pools
         in spaces the caller may read are counted.
       operationId: searchWorkerPoolsSuggestions
+      x-infraweave-audit-action: none
       x-infraweave-feature: private-worker-pools
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list

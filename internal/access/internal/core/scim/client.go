@@ -17,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/token"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 )
 
 // BasePath is the SCIM service's path below server.public_url, its
@@ -45,9 +46,9 @@ const Feature = "scim"
 // The organization trail's actions on SCIM clients, and the resource type
 // they affect.
 const (
-	ActionClientCreate = "scim_client.create"
-	ActionClientReset  = "scim_client.reset"
-	ActionClientDelete = "scim_client.delete"
+	ActionClientCreate = audit.SCIMClientCreate
+	ActionClientReset  = audit.SCIMClientReset
+	ActionClientDelete = audit.SCIMClientDelete
 	ResourceClient     = "SCIM_CLIENT"
 )
 

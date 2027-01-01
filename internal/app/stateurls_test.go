@@ -153,6 +153,7 @@ func TestAccStateURLs(t *testing.T) {
 	stranger := kernel.WithPrincipal(t.Context(), kernel.Principal{
 		Kind: kernel.PrincipalUser, ActorID: kernel.NewULID(), AccountID: w.acct,
 		MemberID: kernel.NewMemberID(),
+		Source:   "api", Identity: "key",
 	})
 	_, err = partial.StateDownloadUrl(stranger, api.StateDownloadUrlRequestObject{StackId: "one"})
 	if pe, ok := errors.AsType[*problem.Error](err); !ok || pe.Problem.Status != http.StatusForbidden ||

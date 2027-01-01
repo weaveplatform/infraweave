@@ -29,6 +29,9 @@ type Tenant struct {
 	secret string
 }
 
+// Actor is the tenant's key as an audit trail names it.
+func (t Tenant) Actor() string { return "api::" + t.Key }
+
 // The scenario's tenants: accountAdmin, whose key every SDK client
 // authenticates with; noRole, a key of accountAdmin's account with no
 // binding; otherAccount, another account of accountAdmin's organization;

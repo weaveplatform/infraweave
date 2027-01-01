@@ -167,7 +167,7 @@ func TestUnitService(t *testing.T) {
 		ActorID:        kernel.NewULID(),
 		OrganizationID: kernel.NewOrganizationID(),
 		AccountID:      kernel.NewAccountID(),
-		Login:          "alice",
+		Login:          "alice", Source: "oidc", Identity: "alice",
 	}
 	key := member
 	key.Kind = kernel.PrincipalAPIKey
@@ -255,7 +255,7 @@ func TestUnitService(t *testing.T) {
 		member,
 		"192.0.2.7",
 	); err != nil || len(m.audit) != 1 ||
-		m.audit[0].Action != ActionRequestPersonalAPIKeys || m.audit[0].Actor.Username != "alice" ||
+		m.audit[0].Action != ActionRequestPersonalAPIKeys || m.audit[0].Actor.Username != "oidc::alice" ||
 		m.audit[0].AccountID != member.AccountID.ULID ||
 		m.audit[0].RemoteIP != "192.0.2.7" {
 		t.Errorf("RequestPersonalAPIKeys: %v, %+v", err, m.audit)

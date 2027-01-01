@@ -168,7 +168,7 @@ func newFixture(t *testing.T) *fixture {
 		authz: &authz{
 			readable: []kernel.ULID{acct.ULID, team},
 		},
-		principal: kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: acct},
+		principal: kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: acct, Source: "api", Identity: "01KEY"},
 		now:       time.Unix(1795130000, 0).UTC(),
 	}
 	f.stacks = &stackPort{stack: stacksapi.Stack{Account: acct, ID: kernel.NewULID(), Slug: "infra", Name: "Infra", Space: acct.ULID}, labels: []string{"prod"}}

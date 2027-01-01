@@ -65,7 +65,7 @@ func TestAccPurges(t *testing.T) {
 	); err == nil {
 		t.Error("the purges subscribed twice to one outbox")
 	}
-	op := kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOperator})
+	op := kernel.WithPrincipal(ctx, kernel.Principal{Kind: kernel.PrincipalOperator, Source: "api", Identity: "key"})
 	type tenant struct {
 		org  kernel.OrganizationID
 		acct kernel.AccountID

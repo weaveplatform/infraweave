@@ -25,6 +25,9 @@ paths:
       x-infraweave-action: ACCOUNT_ADMIN
       x-infraweave-subject: account
       operationId: accountUpdateVCSEventTriggeredRunsLimit
+      x-infraweave-audit-action: account.update_vcs_event_triggered_runs_limit
+      x-infraweave-audit-resource-type: ACCOUNT
+      x-infraweave-audit-event-type: UPDATE
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:

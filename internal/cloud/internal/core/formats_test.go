@@ -88,22 +88,6 @@ func TestUnitAttachmentIDs(t *testing.T) {
 	}
 }
 
-func TestUnitActor(t *testing.T) {
-	run, key := kernel.NewULID(), kernel.NewULID()
-	for _, tc := range []struct {
-		p    kernel.Principal
-		want kernel.AuditActor
-	}{
-		{kernel.Principal{Kind: kernel.PrincipalRun, ActorID: run}, kernel.AuditActor{Username: Actor, Run: run}},
-		{kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: key, Login: "a"}, kernel.AuditActor{Username: "a"}},
-		{kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: key}, kernel.AuditActor{Username: key.String()}},
-	} {
-		if got := actorOf(tc.p); got != tc.want {
-			t.Errorf("actor of %+v = %+v, want %+v", tc.p, got, tc.want)
-		}
-	}
-}
-
 func mustULID(t *testing.T, s string) kernel.ULID {
 	t.Helper()
 	id, err := kernel.ParseULID(s)

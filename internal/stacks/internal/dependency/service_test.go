@@ -290,7 +290,7 @@ func newGraph(t *testing.T) *graph {
 			accessapi.ActionSpaceRead:  {mine: true},
 			accessapi.ActionSpaceAdmin: {mine: true},
 		}},
-		p:    kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: acct, Login: "ops"},
+		p:    kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: acct, Login: "ops", Source: "oidc", Identity: "ops"},
 		mine: mine,
 	}
 	g.svc = dependency.New(dependency.Deps{Store: g.store, DB: fakeDB{}, Stacks: g.stacks, Authz: g.authz})
@@ -672,10 +672,6 @@ func TestUnitAuditActors(t *testing.T) {
 		"a run": {
 			func(p kernel.Principal) kernel.Principal { p.Kind, p.Login = kernel.PrincipalRun, ""; return p },
 			func(kernel.Principal) string { return "infraweave" }, true,
-		},
-		"a caller without a login": {
-			func(p kernel.Principal) kernel.Principal { p.Login = ""; return p },
-			func(p kernel.Principal) string { return p.ActorID.String() }, false,
 		},
 	} {
 		g := newGraph(t)

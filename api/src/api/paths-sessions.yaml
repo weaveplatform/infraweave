@@ -23,6 +23,9 @@ paths:
         enforces MFA the deletion is refused with 422 validation-failed, as it would leave the member
         no key to sign in with; a caller that is no member, as the break-glass admin, answers 403.
       operationId: userSecurityKeyDeleteAll
+      x-infraweave-audit-action: security_key.delete
+      x-infraweave-audit-resource-type: SECURITY_KEY
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: mfa
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -122,6 +125,9 @@ paths:
         admin. Another member's key answers 404 to a member that is no organization admin. A member's
         own last key, while the organization enforces MFA, answers 422 validation-failed.
       operationId: securityKeyDelete
+      x-infraweave-audit-action: security_key.delete
+      x-infraweave-audit-resource-type: SECURITY_KEY
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: mfa
       x-infraweave-action: AUTHENTICATED
       x-infraweave-subject: organization
@@ -178,6 +184,9 @@ paths:
     delete:
       description: Invalidate all account sessions except for the session making the request. Returns the deleted sessions.
       operationId: sessionDeleteAll
+      x-infraweave-audit-action: session.delete_all
+      x-infraweave-audit-resource-type: SESSION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: sessions
       x-infraweave-action: SESSION_DELETE
       x-infraweave-subject: account
@@ -262,6 +271,9 @@ paths:
     delete:
       description: 'Invalidate a session.'
       operationId: sessionDelete
+      x-infraweave-audit-action: session.delete
+      x-infraweave-audit-resource-type: SESSION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: sessions
       x-infraweave-action: SESSION_DELETE
       x-infraweave-subject: account

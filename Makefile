@@ -237,8 +237,9 @@ SPECS := $(filter-out registry,$(patsubst api/src/%/info.yaml,%,$(wildcard api/s
 DATA_VIEW := docs/implementation/tiers.md
 CATALOGUE := internal/features/catalogue.gen.go
 ACTIONS := internal/access/api/actions.gen.go
+AUDIT_ACTIONS := internal/platform/audit/actions.gen.go
 
-## generate: bundle the specs, generate each strict chi server, Go client and 501 stubs, the action catalogue, the worker chart's pool schema, and render the docs/data view
+## generate: bundle the specs, generate each strict chi server, Go client and 501 stubs, the action catalogue, the audit actions, the worker chart's pool schema, and render the docs/data view
 generate: bundle
 	@for s in $(SPECS); do \
 		echo "generate $$s"; \
@@ -248,13 +249,14 @@ generate: bundle
 	done
 	$(GO) run $(OAPI_CODEGEN) -config api/oapi-client-controller.yaml api/api.openapi.yaml
 	$(GO) run ./tools/specref actions --generated $(ACTIONS)
+	$(GO) run ./tools/specref audit-actions --generated $(AUDIT_ACTIONS)
 	$(GO) run ./tools/dataview docs/data $(DATA_VIEW) $(CATALOGUE)
 	$(GO) run ./tools/infraweave-image runner generate
 	$(GO) run ./tools/workerchart
 
 ## verify-generate: fail if the committed bundles, generated code or docs/data view differ from what make generate writes
 verify-generate: generate
-	@git diff --exit-code -- api/*.openapi.yaml internal/platform/gen internal/agent/wire pkg/client $(DATA_VIEW) $(CATALOGUE) $(ACTIONS) internal/platform/runnerimages deploy/helm/infraweave-workers/values.schema.json || \
+	@git diff --exit-code -- api/*.openapi.yaml internal/platform/gen internal/agent/wire pkg/client $(DATA_VIEW) $(CATALOGUE) $(ACTIONS) $(AUDIT_ACTIONS) internal/platform/runnerimages deploy/helm/infraweave-workers/values.schema.json || \
 		{ echo "generated files are stale; run make generate and commit the result"; exit 1; }
 
 ## reference: regenerate each product's OpenAPI reference and coverage report from its snapshots

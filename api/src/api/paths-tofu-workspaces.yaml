@@ -87,6 +87,9 @@ paths:
         own release of the lock. Each released workspace is recorded on the
         audit trail.
       operationId: tofuWorkspaceUnlockAll
+      x-infraweave-audit-action: stack.state_lock_break
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: tofu-workspaces
       parameters:
         - in: path
@@ -146,6 +149,9 @@ paths:
         write of the state and on its own release of the lock, and the
         release is recorded on the audit trail.
       operationId: tofuWorkspaceUnlock
+      x-infraweave-audit-action: stack.state_lock_break
+      x-infraweave-audit-resource-type: STACK
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: tofu-workspaces
       parameters:
         - in: path
@@ -203,6 +209,7 @@ paths:
         filtering by name, stack and isLocked, ordered by name unless the
         search names an order. A stack's default workspace is named default.
       operationId: searchTofuWorkspaces
+      x-infraweave-audit-action: none
       x-infraweave-feature: tofu-workspaces
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -255,6 +262,7 @@ paths:
         each. Only workspaces of stacks in spaces the caller may read are
         counted.
       operationId: searchTofuWorkspacesSuggestions
+      x-infraweave-audit-action: none
       x-infraweave-feature: tofu-workspaces
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list

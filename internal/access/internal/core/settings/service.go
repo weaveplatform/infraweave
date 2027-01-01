@@ -11,19 +11,20 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/federation"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/orgadmin"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 )
 
 // The audit actions this service records.
 const (
 	// ActionRequestPersonalAPIKeys is a member's request that the account's
 	// admins enable personal API keys, on the account's trail.
-	ActionRequestPersonalAPIKeys = "account.request_personal_api_keys_enabling"
+	ActionRequestPersonalAPIKeys = audit.AccountRequestPersonalAPIKeysEnabling
 	// ActionDelete is an account's deletion, on its organization's trail,
 	// as the account's own goes with it.
-	ActionDelete = "account.delete"
+	ActionDelete = audit.AccountDelete
 	// ResourceAccount is the audit resource type of an account.
 	ResourceAccount           = "ACCOUNT"
-	ActionAuthorizationScheme = "account.update_authorization_scheme"
+	ActionAuthorizationScheme = audit.AccountUpdateAuthorizationScheme
 )
 
 // Store keeps the settings. Every method is scoped to one account; an
@@ -101,7 +102,7 @@ func (s *Service) SetAuthorizationScheme(ctx context.Context, p kernel.Principal
 	}
 	ids, err := s.d.Store.SetAuthorizationScheme(ctx, p, scheme, kernel.AuditEntry{
 		AccountID: p.AccountID.ULID,
-		Actor:     kernel.AuditActor{Username: p.Login},
+		Actor:     audit.ActorOf(p),
 		Action:    ActionAuthorizationScheme, EventType: "UPDATE",
 		AffectedResource: kernel.AuditResource{Type: ResourceAccount, ID: p.AccountID.String()},
 		RemoteIP:         remoteIP, CreatedAt: s.d.Now(),
@@ -137,7 +138,7 @@ func (s *Service) RequestPersonalAPIKeys(ctx context.Context, p kernel.Principal
 	//nolint:wrapcheck // the store names the write
 	return s.d.Store.RequestPersonalAPIKeys(ctx, kernel.AuditEntry{
 		AccountID:        p.AccountID.ULID,
-		Actor:            kernel.AuditActor{Username: p.Login},
+		Actor:            audit.ActorOf(p),
 		Action:           ActionRequestPersonalAPIKeys,
 		EventType:        "NONE",
 		AffectedResource: kernel.AuditResource{Type: ResourceAccount, ID: p.AccountID.String()},

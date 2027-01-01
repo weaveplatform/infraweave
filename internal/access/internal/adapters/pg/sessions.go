@@ -21,7 +21,8 @@ var (
 )
 
 // sessionColumns are what scanSession reads, in its order: last, the
-// session's organization's idle limit in whole seconds, 0 for none.
+// session's organization's idle limit in whole seconds, 0 for none, and its
+// identity provider's kind as an audit trail names it, empty for none.
 const sessionColumns = `organization_id, account_id, id, channel, actor_kind, actor_id,
 	member_id, login, name, email, admin, teams, scopes, coalesce(host(ip_address), ''),
 	created_at, expires_at, idle_expires_at, revoked_at, secret_hash, parent_session_id,
@@ -29,7 +30,9 @@ const sessionColumns = `organization_id, account_id, id, channel, actor_kind, ac
 	original_teams_known, original_teams, identity_provider_id, idp_subject, coalesce(idp_sid, ''),
 	idp_admin, mfa_asserted_at, reauthenticated_at,
 	coalesce((SELECT extract(epoch FROM o.session_idle_timeout)::bigint
-		FROM organizations o WHERE o.id = organization_id), 0)`
+		FROM organizations o WHERE o.id = organization_id), 0),
+	coalesce((SELECT CASE p.kind WHEN 'GITHUB_OAUTH' THEN 'github' ELSE lower(p.kind) END
+		FROM identity_providers p WHERE p.id = identity_provider_id), '')`
 
 // Each write's transaction may fail to begin or commit with pgx's own
 // error, which the writes mark as kernel.ErrUnavailable when PostgreSQL is
@@ -256,7 +259,7 @@ func scanSession(r pgx.Row) (session.Session, error) {
 		&ss.Scopes, &ss.IPAddress, &ss.CreatedAt, &ss.ExpiresAt, &idle, &revoked, &ss.SecretHash,
 		&ss.ParentID, &ss.ClientID, &ss.Resource, &ss.OriginalMember, &ss.OriginalTeamsKnown,
 		&ss.OriginalTeams, &ss.IdentityProviderID, &ss.IDPSubject, &ss.IDPSID, &ss.IDPAdmin,
-		&asserted, &reauthenticated, &orgIdle)
+		&asserted, &reauthenticated, &orgIdle, &ss.IdentitySource)
 	if err != nil {
 		return session.Session{}, err //nolint:wrapcheck // the callers name the read
 	}

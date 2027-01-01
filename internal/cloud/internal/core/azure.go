@@ -10,6 +10,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -499,7 +500,10 @@ func (s *Service) SetConsent(ctx context.Context, p kernel.Principal, id string,
 		if i, err = s.azureLocked(ctx, p.AccountID, id, Update); err != nil {
 			return err
 		}
-		now, actor := s.now(), actorOf(p).Username
+		now, actor := s.now(), p.Login
+		if p.Kind == kernel.PrincipalRun {
+			actor = audit.Infraweave
+		}
 		i.ConsentProvided, i.ConsentActor, i.ConsentAt = provided, &actor, &now
 		i.Version++
 		i.UpdatedAt = now
@@ -520,14 +524,14 @@ func (s *Service) SetConsent(ctx context.Context, p kernel.Principal, id string,
 // resource type.
 const (
 	AzureResourceType         = "AZURE_INTEGRATION"
-	AzureActionCreate         = "azure_integration.create"
-	AzureActionUpdate         = "azure_integration.update"
-	AzureActionDelete         = "azure_integration.delete"
-	AzureActionAttach         = "azure_integration.attach"
-	AzureActionDetach         = "azure_integration.detach"
-	AzureActionAttachment     = "azure_integration.update_attachment"
-	AzureActionConfirmConsent = "azure_integration.confirm_consent"
-	AzureActionClearConsent   = "azure_integration.clear_consent"
+	AzureActionCreate         = audit.AzureIntegrationCreate
+	AzureActionUpdate         = audit.AzureIntegrationUpdate
+	AzureActionDelete         = audit.AzureIntegrationDelete
+	AzureActionAttach         = audit.AzureIntegrationAttach
+	AzureActionDetach         = audit.AzureIntegrationDetach
+	AzureActionAttachment     = audit.AzureIntegrationUpdateAttachment
+	AzureActionConfirmConsent = audit.AzureIntegrationConfirmConsent
+	AzureActionClearConsent   = audit.AzureIntegrationClearConsent
 )
 
 // auditAzure records p's action on i, through the stack related when it
@@ -547,7 +551,7 @@ func (s *Service) auditAzureOn(ctx context.Context, p kernel.Principal, action, 
 	}{i.Name, i.TenantID, i.ApplicationID})
 	e := kernel.AuditEntry{
 		AccountID: p.AccountID.ULID,
-		Actor:     actorOf(p),
+		Actor:     audit.ActorOf(p),
 		Action:    action,
 		EventType: event,
 		AffectedResource: kernel.AuditResource{

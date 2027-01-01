@@ -7,6 +7,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -117,7 +118,7 @@ func (s *Service) CreateOwned(ctx context.Context, p kernel.Principal, slug stri
 		if err := s.d.Store.CreateWebhook(ctx, w, secret(in.Secret)); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.auditOwned(ctx, p, "create", "CREATE", w, in)
+		return s.auditOwned(ctx, p, audit.WebhookCreate, "CREATE", w, in)
 	})
 	return w, err
 }
@@ -133,7 +134,7 @@ func (s *Service) UpdateOwned(ctx context.Context, p kernel.Principal, slug, id 
 		if err := s.d.Store.WriteWebhook(ctx, *w, secret(in.Secret)); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.auditOwned(ctx, p, "update", "UPDATE", *w, in)
+		return s.auditOwned(ctx, p, audit.WebhookUpdate, "UPDATE", *w, in)
 	})
 }
 
@@ -144,7 +145,7 @@ func (s *Service) DeleteOwned(ctx context.Context, p kernel.Principal, slug, id 
 		if err := s.d.Store.DeleteWebhook(ctx, w.Account, w.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.auditOwned(ctx, p, "delete", "DELETE", *w, nil)
+		return s.auditOwned(ctx, p, audit.WebhookDelete, "DELETE", *w, nil)
 	})
 }
 
@@ -160,12 +161,12 @@ func (s *Service) changeOwned(ctx context.Context, p kernel.Principal, slug, id 
 // webhook.
 const OwnedResourceType = "WEBHOOK"
 
-func (s *Service) auditOwned(ctx context.Context, p kernel.Principal, verb, event string, w Webhook, body any) error {
+func (s *Service) auditOwned(ctx context.Context, p kernel.Principal, action, event string, w Webhook, body any) error {
 	owner := "stackId"
 	if w.Owner.Module {
 		owner = "moduleId"
 	}
-	return s.append(ctx, p, "webhook."+verb, event, body, kernel.AuditResource{
+	return s.append(ctx, p, action, event, body, kernel.AuditResource{
 		Type: OwnedResourceType, ID: w.ID.String(), Metadata: metadata(map[string]string{"id": w.ID.String(), owner: w.Owner.Slug}),
 	})
 }

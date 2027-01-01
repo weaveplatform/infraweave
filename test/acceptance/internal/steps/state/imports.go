@@ -232,7 +232,7 @@ func (i *importSteps) audited(ctx context.Context, n int, slug, tenant string) e
 		WHERE account_id = $1 AND action = 'stack.state_import' AND affected_type = 'STACK'
 			AND affected_id = $2 AND actor_username = $3
 			AND affected_metadata::jsonb->>'versionId' <> '' AND coalesce(remote_ip, '') <> ''`,
-		[]any{acct, stack.String(), harness.Tenants[tenant].Key}, &got); err != nil {
+		[]any{acct, stack.String(), harness.Tenants[tenant].Actor()}, &got); err != nil {
 		return err
 	}
 	if got != n {

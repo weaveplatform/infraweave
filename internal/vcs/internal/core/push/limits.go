@@ -9,6 +9,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
 
@@ -68,8 +69,8 @@ func (l *Limits) Set(ctx context.Context, p kernel.Principal, limit *int, remote
 			return err //nolint:wrapcheck // the store names the write
 		}
 		return l.Store.Audit(ctx, kernel.AuditEntry{ //nolint:wrapcheck // the audit boundary names the write
-			AccountID: p.AccountID.ULID, Actor: kernel.AuditActor{Username: p.Login},
-			Action: "account.update_vcs_event_triggered_runs_limit", EventType: "UPDATE",
+			AccountID: p.AccountID.ULID, Actor: audit.ActorOf(p),
+			Action: audit.AccountUpdateVCSEventTriggeredRunsLimit, EventType: "UPDATE",
 			AffectedResource: kernel.AuditResource{Type: "ACCOUNT", ID: p.AccountID.String()},
 			RemoteIP:         remoteIP, CreatedAt: l.Now(),
 		})

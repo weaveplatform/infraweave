@@ -19,11 +19,12 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/session"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 )
 
 // ActionEnable is the organization trail's action of an enabling sign-in.
-const ActionEnable = "identity_provider.enable"
+const ActionEnable = audit.IdentityProviderEnable
 
 // SignInStore keeps what an OIDC sign-in reads and writes.
 type SignInStore interface {

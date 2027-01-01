@@ -59,7 +59,7 @@ func TestAccEventRunLimitSettings(t *testing.T) {
 	if err := f.db.QueryRow(t.Context(), `SELECT count(*),bool_and(actor_username=$2 AND affected_type='ACCOUNT'
 		AND affected_id=$3 AND remote_ip='192.0.2.4') FROM audit_trail_entries
 		WHERE account_id=$1 AND action='account.update_vcs_event_triggered_runs_limit'`,
-		f.acct, f.admin.Login, f.acct.String()).Scan(&count, &correct); err != nil || count != 3 || !correct {
+		f.acct, "oidc::"+f.admin.Login, f.acct.String()).Scan(&count, &correct); err != nil || count != 3 || !correct {
 		t.Fatal("cap changes lack atomic caller-attributed audits", count, correct, err)
 	}
 	foreign := kernel.NewAccountID()

@@ -384,7 +384,7 @@ func TestUnitAChangeNamesThePersonAndTheManagedUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, want := range []struct{ action, who, managed string }{
-		{"run.confirm", "Slack user U1 (grace)", ""}, {"run.trigger", "alice, Slack user U1 (grace)", "alice"},
+		{"run.confirm", "slack::U1", ""}, {"run.trigger", "slack::U1", "alice"},
 	} {
 		e := w.trail[i]
 		var body map[string]string
@@ -392,7 +392,7 @@ func TestUnitAChangeNamesThePersonAndTheManagedUser(t *testing.T) {
 			t.Fatal(err)
 		}
 		if e.Action != want.action || e.Actor.Username != want.who || e.AffectedResource.ID != run.String() || e.RelatedResource.ID != stack.ID.String() ||
-			body["userID"] != "U1" || body["channelID"] != "C1" || body["managedUser"] != want.managed {
+			body["userID"] != "U1" || body["channelID"] != "C1" || body["displayName"] != "grace" || body["managedUser"] != want.managed {
 			t.Errorf("recorded %+v %v", e, body)
 		}
 	}

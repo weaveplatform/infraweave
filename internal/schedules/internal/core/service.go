@@ -12,6 +12,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -136,7 +137,7 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, remoteIP, slug
 			return err //nolint:wrapcheck // the store names the write
 		}
 		out = sc
-		return s.store.Audit(ctx, entry(p, remoteIP, "create", "CREATE", st, sc)) //nolint:wrapcheck // as above
+		return s.store.Audit(ctx, entry(p, remoteIP, toCreate, st, sc)) //nolint:wrapcheck // as above
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -175,7 +176,7 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, remoteIP, slug
 			return err //nolint:wrapcheck // the store names the write
 		}
 		out = sc
-		return s.store.Audit(ctx, entry(p, remoteIP, "update", "UPDATE", st, sc)) //nolint:wrapcheck // as above
+		return s.store.Audit(ctx, entry(p, remoteIP, toUpdate, st, sc)) //nolint:wrapcheck // as above
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -200,7 +201,7 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, remoteIP, slug
 			return err //nolint:wrapcheck // the store names the write
 		}
 		out = sc
-		return s.store.Audit(ctx, entry(p, remoteIP, "delete", "DELETE", st, sc)) //nolint:wrapcheck // as above
+		return s.store.Audit(ctx, entry(p, remoteIP, toDelete, st, sc)) //nolint:wrapcheck // as above
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -356,23 +357,34 @@ var resources = map[Kind]string{
 	Run: "SCHEDULED_RUN", Task: "SCHEDULED_TASK", Delete: "SCHEDULED_DELETE",
 }
 
-// entry is the audit entry of p's verb on sc of the stack st, from
+// change is what a call did to a schedule, as the audit trail's event type.
+type change string
+
+const (
+	toCreate change = "CREATE"
+	toUpdate change = "UPDATE"
+	toDelete change = "DELETE"
+)
+
+var actions = map[Kind]map[change]string{
+	Run:    {toCreate: audit.ScheduledRunCreate, toUpdate: audit.ScheduledRunUpdate, toDelete: audit.ScheduledRunDelete},
+	Task:   {toCreate: audit.ScheduledTaskCreate, toUpdate: audit.ScheduledTaskUpdate, toDelete: audit.ScheduledTaskDelete},
+	Delete: {toCreate: audit.ScheduledDeleteCreate, toUpdate: audit.ScheduledDeleteUpdate, toDelete: audit.ScheduledDeleteDelete},
+}
+
+// entry is the audit entry of what p did to sc of the stack st, from
 // remoteIP: the resource names the schedule and its stack.
-func entry(p kernel.Principal, remoteIP, verb, eventType string, st stacksapi.Stack, sc Schedule) kernel.AuditEntry {
+func entry(p kernel.Principal, remoteIP string, done change, st stacksapi.Stack, sc Schedule) kernel.AuditEntry {
 	// Both fields are strings, so the metadata always encodes.
 	meta, _ := json.Marshal(struct {
 		ID    string `json:"id"`
 		Stack string `json:"stackId"`
 	}{sc.ID.String(), st.Slug})
-	username := p.Login
-	if username == "" {
-		username = p.ActorID.String()
-	}
 	return kernel.AuditEntry{
 		AccountID: p.AccountID.ULID,
-		Actor:     kernel.AuditActor{Username: username},
-		Action:    "scheduled_" + string(sc.Kind) + "." + verb,
-		EventType: eventType,
+		Actor:     audit.ActorOf(p),
+		Action:    actions[sc.Kind][done],
+		EventType: string(done),
 		AffectedResource: kernel.AuditResource{
 			Type: resources[sc.Kind], ID: sc.ID.String(), Metadata: meta,
 		},

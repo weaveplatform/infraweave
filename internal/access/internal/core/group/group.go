@@ -10,13 +10,14 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/user"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 )
 
 // The audit actions this service records on the account's trail.
 const (
-	ActionCreate = "managed_user_group.create"
-	ActionUpdate = "managed_user_group.update"
-	ActionDelete = "managed_user_group.delete"
+	ActionCreate = audit.ManagedUserGroupCreate
+	ActionUpdate = audit.ManagedUserGroupUpdate
+	ActionDelete = audit.ManagedUserGroupDelete
 	// ResourceGroup is the audit resource type of a managed user group.
 	ResourceGroup = "MANAGED_USER_GROUP"
 )
@@ -167,7 +168,7 @@ func (s *Service) Available(ctx context.Context, p kernel.Principal, after strin
 func (s *Service) entry(p kernel.Principal, remoteIP, action, eventType string, id kernel.ULID, body map[string]any) kernel.AuditEntry {
 	e := kernel.AuditEntry{
 		AccountID:        p.AccountID.ULID,
-		Actor:            kernel.AuditActor{Username: p.Login},
+		Actor:            audit.ActorOf(p),
 		Action:           action,
 		EventType:        eventType,
 		AffectedResource: kernel.AuditResource{Type: ResourceGroup, ID: id.String()},

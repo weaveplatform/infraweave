@@ -14,6 +14,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/routing"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
@@ -214,7 +215,7 @@ func (s *Service) Dismiss(ctx context.Context, p kernel.Principal, ids []string)
 	}
 	return s.dismiss(ctx, p, which, func(ctx context.Context, closed []Entry) error {
 		for _, e := range closed {
-			if err := s.audit(ctx, p, "dismiss", e.ID.String()); err != nil {
+			if err := s.audit(ctx, p, audit.NotificationDismiss, e.ID.String()); err != nil {
 				return err
 			}
 		}
@@ -229,18 +230,18 @@ func (s *Service) DismissGroup(ctx context.Context, p kernel.Principal, key stri
 		if len(closed) == 0 {
 			return nil
 		}
-		return s.audit(ctx, p, "dismiss_group", key)
+		return s.audit(ctx, p, audit.NotificationDismissGroup, key)
 	})
 }
 
-func (s *Service) dismiss(ctx context.Context, p kernel.Principal, which Which, audit func(context.Context, []Entry) error) ([]Entry, error) {
+func (s *Service) dismiss(ctx context.Context, p kernel.Principal, which Which, record func(context.Context, []Entry) error) ([]Entry, error) {
 	var closed []Entry
 	err := s.d.Atomic(ctx, func(ctx context.Context) error {
 		var err error
 		if closed, err = s.d.Store.Dismiss(ctx, p.AccountID, which); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return audit(ctx, closed)
+		return record(ctx, closed)
 	})
 	return closed, err
 }
@@ -254,7 +255,7 @@ func (s *Service) DismissAll(ctx context.Context, p kernel.Principal) (int32, er
 		if closed, err = s.d.Store.DismissAll(ctx, p.AccountID); err != nil || closed == 0 {
 			return err //nolint:wrapcheck // as above
 		}
-		return s.audit(ctx, p, "dismiss_all", p.AccountID.String())
+		return s.audit(ctx, p, audit.NotificationDismissAll, p.AccountID.String())
 	})
 	return count(closed), err
 }
@@ -262,22 +263,12 @@ func (s *Service) DismissAll(ctx context.Context, p kernel.Principal) (int32, er
 // audit records that p dismissed what resource names.
 //
 // ref: decision 0015 § "Audit trail"
-func (s *Service) audit(ctx context.Context, p kernel.Principal, verb, resource string) error {
+func (s *Service) audit(ctx context.Context, p kernel.Principal, action, resource string) error {
 	//nolint:wrapcheck // the store names the write
 	return s.d.Store.Audit(ctx, kernel.AuditEntry{
-		AccountID: p.AccountID.ULID, Actor: actorOf(p), Action: "notification." + verb, EventType: "UPDATE",
+		AccountID: p.AccountID.ULID, Actor: audit.ActorOf(p), Action: action, EventType: "UPDATE",
 		AffectedResource: kernel.AuditResource{Type: "NOTIFICATION", ID: resource},
 	})
-}
-
-func actorOf(p kernel.Principal) kernel.AuditActor {
-	switch {
-	case p.Kind == kernel.PrincipalRun:
-		return kernel.AuditActor{Username: "infraweave", Run: p.ActorID}
-	case p.Login != "":
-		return kernel.AuditActor{Username: p.Login}
-	}
-	return kernel.AuditActor{Username: p.ActorID.String()}
 }
 
 // Batch bounds one statement of Prune.

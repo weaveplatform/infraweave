@@ -172,3 +172,23 @@ func TestUnitSessionIdle(t *testing.T) {
 		t.Errorf("a longer organization limit = %v", got)
 	}
 }
+
+func TestUnitPrincipalNamesItsSource(t *testing.T) {
+	id := kernel.NewULID()
+	for _, tc := range []struct {
+		s    Session
+		want string
+	}{
+		{Session{ActorKind: kernel.PrincipalUser, Login: "octo", IdentitySource: "github"}, "github::octo"},
+		{Session{ActorKind: kernel.PrincipalAPIKey, ActorID: id, Login: "ci"}, "api::" + id.String()},
+		{Session{ActorKind: kernel.PrincipalOrganization, Login: "key"}, "organization::key"},
+		{Session{ActorKind: kernel.PrincipalBreakGlass, Login: "root"}, "break-glass::root"},
+		{Session{ActorKind: kernel.PrincipalOperator, Login: "ops"}, "operator::ops"},
+		{Session{ActorKind: kernel.PrincipalSCIM, Login: "client"}, "scim::client"},
+		{Session{ActorKind: kernel.PrincipalRun, ActorID: id, Login: "run"}, "::"},
+	} {
+		if p := tc.s.Principal(); p.Source+"::"+p.Identity != tc.want {
+			t.Errorf("a %s is %s::%s, want %s", p.Kind, p.Source, p.Identity, tc.want)
+		}
+	}
+}

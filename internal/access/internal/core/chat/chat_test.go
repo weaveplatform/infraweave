@@ -77,7 +77,7 @@ func (s *store) Current(context.Context, kernel.AccountID) (*authz.Snapshot, err
 func TestUnitAGrantNamesTheOneChannelOfItsSystem(t *testing.T) {
 	st := &store{}
 	svc := chat.NewService(chat.Deps{Store: st, Snapshots: st, Now: time.Now})
-	p := kernel.Principal{AccountID: kernel.NewAccountID(), Login: "grace"}
+	p := kernel.Principal{AccountID: kernel.NewAccountID(), Login: "grace", Source: "oidc", Identity: "grace"}
 	c1 := "C1"
 	for what, c := range map[string]struct {
 		system accessapi.ChatSystem
@@ -111,7 +111,7 @@ func TestUnitAGrantNamesTheOneChannelOfItsSystem(t *testing.T) {
 func TestUnitAGrantsChangesAreAudited(t *testing.T) {
 	st := &store{}
 	svc := chat.NewService(chat.Deps{Store: st, Snapshots: st, Now: time.Now})
-	p := kernel.Principal{AccountID: kernel.NewAccountID(), Login: "grace"}
+	p := kernel.Principal{AccountID: kernel.NewAccountID(), Login: "grace", Source: "oidc", Identity: "grace"}
 	c1, c2 := "C1", "C2"
 	g, err := svc.Create(t.Context(), p, "192.0.2.1", accessapi.Slack, chat.Input{Name: "ops", SlackChannel: &c1})
 	if err != nil {
@@ -137,7 +137,8 @@ func TestUnitAGrantsChangesAreAudited(t *testing.T) {
 		if err := json.Unmarshal(e.Body, &body); err != nil {
 			t.Fatal(err)
 		}
-		if e.Action != want.action || e.Actor.Username != "grace" || e.AffectedResource.ID != g.ID.String() || body["slackChannelID"] != want.channel || e.RemoteIP != "192.0.2.1" {
+		if e.Action != want.action || e.Actor.Username != "oidc::grace" || e.AffectedResource.ID != g.ID.String() || body["slackChannelID"] != want.channel ||
+			e.RemoteIP != "192.0.2.1" {
 			t.Errorf("change %d is audited as %+v %v", i, e, body)
 		}
 	}

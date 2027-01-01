@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,7 +47,7 @@ func full() kernel.AuditEntry {
 func minimal() kernel.AuditEntry {
 	return kernel.AuditEntry{
 		AccountID:        kernel.NewULID(),
-		Actor:            kernel.AuditActor{Username: "alice"},
+		Actor:            kernel.AuditActor{Username: "oidc::alice"},
 		Action:           "context.delete",
 		EventType:        "DELETE",
 		AffectedResource: kernel.AuditResource{Type: "CONTEXT", ID: "shared"},
@@ -132,6 +133,20 @@ func TestAccAuditRecord(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("a secret", func(t *testing.T) {
+		audit.SetSecretKey([]byte("key"))
+		e := minimal()
+		e.Action, e.Body = audit.NamedWebhookCreate, json.RawMessage(`{"name":"Hook","secret":"s3cret"}`)
+		stored, err := record(t, pool, e, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := read(t, pool, e.AccountID, stored.ID)
+		if body := string(got.Body); strings.Contains(body, "s3cret") || !strings.Contains(body, `"SecretSHA"`) || !strings.Contains(body, `"Hook"`) {
+			t.Errorf("stored the body %s", body)
+		}
+	})
 
 	t.Run("rollback", func(t *testing.T) {
 		boom := errors.New("the change failed")

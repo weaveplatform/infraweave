@@ -4,6 +4,7 @@ paths:
         post:
             description: ℹ **ADVANCED** — Autocomplete helper that powers search filters in the UI.
             operationId: searchPolicyTemplatesSuggestions
+            x-infraweave-audit-action: none
             requestBody:
                 content:
                     application/json:

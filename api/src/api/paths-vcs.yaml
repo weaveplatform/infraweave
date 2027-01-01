@@ -19,6 +19,7 @@ components:
         organizationURL:
           type: string
         personalAccessToken:
+          writeOnly: true
           description: The Azure DevOps personal access token
           type: string
           x-terraform:
@@ -49,6 +50,7 @@ components:
         organizationURL:
           type: string
         personalAccessToken:
+          writeOnly: true
           nullable: true
           type: string
         userFacingHost:
@@ -64,6 +66,7 @@ components:
       properties:
         apiToken:
           type: string
+          writeOnly: true
         customInput:
           $ref: '#/components/schemas/CustomVCSInput'
         email:
@@ -77,6 +80,7 @@ components:
       additionalProperties: false
       properties:
         apiToken:
+          writeOnly: true
           nullable: true
           type: string
         customInput:
@@ -94,6 +98,7 @@ components:
       description: The arguments of bitbucketDatacenterIntegrationCreate not carried in the path.
       properties:
         accessToken:
+          writeOnly: true
           description: User access token from Bitbucket
           type: string
           x-terraform:
@@ -128,6 +133,7 @@ components:
       description: The arguments of bitbucketDatacenterIntegrationUpdate not carried in the path.
       properties:
         accessToken:
+          writeOnly: true
           nullable: true
           type: string
         apiHost:
@@ -304,6 +310,7 @@ components:
       description: The code a GitHub App's host redirected back with, and the form's state.
       properties:
         code:
+          writeOnly: true
           description: The code the App's host redirected back with.
           type: string
         customInput:
@@ -335,6 +342,7 @@ components:
           $ref: '#/components/schemas/CustomVCSInput'
         privateKey:
           type: string
+          writeOnly: true
         triggerRunPerCommit:
           description: >-
             Whether a push of several commits starts a run for each of them rather
@@ -346,6 +354,7 @@ components:
           nullable: true
           type: string
         webhookSecret:
+          writeOnly: true
           nullable: true
           type: string
       required:
@@ -363,6 +372,7 @@ components:
         customInput:
           $ref: '#/components/schemas/CustomVCSUpdateInputBody'
         privateKey:
+          writeOnly: true
           nullable: true
           type: string
         triggerRunPerCommit:
@@ -377,6 +387,7 @@ components:
           type: string
         webhookSecret:
           type: string
+          writeOnly: true
       required:
         - apiHost
         - customInput
@@ -395,6 +406,7 @@ components:
         customInput:
           $ref: '#/components/schemas/CustomVCSInput'
         privateToken:
+          writeOnly: true
           description: The GitLab API Token
           type: string
           x-terraform:
@@ -421,6 +433,7 @@ components:
         customInput:
           $ref: '#/components/schemas/CustomVCSUpdateInputBody'
         privateToken:
+          writeOnly: true
           nullable: true
           type: string
         userFacingHost:
@@ -683,6 +696,9 @@ paths:
     post:
       description: Creates the Azure DevOps Repo integration.
       operationId: azureDevOpsRepoIntegrationCreate
+      x-infraweave-audit-action: azure_devops_repo_integration.create
+      x-infraweave-audit-resource-type: AZURE_DEVOPS_REPO_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:customInput.spaceID
@@ -739,6 +755,9 @@ paths:
     delete:
       description: Deletes the Azure DevOps Repo integration.
       operationId: azureDevOpsRepoIntegrationDelete
+      x-infraweave-audit-action: azure_devops_repo_integration.delete
+      x-infraweave-audit-resource-type: AZURE_DEVOPS_REPO_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureDevOpsRepoIntegrationId:vcs_integration
@@ -840,6 +859,9 @@ paths:
     patch:
       description: Change the members of AzureDevOpsRepoIntegrationUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through azureDevOpsRepoIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: azureDevOpsRepoIntegrationPatch
+      x-infraweave-audit-action: azure_devops_repo_integration.update
+      x-infraweave-audit-resource-type: AZURE_DEVOPS_REPO_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureDevOpsRepoIntegrationId:vcs_integration
@@ -903,6 +925,9 @@ paths:
     put:
       description: Updates the Azure DevOps Repo integration with new properties.
       operationId: azureDevOpsRepoIntegrationUpdate
+      x-infraweave-audit-action: azure_devops_repo_integration.update
+      x-infraweave-audit-resource-type: AZURE_DEVOPS_REPO_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureDevOpsRepoIntegrationId:vcs_integration
@@ -965,6 +990,7 @@ paths:
     post:
       description: Tests the Azure DevOps Repo integration.
       operationId: azureDevOpsRepoIntegrationTest
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:azureDevOpsRepoIntegrationId:vcs_integration
@@ -1058,6 +1084,9 @@ paths:
     post:
       description: Creates the Bitbucket Cloud integration.
       operationId: bitbucketCloudIntegrationCreateV2
+      x-infraweave-audit-action: bitbucket_cloud_integration.create
+      x-infraweave-audit-resource-type: BITBUCKET_CLOUD_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:customInput.spaceID
@@ -1114,6 +1143,9 @@ paths:
     delete:
       description: Deletes the Bitbucket Cloud integration.
       operationId: bitbucketCloudIntegrationDelete
+      x-infraweave-audit-action: bitbucket_cloud_integration.delete
+      x-infraweave-audit-resource-type: BITBUCKET_CLOUD_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketCloudIntegrationId:vcs_integration
@@ -1215,6 +1247,9 @@ paths:
     patch:
       description: Change the members of BitbucketCloudIntegrationUpdateInputBody that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through bitbucketCloudIntegrationUpdateV2, so it validates and persists as the PUT does.
       operationId: bitbucketCloudIntegrationPatch
+      x-infraweave-audit-action: bitbucket_cloud_integration.update
+      x-infraweave-audit-resource-type: BITBUCKET_CLOUD_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketCloudIntegrationId:vcs_integration
@@ -1278,6 +1313,9 @@ paths:
     put:
       description: Updates the Bitbucket Cloud integration with new properties.
       operationId: bitbucketCloudIntegrationUpdateV2
+      x-infraweave-audit-action: bitbucket_cloud_integration.update
+      x-infraweave-audit-resource-type: BITBUCKET_CLOUD_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketCloudIntegrationId:vcs_integration
@@ -1345,6 +1383,9 @@ paths:
         (24 hours by default). A second regeneration replaces that preceding
         secret.
       operationId: bitbucketCloudIntegrationRegenerateWebhookSecret
+      x-infraweave-audit-action: vcs_integration.rotate_webhook_secret
+      x-infraweave-audit-resource-type: VCS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketCloudIntegrationId:vcs_integration
@@ -1399,6 +1440,7 @@ paths:
     post:
       description: Tests the Bitbucket Cloud integration.
       operationId: bitbucketCloudIntegrationTest
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketCloudIntegrationId:vcs_integration
@@ -1492,6 +1534,9 @@ paths:
     post:
       description: Creates the Bitbucket Datacenter integration.
       operationId: bitbucketDatacenterIntegrationCreate
+      x-infraweave-audit-action: bitbucket_datacenter_integration.create
+      x-infraweave-audit-resource-type: BITBUCKET_DATACENTER_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:customInput.spaceID
@@ -1549,6 +1594,9 @@ paths:
     delete:
       description: Deletes the Bitbucket Datacenter integration.
       operationId: bitbucketDatacenterIntegrationDelete
+      x-infraweave-audit-action: bitbucket_datacenter_integration.delete
+      x-infraweave-audit-resource-type: BITBUCKET_DATACENTER_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketDatacenterIntegrationId:vcs_integration
@@ -1650,6 +1698,9 @@ paths:
     patch:
       description: Change the members of BitbucketDatacenterIntegrationUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through bitbucketDatacenterIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: bitbucketDatacenterIntegrationPatch
+      x-infraweave-audit-action: bitbucket_datacenter_integration.update
+      x-infraweave-audit-resource-type: BITBUCKET_DATACENTER_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketDatacenterIntegrationId:vcs_integration
@@ -1713,6 +1764,9 @@ paths:
     put:
       description: Updates the Bitbucket Datacenter integration with new properties.
       operationId: bitbucketDatacenterIntegrationUpdate
+      x-infraweave-audit-action: bitbucket_datacenter_integration.update
+      x-infraweave-audit-resource-type: BITBUCKET_DATACENTER_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketDatacenterIntegrationId:vcs_integration
@@ -1779,6 +1833,9 @@ paths:
         (24 hours by default). A second regeneration replaces that preceding
         secret.
       operationId: bitbucketDatacenterIntegrationRegenerateWebhookSecret
+      x-infraweave-audit-action: vcs_integration.rotate_webhook_secret
+      x-infraweave-audit-resource-type: VCS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketDatacenterIntegrationId:vcs_integration
@@ -1833,6 +1890,7 @@ paths:
     post:
       description: Tests the Bitbucket Datacenter integration.
       operationId: bitbucketDatacenterIntegrationTest
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:bitbucketDatacenterIntegrationId:vcs_integration
@@ -2004,6 +2062,7 @@ paths:
         githubAppCreateFromManifest turns into a GitHub Enterprise
         integration.
       operationId: githubAppGenerateManifest
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: account
@@ -2059,6 +2118,9 @@ paths:
         integration. Each form completes once; a refused customInput leaves
         it open.
       operationId: githubAppCreateFromManifest
+      x-infraweave-audit-action: github_enterprise_integration.create
+      x-infraweave-audit-resource-type: GITHUB_ENTERPRISE_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: account
@@ -2107,6 +2169,9 @@ paths:
     post:
       description: Creates the GitHub Enterprise integration
       operationId: githubEnterpriseIntegrationCreate
+      x-infraweave-audit-action: github_enterprise_integration.create
+      x-infraweave-audit-resource-type: GITHUB_ENTERPRISE_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:customInput.spaceID
@@ -2168,6 +2233,9 @@ paths:
     delete:
       description: Deletes the GitHub Enterprise integration
       operationId: githubEnterpriseIntegrationDelete
+      x-infraweave-audit-action: github_enterprise_integration.delete
+      x-infraweave-audit-resource-type: GITHUB_ENTERPRISE_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:githubEnterpriseIntegrationId:vcs_integration
@@ -2271,6 +2339,9 @@ paths:
     patch:
       description: Change the members of GithubEnterpriseIntegrationUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through githubEnterpriseIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: githubEnterpriseIntegrationPatch
+      x-infraweave-audit-action: github_enterprise_integration.update
+      x-infraweave-audit-resource-type: GITHUB_ENTERPRISE_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:githubEnterpriseIntegrationId:vcs_integration
@@ -2334,6 +2405,9 @@ paths:
     put:
       description: Updates the GitHub Enterprise integration
       operationId: githubEnterpriseIntegrationUpdate
+      x-infraweave-audit-action: github_enterprise_integration.update
+      x-infraweave-audit-resource-type: GITHUB_ENTERPRISE_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:githubEnterpriseIntegrationId:vcs_integration
@@ -2400,6 +2474,9 @@ paths:
         (24 hours by default). A second regeneration replaces that preceding
         secret.
       operationId: githubEnterpriseIntegrationRegenerateWebhookSecret
+      x-infraweave-audit-action: vcs_integration.rotate_webhook_secret
+      x-infraweave-audit-resource-type: VCS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:githubEnterpriseIntegrationId:vcs_integration
@@ -2454,6 +2531,7 @@ paths:
     post:
       description: Tests the GitHub Enterprise integration
       operationId: githubEnterpriseIntegrationTest
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:githubEnterpriseIntegrationId:vcs_integration
@@ -2554,6 +2632,9 @@ paths:
     post:
       description: Creates the GitLab integration.
       operationId: gitlabIntegrationCreate
+      x-infraweave-audit-action: gitlab_integration.create
+      x-infraweave-audit-resource-type: GITLAB_INTEGRATION
+      x-infraweave-audit-event-type: CREATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: body:customInput.spaceID
@@ -2610,6 +2691,9 @@ paths:
     delete:
       description: Deletes the GitLab integration.
       operationId: gitlabIntegrationDelete
+      x-infraweave-audit-action: gitlab_integration.delete
+      x-infraweave-audit-resource-type: GITLAB_INTEGRATION
+      x-infraweave-audit-event-type: DELETE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:gitlabIntegrationId:vcs_integration
@@ -2713,6 +2797,9 @@ paths:
     patch:
       description: Change the members of GitlabIntegrationUpdateRequest that a JSON Merge Patch (RFC 7396) names and keep the rest; null resets a member to its default. It runs through gitlabIntegrationUpdate, so it validates and persists as the PUT does.
       operationId: gitlabIntegrationPatch
+      x-infraweave-audit-action: gitlab_integration.update
+      x-infraweave-audit-resource-type: GITLAB_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:gitlabIntegrationId:vcs_integration
@@ -2776,6 +2863,9 @@ paths:
     put:
       description: Updates the GitLab integration with a new access token and (optionally) API host or User Facing Host.
       operationId: gitlabIntegrationUpdate
+      x-infraweave-audit-action: gitlab_integration.update
+      x-infraweave-audit-resource-type: GITLAB_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:gitlabIntegrationId:vcs_integration
@@ -2842,6 +2932,9 @@ paths:
         (24 hours by default). A second regeneration replaces that preceding
         secret.
       operationId: gitlabIntegrationRegenerateWebhookSecret
+      x-infraweave-audit-action: vcs_integration.rotate_webhook_secret
+      x-infraweave-audit-resource-type: VCS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:gitlabIntegrationId:vcs_integration
@@ -2896,6 +2989,7 @@ paths:
     post:
       description: Tests the GitLab integration.
       operationId: gitlabIntegrationTest
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
       x-infraweave-subject: path:gitlabIntegrationId:vcs_integration
@@ -3050,6 +3144,7 @@ paths:
   /v-cs-integrations/search:
     post:
       operationId: searchVCSIntegrations
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -3101,6 +3196,7 @@ paths:
         values the integrations the predicates keep hold and how many hold
         each. Only integrations in spaces the caller may read are counted.
       operationId: searchVCSIntegrationsSuggestions
+      x-infraweave-audit-action: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_READ
       x-infraweave-subject: list
@@ -3466,6 +3562,9 @@ paths:
   /vcs-integrations/{vcsIntegrationId}/deliveries/{deliveryId}/replay:
     post:
       operationId: vcsIntegrationDeliveryReplay
+      x-infraweave-audit-action: vcs_integration.replay_delivery
+      x-infraweave-audit-resource-type: VCS_INTEGRATION
+      x-infraweave-audit-event-type: UPDATE
       summary: Replay an integration delivery
       description: >-
         Verify the retained body with the current or eligible previous webhook
@@ -3473,7 +3572,6 @@ paths:
         stack, type and commit are preserved. Active work, an expired inbox
         body or a signature that no longer verifies is refused with 409.
       x-infraweave-cost: expensive
-      x-infraweave-audit-action: vcs_integration.replay_delivery
       x-upstream: none
       x-infraweave-feature: vcs-integrations
       x-infraweave-action: SPACE_ADMIN
