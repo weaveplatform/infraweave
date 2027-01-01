@@ -19,6 +19,9 @@ type Repository struct {
 	Branch string
 	// Tag is an annotated tag of Tagged, a commit.
 	Tag, Tagged string
+	// TagObject is the ID of Tag's own object, which a provider whose tag
+	// push delivers it resolves to Tagged.
+	TagObject string
 	// Base is a commit before Head that is no ref's tip.
 	Base, Head string
 	// File is a path at Head holding Content.
@@ -35,7 +38,9 @@ var ErrContract = errors.New("source contract broken")
 // branch, a tag and a SHA resolve to their commits, the tag naming
 // itself; a file reads at a commit and at a branch; the paths two commits
 // differ in list; an unknown ref, SHA, repository and path are
-// port.ErrNotFound; and the source URL is not empty.
+// port.ErrNotFound; and the source URL is not empty. A port.TagResolver also
+// resolves the heads a tag push delivers: TagObject to the commit it names, and
+// a lightweight tag's commit to itself.
 func Check(ctx context.Context, src port.Source, r Repository) error {
 	var errs []error
 	fail := func(format string, a ...any) {
@@ -61,6 +66,14 @@ func Check(ctx context.Context, src port.Source, r Repository) error {
 			)
 		case got.Message == "" || got.AuthorName == "" || got.Timestamp.IsZero():
 			fail("ResolveRef(%s) = %+v, without its message, author or time", c.ref, got)
+		}
+	}
+	if tags, ok := src.(port.TagResolver); ok {
+		for head, want := range map[string]string{r.TagObject: r.Tagged, r.Head: r.Head} {
+			got, err := tags.ResolveTag(ctx, r.Repo, head)
+			if err != nil || got.Hash != want || got.Message == "" {
+				fail("ResolveTag(%s) = %+v, %v; want %s", head, got, err, want)
+			}
 		}
 	}
 	for _, ref := range []string{r.Head, r.Branch} {
@@ -97,10 +110,12 @@ func Check(ctx context.Context, src port.Source, r Repository) error {
 // errOf is a call's error, its result dropped.
 func errOf[T any](_ T, err error) error { return err }
 
-// Run checks src against r, failing t with every clause it breaks.
+// Run checks src against r, failing t with every clause it breaks. It waits
+// out a host's rate limit, which the runs sharing a test account spend
+// together.
 func Run(t *testing.T, src port.Source, r Repository) {
 	t.Helper()
-	if err := Check(t.Context(), src, r); err != nil {
+	if err := Check(t.Context(), waiting(src), r); err != nil {
 		t.Error(err)
 	}
 }

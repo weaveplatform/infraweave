@@ -348,6 +348,7 @@ func (f *Fake) apiRoutes(r chi.Router) {
 			r.Get("/commits", f.commits)
 			r.Get("/commits/*", f.commit)
 			r.Get("/git/ref/tags/*", f.tagRef)
+			r.Get("/git/tags/{object}", f.tagObject)
 			r.Get("/contents/*", f.contents)
 			r.Get("/compare/*", f.compare)
 			r.Get("/branches", f.branches)

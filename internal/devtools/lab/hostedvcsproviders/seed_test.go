@@ -43,6 +43,7 @@ func checkHistory(t *testing.T, git func(args ...string) string) {
 		"refs/heads/" + labrepo.Branch:           labrepo.Head,
 		"refs/heads/" + labrepo.DevBranch:        labrepo.Dev,
 		"refs/tags/" + labrepo.Tag + "^{commit}": labrepo.Tagged,
+		"refs/tags/" + labrepo.Tag:               labrepo.TagObject,
 		"refs/heads/" + labrepo.Branch + "~2":    labrepo.Base,
 		"refs/heads/" + labrepo.DevBranch + "~1": labrepo.Head,
 	} {

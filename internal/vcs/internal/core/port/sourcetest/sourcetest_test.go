@@ -36,16 +36,17 @@ func (s source) AffectedFiles(context.Context, port.Repository, string, string, 
 func (source) SourceURL(port.Repository, string) string { return "" }
 
 var repo = Repository{
-	Repo:    port.Repository{Name: "infra"},
-	Missing: port.Repository{Name: "gone"},
-	Branch:  "main",
-	Tag:     "v1",
-	Tagged:  "aaa",
-	Base:    "bbb",
-	Head:    "ccc",
-	File:    "main.tf",
-	Content: []byte("# main\n"),
-	Changed: []string{"main.tf"},
+	Repo:      port.Repository{Name: "infra"},
+	Missing:   port.Repository{Name: "gone"},
+	Branch:    "main",
+	Tag:       "v1",
+	TagObject: "ttt",
+	Tagged:    "aaa",
+	Base:      "bbb",
+	Head:      "ccc",
+	File:      "main.tf",
+	Content:   []byte("# main\n"),
+	Changed:   []string{"main.tf"},
 }
 
 // TestUnitCheck checks that a Source failing every call, and one

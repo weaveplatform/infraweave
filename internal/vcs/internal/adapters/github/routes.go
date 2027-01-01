@@ -64,6 +64,7 @@ var Routes = []Route{
 	{http.MethodGet, "/repos/{owner}/{repo}/commits/{ref...}", ReadOnly},
 	{http.MethodGet, "/repos/{owner}/{repo}/commits", ReadOnly},
 	{http.MethodGet, "/repos/{owner}/{repo}/git/ref/{ref...}", ReadOnly},
+	{http.MethodGet, "/repos/{owner}/{repo}/git/tags/{object}", ReadOnly},
 	{http.MethodGet, "/repos/{owner}/{repo}/git/trees/{tree...}", ReadOnly},
 	{http.MethodGet, "/repos/{owner}/{repo}/contents/{file...}", ReadOnly},
 	{http.MethodGet, "/repos/{owner}/{repo}/compare/{comparison...}", ReadOnly},

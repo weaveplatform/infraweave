@@ -25,6 +25,8 @@ func TestUnitGitHubRoutes(t *testing.T) {
 		{"POST", "/repos/acme/infra/collaborators/developer/permission", false, false, false},
 		{"GET", "/repos/acme/infra/commits/feature%2Fone", true, true, true},
 		{"GET", "/repos/acme/infra/git/ref/tags%2Fv1", true, true, true},
+		{"GET", "/repos/acme/infra/git/tags/abc", true, true, true},
+		{"POST", "/repos/acme/infra/git/tags", false, false, false},
 		{"GET", "/repos/acme/infra/git/trees/feature%2Fone", true, true, true},
 		{"GET", "/repos/acme/infra/compare/main...feature%2Fone", true, true, true},
 		{"GET", "/repos/acme/infra/contents/infra/main.tf", true, true, true},

@@ -88,13 +88,17 @@ func integrationOf(orgURL, token string, projects ...string) port.Integration {
 func seed(r *azuredevopsfake.Repo) sourcetest.Repository {
 	tagged := r.Commit("main", "first", map[string]string{"README.md": "infra"})
 	r.Tag("v1", tagged, "the first release")
+	object, _, _, err := r.TagOf("v1")
+	if err != nil {
+		panic(err)
+	}
 	base := r.Commit("main", "second", map[string]string{"main.tf": "a", "old.tf": "x"})
 	head := r.Commit("main", "third", map[string]string{
 		"main.tf": "b", "modules/new.tf": "n", "old.tf": "",
 	})
 	return sourcetest.Repository{
 		Repo:   port.Repository{Namespace: "Platform", Name: "infra"},
-		Branch: "main", Tag: "v1", Tagged: tagged, Base: base, Head: head,
+		Branch: "main", Tag: "v1", TagObject: object, Tagged: tagged, Base: base, Head: head,
 		File: "main.tf", Content: []byte("b"),
 		Changed: []string{"main.tf", "modules/new.tf", "old.tf"},
 	}
