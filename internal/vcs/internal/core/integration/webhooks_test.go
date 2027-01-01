@@ -96,8 +96,8 @@ func TestUnitWebhookRotationClock(t *testing.T) {
 		for _, entry := range store.audits {
 			if entry.Actor.Username != "oidc::admin" || entry.RemoteIP != "192.0.2.1" || entry.AccountID != p.AccountID.ULID ||
 				entry.Action != "vcs_integration.rotate_webhook_secret" || entry.EventType != "UPDATE" ||
-				entry.AffectedResource.Type != "VCS_INTEGRATION" || entry.AffectedResource.ID != id.String() ||
-				len(entry.AffectedResource.Metadata) != 0 || len(entry.Body) != 0 {
+				entry.AffectedResource.Type != "GITLAB_INTEGRATION" || entry.AffectedResource.ID != id.String() ||
+				len(entry.Body) != 0 {
 				t.Fatalf("rotation audit: %+v", entry)
 			}
 		}
@@ -116,7 +116,7 @@ func TestUnitWebhookRotationFailures(t *testing.T) {
 	cause := errors.New("storage unavailable")
 	for _, where := range []string{"begin", "read", "rotate", "audit", "missing", "provider", "bad-id"} {
 		t.Run(where, func(t *testing.T) {
-			p := kernel.Principal{AccountID: kernel.NewAccountID(), ActorID: kernel.NewULID()}
+			p := kernel.Principal{AccountID: kernel.NewAccountID(), ActorID: kernel.NewULID(), Source: "api", Identity: "admin"}
 			rowID := kernel.NewULID()
 			id := rowID.String()
 			store := &rotationStore{row: integration.Integration{Account: p.AccountID, ID: rowID, Provider: integration.GitLab}}
@@ -156,17 +156,25 @@ func TestUnitWebhookEndpoints(t *testing.T) {
 	for _, provider := range []string{integration.GitLab, integration.BitbucketCloud, integration.BitbucketDC, integration.AzureDevOps, integration.GitHubEnterprise} {
 		id := kernel.NewULID()
 		store.rows = append(store.rows, integration.Integration{Account: account, ID: id, Provider: provider, IsDefault: true})
-		endpoint, err := svc.WebhookEndpoint(t.Context(), kernel.Principal{AccountID: account}, provider, "")
+		endpoint, err := svc.WebhookEndpoint(t.Context(), kernel.Principal{AccountID: account, Source: "api", Identity: "admin"}, provider, "")
 		if err != nil || endpoint != svc.WebhookURL(provider, id) {
 			t.Fatalf("%s default URL: %s %v", provider, endpoint, err)
 		}
-		if _, err := svc.WebhookEndpoint(t.Context(), kernel.Principal{AccountID: kernel.NewAccountID()}, provider, ""); !errors.Is(err, integration.ErrNotFound) {
+		if _, err := svc.WebhookEndpoint(
+			t.Context(),
+			kernel.Principal{AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"},
+			provider,
+			"",
+		); !errors.Is(
+			err,
+			integration.ErrNotFound,
+		) {
 			t.Fatal("foreign default", err)
 		}
 	}
 	named := kernel.NewULID()
 	store.rows = append(store.rows, integration.Integration{Account: account, ID: named, Provider: integration.GitHubEnterprise})
-	p := kernel.Principal{AccountID: account}
+	p := kernel.Principal{AccountID: account, Source: "api", Identity: "admin"}
 	if got, err := svc.WebhookEndpoint(t.Context(), p, integration.GitHubEnterprise, named.String()); err != nil || got != svc.WebhookURL(integration.GitHubEnterprise, named) {
 		t.Fatal("named App URL", got, err)
 	}
@@ -215,7 +223,7 @@ func TestUnitWebhookTestRepositoryScope(t *testing.T) {
 	store := &providerStore{rows: []integration.Integration{{Account: account, ID: id, Provider: integration.GitHubEnterprise, IsDefault: true}}}
 	probe, repositories := &webhookProbe{}, &webhookRepositories{}
 	svc := integration.New(integration.Deps{Store: store, Stacks: repositories, Public: "https://iw.example", Testers: map[string]port.Tester{integration.GitHubEnterprise: probe}})
-	p := kernel.Principal{AccountID: account}
+	p := kernel.Principal{AccountID: account, Source: "api", Identity: "admin"}
 	checks, err := svc.Test(t.Context(), p, id.String(), integration.GitHubEnterprise)
 	if err != nil || len(checks) != 2 || checks[1].Type != port.CheckWebhook || !checks[1].Passed || repositories.account != account ||
 		repositories.use.Integration != id || !repositories.use.Default || !slices.Equal(repositories.use.Aliases, []string{integration.GitHub}) ||

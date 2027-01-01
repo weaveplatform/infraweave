@@ -43,6 +43,13 @@ Feature: Spaces
     Then it answers 200
     When token "h" sends "GET /api/v1/spaces/{child}" through B
     Then it answers a 404 problem "not-found"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action       | of            | times |
+      | space.create | SPACE {team}  | 1     |
+      | space.create | SPACE {child} | 1     |
+      | space.update | SPACE {team}  | 1     |
+      | space.update | SPACE {child} | 1     |
+      | space.delete | SPACE {child} | 1     |
 
   @op:spaceUpdate @op:spaceDelete @case:failure @target:deployed
   Scenario: The tree refuses a move below itself and the deletes it cannot take, naming why

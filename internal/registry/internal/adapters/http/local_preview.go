@@ -43,7 +43,7 @@ func (s Server) VersionProposeLocalWorkspace(ctx context.Context, req api.Versio
 	if by == "" {
 		by = p.Caller()
 	}
-	runs, err := s.versions.ProposeWorkspace(ctx, p.AccountID, m.ID, upload, ids, by)
+	runs, err := s.versions.ProposeWorkspace(ctx, p, m.ID, upload, ids, by)
 	switch {
 	case errors.Is(err, registryapi.ErrLocalPreview):
 		//nolint:wrapcheck // a problem, answered as it is

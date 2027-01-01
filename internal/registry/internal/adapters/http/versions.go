@@ -30,7 +30,7 @@ func (s Server) VersionCreate(ctx context.Context, req api.VersionCreateRequestO
 	if err != nil {
 		return nil, moduleError(err)
 	}
-	nv := registryapi.NewVersion{Account: p.AccountID, Module: m.ID, TriggeredBy: p.Login}
+	nv := registryapi.NewVersion{Account: p.AccountID, Module: m.ID, TriggeredBy: p.Login, By: p}
 	if req.Body != nil && req.Body.Version != nil {
 		nv.Number = *req.Body.Version
 	}
@@ -89,8 +89,8 @@ func (s Server) VersionAnnotate(ctx context.Context, req api.VersionAnnotateRequ
 	if req.Body != nil {
 		notes = req.Body.Notes
 	}
-	view, err := s.versionWrite(ctx, req.ModuleId, req.VersionId, func(acct kernel.AccountID, m port.Module, id kernel.ULID) (version.Version, error) {
-		return s.versions.Annotate(ctx, acct, m.ID, id, notes)
+	view, err := s.versionWrite(ctx, req.ModuleId, req.VersionId, func(p kernel.Principal, m port.Module, id kernel.ULID) (version.Version, error) {
+		return s.versions.Annotate(ctx, p, m.ID, id, notes)
 	})
 	if err != nil {
 		return nil, err
@@ -105,12 +105,8 @@ func (s Server) VersionYank(ctx context.Context, req api.VersionYankRequestObjec
 	if req.Body != nil {
 		note = req.Body.Note
 	}
-	p, err := principal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	view, err := s.versionWrite(ctx, req.ModuleId, req.VersionId, func(acct kernel.AccountID, m port.Module, id kernel.ULID) (version.Version, error) {
-		return s.versions.Yank(ctx, acct, m.ID, id, p.Login, note)
+	view, err := s.versionWrite(ctx, req.ModuleId, req.VersionId, func(p kernel.Principal, m port.Module, id kernel.ULID) (version.Version, error) {
+		return s.versions.Yank(ctx, p, m.ID, id, note)
 	})
 	if err != nil {
 		return nil, err
@@ -121,8 +117,8 @@ func (s Server) VersionYank(ctx context.Context, req api.VersionYankRequestObjec
 // VersionDelete deletes a version of the module the path names, with
 // its archive, and answers it as it was.
 func (s Server) VersionDelete(ctx context.Context, req api.VersionDeleteRequestObject) (api.VersionDeleteResponseObject, error) {
-	view, err := s.versionWrite(ctx, req.ModuleId, req.VersionId, func(acct kernel.AccountID, m port.Module, id kernel.ULID) (version.Version, error) {
-		return s.versions.Delete(ctx, acct, m.ID, id)
+	view, err := s.versionWrite(ctx, req.ModuleId, req.VersionId, func(p kernel.Principal, m port.Module, id kernel.ULID) (version.Version, error) {
+		return s.versions.Delete(ctx, p, m.ID, id)
 	})
 	if err != nil {
 		return nil, err
@@ -134,7 +130,7 @@ func (s Server) VersionDelete(ctx context.Context, req api.VersionDeleteRequestO
 // names and answers the version write answers; a version the module
 // lacks is not-found.
 func (s Server) versionWrite(ctx context.Context, moduleID, versionID string,
-	write func(kernel.AccountID, port.Module, kernel.ULID) (version.Version, error),
+	write func(kernel.Principal, port.Module, kernel.ULID) (version.Version, error),
 ) (api.Version, error) {
 	p, err := principal(ctx)
 	if err != nil {
@@ -148,7 +144,7 @@ func (s Server) versionWrite(ctx context.Context, moduleID, versionID string,
 	if err != nil {
 		return api.Version{}, versionMissing(versionID)
 	}
-	v, err := write(p.AccountID, m, id)
+	v, err := write(p, m, id)
 	if errors.Is(err, version.ErrNotFound) {
 		return api.Version{}, versionMissing(versionID)
 	} else if err != nil {

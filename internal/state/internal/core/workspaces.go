@@ -267,7 +267,7 @@ func (s *Service) release(ctx context.Context, p kernel.Principal, remoteIP stri
 		return false, err //nolint:wrapcheck // the store names the write
 	}
 	//nolint:wrapcheck // the store names the write
-	return true, s.store.Audit(ctx, unlocked(p, remoteIP, w, held))
+	return true, s.audit(ctx, unlocked(p, remoteIP, w, held))
 }
 
 // unlocked is the audit entry of p releasing held, the locks on w, from

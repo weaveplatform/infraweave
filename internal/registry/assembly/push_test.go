@@ -7,7 +7,6 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/weaveplatform/infraweave/internal/kernel"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/version"
 )
@@ -115,7 +114,7 @@ func TestAccAPushReleasesTheNumberItsCommitNamesWhenNoLiveVersionHoldsIt(t *test
 			name: "no number after the default was deleted", file: "tests: []\n", want: "0.1.0",
 			before: func(t *testing.T, h archiveHarness) {
 				v := h.holding(t, "0.1.0", version.StateActive)
-				if _, err := h.d.Modules().DeleteVersion(t.Context(), h.acct, h.module, v.ID); err != nil {
+				if _, err := h.d.Modules().DeleteVersion(t.Context(), by(h.acct, "alice"), h.module, v.ID); err != nil {
 					t.Fatal(err)
 				}
 			},
@@ -134,7 +133,7 @@ func TestAccAPushReleasesTheNumberItsCommitNamesWhenNoLiveVersionHoldsIt(t *test
 				tc.before(t, h)
 			}
 			if tc.disabled {
-				if _, err := h.d.svc.SetDisabled(t.Context(), kernel.Principal{AccountID: h.acct}, "terraform-aws-vpc", true); err != nil {
+				if _, err := h.d.svc.SetDisabled(t.Context(), by(h.acct, "alice"), "terraform-aws-vpc", true); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -149,7 +148,7 @@ func TestAccAPushReleasesTheNumberItsCommitNamesWhenNoLiveVersionHoldsIt(t *test
 				t.Errorf("the tracking push was refused with %q, want %q", refused, tc.refused)
 			}
 			if tc.disabled {
-				if _, err := h.d.svc.SetDisabled(t.Context(), kernel.Principal{AccountID: h.acct}, "terraform-aws-vpc", false); err != nil {
+				if _, err := h.d.svc.SetDisabled(t.Context(), by(h.acct, "alice"), "terraform-aws-vpc", false); err != nil {
 					t.Fatal(err)
 				}
 			}

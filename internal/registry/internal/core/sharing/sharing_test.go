@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
@@ -21,6 +22,9 @@ var errDown = errors.New("down")
 
 type noTx struct{ pgx.Tx }
 
+func (noTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
 func (noTx) Commit(context.Context) error   { return nil }
 func (noTx) Rollback(context.Context) error { return nil }
 
@@ -186,7 +190,7 @@ func newWorld() *world {
 		src: kernel.NewULID(), team: kernel.NewULID(), readable: kernel.NewULID(),
 	}
 	acme := kernel.NewAccountID()
-	w.p = kernel.Principal{Kind: kernel.PrincipalUser, AccountID: acme, OrganizationID: w.org}
+	w.p = kernel.Principal{Kind: kernel.PrincipalUser, AccountID: acme, OrganizationID: w.org, Source: "okta", Identity: "admin"}
 	w.store = &store{module: port.Module{Account: acme, ID: kernel.NewULID(), Slug: "terraform-aws-vpc", Space: w.src}}
 	w.access = &access{
 		ids: map[string]kernel.ULID{"src": w.src, "team": w.team, "readable": w.readable},
@@ -356,8 +360,8 @@ func TestUnitShareAccountsWritesTheAccountSide(t *testing.T) {
 func TestUnitReads(t *testing.T) {
 	t.Parallel()
 	w := newWorld()
-	dev := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: w.dev, OrganizationID: w.org}
-	globex := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: w.globex}
+	dev := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: w.dev, OrganizationID: w.org, Source: "api", Identity: "admin"}
+	globex := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: w.globex, Source: "api", Identity: "admin"}
 	reader := w.p
 	w.access.held = map[kernel.ULID][]accessapi.Action{w.team: {accessapi.ActionSpaceRead}}
 	m := w.store.module
@@ -432,7 +436,7 @@ func TestUnitSharedWith(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	w := newWorld()
-	dev := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: w.dev, OrganizationID: w.org}
+	dev := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: w.dev, OrganizationID: w.org, Source: "api", Identity: "admin"}
 	m := w.store.module
 	w.store.shared = []port.SharedModule{
 		{Share: port.ModuleShare{Account: m.Account, TargetAccount: w.dev}, Module: m},
@@ -476,7 +480,7 @@ func TestUnitSharesOfAModule(t *testing.T) {
 func TestUnitSearched(t *testing.T) {
 	t.Parallel()
 	w := newWorld()
-	dev := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: w.dev, OrganizationID: w.org}
+	dev := kernel.Principal{Kind: kernel.PrincipalUser, AccountID: w.dev, OrganizationID: w.org, Source: "api", Identity: "admin"}
 	vpc := port.Module{
 		Account: w.p.AccountID, ID: kernel.NewULID(), Slug: "terraform-aws-vpc", Name: "vpc",
 		TerraformProvider: "aws", Labels: []string{"network"}, Space: w.src,

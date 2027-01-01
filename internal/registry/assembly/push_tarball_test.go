@@ -81,7 +81,7 @@ func (h archiveHarness) pushed(t *testing.T, number, sha, url string) (registrya
 	t.Helper()
 	return h.d.Modules().PushVersion(t.Context(), registryapi.PushedVersion{
 		Account: h.acct, Module: h.module, Number: number, CommitSHA: sha,
-		CommitMessage: "Packaged by CI", TarballURL: url, TriggeredBy: "ci",
+		CommitMessage: "Packaged by CI", TarballURL: url, TriggeredBy: "ci", By: by(h.acct, "ci"),
 	})
 }
 

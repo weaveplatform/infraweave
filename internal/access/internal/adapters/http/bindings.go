@@ -9,6 +9,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/role"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/strict"
@@ -23,6 +24,8 @@ type bindingKind[I, V any] struct {
 	req    func(I) binding.Request
 	input  func(binding.Listed) I
 	view   func(binding.Listed) V
+	// actions are the audit actions of each write.
+	actions struct{ create, update, remove string }
 }
 
 var (
@@ -39,7 +42,8 @@ var (
 				SpaceID: l.Space,
 			}
 		},
-		view: userBinding,
+		view:    userBinding,
+		actions: struct{ create, update, remove string }{audit.UserRoleBindingCreate, audit.UserRoleBindingUpdate, audit.UserRoleBindingDelete},
 	}
 	groupBindings = bindingKind[api.UserGroupRoleBindingInput, api.UserGroupRoleBinding]{
 		actor: binding.ActorGroup, what: "managed user group",
@@ -52,7 +56,8 @@ var (
 				UserGroupID: l.ActorID.String(), RoleID: l.Role, SpaceID: l.Space,
 			}
 		},
-		view: groupBinding,
+		view:    groupBinding,
+		actions: struct{ create, update, remove string }{audit.UserGroupRoleBindingCreate, audit.UserGroupRoleBindingUpdate, audit.UserGroupRoleBindingDelete},
 	}
 	keyBindings = bindingKind[api.ApiKeyRoleBindingInput, api.ApiKeyRoleBinding]{
 		actor: binding.ActorAPIKey, what: "API key",
@@ -67,7 +72,8 @@ var (
 				SpaceID:  l.Space,
 			}
 		},
-		view: keyBinding,
+		view:    keyBinding,
+		actions: struct{ create, update, remove string }{audit.APIKeyRoleBindingCreate, audit.APIKeyRoleBindingUpdate, audit.APIKeyRoleBindingDelete},
 	}
 )
 
@@ -131,7 +137,9 @@ func createBindings[I, V any](ctx context.Context, s Server, k bindingKind[I, V]
 	for _, in := range ins {
 		reqs = append(reqs, k.req(in))
 	}
-	ls, err := s.bindings.Create(ctx, p, k.actor, pointer, k.fields, reqs)
+	ls, err := recorded(ctx, s, p, k.actions.create, auditBindings, func(ctx context.Context) ([]binding.Listed, error) {
+		return s.bindings.Create(ctx, p, k.actor, pointer, k.fields, reqs) //nolint:wrapcheck // bindingError classifies it
+	})
 	if err != nil {
 		return nil, bindingError(err, "binding", pointer)
 	}
@@ -146,7 +154,9 @@ func updateBinding[I, V any](ctx context.Context, s Server, k bindingKind[I, V],
 	if err != nil {
 		return zero, nil, err
 	}
-	l, err := s.bindings.Update(ctx, p, k.actor, id, expect, k.fields, k.req(in), nil)
+	l, err := recorded(ctx, s, p, k.actions.update, auditBinding, func(ctx context.Context) (binding.Listed, error) {
+		return s.bindings.Update(ctx, p, k.actor, id, expect, k.fields, k.req(in), nil) //nolint:wrapcheck // as above
+	})
 	if err != nil {
 		return zero, nil, bindingError(err, "binding", "")
 	}
@@ -196,7 +206,9 @@ func deleteBinding[I, V any](ctx context.Context, s Server, k bindingKind[I, V],
 	if err != nil {
 		return zero, err
 	}
-	l, err := s.bindings.Delete(ctx, p.AccountID, k.actor, id, strict.IfMatch(ifMatch), nil)
+	l, err := recorded(ctx, s, p, k.actions.remove, auditBinding, func(ctx context.Context) (binding.Listed, error) {
+		return s.bindings.Delete(ctx, p.AccountID, k.actor, id, strict.IfMatch(ifMatch), nil) //nolint:wrapcheck // as above
+	})
 	if err != nil {
 		return zero, bindingError(err, "binding", "")
 	}

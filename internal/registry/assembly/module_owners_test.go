@@ -88,7 +88,7 @@ func TestAccRegistryModuleOwners(t *testing.T) {
 	contexts := &attached{}
 	d := New(Deps{DB: db, Spaces: access, Authz: access, Pools: anyPool{}, Contexts: contexts, Environment: env})
 	acct := kernel.AccountID{ULID: kernel.NewULID()}
-	p := kernel.Principal{AccountID: acct}
+	p := kernel.Principal{AccountID: acct, Source: "api", Identity: "admin"}
 	owners := d.ModuleOwners()
 
 	untracked, err := d.svc.Create(ctx, p, module.CreateInput{

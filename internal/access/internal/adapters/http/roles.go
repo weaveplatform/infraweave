@@ -10,6 +10,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/role"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/strict"
@@ -75,8 +76,10 @@ func (s Server) RoleCreate(ctx context.Context, req api.RoleCreateRequestObject)
 		return nil, err
 	}
 	in := req.Body
-	r, err := s.roles.Create(ctx, p.AccountID, role.Input{
-		Name: in.Name, Description: in.Description, Actions: catalogued(in.Actions),
+	r, err := recorded(ctx, s, p, audit.RoleCreate, auditRole, func(ctx context.Context) (role.Role, error) {
+		return s.roles.Create(ctx, p.AccountID, role.Input{
+			Name: in.Name, Description: in.Description, Actions: catalogued(in.Actions),
+		}) //nolint:wrapcheck // the handler classifies it
 	})
 	if err != nil {
 		return nil, roleError(err, role.SlugOf(in.Name))
@@ -95,7 +98,7 @@ func (s Server) RoleUpdate(ctx context.Context, req api.RoleUpdateRequestObject)
 	if err != nil {
 		return nil, err
 	}
-	r, err := s.updateRole(ctx, p.AccountID, req.RoleId, strict.IfMatch(req.Params.IfMatch),
+	r, err := s.updateRole(ctx, p, req.RoleId, strict.IfMatch(req.Params.IfMatch),
 		*req.Body)
 	if err != nil {
 		return nil, err
@@ -130,7 +133,7 @@ func (s Server) RolePatch(ctx context.Context, req api.RolePatchRequestObject) (
 		}, r.Version, nil
 	}
 	write := func(in api.RoleUpdateInput, expect kernel.Expect) (role.Role, error) {
-		return s.updateRole(ctx, p.AccountID, req.RoleId, expect, in)
+		return s.updateRole(ctx, p, req.RoleId, expect, in)
 	}
 	r, err := strict.Apply(strict.IfMatch(req.Params.IfMatch), patch, read, write)
 	if err != nil {
@@ -145,14 +148,16 @@ func (s Server) RolePatch(ctx context.Context, req api.RolePatchRequestObject) (
 	}, nil
 }
 
-// updateRole writes in to acct's role slug, as RoleUpdate and RolePatch
+// updateRole writes in to p's account's role slug, as RoleUpdate and RolePatch
 // do, when expect accepts its version.
-func (s Server) updateRole(ctx context.Context, acct kernel.AccountID, slug string, expect kernel.Expect, in api.RoleUpdateInput) (role.Role, error) {
+func (s Server) updateRole(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect, in api.RoleUpdateInput) (role.Role, error) {
 	c := role.Change{Name: in.Name, Description: in.Description}
 	if in.Actions != nil {
 		c.Actions = new(catalogued(*in.Actions))
 	}
-	r, err := s.roles.Update(ctx, acct, slug, expect, c)
+	r, err := recorded(ctx, s, p, audit.RoleUpdate, auditRole, func(ctx context.Context) (role.Role, error) {
+		return s.roles.Update(ctx, p.AccountID, slug, expect, c) //nolint:wrapcheck // the handler classifies it
+	})
 	if err != nil {
 		return role.Role{}, roleError(err, slug)
 	}
@@ -166,7 +171,9 @@ func (s Server) RoleDelete(ctx context.Context, req api.RoleDeleteRequestObject)
 	if err != nil {
 		return nil, err
 	}
-	r, err := s.roles.Delete(ctx, p.AccountID, req.RoleId, strict.IfMatch(req.Params.IfMatch))
+	r, err := recorded(ctx, s, p, audit.RoleDelete, auditRole, func(ctx context.Context) (role.Role, error) {
+		return s.roles.Delete(ctx, p.AccountID, req.RoleId, strict.IfMatch(req.Params.IfMatch)) //nolint:wrapcheck // the handler classifies it
+	})
 	if err != nil {
 		return nil, roleError(err, req.RoleId)
 	}

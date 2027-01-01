@@ -102,7 +102,7 @@ func (w *world) memberToken(acct kernel.AccountID) (kernel.MemberID, string) {
 		ID: kernel.NewULID(), OrganizationID: kernel.NewOrganizationID(), AccountID: acct,
 		Channel: session.ChannelCLI, ActorKind: kernel.PrincipalUser, ActorID: kernel.NewULID(),
 		MemberID: kernel.NewMemberID(), Login: "alice", Name: "Alice", CreatedAt: t0,
-		ExpiresAt: t0.Add(time.Hour),
+		ExpiresAt: t0.Add(time.Hour), IdentitySource: "oidc", IDPSubject: new("alice"),
 	}
 	w.st.sessions[ss.ID] = ss
 	if w.st.owners == nil {

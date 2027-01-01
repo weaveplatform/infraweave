@@ -41,6 +41,7 @@ func served(t *testing.T, on bool) (Server, context.Context) {
 	}
 	return NewServer(svc, seats), kernel.WithPrincipal(ctx, kernel.Principal{
 		Kind: kernel.PrincipalAPIKey, OrganizationID: acme, AccountID: acct,
+		Source: "api", Identity: "admin",
 	})
 }
 
@@ -139,6 +140,7 @@ func TestAccBillingReadsRefused(t *testing.T) {
 
 	other := kernel.WithPrincipal(t.Context(), kernel.Principal{
 		OrganizationID: kernel.NewOrganizationID(), AccountID: kernel.NewAccountID(),
+		Source: "api", Identity: "admin",
 	})
 	if _, err := s.Seats(other, api.SeatsRequestObject{}); !errors.Is(err, errDown) {
 		t.Errorf("seats uncounted = %v", err)

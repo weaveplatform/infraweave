@@ -108,7 +108,7 @@ func armour(t *testing.T, name string) string {
 // pages, describes one under its ETag, by replacement and by merge
 // patch, and revokes it once.
 func TestUnitGPGKeyRoutes(t *testing.T) {
-	ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{AccountID: kernel.NewAccountID(), Login: "admin"})
+	ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{AccountID: kernel.NewAccountID(), Login: "admin", Source: "api", Identity: "admin"})
 	srv, _ := gpgServer()
 	for name, file := range map[string]string{"primary": "primary-signs", "subkey": "subkey-signs"} {
 		if _, err := srv.GpgKeyCreate(ctx, api.GpgKeyCreateRequestObject{
@@ -170,7 +170,7 @@ func TestUnitGPGKeyRoutes(t *testing.T) {
 // /asciiArmor without the armour, a key or a name in use 409 in the
 // reference's words, an unknown key 404 and a foreign cursor 400.
 func TestUnitGPGKeyRefusals(t *testing.T) {
-	ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{AccountID: kernel.NewAccountID(), Login: "admin"})
+	ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{AccountID: kernel.NewAccountID(), Login: "admin", Source: "api", Identity: "admin"})
 	srv, store := gpgServer()
 	create := func(name, armor string) error {
 		_, err := srv.GpgKeyCreate(ctx, api.GpgKeyCreateRequestObject{

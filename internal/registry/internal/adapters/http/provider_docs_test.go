@@ -160,7 +160,7 @@ func TestUnitProviderVersionDocsNoStore(t *testing.T) {
 	})
 	for name, call := range map[string]func(context.Context, kernel.AccountID, kernel.ULID, string) error{
 		"UploadDocs": func(ctx context.Context, a kernel.AccountID, id kernel.ULID, s string) error {
-			_, err := svc.UploadDocs(ctx, a, id, s)
+			_, err := svc.UploadDocs(ctx, kernel.Principal{AccountID: a, Source: "api", Identity: "admin"}, id, s)
 			return err //nolint:wrapcheck // the service's answer
 		},
 		"DocContent": func(ctx context.Context, a kernel.AccountID, id kernel.ULID, s string) error {

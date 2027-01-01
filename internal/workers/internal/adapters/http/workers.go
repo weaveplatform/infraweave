@@ -15,7 +15,7 @@ func (s Server) WorkerDrainSet(ctx context.Context, req api.WorkerDrainSetReques
 	if err != nil {
 		return nil, err
 	}
-	w, err := s.workers.DrainSet(ctx, p.AccountID, req.WorkerPoolId, req.WorkerId, req.Body.Drain)
+	w, err := s.workers.DrainSet(ctx, p, req.WorkerPoolId, req.WorkerId, req.Body.Drain)
 	if err != nil {
 		return nil, poolError(err)
 	}
@@ -29,7 +29,7 @@ func (s Server) WorkerPoolCycle(ctx context.Context, req api.WorkerPoolCycleRequ
 	if err != nil {
 		return nil, err
 	}
-	if err := s.workers.Cycle(ctx, p.AccountID, req.WorkerPoolId); err != nil {
+	if err := s.workers.Cycle(ctx, p, req.WorkerPoolId); err != nil {
 		return nil, poolError(err)
 	}
 	return api.WorkerPoolCycle200JSONResponse{Body: true}, nil

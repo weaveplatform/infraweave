@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/gpg"
@@ -85,7 +86,7 @@ func service(t *testing.T) (*gpg.Service, *keys, kernel.Principal) {
 	store := &keys{rows: map[string]port.GPGKey{}}
 	clock := time.Unix(1797875740, 0)
 	s := gpg.New(store, db{}, func() time.Time { return clock })
-	return s, store, kernel.Principal{AccountID: kernel.NewAccountID(), Login: "admin"}
+	return s, store, kernel.Principal{AccountID: kernel.NewAccountID(), Login: "admin", Source: "okta", Identity: "admin"}
 }
 
 // TestUnitGPGKeyService registers a fixture key, finds it by its
@@ -157,6 +158,9 @@ func TestUnitGPGKeyServiceStoreFails(t *testing.T) {
 // that keeps its rows in memory.
 type noTx struct{ pgx.Tx }
 
+func (noTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
 func (noTx) Commit(context.Context) error   { return nil }
 func (noTx) Rollback(context.Context) error { return nil }
 
@@ -174,14 +178,14 @@ func TestUnitGPGKeyDescribeAndRevoke(t *testing.T) {
 	if _, err := s.Create(ctx, p, gpg.CreateInput{Name: "release", Armor: fixture(t, "primary-signs.asc")}); err != nil {
 		t.Fatal(err)
 	}
-	k, err := s.Describe(ctx, p.AccountID, "541ec2d1d961df30", kernel.ExpectVersions(1), new("signs releases"))
+	k, err := s.Describe(ctx, p, "541ec2d1d961df30", kernel.ExpectVersions(1), new("signs releases"))
 	if err != nil || *k.Description != "signs releases" || k.Version != 2 {
 		t.Fatalf("Describe = %+v, %v", k, err)
 	}
-	if _, err := s.Describe(ctx, p.AccountID, "541EC2D1D961DF30", kernel.ExpectVersions(1), nil); !errors.Is(err, kernel.ErrStale) {
+	if _, err := s.Describe(ctx, p, "541EC2D1D961DF30", kernel.ExpectVersions(1), nil); !errors.Is(err, kernel.ErrStale) {
 		t.Errorf("Describe at version 1 = %v, want kernel.ErrStale", err)
 	}
-	if k, err := s.Describe(ctx, p.AccountID, "541EC2D1D961DF30", kernel.Expect{}, nil); err != nil || k.Description != nil {
+	if k, err := s.Describe(ctx, p, "541EC2D1D961DF30", kernel.Expect{}, nil); err != nil || k.Description != nil {
 		t.Errorf("Describe(nil) = %+v, %v, want no description", k, err)
 	}
 	k, err = s.Revoke(ctx, p, "541EC2D1D961DF30")
@@ -192,7 +196,7 @@ func TestUnitGPGKeyDescribeAndRevoke(t *testing.T) {
 	if r, ok := errors.AsType[*gpg.Revoked](err); !ok || r.Error() != "key already revoked by admin" {
 		t.Errorf("a second Revoke = %v, want key already revoked by admin", err)
 	}
-	if _, err := s.Describe(ctx, p.AccountID, "541EC2D1D961DF30", kernel.Expect{}, new("kept")); err != nil {
+	if _, err := s.Describe(ctx, p, "541EC2D1D961DF30", kernel.Expect{}, new("kept")); err != nil {
 		t.Errorf("Describe of a revoked key = %v", err)
 	}
 	_, err = s.Revoke(ctx, p, "0000000000000000")

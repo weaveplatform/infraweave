@@ -57,7 +57,7 @@ func (s *Service) RotateWebhookSecret(ctx context.Context, p kernel.Principal, i
 		return s.store.Audit(ctx, kernel.AuditEntry{ //nolint:wrapcheck // the audit boundary names the write
 			AccountID: p.AccountID.ULID, Actor: audit.ActorOf(p),
 			Action: audit.VCSIntegrationRotateWebhookSecret, EventType: "UPDATE",
-			AffectedResource: kernel.AuditResource{Type: "VCS_INTEGRATION", ID: out.ID.String()},
+			AffectedResource: AuditResource(out.Provider, out.ID, out.Name),
 			RemoteIP:         remoteIP, CreatedAt: out.UpdatedAt,
 		})
 	})

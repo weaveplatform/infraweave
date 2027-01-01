@@ -13,6 +13,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/blobs"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -162,13 +163,23 @@ func (s *Versions) Create(ctx context.Context, p kernel.Principal, typ string, i
 		if err := s.store.CreateProviderVersion(ctx, v); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.keep(ctx, v.Sums.Key, v.Signature.Key)
+		if err := s.keep(ctx, v.Sums.Key, v.Signature.Key); err != nil {
+			return err
+		}
+		return audit.Change(ctx, p, audit.TerraformProviderVersionCreate, versionResource(v), resource(v.Provider)) //nolint:wrapcheck // the trail names the write
 	})
 	if err != nil {
 		return Created{}, err //nolint:wrapcheck // each step in the transaction names itself
 	}
 	out.Version = v
 	return out, nil
+}
+
+// versionResource is v as an audit entry names it.
+func versionResource(v port.ProviderVersion) kernel.AuditResource {
+	return audit.Described("TERRAFORM_PROVIDER_VERSION", v.ID, map[string]string{
+		"id": v.ID.String(), "type": v.Provider, "versionNumber": v.Number,
+	})
 }
 
 // upload is a file of version v declared with the SHA-256 sum, hex in
@@ -348,7 +359,7 @@ type PlatformInput struct {
 	BinarySHA256  string
 }
 
-// RegisterPlatform registers in's OS and architecture on acct's version
+// RegisterPlatform registers in's OS and architecture on p's account's version
 // id and answers the signed URL its archive is uploaded at. Registering
 // it again as it was declared answers a URL for the same upload; a new
 // declaration replaces the old one, whose upload is deleted. The route
@@ -357,26 +368,26 @@ type PlatformInput struct {
 //
 // ref: Spacelift's request docs, "This call is idempotent so registering the same platform
 // multiple times will not create multiple copies"; C372
-func (s *Versions) RegisterPlatform(ctx context.Context, acct kernel.AccountID, id kernel.ULID, in PlatformInput) (objectstore.Signed, error) {
+func (s *Versions) RegisterPlatform(ctx context.Context, p kernel.Principal, id kernel.ULID, in PlatformInput) (objectstore.Signed, error) {
 	if s.objects == nil {
 		return objectstore.Signed{}, fmt.Errorf("%w: no object store takes provider version files", kernel.ErrUnavailable)
 	}
 	if err := s.checkPlatform(in); err != nil {
 		return objectstore.Signed{}, err
 	}
-	v, err := s.version(ctx, acct, id, port.NoLock)
+	v, err := s.version(ctx, p.AccountID, id, port.NoLock)
 	if err != nil {
 		return objectstore.Signed{}, err
 	}
 	if err := draftOnly(v); err != nil {
 		return objectstore.Signed{}, err
 	}
-	prior, err := s.platform(ctx, acct, id, in.OS, in.Arch)
+	prior, err := s.platform(ctx, p.AccountID, id, in.OS, in.Arch)
 	if err != nil {
 		return objectstore.Signed{}, err
 	}
 	pl := port.ProviderPlatform{
-		Account: acct, Version: id, OS: in.OS, Arch: in.Arch,
+		Account: p.AccountID, Version: id, OS: in.OS, Arch: in.Arch,
 		Archive: s.upload(v, in.ArchiveSHA256, in.ArchiveSize), BinarySHA256: strings.ToLower(in.BinarySHA256),
 		CreatedAt: s.now(),
 	}
@@ -388,14 +399,14 @@ func (s *Versions) RegisterPlatform(ctx context.Context, acct kernel.AccountID, 
 		return objectstore.Signed{}, err
 	}
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		locked, err := s.version(ctx, acct, id, port.Update)
+		locked, err := s.version(ctx, p.AccountID, id, port.Update)
 		if err != nil {
 			return err
 		}
 		if err := draftOnly(locked); err != nil {
 			return err
 		}
-		prior, err := s.platform(ctx, acct, id, in.OS, in.Arch)
+		prior, err := s.platform(ctx, p.AccountID, id, in.OS, in.Arch)
 		if err != nil {
 			return err
 		}
@@ -406,9 +417,11 @@ func (s *Versions) RegisterPlatform(ctx context.Context, acct kernel.AccountID, 
 			return err
 		}
 		if prior != nil && prior.Archive.Key != pl.Archive.Key {
-			return s.objects.Delete(ctx, objectstore.Modules, prior.Archive.Key) //nolint:wrapcheck // names the key
+			if err := s.objects.Delete(ctx, objectstore.Modules, prior.Archive.Key); err != nil {
+				return err //nolint:wrapcheck // names the key
+			}
 		}
-		return nil
+		return audit.Change(ctx, p, audit.TerraformProviderVersionRegisterPlatform, versionResource(v), resource(v.Provider)) //nolint:wrapcheck // the trail names the write
 	})
 	if err != nil {
 		return objectstore.Signed{}, err //nolint:wrapcheck // each step in the transaction names itself
@@ -467,7 +480,7 @@ func (s *Versions) Get(ctx context.Context, acct kernel.AccountID, id kernel.ULI
 	return s.version(ctx, acct, id, port.NoLock)
 }
 
-// Describe sets the description of acct's version id, nil clearing it,
+// Describe sets the description of p's account's version id, nil clearing it,
 // when expect accepts its version. The route has decided
 // TERRAFORM_PROVIDER_VERSION_UPDATE on the version's provider's space.
 //
@@ -475,10 +488,10 @@ func (s *Versions) Get(ctx context.Context, acct kernel.AccountID, id kernel.ULI
 // and deletable on any plan.
 //
 // ref: Spacelift's request docs, "Update an existing Terraform provider version."; decision 0014 § "Features"; C375
-func (s *Versions) Describe(ctx context.Context, acct kernel.AccountID, id kernel.ULID, expect kernel.Expect, description *string) (port.ProviderVersion, error) {
+func (s *Versions) Describe(ctx context.Context, p kernel.Principal, id kernel.ULID, expect kernel.Expect, description *string) (port.ProviderVersion, error) {
 	var out port.ProviderVersion
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		v, err := s.version(ctx, acct, id, port.Update)
+		v, err := s.version(ctx, p.AccountID, id, port.Update)
 		if err != nil {
 			return err
 		}
@@ -488,26 +501,29 @@ func (s *Versions) Describe(ctx context.Context, acct kernel.AccountID, id kerne
 		prior := v.Version
 		v.Description, v.Version, v.UpdatedAt = description, v.Version+1, s.now()
 		out = v
-		return s.store.WriteProviderVersion(ctx, v, prior) //nolint:wrapcheck // the store names the write
+		if err := s.store.WriteProviderVersion(ctx, v, prior); err != nil {
+			return err //nolint:wrapcheck
+		}
+		return audit.Change(ctx, p, audit.TerraformProviderVersionUpdate, versionResource(v), resource(v.Provider)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
 
-// Delete deletes acct's version id with its platforms and documentation,
+// Delete deletes p's account's version id with its platforms and documentation,
 // when expect accepts its version and its status lets it be deleted, and
 // marks its files for deletion in the same transaction. It answers the
 // version and platforms as they were. The route has decided
 // TERRAFORM_PROVIDER_VERSION_DELETE on the version's provider's space.
 //
 // ref: decision 0014 § "Provider versions", § "Storage"
-func (s *Versions) Delete(ctx context.Context, acct kernel.AccountID, id kernel.ULID, expect kernel.Expect) (port.ProviderVersion, []port.ProviderPlatform, error) {
+func (s *Versions) Delete(ctx context.Context, p kernel.Principal, id kernel.ULID, expect kernel.Expect) (port.ProviderVersion, []port.ProviderPlatform, error) {
 	var (
 		v         port.ProviderVersion
 		platforms []port.ProviderPlatform
 	)
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		var err error
-		if v, err = s.version(ctx, acct, id, port.Update); err != nil {
+		if v, err = s.version(ctx, p.AccountID, id, port.Update); err != nil {
 			return err
 		}
 		if err := expect.Check(v.Version); err != nil {
@@ -516,10 +532,13 @@ func (s *Versions) Delete(ctx context.Context, acct kernel.AccountID, id kernel.
 		if _, _, err := Transition(Status(v.Status), Delete); err != nil {
 			return err
 		}
-		if platforms, err = s.store.Platforms(ctx, acct, id); err != nil {
+		if platforms, err = s.store.Platforms(ctx, p.AccountID, id); err != nil {
 			return err //nolint:wrapcheck // the store names the read
 		}
-		return s.drop(ctx, v, platforms)
+		if err := s.drop(ctx, v, platforms); err != nil {
+			return err
+		}
+		return audit.Change(ctx, p, audit.TerraformProviderVersionDelete, versionResource(v), resource(v.Provider)) //nolint:wrapcheck // the trail names the write
 	})
 	if err != nil {
 		return port.ProviderVersion{}, nil, err //nolint:wrapcheck // each step in the transaction names itself
@@ -686,20 +705,20 @@ func Latest(versions []port.ProviderVersion) string {
 	return latest.Number
 }
 
-// Publish publishes acct's draft id: in one transaction it commits each
+// Publish publishes p's account's draft id: in one transaction it commits each
 // of the version's files, which checks each against its declared size
 // and SHA-256, and moves the version to PUBLISHED. It does not check the
 // signature. The route has decided TERRAFORM_PROVIDER_VERSION_PUBLISH on
 // the version's provider's space.
 //
 // ref: decision 0014 § "Provider versions"; DV-053; report 15 § 10.5; C377
-func (s *Versions) Publish(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (port.ProviderVersion, error) {
+func (s *Versions) Publish(ctx context.Context, p kernel.Principal, id kernel.ULID) (port.ProviderVersion, error) {
 	if s.objects == nil {
 		return port.ProviderVersion{}, fmt.Errorf("%w: no object store holds provider version files", kernel.ErrUnavailable)
 	}
 	var out port.ProviderVersion
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		v, err := s.version(ctx, acct, id, port.Update)
+		v, err := s.version(ctx, p.AccountID, id, port.Update)
 		if err != nil {
 			return err
 		}
@@ -707,7 +726,7 @@ func (s *Versions) Publish(ctx context.Context, acct kernel.AccountID, id kernel
 		if err != nil {
 			return err
 		}
-		platforms, err := s.store.Platforms(ctx, acct, id)
+		platforms, err := s.store.Platforms(ctx, p.AccountID, id)
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the read
 		}
@@ -720,7 +739,10 @@ func (s *Versions) Publish(ctx context.Context, acct kernel.AccountID, id kernel
 		prior := v.Version
 		v.Status, v.PublishedAt, v.Version, v.UpdatedAt = string(to), &now, v.Version+1, now
 		out = v
-		return s.store.WriteProviderVersion(ctx, v, prior) //nolint:wrapcheck // the store names the write
+		if err := s.store.WriteProviderVersion(ctx, v, prior); err != nil {
+			return err //nolint:wrapcheck
+		}
+		return audit.Change(ctx, p, audit.TerraformProviderVersionPublish, versionResource(v), resource(v.Provider)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -746,15 +768,15 @@ func (s *Versions) commit(ctx context.Context, f File) error {
 	return err //nolint:wrapcheck // the objects name the key
 }
 
-// Revoke revokes acct's published version id. It stays listed and keeps
+// Revoke revokes p's account's published version id. It stays listed and keeps
 // its number, which is never used again. The route has decided
 // TERRAFORM_PROVIDER_VERSION_REVOKE on the version's provider's space.
 //
 // ref: Spacelift's request docs, "Revoke a published Terraform provider version."; report 15 § 10.2
-func (s *Versions) Revoke(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (port.ProviderVersion, error) {
+func (s *Versions) Revoke(ctx context.Context, p kernel.Principal, id kernel.ULID) (port.ProviderVersion, error) {
 	var out port.ProviderVersion
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		v, err := s.version(ctx, acct, id, port.Update)
+		v, err := s.version(ctx, p.AccountID, id, port.Update)
 		if err != nil {
 			return err
 		}
@@ -765,7 +787,10 @@ func (s *Versions) Revoke(ctx context.Context, acct kernel.AccountID, id kernel.
 		prior := v.Version
 		v.Status, v.Version, v.UpdatedAt = string(to), v.Version+1, s.now()
 		out = v
-		return s.store.WriteProviderVersion(ctx, v, prior) //nolint:wrapcheck // the store names the write
+		if err := s.store.WriteProviderVersion(ctx, v, prior); err != nil {
+			return err //nolint:wrapcheck
+		}
+		return audit.Change(ctx, p, audit.TerraformProviderVersionRevoke, versionResource(v), resource(v.Provider)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -781,7 +806,7 @@ func draftOnly(v port.ProviderVersion) error {
 	return nil
 }
 
-// Verify verifies acct's version id: it commits its two checksum files,
+// Verify verifies p's account's version id: it commits its two checksum files,
 // reads them and checks, with Verify, that the version's key signed the
 // SHA256SUMS file and that the file lists each registered archive with
 // its checksum. It sets verifiedAt and clears verificationFailure, or
@@ -791,17 +816,17 @@ func draftOnly(v port.ProviderVersion) error {
 // verification on the version's provider's space.
 //
 // ref: Spacelift's request docs, "Verify Version"; decision 0014 § "Provider versions"; C376; C138
-func (s *Versions) Verify(ctx context.Context, acct kernel.AccountID, id kernel.ULID) (port.ProviderVersion, error) {
+func (s *Versions) Verify(ctx context.Context, p kernel.Principal, id kernel.ULID) (port.ProviderVersion, error) {
 	if s.objects == nil {
 		return port.ProviderVersion{}, fmt.Errorf("%w: no object store holds provider version files", kernel.ErrUnavailable)
 	}
 	var out port.ProviderVersion
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		v, err := s.version(ctx, acct, id, port.Update)
+		v, err := s.version(ctx, p.AccountID, id, port.Update)
 		if err != nil {
 			return err
 		}
-		platforms, err := s.store.Platforms(ctx, acct, id)
+		platforms, err := s.store.Platforms(ctx, p.AccountID, id)
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the read
 		}
@@ -817,7 +842,10 @@ func (s *Versions) Verify(ctx context.Context, acct kernel.AccountID, id kernel.
 		}
 		v.Version, v.UpdatedAt = v.Version+1, now
 		out = v
-		return s.store.WriteProviderVersion(ctx, v, prior) //nolint:wrapcheck // the store names the write
+		if err := s.store.WriteProviderVersion(ctx, v, prior); err != nil {
+			return err //nolint:wrapcheck
+		}
+		return audit.Change(ctx, p, audit.TerraformProviderVersionVerify, versionResource(v), resource(v.Provider)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }

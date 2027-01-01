@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/adapters/pg"
 	"github.com/weaveplatform/infraweave/internal/vcs/internal/core/integration"
@@ -121,7 +122,7 @@ func TestAccWebhookRotation(t *testing.T) {
 	var audits int
 	if err := f.db.QueryRow(ctx, `SELECT count(*) FROM audit_trail_entries WHERE account_id=$1 AND
 		action='vcs_integration.rotate_webhook_secret' AND actor_username=$2 AND event_type='UPDATE'
-		AND affected_type='VCS_INTEGRATION' AND affected_id=$3 AND remote_ip='192.0.2.1' AND body IS NULL`,
+		AND affected_type='GITLAB_INTEGRATION' AND affected_id=$3 AND remote_ip='192.0.2.1' AND body IS NULL`,
 		f.acct, "oidc::"+f.admin.Login, in.ID.String()).Scan(&audits); err != nil || audits != 2 {
 		t.Fatal("rotation audit", audits, err)
 	}
@@ -178,11 +179,11 @@ func TestAccWebhookRotationAtomicity(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := snapshot(t, f, in.ID)
-	audit := &auditRefusal{Store: f.store, id: in.ID, account: f.acct, version: in.Version}
+	refusal := &auditRefusal{Store: f.store, id: in.ID, account: f.acct, version: in.Version}
 	deps := f.deps
-	deps.Store = audit
-	if _, err := integration.New(deps).RotateWebhookSecret(t.Context(), f.admin, in.ID.String(), integration.GitLab, ""); !errors.Is(err, errDown) || !audit.sawWrite {
-		t.Fatalf("audit rollback did not reach the secret write: saw=%t %v", audit.sawWrite, err)
+	deps.Store = refusal
+	if _, err := integration.New(deps).RotateWebhookSecret(t.Context(), f.admin, in.ID.String(), integration.GitLab, ""); !errors.Is(err, errDown) || !refusal.sawWrite {
+		t.Fatalf("audit rollback did not reach the secret write: saw=%t %v", refusal.sawWrite, err)
 	}
 	if !sameSnapshot(before, snapshot(t, f, in.ID)) {
 		t.Fatal("audit failure committed part of a rotation")
@@ -196,7 +197,9 @@ func TestAccWebhookRotationAtomicity(t *testing.T) {
 		t.Fatal("commit failure retained part of a rotation")
 	}
 	var audits int
-	if err := f.db.QueryRow(t.Context(), `SELECT count(*) FROM audit_trail_entries WHERE account_id=$1`, f.acct).Scan(&audits); err != nil || audits != 0 {
+	if err := f.db.QueryRow(t.Context(), `SELECT count(*) FROM audit_trail_entries WHERE account_id=$1 AND action=$2`, f.acct, audit.VCSIntegrationRotateWebhookSecret).
+		Scan(&audits); err != nil ||
+		audits != 0 {
 		t.Fatal("failed rotation retained audit", audits, err)
 	}
 	for _, provider := range []string{integration.BitbucketCloud, "unknown"} {
@@ -251,7 +254,9 @@ func TestAccWebhookRotationCredentialSnapshotAtomicity(t *testing.T) {
 		t.Fatal("credential snapshot failure committed part of the rotation")
 	}
 	var audits int
-	if err := f.db.QueryRow(t.Context(), `SELECT count(*) FROM audit_trail_entries WHERE account_id=$1`, f.acct).Scan(&audits); err != nil || audits != 0 {
+	if err := f.db.QueryRow(t.Context(), `SELECT count(*) FROM audit_trail_entries WHERE account_id=$1 AND action=$2`, f.acct, audit.VCSIntegrationRotateWebhookSecret).
+		Scan(&audits); err != nil ||
+		audits != 0 {
 		t.Fatal("credential snapshot failure retained audit", audits, err)
 	}
 }

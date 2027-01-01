@@ -45,7 +45,7 @@ func TestAccARetriedTestRunStandsForItsCase(t *testing.T) {
 	if err := h.retried(t, kernel.NewULID(), kernel.NewULID()); !errors.Is(err, runsapi.ErrNotProposedTest) {
 		t.Errorf("a retry of an unknown run = %v", err)
 	}
-	if _, err := h.d.svc.SetDisabled(t.Context(), kernel.Principal{AccountID: h.acct}, "terraform-aws-vpc", true); err != nil {
+	if _, err := h.d.svc.SetDisabled(t.Context(), by(h.acct, "alice"), "terraform-aws-vpc", true); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.retried(t, retry, kernel.NewULID()); !errors.Is(err, runsapi.ErrModuleDisabled) {

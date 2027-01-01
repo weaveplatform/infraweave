@@ -21,7 +21,7 @@ const separator = "::"
 func ActorOf(p kernel.Principal) kernel.AuditActor {
 	switch {
 	case p.Kind == kernel.PrincipalRun:
-		return kernel.AuditActor{Username: Infraweave, Run: p.ActorID}
+		return kernel.AuditActor{Username: Infraweave, Run: p.ActorID, Stack: p.StackID}
 	case p.Source == "" || p.Identity == "":
 		return kernel.AuditActor{}
 	}

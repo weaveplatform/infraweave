@@ -43,7 +43,7 @@ func (s *Service) SetStackElement(ctx context.Context, p kernel.Principal, slug 
 	var e Element
 	var created bool
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		owner, space, err := s.stackOwner(ctx, p.AccountID, slug)
+		owner, named, space, err := s.stackOwner(ctx, p.AccountID, slug)
 		if err != nil {
 			return err
 		}
@@ -58,18 +58,9 @@ func (s *Service) SetStackElement(ctx context.Context, p kernel.Principal, slug 
 			action = audit.StackAddConfig
 		}
 		ctx = audit.WithDetails(ctx, map[string]string{"id": in.Name})
-		return audit.Change(ctx, p, action, owner.resource(slug)) //nolint:wrapcheck // the trail names the write
+		return audit.Change(ctx, p, action, named) //nolint:wrapcheck // the trail names the write
 	})
 	return e, created, err //nolint:wrapcheck // each step in the transaction names itself
-}
-
-// resource is the stack or module o names, by its ID slug, as the audit
-// trail names it.
-func (o Owner) resource(slug string) kernel.AuditResource {
-	if !o.Module.IsZero() {
-		return audit.Resource("MODULE", o.Module, slug, "")
-	}
-	return audit.Resource("STACK", o.Stack, slug, "")
 }
 
 // stackElementName refuses a new name held by any attached context,
@@ -118,7 +109,7 @@ func (s *Service) stackElementName(ctx context.Context, acct kernel.AccountID, o
 func (s *Service) DeleteStackElement(ctx context.Context, p kernel.Principal, slug, name string) (Element, error) {
 	var e Element
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		owner, space, err := s.stackOwner(ctx, p.AccountID, slug)
+		owner, named, space, err := s.stackOwner(ctx, p.AccountID, slug)
 		if err != nil {
 			return err
 		}
@@ -132,7 +123,7 @@ func (s *Service) DeleteStackElement(ctx context.Context, p kernel.Principal, sl
 			return err //nolint:wrapcheck // as above
 		}
 		ctx = audit.WithDetails(ctx, map[string]string{"id": name})
-		return audit.Change(ctx, p, audit.StackDeleteConfig, owner.resource(slug)) //nolint:wrapcheck // the trail names the write
+		return audit.Change(ctx, p, audit.StackDeleteConfig, named) //nolint:wrapcheck // the trail names the write
 	})
 	return e, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -164,33 +155,33 @@ func (s *Service) stack(ctx context.Context, acct kernel.AccountID, slug string)
 }
 
 // stackOwner is the owner of acct's stack slug's elements, or of its
-// module slug's when no stack has it, and its space, with the stack held
-// and its elements locked for the caller's transaction: a stack's row is
+// module slug's when no stack has it, what an audit entry calls it and its
+// space, with the stack held and its elements locked for the caller's transaction: a stack's row is
 // the stacks domain's, and a module's the registry's, so no row lock
 // orders two writers of one element as a context's row does.
-func (s *Service) stackOwner(ctx context.Context, acct kernel.AccountID, slug string) (Owner, kernel.ULID, error) {
+func (s *Service) stackOwner(ctx context.Context, acct kernel.AccountID, slug string) (Owner, kernel.AuditResource, kernel.ULID, error) {
 	st, err := s.stack(ctx, acct, slug)
 	if _, missing := errors.AsType[*Missing](err); missing && s.modules != nil {
 		m, merr := s.modules.Target(ctx, acct, slug)
 		if errors.Is(merr, configapi.ErrNoModule) {
-			return Owner{}, kernel.ULID{}, err
+			return Owner{}, kernel.AuditResource{}, kernel.ULID{}, err
 		} else if merr != nil {
-			return Owner{}, kernel.ULID{}, merr //nolint:wrapcheck // the registry names the read
+			return Owner{}, kernel.AuditResource{}, kernel.ULID{}, merr //nolint:wrapcheck // the registry names the read
 		}
 		owner := Owner{Module: m.ID}
-		return owner, m.Space, s.lockElements(ctx, acct, owner)
+		return owner, audit.Resource("MODULE", m.ID, m.Slug, m.Name), m.Space, s.lockElements(ctx, acct, owner)
 	}
 	if err != nil {
-		return Owner{}, kernel.ULID{}, err
+		return Owner{}, kernel.AuditResource{}, kernel.ULID{}, err
 	}
 	if err := s.stacks.Hold(ctx, acct, st.ID); errors.Is(err, stacksapi.ErrNotFound) {
-		return Owner{}, kernel.ULID{}, &Missing{Kind: "stack", ID: slug}
+		return Owner{}, kernel.AuditResource{}, kernel.ULID{}, &Missing{Kind: "stack", ID: slug}
 	} else if err != nil {
-		return Owner{}, kernel.ULID{}, err //nolint:wrapcheck // the stacks domain names the lock
+		return Owner{}, kernel.AuditResource{}, kernel.ULID{}, err //nolint:wrapcheck // the stacks domain names the lock
 	}
 	owner := Owner{Stack: st.ID}
 	if err := s.lockElements(ctx, acct, owner); err != nil {
-		return Owner{}, kernel.ULID{}, err //nolint:wrapcheck // the store names the lock
+		return Owner{}, kernel.AuditResource{}, kernel.ULID{}, err //nolint:wrapcheck // the store names the lock
 	}
-	return owner, st.Space, nil
+	return owner, audit.Resource("STACK", st.ID, st.Slug, st.Name), st.Space, nil
 }

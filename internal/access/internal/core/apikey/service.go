@@ -11,6 +11,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
 
 // ErrInvalid reports input a key cannot be created or changed with; the
@@ -240,7 +241,7 @@ func (s *Service) Reset(ctx context.Context, p kernel.Principal, id kernel.ULID)
 	}
 	secret := NewSecret()
 	hash, _ := Hash(secret) // NewSecret's form, so always ok
-	return s.revoked(secret)(s.d.Store.ResetAPIKey(ctx, p.AccountID, id, hash))
+	return s.revoked(ctx, secret)(s.d.Store.ResetAPIKey(ctx, p.AccountID, id, hash))
 }
 
 // Disable disables the key id of p's account and revokes every session of
@@ -249,7 +250,7 @@ func (s *Service) Disable(ctx context.Context, p kernel.Principal, id kernel.ULI
 	if err := s.may(ctx, p, accessapi.ActionApiKeyUpdate); err != nil {
 		return Key{}, err
 	}
-	k, _, err := s.revoked("")(s.d.Store.DisableAPIKey(ctx, p.AccountID, id, DisabledByAdmin))
+	k, _, err := s.revoked(ctx, "")(s.d.Store.DisableAPIKey(ctx, p.AccountID, id, DisabledByAdmin))
 	return k, err
 }
 
@@ -261,7 +262,7 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, id kernel.ULID
 	if err := s.may(ctx, p, accessapi.ActionApiKeyDelete); err != nil {
 		return Key{}, err
 	}
-	k, _, err := s.revoked("")(s.d.Store.DeleteAPIKey(ctx, p.AccountID, id, expect))
+	k, _, err := s.revoked(ctx, "")(s.d.Store.DeleteAPIKey(ctx, p.AccountID, id, expect))
 	return k, err
 }
 
@@ -352,16 +353,18 @@ func IssuerAllowed(allowed []string, issuer string) bool {
 	return len(allowed) == 0 || slices.Contains(allowed, issuer)
 }
 
-// revoked drops the sessions a revoking write returns from this
-// replica's cache and passes its key and error through with secret.
-func (s *Service) revoked(secret string) func(Key, []kernel.ULID, error) (Key, string, error) {
+// revoked drops the sessions a revoking write returns from this replica's
+// cache, once the transaction ctx carries, if any, commits, and passes its key and error through with secret.
+func (s *Service) revoked(ctx context.Context, secret string) func(Key, []kernel.ULID, error) (Key, string, error) {
 	return func(k Key, ids []kernel.ULID, err error) (Key, string, error) {
 		if err != nil {
 			return Key{}, "", err
 		}
-		for _, id := range ids {
-			s.d.Drop(id)
-		}
+		tx.AfterCommit(ctx, func(context.Context) {
+			for _, id := range ids {
+				s.d.Drop(id)
+			}
+		})
 		return k, secret, nil
 	}
 }

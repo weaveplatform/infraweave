@@ -157,7 +157,7 @@ func TestUnitTriggerVersion(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
 			tc.setup(f)
-			v, err := f.svc.TriggerVersion(t.Context(), f.store.v.Account, f.store.v.Module, f.store.v.ID, "someone")
+			v, err := f.svc.TriggerVersion(t.Context(), by(f.store.v.Account, "someone"), f.store.v.Module, f.store.v.ID)
 			if !tc.want(err) {
 				t.Fatalf("TriggerVersion = %v", err)
 			}
@@ -188,7 +188,7 @@ func TestUnitDeleteVersion(t *testing.T) {
 			f := newFixture(t)
 			f.store.v.ArchiveKey = tc.key
 			tc.setup(f)
-			if _, err := f.svc.Delete(t.Context(), f.store.v.Account, f.store.v.Module, f.store.v.ID); !tc.want(err) {
+			if _, err := f.svc.Delete(t.Context(), by(f.store.v.Account, "someone"), f.store.v.Module, f.store.v.ID); !tc.want(err) {
 				t.Fatalf("Delete = %v", err)
 			}
 			if len(f.objects.deleted) != tc.deleted {
@@ -230,8 +230,8 @@ func TestUnitVersionReads(t *testing.T) {
 	}
 	for _, read := range []func() error{
 		func() error { _, err := f.svc.Version(t.Context(), acct, mod, id); return err },
-		func() error { _, err := f.svc.Annotate(t.Context(), acct, mod, id, nil); return err },
-		func() error { _, err := f.svc.Yank(t.Context(), acct, mod, id, "someone", nil); return err },
+		func() error { _, err := f.svc.Annotate(t.Context(), by(acct, "someone"), mod, id, nil); return err },
+		func() error { _, err := f.svc.Yank(t.Context(), by(acct, "someone"), mod, id, nil); return err },
 		func() error { _, err := f.svc.Current(t.Context(), acct, mod); return err },
 		func() error { _, err := f.svc.Latest(t.Context(), acct, mod); return err },
 		func() error {

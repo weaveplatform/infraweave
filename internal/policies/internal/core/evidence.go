@@ -128,7 +128,7 @@ func (s *Service) evidenceFailure(ctx context.Context, p kernel.Principal, readE
 		_, err := audit.Record(ctx, kernel.AuditEntry{
 			AccountID: p.AccountID.ULID,
 			Actor:     audit.ActorOf(p),
-			Action:    audit.PolicyEvidenceRead, EventType: "FAILURE",
+			Action:    audit.PolicyEvidenceRead, EventType: "NONE",
 			AffectedResource: kernel.AuditResource{Type: "ACCOUNT", ID: p.AccountID.String()},
 			Body:             []byte(`{"reason":"` + classification + `"}`),
 		})

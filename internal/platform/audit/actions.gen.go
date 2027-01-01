@@ -33,6 +33,10 @@ const (
 	APIKeyRoleBindingCreate                    = "api_key_role_binding.create"
 	APIKeyRoleBindingDelete                    = "api_key_role_binding.delete"
 	APIKeyRoleBindingUpdate                    = "api_key_role_binding.update"
+	AuditTrailWebhookDelete                    = "audit_trail_webhook.delete"
+	AuditTrailWebhookDeleteHeaders             = "audit_trail_webhook.delete_headers"
+	AuditTrailWebhookSet                       = "audit_trail_webhook.set"
+	AuditTrailWebhookSetHeaders                = "audit_trail_webhook.set_headers"
 	AWSIntegrationAttach                       = "aws_integration.attach"
 	AWSIntegrationCreate                       = "aws_integration.create"
 	AWSIntegrationDelete                       = "aws_integration.delete"
@@ -50,11 +54,6 @@ const (
 	AzureIntegrationDetach                     = "azure_integration.detach"
 	AzureIntegrationUpdate                     = "azure_integration.update"
 	AzureIntegrationUpdateAttachment           = "azure_integration.update_attachment"
-	BillingSubscriptionCreate                  = "billing_subscription.create"
-	BillingSubscriptionDelete                  = "billing_subscription.delete"
-	BillingSubscriptionUpdate                  = "billing_subscription.update"
-	BillingSubscriptionUpdateInfo              = "billing_subscription.update_info"
-	BillingSubscriptionUpdateTier              = "billing_subscription.update_tier"
 	BitbucketCloudIntegrationCreate            = "bitbucket_cloud_integration.create"
 	BitbucketCloudIntegrationDelete            = "bitbucket_cloud_integration.delete"
 	BitbucketCloudIntegrationUpdate            = "bitbucket_cloud_integration.update"
@@ -266,6 +265,10 @@ var operations = map[string]string{
 	"ApiKeyRoleBindingPatch":                                APIKeyRoleBindingUpdate,
 	"ApiKeyRoleBindingUpdate":                               APIKeyRoleBindingUpdate,
 	"ApiKeyUpdate":                                          APIKeyUpdate,
+	"AuditTrailDeleteWebhook":                               AuditTrailWebhookDelete,
+	"AuditTrailSetWebhook":                                  AuditTrailWebhookSet,
+	"AuditTrailWebhookDeleteHeaders":                        AuditTrailWebhookDeleteHeaders,
+	"AuditTrailWebhookSetHeaders":                           AuditTrailWebhookSetHeaders,
 	"AwsIntegrationAttach":                                  AWSIntegrationAttach,
 	"AwsIntegrationAttachmentUpdate":                        AWSIntegrationUpdateAttachment,
 	"AwsIntegrationCreate":                                  AWSIntegrationCreate,
@@ -287,11 +290,6 @@ var operations = map[string]string{
 	"AzureIntegrationDetach":                                AzureIntegrationDetach,
 	"AzureIntegrationPatch":                                 AzureIntegrationUpdate,
 	"AzureIntegrationUpdate":                                AzureIntegrationUpdate,
-	"BillingSubscriptionCreate":                             BillingSubscriptionCreate,
-	"BillingSubscriptionDelete":                             BillingSubscriptionDelete,
-	"BillingSubscriptionUpdateInfo":                         BillingSubscriptionUpdateInfo,
-	"BillingSubscriptionUpdateTier":                         BillingSubscriptionUpdateTier,
-	"BillingSubscriptionUpdateV2":                           BillingSubscriptionUpdate,
 	"BitbucketCloudIntegrationCreateV2":                     BitbucketCloudIntegrationCreate,
 	"BitbucketCloudIntegrationDelete":                       BitbucketCloudIntegrationDelete,
 	"BitbucketCloudIntegrationPatch":                        BitbucketCloudIntegrationUpdate,
@@ -565,6 +563,10 @@ var effects = map[string]effect{
 	APIKeyRoleBindingCreate:                    {"API_KEY_ROLE_BINDING", "CREATE"},
 	APIKeyRoleBindingDelete:                    {"API_KEY_ROLE_BINDING", "DELETE"},
 	APIKeyRoleBindingUpdate:                    {"API_KEY_ROLE_BINDING", "UPDATE"},
+	AuditTrailWebhookDelete:                    {"WEBHOOK", "DELETE"},
+	AuditTrailWebhookDeleteHeaders:             {"WEBHOOK", "UPDATE"},
+	AuditTrailWebhookSet:                       {"WEBHOOK", "UPDATE"},
+	AuditTrailWebhookSetHeaders:                {"WEBHOOK", "UPDATE"},
 	AWSIntegrationAttach:                       {"AWS_INTEGRATION", "CREATE"},
 	AWSIntegrationCreate:                       {"AWS_INTEGRATION", "CREATE"},
 	AWSIntegrationDelete:                       {"AWS_INTEGRATION", "DELETE"},
@@ -582,11 +584,6 @@ var effects = map[string]effect{
 	AzureIntegrationDetach:                     {"AZURE_INTEGRATION", "DELETE"},
 	AzureIntegrationUpdate:                     {"AZURE_INTEGRATION", "UPDATE"},
 	AzureIntegrationUpdateAttachment:           {"AZURE_INTEGRATION", "UPDATE"},
-	BillingSubscriptionCreate:                  {"ACCOUNT", "CREATE"},
-	BillingSubscriptionDelete:                  {"ACCOUNT", "DELETE"},
-	BillingSubscriptionUpdate:                  {"ACCOUNT", "UPDATE"},
-	BillingSubscriptionUpdateInfo:              {"ACCOUNT", "UPDATE"},
-	BillingSubscriptionUpdateTier:              {"ACCOUNT", "UPDATE"},
 	BitbucketCloudIntegrationCreate:            {"BITBUCKET_CLOUD_INTEGRATION", "CREATE"},
 	BitbucketCloudIntegrationDelete:            {"BITBUCKET_CLOUD_INTEGRATION", "DELETE"},
 	BitbucketCloudIntegrationUpdate:            {"BITBUCKET_CLOUD_INTEGRATION", "UPDATE"},
@@ -618,18 +615,18 @@ var effects = map[string]effect{
 	IdentityProviderDelete:                     {"IDENTITY_PROVIDER", "DELETE"},
 	IdentityProviderSetDefault:                 {"IDENTITY_PROVIDER", "UPDATE"},
 	IdentityProviderUpdate:                     {"IDENTITY_PROVIDER", "UPDATE"},
-	ManagedUserDelete:                          {"MANAGED_USER", "DELETE"},
-	ManagedUserInvite:                          {"MANAGED_USER", "CREATE"},
-	ManagedUserRequestInvite:                   {"MANAGED_USER", "CREATE"},
+	ManagedUserDelete:                          {"USER", "DELETE"},
+	ManagedUserInvite:                          {"USER", "CREATE"},
+	ManagedUserRequestInvite:                   {"USER", "CREATE"},
 	ManagedUserRequestRoleChange:               {"SPACE", "CREATE"},
-	ManagedUserResendInvite:                    {"MANAGED_USER", "UPDATE"},
-	ManagedUserUpdate:                          {"MANAGED_USER", "UPDATE"},
-	ManagedUserGroupCreate:                     {"MANAGED_USER_GROUP", "CREATE"},
-	ManagedUserGroupDelete:                     {"MANAGED_USER_GROUP", "DELETE"},
-	ManagedUserGroupUpdate:                     {"MANAGED_USER_GROUP", "UPDATE"},
-	ManagedUserGroupIntegrationCreate:          {"MANAGED_USER_GROUP_INTEGRATION", "CREATE"},
-	ManagedUserGroupIntegrationDelete:          {"MANAGED_USER_GROUP_INTEGRATION", "DELETE"},
-	ManagedUserGroupIntegrationUpdate:          {"MANAGED_USER_GROUP_INTEGRATION", "UPDATE"},
+	ManagedUserResendInvite:                    {"USER", "UPDATE"},
+	ManagedUserUpdate:                          {"USER", "UPDATE"},
+	ManagedUserGroupCreate:                     {"USER_GROUP", "CREATE"},
+	ManagedUserGroupDelete:                     {"USER_GROUP", "DELETE"},
+	ManagedUserGroupUpdate:                     {"USER_GROUP", "UPDATE"},
+	ManagedUserGroupIntegrationCreate:          {"USER_GROUP_INTEGRATION", "CREATE"},
+	ManagedUserGroupIntegrationDelete:          {"USER_GROUP_INTEGRATION", "DELETE"},
+	ManagedUserGroupIntegrationUpdate:          {"USER_GROUP_INTEGRATION", "UPDATE"},
 	MemberDeactivate:                           {"MEMBER", "UPDATE"},
 	MemberLinkCreate:                           {"MEMBER", "CREATE"},
 	MemberOrganizationAdminGrant:               {"MEMBER", "UPDATE"},
@@ -654,10 +651,10 @@ var effects = map[string]effect{
 	OrganizationKeyCreate:                      {"ORGANIZATION_KEY", "CREATE"},
 	OrganizationKeyDelete:                      {"ORGANIZATION_KEY", "DELETE"},
 	OrganizationKeyDisable:                     {"ORGANIZATION_KEY", "UPDATE"},
-	PolicyAttach:                               {"POLICY", "CREATE"},
+	PolicyAttach:                               {"STACK", "CREATE"},
 	PolicyCreate:                               {"POLICY", "CREATE"},
 	PolicyDelete:                               {"POLICY", "DELETE"},
-	PolicyDetach:                               {"POLICY", "DELETE"},
+	PolicyDetach:                               {"STACK", "DELETE"},
 	PolicyUpdate:                               {"POLICY", "UPDATE"},
 	RoleCreate:                                 {"ROLE", "CREATE"},
 	RoleDelete:                                 {"ROLE", "DELETE"},
@@ -772,6 +769,13 @@ var effects = map[string]effect{
 
 // secretFields are the write-only fields of each action's request.
 var secretFields = map[string][]secretField{
+	AuditTrailWebhookSet: {
+		{path: []string{"customHeaders", "entries", "*", "value"}},
+		{path: []string{"secret"}},
+	},
+	AuditTrailWebhookSetHeaders: {
+		{path: []string{"customHeaders", "entries", "*", "value"}},
+	},
 	AzureDevopsRepoIntegrationCreate: {
 		{path: []string{"personalAccessToken"}},
 	},

@@ -167,7 +167,7 @@ func (s Server) AccountUpdateDefaultWorkerPoolRunnerImages(
 	if err != nil {
 		return nil, err
 	}
-	got, err := s.images.Set(ctx, p.AccountID, images.Images{
+	got, err := s.images.Set(ctx, p, images.Images{
 		Private: req.Body.PrivateWorkerPoolRunnerImage,
 		Public:  req.Body.PublicWorkerPoolRunnerImage,
 	})

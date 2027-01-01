@@ -126,8 +126,7 @@ func constants(t *testing.T, file string) map[string]string {
 }
 
 // TestUnitAuditActionsCoverMutations holds every changing operation to an
-// audit action, and every action to a place that records it: one without is
-// listed in pendingAuditActions, and one with may not be. An operation no
+// audit action, and every action to a place that records it. An operation no
 // domain serves answers 501 and records nothing.
 func TestUnitAuditActionsCoverMutations(t *testing.T) {
 	operations := map[string][]string{}
@@ -203,22 +202,9 @@ func TestUnitAuditActionsCoverMutations(t *testing.T) {
 		delete(known, action)
 	}
 
-	pending := map[string]string{}
-	for domain, actions := range pendingAuditActions {
-		for _, a := range actions {
-			pending[a] = domain
-		}
-	}
 	for action, name := range known {
-		switch domain, listed := pending[action]; {
-		case used[name] && listed:
-			t.Errorf("%s is recorded; take it off %s's list", action, domain)
-		case !used[name] && !listed:
-			t.Errorf("%s has no recording call and is not listed as pending", action)
+		if !used[name] {
+			t.Errorf("%s has no recording call", action)
 		}
-		delete(pending, action)
-	}
-	for action, domain := range pending {
-		t.Errorf("%s lists %s, which is no action", domain, action)
 	}
 }

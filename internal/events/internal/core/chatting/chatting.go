@@ -524,7 +524,7 @@ func (s *Service) record(ctx context.Context, p kernel.Principal, action string,
 	//nolint:wrapcheck // the trail names the write
 	return s.d.Store.Audit(ctx, kernel.AuditEntry{
 		AccountID: p.AccountID.ULID, Actor: audit.ActorOf(p), Action: action, EventType: "UPDATE",
-		AffectedResource: kernel.AuditResource{Type: "STACK", ID: t.owner.ID.String()}, CreatedAt: s.d.Now(),
+		AffectedResource: audit.Resource("STACK", t.owner.ID, t.slug, ""), CreatedAt: s.d.Now(),
 	})
 }
 

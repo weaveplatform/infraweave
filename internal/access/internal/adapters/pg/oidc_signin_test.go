@@ -251,7 +251,7 @@ func TestAccSignInIdentity(t *testing.T) {
 		me.AvatarURL != "https://avatars.test/carol-sub" || me.Email != "carol@x.test" || me.FirstLogin != nil || me.OnlyLogin {
 		t.Errorf("carol's profile = %+v, %v", me, err)
 	}
-	alice := kernel.Principal{Kind: kernel.PrincipalUser, OrganizationID: x.org, AccountID: x.acct, MemberID: x.member}
+	alice := kernel.Principal{Kind: kernel.PrincipalUser, OrganizationID: x.org, AccountID: x.acct, MemberID: x.member, Source: "api", Identity: "admin"}
 	if me, err := s.Profile(ctx, alice); err != nil || me != (user.Profile{Email: "alice@example.com"}) {
 		t.Errorf("a member never signed in through a provider = %+v, %v", me, err)
 	}

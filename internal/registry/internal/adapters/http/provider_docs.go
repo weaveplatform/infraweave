@@ -37,7 +37,7 @@ func (s Server) TerraformProviderVersionUploadDocs(
 	if err != nil {
 		return nil, err
 	}
-	pv, err := s.providerVersions.UploadDocs(ctx, p.AccountID, id, req.Body.Archive)
+	pv, err := s.providerVersions.UploadDocs(ctx, p, id, req.Body.Archive)
 	if err != nil {
 		return nil, providerVersionError(err)
 	}

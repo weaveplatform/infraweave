@@ -50,9 +50,11 @@ type Binding struct {
 	Version   int64
 }
 
-// Listed is a binding as a view names it: its role's and space's slugs.
+// Listed is a binding as a view names it: its role's and space's slugs, and
+// the login of a user's or the name of a group's, empty for other actors.
 type Listed struct {
 	Binding
-	Role  string
-	Space string
+	Role      string
+	Space     string
+	ActorName string
 }

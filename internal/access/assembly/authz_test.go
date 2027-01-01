@@ -78,6 +78,7 @@ func TestUnitWatchAuthorization(t *testing.T) {
 			AccountID: acct,
 			ActorID:   m.ULID,
 			MemberID:  m,
+			Source:    "api", Identity: "admin",
 		}
 		create := func() bool {
 			t.Helper()
@@ -212,6 +213,7 @@ func TestAccWatchAuthorization(t *testing.T) {
 		AccountID: acct.ID,
 		ActorID:   m.ULID,
 		MemberID:  m,
+		Source:    "api", Identity: "admin",
 	}
 	decide := func(ctx context.Context) (bool, error) {
 		return b.Authorizer().Authorize(ctx, p, accessapi.ActionStackCreate, acct.ID.ULID)

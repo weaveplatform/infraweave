@@ -172,7 +172,7 @@ func (s *Service) importFile(ctx context.Context, p kernel.Principal, remoteIP s
 	if err := s.objects.Delete(ctx, objectstore.Uploads, upload); err != nil {
 		return err //nolint:wrapcheck // the objects name the key
 	}
-	return s.store.Audit(ctx, imported(p, remoteIP, v)) //nolint:wrapcheck // the store names it
+	return s.audit(ctx, imported(p, remoteIP, v)) //nolint:wrapcheck // the store names it
 }
 
 // reseal streams the upload's size bytes into a new version of t's

@@ -13,6 +13,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	workersapi "github.com/weaveplatform/infraweave/internal/workers/api"
 	"github.com/weaveplatform/infraweave/internal/workers/internal/core/credential"
@@ -524,7 +525,10 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in Input, req 
 		if err := s.sign(ctx, &out, key); err != nil {
 			return err
 		}
-		return s.store.Create(ctx, out) //nolint:wrapcheck // the store names the write
+		if err := s.store.Create(ctx, out); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		return audit.Change(ctx, p, audit.WorkerPoolCreate, resource(out)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -578,7 +582,7 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, id string, exp
 	if err := check(in); err != nil {
 		return Pool{}, err
 	}
-	return s.write(ctx, p.AccountID, id, expect, func(ctx context.Context, out *Pool) error {
+	return s.write(ctx, p, audit.WorkerPoolUpdate, id, expect, func(ctx context.Context, out *Pool) error {
 		if (out.Management == nil) != (in.Management == nil) ||
 			(out.Management != nil && *out.Management != *in.Management) {
 			return ErrOwnership
@@ -618,7 +622,8 @@ func (s *Service) Reset(ctx context.Context, p kernel.Principal, id, req string,
 	}
 	return s.write(
 		ctx,
-		p.AccountID,
+		p,
+		audit.WorkerPoolReset,
 		id,
 		kernel.Expect{},
 		func(ctx context.Context, out *Pool) error {
@@ -633,13 +638,16 @@ func (s *Service) Reset(ctx context.Context, p kernel.Principal, id, req string,
 	)
 }
 
-// write locks acct's pool id, checks expect against its version, has
-// change change it, and writes it with its next version.
-func (s *Service) write(ctx context.Context, acct kernel.AccountID, id string, expect kernel.Expect, change func(ctx context.Context, out *Pool) error) (Pool, error) {
+// resource is p as an audit entry names it.
+func resource(p Pool) kernel.AuditResource { return audit.Resource("", p.ID, "", p.Name) }
+
+// write locks p's account's pool id, checks expect against its version, has
+// change change it, writes it with its next version and records action.
+func (s *Service) write(ctx context.Context, p kernel.Principal, action, id string, expect kernel.Expect, change func(ctx context.Context, out *Pool) error) (Pool, error) {
 	var out Pool
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		var err error
-		if out, err = s.get(ctx, acct, id, true); err != nil {
+		if out, err = s.get(ctx, p.AccountID, id, true); err != nil {
 			return err
 		}
 		if err := expect.Check(out.Version); err != nil {
@@ -649,7 +657,10 @@ func (s *Service) write(ctx context.Context, acct kernel.AccountID, id string, e
 			return err
 		}
 		out.Version++
-		return s.store.Write(ctx, out) //nolint:wrapcheck // the store names the write
+		if err := s.store.Write(ctx, out); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		return audit.Change(ctx, p, action, resource(out)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -670,7 +681,10 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, id string, exp
 		if err := s.inUse(ctx, p.AccountID, out.ID, nil); err != nil {
 			return err
 		}
-		return s.store.Delete(ctx, p.AccountID, out.ID) //nolint:wrapcheck // the store names it
+		if err := s.store.Delete(ctx, p.AccountID, out.ID); err != nil {
+			return err //nolint:wrapcheck // the store names it
+		}
+		return audit.Change(ctx, p, audit.WorkerPoolDelete, resource(out)) //nolint:wrapcheck // the trail names the write
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }

@@ -159,7 +159,7 @@ func (s *settingsSteps) detailNames(text string) error {
 
 // gone counts what remains of the account and subtracts its deletion's
 // entry on the organization's trail, so 0 is an account wholly deleted
-// with its deletion recorded once.
+// with its deletion recorded once, and there alone.
 func (s *settingsSteps) gone(ctx context.Context, who string) error {
 	t := harness.Tenants[who]
 	n, err := s.number(ctx, fmt.Sprintf(`SELECT
@@ -167,6 +167,7 @@ func (s *settingsSteps) gone(ctx context.Context, who string) error {
 		+ (SELECT count(*) FROM api_keys WHERE account_id = '%[1]s')
 		+ (SELECT count(*) FROM sessions WHERE account_id = '%[1]s')
 		+ (SELECT count(*) FROM account_settings WHERE account_id = '%[1]s')
+		+ (SELECT count(*) FROM audit_trail_entries WHERE account_id = '%[1]s' AND action = 'account.delete')
 		+ 1 - (SELECT count(*) FROM organization_audit_trail_entries
 			WHERE organization_id = '%[2]s' AND action = 'account.delete')`,
 		harness.UUIDOf(t.Account), harness.UUIDOf(t.Org)))

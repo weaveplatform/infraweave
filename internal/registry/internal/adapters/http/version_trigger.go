@@ -29,7 +29,7 @@ func (s Server) VersionTrigger(ctx context.Context, req api.VersionTriggerReques
 	if err != nil {
 		return nil, versionMissing(req.VersionId)
 	}
-	v, err := s.versions.TriggerVersion(ctx, p.AccountID, m.ID, id, p.Login)
+	v, err := s.versions.TriggerVersion(ctx, p, m.ID, id)
 	if _, inUse := errors.AsType[*version.InUseError](err); inUse {
 		//nolint:wrapcheck // a problem, answered as it is
 		return nil, problem.AlreadyExists.Error("version already exists for this stack/module")

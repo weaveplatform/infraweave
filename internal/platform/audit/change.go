@@ -17,8 +17,13 @@ type effect struct{ resource, event string }
 // Resource is a resource as an entry names it, with the ID and name the API
 // gives it, either left out when empty. Change fills in an empty typ with what its action acts on.
 func Resource(typ string, id kernel.ULID, slug, name string) kernel.AuditResource {
+	return Described(typ, id, map[string]string{"id": slug, "name": name})
+}
+
+// Described is Resource with the fields the API's metadata of typ has, such
+// as a role binding's role.
+func Described(typ string, id kernel.ULID, known map[string]string) kernel.AuditResource {
 	r := kernel.AuditResource{Type: typ, ID: id.String()}
-	known := map[string]string{"id": slug, "name": name}
 	maps.DeleteFunc(known, func(_, v string) bool { return v == "" })
 	if len(known) > 0 {
 		// A map of strings always marshals.

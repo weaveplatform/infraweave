@@ -88,7 +88,7 @@ func TestUnitIgnoredTriggerView(t *testing.T) {
 				store.err = cause
 			}
 			srv := Server{}.WithIgnored(ignored.New(ignored.Deps{Store: store, Stacks: scope, Authz: ignoredViewAuthz{admin: fault != "admin"}}))
-			ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{AccountID: account})
+			ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{AccountID: account, Source: "api", Identity: "admin"})
 			if fault == "principal" {
 				ctx = t.Context()
 			}

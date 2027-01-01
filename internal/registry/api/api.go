@@ -71,13 +71,13 @@ type Modules interface {
 	// change of each of acct's modules whose commit is sha, the newest of
 	// each case, by module and case order.
 	CommitTests(ctx context.Context, acct kernel.AccountID, modules []kernel.ULID, sha string) ([]CommitTest, error)
-	// ProposeWorkspace starts the test cases of acct's module's uploaded
+	// ProposeWorkspace starts the test cases of p's account's module's uploaded
 	// local workspace upload, narrowed to testIDs when any, as TESTING
 	// runs by the login by, and answers the runs it started; it creates
 	// no version. ErrLocalPreview for a module whose local preview is off,
 	// ErrModuleDisabled for a disabled one, and a *kernel.Invalid at
 	// /workspace for an upload the module lacks.
-	ProposeWorkspace(ctx context.Context, acct kernel.AccountID, module kernel.ULID, upload string, testIDs []string, by string) ([]kernel.ULID, error)
+	ProposeWorkspace(ctx context.Context, p kernel.Principal, module kernel.ULID, upload string, testIDs []string, by string) ([]kernel.ULID, error)
 	// CreateVersion releases a version of nv's module from a commit of
 	// its repository, PENDING until its archive is built; a
 	// *kernel.Invalid for a number or a commit the rules refuse.
@@ -87,15 +87,15 @@ type Modules interface {
 	// SHA or a URL the rules refuse, or a tarball that cannot be fetched
 	// or read in bounds.
 	PushVersion(ctx context.Context, pv PushedVersion) (Version, error)
-	// DeleteVersion deletes acct's module's version id, with its archive,
-	// and answers it as it was; its number is free again. ErrNoVersion
+	// DeleteVersion deletes p's account's module's version id, with its
+	// archive, and answers it as it was; its number is free again. ErrNoVersion
 	// when the module lacks it.
-	DeleteVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Version, error)
-	// TriggerVersion tests acct's module's FAILED version id again, by the
-	// login triggeredBy: a new PENDING version of its number and commit,
+	DeleteVersion(ctx context.Context, p kernel.Principal, module, id kernel.ULID) (Version, error)
+	// TriggerVersion tests p's account's module's FAILED version id again, by
+	// p's login: a new PENDING version of its number and commit,
 	// the failed one left as it is. ErrNoVersion when the module lacks a
 	// FAILED version id.
-	TriggerVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, triggeredBy string) (Version, error)
+	TriggerVersion(ctx context.Context, p kernel.Principal, module, id kernel.ULID) (Version, error)
 	// Pushed applies a push to p's module, in the context's transaction:
 	// a push to the module's tracked branch moves its tracked commit,
 	// whatever its outcome, and a tracking push releases the number p
@@ -145,6 +145,8 @@ type NewVersion struct {
 	Number      string
 	CommitSHA   string
 	TriggeredBy string
+	// By is who asks for the version, whom the audit trail names.
+	By kernel.Principal
 }
 
 // PushedVersion is a version's release from a tarball a caller packaged:
@@ -158,6 +160,8 @@ type PushedVersion struct {
 	CommitMessage string
 	TarballURL    string
 	TriggeredBy   string
+	// By is as NewVersion's.
+	By kernel.Principal
 }
 
 // Version is a module version as other domains read it: its ID and

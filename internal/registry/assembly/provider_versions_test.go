@@ -100,7 +100,7 @@ func newUploadsHarness(t *testing.T, settings Settings) uploadsHarness {
 		Objects: objects, Queue: q, Settings: settings,
 	})
 	acct := kernel.NewAccountID()
-	p := kernel.Principal{AccountID: acct, Login: "publisher"}
+	p := kernel.Principal{AccountID: acct, Login: "publisher", Source: "api", Identity: "admin"}
 	ctx := kernel.WithPrincipal(t.Context(), p)
 	if _, err := d.API().TerraformProviderCreate(ctx, api.TerraformProviderCreateRequestObject{
 		Body: &api.TerraformProviderCreateRequest{Type: "widgets", Space: "team"},

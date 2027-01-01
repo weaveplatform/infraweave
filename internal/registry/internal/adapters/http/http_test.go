@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
@@ -30,6 +31,9 @@ var errDown = errors.New("down")
 // that keeps its rows in memory.
 type noTx struct{ pgx.Tx }
 
+func (noTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
 func (noTx) Commit(context.Context) error   { return nil }
 func (noTx) Rollback(context.Context) error { return nil }
 
@@ -265,6 +269,7 @@ func signedIn(t *testing.T) context.Context {
 	t.Helper()
 	return kernel.WithPrincipal(t.Context(), kernel.Principal{
 		Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: kernel.NewAccountID(),
+		Source: "api", Identity: "admin",
 	})
 }
 

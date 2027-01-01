@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/session"
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/token"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
 
 // ErrUnauthenticated is every refused credential, whichever part failed,
@@ -571,7 +572,7 @@ func (s *Service) Revoke(ctx context.Context, p kernel.Principal, id kernel.ULID
 	if err != nil {
 		return session.Session{}, err //nolint:wrapcheck // as above
 	}
-	s.cache.Drop(id)
+	tx.AfterCommit(ctx, func(context.Context) { s.cache.Drop(id) })
 	return ss, nil
 }
 
@@ -582,9 +583,11 @@ func (s *Service) RevokeOthers(ctx context.Context, p kernel.Principal) ([]sessi
 	if err != nil {
 		return nil, err //nolint:wrapcheck // as above
 	}
-	for _, ss := range out {
-		s.cache.Drop(ss.ID)
-	}
+	tx.AfterCommit(ctx, func(context.Context) {
+		for _, ss := range out {
+			s.cache.Drop(ss.ID)
+		}
+	})
 	return out, nil
 }
 

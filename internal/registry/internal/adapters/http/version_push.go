@@ -21,7 +21,7 @@ func (s Server) VersionPush(ctx context.Context, req api.VersionPushRequestObjec
 	if err != nil {
 		return nil, moduleError(err)
 	}
-	pv := registryapi.PushedVersion{Account: p.AccountID, Module: m.ID, TriggeredBy: p.Login}
+	pv := registryapi.PushedVersion{Account: p.AccountID, Module: m.ID, TriggeredBy: p.Login, By: p}
 	if b := req.Body; b != nil {
 		pv.Number, pv.CommitSHA, pv.CommitMessage, pv.TarballURL = b.Version, b.CommitSha, b.CommitMessage, b.TarballURL
 	}

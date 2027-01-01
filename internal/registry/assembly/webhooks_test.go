@@ -45,7 +45,7 @@ func TestAccAModuleGoesWithItsWebhooks(t *testing.T) {
 	t.Cleanup(db.Close)
 	access := oneSpace{team: kernel.NewULID()}
 	d := New(Deps{DB: db, Spaces: access, Authz: access, Pools: anyPool{}})
-	p := kernel.Principal{AccountID: kernel.NewAccountID()}
+	p := kernel.Principal{AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"}
 	m, err := d.svc.Create(t.Context(), p, module.CreateInput{Provider: "GIT", Repository: "terraform-aws-vpc", Settings: module.Settings{Branch: "main", Space: "team"}})
 	if err != nil {
 		t.Fatal(err)

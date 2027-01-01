@@ -75,14 +75,14 @@ func TestUnitWorkerChangesAreTold(t *testing.T) {
 	id := reg.Worker.String()
 	bearer := accessapi.Bearer{ID: reg.Worker, WorkerSerial: f.pool.Serial, Expires: now.Add(24 * time.Hour)}
 	for _, drain := range []bool{true, true} {
-		if _, err := f.svc.DrainSet(t.Context(), f.pool.Account, f.pool.ID.String(), id, drain); err != nil {
+		if _, err := f.svc.DrainSet(t.Context(), by(f.pool.Account), f.pool.ID.String(), id, drain); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if _, err := f.register(t, func(p map[string]any) { p["worker"] = id }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.DrainSet(t.Context(), f.pool.Account, f.pool.ID.String(), id, false); err != nil {
+	if _, err := f.svc.DrainSet(t.Context(), by(f.pool.Account), f.pool.ID.String(), id, false); err != nil {
 		t.Fatal(err)
 	}
 	poll := worker.PollInput{Busy: true, Drained: true}
@@ -146,7 +146,7 @@ func TestUnitWorkerChangesFailWithTheirEvent(t *testing.T) {
 		failure(f, told)
 		_, registering := f.register(t, nil)
 		_, resuming := f.register(t, func(p map[string]any) { p["worker"] = w.ID.String() })
-		_, draining := f.svc.DrainSet(t.Context(), f.pool.Account, f.pool.ID.String(), w.ID.String(), true)
+		_, draining := f.svc.DrainSet(t.Context(), by(f.pool.Account), f.pool.ID.String(), w.ID.String(), true)
 		_, polling := f.svc.Poll(t.Context(), awayBearer, worker.PollInput{Busy: true})
 		leaving := f.svc.Deregister(t.Context(), bearer)
 		away.LastSeenAt = now.Add(-2 * worker.DefaultLostAfter)

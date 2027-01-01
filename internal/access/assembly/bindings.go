@@ -155,7 +155,7 @@ func (b bindings) BySpace(ctx context.Context, acct kernel.AccountID, space kern
 
 func roleBinding(l binding.Listed) accessapi.RoleBinding {
 	return accessapi.RoleBinding{
-		ID: l.ID, Actor: string(l.ActorKind), ActorID: l.ActorID, Role: l.Role,
+		ID: l.ID, Actor: string(l.ActorKind), ActorID: l.ActorID, RoleID: l.RoleID, Role: l.Role,
 		SpaceID: l.SpaceID, Space: l.Space, CreatedAt: l.CreatedAt, CreatedBy: l.CreatedBy,
 		Version: l.Version,
 	}

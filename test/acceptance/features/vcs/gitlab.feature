@@ -51,6 +51,11 @@ Feature: GitLab integrations
     Then it answers 200
     When token "h" sends "GET /api/v1/gitlab-integrations/{g}" through A
     Then it answers a 404 problem "not-found"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action                    | of                     | times |
+      | gitlab_integration.create | GITLAB_INTEGRATION {g} | 1     |
+      | gitlab_integration.update | GITLAB_INTEGRATION {g} | 1     |
+      | gitlab_integration.delete | GITLAB_INTEGRATION {g} | 1     |
 
   @op:gitlabIntegrationCreate @op:stackCreate @op:stackSyncCommit @op:stackSetCurrentCommit @case:success
   Scenario: A stack on a subgroup's project tracks its branch through its provider's default, and pins an earlier commit

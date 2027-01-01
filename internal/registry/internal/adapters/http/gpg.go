@@ -98,7 +98,7 @@ func (s Server) GpgKeyUpdate(ctx context.Context, req api.GpgKeyUpdateRequestObj
 	if req.Body != nil {
 		description = req.Body.Description
 	}
-	k, err := s.keys.Describe(ctx, p.AccountID, req.GpgKeyId, strict.IfMatch(req.Params.IfMatch), description)
+	k, err := s.keys.Describe(ctx, p, req.GpgKeyId, strict.IfMatch(req.Params.IfMatch), description)
 	if err != nil {
 		return nil, keyError(err)
 	}
@@ -123,7 +123,7 @@ func (s Server) GpgKeyPatch(ctx context.Context, req api.GpgKeyPatchRequestObjec
 		return api.GpgKeyUpdateRequest{Description: k.Description}, k.Version, err //nolint:wrapcheck // answered by keyError
 	}
 	write := func(in api.GpgKeyUpdateRequest, expect kernel.Expect) (port.GPGKey, error) {
-		return s.keys.Describe(ctx, p.AccountID, req.GpgKeyId, expect, in.Description) //nolint:wrapcheck // as above
+		return s.keys.Describe(ctx, p, req.GpgKeyId, expect, in.Description) //nolint:wrapcheck // as above
 	}
 	k, err := strict.Apply(strict.IfMatch(req.Params.IfMatch), patch, read, write)
 	if err != nil {

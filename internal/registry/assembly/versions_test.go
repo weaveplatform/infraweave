@@ -132,7 +132,7 @@ func newVersionHarness(t *testing.T, root string, files fstest.MapFS) versionHar
 	if root != "" {
 		settings.ProjectRoot = &root
 	}
-	m, err := d.svc.Create(t.Context(), kernel.Principal{AccountID: acct}, module.CreateInput{
+	m, err := d.svc.Create(t.Context(), kernel.Principal{AccountID: acct, Source: "api", Identity: "admin"}, module.CreateInput{
 		Provider: "GIT", Repository: "terraform-aws-vpc", Settings: settings,
 	})
 	if err != nil {

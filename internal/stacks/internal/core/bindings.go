@@ -218,7 +218,9 @@ func (s *Service) Unbind(ctx context.Context, p kernel.Principal, raw string, ex
 // bound records p's action on the binding b.
 func bound(ctx context.Context, p kernel.Principal, action string, b Binding) error {
 	//nolint:wrapcheck // the trail names the write
-	return audit.Change(ctx, p, action, kernel.AuditResource{ID: b.ID.String()}, resource(b.Stack))
+	return audit.Change(ctx, p, action, audit.Described("", b.ID, map[string]string{
+		"id": b.ID.String(), "roleULID": b.RoleID.String(), "spaceID": b.Space, "stackID": b.Stack.Slug, "stackName": b.Stack.Name,
+	}), resource(b.Stack))
 }
 
 // held reads acct's stack slug and holds it in the context's transaction,

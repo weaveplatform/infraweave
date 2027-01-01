@@ -33,7 +33,7 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, e
 	if err != nil {
 		return port.Module{}, err
 	}
-	return s.write(ctx, p.AccountID, slug, expect, func(ctx context.Context, m *port.Module) error {
+	return s.write(ctx, p, audit.ModuleUpdate, slug, expect, func(ctx context.Context, m *port.Module) error {
 		space, err := s.space(ctx, p, in.Settings.Space)
 		if err != nil {
 			return err
@@ -142,14 +142,14 @@ func (s *Service) requireUpdate(ctx context.Context, p kernel.Principal, space k
 	return err
 }
 
-// write reads acct's module slug locked for its transaction, refuses it
+// write reads p's account's module slug locked for its transaction, refuses it
 // with kernel.ErrStale unless expect accepts its version, lets change
-// alter it, and writes it with its version raised.
-func (s *Service) write(ctx context.Context, acct kernel.AccountID, slug string, expect kernel.Expect, change func(context.Context, *port.Module) error) (port.Module, error) {
+// alter it, writes it with its version raised and records action.
+func (s *Service) write(ctx context.Context, p kernel.Principal, action, slug string, expect kernel.Expect, change func(context.Context, *port.Module) error) (port.Module, error) {
 	var m port.Module
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		var err error
-		if m, err = s.store.BySlug(ctx, acct, slug, port.Update); errors.Is(err, port.ErrNotFound) {
+		if m, err = s.store.BySlug(ctx, p.AccountID, slug, port.Update); errors.Is(err, port.ErrNotFound) {
 			return &Missing{Kind: "module", ID: slug}
 		} else if err != nil {
 			return err //nolint:wrapcheck // the store names the read
@@ -165,7 +165,10 @@ func (s *Service) write(ctx context.Context, acct kernel.AccountID, slug string,
 		if err := s.store.Write(ctx, m); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.changed(ctx, m.Account, m.ID)
+		if err := s.changed(ctx, m.Account, m.ID); err != nil {
+			return err
+		}
+		return audit.Change(ctx, p, action, resource(m)) //nolint:wrapcheck // the trail names the write
 	})
 	return m, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -183,7 +186,7 @@ func (s *Service) SetStar(ctx context.Context, p kernel.Principal, slug string, 
 			return err //nolint:wrapcheck // the store names the write
 		}
 		//nolint:wrapcheck // the trail names the write
-		return audit.Change(ctx, p, audit.StackSetStar, audit.Resource("MODULE", m.ID, m.Slug, m.Name))
+		return audit.Change(ctx, p, audit.StackSetStar, resource(m))
 	})
 }
 
@@ -196,7 +199,11 @@ func (s *Service) Starred(ctx context.Context, p kernel.Principal, m port.Module
 // it again. The route has decided MODULE_DISABLE or MODULE_ENABLE on its
 // space.
 func (s *Service) SetDisabled(ctx context.Context, p kernel.Principal, slug string, disabled bool) (port.Module, error) {
-	return s.write(ctx, p.AccountID, slug, kernel.Expect{}, func(_ context.Context, m *port.Module) error {
+	action := audit.ModuleEnable
+	if disabled {
+		action = audit.ModuleDisable
+	}
+	return s.write(ctx, p, action, slug, kernel.Expect{}, func(_ context.Context, m *port.Module) error {
 		m.Disabled = disabled
 		return nil
 	})
@@ -209,7 +216,7 @@ func (s *Service) SetDisabled(ctx context.Context, p kernel.Principal, slug stri
 //
 // ref: decision 0014 § "Sharing"; capture C368
 func (s *Service) Publish(ctx context.Context, p kernel.Principal, slug string) (port.Module, error) {
-	return s.write(ctx, p.AccountID, slug, kernel.Expect{}, func(_ context.Context, m *port.Module) error {
+	return s.write(ctx, p, audit.ModulePublish, slug, kernel.Expect{}, func(_ context.Context, m *port.Module) error {
 		m.Public = true
 		return nil
 	})

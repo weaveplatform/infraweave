@@ -179,7 +179,7 @@ func (s *Service) Unlock(ctx context.Context, u Unlock) error {
 		if err := s.store.BreakLocks(ctx, u.Target, others); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.store.Audit(ctx, broken(u, others)) //nolint:wrapcheck // the store names it
+		return s.audit(ctx, broken(u, others)) //nolint:wrapcheck // the store names it
 	})
 }
 
@@ -251,6 +251,25 @@ const (
 	ResourceStack   = "STACK"
 	ResourceRun     = "RUN"
 )
+
+// audit records e, an entry of a stack, with the ID and name the API gives the
+// stack.
+func (s *Service) audit(ctx context.Context, e kernel.AuditEntry) error {
+	id, err := kernel.ParseULID(e.AffectedResource.ID)
+	if err != nil {
+		return err //nolint:wrapcheck // every entry here names a stack by its ID
+	}
+	st, err := s.stacks.Get(ctx, kernel.AccountID{ULID: e.AccountID}, id)
+	if err != nil {
+		return err //nolint:wrapcheck // the stacks domain names the read
+	}
+	known := map[string]any{}
+	// Each entry's metadata is an object this package encoded.
+	_ = json.Unmarshal(e.AffectedResource.Metadata, &known)
+	known["id"], known["name"] = st.Slug, st.Name
+	e.AffectedResource.Metadata, _ = json.Marshal(known)
+	return s.store.Audit(ctx, e) //nolint:wrapcheck // the store names the write
+}
 
 // broken is the audit entry of u releasing others, locks of other runs.
 func broken(u Unlock, others []Lock) kernel.AuditEntry {

@@ -19,7 +19,7 @@ const (
 	ActionUpdate = audit.ManagedUserGroupUpdate
 	ActionDelete = audit.ManagedUserGroupDelete
 	// ResourceGroup is the audit resource type of a managed user group.
-	ResourceGroup = "MANAGED_USER_GROUP"
+	ResourceGroup = "USER_GROUP"
 )
 
 // Group is a managed user group of one account: the identity provider

@@ -251,6 +251,7 @@ func newWorld(t *testing.T) world {
 			Kind:      kernel.PrincipalUser,
 			ActorID:   kernel.NewULID(),
 			AccountID: f.acct,
+			Source:    "api", Identity: "admin",
 		},
 	}
 }

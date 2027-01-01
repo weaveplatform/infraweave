@@ -26,7 +26,7 @@ const (
 	ActionRequestRoleChange = audit.ManagedUserRequestRoleChange
 	// ResourceManagedUser and ResourceSpace are the audit resource types
 	// of a managed user and a space.
-	ResourceManagedUser = "MANAGED_USER"
+	ResourceManagedUser = "USER"
 	ResourceSpace       = "SPACE"
 	// InvitationTTL is how long an invitation may be accepted after it was
 	// sent: Spacelift's 24 hours.

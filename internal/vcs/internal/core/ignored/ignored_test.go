@@ -178,7 +178,7 @@ func TestUnitIgnoredSearchCurrentOwnerAndRefusals(t *testing.T) {
 			t.Parallel()
 			cause := errors.New("down")
 			account := kernel.NewAccountID()
-			p := kernel.Principal{AccountID: account}
+			p := kernel.Principal{AccountID: account, Source: "api", Identity: "admin"}
 			now := time.Now().UTC()
 			st := &stacks{row: stacksapi.Stack{ID: kernel.NewULID(), Space: kernel.NewULID()}}
 			auth := authz{read: true, admin: true}

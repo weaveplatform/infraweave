@@ -74,7 +74,7 @@ func (p *proxied) serve(t *testing.T, mode, path string) *httptest.ResponseRecor
 	h := New(d)
 	r := chi.NewRouter()
 	h.Routes(r)
-	ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{Kind: kernel.PrincipalUser, AccountID: kernel.NewAccountID()})
+	ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{Kind: kernel.PrincipalUser, AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"})
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
 	return rec
@@ -152,7 +152,7 @@ func TestUnitProviderFileURLsLiveTheirOwnLifetime(t *testing.T) {
 		h.Routes(r)
 		get := func(path string) *httptest.ResponseRecorder {
 			rec := httptest.NewRecorder()
-			ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{Kind: kernel.PrincipalUser, AccountID: kernel.NewAccountID()})
+			ctx := kernel.WithPrincipal(t.Context(), kernel.Principal{Kind: kernel.PrincipalUser, AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"})
 			r.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
 			return rec
 		}

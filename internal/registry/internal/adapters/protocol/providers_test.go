@@ -67,8 +67,8 @@ func (c *catalogue) serve(t *testing.T, p *kernel.Principal, path string) *httpt
 // ref: decision 0014 § "Authentication and authorization", § "Features"
 func TestUnitProviderProtocolAnswers(t *testing.T) {
 	acct, space := kernel.NewAccountID(), kernel.NewULID()
-	user := &kernel.Principal{Kind: kernel.PrincipalUser, AccountID: acct}
-	stranger := &kernel.Principal{Kind: kernel.PrincipalUser, AccountID: kernel.NewAccountID()}
+	user := &kernel.Principal{Kind: kernel.PrincipalUser, AccountID: acct, Source: "api", Identity: "admin"}
+	stranger := &kernel.Principal{Kind: kernel.PrincipalUser, AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"}
 	run := &kernel.Principal{Kind: kernel.PrincipalRun, AccountID: acct}
 	stackRun := &kernel.Principal{Kind: kernel.PrincipalRun, AccountID: acct, StackID: kernel.NewULID()}
 	widgets := port.Provider{Account: acct, Type: "widgets", Space: space}

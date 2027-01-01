@@ -124,7 +124,7 @@ func (s Server) TerraformProviderDelete(ctx context.Context, req api.TerraformPr
 	if err != nil {
 		return nil, err
 	}
-	tp, err := s.providers.Delete(ctx, p.AccountID, req.TerraformProviderId, strict.IfMatch(req.Params.IfMatch))
+	tp, err := s.providers.Delete(ctx, p, req.TerraformProviderId, strict.IfMatch(req.Params.IfMatch))
 	if err != nil {
 		return nil, providerError(err)
 	}
@@ -142,7 +142,7 @@ func (s Server) TerraformProviderSetVisibility(ctx context.Context, req api.Terr
 	if err != nil {
 		return nil, err
 	}
-	tp, err := s.providers.SetVisibility(ctx, p.AccountID, req.TerraformProviderId, req.Body.Public)
+	tp, err := s.providers.SetVisibility(ctx, p, req.TerraformProviderId, req.Body.Public)
 	if err != nil {
 		return nil, providerError(err)
 	}

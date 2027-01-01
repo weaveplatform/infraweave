@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
@@ -29,6 +30,9 @@ var errBoom = errors.New("boom")
 // noTx is a transaction that commits and rolls back nothing.
 type noTx struct{ pgx.Tx }
 
+func (noTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
 func (noTx) Commit(context.Context) error   { return nil }
 func (noTx) Rollback(context.Context) error { return nil }
 
@@ -439,4 +443,9 @@ func (f *fixture) job(t *testing.T, attempt int) queue.Job {
 		t.Fatal(err)
 	}
 	return queue.Job{Payload: raw, Account: f.store.v.Account.ULID, Attempt: attempt, MaxAttempts: 3}
+}
+
+// by is the member login of acct, as a request names them.
+func by(acct kernel.AccountID, login string) kernel.Principal {
+	return kernel.Principal{AccountID: acct, Login: login, Source: "okta", Identity: "alice"}
 }

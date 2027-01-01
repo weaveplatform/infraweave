@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/blobs"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -67,7 +68,8 @@ func workspaceKey(acct kernel.AccountID, module, id kernel.ULID) string {
 //
 // ref: report 15 § 5.1, § 5.2
 // ref: capture C354
-func (s *Service) ProposeWorkspace(ctx context.Context, acct kernel.AccountID, module kernel.ULID, upload string, testIDs []string, by string) ([]kernel.ULID, error) {
+func (s *Service) ProposeWorkspace(ctx context.Context, p kernel.Principal, module kernel.ULID, upload string, testIDs []string, by string) ([]kernel.ULID, error) {
+	acct := p.AccountID
 	m, err := s.modules.ByID(ctx, acct, module)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the store names the read
@@ -135,7 +137,8 @@ func (s *Service) ProposeWorkspace(ctx context.Context, acct kernel.AccountID, m
 			}
 			started = append(started, run)
 		}
-		return nil
+		//nolint:wrapcheck // the trail names the write
+		return audit.Change(ctx, p, audit.VersionProposeLocalWorkspace, kernel.AuditResource{ID: id.String()}, audit.Resource("MODULE", m.ID, m.Slug, m.Name))
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // each step in the transaction names itself

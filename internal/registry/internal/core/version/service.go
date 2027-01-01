@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
@@ -170,38 +171,65 @@ func (s *Service) FindVersion(ctx context.Context, acct kernel.AccountID, module
 	return s.store.FindVersion(ctx, acct, module, id, term) //nolint:wrapcheck // the store names the read
 }
 
-// Annotate sets the notes of acct's module's version id, clearing them
+// Annotate sets the notes of p's account's module's version id, clearing them
 // when notes is nil, and leaves its state.
 //
 // ref: decision 0014 § "Module versions"; Spacelift as observed, 2026-12-19
-func (s *Service) Annotate(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, notes *string) (Version, error) {
-	return s.store.AnnotateVersion(ctx, acct, module, id, notes) //nolint:wrapcheck // the store names the write
+func (s *Service) Annotate(ctx context.Context, p kernel.Principal, module, id kernel.ULID, notes *string) (Version, error) {
+	return s.change(ctx, p, audit.VersionAnnotate, func(ctx context.Context) (Version, error) {
+		return s.store.AnnotateVersion(ctx, p.AccountID, module, id, notes) //nolint:wrapcheck // the store names the write
+	})
 }
 
-// Yank marks acct's module's version id as bad, by the login by, with
+// change runs write in a transaction and records action, by p, on the
+// version write answers.
+func (s *Service) change(ctx context.Context, p kernel.Principal, action string, write func(context.Context) (Version, error)) (Version, error) {
+	var v Version
+	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		var err error
+		if v, err = write(ctx); err != nil {
+			return err
+		}
+		return s.record(ctx, p, action, v)
+	})
+	return v, err //nolint:wrapcheck // each step in the transaction names itself
+}
+
+// record records that p did action on v, in the transaction on ctx.
+func (s *Service) record(ctx context.Context, p kernel.Principal, action string, v Version) error {
+	m, err := s.modules.ByID(ctx, p.AccountID, v.Module)
+	if err != nil {
+		return err //nolint:wrapcheck // the store names the read
+	}
+	return audit.Change(ctx, p, action, //nolint:wrapcheck // the trail names the write
+		audit.Described("VERSION", v.ID, map[string]string{"id": v.ID.String(), "moduleId": m.Slug, "name": v.Number.String()}),
+		audit.Resource("MODULE", m.ID, m.Slug, m.Name))
+}
+
+// Yank marks p's account's module's version id as bad, by p's login, with
 // note, nil for none. The version keeps its state, stays listed and
 // counted, and no call unmarks it; a later mark replaces the note.
 //
 // ref: decision 0014 § "Module versions"; report 15 § 6.5; Spacelift as observed, 2026-12-19
-func (s *Service) Yank(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, by string, note *string) (Version, error) {
-	return s.store.YankVersion(ctx, acct, module, id, s.now(), by, note) //nolint:wrapcheck // the store names the write
+func (s *Service) Yank(ctx context.Context, p kernel.Principal, module, id kernel.ULID, note *string) (Version, error) {
+	return s.change(ctx, p, audit.VersionYank, func(ctx context.Context) (Version, error) {
+		return s.store.YankVersion(ctx, p.AccountID, module, id, s.now(), p.Login, note) //nolint:wrapcheck // the store names the write
+	})
 }
 
-// Delete deletes acct's module's version id, in any state and yanked or
+// Delete deletes p's account's module's version id, in any state and yanked or
 // not, with its archive, and answers it as it was; its number is free
 // again. A PENDING version's archive job then finds no row.
 //
 // ref: decision 0014 § "Module versions", "Storage"; Spacelift as observed, 2026-12-19
-func (s *Service) Delete(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID) (Version, error) {
-	var v Version
-	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
-		var err error
-		if v, err = s.store.DeleteVersion(ctx, acct, module, id); err != nil {
-			return err //nolint:wrapcheck // the store names the write
+func (s *Service) Delete(ctx context.Context, p kernel.Principal, module, id kernel.ULID) (Version, error) {
+	return s.change(ctx, p, audit.VersionDelete, func(ctx context.Context) (Version, error) {
+		v, err := s.store.DeleteVersion(ctx, p.AccountID, module, id)
+		if err != nil {
+			return Version{}, err //nolint:wrapcheck // the store names the write
 		}
-		return s.deleteArchive(ctx, v.ArchiveKey)
+		return v, s.deleteArchive(ctx, v.ArchiveKey)
 	})
-	return v, err //nolint:wrapcheck // each step in the transaction names itself
 }
 
 // DeleteArchives deletes the archive of each of acct's module's
@@ -307,7 +335,7 @@ func (s *Service) CreateVersion(ctx context.Context, nv registryapi.NewVersion) 
 	} else if err != nil {
 		return Version{}, err //nolint:wrapcheck // the vcs domain names the read
 	}
-	v, err := s.release(ctx, m, src, commit, nv.Number, nv.TriggeredBy, false)
+	v, err := s.release(ctx, m, src, commit, releaseInput{Number: nv.Number, TriggeredBy: nv.TriggeredBy, By: nv.By, action: audit.VersionCreate})
 	if _, ok := errors.AsType[*InUseError](err); ok {
 		// Spacelift names the commit the refused request resolved to, not
 		// the holder's.
@@ -319,8 +347,8 @@ func (s *Service) CreateVersion(ctx context.Context, nv registryapi.NewVersion) 
 	return v, nil
 }
 
-// TriggerVersion tests acct's module's FAILED version id again, by the
-// login by: a new PENDING version of its number from its commit, with
+// TriggerVersion tests p's account's module's FAILED version id again, by
+// p's login: a new PENDING version of its number from its commit, with
 // new test runs, leaving the failed one as it is. A version the module
 // lacks, or one that is not FAILED, is ErrNotFound, and an *InUseError
 // answers while another version holds the number. A disabled module is
@@ -328,15 +356,15 @@ func (s *Service) CreateVersion(ctx context.Context, nv registryapi.NewVersion) 
 //
 // ref: decision 0014 § "Module versions"
 // ref: Spacelift as observed, 2026-12-19: a NEW version record, same number, PENDING; the old FAILED record stays FAILED
-func (s *Service) TriggerVersion(ctx context.Context, acct kernel.AccountID, module, id kernel.ULID, by string) (Version, error) {
-	failed, err := s.store.Version(ctx, acct, module, id)
+func (s *Service) TriggerVersion(ctx context.Context, p kernel.Principal, module, id kernel.ULID) (Version, error) {
+	failed, err := s.store.Version(ctx, p.AccountID, module, id)
 	if err != nil {
 		return Version{}, err //nolint:wrapcheck // the store names the read
 	}
 	if failed.State != StateFailed {
 		return Version{}, fmt.Errorf("%w: version %s is %s", ErrNotFound, id, failed.State)
 	}
-	m, err := s.modules.ByID(ctx, acct, module)
+	m, err := s.modules.ByID(ctx, p.AccountID, module)
 	if err != nil {
 		return Version{}, err //nolint:wrapcheck // the store names the read
 	}
@@ -347,17 +375,31 @@ func (s *Service) TriggerVersion(ctx context.Context, acct kernel.AccountID, mod
 	if err != nil {
 		return Version{}, err
 	}
-	return s.release(ctx, m, src, failed.Commit, failed.Number.String(), by, true)
+	return s.release(ctx, m, src, failed.Commit, releaseInput{
+		Number: failed.Number.String(), TriggeredBy: p.Login, By: p, action: audit.VersionTrigger, retry: true,
+	})
 }
 
-// release records a PENDING version of m at commit, numbered number or,
+// releaseInput is how a version is released: the number asked for, if
+// any; the login it is shown as triggered by; who asked, with the action the
+// trail records, zero for a push; and whether it retries a FAILED version.
+type releaseInput struct {
+	Number      string
+	TriggeredBy string
+	By          kernel.Principal
+	action      string
+	retry       bool
+}
+
+// release records a PENDING version of m at commit, numbered in.Number or,
 // when it is empty, by m's configuration file, with the file's test
 // cases, and enqueues its archive job. An *InUseError, with the version's
 // number, answers while another version holds the number; a retry of a
 // FAILED version is held by PENDING and ACTIVE versions alone.
 //
 // ref: capture C361
-func (s *Service) release(ctx context.Context, m port.Module, src registryapi.ModuleSources, commit registryapi.Commit, number, by string, retry bool) (Version, error) {
+func (s *Service) release(ctx context.Context, m port.Module, src registryapi.ModuleSources, commit registryapi.Commit, in releaseInput) (Version, error) {
+	number := in.Number
 	fileNumber, tests, err := s.readFile(ctx, src, m, commit.Hash, number != "")
 	if err != nil {
 		return Version{}, err
@@ -383,7 +425,7 @@ func (s *Service) release(ctx context.Context, m port.Module, src registryapi.Mo
 	}
 	v := Version{
 		Account: m.Account, Module: m.ID, ID: kernel.NewULID(), Number: n, State: StatePending,
-		Commit: commit, TriggeredBy: by, CreatedAt: s.now(),
+		Commit: commit, TriggeredBy: in.TriggeredBy, CreatedAt: s.now(),
 		Tests: tests, TestCount: len(tests), VersionCount: len(tests),
 	}
 	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
@@ -391,7 +433,7 @@ func (s *Service) release(ctx context.Context, m port.Module, src registryapi.Mo
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the read
 		}
-		if retry {
+		if in.retry {
 			held = slices.DeleteFunc(held, func(h Held) bool { return h.State == StateFailed })
 		}
 		if err := Free(held, n); err != nil {
@@ -403,7 +445,13 @@ func (s *Service) release(ctx context.Context, m port.Module, src registryapi.Mo
 		if err := s.store.CreateVersion(ctx, v); err != nil {
 			return err //nolint:wrapcheck // the store names the write
 		}
-		return s.enqueueArchive(ctx, v)
+		if err := s.enqueueArchive(ctx, v); err != nil {
+			return err
+		}
+		if in.By.AccountID.IsZero() {
+			return nil
+		}
+		return s.record(ctx, in.By, in.action, v)
 	})
 	if err != nil {
 		return Version{Number: n}, err //nolint:wrapcheck // each step in the transaction names itself

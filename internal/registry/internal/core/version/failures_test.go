@@ -184,7 +184,7 @@ func TestUnitPushVersionFailures(t *testing.T) {
 			f := newFixture(t)
 			pv := registryapi.PushedVersion{
 				Account: f.store.v.Account, Module: f.store.v.Module, Number: "1.0.0",
-				CommitSHA: strings.Repeat("a", 40), TarballURL: "https://x.test/vpc.tar.gz",
+				CommitSHA: strings.Repeat("a", 40), TarballURL: "https://x.test/vpc.tar.gz", By: by(f.store.v.Account, "ci"),
 			}
 			if tc.setup != nil {
 				tc.setup(f, &pv)
@@ -306,7 +306,7 @@ func TestUnitProposeWorkspaceFailures(t *testing.T) {
 				Creator: f.creator, Runtime: f.runtime,
 				Elements: func(context.Context, kernel.AccountID, kernel.ULID) ([]runsapi.ConfigElement, error) { return nil, nil },
 			})
-			runs, err := svc.ProposeWorkspace(t.Context(), f.modules.m.Account, f.modules.m.ID, kernel.NewULID().String(), nil, "alice")
+			runs, err := svc.ProposeWorkspace(t.Context(), by(f.modules.m.Account, "alice"), f.modules.m.ID, kernel.NewULID().String(), nil, "alice")
 			if !tc.want(err) {
 				t.Errorf("ProposeWorkspace = %v", err)
 			}
@@ -320,7 +320,7 @@ func TestUnitProposeWorkspaceFailures(t *testing.T) {
 		f.modules.m.LocalPreview = true
 		svc := version.New(version.Deps{Store: f.store, Outcomes: f.store, Modules: f.modules, DB: db{}, Uploads: &uploads{body: config(tests)}})
 		propose := func(upload string) error {
-			_, err := svc.ProposeWorkspace(t.Context(), f.modules.m.Account, f.modules.m.ID, upload, nil, "alice")
+			_, err := svc.ProposeWorkspace(t.Context(), by(f.modules.m.Account, "alice"), f.modules.m.ID, upload, nil, "alice")
 			return err
 		}
 		if err := propose("nonsense"); !invalid(err, "No uploaded local workspace", "/workspace") {
@@ -460,7 +460,7 @@ func TestUnitPushedTarballStaysInItsDirectory(t *testing.T) {
 			Fetch: &http.Client{Transport: serve(tarball)},
 		}).PushVersion(t.Context(), registryapi.PushedVersion{
 			Account: f.store.v.Account, Module: f.store.v.Module, Number: "1.0.0",
-			CommitSHA: strings.Repeat("a", 40), TarballURL: "https://x.test/vpc.tar.gz",
+			CommitSHA: strings.Repeat("a", 40), TarballURL: "https://x.test/vpc.tar.gz", By: by(f.store.v.Account, "ci"),
 		})
 		return f, err
 	}

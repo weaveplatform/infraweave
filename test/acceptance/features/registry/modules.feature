@@ -216,6 +216,11 @@ Feature: Modules
     When token "h" sends "POST /api/v1/modules/terraform-aws-vpc/enable" through A
     Then it answers 200
     And the answer's isDisabled is 'false'
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action         | of                       | times |
+      | module.create  | MODULE terraform-aws-vpc | 1     |
+      | module.disable | MODULE terraform-aws-vpc | 1     |
+      | module.enable  | MODULE terraform-aws-vpc | 1     |
 
   @op:moduleDelete @case:success
   Scenario: An account admin deletes a module, and a protected one once its protection is off

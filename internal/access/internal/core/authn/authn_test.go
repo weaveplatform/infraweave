@@ -638,7 +638,7 @@ func TestUnitRevocation(t *testing.T) {
 	}
 	if _, err := w.s.Revoke(
 		ctx,
-		kernel.Principal{AccountID: kernel.NewAccountID()},
+		kernel.Principal{AccountID: kernel.NewAccountID(), Source: "api", Identity: "admin"},
 		c2.Session,
 	); !errors.Is(
 		err,

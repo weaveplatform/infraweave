@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/access/internal/core/space"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/apisearch"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -169,7 +170,9 @@ func (s Server) SpaceCreate(ctx context.Context, req api.SpaceCreateRequestObjec
 		return nil, err
 	}
 	in := req.Body
-	sp, err := s.spaces.Create(ctx, p, in.ParentSpace, spaceOf(*in))
+	sp, err := recorded(ctx, s, p, audit.SpaceCreate, auditSpace, func(ctx context.Context) (space.Space, error) {
+		return s.spaces.Create(ctx, p, in.ParentSpace, spaceOf(*in)) //nolint:wrapcheck // the handler classifies it
+	})
 	if err != nil {
 		return nil, spaceError(err, in.ParentSpace)
 	}
@@ -241,7 +244,9 @@ func (s Server) SpacePatch(ctx context.Context, req api.SpacePatchRequestObject)
 // updateSpace writes in to p's account's space slug, as SpaceUpdate and
 // SpacePatch do, when expect accepts its version.
 func (s Server) updateSpace(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect, in api.SpaceInput) (space.Space, error) {
-	sp, err := s.spaces.Update(ctx, p, slug, in.ParentSpace, expect, spaceOf(in))
+	sp, err := recorded(ctx, s, p, audit.SpaceUpdate, auditSpace, func(ctx context.Context) (space.Space, error) {
+		return s.spaces.Update(ctx, p, slug, in.ParentSpace, expect, spaceOf(in)) //nolint:wrapcheck // the handler classifies it
+	})
 	if err != nil {
 		// A missing space was answered by the route table, so a missing
 		// one here is the parent the body names.
@@ -267,8 +272,11 @@ func (s Server) SpaceDelete(ctx context.Context, req api.SpaceDeleteRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.spaces.Delete(ctx, p, req.SpaceId,
-		strict.IfMatch(req.Params.IfMatch)); err != nil {
+	_, err = recorded(ctx, s, p, audit.SpaceDelete, auditSpace, func(ctx context.Context) (space.Space, error) {
+		return s.spaces.Delete(ctx, p, req.SpaceId,
+			strict.IfMatch(req.Params.IfMatch)) //nolint:wrapcheck // the handler classifies it
+	})
+	if err != nil {
 		return nil, spaceError(err, req.SpaceId)
 	}
 	return api.SpaceDelete200JSONResponse{Body: v}, nil
@@ -297,7 +305,9 @@ func (s Server) AccountToggleAllowNonAdminSpaceCreation(
 	if err != nil {
 		return nil, err
 	}
-	on, err := s.spaces.ToggleNonAdminCreation(ctx, p)
+	on, err := recorded(ctx, s, p, audit.AccountToggleAllowNonAdminSpaceCreation, accountOf[bool](p), func(ctx context.Context) (bool, error) {
+		return s.spaces.ToggleNonAdminCreation(ctx, p) //nolint:wrapcheck // the handler classifies it
+	})
 	if err != nil {
 		return nil, settingError(err)
 	}

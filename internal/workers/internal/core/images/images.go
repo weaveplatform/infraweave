@@ -6,7 +6,9 @@ import (
 	"unicode"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/runnerimages"
+	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
 
 // DefaultPrivate is the account read's fallback and Terraform/Terragrunt
@@ -33,10 +35,13 @@ type Store interface {
 }
 
 // Service is the default runner images' logic.
-type Service struct{ store Store }
+type Service struct {
+	store Store
+	db    tx.Beginner
+}
 
-// New returns the service over store.
-func New(store Store) *Service { return &Service{store: store} }
+// New returns the service over store, whose writes it makes in db.
+func New(store Store, db tx.Beginner) *Service { return &Service{store: store, db: db} }
 
 // Private answers the account's default for private pools, or DefaultPrivate
 // when none is set. The launcher selects each run's vendor fallback.
@@ -66,17 +71,24 @@ func (s *Service) Public(ctx context.Context, acct kernel.AccountID) (string, er
 	return DefaultPrivate, nil
 }
 
-// Set replaces acct's images with in's and answers them as stored: each
+// Set replaces p's account's images with in's and answers them as stored: each
 // trimmed, an empty one nil. The route has decided ACCOUNT_ADMIN.
-func (s *Service) Set(ctx context.Context, acct kernel.AccountID, in Images) (Images, error) {
+func (s *Service) Set(ctx context.Context, p kernel.Principal, in Images) (Images, error) {
 	var errs []kernel.FieldError
 	in.Private = clean(in.Private, "/privateWorkerPoolRunnerImage", &errs)
 	in.Public = clean(in.Public, "/publicWorkerPoolRunnerImage", &errs)
 	if len(errs) > 0 {
 		return Images{}, &kernel.Invalid{Detail: "The runner images are refused.", Errors: errs}
 	}
-	if err := s.store.SetRunnerImages(ctx, acct, in); err != nil {
-		return Images{}, err //nolint:wrapcheck // the store names the write
+	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		if err := s.store.SetRunnerImages(ctx, p.AccountID, in); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		//nolint:wrapcheck // the trail names the write
+		return audit.Change(ctx, p, audit.AccountUpdateDefaultWorkerPoolRunnerImages, audit.Resource("", p.AccountID.ULID, "", ""))
+	})
+	if err != nil {
+		return Images{}, err //nolint:wrapcheck // each write in the transaction names itself
 	}
 	return in, nil
 }

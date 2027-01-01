@@ -112,7 +112,7 @@ func TestAccAModuleRunsTokenListsItsModulesVersions(t *testing.T) {
 	})
 	modules, root := map[string]kernel.ULID{}, "network"
 	for repo, space := range map[string]string{"terraform-aws-vpc": "team", "terraform-aws-dns": "other"} {
-		m, err := d.svc.Create(ctx, kernel.Principal{AccountID: acct}, module.CreateInput{
+		m, err := d.svc.Create(ctx, kernel.Principal{AccountID: acct, Source: "api", Identity: "admin"}, module.CreateInput{
 			Provider: "GIT", Repository: repo, Settings: module.Settings{Branch: "main", Space: space, ProjectRoot: &root},
 		})
 		if err != nil {

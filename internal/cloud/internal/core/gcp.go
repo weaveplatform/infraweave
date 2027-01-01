@@ -705,9 +705,10 @@ const (
 func (s *Service) auditGCP(ctx context.Context, p kernel.Principal, action, event string, i GCPIntegration, st stacksapi.Stack) error {
 	// The metadata and the body are plain fields, so they always encode.
 	meta, _ := json.Marshal(struct {
-		Slug                string `json:"slug"`
+		ID                  string `json:"id"`
+		Name                string `json:"name"`
 		ServiceAccountEmail string `json:"serviceAccountEmail"`
-	}{st.Slug, i.ServiceAccountEmail})
+	}{st.Slug, st.Name, i.ServiceAccountEmail})
 	body, _ := json.Marshal(struct {
 		TokenScopes                 []string `json:"tokenScopes"`
 		GenerateCredentialsInWorker bool     `json:"generateCredentialsInWorker"`

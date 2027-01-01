@@ -20,6 +20,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/iac/modulemetadata"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
@@ -98,7 +99,10 @@ func (s *Service) PushVersion(ctx context.Context, pv registryapi.PushedVersion)
 		// The version is recorded PENDING, as its archive is set on a
 		// pending version alone, and is ACTIVE before the transaction
 		// commits, so no reader sees it PENDING.
-		return s.settled(ctx, v, StateActive)
+		if err := s.settled(ctx, v, StateActive); err != nil {
+			return err
+		}
+		return s.record(ctx, pv.By, audit.VersionPush, v)
 	})
 	if err != nil {
 		return Version{}, err //nolint:wrapcheck // each step in the transaction names itself

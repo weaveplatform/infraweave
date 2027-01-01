@@ -149,6 +149,8 @@ func newFixture(t *testing.T) *fixture {
 			OrganizationID: f.org,
 			AccountID:      f.acct,
 			Login:          login,
+			Source:         "api",
+			Identity:       login,
 		}
 	}
 	f.admin, f.reader, f.mover = principal("admin"), principal("reader"), principal("mover")
@@ -913,13 +915,13 @@ func (treeFails) Tree(context.Context, kernel.AccountID) ([]accessapi.SpaceNode,
 func TestAccRunnerImages(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	img := images.New(f.store)
+	img := images.New(f.store, f.db)
 	if got, err := img.Private(ctx, f.acct); err != nil || got != images.DefaultPrivate {
 		t.Errorf("Private with none set = %q, %v", got, err)
 	}
 	set, err := img.Set(
 		ctx,
-		f.acct,
+		f.admin,
 		images.Images{Private: ptr(" ghcr.io/acme/runner:1 "), Public: ptr("")},
 	)
 	if err != nil || *set.Private != "ghcr.io/acme/runner:1" || set.Public != nil {
@@ -928,13 +930,13 @@ func TestAccRunnerImages(t *testing.T) {
 	if got, err := img.Private(ctx, f.acct); err != nil || got != "ghcr.io/acme/runner:1" {
 		t.Errorf("Private = %q, %v", got, err)
 	}
-	if _, err := img.Set(ctx, f.acct, images.Images{}); err != nil {
+	if _, err := img.Set(ctx, f.admin, images.Images{}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := img.Private(ctx, f.acct); err != nil || got != images.DefaultPrivate {
 		t.Errorf("Private once cleared = %q, %v", got, err)
 	}
-	_, err = img.Set(ctx, f.acct, images.Images{
+	_, err = img.Set(ctx, f.admin, images.Images{
 		Private: ptr("two words"), Public: ptr(strings.Repeat("x", 256)),
 	})
 	inv, ok := errors.AsType[*kernel.Invalid](err)
@@ -946,7 +948,7 @@ func TestAccRunnerImages(t *testing.T) {
 	if _, err := img.Private(ctx, f.acct); err == nil {
 		t.Error("Private read a closed pool")
 	}
-	if _, err := img.Set(ctx, f.acct, images.Images{}); err == nil {
+	if _, err := img.Set(ctx, f.admin, images.Images{}); err == nil {
 		t.Error("Set wrote a closed pool")
 	}
 }

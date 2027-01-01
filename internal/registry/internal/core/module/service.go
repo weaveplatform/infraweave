@@ -9,6 +9,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
@@ -246,7 +247,10 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in CreateInput
 		if err := s.shareAccounts(ctx, p, m, in.Settings.SharedAccounts, "/updateInput/sharedAccounts"); err != nil {
 			return err
 		}
-		return s.changed(ctx, m.Account, m.ID)
+		if err := s.changed(ctx, m.Account, m.ID); err != nil {
+			return err
+		}
+		return audit.Change(ctx, p, audit.ModuleCreate, resource(m)) //nolint:wrapcheck // the trail names the write
 	})
 	return m, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -323,6 +327,11 @@ func (s *Service) require(ctx context.Context, p kernel.Principal, action access
 		return &Denied{Action: action}
 	}
 	return nil
+}
+
+// resource is m as an audit entry names it.
+func resource(m port.Module) kernel.AuditResource {
+	return audit.Resource("MODULE", m.ID, m.Slug, m.Name)
 }
 
 // changed tells every domain that hears of module writes of acct's module
