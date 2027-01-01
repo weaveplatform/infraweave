@@ -8,6 +8,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
+	"github.com/weaveplatform/infraweave/internal/platform/httpkit/strict"
 )
 
 // Destinations is what the operations on audit trail destinations call;
@@ -15,10 +16,10 @@ import (
 type Destinations interface {
 	List(ctx context.Context, account kernel.AccountID) ([]destinations.Destination, error)
 	Create(ctx context.Context, p kernel.Principal, in destinations.Input) (destinations.Destination, error)
-	Update(ctx context.Context, p kernel.Principal, id kernel.ULID, u destinations.Update) (destinations.Destination, error)
+	Update(ctx context.Context, p kernel.Principal, id kernel.ULID, expect kernel.Expect, u destinations.Update) (destinations.Destination, error)
 	Pause(ctx context.Context, p kernel.Principal, id kernel.ULID) (destinations.Destination, error)
 	Resume(ctx context.Context, p kernel.Principal, id kernel.ULID) (destinations.Destination, error)
-	Delete(ctx context.Context, p kernel.Principal, id kernel.ULID) error
+	Delete(ctx context.Context, p kernel.Principal, id kernel.ULID, expect kernel.Expect) error
 	Test(ctx context.Context, p kernel.Principal, id kernel.ULID) (*destinations.Failure, error)
 }
 
@@ -55,19 +56,54 @@ func (s Server) AuditTrailDestinationCreate(ctx context.Context, req api.AuditTr
 
 // AuditTrailDestinationUpdate changes the settings the caller names.
 func (s Server) AuditTrailDestinationUpdate(ctx context.Context, req api.AuditTrailDestinationUpdateRequestObject) (api.AuditTrailDestinationUpdateResponseObject, error) {
-	p, id, err := destination(ctx, req.AuditTrailDestinationId)
+	d, err := s.updateDestination(ctx, req.AuditTrailDestinationId, req.Params.IfMatch, *req.Body)
 	if err != nil {
 		return nil, err
 	}
-	u := destinations.Update{Endpoint: req.Body.Endpoint, BatchSize: req.Body.BatchSize, Set: headersOf(req.Body.SetHeaders)}
-	if req.Body.RemoveHeaderNames != nil {
-		u.Remove = *req.Body.RemoveHeaderNames
+	return api.AuditTrailDestinationUpdate200JSONResponse{
+		Body: destinationView(d), Headers: api.AuditTrailDestinationUpdate200ResponseHeaders{ETag: destinationETag(d)},
+	}, nil
+}
+
+// AuditTrailDestinationPatch changes the settings its merge patch names. The
+// update keeps what it isn't given, so the patch is applied to an empty one.
+func (s Server) AuditTrailDestinationPatch(ctx context.Context, req api.AuditTrailDestinationPatchRequestObject) (api.AuditTrailDestinationPatchResponseObject, error) {
+	var patch map[string]any
+	if req.Body != nil {
+		patch = *req.Body
 	}
-	d, err := s.destinations.Update(ctx, p, id, u)
+	body, err := strict.Patch(api.AuditTrailDestinationUpdateInput{}, patch)
 	if err != nil {
 		return nil, destinationError(err)
 	}
-	return api.AuditTrailDestinationUpdate200JSONResponse{Body: destinationView(d)}, nil
+	d, err := s.updateDestination(ctx, req.AuditTrailDestinationId, req.Params.IfMatch, body)
+	if err != nil {
+		return nil, err
+	}
+	return api.AuditTrailDestinationPatch200JSONResponse{
+		Body: destinationView(d), Headers: api.AuditTrailDestinationPatch200ResponseHeaders{ETag: destinationETag(d)},
+	}, nil
+}
+
+func (s Server) updateDestination(ctx context.Context, raw string, match *string, body api.AuditTrailDestinationUpdateInput) (destinations.Destination, error) {
+	p, id, err := destination(ctx, raw)
+	if err != nil {
+		return destinations.Destination{}, err
+	}
+	u := destinations.Update{Endpoint: body.Endpoint, BatchSize: body.BatchSize, Set: headersOf(body.SetHeaders)}
+	if body.RemoveHeaderNames != nil {
+		u.Remove = *body.RemoveHeaderNames
+	}
+	d, err := s.destinations.Update(ctx, p, id, strict.IfMatch(match), u)
+	if err != nil {
+		return destinations.Destination{}, destinationError(err)
+	}
+	return d, nil
+}
+
+func destinationETag(d destinations.Destination) *string {
+	tag := strict.ETag(d.Version)
+	return &tag
 }
 
 // AuditTrailDestinationPause pauses a destination.
@@ -102,7 +138,7 @@ func (s Server) AuditTrailDestinationDelete(ctx context.Context, req api.AuditTr
 	if err != nil {
 		return nil, err
 	}
-	if err := s.destinations.Delete(ctx, p, id); err != nil {
+	if err := s.destinations.Delete(ctx, p, id, strict.IfMatch(req.Params.IfMatch)); err != nil {
 		return nil, destinationError(err)
 	}
 	return api.AuditTrailDestinationDelete200JSONResponse{Body: id.String()}, nil

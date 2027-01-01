@@ -16,6 +16,7 @@ import (
 // shared are the actions several operations record: a full and a partial
 // update, one change through two routes, or a single and a batch form.
 var shared = []string{
+	"audit_trail_destination.update",
 	"account.delete",
 	"api_key.update",
 	"api_key_role_binding.create",

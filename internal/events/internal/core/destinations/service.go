@@ -89,12 +89,16 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in Input) (Des
 }
 
 // Update changes the destination id of p's account. It answers ErrChanged
-// when another caller changed it while its collector was tried. An update
-// that names nothing changes nothing.
-func (s *Service) Update(ctx context.Context, p kernel.Principal, id kernel.ULID, u Update) (Destination, error) {
+// when another caller changed it while its collector was tried, and
+// kernel.ErrStale when expect does not accept its version. An update that
+// names nothing changes nothing.
+func (s *Service) Update(ctx context.Context, p kernel.Principal, id kernel.ULID, expect kernel.Expect, u Update) (Destination, error) {
 	seen, err := s.d.Store.Destination(ctx, p.AccountID, id, webhooks.NoLock)
 	if err != nil {
 		return Destination{}, err //nolint:wrapcheck // the store names the read
+	}
+	if err := expect.Check(seen.Version); err != nil {
+		return Destination{}, err //nolint:wrapcheck // kernel.ErrStale, which the HTTP layer answers with 412
 	}
 	next, test, err := seen.with(u)
 	if err != nil {
@@ -109,6 +113,9 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, id kernel.ULID
 		}
 	}
 	return s.change(ctx, p, id, audit.AuditTrailDestinationUpdate, func(ctx context.Context, d *Destination) (bool, error) {
+		if err := expect.Check(d.Version); err != nil {
+			return false, err //nolint:wrapcheck // as above
+		}
 		if d.Version != seen.Version {
 			return false, ErrChanged
 		}
@@ -150,12 +157,16 @@ func (s *Service) Resume(ctx context.Context, p kernel.Principal, id kernel.ULID
 	})
 }
 
-// Delete deletes the destination id of p's account.
-func (s *Service) Delete(ctx context.Context, p kernel.Principal, id kernel.ULID) error {
+// Delete deletes the destination id of p's account; kernel.ErrStale when
+// expect does not accept its version.
+func (s *Service) Delete(ctx context.Context, p kernel.Principal, id kernel.ULID, expect kernel.Expect) error {
 	return s.d.Atomic(ctx, func(ctx context.Context) error {
 		d, err := s.d.Store.Destination(ctx, p.AccountID, id, webhooks.Update)
 		if err != nil {
 			return err //nolint:wrapcheck // the store names the read
+		}
+		if err := expect.Check(d.Version); err != nil {
+			return err //nolint:wrapcheck // kernel.ErrStale, which the HTTP layer answers with 412
 		}
 		if err := s.d.Store.DeleteDestination(ctx, d.Account, d.ID); err != nil {
 			return err //nolint:wrapcheck // the store names the write

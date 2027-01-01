@@ -113,7 +113,7 @@ components:
             - AuditTrailAccountMetadata
           type: string
         subdomain:
-          description: The subdomain of the Spacelift account.
+          description: The subdomain of the infraweave account.
           type: string
       required:
         - kind
@@ -366,6 +366,7 @@ components:
       type: object
       x-graphql-type: AuditTrailDestination
     AuditTrailDestinationCreateInput:
+      additionalProperties: false
       properties:
         batchSize:
           default: 100
@@ -449,6 +450,7 @@ components:
       type: object
       x-graphql-type: AuditTrailDestinationTestResult
     AuditTrailDestinationUpdateInput:
+      additionalProperties: false
       properties:
         batchSize:
           description: New largest number of audit events in one request to the endpoint.
@@ -1643,11 +1645,7 @@ components:
       additionalProperties: false
       properties:
         customHeaders:
-          allOf:
-            - $ref: '#/components/schemas/StringMapInput'
-          description: Map of key values strings, that will be passed as headers with audit trail call.
-          x-terraform:
-            - spacelift_audit_trail_webhook.custom_headers
+          $ref: '#/components/schemas/StringMapInput'
         enabled:
           description: Enable or disable audit trail.
           type: boolean
@@ -1906,6 +1904,7 @@ paths:
           schema:
             type: string
           x-graphql-arg: id
+        - $ref: '#/components/parameters/IfMatch'
       responses:
         "200":
           content:
@@ -1922,6 +1921,8 @@ paths:
               $ref: '#/components/headers/RateLimitReset'
         "404":
           $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
         "429":
           $ref: '#/components/responses/TooManyRequests'
         "503":
@@ -1937,8 +1938,78 @@ paths:
         type: Mutation
       x-infraweave-cost: standard
       x-infraweave-divergence:
+        - if-match
         - rate-limit
       x-rest-style: delete
+    patch:
+      description: |-
+        Changes the settings that a JSON Merge Patch (RFC 7396) of
+        AuditTrailDestinationUpdateInput names and keeps the rest, a null one
+        included. It runs through auditTrailDestinationUpdate, so it is checked and
+        saved as the PUT is.
+      operationId: auditTrailDestinationPatch
+      x-infraweave-audit-action: audit_trail_destination.update
+      x-infraweave-audit-resource-type: AUDIT_TRAIL_DESTINATION
+      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: '#/components/schemas/MergePatch'
+        description: A JSON Merge Patch of AuditTrailDestinationUpdateInput.
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestination'
+          description: The auditTrailDestinationUpdate result.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Patch Audit Trail Destination
+      tags:
+        - Audit Trail
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - if-match
+        - merge-patch
+        - rate-limit
+      x-upstream: none
     put:
       description: |-
         Changes the settings the body names and keeps the rest. A change of the
@@ -1957,6 +2028,7 @@ paths:
           schema:
             type: string
           x-graphql-arg: id
+        - $ref: '#/components/parameters/IfMatch'
       requestBody:
         content:
           application/json:
@@ -1972,6 +2044,8 @@ paths:
                 $ref: '#/components/schemas/AuditTrailDestination'
           description: The auditTrailDestinationUpdate result.
           headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
             X-RateLimit-Limit:
               $ref: '#/components/headers/RateLimitLimit'
             X-RateLimit-Remaining:
@@ -1980,6 +2054,8 @@ paths:
               $ref: '#/components/headers/RateLimitReset'
         "404":
           $ref: '#/components/responses/NotFound'
+        "412":
+          $ref: '#/components/responses/PreconditionFailed'
         "429":
           $ref: '#/components/responses/TooManyRequests'
         "503":
@@ -1995,6 +2071,8 @@ paths:
         type: Mutation
       x-infraweave-cost: standard
       x-infraweave-divergence:
+        - if-match
+        - merge-patch
         - rate-limit
       x-rest-style: update
   /audit-trail-destinations/{auditTrailDestinationId}/pause:

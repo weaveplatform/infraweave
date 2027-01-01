@@ -5183,7 +5183,7 @@ type AuditTrailAccountMetadata struct {
 	// Kind The concrete type, for union and interface responses.
 	Kind AuditTrailAccountMetadataKind `json:"kind"`
 
-	// Subdomain The subdomain of the Spacelift account.
+	// Subdomain The subdomain of the infraweave account.
 	Subdomain string `json:"subdomain"`
 }
 
@@ -6154,7 +6154,6 @@ type AuditTrailWebhookDeleteHeadersInput struct {
 
 // AuditTrailWebhookInput defines model for AuditTrailWebhookInput.
 type AuditTrailWebhookInput struct {
-	// CustomHeaders Map of key values strings, that will be passed as headers with audit trail call.
 	CustomHeaders *StringMapInput `json:"customHeaders,omitempty"`
 
 	// Enabled Enable or disable audit trail.
@@ -16916,6 +16915,27 @@ type AuditTrailDestinationCreateParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// AuditTrailDestinationDeleteParams defines parameters for AuditTrailDestinationDelete.
+type AuditTrailDestinationDeleteParams struct {
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// AuditTrailDestinationPatchParams defines parameters for AuditTrailDestinationPatch.
+type AuditTrailDestinationPatchParams struct {
+	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// AuditTrailDestinationUpdateParams defines parameters for AuditTrailDestinationUpdate.
+type AuditTrailDestinationUpdateParams struct {
+	// IfMatch The ETag of the version the change was made against, or *. When the entity has changed since, the request answers 412 precondition-failed and changes nothing. Without it, the last write wins.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
 // AuditTrailDestinationPauseParams defines parameters for AuditTrailDestinationPause.
 type AuditTrailDestinationPauseParams struct {
 	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
@@ -19609,6 +19629,9 @@ type ApiKeyUpdateJSONRequestBody = ApiKeyUpdateInput
 
 // AuditTrailDestinationCreateJSONRequestBody defines body for AuditTrailDestinationCreate for application/json ContentType.
 type AuditTrailDestinationCreateJSONRequestBody = AuditTrailDestinationCreateInput
+
+// AuditTrailDestinationPatchApplicationMergePatchPlusJSONRequestBody defines body for AuditTrailDestinationPatch for application/merge-patch+json ContentType.
+type AuditTrailDestinationPatchApplicationMergePatchPlusJSONRequestBody = MergePatch
 
 // AuditTrailDestinationUpdateJSONRequestBody defines body for AuditTrailDestinationUpdate for application/json ContentType.
 type AuditTrailDestinationUpdateJSONRequestBody = AuditTrailDestinationUpdateInput
@@ -24843,7 +24866,31 @@ type ClientInterface interface {
 	// Deletes a destination and answers its ID.
 	//
 	// Corresponds with DELETE /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationDelete` operationId).
-	AuditTrailDestinationDelete(ctx context.Context, auditTrailDestinationId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AuditTrailDestinationDelete(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AuditTrailDestinationPatchWithBody Patch Audit Trail Destination
+	//
+	// Changes the settings that a JSON Merge Patch (RFC 7396) of
+	// AuditTrailDestinationUpdateInput names and keeps the rest, a null one
+	// included. It runs through auditTrailDestinationUpdate, so it is checked and
+	// saved as the PUT is.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationPatch` operationId).
+	AuditTrailDestinationPatchWithBody(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AuditTrailDestinationPatchWithApplicationMergePatchPlusJSONBody Patch Audit Trail Destination
+	//
+	// Changes the settings that a JSON Merge Patch (RFC 7396) of
+	// AuditTrailDestinationUpdateInput names and keeps the rest, a null one
+	// included. It runs through auditTrailDestinationUpdate, so it is checked and
+	// saved as the PUT is.
+	//
+	// Takes a body of the `application/merge-patch+json` content type.
+	//
+	// Corresponds with PATCH /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationPatch` operationId).
+	AuditTrailDestinationPatchWithApplicationMergePatchPlusJSONBody(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationPatchParams, body AuditTrailDestinationPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AuditTrailDestinationUpdateWithBody Update Audit Trail Destination
 	//
@@ -24853,7 +24900,7 @@ type ClientInterface interface {
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationUpdate` operationId).
-	AuditTrailDestinationUpdateWithBody(ctx context.Context, auditTrailDestinationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AuditTrailDestinationUpdateWithBody(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AuditTrailDestinationUpdate Update Audit Trail Destination
 	//
@@ -24863,7 +24910,7 @@ type ClientInterface interface {
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with PUT /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationUpdate` operationId).
-	AuditTrailDestinationUpdate(ctx context.Context, auditTrailDestinationId string, body AuditTrailDestinationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AuditTrailDestinationUpdate(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationUpdateParams, body AuditTrailDestinationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AuditTrailDestinationPause Pause Audit Trail Destination
 	//
@@ -32752,8 +32799,52 @@ func (c *Client) AuditTrailDestinationCreate(ctx context.Context, params *AuditT
 // Deletes a destination and answers its ID.
 //
 // Corresponds with DELETE /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationDelete` operationId).
-func (c *Client) AuditTrailDestinationDelete(ctx context.Context, auditTrailDestinationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAuditTrailDestinationDeleteRequest(c.Server, auditTrailDestinationId)
+func (c *Client) AuditTrailDestinationDelete(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationDeleteParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAuditTrailDestinationDeleteRequest(c.Server, auditTrailDestinationId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AuditTrailDestinationPatchWithBody Patch Audit Trail Destination
+//
+// Changes the settings that a JSON Merge Patch (RFC 7396) of
+// AuditTrailDestinationUpdateInput names and keeps the rest, a null one
+// included. It runs through auditTrailDestinationUpdate, so it is checked and
+// saved as the PUT is.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationPatch` operationId).
+func (c *Client) AuditTrailDestinationPatchWithBody(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAuditTrailDestinationPatchRequestWithBody(c.Server, auditTrailDestinationId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AuditTrailDestinationPatchWithApplicationMergePatchPlusJSONBody Patch Audit Trail Destination
+//
+// Changes the settings that a JSON Merge Patch (RFC 7396) of
+// AuditTrailDestinationUpdateInput names and keeps the rest, a null one
+// included. It runs through auditTrailDestinationUpdate, so it is checked and
+// saved as the PUT is.
+//
+// Takes a body of the `application/merge-patch+json` content type.
+//
+// Corresponds with PATCH /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationPatch` operationId).
+func (c *Client) AuditTrailDestinationPatchWithApplicationMergePatchPlusJSONBody(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationPatchParams, body AuditTrailDestinationPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAuditTrailDestinationPatchRequestWithApplicationMergePatchPlusJSONBody(c.Server, auditTrailDestinationId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -32772,8 +32863,8 @@ func (c *Client) AuditTrailDestinationDelete(ctx context.Context, auditTrailDest
 // Takes any type of body and a specified content type.
 //
 // Corresponds with PUT /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationUpdate` operationId).
-func (c *Client) AuditTrailDestinationUpdateWithBody(ctx context.Context, auditTrailDestinationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAuditTrailDestinationUpdateRequestWithBody(c.Server, auditTrailDestinationId, contentType, body)
+func (c *Client) AuditTrailDestinationUpdateWithBody(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAuditTrailDestinationUpdateRequestWithBody(c.Server, auditTrailDestinationId, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -32792,8 +32883,8 @@ func (c *Client) AuditTrailDestinationUpdateWithBody(ctx context.Context, auditT
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with PUT /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationUpdate` operationId).
-func (c *Client) AuditTrailDestinationUpdate(ctx context.Context, auditTrailDestinationId string, body AuditTrailDestinationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAuditTrailDestinationUpdateRequest(c.Server, auditTrailDestinationId, body)
+func (c *Client) AuditTrailDestinationUpdate(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationUpdateParams, body AuditTrailDestinationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAuditTrailDestinationUpdateRequest(c.Server, auditTrailDestinationId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -49812,7 +49903,7 @@ func NewAuditTrailDestinationCreateRequestWithBody(server string, params *AuditT
 }
 
 // NewAuditTrailDestinationDeleteRequest constructs an http.Request for the AuditTrailDestinationDelete method
-func NewAuditTrailDestinationDeleteRequest(server string, auditTrailDestinationId string) (*http.Request, error) {
+func NewAuditTrailDestinationDeleteRequest(server string, auditTrailDestinationId string, params *AuditTrailDestinationDeleteParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -49842,22 +49933,110 @@ func NewAuditTrailDestinationDeleteRequest(server string, auditTrailDestinationI
 		return nil, err
 	}
 
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
 	return req, nil
 }
 
-// NewAuditTrailDestinationUpdateRequest calls the generic AuditTrailDestinationUpdate builder with application/json body
-func NewAuditTrailDestinationUpdateRequest(server string, auditTrailDestinationId string, body AuditTrailDestinationUpdateJSONRequestBody) (*http.Request, error) {
+// NewAuditTrailDestinationPatchRequestWithApplicationMergePatchPlusJSONBody calls the generic AuditTrailDestinationPatch builder with application/merge-patch+json body
+func NewAuditTrailDestinationPatchRequestWithApplicationMergePatchPlusJSONBody(server string, auditTrailDestinationId string, params *AuditTrailDestinationPatchParams, body AuditTrailDestinationPatchApplicationMergePatchPlusJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewAuditTrailDestinationUpdateRequestWithBody(server, auditTrailDestinationId, "application/json", bodyReader)
+	return NewAuditTrailDestinationPatchRequestWithBody(server, auditTrailDestinationId, params, "application/merge-patch+json", bodyReader)
+}
+
+// NewAuditTrailDestinationPatchRequestWithBody constructs an http.Request for the AuditTrailDestinationPatch method, with any body, and a specified content type
+func NewAuditTrailDestinationPatchRequestWithBody(server string, auditTrailDestinationId string, params *AuditTrailDestinationPatchParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "auditTrailDestinationId", auditTrailDestinationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/audit-trail-destinations/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IdempotencyKey != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", *params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Idempotency-Key", headerParam0)
+		}
+
+		if params.IfMatch != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewAuditTrailDestinationUpdateRequest calls the generic AuditTrailDestinationUpdate builder with application/json body
+func NewAuditTrailDestinationUpdateRequest(server string, auditTrailDestinationId string, params *AuditTrailDestinationUpdateParams, body AuditTrailDestinationUpdateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAuditTrailDestinationUpdateRequestWithBody(server, auditTrailDestinationId, params, "application/json", bodyReader)
 }
 
 // NewAuditTrailDestinationUpdateRequestWithBody constructs an http.Request for the AuditTrailDestinationUpdate method, with any body, and a specified content type
-func NewAuditTrailDestinationUpdateRequestWithBody(server string, auditTrailDestinationId string, contentType string, body io.Reader) (*http.Request, error) {
+func NewAuditTrailDestinationUpdateRequestWithBody(server string, auditTrailDestinationId string, params *AuditTrailDestinationUpdateParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -49888,6 +50067,21 @@ func NewAuditTrailDestinationUpdateRequestWithBody(server string, auditTrailDest
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -80148,7 +80342,31 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationDelete` operationId).
-	AuditTrailDestinationDeleteWithResponse(ctx context.Context, auditTrailDestinationId string, reqEditors ...RequestEditorFn) (*AuditTrailDestinationDeleteResponse, error)
+	AuditTrailDestinationDeleteWithResponse(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationDeleteParams, reqEditors ...RequestEditorFn) (*AuditTrailDestinationDeleteResponse, error)
+
+	// AuditTrailDestinationPatchWithBodyWithResponse Patch Audit Trail Destination
+	//
+	// Changes the settings that a JSON Merge Patch (RFC 7396) of
+	// AuditTrailDestinationUpdateInput names and keeps the rest, a null one
+	// included. It runs through auditTrailDestinationUpdate, so it is checked and
+	// saved as the PUT is.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationPatch` operationId).
+	AuditTrailDestinationPatchWithBodyWithResponse(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AuditTrailDestinationPatchResponse, error)
+
+	// AuditTrailDestinationPatchWithApplicationMergePatchPlusJSONBodyWithResponse Patch Audit Trail Destination
+	//
+	// Changes the settings that a JSON Merge Patch (RFC 7396) of
+	// AuditTrailDestinationUpdateInput names and keeps the rest, a null one
+	// included. It runs through auditTrailDestinationUpdate, so it is checked and
+	// saved as the PUT is.
+	//
+	// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationPatch` operationId).
+	AuditTrailDestinationPatchWithApplicationMergePatchPlusJSONBodyWithResponse(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationPatchParams, body AuditTrailDestinationPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*AuditTrailDestinationPatchResponse, error)
 
 	// AuditTrailDestinationUpdateWithBodyWithResponse Update Audit Trail Destination
 	//
@@ -80158,7 +80376,7 @@ type ClientWithResponsesInterface interface {
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationUpdate` operationId).
-	AuditTrailDestinationUpdateWithBodyWithResponse(ctx context.Context, auditTrailDestinationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AuditTrailDestinationUpdateResponse, error)
+	AuditTrailDestinationUpdateWithBodyWithResponse(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AuditTrailDestinationUpdateResponse, error)
 
 	// AuditTrailDestinationUpdateWithResponse Update Audit Trail Destination
 	//
@@ -80168,7 +80386,7 @@ type ClientWithResponsesInterface interface {
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationUpdate` operationId).
-	AuditTrailDestinationUpdateWithResponse(ctx context.Context, auditTrailDestinationId string, body AuditTrailDestinationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*AuditTrailDestinationUpdateResponse, error)
+	AuditTrailDestinationUpdateWithResponse(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationUpdateParams, body AuditTrailDestinationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*AuditTrailDestinationUpdateResponse, error)
 
 	// AuditTrailDestinationPauseWithResponse Pause Audit Trail Destination
 	//
@@ -92347,6 +92565,8 @@ type AuditTrailDestinationDeleteResponse struct {
 	JSON200 *string
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
 	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
 	ApplicationproblemJSON429 *TooManyRequests
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -92369,6 +92589,11 @@ func (r AuditTrailDestinationDeleteResponse) GetJSON200() *string {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r AuditTrailDestinationDeleteResponse) GetApplicationproblemJSON404() *NotFound {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r AuditTrailDestinationDeleteResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
@@ -92415,8 +92640,126 @@ func (r AuditTrailDestinationDeleteResponse) ContentType() string {
 	return ""
 }
 
+// AuditTrailDestinationPatchResponse200Headers the declared response headers of an HTTP 200 response for AuditTrailDestinationPatch
+type AuditTrailDestinationPatchResponse200Headers struct {
+	ETag                *string
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// AuditTrailDestinationPatchResponse429Headers the declared response headers of an HTTP 429 response for AuditTrailDestinationPatch
+type AuditTrailDestinationPatchResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// AuditTrailDestinationPatchResponse503Headers the declared response headers of an HTTP 503 response for AuditTrailDestinationPatch
+type AuditTrailDestinationPatchResponse503Headers struct {
+	RetryAfter *int
+}
+
+type AuditTrailDestinationPatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AuditTrailDestination
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *IdempotencyConflict
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *IdempotencyMismatch
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *AuditTrailDestinationPatchResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *AuditTrailDestinationPatchResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *AuditTrailDestinationPatchResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AuditTrailDestinationPatchResponse) GetJSON200() *AuditTrailDestination {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AuditTrailDestinationPatchResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AuditTrailDestinationPatchResponse) GetApplicationproblemJSON409() *IdempotencyConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r AuditTrailDestinationPatchResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r AuditTrailDestinationPatchResponse) GetApplicationproblemJSON422() *IdempotencyMismatch {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r AuditTrailDestinationPatchResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r AuditTrailDestinationPatchResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AuditTrailDestinationPatchResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AuditTrailDestinationPatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AuditTrailDestinationPatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AuditTrailDestinationPatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AuditTrailDestinationPatchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // AuditTrailDestinationUpdateResponse200Headers the declared response headers of an HTTP 200 response for AuditTrailDestinationUpdate
 type AuditTrailDestinationUpdateResponse200Headers struct {
+	ETag                *string
 	XRateLimitLimit     *int
 	XRateLimitRemaining *int
 	XRateLimitReset     *int
@@ -92442,6 +92785,8 @@ type AuditTrailDestinationUpdateResponse struct {
 	JSON200 *AuditTrailDestination
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
 	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
 	ApplicationproblemJSON429 *TooManyRequests
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -92464,6 +92809,11 @@ func (r AuditTrailDestinationUpdateResponse) GetJSON200() *AuditTrailDestination
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r AuditTrailDestinationUpdateResponse) GetApplicationproblemJSON404() *NotFound {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r AuditTrailDestinationUpdateResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
@@ -150028,12 +150378,48 @@ func (c *ClientWithResponses) AuditTrailDestinationCreateWithResponse(ctx contex
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with DELETE /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationDelete` operationId).
-func (c *ClientWithResponses) AuditTrailDestinationDeleteWithResponse(ctx context.Context, auditTrailDestinationId string, reqEditors ...RequestEditorFn) (*AuditTrailDestinationDeleteResponse, error) {
-	rsp, err := c.AuditTrailDestinationDelete(ctx, auditTrailDestinationId, reqEditors...)
+func (c *ClientWithResponses) AuditTrailDestinationDeleteWithResponse(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationDeleteParams, reqEditors ...RequestEditorFn) (*AuditTrailDestinationDeleteResponse, error) {
+	rsp, err := c.AuditTrailDestinationDelete(ctx, auditTrailDestinationId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseAuditTrailDestinationDeleteResponse(rsp)
+}
+
+// AuditTrailDestinationPatchWithBodyWithResponse Patch Audit Trail Destination
+//
+// Changes the settings that a JSON Merge Patch (RFC 7396) of
+// AuditTrailDestinationUpdateInput names and keeps the rest, a null one
+// included. It runs through auditTrailDestinationUpdate, so it is checked and
+// saved as the PUT is.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationPatch` operationId).
+func (c *ClientWithResponses) AuditTrailDestinationPatchWithBodyWithResponse(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationPatchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AuditTrailDestinationPatchResponse, error) {
+	rsp, err := c.AuditTrailDestinationPatchWithBody(ctx, auditTrailDestinationId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAuditTrailDestinationPatchResponse(rsp)
+}
+
+// AuditTrailDestinationPatchWithApplicationMergePatchPlusJSONBodyWithResponse Patch Audit Trail Destination
+//
+// Changes the settings that a JSON Merge Patch (RFC 7396) of
+// AuditTrailDestinationUpdateInput names and keeps the rest, a null one
+// included. It runs through auditTrailDestinationUpdate, so it is checked and
+// saved as the PUT is.
+//
+// Takes a body of the `application/merge-patch+json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationPatch` operationId).
+func (c *ClientWithResponses) AuditTrailDestinationPatchWithApplicationMergePatchPlusJSONBodyWithResponse(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationPatchParams, body AuditTrailDestinationPatchApplicationMergePatchPlusJSONRequestBody, reqEditors ...RequestEditorFn) (*AuditTrailDestinationPatchResponse, error) {
+	rsp, err := c.AuditTrailDestinationPatchWithApplicationMergePatchPlusJSONBody(ctx, auditTrailDestinationId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAuditTrailDestinationPatchResponse(rsp)
 }
 
 // AuditTrailDestinationUpdateWithBodyWithResponse Update Audit Trail Destination
@@ -150044,8 +150430,8 @@ func (c *ClientWithResponses) AuditTrailDestinationDeleteWithResponse(ctx contex
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PUT /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationUpdate` operationId).
-func (c *ClientWithResponses) AuditTrailDestinationUpdateWithBodyWithResponse(ctx context.Context, auditTrailDestinationId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AuditTrailDestinationUpdateResponse, error) {
-	rsp, err := c.AuditTrailDestinationUpdateWithBody(ctx, auditTrailDestinationId, contentType, body, reqEditors...)
+func (c *ClientWithResponses) AuditTrailDestinationUpdateWithBodyWithResponse(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationUpdateParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AuditTrailDestinationUpdateResponse, error) {
+	rsp, err := c.AuditTrailDestinationUpdateWithBody(ctx, auditTrailDestinationId, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -150060,8 +150446,8 @@ func (c *ClientWithResponses) AuditTrailDestinationUpdateWithBodyWithResponse(ct
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with PUT /audit-trail-destinations/{auditTrailDestinationId} (the `AuditTrailDestinationUpdate` operationId).
-func (c *ClientWithResponses) AuditTrailDestinationUpdateWithResponse(ctx context.Context, auditTrailDestinationId string, body AuditTrailDestinationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*AuditTrailDestinationUpdateResponse, error) {
-	rsp, err := c.AuditTrailDestinationUpdate(ctx, auditTrailDestinationId, body, reqEditors...)
+func (c *ClientWithResponses) AuditTrailDestinationUpdateWithResponse(ctx context.Context, auditTrailDestinationId string, params *AuditTrailDestinationUpdateParams, body AuditTrailDestinationUpdateJSONRequestBody, reqEditors ...RequestEditorFn) (*AuditTrailDestinationUpdateResponse, error) {
+	rsp, err := c.AuditTrailDestinationUpdate(ctx, auditTrailDestinationId, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -168294,6 +168680,13 @@ func ParseAuditTrailDestinationDeleteResponse(rsp *http.Response) (*AuditTrailDe
 		}
 		response.ApplicationproblemJSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest TooManyRequests
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -168388,6 +168781,156 @@ func ParseAuditTrailDestinationDeleteResponse(rsp *http.Response) (*AuditTrailDe
 	return response, nil
 }
 
+// ParseAuditTrailDestinationPatchResponse parses an HTTP response from a AuditTrailDestinationPatchWithResponse call
+func ParseAuditTrailDestinationPatchResponse(rsp *http.Response) (*AuditTrailDestinationPatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AuditTrailDestinationPatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AuditTrailDestination
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest IdempotencyConflict
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest IdempotencyMismatch
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers AuditTrailDestinationPatchResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers AuditTrailDestinationPatchResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers AuditTrailDestinationPatchResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseAuditTrailDestinationUpdateResponse parses an HTTP response from a AuditTrailDestinationUpdateWithResponse call
 func ParseAuditTrailDestinationUpdateResponse(rsp *http.Response) (*AuditTrailDestinationUpdateResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -168416,6 +168959,13 @@ func ParseAuditTrailDestinationUpdateResponse(rsp *http.Response) (*AuditTrailDe
 		}
 		response.ApplicationproblemJSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest TooManyRequests
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -168442,6 +168992,13 @@ func ParseAuditTrailDestinationUpdateResponse(rsp *http.Response) (*AuditTrailDe
 	switch {
 	case rsp.StatusCode == 200:
 		var headers AuditTrailDestinationUpdateResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
 		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

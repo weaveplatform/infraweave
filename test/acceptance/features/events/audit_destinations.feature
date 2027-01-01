@@ -14,7 +14,7 @@ Feature: The audit trail's OpenTelemetry destinations
       And the accountAdmin key is exchanged through A for token "h"
       And a webhook receiver "hook"
 
-    @op:auditTrailDestinationCreate @op:auditTrailDestinations @op:auditTrailDestinationUpdate @op:auditTrailDestinationDelete @case:success
+    @op:auditTrailDestinationCreate @op:auditTrailDestinations @op:auditTrailDestinationUpdate @op:auditTrailDestinationPatch @op:auditTrailDestinationDelete @case:success
     Scenario: A destination gets every entry from its own creation on
       When token "h" sends "POST /api/v1/audit-trail-destinations" with '{"endpoint":"{hook}/v1/logs","headers":{"entries":[{"key":"X-Api-Key","value":"first-header-value"}]}}' through A
       Then it answers 201
@@ -37,7 +37,7 @@ Feature: The audit trail's OpenTelemetry destinations
       And the answer's batchSize is '7'
       And the answer's headerNames is '["x-api-key","x-team"]'
       And the receiver "hook" has eventually collected the batches "test;audit_trail_destination.create;Team;test;audit_trail_destination.update"
-      When token "h" sends "PUT /api/v1/audit-trail-destinations/{logs}" with '{"removeHeaderNames":["X-API-KEY"]}' through A
+      When token "h" sends "PATCH /api/v1/audit-trail-destinations/{logs}" with '{"removeHeaderNames":["X-API-KEY"],"batchSize":null}' through A
       Then it answers 200
       And the answer's headerNames is '["x-team"]'
       When token "h" sends "DELETE /api/v1/audit-trail-destinations/{logs}" through B
@@ -47,6 +47,23 @@ Feature: The audit trail's OpenTelemetry destinations
       And the answer is '[]'
       And no answer of the scenario, log line of A or B, audit entry or event holds "first-header-value"
       And no answer of the scenario, log line of A or B, audit entry or event holds "second-header-value"
+
+    @op:auditTrailDestinationUpdate @op:auditTrailDestinationPatch @op:auditTrailDestinationDelete @case:failure
+    Scenario: A change of a version the destination has moved past is refused
+      Given token "h" sends "POST /api/v1/audit-trail-destinations" with '{"endpoint":"{hook}"}' through A
+      And the answer's id names "logs"
+      And token "h" sends "PATCH /api/v1/audit-trail-destinations/{logs}" with '{"batchSize":5}' through B
+      And the answer's ETag is kept as "first"
+      When token "h" sends "PUT /api/v1/audit-trail-destinations/{logs}" with '{"batchSize":6}' if matching the ETag "first" through A
+      Then it answers 200
+      When token "h" sends "PUT /api/v1/audit-trail-destinations/{logs}" with '{"batchSize":7}' if matching the ETag "first" through B
+      Then it answers a 412 problem "precondition-failed"
+      When token "h" sends "PATCH /api/v1/audit-trail-destinations/{logs}" with '{"batchSize":7}' if matching the ETag "first" through A
+      Then it answers a 412 problem "precondition-failed"
+      When token "h" sends "DELETE /api/v1/audit-trail-destinations/{logs}" if matching the ETag "first" through B
+      Then it answers a 412 problem "precondition-failed"
+      When token "h" sends "GET /api/v1/audit-trail-destinations" through A
+      Then the answer's 0.batchSize is '6'
 
     @op:auditTrailDestinationUpdate @case:failure
     Scenario: A header reaches no other server than the one it was given for
@@ -78,26 +95,28 @@ Feature: The audit trail's OpenTelemetry destinations
       And the problem's detail names "blocked"
       And the receiver "inside" got 0 requests
       And "POST /api/v1/audit-trail-destinations" through A with token "h" and '{"endpoint":"not a url"}' answers a 422 problem "validation-failed"
-      And "POST /api/v1/audit-trail-destinations" through A with token "h" and '{"endpoint":"https://otel.example.com","batchSize":1001}' answers a 422 problem "validation-failed"
+      And "POST /api/v1/audit-trail-destinations" through A with token "h" and '{"endpoint":"https://otel.example.com","batchSize":1001}' answers a 400 problem "invalid-request"
       And "POST /api/v1/audit-trail-destinations" through A with token "h" and '{"endpoint":"https://otel.example.com","headers":{"entries":[{"key":"Content-Type","value":"b"}]}}' answers a 422 problem "validation-failed"
       When token "h" sends "GET /api/v1/audit-trail-destinations" through B
       Then it answers 200
       And the answer is '[]'
 
-    @op:auditTrailDestinationUpdate @op:auditTrailDestinationDelete @op:auditTrailDestinationPause @op:auditTrailDestinationResume @op:auditTrailDestinationTest @case:failure
+    @op:auditTrailDestinationUpdate @op:auditTrailDestinationPatch @op:auditTrailDestinationDelete @op:auditTrailDestinationPause @op:auditTrailDestinationResume @op:auditTrailDestinationTest @case:failure
     Scenario: A destination the account does not have is not found
       Then "PUT /api/v1/audit-trail-destinations/01KACME0000000000000000009" through A with token "h" and '{"batchSize":1}' answers a 404 problem "not-found"
+      And "PATCH /api/v1/audit-trail-destinations/01KACME0000000000000000009" through B with token "h" and '{"batchSize":1}' answers a 404 problem "not-found"
       And "DELETE /api/v1/audit-trail-destinations/nowhere" through B with token "h" answers a 404 problem "not-found"
       And "POST /api/v1/audit-trail-destinations/01KACME0000000000000000009/pause" through A with token "h" answers a 404 problem "not-found"
       And "POST /api/v1/audit-trail-destinations/01KACME0000000000000000009/resume" through B with token "h" answers a 404 problem "not-found"
       And "POST /api/v1/audit-trail-destinations/01KACME0000000000000000009/test" through A with token "h" answers a 404 problem "not-found"
 
-    @op:auditTrailDestinations @op:auditTrailDestinationCreate @op:auditTrailDestinationUpdate @op:auditTrailDestinationDelete @op:auditTrailDestinationPause @op:auditTrailDestinationResume @op:auditTrailDestinationTest @case:denial
+    @op:auditTrailDestinations @op:auditTrailDestinationCreate @op:auditTrailDestinationUpdate @op:auditTrailDestinationPatch @op:auditTrailDestinationDelete @op:auditTrailDestinationPause @op:auditTrailDestinationResume @op:auditTrailDestinationTest @case:denial
     Scenario: Only an account admin reads or changes destinations
       Given the noRole key is exchanged through A for token "m"
       Then "GET /api/v1/audit-trail-destinations" through A with token "m" answers a 403 problem "forbidden"
       And "POST /api/v1/audit-trail-destinations" through B with token "m" and '{"endpoint":"https://otel.example.com"}' answers a 403 problem "forbidden"
       And "PUT /api/v1/audit-trail-destinations/01KACME0000000000000000009" through A with token "m" and '{"batchSize":1}' answers a 403 problem "forbidden"
+      And "PATCH /api/v1/audit-trail-destinations/01KACME0000000000000000009" through B with token "m" and '{"batchSize":1}' answers a 403 problem "forbidden"
       And "DELETE /api/v1/audit-trail-destinations/01KACME0000000000000000009" through B with token "m" answers a 403 problem "forbidden"
       And "POST /api/v1/audit-trail-destinations/01KACME0000000000000000009/pause" through A with token "m" answers a 403 problem "forbidden"
       And "POST /api/v1/audit-trail-destinations/01KACME0000000000000000009/resume" through B with token "m" answers a 403 problem "forbidden"

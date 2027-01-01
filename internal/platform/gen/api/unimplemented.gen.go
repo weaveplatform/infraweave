@@ -214,6 +214,10 @@ func (UnimplementedStrict) AuditTrailDestinationDelete(context.Context, AuditTra
 	return nil, &problem.NotImplementedError{OperationID: "auditTrailDestinationDelete", Route: "DELETE /audit-trail-destinations/{auditTrailDestinationId}"}
 }
 
+func (UnimplementedStrict) AuditTrailDestinationPatch(context.Context, AuditTrailDestinationPatchRequestObject) (AuditTrailDestinationPatchResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "auditTrailDestinationPatch", Route: "PATCH /audit-trail-destinations/{auditTrailDestinationId}"}
+}
+
 func (UnimplementedStrict) AuditTrailDestinationUpdate(context.Context, AuditTrailDestinationUpdateRequestObject) (AuditTrailDestinationUpdateResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "auditTrailDestinationUpdate", Route: "PUT /audit-trail-destinations/{auditTrailDestinationId}"}
 }
