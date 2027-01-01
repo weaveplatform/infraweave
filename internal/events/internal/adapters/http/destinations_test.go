@@ -40,7 +40,7 @@ func (c collectors) Create(_ context.Context, _ kernel.Principal, in destination
 	return stuck, c.err
 }
 
-func (c collectors) Update(_ context.Context, _ kernel.Principal, _ kernel.ULID, u destinations.Update) (destinations.Destination, error) {
+func (c collectors) Update(_ context.Context, _ kernel.Principal, _ kernel.ULID, _ kernel.Expect, u destinations.Update) (destinations.Destination, error) {
 	if c.updated != nil {
 		*c.updated = u
 	}
@@ -55,7 +55,9 @@ func (c collectors) Resume(context.Context, kernel.Principal, kernel.ULID) (dest
 	return stuck, c.err
 }
 
-func (c collectors) Delete(context.Context, kernel.Principal, kernel.ULID) error { return c.err }
+func (c collectors) Delete(context.Context, kernel.Principal, kernel.ULID, kernel.Expect) error {
+	return c.err
+}
 
 func (c collectors) Test(context.Context, kernel.Principal, kernel.ULID) (*destinations.Failure, error) {
 	return stuck.PauseError, c.err
@@ -84,6 +86,15 @@ func destinationCalls(s http.Server, id string) map[string]func(context.Context)
 				AuditTrailDestinationId: id, Body: &api.AuditTrailDestinationUpdateInput{SetHeaders: headers, RemoveHeaderNames: &[]string{"x-old"}},
 			})
 			out, _ := res.(api.AuditTrailDestinationUpdate200JSONResponse)
+			return out.Body, err
+		},
+		"patch": func(ctx context.Context) (any, error) {
+			res, err := s.AuditTrailDestinationPatch(ctx, api.AuditTrailDestinationPatchRequestObject{
+				AuditTrailDestinationId: id, Body: &api.MergePatch{
+					"setHeaders": map[string]any{"entries": []any{map[string]any{"key": "X-Key", "value": "one"}}}, "removeHeaderNames": []any{"x-old"}, "endpoint": nil,
+				},
+			})
+			out, _ := res.(api.AuditTrailDestinationPatch200JSONResponse)
 			return out.Body, err
 		},
 		"pause": func(ctx context.Context) (any, error) {

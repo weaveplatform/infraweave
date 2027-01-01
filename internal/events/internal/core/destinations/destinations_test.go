@@ -256,24 +256,24 @@ func TestUnitUpdate(t *testing.T) {
 	f := newFixture()
 	d := f.created(t)
 	tried := len(f.sent)
-	got, err := f.Update(t.Context(), caller, d.ID, destinations.Update{})
+	got, err := f.Update(t.Context(), caller, d.ID, kernel.Expect{}, destinations.Update{})
 	if err != nil || got.Version != d.Version || len(f.recorded) != 0 {
 		t.Errorf("an update of nothing makes %+v, %v", got, err)
 	}
-	if got, err = f.Update(t.Context(), caller, d.ID, destinations.Update{BatchSize: ref(int32(5))}); err != nil || got.BatchSize != 5 || len(f.sent) != tried {
+	if got, err = f.Update(t.Context(), caller, d.ID, kernel.Expect{}, destinations.Update{BatchSize: ref(int32(5))}); err != nil || got.BatchSize != 5 || len(f.sent) != tried {
 		t.Errorf("a new batch size makes %+v, %v", got, err)
 	}
 	// The same server, written another way.
-	got, err = f.Update(t.Context(), caller, d.ID, destinations.Update{Endpoint: ref("https://OTEL.example.com:443/logs")})
+	got, err = f.Update(t.Context(), caller, d.ID, kernel.Expect{}, destinations.Update{Endpoint: ref("https://OTEL.example.com:443/logs")})
 	if err != nil || got.Endpoint != "https://OTEL.example.com:443/logs" || len(f.sent) != tried+1 || !slices.Equal(got.HeaderNames, []string{"x-key"}) {
 		t.Errorf("a new path makes %+v, %v", got, err)
 	}
 	for _, endpoint := range []string{"http://otel.example.com/logs", "https://otel.example.com:8443/logs", "https://other.example.com/logs"} {
-		if _, err := f.Update(t.Context(), caller, d.ID, destinations.Update{Endpoint: &endpoint}); !isInvalid(err, "/setHeaders") {
+		if _, err := f.Update(t.Context(), caller, d.ID, kernel.Expect{}, destinations.Update{Endpoint: &endpoint}); !isInvalid(err, "/setHeaders") {
 			t.Errorf("x-key goes to %s: %v", endpoint, err)
 		}
 	}
-	got, err = f.Update(t.Context(), caller, d.ID, destinations.Update{
+	got, err = f.Update(t.Context(), caller, d.ID, kernel.Expect{}, destinations.Update{
 		Endpoint: ref("https://other.example.com"), Set: []webhooks.Header{header("X-Team", "ops"), header("X-Both", "1")}, Remove: []string{"X-KEY", "x-both"},
 	})
 	if err != nil || !slices.Equal(got.HeaderNames, []string{"x-both", "x-team"}) {
@@ -283,6 +283,7 @@ func TestUnitUpdate(t *testing.T) {
 		t.Context(),
 		caller,
 		d.ID,
+		kernel.Expect{},
 		destinations.Update{Endpoint: ref("nowhere"), BatchSize: ref(int32(1001)), Set: []webhooks.Header{header("Host", "a")}},
 	); !isInvalid(
 		err,
@@ -296,7 +297,7 @@ func TestUnitUpdate(t *testing.T) {
 		t.Errorf("did %v, recorded %v", f.did, f.recorded)
 	}
 	f.replies = []calling.Reply{refusal(403, "text/plain", "")}
-	if _, err := f.Update(t.Context(), caller, d.ID, destinations.Update{Remove: []string{"x-both"}}); err == nil || len(f.kept[d.ID].HeaderNames) != 2 {
+	if _, err := f.Update(t.Context(), caller, d.ID, kernel.Expect{}, destinations.Update{Remove: []string{"x-both"}}); err == nil || len(f.kept[d.ID].HeaderNames) != 2 {
 		t.Errorf("headers the collector refuses are saved: %v", err)
 	}
 	f.onPost = func() {
@@ -304,7 +305,31 @@ func TestUnitUpdate(t *testing.T) {
 		changed.Version++
 		f.kept[d.ID] = changed
 	}
-	if _, err := f.Update(t.Context(), caller, d.ID, destinations.Update{Remove: []string{"x-both"}}); !errors.Is(err, destinations.ErrChanged) {
+	if _, err := f.Update(t.Context(), caller, d.ID, kernel.Expect{}, destinations.Update{Remove: []string{"x-both"}}); !errors.Is(err, destinations.ErrChanged) {
+		t.Errorf("a change meanwhile: %v", err)
+	}
+}
+
+// TestUnitDestinationVersions refuses a write for a version the destination
+// has moved past, before its collector is tried and after.
+func TestUnitDestinationVersions(t *testing.T) {
+	f := newFixture()
+	d := f.created(t)
+	old, next := kernel.ExpectVersions(d.Version+7), destinations.Update{BatchSize: ref(int32(5))}
+	tried := len(f.sent)
+	if _, err := f.Update(t.Context(), caller, d.ID, old, next); !errors.Is(err, kernel.ErrStale) || len(f.sent) != tried {
+		t.Errorf("an update of another version: %v, %d requests", err, len(f.sent)-tried)
+	}
+	if err := f.Delete(t.Context(), caller, d.ID, old); !errors.Is(err, kernel.ErrStale) || len(f.kept) != 1 {
+		t.Errorf("a deletion of another version: %v", err)
+	}
+	f.onPost = func() {
+		changed := f.kept[d.ID]
+		changed.Version++
+		f.kept[d.ID] = changed
+	}
+	moved := destinations.Update{Endpoint: ref(d.Endpoint + "/elsewhere")}
+	if _, err := f.Update(t.Context(), caller, d.ID, kernel.ExpectVersions(d.Version), moved); !errors.Is(err, kernel.ErrStale) {
 		t.Errorf("a change meanwhile: %v", err)
 	}
 }
@@ -318,7 +343,7 @@ func TestUnitPauseAndResume(t *testing.T) {
 			t.Fatalf("paused %+v, %v", got, err)
 		}
 	}
-	if got, err := f.Update(t.Context(), caller, d.ID, destinations.Update{BatchSize: ref(int32(5))}); err != nil || got.Paused != destinations.Requested {
+	if got, err := f.Update(t.Context(), caller, d.ID, kernel.Expect{}, destinations.Update{BatchSize: ref(int32(5))}); err != nil || got.Paused != destinations.Requested {
 		t.Errorf("an update makes %+v, %v", got, err)
 	}
 	for range 2 {
@@ -404,10 +429,10 @@ func TestUnitDelete(t *testing.T) {
 	d := f.created(t)
 	other := caller
 	other.AccountID = kernel.NewAccountID()
-	if err := f.Delete(t.Context(), other, d.ID); !errors.Is(err, destinations.ErrNotFound) {
+	if err := f.Delete(t.Context(), other, d.ID, kernel.Expect{}); !errors.Is(err, destinations.ErrNotFound) {
 		t.Errorf("another account deletes it: %v", err)
 	}
-	if err := f.Delete(t.Context(), caller, d.ID); err != nil || len(f.kept) != 0 || !slices.Equal(f.recorded, []string{"delete"}) {
+	if err := f.Delete(t.Context(), caller, d.ID, kernel.Expect{}); err != nil || len(f.kept) != 0 || !slices.Equal(f.recorded, []string{"delete"}) {
 		t.Errorf("left %d, recorded %v, %v", len(f.kept), f.recorded, err)
 	}
 }
@@ -419,11 +444,11 @@ func TestUnitChangesReportWhatFails(t *testing.T) {
 		return err
 	}
 	update := func(f *fixture, id kernel.ULID) error {
-		_, err := f.Update(t.Context(), caller, id, destinations.Update{Remove: []string{"x-key"}})
+		_, err := f.Update(t.Context(), caller, id, kernel.Expect{}, destinations.Update{Remove: []string{"x-key"}})
 		return err
 	}
 	pause := func(f *fixture, id kernel.ULID) error { _, err := f.Pause(t.Context(), caller, id); return err }
-	remove := func(f *fixture, id kernel.ULID) error { return f.Delete(t.Context(), caller, id) }
+	remove := func(f *fixture, id kernel.ULID) error { return f.Delete(t.Context(), caller, id, kernel.Expect{}) }
 	test := func(f *fixture, id kernel.ULID) error { _, err := f.Test(t.Context(), caller, id); return err }
 	for _, c := range []struct {
 		step string
@@ -602,13 +627,13 @@ func TestUnitAFailureDecidesNothingAboutAChangedDestination(t *testing.T) {
 	d := f.created(t)
 	out := f.open(t, d)
 	failed := shipping.Result{Failure: &destinations.Failure{Status: 500, Message: "no"}}
-	if _, err := f.Update(t.Context(), caller, d.ID, destinations.Update{BatchSize: ref(int32(5))}); err != nil {
+	if _, err := f.Update(t.Context(), caller, d.ID, kernel.Expect{}, destinations.Update{BatchSize: ref(int32(5))}); err != nil {
 		t.Fatal(err)
 	}
 	if next, err := out.Failed(t.Context(), nil, 99, failed); err != nil || next != shipping.Stop || f.kept[d.ID].Paused != "" {
 		t.Errorf("goes on with %d, %v", next, err)
 	}
-	if err := f.Delete(t.Context(), caller, d.ID); err != nil {
+	if err := f.Delete(t.Context(), caller, d.ID, kernel.Expect{}); err != nil {
 		t.Fatal(err)
 	}
 	if next, err := out.Failed(t.Context(), nil, 99, failed); err != nil || next != shipping.Stop {

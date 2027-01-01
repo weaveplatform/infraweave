@@ -274,6 +274,7 @@ var operations = map[string]string{
 	"AuditTrailDeleteWebhook":                               AuditTrailWebhookDelete,
 	"AuditTrailDestinationCreate":                           AuditTrailDestinationCreate,
 	"AuditTrailDestinationDelete":                           AuditTrailDestinationDelete,
+	"AuditTrailDestinationPatch":                            AuditTrailDestinationUpdate,
 	"AuditTrailDestinationPause":                            AuditTrailDestinationPause,
 	"AuditTrailDestinationResume":                           AuditTrailDestinationResume,
 	"AuditTrailDestinationTest":                             AuditTrailDestinationTest,
