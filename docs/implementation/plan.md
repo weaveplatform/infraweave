@@ -3159,7 +3159,7 @@ own records, and the metrics and traces operators run infraweave with.
    `internal/platform/audit` `Record` call in each, in the change's own
    transaction, write-only fields as `SecretSHA` under
    `DeriveKey("audit-secret-sha")`; the trail's search, retention and
-   ordered shipper in `internal/events/internal/core/audit`; the
+   ordered shipper in the events domain; the
    organization's trail in `organization_audit_trail_entries`, keyed by
    organization
    ([0015](../research/decisions/0015-events-notifications-webhooks-audit.md)).
@@ -3172,21 +3172,25 @@ own records, and the metrics and traces operators run infraweave with.
    `auditTrailDestinationUpdate`, `auditTrailDestinationDelete`,
    `auditTrailDestinationPause`, `auditTrailDestinationResume` and
    `auditTrailDestinationTest`. Entries record callers' mutations only, with
-   `actor.username` `<source>::<login>`: runs that a push, dependency,
+   `actor.username` `<source>::<identity>`: runs that a push, dependency,
    trigger policy or schedule creates, state changes, policy evaluations,
    versions a push creates and attachments removed with their stack record
-   none. The shipped domains that record no entry yet, stacks, runs,
-   configuration, VCS, workers and cloud, gain theirs; the access and
-   state callers take the actor format. The search pages 50 entries by
+   none. Runs, configuration, workers, the registry, vendors and features
+   record no entry yet, and stacks, VCS, cloud and policies record only some;
+   each gains the rest, and every caller takes the actor format. The search pages 50 entries by
    cursor, newest first, filtered by action, affected and related resource
    type and ID, event type, username and time range; retention defaults to
    30 days, which C279 settles, the console's 14 days being its default
    range ([32](../research/reference/32-spacelift-console-survey.md) sections 9 and 16.9).
-   Test: `TestUnitAuditActionsCoverMutations`. Feature:
-   `events/audit.feature`: ordered shipping across a receiver that fails
-   three times; `includeRuns` adding run state changes to the webhook and
-   never to the search (C182); a run's trigger, confirm, review, discard,
-   retry and targeted replan recorded; a push-created run recording none.
+   Destinations follow decision 0015's own section on them (C402). Organization
+   admins list their trail with `organizationAuditTrailEntries`.
+   Test: `TestUnitAuditActionsCoverMutations`. Features:
+   `events/audit_search.feature`; `events/audit_webhook.feature`: ordered
+   shipping across a receiver that fails three times, and `includeRuns`
+   adding run state changes to the webhook and never to the search (C182);
+   `events/audit_destinations.feature`; and in the `runs` features a run's
+   trigger, confirm, review, discard, retry and targeted replan recorded and
+   a push-created run recording none. Records DV-164.
 2. Usage: `usage` and the usage CSV from a trailing 30-day window of run
    records and P8's `worker_pool_samples`, private workers only for the
    worker aspect, run minutes split by private and public workers and

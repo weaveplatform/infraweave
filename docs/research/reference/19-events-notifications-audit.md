@@ -1127,6 +1127,8 @@ The provider has no resource for Slack, notifications or managed user group inte
   sources *(unverified)* (C180); the console shows `github::<login>` for a GitHub user.
 - The audit webhook's retry schedule and the role of `retryOnFailure` against the docs' unconditional
   retry *(unverified)* (C181).
+- How audit trail destinations behave: the free tier refuses them and the docs don't mention them
+  *(unverified)* (C402).
 - The shape of run events sent to the audit webhook under `includeRuns` *(unverified)* (C182).
 - The self-hosted usage export's table list and envelope *(unverified)* (C183).
 - What the server side of `GET /usageanalytics/csv` accepts and returns *(unverified)* (C23).
