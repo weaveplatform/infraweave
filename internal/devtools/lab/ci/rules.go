@@ -1814,8 +1814,8 @@ func missReport(w *Workflows, _ *config) []Finding {
 			fs.add(g.File, id, "%s keeps no result.json after a failure for the miss report", id)
 		}
 	}
-	if _, ok := m.Permissions["actions"]; ok {
-		fs.add(g.File, m.ID, "the miss report asks for actions permission, which only a maps fetch needs")
+	if got := m.Permissions["actions"]; got != "read" {
+		fs.add(g.File, m.ID, "the miss report has actions permission %q, not read, which the merged pull requests' results need", got)
 	}
 	for _, s := range m.Steps {
 		if strings.HasPrefix(s.With["name"], "selector-misses-") || strings.Contains(s.Run, "maps fetch") || strings.Contains(s.Run, "--maps") ||
@@ -1830,7 +1830,7 @@ func missReport(w *Workflows, _ *config) []Finding {
 		`profile=$(jq -r '.capabilityProfile // empty' <<<"$rerun")`, `partition=$(jq -r '.parallelJobPartition // empty' <<<"$rerun")`,
 		"The rerun names no capability profile; no rerun.", `args+=(--parallel-job-partition "$partition")`,
 		`args=(run --hosting-environment "$hosting_environment" --capability-profile "$capability_profile"`,
-		"misses --results", "--base-results", "--label selector-miss --label area:testing --label bug",
+		"misses --results", "--base-results", "--merged-results", "--label selector-miss --label area:testing --label bug",
 		"main is red, and no test selection selected the feature for the change that broke it: fix the selector so that change selects it.",
 	} {
 		if !m.Runs(regexp.MustCompile(regexp.QuoteMeta(want))) {

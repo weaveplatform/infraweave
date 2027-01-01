@@ -911,7 +911,8 @@ rules. A test whose inputs did not change is not run again.
   feature and platform capability profile again on the pull request's
   base. One that fails on
   the base too is a confirmed miss of an earlier change: `main` is red and
-  is fixed before anything else merges (D-A). The miss opens or comments
+  is fixed before anything else merges (D-A). One that a merged pull
+  request's own run failed was selected, so it is no miss. The miss opens or comments
   on a `selector-miss` issue, and is fixed in the selector's code so that
   the change that broke it selects it; no path joins a map. Nothing reruns
   on a schedule to look for misses.

@@ -434,7 +434,11 @@ is in setup is not confirmed, failed in setup; one that fails elsewhere
 on the base is not confirmed, failed differently on the base. The report
 lists both below the confirmed misses, and neither files an issue: a
 runner's outage fails the pull request and its base alike and says
-nothing of `main`. Every confirmed miss is a bug in the
+nothing of `main`. Nor is a feature a miss when it failed the same way in
+the run of a pull request that merged all the same, which the job looks
+for in the failed runs of the newest ten merged up to the base: the test
+selection selected it, so the report names that pull request, and only
+`main` is to be fixed. Every confirmed miss is a bug in the
 selector, fixed in the selector's code so the change that broke it
 selects it; no path joins a map. Each confirmed miss opens a
 `selector-miss` issue, labelled `area:testing` and `bug`, or comments on

@@ -16,6 +16,9 @@ type Settings struct {
 	Results string `mapstructure:"results"`
 	// BaseResults is the directory of the reruns on the base.
 	BaseResults string `mapstructure:"base-results"`
+	// MergedResults is the directory of the merged pull requests' results;
+	// empty compares with none.
+	MergedResults string `mapstructure:"merged-results"`
 	// Base is the commit the reruns tested.
 	Base string `mapstructure:"base"`
 	// Output is the file the misses are written to as JSON; empty writes
@@ -40,7 +43,9 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 			"selected it, and main is red. Each is a bug in the selector, which is fixed in\n" +
 			"the selector's code. A feature that failed on the base in setup, a Before hook or\n" +
 			"a dependency the Docker daemon would not start, or in another step, is listed as\n" +
-			"not confirmed and is no miss. --output writes the confirmed misses alone as JSON\n" +
+			"not confirmed and is no miss. --merged-results holds the results of the pull\n" +
+			"requests merged up to the base: a feature that one of them failed the same way was\n" +
+			"selected and merged while failing, so main is red and it is no miss. --output writes the confirmed misses alone as JSON\n" +
 			"for the selector-miss issue. It prints the report as Markdown for the job summary, exits\n" +
 			"0 whatever failed, and 1 only when it cannot read the results or the base.\n\n" +
 			"misses rerun lists the runs the base needs.",
@@ -56,7 +61,7 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 			if s.Results == "" || s.BaseResults == "" || s.Base == "" {
 				return ErrSettings
 			}
-			r, err := Build(Inputs{Results: s.Results, BaseResults: s.BaseResults, Base: s.Base})
+			r, err := Build(Inputs{Results: s.Results, BaseResults: s.BaseResults, MergedResults: s.MergedResults, Base: s.Base})
 			if err != nil {
 				return err
 			}
@@ -82,6 +87,11 @@ func NewCommand(load func(*cobra.Command) (Settings, error)) *cobra.Command {
 		"Values: a directory laid out as --results, one subdirectory per rerun.\n"+
 		"Default: none; the command refuses to run without it.\n"+
 		"When: always.")
+	cmd.Flags().String("merged-results", "", "Directory of the merged pull requests' results.\n"+
+		"Values: a directory with a subdirectory per pull request number, each laid out as\n"+
+		"--results.\n"+
+		"Default: none; every feature that fails on the base too is a confirmed miss.\n"+
+		"When: in CI, with the newest pull requests merged up to the base.")
 	cmd.Flags().String("base", "", "Commit the reruns tested: the pull request's base.\n"+
 		"Values: a full 40-hex commit hash.\n"+
 		"Default: none; the command refuses to run without it.\n"+

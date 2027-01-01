@@ -251,8 +251,9 @@ func TestUnitCheckProvisionedCleanup(t *testing.T) {
 func TestUnitCheckMissReport(t *testing.T) {
 	holds(t, RuleMissReport, []breakage{
 		{"gate.yml", "    continue-on-error: true\n", ""},
-		{"gate.yml", "      issues: write\n", "      issues: write\n      actions: read\n"},
-	}, "never fail the run", "asks for actions permission")
+		{"gate.yml", "      actions: read\n      contents: read\n      issues: write\n", "      actions: write\n      contents: read\n      issues: write\n"},
+		{"gate.yml", " --merged-results merged-results", ""},
+	}, "never fail the run", `has actions permission "write", not read`, "lacks --merged-results")
 }
 
 func TestUnitCheckScheduledGated(t *testing.T) {

@@ -1745,7 +1745,10 @@ jobs:
   # confirmed miss: main is red, and the selector is to be fixed. A failure
   # in setup, a Before hook or a dependency the Docker daemon would not
   # start, as when a registry refuses the runner's login, or one in another
-  # step is listed as not confirmed and is no miss. It opens or updates a
+  # step is listed as not confirmed and is no miss. Nor is one that failed
+  # the same way in the run of a pull request that merged all the same: the
+  # test selection selected it, and main alone is to be fixed. It opens or
+  # updates a
   # selector-miss issue per confirmed miss alone. It needs the test selection for the
   # merge base its Go cache restore keys on, and a failed test selection, which runs
   # no feature, starts no report.
@@ -1763,6 +1766,8 @@ jobs:
     timeout-minutes: 90
     continue-on-error: true
     permissions:
+      # The merged pull requests' results are other runs' artifacts.
+      actions: read
       contents: read
       issues: write
       pull-requests: read
@@ -1945,6 +1950,34 @@ jobs:
             fi
           done
 
+      # A pull request can merge while its run fails or before it ends. Only
+      # the newest ten are read: main is fixed before anything else merges,
+      # so what broke it is recent. A run whose results cannot be read, as
+      # when they have expired, leaves the miss confirmed.
+      - name: Download the failed runs of the merged pull requests
+        if: steps.reruns.outputs.any == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/merged-results"
+          git rev-list --first-parent -n 10 "$BASE" | while read -r commit; do
+            pull=$(gh api "repos/$GH_REPO/commits/$commit/pulls" \
+              --jq '[.[] | select(.merged_at != null)][0] // empty | "\(.number) \(.head.sha)"') || continue
+            [ -n "$pull" ] || continue
+            read -r number head <<<"$pull"
+            run=$(gh run list --workflow quality-gate.yml --event pull_request --commit "$head" --limit 1 \
+              --json databaseId,conclusion --jq '.[] | select(.conclusion != "success") | .databaseId') || continue
+            [ -n "$run" ] || continue
+            dir="$RUNNER_TEMP/merged-results/$number"
+            mkdir -p "$dir"
+            gh run download "$run" --pattern 'results-*' --pattern 'evidence-local-machine-*' --dir "$dir" \
+              || echo "No results of #$number's run $run."
+            rm -rf "$dir"/evidence-local-machine-product-feature-acceptance-* "$dir/evidence-local-machine-go-acceptance-packages"
+          done
+
       - name: Report the misses
         id: report
         if: steps.head.outputs.current == 'true'
@@ -1955,6 +1988,9 @@ jobs:
           lab="$RUNNER_TEMP/bin/infraweave-lab"
           args=(misses --results "$RUNNER_TEMP/results" --base-results "$RUNNER_TEMP/base-results" \
             --base "$BASE" --output "$RUNNER_TEMP/miss-report/misses.json")
+          if [ -d "$RUNNER_TEMP/merged-results" ]; then
+            args+=(--merged-results "$RUNNER_TEMP/merged-results")
+          fi
           mkdir -p "$RUNNER_TEMP/miss-report"
           "$lab" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "misses=$(jq '.misses | length' "$RUNNER_TEMP/miss-report/misses.json")" >> "$GITHUB_OUTPUT"
