@@ -28,9 +28,11 @@ const (
 )
 
 // tracingTool is fakeTool as tofu, which also posts $SPANS to the traces
-// endpoint it is given, as OpenTofu exports its spans.
+// endpoint it is given, as OpenTofu exports its spans, and refuses to start
+// when it is given one and can't name its user.
 var tracingTool = strings.Replace(fakeTool, `eval "exit`,
-	`[ "$1" = plan ] && [ -n "${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}" ] && curl -sf -o /dev/null --data-binary "@$SPANS" "$OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
+	`[ "${OTEL_TRACES_EXPORTER:-}" = otlp ] && [ -z "${USER:-}" ] && exit 1
+[ "$1" = plan ] && [ -n "${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}" ] && curl -sf -o /dev/null --data-binary "@$SPANS" "$OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
 eval "exit`, 1)
 
 // tofu makes w's run an OpenTofu run whose plan sends the span "tool" with

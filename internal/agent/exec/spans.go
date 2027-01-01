@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/user"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -339,10 +341,24 @@ func (r *run) toolTracing() []string {
 	}) {
 		return nil
 	}
-	return []string{
+	out := []string{
 		"OTEL_TRACES_EXPORTER=otlp", "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf",
 		"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=" + r.tools.url,
 	}
+	if !slices.ContainsFunc(names, func(e string) bool { return strings.HasPrefix(e, "USER=") || e == "USER" }) {
+		out = append(out, "USER="+userName())
+	}
+	return out
+}
+
+// userName is the name of the runner's user, or its ID when the container
+// gives it none. OpenTofu names its user in its telemetry and refuses to
+// start when neither /etc/passwd nor USER has one.
+func userName() string {
+	if u, err := user.Current(); err == nil {
+		return u.Username
+	}
+	return strconv.Itoa(os.Getuid())
 }
 
 // trace begins the run's trace and listens for its tool's spans. A runner
