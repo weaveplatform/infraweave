@@ -115,7 +115,7 @@
         "feature": "`audit-trail`",
         "lowestTier": "Enterprise",
         "phase": "P18b",
-        "state": "missing"
+        "state": "implemented"
       }
     },
     {

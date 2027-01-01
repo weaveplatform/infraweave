@@ -743,8 +743,17 @@ These are infraweave's own:
 - **Endpoint.** It passes the egress guard and the endpoint checks of
   [HTTP delivery](#http-delivery).
 - **Headers** are sealed ([0013](0013-secrets-at-rest.md)).
-- **Records.** One log record per entry, with the fields of the webhook's
-  payload. A test event is one record marked as a test.
+- **Endpoint path.** The endpoint is the whole URL of the collector's logs
+  endpoint, usually ending in `/v1/logs`. Nothing is added to it.
+- **Records.** One log record per entry. Its body has the fields of the
+  webhook's payload, its event name is `infraweave.audit_trail.entry`, and
+  its attribute `infraweave.audit.entry_id` is the entry's ID, by which a
+  receiver tells a repeated batch. A test event is one record with the
+  attribute `infraweave.audit.test`. A collector that takes a batch in part
+  isn't sent it again, as OTLP asks, and the server's log says how many
+  records it dropped.
+- **Shipped entries.** A destination gets the entry of its own creation or
+  resume and those after it, and run state changes are never sent to one.
 - **Batches.** `batchSize` defaults to 100 and is between 1 and 1000.
 - **Order.** Each destination ships from its own cursor, in the audit
   webhook's order and by its back-off, and the cursor advances after a 2xx.
@@ -752,7 +761,9 @@ These are infraweave's own:
   destination with `SETTINGS_REJECTED`. After
   `audit.destination.max_attempts` (default 20) failed attempts of any kind
   it pauses with `DELIVERY_FAILING`. It never skips a batch, as the webhook
-  does, because a pause keeps the missed entries for the resume.
+  does, because a pause keeps the missed entries for the resume. The pause
+  raises an `internal_error`. A change of its settings starts both counts
+  afresh.
 - **Retention still applies.** Entries past `audit.retention` are deleted
   even if a paused destination hasn't had them.
 
@@ -798,7 +809,8 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 | `webhook_failure_counts` | `(account, webhook)` | Consecutive failures for auto-disable |
 | `audit_trail_entries` | `(account, id)` | The account's trail |
 | `organization_audit_trail_entries` | `(organization, id)` | The organization's trail: entries with an organization and no account |
-| `audit_ship_cursors` | `(account, receiver)` | The position the audit webhook has come to, and the failed attempts at the next entry |
+| `audit_ship_cursors` | `(account, receiver)` | The position the audit webhook or a destination has come to, the failed attempts at the next entry, and whether it is held by a pause |
+| `audit_trail_destinations` | `(account, id)` | An OpenTelemetry destination: its endpoint, sealed headers, batch size, state, pause reason and last error |
 | `audit_run_state_changes` | `(account, event)` | Run state changes still to be sent to an audit webhook with `includeRuns`; deleted once sent, or after `audit.retention` |
 | `vcs_pr_comments` | `(integration, repository, pull request, deduplication key)` | Comment ID to edit; decision [0012](0012-vcs-integration-model.md) owns it |
 | `slack_integrations` | `account` | The connected workspace, with its sealed bot token |
@@ -814,13 +826,6 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 | `teams_messages` | `(account, channel, run or thread key)` | The message's ID, `last_state_version`, whether it shows the planned changes, and whom it mentions; pruned 90 days after its last change. Channel IDs are unique in all of Teams, so no team is named |
 | `teams_requests` | `(account, SHA-256 of the message's or press's ID)` | A command or button once however often Teams sends it: the sealed request and the answer once it is done; pruned after a day |
 | `stack_teams_subscriptions` | `(owner, channel)` | The Teams channels subscribed to a stack or module, whose names are those in `teams_channels` |
-
-This table is planned with the destinations, in the
-[implementation plan](../../implementation/plan.md):
-
-| Table | Key | Purpose |
-|---|---|---|
-| `audit_trail_destinations` | `(account, id)` | A destination: its endpoint, sealed headers, batch size, state, pause reason, last error and its own cursor |
 
 A per-stack webhook's endpoint is unique per owner. A duplicate answers 409
 `already-exists` (decision 0022).

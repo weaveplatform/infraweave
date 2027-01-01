@@ -57,10 +57,11 @@ func (r received) verified(secret string) bool {
 }
 
 // answer is one a receiver gives. hold keeps the caller waiting until it
-// gives up; repeat sends the request's headers and body back.
+// gives up; repeat sends the request's headers and body back, and says is
+// the body otherwise.
 type answer struct {
 	status       int
-	after        string
+	after, says  string
 	hold, repeat bool
 }
 
@@ -112,6 +113,7 @@ func (r *receiver) receive(w http.ResponseWriter, req *http.Request) {
 		w.Header().Del("Content-Length")
 	}
 	w.WriteHeader(next.status)
+	_, _ = io.WriteString(w, next.says)
 	if next.repeat {
 		_, _ = w.Write(body)
 		_ = json.NewEncoder(w).Encode(req.Header)

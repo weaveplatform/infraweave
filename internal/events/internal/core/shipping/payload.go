@@ -65,9 +65,9 @@ func (p Payloads) Of(ctx context.Context, account kernel.AccountID, items []Item
 	return out, nil
 }
 
-// encode is p without the escapes JSON in HTML needs, as the other webhooks'
+// Encode is p without the escapes JSON in HTML needs, as the other webhooks'
 // payloads are.
-func encode(p Payload) ([]byte, error) {
+func Encode(p Payload) ([]byte, error) {
 	var b bytes.Buffer
 	e := json.NewEncoder(&b)
 	e.SetEscapeHTML(false)

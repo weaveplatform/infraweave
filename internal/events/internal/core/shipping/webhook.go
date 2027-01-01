@@ -108,7 +108,7 @@ func (w *Webhook) send(ctx context.Context, ep calling.Endpoint, item Item) (cal
 	if err != nil {
 		return calling.Answer{}, err
 	}
-	body, err := encode(payloads[0])
+	body, err := Encode(payloads[0])
 	if err != nil {
 		return calling.Answer{}, err
 	}

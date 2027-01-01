@@ -310,6 +310,170 @@ components:
         - stackId
       type: object
       x-graphql-type: AuditTrailDriftDetectionIntegrationMetadata
+    AuditTrailDestination:
+      description: |-
+        AuditTrailDestination is an endpoint that the audit events of the account are
+        delivered to.
+      properties:
+        batchSize:
+          description: Largest number of audit events in one request to the endpoint.
+          format: int32
+          type: integer
+        createdAt:
+          description: Unix timestamp (in seconds) at which the destination was created.
+          format: int32
+          type: integer
+        endpoint:
+          description: URL that the audit events are sent to.
+          type: string
+        headerNames:
+          description: |-
+            Names of the HTTP headers that are sent with every delivery, in lower
+            case. Their values are never returned.
+          items:
+            type: string
+          type: array
+        id:
+          type: string
+        lastDeliveredAt:
+          description: |-
+            Unix timestamp (in seconds) of the last delivery that the endpoint
+            accepted, null before the first one.
+          format: int32
+          nullable: true
+          type: integer
+        pauseError:
+          $ref: '#/components/schemas/AuditTrailDestinationDeliveryError'
+        pauseReason:
+          $ref: '#/components/schemas/AuditTrailDestinationPauseReason'
+        protocol:
+          $ref: '#/components/schemas/AuditTrailDestinationProtocol'
+        state:
+          $ref: '#/components/schemas/AuditTrailDestinationState'
+        stateChangedAt:
+          description: Unix timestamp (in seconds) at which the destination entered its state.
+          format: int32
+          type: integer
+      required:
+        - batchSize
+        - createdAt
+        - endpoint
+        - headerNames
+        - id
+        - protocol
+        - state
+        - stateChangedAt
+      type: object
+      x-graphql-type: AuditTrailDestination
+    AuditTrailDestinationCreateInput:
+      properties:
+        batchSize:
+          default: 100
+          description: Largest number of audit events in one request to the endpoint.
+          format: int32
+          maximum: 1000
+          minimum: 1
+          nullable: true
+          type: integer
+        endpoint:
+          description: URL of the OTLP logs endpoint that the audit events are sent to.
+          type: string
+        headers:
+          $ref: '#/components/schemas/StringMapInput'
+      required:
+        - endpoint
+      type: object
+      x-graphql-type: AuditTrailDestinationCreateInput
+    AuditTrailDestinationDeliveryError:
+      description: |-
+        AuditTrailDestinationDeliveryError describes a delivery that an endpoint
+        rejected or did not answer.
+      properties:
+        httpStatus:
+          description: HTTP status that the endpoint answered with, null when no answer came.
+          format: int32
+          nullable: true
+          type: integer
+        message:
+          description: What the endpoint answered, or what went wrong when no answer came.
+          type: string
+        occurredAt:
+          description: Unix timestamp (in seconds) of the delivery.
+          format: int32
+          type: integer
+      required:
+        - message
+        - occurredAt
+      type: object
+      x-graphql-type: AuditTrailDestinationDeliveryError
+    AuditTrailDestinationPauseReason:
+      enum:
+        - REQUESTED
+        - SETTINGS_REJECTED
+        - DELIVERY_FAILING
+        - OTHER
+      type: string
+      x-enum-descriptions:
+        DELIVERY_FAILING: Deliveries kept failing for another reason.
+        OTHER: |-
+          The destination is paused for a reason that has no value of its own in
+          this enum.
+        REQUESTED: The destination was paused on request.
+        SETTINGS_REJECTED: |-
+          The endpoint kept refusing the settings of the destination, such as its
+          headers or its address.
+      x-graphql-type: AuditTrailDestinationPauseReason
+    AuditTrailDestinationProtocol:
+      enum:
+        - OTLP_HTTP
+      type: string
+      x-enum-descriptions:
+        OTLP_HTTP: OTLP logs over HTTP with a protobuf body.
+      x-graphql-type: AuditTrailDestinationProtocol
+    AuditTrailDestinationState:
+      enum:
+        - ACTIVE
+        - PAUSED
+      type: string
+      x-enum-descriptions:
+        ACTIVE: Audit events are delivered to the destination.
+        PAUSED: Nothing is delivered to the destination.
+      x-graphql-type: AuditTrailDestinationState
+    AuditTrailDestinationTestResult:
+      description: |-
+        AuditTrailDestinationTestResult is the outcome of a test event that was sent
+        to the endpoint of a destination.
+      properties:
+        error:
+          $ref: '#/components/schemas/AuditTrailDestinationDeliveryError'
+      type: object
+      x-graphql-type: AuditTrailDestinationTestResult
+    AuditTrailDestinationUpdateInput:
+      properties:
+        batchSize:
+          description: New largest number of audit events in one request to the endpoint.
+          format: int32
+          maximum: 1000
+          minimum: 1
+          nullable: true
+          type: integer
+        endpoint:
+          description: |-
+            New URL of the endpoint. The destination keeps its endpoint when this is
+            null. Moving to another scheme, host or port requires every header that
+            the destination keeps to be given again in setHeaders.
+          nullable: true
+          type: string
+        removeHeaderNames:
+          description: Names of the headers to remove. A name that is also in setHeaders is set.
+          items:
+            type: string
+          nullable: true
+          type: array
+        setHeaders:
+          $ref: '#/components/schemas/StringMapInput'
+      type: object
+      x-graphql-type: AuditTrailDestinationUpdateInput
     AuditTrailEntriesConnection:
       properties:
         cursor:
@@ -1626,6 +1790,391 @@ components:
       type: string
       x-graphql-type: UserGuideStatus
 paths:
+  /audit-trail-destinations:
+    get:
+      description: |-
+        List the audit trail destinations of the account, the oldest first.
+      operationId: auditTrailDestinations
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/AuditTrailDestination'
+                type: array
+          description: The auditTrailDestinations result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List Audit Trail Destinations
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: auditTrailDestinations
+        operation: query
+        type: Query
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: list
+    post:
+      description: |-
+        Creates a destination that gets the account's audit entries from now on. It
+        is saved only when its endpoint accepts a test event. No answer holds the
+        value of a header.
+      operationId: auditTrailDestinationCreate
+      x-infraweave-audit-action: audit_trail_destination.create
+      x-infraweave-audit-resource-type: AUDIT_TRAIL_DESTINATION
+      x-infraweave-audit-event-type: CREATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditTrailDestinationCreateInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestination'
+          description: Created.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Create Audit Trail Destination
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: auditTrailDestinationCreate
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: create
+  /audit-trail-destinations/{auditTrailDestinationId}:
+    delete:
+      description: |-
+        Deletes a destination and answers its ID.
+      operationId: auditTrailDestinationDelete
+      x-infraweave-audit-action: audit_trail_destination.delete
+      x-infraweave-audit-resource-type: AUDIT_TRAIL_DESTINATION
+      x-infraweave-audit-event-type: DELETE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: string
+          description: The auditTrailDestinationDelete result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete Audit Trail Destination
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: auditTrailDestinationDelete
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: delete
+    put:
+      description: |-
+        Changes the settings the body names and keeps the rest. A change of the
+        endpoint or the headers is saved only when the endpoint accepts a test event.
+      operationId: auditTrailDestinationUpdate
+      x-infraweave-audit-action: audit_trail_destination.update
+      x-infraweave-audit-resource-type: AUDIT_TRAIL_DESTINATION
+      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditTrailDestinationUpdateInput'
+        required: true
+        x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestination'
+          description: The auditTrailDestinationUpdate result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Update Audit Trail Destination
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: auditTrailDestinationUpdate
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: update
+  /audit-trail-destinations/{auditTrailDestinationId}/pause:
+    post:
+      description: |-
+        Pauses a destination. A batch that is already on its way can still arrive. The
+        destination never gets the audit entries it misses, also when infraweave had
+        paused it before. Pausing it again changes nothing.
+      operationId: auditTrailDestinationPause
+      x-infraweave-audit-action: audit_trail_destination.pause
+      x-infraweave-audit-resource-type: AUDIT_TRAIL_DESTINATION
+      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestination'
+          description: The auditTrailDestinationPause result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Pause Audit Trail Destination
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: auditTrailDestinationPause
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /audit-trail-destinations/{auditTrailDestinationId}/resume:
+    post:
+      description: |-
+        Resumes a paused destination. One that infraweave paused gets the audit
+        entries it missed and then the later ones, and one that was paused on request
+        starts at the next entry. The endpoint is not tested first. Resuming an
+        active destination changes nothing.
+      operationId: auditTrailDestinationResume
+      x-infraweave-audit-action: audit_trail_destination.resume
+      x-infraweave-audit-resource-type: AUDIT_TRAIL_DESTINATION
+      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestination'
+          description: The auditTrailDestinationResume result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Resume Audit Trail Destination
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: auditTrailDestinationResume
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
+  /audit-trail-destinations/{auditTrailDestinationId}/test:
+    post:
+      description: |-
+        Sends a test event to the endpoint of a destination, in any state, and changes
+        nothing. An endpoint that refuses the event or does not answer is the result's
+        error, not one of the operation.
+      operationId: auditTrailDestinationTest
+      x-infraweave-audit-action: audit_trail_destination.test
+      x-infraweave-audit-resource-type: AUDIT_TRAIL_DESTINATION
+      x-infraweave-audit-event-type: UPDATE
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - in: path
+          name: auditTrailDestinationId
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: id
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditTrailDestinationTestResult'
+          description: The auditTrailDestinationTest result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/IdempotencyConflict'
+        "422":
+          $ref: '#/components/responses/IdempotencyMismatch'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Test Audit Trail Destination
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: auditTrailDestinationTest
+        operation: mutation
+        type: Mutation
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - idempotency-key
+        - rate-limit
+      x-rest-style: action
   /audit-trail-entries/search:
     post:
       description: >-

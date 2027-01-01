@@ -43,3 +43,25 @@ func TestUnitACallSendsOnceAndLeavesTheRestToItsCaller(t *testing.T) {
 		t.Errorf("a body over the limit came to %+v", got)
 	}
 }
+
+func TestUnitAPostHasNoHeaderOfAWebhook(t *testing.T) {
+	w := newWorld(t)
+	w.endpoint.Headers = []webhooks.Header{{Name: "x-key", Value: *secret("a-header-secret")}}
+	w.answer = func(rw http.ResponseWriter, _ *http.Request) {
+		rw.WriteHeader(http.StatusUnauthorized)
+		_, _ = rw.Write([]byte("no a-header-secret"))
+	}
+	got := w.sink().Post(t.Context(), w.endpoint, "application/x-protobuf", []byte("body"))
+	if got.Status != 401 || got.Failure == nil || got.Redact(string(got.Body)) != "no [redacted]" {
+		t.Errorf("a refused post came to %+v", got)
+	}
+	h := w.requests[0].header
+	if h.Get("Content-Type") != "application/x-protobuf" || h.Get("X-Key") != "a-header-secret" || h.Get("User-Agent") != "infraweave/1.2.3" || h.Get("X-Infraweave-Event") != "" {
+		t.Errorf("sent the headers %v", h)
+	}
+	w.endpoint.Headers = []webhooks.Header{{Name: "user-agent", Value: *secret("mine")}}
+	w.statuses(http.StatusOK)
+	if got := w.sink().Post(t.Context(), w.endpoint, "text/plain", nil); got.Failure != nil || w.requests[1].header.Get("User-Agent") != "mine" {
+		t.Errorf("an accepted post came to %+v with the headers %v", got, w.requests[1].header)
+	}
+}

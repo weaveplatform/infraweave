@@ -24,7 +24,7 @@ import (
 func (s *Store) Due(ctx context.Context, now time.Time) ([]shipping.Line, error) {
 	rows, err := tx.Q(ctx, s.db).Query(ctx, `
 SELECT c.account_id, c.receiver_id, c.kind FROM audit_ship_cursors c
-WHERE (c.retry_at IS NULL OR c.retry_at <= $1) AND (
+WHERE NOT c.held AND (c.retry_at IS NULL OR c.retry_at <= $1) AND (
     EXISTS (SELECT FROM audit_trail_entries a WHERE a.account_id = c.account_id AND a.position IS NULL)
     OR EXISTS (SELECT FROM audit_trail_entries a WHERE a.account_id = c.account_id AND a.position > c.position)
     OR c.kind = 'webhook' AND (
@@ -45,7 +45,7 @@ ORDER BY c.account_id, c.receiver_id`, now)
 func (s *Store) Cursor(ctx context.Context, l shipping.Line) (shipping.Cursor, bool, error) {
 	var c shipping.Cursor
 	var retry *time.Time
-	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT position, attempts, retry_at FROM audit_ship_cursors WHERE account_id = $1 AND receiver_id = $2`,
+	err := tx.Q(ctx, s.db).QueryRow(ctx, `SELECT position, attempts, retry_at FROM audit_ship_cursors WHERE account_id = $1 AND receiver_id = $2 AND NOT held`,
 		l.Account, l.Receiver).Scan(&c.Position, &c.Attempts, &retry)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, false, nil
@@ -164,14 +164,26 @@ func (s *Store) AuditWebhook(ctx context.Context, account kernel.AccountID, lock
 
 // StartAudit sets w's cursor behind everything the transaction sees.
 func (s *Store) StartAudit(ctx context.Context, w webhooks.Webhook) error {
-	if err := s.Place(ctx, w.Account); err != nil {
+	return s.StartLine(ctx, shipping.Line{Account: w.Account, Receiver: w.ID, Kind: shipping.ToWebhook})
+}
+
+// StartLine sets l's cursor behind everything the transaction sees.
+func (s *Store) StartLine(ctx context.Context, l shipping.Line) error {
+	if err := s.Place(ctx, l.Account); err != nil {
 		return err
 	}
 	return s.write(ctx, "start an audit trail's cursor", `
-INSERT INTO audit_ship_cursors (account_id, receiver_id, kind, position) VALUES ($1, $2, 'webhook', greatest(
+INSERT INTO audit_ship_cursors (account_id, receiver_id, kind, position) VALUES ($1, $2, $3, greatest(
     (SELECT max(position) FROM audit_trail_entries WHERE account_id = $1),
     (SELECT max(position) FROM audit_run_state_changes WHERE account_id = $1), 0))
-ON CONFLICT (account_id, receiver_id) DO UPDATE SET position = excluded.position, attempts = 0, retry_at = NULL`, w.Account, w.ID)
+ON CONFLICT (account_id, receiver_id) DO UPDATE SET position = excluded.position, attempts = 0, retry_at = NULL, held = false`, l.Account, l.Receiver, l.Kind)
+}
+
+// HoldLine keeps l's cursor where it is, for nothing to be sent, or lets go of
+// it. The attempts at what follows start afresh.
+func (s *Store) HoldLine(ctx context.Context, l shipping.Line, held bool) error {
+	return s.write(ctx, "hold an audit trail's cursor", `UPDATE audit_ship_cursors SET held = $3, attempts = 0, retry_at = NULL
+WHERE account_id = $1 AND receiver_id = $2`, l.Account, l.Receiver, held)
 }
 
 // StopAudit deletes w's cursor and the run state changes that waited for it.

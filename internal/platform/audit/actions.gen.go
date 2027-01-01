@@ -33,6 +33,12 @@ const (
 	APIKeyRoleBindingCreate                    = "api_key_role_binding.create"
 	APIKeyRoleBindingDelete                    = "api_key_role_binding.delete"
 	APIKeyRoleBindingUpdate                    = "api_key_role_binding.update"
+	AuditTrailDestinationCreate                = "audit_trail_destination.create"
+	AuditTrailDestinationDelete                = "audit_trail_destination.delete"
+	AuditTrailDestinationPause                 = "audit_trail_destination.pause"
+	AuditTrailDestinationResume                = "audit_trail_destination.resume"
+	AuditTrailDestinationTest                  = "audit_trail_destination.test"
+	AuditTrailDestinationUpdate                = "audit_trail_destination.update"
 	AuditTrailWebhookDelete                    = "audit_trail_webhook.delete"
 	AuditTrailWebhookDeleteHeaders             = "audit_trail_webhook.delete_headers"
 	AuditTrailWebhookSet                       = "audit_trail_webhook.set"
@@ -266,6 +272,12 @@ var operations = map[string]string{
 	"ApiKeyRoleBindingUpdate":                               APIKeyRoleBindingUpdate,
 	"ApiKeyUpdate":                                          APIKeyUpdate,
 	"AuditTrailDeleteWebhook":                               AuditTrailWebhookDelete,
+	"AuditTrailDestinationCreate":                           AuditTrailDestinationCreate,
+	"AuditTrailDestinationDelete":                           AuditTrailDestinationDelete,
+	"AuditTrailDestinationPause":                            AuditTrailDestinationPause,
+	"AuditTrailDestinationResume":                           AuditTrailDestinationResume,
+	"AuditTrailDestinationTest":                             AuditTrailDestinationTest,
+	"AuditTrailDestinationUpdate":                           AuditTrailDestinationUpdate,
 	"AuditTrailSetWebhook":                                  AuditTrailWebhookSet,
 	"AuditTrailWebhookDeleteHeaders":                        AuditTrailWebhookDeleteHeaders,
 	"AuditTrailWebhookSetHeaders":                           AuditTrailWebhookSetHeaders,
@@ -563,6 +575,12 @@ var effects = map[string]effect{
 	APIKeyRoleBindingCreate:                    {"API_KEY_ROLE_BINDING", "CREATE"},
 	APIKeyRoleBindingDelete:                    {"API_KEY_ROLE_BINDING", "DELETE"},
 	APIKeyRoleBindingUpdate:                    {"API_KEY_ROLE_BINDING", "UPDATE"},
+	AuditTrailDestinationCreate:                {"AUDIT_TRAIL_DESTINATION", "CREATE"},
+	AuditTrailDestinationDelete:                {"AUDIT_TRAIL_DESTINATION", "DELETE"},
+	AuditTrailDestinationPause:                 {"AUDIT_TRAIL_DESTINATION", "UPDATE"},
+	AuditTrailDestinationResume:                {"AUDIT_TRAIL_DESTINATION", "UPDATE"},
+	AuditTrailDestinationTest:                  {"AUDIT_TRAIL_DESTINATION", "UPDATE"},
+	AuditTrailDestinationUpdate:                {"AUDIT_TRAIL_DESTINATION", "UPDATE"},
 	AuditTrailWebhookDelete:                    {"WEBHOOK", "DELETE"},
 	AuditTrailWebhookDeleteHeaders:             {"WEBHOOK", "UPDATE"},
 	AuditTrailWebhookSet:                       {"WEBHOOK", "UPDATE"},
@@ -769,6 +787,12 @@ var effects = map[string]effect{
 
 // secretFields are the write-only fields of each action's request.
 var secretFields = map[string][]secretField{
+	AuditTrailDestinationCreate: {
+		{path: []string{"headers", "entries", "*", "value"}},
+	},
+	AuditTrailDestinationUpdate: {
+		{path: []string{"setHeaders", "entries", "*", "value"}},
+	},
 	AuditTrailWebhookSet: {
 		{path: []string{"customHeaders", "entries", "*", "value"}},
 		{path: []string{"secret"}},

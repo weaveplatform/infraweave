@@ -51,3 +51,16 @@ Feature: Webhooks while PostgreSQL is down
     And "POST /api/v1/audit-trail/webhook-delete-headers" through A with token "admin" and '{"customHeaderKeys":["X-A"]}' answers a 503 problem "service-unavailable"
     And "GET /api/v1/audit-trail/webhook/deliveries" through A with token "admin" answers a 503 problem "service-unavailable"
     And "GET /api/v1/audit-trail/webhook/delivery-details?key=01KACME0000000000000000009" through A with token "admin" answers a 503 problem "service-unavailable"
+
+  @op:auditTrailDestinations @op:auditTrailDestinationUpdate @op:auditTrailDestinationDelete @op:auditTrailDestinationPause @op:auditTrailDestinationResume @op:auditTrailDestinationTest @case:failure
+  Scenario: The audit trail's destinations answer 503 while PostgreSQL is down
+    Given a running infraweave server on a PostgreSQL of its own
+    When the accountAdmin key is exchanged through A for token "admin"
+    Then the viewer through A with token "admin" answers 200
+    When its PostgreSQL stops
+    Then "GET /api/v1/audit-trail-destinations" through A with token "admin" answers a 503 problem "service-unavailable"
+    And "PUT /api/v1/audit-trail-destinations/01KACME0000000000000000009" through A with token "admin" and '{"batchSize":1}' answers a 503 problem "service-unavailable"
+    And "DELETE /api/v1/audit-trail-destinations/01KACME0000000000000000009" through A with token "admin" answers a 503 problem "service-unavailable"
+    And "POST /api/v1/audit-trail-destinations/01KACME0000000000000000009/pause" through A with token "admin" answers a 503 problem "service-unavailable"
+    And "POST /api/v1/audit-trail-destinations/01KACME0000000000000000009/resume" through A with token "admin" answers a 503 problem "service-unavailable"
+    And "POST /api/v1/audit-trail-destinations/01KACME0000000000000000009/test" through A with token "admin" answers a 503 problem "service-unavailable"

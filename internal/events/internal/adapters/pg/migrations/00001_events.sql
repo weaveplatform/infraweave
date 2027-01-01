@@ -165,17 +165,50 @@ COMMENT ON COLUMN webhook_failure_counts.failures IS
 CREATE TABLE audit_ship_cursors (
     account_id uuid NOT NULL,
     receiver_id uuid NOT NULL,
-    kind text NOT NULL CHECK (kind IN ('webhook')),
+    kind text NOT NULL CHECK (kind IN ('webhook', 'destination')),
     position bigint NOT NULL,
     attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     retry_at timestamptz,
+    held boolean NOT NULL DEFAULT false,
     PRIMARY KEY (account_id, receiver_id)
 );
 
+COMMENT ON COLUMN audit_ship_cursors.held IS
+    'Whether the receiver is paused: nothing is sent, and position stays for when it is resumed.';
 COMMENT ON COLUMN audit_ship_cursors.position IS
     'The position of the last entry or run state change that was sent or given up.';
 COMMENT ON COLUMN audit_ship_cursors.attempts IS
     'Failed attempts at what follows position, which is next tried at retry_at.';
+
+-- OpenTelemetry collectors that get an account's audit trail.
+CREATE TABLE audit_trail_destinations (
+    account_id uuid NOT NULL,
+    id uuid NOT NULL,
+    endpoint text NOT NULL CHECK (endpoint <> ''),
+    header_names text[] NOT NULL DEFAULT '{}',
+    headers_sealed bytea,
+    batch_size integer NOT NULL CHECK (batch_size BETWEEN 1 AND 1000),
+    pause_reason text CHECK (pause_reason IN ('REQUESTED', 'SETTINGS_REJECTED', 'DELIVERY_FAILING')),
+    pause_error_status integer,
+    pause_error_message text,
+    pause_error_at timestamptz,
+    rejections integer NOT NULL DEFAULT 0 CHECK (rejections >= 0),
+    created_at timestamptz NOT NULL,
+    state_changed_at timestamptz NOT NULL,
+    last_delivered_at timestamptz,
+    version bigint NOT NULL DEFAULT 1,
+    PRIMARY KEY (account_id, id),
+    CHECK ((cardinality(header_names) = 0) = (headers_sealed IS NULL)),
+    CHECK (pause_error_message IS NULL OR pause_reason <> 'REQUESTED'),
+    CHECK ((pause_error_message IS NULL) = (pause_error_at IS NULL))
+);
+
+COMMENT ON COLUMN audit_trail_destinations.pause_reason IS
+    'Why nothing is sent; null for an active destination.';
+COMMENT ON COLUMN audit_trail_destinations.headers_sealed IS
+    'A JSON object of the values of header_names.';
+COMMENT ON COLUMN audit_trail_destinations.rejections IS
+    'Answers of 400, 401 or 403 in a row.';
 
 CREATE TABLE audit_run_state_changes (
     account_id uuid NOT NULL,

@@ -25,6 +25,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/commenting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/connecting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/delivery"
+	"github.com/weaveplatform/infraweave/internal/events/internal/core/destinations"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/inbox"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/joining"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
@@ -196,8 +197,9 @@ func (s StreamSettings) Validate() error {
 // AuditSettings are keyed below audit. Retention is how long an entry of the
 // audit trail is kept, in whole days as auditTrailRetentionDays answers it.
 type AuditSettings struct {
-	Retention time.Duration        `mapstructure:"retention"`
-	Webhook   AuditWebhookSettings `mapstructure:"webhook"`
+	Retention   time.Duration            `mapstructure:"retention"`
+	Webhook     AuditWebhookSettings     `mapstructure:"webhook"`
+	Destination AuditDestinationSettings `mapstructure:"destination"`
 }
 
 // AuditWebhookSettings are keyed below audit.webhook. MaxAttempts is how
@@ -206,14 +208,20 @@ type AuditWebhookSettings struct {
 	MaxAttempts int `mapstructure:"max_attempts"`
 }
 
+// AuditDestinationSettings are keyed below audit.destination. MaxAttempts is
+// how often a batch is sent before the destination is paused.
+type AuditDestinationSettings struct {
+	MaxAttempts int `mapstructure:"max_attempts"`
+}
+
 // DefaultAudit keeps an entry for 30 days and sends it up to 20 times.
 //
 // ref: decision 0015 § "Audit trail"
 func DefaultAudit() AuditSettings {
-	return AuditSettings{Retention: 30 * trail.Day, Webhook: AuditWebhookSettings{MaxAttempts: 20}}
+	return AuditSettings{Retention: 30 * trail.Day, Webhook: AuditWebhookSettings{MaxAttempts: 20}, Destination: AuditDestinationSettings{MaxAttempts: 20}}
 }
 
-// Validate refuses a retention under a day or with part of one, and a webhook
+// Validate refuses a retention under a day or with part of one, and a receiver
 // that would be sent nothing.
 func (s AuditSettings) Validate() error {
 	var errs []error
@@ -222,6 +230,9 @@ func (s AuditSettings) Validate() error {
 	}
 	if s.Webhook.MaxAttempts <= 0 {
 		errs = append(errs, fmt.Errorf("%w: audit.webhook.max_attempts must be positive", ErrConfig))
+	}
+	if s.Destination.MaxAttempts <= 0 {
+		errs = append(errs, fmt.Errorf("%w: audit.destination.max_attempts must be positive", ErrConfig))
 	}
 	return errors.Join(errs...)
 }
@@ -301,30 +312,31 @@ type Objects = calling.Bodies
 
 // Domain is the events hexagon.
 type Domain struct {
-	sinks     *delivery.Service
-	router    *routing.Service
-	sender    *sending.Service
-	usage     *usage.Service
-	inbox     *inbox.Service
-	trail     *trail.Service
-	shipper   *shipping.Service
-	auditHook *shipping.Webhook
-	webhooks  *webhooks.Service
-	attempts  *calling.Log
-	streams   *streaming.Service
-	stacks    stacksapi.Stacks
-	slack     *connecting.Service
-	slackChat *posting.Service
-	slackActs *chatting.Service
-	fromSlack *slack.Receiver
-	teams     *joining.Service
-	teamsChat *posting.Service
-	teamsActs *chatting.Service
-	fromTeams *teams.Receiver
-	log       *slog.Logger
-	spaces    accessapi.Spaces
-	feedback  vcsapi.Feedback
-	retention time.Duration
+	sinks      *delivery.Service
+	router     *routing.Service
+	sender     *sending.Service
+	usage      *usage.Service
+	inbox      *inbox.Service
+	trail      *trail.Service
+	shipper    *shipping.Service
+	auditHook  *shipping.Webhook
+	collectors *destinations.Service
+	webhooks   *webhooks.Service
+	attempts   *calling.Log
+	streams    *streaming.Service
+	stacks     stacksapi.Stacks
+	slack      *connecting.Service
+	slackChat  *posting.Service
+	slackActs  *chatting.Service
+	fromSlack  *slack.Receiver
+	teams      *joining.Service
+	teamsChat  *posting.Service
+	teamsActs  *chatting.Service
+	fromTeams  *teams.Receiver
+	log        *slog.Logger
+	spaces     accessapi.Spaces
+	feedback   vcsapi.Feedback
+	retention  time.Duration
 }
 
 // New constructs the domain on d.
@@ -390,13 +402,18 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 		Now:       d.Now,
 		Log:       d.Log,
 	})
-	auditHook := shipping.NewWebhook(shipping.WebhookDeps{
-		Calls: calls, Store: store, Payloads: shipping.Payloads{
-			Slug: func(ctx context.Context, account kernel.AccountID) (string, error) {
-				return d.Accounts.Slug(ctx, account)
-			}, //nolint:wrapcheck // the access domain names the read
-			Roles: rolesOf(d.Bindings),
+	payloads := shipping.Payloads{
+		Slug: func(ctx context.Context, account kernel.AccountID) (string, error) {
+			return d.Accounts.Slug(ctx, account) //nolint:wrapcheck // the access domain names the read
 		},
+		Roles: rolesOf(d.Bindings),
+	}
+	collectors := destinations.New(destinations.Deps{
+		Store: store, Posts: calls, Payloads: payloads, Events: d.Events, Atomic: atomic,
+		MaxAttempts: d.Audit.Destination.MaxAttempts, Version: buildinfo.Version(), Now: d.Now, Log: d.Log,
+	})
+	auditHook := shipping.NewWebhook(shipping.WebhookDeps{
+		Calls: calls, Store: store, Payloads: payloads,
 		Events: d.Events, Atomic: atomic, MaxAttempts: d.Audit.Webhook.MaxAttempts, Log: d.Log,
 	})
 	hooks := webhooks.New(webhooks.Deps{
@@ -493,12 +510,13 @@ func build(d Deps, running func(...port.Sink) []port.Sink) (*Domain, error) {
 			Samples: d.Samples, Store: store, Events: d.Events, Atomic: atomic,
 			Limit: d.Usage.Limit, Percentile: d.Usage.Percentile, Now: d.Now,
 		}),
-		inbox:     entries,
-		trail:     trail.New(trail.Deps{Store: store, Accounts: d.Accounts, Stacks: d.Stacks, Retention: d.Audit.Retention, Now: d.Now}),
-		webhooks:  hooks,
-		auditHook: auditHook,
+		inbox:      entries,
+		trail:      trail.New(trail.Deps{Store: store, Accounts: d.Accounts, Stacks: d.Stacks, Retention: d.Audit.Retention, Now: d.Now}),
+		webhooks:   hooks,
+		auditHook:  auditHook,
+		collectors: collectors,
 		shipper: shipping.New(shipping.Deps{
-			Store: store, Receivers: map[string]shipping.Receiver{shipping.ToWebhook: auditHook}, Allowed: d.AuditAllowed,
+			Store: store, Receivers: map[string]shipping.Receiver{shipping.ToWebhook: auditHook, shipping.ToDestination: collectors}, Allowed: d.AuditAllowed,
 			Atomic: atomic, Metrics: observed, Now: d.Now, Log: d.Log,
 			Enqueue: func(ctx context.Context, l shipping.Line) error {
 				_, err := q.EnqueueTx(ctx, shipping.Job, l, queue.Account(l.Account.ULID), queue.UniqueKey(l.Receiver.String()))
@@ -583,16 +601,17 @@ func (d *Domain) API() EventsAPI {
 	}
 	return http.New(
 		http.Deps{
-			Inbox:    d.inbox,
-			Trail:    d.trail,
-			Webhooks: d.webhooks,
-			Attempts: d.attempts,
-			Spaces:   d.spaces,
-			Streams:  d.streams,
-			Stacks:   d.stacks,
-			Slack:    d.slack,
-			Teams:    d.teams,
-			Log:      d.log,
+			Inbox:        d.inbox,
+			Trail:        d.trail,
+			Webhooks:     d.webhooks,
+			Attempts:     d.attempts,
+			Destinations: d.collectors,
+			Spaces:       d.spaces,
+			Streams:      d.streams,
+			Stacks:       d.stacks,
+			Slack:        d.slack,
+			Teams:        d.teams,
+			Log:          d.log,
 		},
 	)
 }

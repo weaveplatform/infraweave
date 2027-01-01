@@ -23,7 +23,10 @@ var SweepJob = queue.Kind{Name: "audit.sweep", Queue: queue.Maintenance, Policy:
 const SweepEvery = 5 * time.Second
 
 // The kinds of receiver.
-const ToWebhook = "webhook"
+const (
+	ToWebhook     = "webhook"
+	ToDestination = "destination"
+)
 
 // Line is an account's trail on its way to one receiver.
 type Line struct {

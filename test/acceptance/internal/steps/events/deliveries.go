@@ -71,6 +71,7 @@ func registerDeliveries(sc *godog.ScenarioContext, w *harness.World) {
 		})
 	})
 	harness.ProcessOnly(sc, `^the receiver "(\w+)" is eventually told, in this order, of "([^"]+)"$`, s.inOrder)
+	registerCollected(sc, s)
 	harness.ProcessOnly(sc, `^the receiver "(\w+)" eventually got (\d+) requests?$`, func(ctx context.Context, name string, want int) error {
 		return deps.Eventually(ctx, "the receiver's requests", func(context.Context) (bool, error) { return len(s.receivers[name].requests()) == want, nil })
 	})
