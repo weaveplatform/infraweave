@@ -40,22 +40,22 @@ func (r *run) profiling() bool {
 	return t != nil && t.EnableCPUProfiling != nil && *t.EnableCPUProfiling
 }
 
-// exec runs s in the session, with s's variables exported for it alone
-// and unset again once it ends. A tool command of a run that profiles
+// exec runs s in the session, with s's variables and those that make it part
+// of the run's trace exported for it alone and unset again once it ends. A tool command of a run that profiles
 // also runs with TOFU_CPU_PROFILE naming a fresh file of the run's
 // temporary directory, so neither a later command nor a hook writes over
 // it.
 func (r *run) exec(ctx context.Context, s step) (int, error) {
-	env := s.env
+	env := append(slices.Clip(s.env), r.spans.environ()...)
+	if s.command != "" {
+		env = append(env, r.toolTracing()...)
+	}
 	var p *profiled
 	if s.command != "" && r.profiling() {
 		r.profiles++
 		path := filepath.Join(r.temp, "cpu-"+strconv.Itoa(r.profiles)+".pprof")
 		env = append(slices.Clip(env), "TOFU_CPU_PROFILE="+path)
 		p = &profiled{command: s.command, path: path}
-	}
-	if len(env) == 0 {
-		return r.shell.run(ctx, s.text)
 	}
 	exports, names := make([]string, len(env)), make([]string, len(env))
 	for i, e := range env {

@@ -69,6 +69,9 @@ type launcherSteps struct {
 	// phaseInputs gives the launchers started from now on the fixture's
 	// phase-scoped inputs.
 	phaseInputs bool
+	// traces is the collector the launchers started from now on send their
+	// runs' traces to; empty for none.
+	traces string
 	// hostFiles are the host files, by name, that the launchers started
 	// from now on mount into every run.
 	hostFiles map[string]hostFile
@@ -138,6 +141,8 @@ func (l *launcherSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^token "(\w+)" starts the launcher "(\w+)" of the pool "(\w+)" with the key of "(\w+)", whose default runner image is "([^"]+)" through ([AB])$`,
 		l.startWithImage)
 	harness.ProcessOnly(sc, `^the run "(\w+)"'s container started from the image "([^"]+)"$`, l.runImage)
+	sc.Step(`^the launchers started from now on send their runs' traces to "([^"]*)"$`,
+		func(collector string) { l.traces = l.w.Resolve(collector) })
 	sc.Step(`^the launchers started from now on download (\w+)'s build altered$`,
 		func(tool string) { l.tampered = tool })
 	harness.ProcessOnly(sc, `^the tool mirror serves the pinned previous (Terraform|OpenTofu) release kept as "(\w+)"$`,
@@ -294,6 +299,9 @@ func (l *launcherSteps) startConfigured(ctx context.Context, token, name, pool, 
 	if l.maxRequestsPerSecond != 0 {
 		settings["max_requests_per_second"] = l.maxRequestsPerSecond
 		settings["max_requests_burst"] = l.maxRequestsBurst
+	}
+	if l.traces != "" {
+		settings["telemetry"] = map[string]any{"otlp": map[string]any{"endpoint": l.traces}}
 	}
 	if keeps != "" {
 		settings["sensitive_output_upload"] = true

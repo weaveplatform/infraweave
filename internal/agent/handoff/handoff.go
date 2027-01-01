@@ -50,6 +50,10 @@ type Handoff struct {
 	// PoolKey is the pool's public key, an uncompressed P-256 point, to
 	// which the runner seals a saved workspace's content key.
 	PoolKey []byte `json:"poolKey,omitempty"`
+	// TracesEndpoint is launcher.telemetry.otlp.endpoint, the operator's
+	// collector, which the runner sends the spans of a sampled run to over
+	// OTLP's HTTP; empty sends them nowhere.
+	TracesEndpoint string `json:"tracesEndpoint,omitempty"`
 	// Inputs are the pool's phase-scoped inputs with their values opened:
 	// the passthrough variables and scoped files the runner sets and
 	// removes as each phase's exposure admits them.

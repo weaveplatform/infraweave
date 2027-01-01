@@ -11,7 +11,9 @@ import (
 func Register(sc *godog.ScenarioContext, w *harness.World) {
 	registerSanitization(sc, w)
 	(&runSteps{w: w}).register(sc)
-	(&logSteps{w: w}).register(sc)
+	logs := &logSteps{w: w}
+	logs.register(sc)
+	(&traceSteps{w: w, logs: logs}).register(sc)
 	(&previewSteps{w: w, archives: map[string][]byte{}}).register(sc)
 	(&changeSteps{w: w}).register(sc)
 	(&trackedSteps{w: w}).register(sc)

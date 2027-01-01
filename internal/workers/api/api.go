@@ -184,10 +184,13 @@ type Spec struct {
 	Task *kernel.Task
 	// Targets are the resource addresses a targeted replan plans, for a
 	// run claimed from REPLAN_REQUESTED alone; nil otherwise.
-	Targets     []string
-	Hooks       map[string][]string
-	Environment []Variable
-	Files       []File
+	Targets []string
+	// TraceParent and TraceState are the W3C trace context the run's first
+	// execution continues; empty for one that begins a trace.
+	TraceParent, TraceState string
+	Hooks                   map[string][]string
+	Environment             []Variable
+	Files                   []File
 	// CloudAssumptions are the roles the run's worker assumes for the
 	// phase with its own credentials, for the cloud integrations that
 	// assume their role there; none of them is a secret.

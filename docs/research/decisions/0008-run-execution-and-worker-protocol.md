@@ -1252,9 +1252,24 @@ them, and adds `infraweave` to the stack's `ANSIBLE_CALLBACKS_ENABLED`.
   pre-signed `GET` of the profile of the state's latest execution as
   `runLogsDownloadURL` answers a log, with `ongoing`, `expired` and
   `deleted`.
+- **Traces.** The runner records OpenTelemetry spans of the run's
+  execution, each state and each hook, and those OpenTofu sends it
+  ([0017](0017-observability-and-health.md#traces)). Before a state's
+  report it uploads them, masked, as the `observability` artifact
+  `trace-<STATE>.otlp`, an OTLP `TracesData` in protobuf. Each object holds
+  the execution's root span as it is so far. An object over 64 MiB keeps
+  the runner's spans and drops the tool's from the shortest up, their
+  number in the attribute `infraweave.spans_dropped` of the state's span. A
+  trace that fails to upload is logged and never fails the run. The spans
+  of `after_run` hooks are exported but not uploaded, since the run has
+  ended by then and takes no more artifacts. `runTraceSpans` lists the
+  spans and the run's `observabilityStatus.traces` says how complete they
+  are: `PROCESSING` before the run's first worker, `PARTIAL_DATA_AVAILABLE`
+  until the run ends, then `AVAILABLE`, `UNAVAILABLE` when none are stored
+  any more, or `NOT_ELIGIBLE` when no worker ever took the run.
 - **Deleting logs.** `runLogsDelete`, decided as `SPACE_ADMIN` on the
-  account's root space, deletes a finished run's chunks, compacted logs
-  and CPU profiles with their records and sets `runs.logs_deleted_at`,
+  account's root space, deletes a finished run's chunks, compacted logs,
+  CPU profiles and traces with their records and sets `runs.logs_deleted_at`,
   after which both log reads answer `deleted`. `runLogRetentionDays`
   answers `objectstore.retention.run-logs` in whole days.
 - **Deletion.** An account's purge deletes its runs' chunk and artifact
@@ -1831,7 +1846,8 @@ offers this policy is available to it alone; 0009 lists built-ins.
   `launcher.cache_dir`, `launcher.metadata`, `launcher.admin_listen` (`:9091`),
   `launcher.admin_pprof` (`false`), `launcher.telemetry.metrics.exporter`
   (`prometheus`, or `otlp`), `launcher.telemetry.logs.exporter` (`none`, or
-  `otlp`),
+  `otlp`), `launcher.telemetry.otlp.endpoint` (unset; the collector runs'
+  traces are also exported to),
   `launcher.state_lock_timeout` (5m),
   `launcher.max_requests_per_second` (10), `launcher.max_requests_burst` (100),
   `launcher.log.*`, `launcher.default_runner_image` (unset),

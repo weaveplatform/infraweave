@@ -143,6 +143,10 @@ CREATE TABLE runs (
     -- tells.
     deletes_stack    boolean     NOT NULL DEFAULT false,
     expect_failure   boolean,
+    -- The W3C trace context of the request or job that created the run, which
+    -- its first execution on a worker continues.
+    traceparent      text,
+    tracestate       text,
     created_at      timestamptz NOT NULL DEFAULT now(),
     updated_at       timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (account_id, id),

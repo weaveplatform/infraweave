@@ -1177,6 +1177,7 @@ func (l *Launcher) container(
 		SensitiveOutputUpload: l.d.Config.SensitiveOutputUpload,
 		MaxRequestsPerSecond:  l.d.Config.MaxRequestsPerSecond,
 		MaxRequestsBurst:      l.d.Config.MaxRequestsBurst,
+		TracesEndpoint:        strings.TrimSuffix(l.d.Config.Telemetry.OTLP.Endpoint, "/"),
 		PoolKey:               l.id.open.PublicKey().Bytes(),
 		Inputs:                res.Inputs,
 	}); err != nil {

@@ -295,6 +295,27 @@
       "kind": "identifier",
       "reference": "FeaturePreviewOrganizationSettings",
       "infraweave": "FeaturePreviewAccountSettings"
+    },
+    {
+      "id": "RN-49",
+      "kind": "identifier",
+      "schema": "RunTraceSpanType",
+      "reference": "SPACELIFT_ROOT",
+      "infraweave": "INFRAWEAVE_ROOT"
+    },
+    {
+      "id": "RN-50",
+      "kind": "identifier",
+      "schema": "RunTraceSpanType",
+      "reference": "SPACELIFT_STATE",
+      "infraweave": "INFRAWEAVE_STATE"
+    },
+    {
+      "id": "RN-51",
+      "kind": "identifier",
+      "schema": "RunTraceSpanType",
+      "reference": "SPACELIFT_HOOK",
+      "infraweave": "INFRAWEAVE_HOOK"
     }
   ]
 }

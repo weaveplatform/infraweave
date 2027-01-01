@@ -114,15 +114,23 @@ fails a request, a job or a run.
 | Policy engine | one per evaluation, with policy type and decision outcome (decision 0009) |
 
 - **Propagation into runs.** A run stores the trace context of the request
-  or event that created it. The worker protocol (decision 0008) carries it
-  as W3C `traceparent` and `tracestate` in the run's assignment. The
-  launcher continues the trace with one span per run phase
-  (`initializing`, `planning`, `applying` and the rest of report 08's
-  phases) and passes `TRACEPARENT` and `TRACESTATE` into the runner
-  container's environment, so tools that honour the OpenTelemetry
-  environment carrier join the trace. The launcher exports its spans to its
-  own OTLP endpoint (`launcher.telemetry.otlp.endpoint`); nothing is relayed
-  through the server.
+  or job that created it. The worker protocol (decision 0008) carries it
+  as W3C `traceparent` and `tracestate` in the run's specification for its
+  first execution on a worker. A later execution, which applies or plans
+  again after a wait, and a run with no stored context start a trace of
+  their own. The runner records a root span for each execution, below it one
+  span per state and below that one per hook, and passes `TRACEPARENT` and
+  `TRACESTATE` to the run's commands, so tools that honour the OpenTelemetry
+  environment carrier join the trace. OpenTofu 1.10 or later sends the
+  runner its own spans over a loopback port, unless the run's environment
+  sets `OTEL_TRACES_EXPORTER` or an `OTEL_EXPORTER_OTLP_*` variable itself.
+- **A run's spans.** The runner masks the spans' texts as it masks the log
+  and uploads each state's before it reports the state, whatever the
+  server's exporter and sampling
+  ([0008](0008-run-execution-and-worker-protocol.md#logs-and-artifacts)).
+  `runTraceSpans` reads them. With `launcher.telemetry.otlp.endpoint` set,
+  the runner also exports the spans of a sampled trace to that collector;
+  an export that fails is logged and changes nothing about the run.
 
 ### Metrics
 
@@ -483,11 +491,10 @@ The launcher's shutdown, including runs in flight, is decision 0008's; its
 - **Departure from Spacelift:** probes are `/livez`, `/readyz` and
   `/startupz` on `:9090`, not `/readiness` and `/startup` on `:8080`; port
   `8080` is infraweave's API listener.
-- **Departure from Spacelift:** workers export their traces over OTLP to
-  the operator's collector instead of uploading traces and JSON logs to a
-  run observability bucket. The `run-observability` store holds only the
-  tool's CPU profiles, one per run state, which a user downloads
-  ([0008](0008-run-execution-and-worker-protocol.md)).
+- **Departure from Spacelift:** workers upload traces and CPU profiles to
+  the `run-observability` store as Spacelift's do
+  ([0008](0008-run-execution-and-worker-protocol.md)), but no JSON logs,
+  and can also export a run's trace over OTLP to the operator's collector.
 - **Departure from Spacelift:** platform health beyond the floor above:
   dependency metrics, `health` on integrations, worker versions and
   resources on the API, `installationStatus`, logs over OTLP, profiling and
@@ -502,7 +509,7 @@ The launcher's shutdown, including runs in flight, is decision 0008's; its
   `infraweave_current_billing_period_*` keep promex's names after the
   prefix, so ported dashboards still find them.
 - Trace continuity inside the runner depends on the IaC tool honouring
-  `TRACEPARENT`; infraweave makes no claim beyond the launcher's spans.
+  `TRACEPARENT`; infraweave makes no claim beyond the runner's spans.
 - The admin listener has no authentication; deployments restrict it with
   network policy ([0020](0020-reference-deployments-and-packaging.md)).
 - Metric names are a compatibility surface once released: renaming one is

@@ -174,6 +174,14 @@ func (l *Log) Add(words ...[]byte) {
 	l.lines.Add(words...)
 }
 
+// Masked answers s with what the log masks hidden, for text of the run that
+// leaves it by another way than the log.
+func (l *Log) Masked(s string) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.lines.String(s)
+}
+
 // Begin opens state version's chunks, from sequence number 0, once every
 // line written before it is read: lines read while no state is open go to
 // Out alone, and without the wait a line written just before Begin would

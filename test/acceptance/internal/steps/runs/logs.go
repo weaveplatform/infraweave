@@ -110,6 +110,11 @@ func (l *logSteps) record(ctx context.Context, token, what, name, run string, ve
 	if what != kind {
 		kind = "observability"
 	}
+	return l.recordBytes(ctx, token, kind, name, run, version, body, replica)
+}
+
+// recordBytes uploads body as record does, and records it.
+func (l *logSteps) recordBytes(ctx context.Context, token, kind, name, run string, version int64, body, replica string) error {
 	path := "/worker/v1/runs/" + l.w.IDs[run]
 	if err := l.put(ctx, token, path, version, kind, name, body, replica); err != nil {
 		return err

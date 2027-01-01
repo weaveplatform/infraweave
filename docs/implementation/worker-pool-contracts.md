@@ -644,11 +644,11 @@ or controller logs both at container start with the runtime (`docker` or
 release or the image's own. Acceptance executes Terraform and OpenTofu on both
 runtimes; Terragrunt's labels name its driven tool as unit-proven. Shipped
 Terraform/OpenTofu/Terragrunt runner execution gets transport/lifecycle resource
-metrics; vendor-specific traces are eligible only when that driver's actual
-collector is implemented and exercised. Unsupported Pulumi/Ansible/Kubernetes
+metrics; every run's states and hooks have spans, and OpenTofu 1.10 or later
+adds its own, which acceptance exercises; the other tools emit none. Unsupported Pulumi/Ansible/Kubernetes
 backends remain unavailable until their phases and are labelled `unknown`;
-their published image is not a backend proof. The public observability scope
-stays unavailable. No claim of captured Spacelift vendor parity is made for
+their published image is not a backend proof. `runTraceSpans`
+reads the spans. No claim of captured Spacelift vendor parity is made for
 C69.
 
 ## Hosting, chart and evidence

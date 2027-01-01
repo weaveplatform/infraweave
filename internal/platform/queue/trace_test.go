@@ -8,6 +8,8 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/weaveplatform/infraweave/internal/platform/observe"
 )
 
 // TestUnitSpanAttributes checks that a job's span begins a trace of its own,
@@ -18,7 +20,7 @@ func TestUnitSpanAttributes(t *testing.T) {
 	tracer := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorded)).Tracer("test")
 	ctx, request := tracer.Start(t.Context(), "request")
 	j := Job{ID: 7, Kind: "events.route", Queue: "events", Attempt: 2, Payload: []byte(`"s3cret"`)}
-	j.traceParent, j.traceState = traceOf(ctx)
+	j.traceParent, j.traceState = observe.TraceContext(ctx)
 
 	w := &Workers{tracer: tracer}
 	run, span := w.span(ctx, j)
@@ -52,7 +54,7 @@ func TestUnitWorkersWithoutATracerRunJobsUntraced(t *testing.T) {
 	if span.SpanContext().IsValid() || trace.SpanContextFromContext(ctx).IsValid() {
 		t.Error("a job has a trace nothing asked for")
 	}
-	if parent, state := traceOf(ctx); parent != "" || state != "" {
+	if parent, state := observe.TraceContext(ctx); parent != "" || state != "" {
 		t.Errorf("a job outside a trace stores %q and %q", parent, state)
 	}
 }

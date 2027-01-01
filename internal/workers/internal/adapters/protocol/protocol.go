@@ -325,6 +325,7 @@ func runSpec(spec worker.RunSpec) gen.RunSpec {
 		Environment: make([]gen.RunSpecVariable, 0, len(spec.Environment)),
 		Files:       make([]gen.RunSpecFile, 0, len(spec.Files)),
 		Sealed:      spec.Sealed,
+		Traceparent: optional(spec.TraceParent), Tracestate: optional(spec.TraceState),
 	}
 	if spec.PublicPool != nil {
 		out.PublicPool = &gen.PublicPoolPolicy{AllowedRegistries: nonNil(spec.PublicPool.AllowedRegistries)}

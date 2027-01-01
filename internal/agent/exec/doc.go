@@ -116,6 +116,20 @@
 // object cpu-<STATE>.pprof. A profile that does not parse, merge or upload
 // is noted in the state's log and fails nothing.
 //
+// The runner records OpenTelemetry spans: a root for the run's execution
+// here, one per state below it and one per hook below that. The root
+// continues the trace context the specification carries, or begins a trace.
+// Each command sees its own span as TRACEPARENT and TRACESTATE. An OpenTofu
+// command also sends its spans to a loopback port of the runner's, unless
+// the run sets OpenTelemetry's exporter variables itself; that port always
+// answers success, as OpenTofu 1.10 panics on an export that fails. Before
+// each phase's report the runner uploads the phase's spans, their texts
+// masked as the log is, as the observability object trace-<STATE>.otlp, of
+// at most MaxTrace bytes. When the handoff names a collector and the trace
+// is sampled it sends them there too, in the background, and those of the
+// after_run hooks. A trace that is not uploaded or exported is logged and
+// fails nothing.
+//
 // The session's output, and the runner's own lines, go to the run's log,
 // internal/agent/runlog, which masks the run's secrets: its write-only
 // values and files, its tokens, the OIDC federation token among them, its sensitive passthrough values and
@@ -153,17 +167,18 @@
 // and the tool, signals the session's process group on a stop, masks
 // their output onto the output it is given and
 // uploads, sends reports through a Reporter and log chunks through a
-// runlog.API, uploads and records its artifacts and CPU profiles
-// through Uploads, and asks for federation tokens through a Federation.
+// runlog.API, uploads and records its artifacts, CPU profiles and
+// traces through Uploads, exports traces to the collector through Exports, and asks for federation tokens through a Federation.
 // It logs each phase, the run's end, each report or upload it sends
-// again, a CPU profile it could not save, a log it could not flush, and
+// again, a CPU profile or trace it could not save or export, a log it could not flush, and
 // each federation token refreshed or not, naming no token.
 //
 // # Dependencies
 //
 // It imports internal/agent/backend, client, handoff, phaseinputs, runlog, vendors,
 // wire and workspace, internal/iac/plan and workflow, internal/kernel for
-// the objects' keys and names, platform/mask and platform/seal, and
-// github.com/google/pprof/profile to merge CPU profiles.
+// the objects' keys and names, platform/mask and platform/seal,
+// github.com/google/pprof/profile to merge CPU profiles, and
+// go.opentelemetry.io/proto/otlp for the spans.
 // internal/agent/runner runs it.
 package exec

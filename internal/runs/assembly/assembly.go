@@ -43,6 +43,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/schedule"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/surface"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/timers"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/traces"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/trigger"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/usage"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -206,6 +207,7 @@ type Domain struct {
 	approvalReconciler *approval.Reconciler
 	timers             *timers.Service
 	usage              *usage.Service
+	traces             *traces.Service
 
 	planningLogs *logs.PlanningReader
 	phaseLogs    *logs.PhaseReader
@@ -343,6 +345,7 @@ func New(d Deps) *Domain {
 			Spaces:    d.Spaces,
 			Events:    d.Events,
 		}),
+		traces: traces.New(traces.Deps{Store: store, Objects: d.Objects}),
 		logs: logs.New(logs.Deps{
 			DB: d.DB, Store: store, Objects: d.Objects, Jobs: d.Jobs, Stacks: d.Stacks,
 			Retention: d.LogRetention, Now: d.Now,
@@ -674,7 +677,7 @@ func (d *Domain) API() RunsAPI {
 		return RunsAPI{}
 	}
 	return http.New(d.trigger, d.read, d.control, d.logs, d.changes).WithExternal(d.external).
-		WithModuleRange(d.moduleRange).WithUsage(d.usage)
+		WithModuleRange(d.moduleRange).WithUsage(d.usage).WithTraces(d.traces)
 }
 
 // UsageExportPattern is where Routes serves the usage export.

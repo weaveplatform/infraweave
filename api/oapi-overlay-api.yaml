@@ -9,3 +9,8 @@ actions:
   - target: $.components.schemas..[?(@.writeOnly == true)]
     update:
       writeOnly: false
+  # The client names each operation's answer <Operation>Response, which the
+  # schema of runTraceSpans' answer is called in the API too.
+  - target: $.components.schemas.RunTraceSpansResponse
+    update:
+      x-go-name: RunTraceSpansResult

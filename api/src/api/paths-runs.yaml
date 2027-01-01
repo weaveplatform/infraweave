@@ -633,6 +633,161 @@ components:
         - workspace
       type: object
       x-graphql-args-of: runProposeLocalWorkspace
+    RunTraceSpan:
+      description: One OpenTelemetry span that a run's worker or OpenTofu recorded.
+      properties:
+        attributes:
+          description: The span's attributes as a JSON object.
+          type: string
+        childCount:
+          description: How many spans name this one as their parent, which parentSpanId lists.
+          format: int32
+          type: integer
+        durationSeconds:
+          type: number
+        events:
+          description: |-
+            The span's events as a JSON array, such as the exception event that
+            holds the full error message of a failed operation.
+          type: string
+        name:
+          type: string
+        parentSpanId:
+          description: |-
+            Hex ID of the parent span. Null for a root span. The first root span
+            of a run created by a traced request names that request's span, which
+            is not among the run's.
+          nullable: true
+          type: string
+        scope:
+          description: |-
+            The instrumentation scope that produced the span, such as
+            "github.com/opentofu/opentofu/internal/tofu".
+          type: string
+        spanId:
+          description: Hex span ID.
+          type: string
+        startTime:
+          description: Unix timestamp of when the span started.
+          format: int32
+          type: integer
+        state:
+          $ref: '#/components/schemas/RunState'
+        status:
+          $ref: '#/components/schemas/RunTraceSpanStatus'
+        statusMessage:
+          description: The message recorded with an ERROR status. Null when there is none.
+          nullable: true
+          type: string
+        traceId:
+          description: Hex trace ID. A run executed twice has one trace per execution.
+          type: string
+        type:
+          $ref: '#/components/schemas/RunTraceSpanType'
+      required:
+        - attributes
+        - childCount
+        - durationSeconds
+        - events
+        - name
+        - scope
+        - spanId
+        - startTime
+        - state
+        - status
+        - traceId
+      type: object
+      x-graphql-type: RunTraceSpan
+    RunTraceSpanStatus:
+      description: The OpenTelemetry status a span ended with.
+      enum:
+        - UNSET
+        - OK
+        - ERROR
+      type: string
+      x-enum-descriptions:
+        ERROR: The span failed. Its statusMessage and its events say how.
+        OK: The span set a success status.
+        UNSET: The span never set a status. Most of OpenTofu's own steps end this way.
+      x-graphql-type: RunTraceSpanStatus
+    RunTraceSpanType:
+      description: What a span describes. Absent for OpenTofu's other steps.
+      enum:
+        - INFRAWEAVE_ROOT
+        - INFRAWEAVE_STATE
+        - INFRAWEAVE_HOOK
+        - OPENTOFU_RESOURCE
+        - OPENTOFU_PROVIDER_INSTALL
+      type: string
+      x-enum-descriptions:
+        INFRAWEAVE_HOOK: A user hook command the worker ran.
+        INFRAWEAVE_ROOT: The span around one execution of the run on a worker.
+        INFRAWEAVE_STATE: The span around one run state, such as initializing, planning or applying.
+        OPENTOFU_PROVIDER_INSTALL: OpenTofu installing one provider.
+        OPENTOFU_RESOURCE: OpenTofu's work on one resource instance.
+      x-graphql-type: RunTraceSpanType
+    RunTraceSpansInput:
+      description: Selects which of a run's spans are listed. Filters that are set combine with AND.
+      properties:
+        errorsOnly:
+          description: Only the spans that ended with an error status.
+          nullable: true
+          type: boolean
+        minDurationSeconds:
+          description: Only the spans that took at least this many seconds.
+          nullable: true
+          type: number
+        nameContains:
+          description: Only the spans whose name contains this text, ignoring case.
+          nullable: true
+          type: string
+        parentSpanId:
+          description: Only the direct children of this span (hex).
+          nullable: true
+          type: string
+        spanType:
+          $ref: '#/components/schemas/RunTraceSpanType'
+        state:
+          $ref: '#/components/schemas/RunState'
+        token:
+          description: |-
+            The nextToken of the previous page. Pass it with the same filters as
+            that page: the token marks a position, and a different filter reads a
+            different list from that position on.
+          nullable: true
+          type: string
+        traceId:
+          description: |-
+            Only the spans of this trace (hex). A run executed twice has one trace
+            per execution.
+          nullable: true
+          type: string
+      type: object
+      x-graphql-type: RunTraceSpansInput
+    RunTraceSpansResponse:
+      properties:
+        hasMore:
+          description: Whether a page follows this one.
+          type: boolean
+        nextToken:
+          description: Token for the next page. Null on the last page.
+          nullable: true
+          type: string
+        spans:
+          description: The spans of this page, oldest first.
+          items:
+            $ref: '#/components/schemas/RunTraceSpan'
+          type: array
+        totalCount:
+          description: How many spans match the filter, across every page.
+          format: int32
+          type: integer
+      required:
+        - hasMore
+        - spans
+        - totalCount
+      type: object
+      x-graphql-type: RunTraceSpansResponse
     RunTriggerBatchInput:
       additionalProperties: false
       properties:
@@ -1333,6 +1488,69 @@ paths:
         - rate-limit
       x-infraweave-subject: path:runId:run
       x-rest-style: sub-read
+  /runs/{runId}/trace-spans:
+    get:
+      description: >-
+        A page of up to 50 of the OpenTelemetry spans that the run's workers
+        and OpenTofu recorded, oldest first. Most are OpenTofu's own steps;
+        spanType INFRAWEAVE_STATE gives one span for each state the run
+        executed, and parentSpanId the spans below one. errorsOnly finds the
+        failures, and minDurationSeconds what was slow. The spans of a state
+        can be read once it has ended; the run's observabilityStatus.traces
+        says whether they are complete. Spans that retention or the deletion
+        of the run's logs removed are left out. A tool other than OpenTofu,
+        and OpenTofu before 1.10, records none of its own.
+      operationId: runTraceSpans
+      x-infraweave-feature: runs
+      parameters:
+        - description: Selects the parent object.
+          in: path
+          name: runId
+          required: true
+          schema:
+            type: string
+        - content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunTraceSpansInput'
+          in: query
+          name: input
+          x-graphql-arg: input
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunTraceSpansResponse'
+          description: The traceSpans result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Run trace spans
+      tags:
+        - Runs
+      x-graphql:
+        field: traceSpans
+        operation: query
+        type: Run
+      x-infraweave-action: SPACE_READ
+      x-infraweave-cost: expensive
+      x-infraweave-divergence:
+        - rate-limit
+      x-infraweave-subject: path:runId:run
+      x-rest-style: field
   /runs/search:
     post:
       description: |-

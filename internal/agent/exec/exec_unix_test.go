@@ -1029,10 +1029,10 @@ func TestUnitExecLog(t *testing.T) {
 		strconv.Itoa(len(w.w.recorded[exec.WorkspaceName])) + " bytes sealed to the pool's key\n"
 	equal(t, "taken", merged(w.w.taken), []string{
 		"report INITIALIZING started",
-		"log 4: " + init, "report INITIALIZING succeeded",
+		"artifacts 4: observability trace-INITIALIZING.otlp", "log 4: " + init, "report INITIALIZING succeeded",
 		"artifacts 5: artifact plan.json, artifact changes.json, workspace workspace",
-		"log 5: " + plan + saved, "report PLANNING succeeded",
-		"artifacts 6: artifact outputs.json", "log 6: no newline\n", "report APPLYING succeeded",
+		"artifacts 5: observability trace-PLANNING.otlp", "log 5: " + plan + saved, "report PLANNING succeeded",
+		"artifacts 6: artifact outputs.json", "artifacts 6: observability trace-APPLYING.otlp", "log 6: no newline\n", "report APPLYING succeeded",
 	})
 	if got, want := w.out.String(), init+plan+saved+"no newline\nafter *****\n"; got != want {
 		t.Errorf("standard output:\n got %q\nwant %q", got, want)

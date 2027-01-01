@@ -1165,6 +1165,13 @@ components:
           $ref: '#/components/schemas/RunSpecTerragrunt'
         task:
           $ref: '#/components/schemas/RunSpecTask'
+        traceparent:
+          type: string
+          description: >-
+            The W3C trace context of the request or event that created the run, which the run's first execution on a worker continues. Absent for a later execution and for a run created without one, which begin a trace of their own.
+        tracestate:
+          type: string
+          description: The vendors' state of traceparent's trace. Absent when it has none.
         targets:
           type: array
           minItems: 1

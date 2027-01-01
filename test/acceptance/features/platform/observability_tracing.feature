@@ -77,3 +77,39 @@ Feature: Traces
     And the collector eventually has the span "PUT deliveries" with "infraweave.objectstore.store" as "deliveries"
     And the collector eventually has the span "GET" with "infraweave.dependency" as "vcs.git"
     And no span holds "first-signing-secret"
+
+  @objectstore @vcs @docker @tofu
+  Scenario Outline: A run continues the trace of the request that created it, to its tool and its commands
+    Given the release indexes serve the recorded fixtures
+    And an OpenTelemetry collector
+    And a running infraweave server that <exports>
+    And the launchers started from now on send their runs' traces to "<launcher>"
+    And the accountAdmin key is exchanged through A for token "h"
+    And token "h" eventually reads the OpenTofu versions through A as the fixture's stable releases newest first
+    And a certificate signing request for a P-256 key is kept as "csr"
+    And token "h" sends "POST /api/v1/worker-pools" with '{"name":"Builders","space":"legacy","certificateSigningRequest":"{csr}"}' through A
+    And the answer's id names "pool"
+    And a Git repository "infra" with the files:
+      | main.tf | resource "terraform_data" "this" {\n  input = "one"\n}\n |
+    And the head of "main" of "infra" is kept as "seed"
+    And token "h" starts the launcher "l" of the pool "pool" with the key of "csr" through A
+    And token "h" sends "POST /api/v1/stacks" with '{"input":{"name":"Infra","repository":"infra","branch":"main","provider":"GIT","repositoryURL":"{infra.url}","space":"legacy","workerPool":"{pool}","vendorConfig":{"opentofu":{}},"beforePlan":["echo \"traceparent: $TRACEPARENT\""]},"manageState":true}' through A
+    And it answers 201
+    When token "h" sends "POST /api/v1/stacks/infra/runs" with '{"runType":"PROPOSED","commitSha":"{seed}"}' through A
+    And the answer's id names "run"
+    And the trace of the last request is kept as "asked"
+    Then token "h" eventually reads the run "run" in the state "FINISHED" through A
+    And the answer's observabilityStatus.traces is '"AVAILABLE"'
+    And token "h" reads the run "run"'s PLANNING log through A, which holds "traceparent: 00-{asked}-" and not "traceparent: \n"
+    When token "h" reads the spans of the run "run" that match '{"spanType":"INFRAWEAVE_STATE"}' through A
+    Then the answer's spans are "INITIALIZING, PLANNING", 2 in all
+    And every span of the answer is in the trace "{asked}"
+    When token "h" reads the spans of the run "run" that match '{"state":"PLANNING","spanType":"OPENTOFU_RESOURCE"}' through A
+    Then the answer's spans hold "Plan resource instance changes" of the type OPENTOFU_RESOURCE in the state PLANNING
+    And every span of the answer is in the trace "{asked}"
+    And <collected>
+
+    Examples:
+      | exports                                             | launcher    | collected                                                            |
+      | exports no traces to the collector                  |             | the collector has no span                                            |
+      | sends the collector a share of 1 of its traces      | {collector} | the collector eventually has the run's span "PLANNING" in the trace "{asked}" |

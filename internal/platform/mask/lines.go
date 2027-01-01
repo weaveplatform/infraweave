@@ -22,3 +22,7 @@ func (l *Lines) Mask(line []byte) []byte {
 
 // Add masks words too, by New's rules, from the next line on.
 func (l *Lines) Add(words ...[]byte) { l.m = l.m.With(words...) }
+
+// String answers s masked, which may hold newlines and is no line of the
+// text, so it neither opens nor closes a block of it.
+func (l *Lines) String(s string) string { return l.m.String(s) }
