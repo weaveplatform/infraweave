@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
+	"go.opentelemetry.io/otel/trace"
 	collector "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
 	"google.golang.org/protobuf/proto"
 )
@@ -202,4 +203,42 @@ type refusedGauge struct {
 
 func (m refusedGauge) Float64ObservableGauge(string, ...metric.Float64ObservableGaugeOption) (metric.Float64ObservableGauge, error) {
 	return nil, m.err
+}
+
+// TestUnitExemplars serves the trace of a latency measured inside a sampled
+// span to a scraper that asks for OpenMetrics, and to no other, and none for
+// a span that isn't sampled.
+func TestUnitExemplars(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		flags  trace.TraceFlags
+		accept string
+		want   bool
+	}{
+		"sampled":               {trace.FlagsSampled, "application/openmetrics-text", true},
+		"sampled, plain format": {trace.FlagsSampled, "", false},
+		"not sampled":           {0, "application/openmetrics-text", false},
+	} {
+		m, err := NewMetrics(t.Context(), TelemetryDefaults(), "serve", slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := m.Provider().Meter("test").Float64Histogram("infraweave.test.duration")
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.Record(trace.ContextWithSpanContext(t.Context(), trace.NewSpanContext(trace.SpanContextConfig{
+			TraceID: trace.TraceID{1}, SpanID: trace.SpanID{2}, TraceFlags: c.flags,
+		})), 1)
+		w := httptest.NewRecorder()
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil)
+		r.Header.Set("Accept", c.accept)
+		m.ServeHTTP(w, r)
+		if got := strings.Contains(w.Body.String(), `trace_id="01000000000000000000000000000000"`); got != c.want {
+			t.Errorf("%s: an exemplar is served: %v, want %v", name, got, c.want)
+		}
+		if got := w.Header().Get("Content-Type"); strings.Contains(got, "openmetrics") != (c.accept != "") {
+			t.Errorf("%s: answered as %s", name, got)
+		}
+	}
 }

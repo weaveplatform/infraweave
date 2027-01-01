@@ -440,7 +440,9 @@ exported. The launcher has `launcher.telemetry.logs.exporter`.
 Above the floor. `http.server.request.duration` and
 `infraweave.queue.job.duration` carry the trace ID of a sampled request or
 job, in the OpenMetrics format and over OTLP, so a slow bucket leads to a
-trace.
+trace. `GET /metrics` answers OpenMetrics to a scraper that asks for it, as
+Prometheus does when its exemplar storage is on, and the plain format, which
+has no exemplars, to any other.
 
 #### Profiling
 

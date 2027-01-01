@@ -23,6 +23,7 @@ import (
 	prometheusexporter "go.opentelemetry.io/otel/exporters/prometheus"
 	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/exemplar"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/resource"
 
@@ -144,8 +145,13 @@ func NewMetrics(ctx context.Context, c TelemetryConfig, mode string, log *slog.L
 	}
 	m := &Metrics{resource: processResource(mode, c.Environment), scrape: promhttp.HandlerFor(registry, promhttp.HandlerOpts{
 		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		// The plain format has no exemplars. A scraper that prefers
+		// OpenMetrics gets them.
+		EnableOpenMetrics: true,
 	})}
-	options := []sdkmetric.Option{sdkmetric.WithReader(scraped), sdkmetric.WithResource(m.resource)}
+	options := []sdkmetric.Option{
+		sdkmetric.WithReader(scraped), sdkmetric.WithResource(m.resource), sdkmetric.WithExemplarFilter(exemplar.TraceBasedFilter),
+	}
 	if c.Metrics.Exporter == ExporterOTLP {
 		pushed, err := otlpMetrics(ctx, c.OTLP)
 		if err != nil {

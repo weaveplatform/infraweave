@@ -39,6 +39,15 @@ func (s *traceSteps) register(sc *godog.ScenarioContext) {
 		func(ctx context.Context) error {
 			return s.start(ctx, map[string]any{"exporter": "otlp", "sample_ratio": 0, "trust_incoming": true})
 		})
+	harness.ProcessOnly(sc, `^a running infraweave server that sends the collector its metrics and all its traces$`,
+		func(ctx context.Context) error {
+			return s.startWith(ctx, map[string]any{
+				"traces": map[string]any{"exporter": "otlp", "sample_ratio": 1}, "metrics": map[string]any{"exporter": "otlp"},
+			})
+		})
+	harness.ProcessOnly(sc, `^an OpenMetrics scrape eventually links "([^"]+)" to a span of the collector named "([^"]+)"$`, s.linksTo)
+	harness.ProcessOnly(sc, `^an OpenMetrics scrape eventually shows "([^"]+)" and links nothing to a trace$`, s.linksNothing)
+	harness.ProcessOnly(sc, `^the collector's metric "([^"]+)" links to a span it has named "([^"]+)"$`, s.pushedLink)
 	harness.ProcessOnly(sc, `^a running infraweave server that exports no traces to the collector$`,
 		func(ctx context.Context) error { return s.start(ctx, map[string]any{"exporter": "none"}) })
 	harness.ProcessOnly(sc, `^"GET ([^"]+)" is sent on the API listener with the traceparent "([^"]+)"$`, s.send)
@@ -56,10 +65,12 @@ func (s *traceSteps) register(sc *godog.ScenarioContext) {
 }
 
 func (s *traceSteps) start(ctx context.Context, traces map[string]any) error {
-	s.w.Settings["telemetry"] = map[string]any{
-		"traces": traces,
-		"otlp":   map[string]any{"endpoint": s.collector.URL, "protocol": "http/protobuf"},
-	}
+	return s.startWith(ctx, map[string]any{"traces": traces})
+}
+
+func (s *traceSteps) startWith(ctx context.Context, telemetry map[string]any) error {
+	telemetry["otlp"] = map[string]any{"endpoint": s.collector.URL, "protocol": "http/protobuf"}
+	s.w.Settings["telemetry"] = telemetry
 	_, err := s.w.StartServer(ctx, nil)
 	return err
 }
