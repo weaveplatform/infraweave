@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/posting"
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/webhooks"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
@@ -37,12 +39,19 @@ type kept struct {
 	done *chatting.Answer
 }
 
+type by struct {
+	actor   string
+	details map[string]string
+}
+
 // world is every port of the service. fail names the call that answers err.
 type world struct {
-	rows    map[string]kept
-	jobs    []chatting.Key
-	did     []string
-	trail   []kernel.AuditEntry
+	rows  map[string]kept
+	jobs  []chatting.Key
+	did   []string
+	trail []kernel.AuditEntry
+	// by is who each change was made by, as its audit entry says.
+	by      []by
 	answers []chatting.Answer
 	asked   accessapi.ChatRequest
 	may     map[accessapi.Action]bool
@@ -116,7 +125,8 @@ func (w *world) Unsubscribe(_ context.Context, _ kernel.AccountID, _ webhooks.Ow
 	return w.at("unsubscribe")
 }
 
-func (w *world) Audit(_ context.Context, e kernel.AuditEntry) error {
+func (w *world) Audit(ctx context.Context, e kernel.AuditEntry) error {
+	w.by = append(w.by, by{e.Actor.Username, audit.Details(ctx)})
 	w.trail = append(w.trail, e)
 	return w.at("audit")
 }
@@ -153,21 +163,22 @@ func (w *world) AuthorizeChat(_ context.Context, r accessapi.ChatRequest) (acces
 	}), w.at("access")
 }
 
-func (w *world) act(p kernel.Principal, what string) error {
+func (w *world) act(ctx context.Context, p kernel.Principal, what string) error {
+	w.by = append(w.by, by{audit.ActorOf(p).Username, audit.Details(ctx)})
 	w.did = append(w.did, what+" as "+p.Login)
 	return w.at("act")
 }
 
-func (w *world) Trigger(_ context.Context, p kernel.Principal, slug string) (kernel.ULID, error) {
-	return run, w.act(p, "trigger "+slug)
+func (w *world) Trigger(ctx context.Context, p kernel.Principal, slug string) (kernel.ULID, error) {
+	return run, w.act(ctx, p, "trigger "+slug)
 }
 
-func (w *world) Confirm(_ context.Context, p kernel.Principal, slug string, _ kernel.ULID) error {
-	return w.act(p, "confirm "+slug)
+func (w *world) Confirm(ctx context.Context, p kernel.Principal, slug string, _ kernel.ULID) error {
+	return w.act(ctx, p, "confirm "+slug)
 }
 
-func (w *world) Discard(_ context.Context, p kernel.Principal, slug string, _ kernel.ULID) error {
-	return w.act(p, "discard "+slug)
+func (w *world) Discard(ctx context.Context, p kernel.Principal, slug string, _ kernel.ULID) error {
+	return w.act(ctx, p, "discard "+slug)
 }
 
 func (w *world) Card(_ context.Context, _ kernel.AccountID, id kernel.ULID) (runsapi.RunCard, error) {
@@ -368,8 +379,8 @@ func TestUnitARequestSentTwiceActsOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(w.did) != 1 || len(w.trail) != 1 {
-		t.Errorf("did %v and recorded %d", w.did, len(w.trail))
+	if len(w.did) != 1 {
+		t.Errorf("did %v", w.did)
 	}
 }
 
@@ -383,18 +394,20 @@ func TestUnitAChangeNamesThePersonAndTheManagedUser(t *testing.T) {
 	if err := w.ask(t, s, request(chatting.Trigger, "infra")); err != nil {
 		t.Fatal(err)
 	}
-	for i, want := range []struct{ action, who, managed string }{
-		{"run.confirm", "slack::U1", ""}, {"run.trigger", "slack::U1", "alice"},
-	} {
-		e := w.trail[i]
-		var body map[string]string
-		if err := json.Unmarshal(e.Body, &body); err != nil {
-			t.Fatal(err)
+	if err := w.ask(t, s, request(chatting.Subscribe, "infra")); err != nil {
+		t.Fatal(err)
+	}
+	for i, managed := range []string{"", "alice", "alice"} {
+		want := by{"slack::U1", map[string]string{
+			"system": "SLACK", "userID": "U1", "channelID": "C1", "displayName": "grace", "managedUser": managed,
+		}}
+		if !reflect.DeepEqual(w.by[i], want) {
+			t.Errorf("change %d was by %+v, want %+v", i, w.by[i], want)
 		}
-		if e.Action != want.action || e.Actor.Username != want.who || e.AffectedResource.ID != run.String() || e.RelatedResource.ID != stack.ID.String() ||
-			body["userID"] != "U1" || body["channelID"] != "C1" || body["displayName"] != "grace" || body["managedUser"] != want.managed {
-			t.Errorf("recorded %+v %v", e, body)
-		}
+	}
+	// The runs domain records what is done to a run.
+	if len(w.trail) != 1 || w.trail[0].Action != audit.StackChatSubscribe || w.trail[0].AffectedResource.ID != stack.ID.String() {
+		t.Errorf("recorded %+v", w.trail)
 	}
 	if w.asked.Account != account || w.asked.Channel.ID != "C1" || w.asked.User.Admin == nil || !w.asked.At.Equal(now) {
 		t.Errorf("asked %+v", w.asked)
@@ -476,7 +489,11 @@ func TestUnitAFailureIsTriedAgainAndThenAdmitted(t *testing.T) {
 		w, s := newWorld()
 		w.everything()
 		w.fail = fail
-		if err := w.ask(t, s, request(chatting.Trigger, "infra")); !errors.Is(err, errStop) || len(w.answers)+len(w.trail) != 0 {
+		verb := chatting.Trigger
+		if fail == "audit" {
+			verb = chatting.Subscribe
+		}
+		if err := w.ask(t, s, request(verb, "infra")); !errors.Is(err, errStop) || len(w.answers)+len(w.trail) != 0 {
 			t.Errorf("%s: %v, answered %+v", fail, err, w.answers)
 		}
 		if err := s.Act(t.Context(), job(w.jobs[0], 3)); !errors.Is(err, errStop) || len(w.answers) != 1 || !strings.Contains(w.answers[0].Text, "try again") {

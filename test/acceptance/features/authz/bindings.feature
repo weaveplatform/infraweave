@@ -354,6 +354,11 @@ Feature: Role bindings
     When token "h" sends "DELETE /api/v1/stacks/infra" through A
     Then it answers 200
     And the accountAdmin account holds 1 stack role binding
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action                    | of                      | times |
+      | stack_role_binding.update | STACK_ROLE_BINDING {b}  | 2     |
+      | stack_role_binding.delete | STACK_ROLE_BINDING {b}  | 1     |
+    And the accountAdmin account's audit trail holds 3 "stack_role_binding.create"
 
   @op:stackRoleBindingCreate @op:stackRoleBinding @op:stackRoleBindingUpdate @op:stackRoleBindingPatch @op:stackRoleBindingDelete @op:stackRoleBindingBatchCreate @op:stackRoleBindings @op:stacksWithAccessToSpace @op:stacksWithAccessToSpaceSuggestions @case:denial
   Scenario: A stack's binding needs STACK_MANAGE on the stack's space and SPACE_ADMIN on the space it binds in

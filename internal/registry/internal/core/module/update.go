@@ -6,6 +6,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/registry/internal/core/port"
 )
@@ -176,7 +177,14 @@ func (s *Service) SetStar(ctx context.Context, p kernel.Principal, slug string, 
 	if err != nil {
 		return port.Module{}, err //nolint:wrapcheck // the store names the read
 	}
-	return m, s.store.SetStar(ctx, p.AccountID, m.ID, port.ActorOf(p), on) //nolint:wrapcheck // the store names the write
+	//nolint:wrapcheck // each step in the transaction names itself
+	return m, tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		if err := s.store.SetStar(ctx, p.AccountID, m.ID, port.ActorOf(p), on); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		//nolint:wrapcheck // the trail names the write
+		return audit.Change(ctx, p, audit.StackSetStar, audit.Resource("MODULE", m.ID, m.Slug, m.Name))
+	})
 }
 
 // Starred reports whether p has starred m.

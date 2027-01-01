@@ -36,6 +36,9 @@ Feature: State-scoped approval policies and run reviews
     And the answer's stateVersion is '1'
     And token "h" eventually reads the run "run" in the state "READY" through A
     And the answer's flags is '["queued-reviewed"]'
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action     | of        | times |
+      | run.review | RUN {run} | 1     |
 
   @op:runReview @case:denial
   Scenario: A stack reader cannot supply a review

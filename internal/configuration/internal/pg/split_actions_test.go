@@ -21,7 +21,7 @@ func decides(t *testing.T, what string, err error, action accessapi.Action) {
 
 // holding is a caller that holds SPACE_READ and actions in team and app.
 func (f *fixture) holding(actions ...accessapi.Action) kernel.Principal {
-	p := kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: f.acct, Login: "split"}
+	p := kernel.Principal{Kind: kernel.PrincipalAPIKey, ActorID: kernel.NewULID(), AccountID: f.acct, Login: "split", Source: "oidc", Identity: "split"}
 	held := append([]accessapi.Action{accessapi.ActionSpaceRead}, actions...)
 	f.authz[p.Caller()] = map[kernel.ULID][]accessapi.Action{f.sp["team"]: held, f.sp["app"]: held}
 	return p

@@ -99,8 +99,11 @@ type Input struct {
 }
 
 // ElementInput is a config element as a write gives it. A nil Value keeps
-// the value of the element it replaces.
+// the value of the element it replaces. Add says that the write is the
+// operation that adds an element and not the one that sets it, which differ
+// in the audit trail alone.
 type ElementInput struct {
+	Add         bool
 	Name        string
 	FileMount   bool
 	Value       *string

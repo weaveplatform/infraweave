@@ -62,6 +62,11 @@ Feature: A stack's own config elements and resolved environment
     When token "h" sends "POST /api/v1/stacks" with '{"input":{"provider":"GIT","name":"Infra","repository":"infra","branch":"main","space":"legacy"},"manageState":false}' through B
     Then it answers 201
     And the answer's config lists the elements ""
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action              | of          | times |
+      | stack.add_config    | STACK infra | 2     |
+      | stack.set_config    | STACK infra | 2     |
+      | stack.delete_config | STACK infra | 1     |
 
   @op:stackConfigAdd @op:stackConfigSet @op:contextAttach @case:success
   Scenario: Stack names survive context attachment, context writes and labels, and detach frees a name

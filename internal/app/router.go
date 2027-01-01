@@ -4,7 +4,9 @@ import (
 	"context"
 	"log/slog"
 	"maps"
+	"mime/multipart"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	eventsassembly "github.com/weaveplatform/infraweave/internal/events/assembly"
 	expressionsassembly "github.com/weaveplatform/infraweave/internal/expressions/assembly"
 	featuresassembly "github.com/weaveplatform/infraweave/internal/features/assembly"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/gen/api"
 	operatorapi "github.com/weaveplatform/infraweave/internal/platform/gen/operator"
 	workerapi "github.com/weaveplatform/infraweave/internal/platform/gen/worker"
@@ -183,7 +186,7 @@ func API(log *slog.Logger, c config.Server, g Guards, d Domains, p Platform, b B
 			blobs:            b.Objects,
 			counters:         counters(d),
 		},
-		[]api.StrictMiddlewareFunc{responseHeaders},
+		[]api.StrictMiddlewareFunc{responseHeaders, auditedRequest},
 		api.StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  problem.RequestError,
 			ResponseErrorHandlerFunc: problem.LoggedResponseError(log),
@@ -233,6 +236,32 @@ func responseHeaders(next api.StrictHandlerFunc, _ string) api.StrictHandlerFunc
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return next(middleware.WithResponseHeaders(ctx, w.Header()), w, r, request) //nolint:wrapcheck // strict handler error classification is unchanged
 	}
+}
+
+// auditedRequest lets the entries an operation records say what was asked and
+// from where.
+func auditedRequest(next api.StrictHandlerFunc, operation string) api.StrictHandlerFunc {
+	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		ctx = audit.WithRequest(ctx, operation, bodyOf(request), accessapi.ClientAddr(ctx))
+		return next(ctx, w, r, request) //nolint:wrapcheck // strict handler error classification is unchanged
+	}
+}
+
+// bodyOf is the decoded JSON body of a strict handler's request object, nil
+// for a request without one and for an upload, which is a reader.
+func bodyOf(request any) any {
+	v := reflect.ValueOf(request)
+	if v.Kind() != reflect.Struct {
+		return nil
+	}
+	body := v.FieldByName("Body")
+	if !body.IsValid() || body.Kind() != reflect.Pointer || body.IsNil() {
+		return nil
+	}
+	if _, upload := body.Interface().(*multipart.Reader); upload {
+		return nil
+	}
+	return body.Interface()
 }
 
 // withPollHold is ops with the worker poll's Hold, poll: a poll answers when a

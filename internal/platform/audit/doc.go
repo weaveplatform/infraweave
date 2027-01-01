@@ -2,10 +2,13 @@
 // an entry of the account's trail in the transaction of the change it
 // describes, so an entry exists exactly when the change does. It also names
 // what is recorded: a constant for each action, those of the API's
-// operations generated from the served specification, and ActorOf, who did
-// it.
+// operations generated from the served specification, with the resource and
+// event type of each, and ActorOf, who did it.
 //
-// Record takes a kernel.AuditEntry, refuses one without its account,
+// Change records what a principal did to a resource, which is all that most
+// operations need. WithRequest puts the request's body and address on the
+// context and WithDetails fields of the body, for the entries recorded under
+// it. Record takes a kernel.AuditEntry, refuses one without its account,
 // actor, action, event type or affected resource (ErrEntry) or made
 // outside a transaction (ErrNoTransaction), assigns its ID, and inserts it.
 // RecordOrganization does the same for a kernel.OrganizationAuditEntry,
@@ -21,11 +24,13 @@
 // organization_audit_trail_entries tables through the
 // transaction on the context and reads nothing. Resource metadata is stored
 // as the JSON given, and Body with each field the API marks writeOnly
-// replaced by its HMAC under the key SetSecretKey set. Database errors that mean PostgreSQL is
-// unreachable are marked with kernel.ErrUnavailable. It logs nothing.
+// replaced by its HMAC under the key SetSecretKey set. Database errors that
+// mean PostgreSQL is unreachable are marked with kernel.ErrUnavailable. It
+// logs nothing.
 //
 // # Dependencies
 //
 // It imports platform/tx, platform/sql for the unavailable error, and
-// internal/kernel for AuditEntry and ULIDs. Every domain's stores call it.
+// internal/kernel for AuditEntry and ULIDs. The app calls WithRequest for
+// each request of the API, and every domain records its own changes.
 package audit

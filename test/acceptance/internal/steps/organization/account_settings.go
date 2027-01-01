@@ -45,7 +45,6 @@ func (s *settingsSteps) register(sc *godog.ScenarioContext) {
 		s.keyed,
 	)
 	sc.Step(`^the problem's detail names "([^"]+)"$`, s.detailNames)
-	harness.ProcessOnly(sc, `^the (accountAdmin) account's audit trail holds "([a-z_.]+)"$`, s.trailHolds)
 	harness.ProcessOnly(sc,
 		`^the (otherAccount) account no longer exists, and its organization's trail holds its deletion$`,
 		s.gone,
@@ -153,24 +152,6 @@ func (s *settingsSteps) detailNames(text string) error {
 			harness.ErrStep,
 			text,
 			last.Body,
-		)
-	}
-	return nil
-}
-
-func (s *settingsSteps) trailHolds(ctx context.Context, who, action string) error {
-	n, err := s.number(ctx, fmt.Sprintf(`SELECT count(*) FROM audit_trail_entries
-		WHERE account_id = '%s' AND action = '%s'`, harness.UUIDOf(harness.Tenants[who].Account), action))
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return fmt.Errorf(
-			"%w: the %s account's trail holds %d %q entries",
-			harness.ErrStep,
-			who,
-			n,
-			action,
 		)
 	}
 	return nil

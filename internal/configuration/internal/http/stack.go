@@ -52,7 +52,7 @@ func (s Server) StackConfigAdd(ctx context.Context, req api.StackConfigAddReques
 	}
 	b := req.Body
 	e, created, err := s.svc.SetStackElement(ctx, p, req.StackId, core.ElementInput{
-		Name: b.Id, FileMount: b.Type == api.FILEMOUNT, Value: &b.Value, WriteOnly: b.WriteOnly,
+		Add: true, Name: b.Id, FileMount: b.Type == api.FILEMOUNT, Value: &b.Value, WriteOnly: b.WriteOnly,
 		Description: b.Description, FileMode: b.FileMode,
 	}, "", "/id")
 	if err != nil {

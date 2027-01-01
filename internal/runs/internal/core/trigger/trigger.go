@@ -1,6 +1,7 @@
 package trigger
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
@@ -82,8 +84,10 @@ func (s *Service) BindSources(src stacksapi.StackSources) {
 // Input is a trigger: the run's type, TRACKED when empty; the commit SHA
 // it works on, the stack's tracked commit when empty; its runtime
 // configuration, as JSON; its force-apply mode; and the environment
-// overrides of a PROPOSED run.
+// overrides of a PROPOSED run. Action is what the audit trail calls the
+// trigger, run.trigger when empty.
 type Input struct {
+	Action        string
 	Type          kernel.RunType
 	CommitSHA     string
 	RuntimeConfig json.RawMessage
@@ -131,7 +135,7 @@ func (s *Service) Trigger(ctx context.Context, p kernel.Principal, slug string, 
 	if err := CheckOverrides(in.Overrides); err != nil {
 		return read.View{}, err
 	}
-	return s.create(ctx, p, slug, in.CommitSHA, lifecycle.NewRun{
+	return s.create(ctx, p, cmp.Or(in.Action, audit.RunTrigger), slug, in.CommitSHA, lifecycle.NewRun{
 		Type: typ, RuntimeConfig: in.RuntimeConfig, ForceApply: in.ForceApply,
 		Overrides: in.Overrides, AlwaysCreate: len(in.RuntimeConfig) > 0,
 	})
@@ -149,7 +153,7 @@ func (s *Service) Task(ctx context.Context, p kernel.Principal, slug string, t k
 	if errs := t.Check("/command"); errs != nil {
 		return read.View{}, &kernel.Invalid{Detail: "The task's command is refused.", Errors: errs}
 	}
-	v, err := s.create(ctx, p, slug, "", lifecycle.NewRun{Type: kernel.RunTypeTask, Task: &t})
+	v, err := s.create(ctx, p, audit.TaskCreate, slug, "", lifecycle.NewRun{Type: kernel.RunTypeTask, Task: &t})
 	if noStack(err) {
 		return s.taskOnModule(ctx, p, slug, t, err)
 	}
@@ -157,8 +161,8 @@ func (s *Service) Task(ctx context.Context, p kernel.Principal, slug string, t k
 }
 
 // create creates n's run as p on p's account's stack slug, on the commit
-// sha, in one transaction, and answers its view.
-func (s *Service) create(ctx context.Context, p kernel.Principal, slug, sha string, original lifecycle.NewRun) (read.View, error) {
+// sha, in one transaction, and answers its view. action is what p did.
+func (s *Service) create(ctx context.Context, p kernel.Principal, action, slug, sha string, original lifecycle.NewRun) (read.View, error) {
 	var v read.View
 	var denied *TaskDenied
 	var taskPolicy bool
@@ -211,7 +215,7 @@ func (s *Service) create(ctx context.Context, p kernel.Principal, slug, sha stri
 				return err
 			}
 		}
-		run, _, err := s.d.Lifecycle.Create(ctx, n)
+		run, fresh, err := s.d.Lifecycle.Create(ctx, n)
 		if refusal, ok := errors.AsType[*TaskDenied](err); ok {
 			denied = refusal
 			// The evaluator's evidence commits, but Create stopped before
@@ -220,6 +224,11 @@ func (s *Service) create(ctx context.Context, p kernel.Principal, slug, sha stri
 		}
 		if err != nil {
 			return err //nolint:wrapcheck // the lifecycle names the refusal
+		}
+		if fresh {
+			if err := lifecycle.Audit(ctx, p, action, run, st); err != nil {
+				return err //nolint:wrapcheck // the trail names the write
+			}
 		}
 		v, err = s.d.Views.One(ctx, p, run)
 		v.TaskPolicy = taskPolicy

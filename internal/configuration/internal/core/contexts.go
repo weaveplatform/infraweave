@@ -13,6 +13,7 @@ import (
 	featuresapi "github.com/weaveplatform/infraweave/internal/features/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -317,6 +318,9 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, in Input) (Con
 				return err
 			}
 		}
+		if err := audit.Change(ctx, p, audit.ContextCreate, resource(c)); err != nil {
+			return err //nolint:wrapcheck // the trail names the write
+		}
 		return s.changed(ctx, c, configapi.ChangeCreated, nil)
 	})
 	return c, err //nolint:wrapcheck // each step in the transaction names itself
@@ -348,8 +352,10 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, e
 			return err //nolint:wrapcheck // the store names the lock
 		}
 		var err error
-		c, err = s.update(ctx, p, slug, expect, in, replace)
-		return err
+		if c, err = s.update(ctx, p, slug, expect, in, replace); err != nil {
+			return err
+		}
+		return audit.Change(ctx, p, audit.ContextUpdate, resource(c)) //nolint:wrapcheck // the trail names the write
 	})
 	return c, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -437,6 +443,9 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 			return err //nolint:wrapcheck // the store names the write
 		}
 		c.Version++
+		if err := audit.Change(ctx, p, audit.ContextDelete, resource(c)); err != nil {
+			return err //nolint:wrapcheck // the trail names the write
+		}
 		return s.changed(ctx, c, configapi.ChangeDeleted, nil)
 	})
 	return c, err //nolint:wrapcheck // each step in the transaction names itself
@@ -461,7 +470,15 @@ func (s *Service) SetElement(ctx context.Context, p kernel.Principal, slug strin
 		func(ctx context.Context, c *Context) error {
 			var err error
 			e, created, err = s.set(ctx, c.Account, Owner{Context: c.ID}, in, at, s.permit(p, addToContext, c.Space))
-			return err
+			if err != nil {
+				return err
+			}
+			action := audit.ContextSetConfig
+			if in.Add {
+				action = audit.ContextAddConfig
+			}
+			ctx = audit.WithDetails(ctx, map[string]string{"id": in.Name})
+			return audit.Change(ctx, p, action, resource(*c)) //nolint:wrapcheck // the trail names the write
 		})
 	return e, created, err
 }
@@ -559,8 +576,11 @@ func (s *Service) DeleteElement(ctx context.Context, p kernel.Principal, slug, n
 			if err := s.permit(p, deleteFromContext, c.Space)(ctx, e.WriteOnly); err != nil {
 				return err
 			}
-			//nolint:wrapcheck // as above
-			return s.store.DeleteElements(ctx, c.Account, owner, []string{name})
+			if err := s.store.DeleteElements(ctx, c.Account, owner, []string{name}); err != nil {
+				return err //nolint:wrapcheck // as above
+			}
+			ctx = audit.WithDetails(ctx, map[string]string{"id": name})
+			return audit.Change(ctx, p, audit.ContextDeleteConfig, resource(*c)) //nolint:wrapcheck // the trail names the write
 		})
 	return e, err
 }
@@ -585,12 +605,13 @@ func (s *Service) Attach(ctx context.Context, p kernel.Principal, slug, stack st
 			a, err = s.attach(ctx, p, *c, stack, priority, "")
 			if m, ok := errors.AsType[*Missing](err); ok && m.Kind == "stack" && s.modules != nil {
 				a, st, err = s.attachModule(ctx, *c, stack, priority, false)
-				return err
-			}
-			if err == nil {
+			} else if err == nil {
 				st, err = s.stacks.Get(ctx, c.Account, a.Stack)
 			}
-			return err //nolint:wrapcheck // the stacks domain names the read
+			if err != nil {
+				return err //nolint:wrapcheck // the stacks domain names the read
+			}
+			return audit.Change(ctx, p, audit.ContextAttach, resource(*c), target(a, st)) //nolint:wrapcheck // the trail names the write
 		})
 	return a, st, err
 }
@@ -678,7 +699,7 @@ func (s *Service) Detach(ctx context.Context, p kernel.Principal, id string) (At
 		kernel.Expect{},
 		configapi.ChangeDetached,
 		&a,
-		func(ctx context.Context, _ *Context) error {
+		func(ctx context.Context, c *Context) error {
 			if a, err := s.attachment(ctx, p.AccountID, id); err != nil {
 				return err
 			} else if a.Autoattached {
@@ -693,13 +714,10 @@ func (s *Service) Detach(ctx context.Context, p kernel.Principal, id string) (At
 				} else if !ok {
 					return fmt.Errorf("%w: attachment %q", ErrNotFound, id)
 				}
-				return nil
+			} else if err := s.store.Detach(ctx, p.AccountID, a.ID); err != nil {
+				return err //nolint:wrapcheck // the store names the write
 			}
-			return s.store.Detach(
-				ctx,
-				p.AccountID,
-				a.ID,
-			) //nolint:wrapcheck // the store names the write
+			return audit.Change(ctx, p, audit.ContextDetach, resource(*c), target(a, st)) //nolint:wrapcheck // the trail names the write
 		},
 	)
 	if errors.Is(err, ErrNotFound) {
@@ -741,6 +759,20 @@ func (s *Service) attachment(ctx context.Context, acct kernel.AccountID, id stri
 		return Attachment{}, err //nolint:wrapcheck // the store names the read
 	}
 	return moduleAttachment(m), nil
+}
+
+// resource is c as the audit trail names it.
+func resource(c Context) kernel.AuditResource {
+	return audit.Resource("CONTEXT", c.ID, c.Slug, c.Name)
+}
+
+// target is what a attaches to, which st describes, as the audit trail
+// names it.
+func target(a Attachment, st stacksapi.Stack) kernel.AuditResource {
+	if !a.Module.IsZero() {
+		return audit.Resource("MODULE", a.Module, st.Slug, st.Name)
+	}
+	return audit.Resource("STACK", a.Stack, st.Slug, st.Name)
 }
 
 // write reads acct's context slug locked, checks its version against

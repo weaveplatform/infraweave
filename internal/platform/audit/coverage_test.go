@@ -107,6 +107,7 @@ var (
 	constant = regexp.MustCompile(`(?m)^\s*(\w+)\s*=\s*"([a-z_]+\.[a-z_]+)"$`)
 	use      = regexp.MustCompile(`\baudit\.([A-Z]\w*)`)
 	records  = regexp.MustCompile(`\baudit\.|AuditEntry\b`)
+	method   = regexp.MustCompile(`(?m)^func \([^)]*\) ([A-Z]\w*)\(`)
 	literal  = regexp.MustCompile(`"([a-z_]+\.[a-z_]+)"`)
 )
 
@@ -126,7 +127,8 @@ func constants(t *testing.T, file string) map[string]string {
 
 // TestUnitAuditActionsCoverMutations holds every changing operation to an
 // audit action, and every action to a place that records it: one without is
-// listed in pendingAuditActions, and one with may not be.
+// listed in pendingAuditActions, and one with may not be. An operation no
+// domain serves answers 501 and records nothing.
 func TestUnitAuditActionsCoverMutations(t *testing.T) {
 	operations := map[string][]string{}
 	for _, o := range changing(t) {
@@ -160,7 +162,7 @@ func TestUnitAuditActionsCoverMutations(t *testing.T) {
 		known[action] = name
 	}
 
-	used := map[string]bool{}
+	used, served := map[string]bool{}, map[string]bool{}
 	err := fs.WalkDir(repofiles.FS(t, "internal"), ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") ||
 			strings.HasSuffix(path, ".gen.go") || strings.HasPrefix(path, "platform/audit/") {
@@ -172,6 +174,9 @@ func TestUnitAuditActionsCoverMutations(t *testing.T) {
 		}
 		for _, m := range use.FindAllStringSubmatch(string(b), -1) {
 			used[m[1]] = true
+		}
+		for _, m := range method.FindAllStringSubmatch(string(b), -1) {
+			served[strings.ToLower(m[1][:1])+m[1][1:]] = true
 		}
 		// Slack's and Teams's buttons have IDs of the same spelling, in
 		// files that record nothing.
@@ -186,6 +191,16 @@ func TestUnitAuditActionsCoverMutations(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	for action, ids := range operations {
+		if slices.ContainsFunc(ids, func(id string) bool { return served[id] }) {
+			continue
+		}
+		if used[known[action]] {
+			t.Errorf("%s is recorded and no domain serves %v", action, ids)
+		}
+		delete(known, action)
 	}
 
 	pending := map[string]string{}

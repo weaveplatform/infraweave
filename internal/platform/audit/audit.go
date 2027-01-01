@@ -33,13 +33,18 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, nullif($14, ''),
 // so the entry exists exactly when the change does; without a transaction
 // it returns ErrNoTransaction. It assigns the entry's ID, sets CreatedAt
 // when it is zero, and returns the entry as stored. Each secret of the
-// action's request in Body is stored as its hash.
+// action's request in Body is stored as its hash. An empty Body and
+// RemoteIP are those of the request WithRequest put on ctx, and the fields
+// of WithDetails join the body.
 func Record(ctx context.Context, e kernel.AuditEntry) (kernel.AuditEntry, error) {
 	if err := validate(e); err != nil {
 		return kernel.AuditEntry{}, err
 	}
 	if !tx.In(ctx) {
 		return kernel.AuditEntry{}, ErrNoTransaction
+	}
+	if err := complete(ctx, &e); err != nil {
+		return kernel.AuditEntry{}, err
 	}
 	body, err := sanitize(e.Action, e.Body)
 	if err != nil {

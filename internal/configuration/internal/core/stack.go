@@ -7,6 +7,7 @@ import (
 	configapi "github.com/weaveplatform/infraweave/internal/configuration/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -49,10 +50,26 @@ func (s *Service) SetStackElement(ctx context.Context, p kernel.Principal, slug 
 		if err := s.stackElementName(ctx, p.AccountID, owner, in.Name, at+name); err != nil {
 			return err
 		}
-		e, created, err = s.set(ctx, p.AccountID, owner, in, at, s.permit(p, addToStack, space))
-		return err
+		if e, created, err = s.set(ctx, p.AccountID, owner, in, at, s.permit(p, addToStack, space)); err != nil {
+			return err
+		}
+		action := audit.StackSetConfig
+		if in.Add {
+			action = audit.StackAddConfig
+		}
+		ctx = audit.WithDetails(ctx, map[string]string{"id": in.Name})
+		return audit.Change(ctx, p, action, owner.resource(slug)) //nolint:wrapcheck // the trail names the write
 	})
 	return e, created, err //nolint:wrapcheck // each step in the transaction names itself
+}
+
+// resource is the stack or module o names, by its ID slug, as the audit
+// trail names it.
+func (o Owner) resource(slug string) kernel.AuditResource {
+	if !o.Module.IsZero() {
+		return audit.Resource("MODULE", o.Module, slug, "")
+	}
+	return audit.Resource("STACK", o.Stack, slug, "")
 }
 
 // stackElementName refuses a new name held by any attached context,
@@ -111,8 +128,11 @@ func (s *Service) DeleteStackElement(ctx context.Context, p kernel.Principal, sl
 		if err := s.permit(p, deleteFromStack, space)(ctx, e.WriteOnly); err != nil {
 			return err
 		}
-		//nolint:wrapcheck // as above
-		return s.deleteElements(ctx, p.AccountID, owner, []string{name})
+		if err := s.deleteElements(ctx, p.AccountID, owner, []string{name}); err != nil {
+			return err //nolint:wrapcheck // as above
+		}
+		ctx = audit.WithDetails(ctx, map[string]string{"id": name})
+		return audit.Change(ctx, p, audit.StackDeleteConfig, owner.resource(slug)) //nolint:wrapcheck // the trail names the write
 	})
 	return e, err //nolint:wrapcheck // each step in the transaction names itself
 }

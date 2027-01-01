@@ -316,7 +316,7 @@ func (s Server) ContextConfigAdd(ctx context.Context, req api.ContextConfigAddRe
 	}
 	b := req.Body
 	e, created, err := s.svc.SetElement(ctx, p, req.ContextId, core.ElementInput{
-		Name: b.Id, FileMount: b.Type == api.FILEMOUNT, Value: &b.Value, WriteOnly: b.WriteOnly,
+		Add: true, Name: b.Id, FileMount: b.Type == api.FILEMOUNT, Value: &b.Value, WriteOnly: b.WriteOnly,
 		Description: b.Description, FileMode: b.FileMode,
 	}, "", "/id")
 	if err != nil {

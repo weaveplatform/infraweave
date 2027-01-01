@@ -53,6 +53,10 @@ Feature: A stack's tracked commit
     And the answer's tracked commit was not set by infraweave
     When token "h" sends "GET /api/v1/stacks/{prefix}infra" through B
     Then the answer tracks the commit kept as "seed" at the branch head kept as "pushed"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action                   | of                  | times |
+      | stack.sync_commit        | STACK {prefix}infra | 1     |
+      | stack.set_current_commit | STACK {prefix}infra | 1     |
 
   @op:stackSyncCommit @op:stackSetCurrentCommit @case:denial
   Scenario: A space reader is refused, and a stack the caller cannot read does not exist

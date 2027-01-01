@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
@@ -305,6 +306,11 @@ func (db) BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error) { return fakeT
 func (fakeTx) Commit(context.Context) error                       { return nil }
 func (fakeTx) Rollback(context.Context) error                     { return nil }
 
+// Exec accepts the audit entry, the one write that no fake store takes.
+func (fakeTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
+
 // at is when every chunk's first line was written, in seconds after
 // the epoch: chunk seq's is at+seq. The run entered each state a second
 // before.
@@ -331,7 +337,7 @@ func newWorld() *world {
 		State: kernel.RunStateApplying, Version: 7,
 	}
 	w := &world{
-		p: kernel.Principal{Kind: kernel.PrincipalAPIKey, AccountID: acct},
+		p: kernel.Principal{Kind: kernel.PrincipalAPIKey, AccountID: acct, Source: "api", Identity: "key"},
 		s: &store{run: run, states: map[int64]kernel.RunState{
 			4: kernel.RunStateInitializing, 5: kernel.RunStatePlanning,
 			6: kernel.RunStateConfirmed, 7: kernel.RunStateApplying,

@@ -6,8 +6,10 @@ import (
 	"fmt"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
+	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/read"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -64,6 +66,10 @@ func (s *Service) taskOnModule(ctx context.Context, p kernel.Principal, slug str
 		})
 		if err != nil {
 			return err
+		}
+		run := lifecycle.Run{ID: created.ID, Module: &m}
+		if err := lifecycle.Audit(ctx, p, audit.TaskCreate, run, stacksapi.Stack{ID: m.ID, Slug: slug}); err != nil {
+			return err //nolint:wrapcheck // the trail names the write
 		}
 		views, err := s.d.Views.ModuleRuns(ctx, p, m.ID, []kernel.ULID{created.ID})
 		if err != nil {

@@ -8,6 +8,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
@@ -67,6 +68,9 @@ func (s *Service) Review(ctx context.Context, p kernel.Principal, slug, raw stri
 			}
 			if err := s.d.Reviews.RecordReview(ctx, record); err != nil {
 				return err //nolint:wrapcheck // the owner names the failing operation
+			}
+			if err := lifecycle.Audit(ctx, p, audit.RunReview, run, st); err != nil {
+				return err //nolint:wrapcheck // the trail names the write
 			}
 			result, err := s.d.Lifecycle.EvaluateApproval(ctx, run)
 			if err != nil {

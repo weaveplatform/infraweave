@@ -586,7 +586,10 @@ person is told so.
   `AuditTrailEntry` through `audit.Record(ctx, entry)`, in the transaction
   that `tx.Do` put on `ctx`, so an entry exists exactly when the change
   does; an operation that fails records nothing. Failed logins are recorded
-  by the authentication path (decision 0006).
+  by the authentication path (decision 0006). An operation that changes
+  several resources, such as a batch of triggers, records one entry for each
+  resource it changed, and one that finds nothing to change, such as the
+  unlock of an unlocked stack, records none.
 - **Only callers' changes.** Work infraweave does on its own records no
   entry: runs that a push, a stack dependency, a trigger policy or a
   schedule creates, run state changes, policy evaluations, module versions

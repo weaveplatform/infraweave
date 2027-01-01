@@ -78,6 +78,11 @@ Feature: A proposed run sets environment variables over its stack's
     And the answer's id is '"{plain}"'
     When token "h" sends "GET /api/v1/stacks/infra/proposed-runs" through A
     Then the answer's items are the runs "plain, again, run"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action                     | of          | times |
+      | run.propose_with_overrides | RUN {run}   | 1     |
+      | run.propose_with_overrides | RUN {again} | 1     |
+      | run.propose_with_overrides | RUN {plain} | 1     |
 
   @op:proposeWithOverrides @case:denial
   Scenario: A space reader is refused, and a stack the caller cannot read does not exist

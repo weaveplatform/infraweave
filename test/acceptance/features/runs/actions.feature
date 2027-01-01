@@ -47,6 +47,11 @@ Feature: Runs are retried, promoted, discarded together and commented on
     And the answer's canRetry is 'false'
     And the answer's retryBlocker is '"A retry needs a run that has ended."'
     And the answer's last state transition's note is "retry of {proposal}"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action      | of             | times |
+      | run.trigger | RUN {proposal} | 1     |
+      | run.cancel  | RUN {proposal} | 1     |
+      | run.retry   | RUN {proposal} | 1     |
 
   @op:runRetry @case:denial
   Scenario: A tracked run's retry needs RUN_RETRY_BLOCKING, which a space reader lacks
@@ -125,6 +130,9 @@ Feature: Runs are retried, promoted, discarded together and commented on
     And the answer's tracked commit was not set by infraweave
     When token "h" sends "POST /api/v1/stacks/infra/runs/{proposal}/promote" through A
     Then it answers a 409 problem "invalid-state"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action      | of             | times |
+      | run.promote | RUN {proposal} | 1     |
 
   @op:runPromote @case:denial
   Scenario: Promoting needs RUN_PROMOTE, which a space reader lacks
@@ -191,6 +199,12 @@ Feature: Runs are retried, promoted, discarded together and commented on
     Then it answers 200
     When token "h" sends "GET /api/v1/runs/{proposal}" through B
     Then the answer's comment bodies are '["Looks good.","Ship it."]'
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action      | of             | times |
+      | run.comment | RUN {proposal} | 1     |
+    And the accountAdmin account's audit trail holds by the noRole key:
+      | action      | of             | times |
+      | run.comment | RUN {proposal} | 1     |
 
   @op:runComment @case:denial
   Scenario: Commenting needs RUN_COMMENT, which a role that only reads lacks

@@ -8,6 +8,7 @@ import (
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
 )
@@ -111,7 +112,7 @@ func (s *Service) Bind(ctx context.Context, p kernel.Principal, r BindRequest) (
 			return err //nolint:wrapcheck // a refusal, answered as it is
 		}
 		out = Binding{RoleBinding: bs[0], Stack: st}
-		return nil
+		return bound(ctx, p, audit.StackRoleBindingCreate, out)
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -156,6 +157,9 @@ func (s *Service) BindAll(ctx context.Context, p kernel.Principal, rs []BindRequ
 		out = make([]Binding, len(bs))
 		for i, b := range bs {
 			out[i] = Binding{RoleBinding: b, Stack: stacks[i]}
+			if err := bound(ctx, p, audit.StackRoleBindingCreate, out[i]); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -184,7 +188,7 @@ func (s *Service) Rebind(ctx context.Context, p kernel.Principal, raw string, ex
 			return err //nolint:wrapcheck // a refusal, answered as it is
 		}
 		out = Binding{RoleBinding: b, Stack: cur.Stack}
-		return nil
+		return bound(ctx, p, audit.StackRoleBindingUpdate, out)
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -206,9 +210,15 @@ func (s *Service) Unbind(ctx context.Context, p kernel.Principal, raw string, ex
 			return err //nolint:wrapcheck // a refusal, answered as it is
 		}
 		out = Binding{RoleBinding: b, Stack: cur.Stack}
-		return nil
+		return bound(ctx, p, audit.StackRoleBindingDelete, out)
 	})
 	return out, err //nolint:wrapcheck // each step in the transaction names itself
+}
+
+// bound records p's action on the binding b.
+func bound(ctx context.Context, p kernel.Principal, action string, b Binding) error {
+	//nolint:wrapcheck // the trail names the write
+	return audit.Change(ctx, p, action, kernel.AuditResource{ID: b.ID.String()}, resource(b.Stack))
 }
 
 // held reads acct's stack slug and holds it in the context's transaction,

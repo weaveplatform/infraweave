@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore"
 	"github.com/weaveplatform/infraweave/internal/platform/objectstore/blobs"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -116,12 +117,17 @@ func (s *Service) ProposeWorkspace(ctx context.Context, p kernel.Principal, slug
 			return err
 		}
 		commit.Branch = st.Branch
-		run, _, err := s.d.Lifecycle.Create(ctx, lifecycle.NewRun{
+		run, fresh, err := s.d.Lifecycle.Create(ctx, lifecycle.NewRun{
 			Account: p.AccountID, Stack: st.ID, Type: kernel.RunTypeProposed, Commit: commit,
 			Actor: lifecycle.ActorOf(p), LocalWorkspace: k, Overrides: ovs,
 		})
 		if err != nil {
 			return err //nolint:wrapcheck // the lifecycle names the refusal
+		}
+		if fresh {
+			if err := lifecycle.Audit(ctx, p, audit.RunProposeLocalWorkspace, run, st.Stack); err != nil {
+				return err //nolint:wrapcheck // the trail names the write
+			}
 		}
 		v, err = s.d.Views.One(ctx, p, run)
 		return err //nolint:wrapcheck // the read names itself

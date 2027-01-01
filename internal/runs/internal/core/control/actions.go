@@ -9,6 +9,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
@@ -55,8 +56,11 @@ func (s *Service) Comment(ctx context.Context, p kernel.Principal, slug, raw, bo
 		ID: kernel.NewULID(), Username: p.Login, Body: body,
 		At: s.d.Now().UTC().Truncate(time.Microsecond),
 	}
-	err := s.in(ctx, p, slug, raw, func(ctx context.Context, _ stacksapi.Stack, r lifecycle.Run) error {
-		return s.d.Store.Comment(ctx, r, c) //nolint:wrapcheck // the store names the write
+	err := s.in(ctx, p, slug, raw, func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) error {
+		if err := s.d.Store.Comment(ctx, r, c); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		return lifecycle.Audit(ctx, p, audit.RunComment, r, st)
 	})
 	if err != nil {
 		return read.Comment{}, err
@@ -80,9 +84,10 @@ type Discarded struct {
 // ref: decision 0008 § "Who drives each transition"
 func (s *Service) DiscardAll(ctx context.Context, p kernel.Principal, slug, note string) (Discarded, error) {
 	var waiting []lifecycle.Run
+	var st stacksapi.Stack
 	err := tx.Do(ctx, s.d.DB, tx.Options{}, func(ctx context.Context) error {
-		st, err := s.d.Stacks.BySlug(ctx, p.AccountID, slug)
-		if err != nil {
+		var err error
+		if st, err = s.d.Stacks.BySlug(ctx, p.AccountID, slug); err != nil {
 			return err //nolint:wrapcheck // the stacks domain names the read
 		}
 		waiting, err = s.d.Store.Discardable(ctx, p.AccountID, st.ID)
@@ -103,7 +108,10 @@ func (s *Service) DiscardAll(ctx context.Context, p kernel.Principal, slug, note
 				To: kernel.RunStateDiscarded, Driver: machine.DriverAPI,
 				Actor: lifecycle.ActorOf(p), Note: note,
 			})
-			return err //nolint:wrapcheck // the lifecycle names the move
+			if err != nil {
+				return err //nolint:wrapcheck // the lifecycle names the move
+			}
+			return lifecycle.Audit(ctx, p, audit.RunDiscardAll, r, st)
 		})
 		switch {
 		case errors.Is(err, lifecycle.ErrRefused), errors.Is(err, lifecycle.ErrNotFound):
@@ -133,7 +141,11 @@ func (s *Service) DiscardAll(ctx context.Context, p kernel.Principal, slug, note
 func (s *Service) Retry(ctx context.Context, p kernel.Principal, slug, raw string) (read.View, error) {
 	return s.actOwned(ctx, p, slug, raw, func(ctx context.Context, st stacksapi.Stack, r lifecycle.Run) (lifecycle.Run, error) {
 		if r.Module != nil {
-			return s.retryTest(ctx, p, r)
+			run, err := s.retryTest(ctx, p, r)
+			if err != nil {
+				return r, err
+			}
+			return run, lifecycle.Audit(ctx, p, audit.RunRetry, r, st)
 		}
 		// The tracked commit cannot change between the guard and creation.
 		settings, err := s.d.Stacks.LockForRun(ctx, p.AccountID, st.ID)
@@ -165,7 +177,10 @@ func (s *Service) Retry(ctx context.Context, p kernel.Principal, slug, raw strin
 			ForceApply: r.ForceApply, Overrides: ovs, Note: "retry of " + r.ID.String(),
 			Unchained: true,
 		})
-		return run, err //nolint:wrapcheck // the lifecycle names the refusal
+		if err != nil {
+			return r, err //nolint:wrapcheck // the lifecycle names the refusal
+		}
+		return run, lifecycle.Audit(ctx, p, audit.RunRetry, r, st)
 	})
 }
 
@@ -251,6 +266,9 @@ func (s *Service) Promote(ctx context.Context, p kernel.Principal, slug, raw str
 			Account: p.AccountID, Stack: st.ID, Type: kernel.RunTypeTracked, Commit: commit,
 			Actor: lifecycle.ActorOf(p), Note: "promotion of " + r.ID.String(),
 		})
-		return run, err //nolint:wrapcheck // the lifecycle names the refusal
+		if err != nil {
+			return r, err //nolint:wrapcheck // the lifecycle names the refusal
+		}
+		return run, lifecycle.Audit(ctx, p, audit.RunPromote, r, st)
 	})
 }

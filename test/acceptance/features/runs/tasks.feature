@@ -63,6 +63,10 @@ Feature: A task runs a command in its stack's workspace
     And the answer's command is '"terraform output -json"'
     When token "h" sends "GET /api/v1/stacks/infra/tasks" through A
     Then the answer's items are the runs "again, task"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action      | of          | times |
+      | task.create | TASK {task}  | 1     |
+      | task.create | TASK {again} | 1     |
 
   @op:taskCreate @case:denial
   Scenario: A space reader is refused, a stack the caller cannot read does not exist, and a tier without tasks refuses them

@@ -17,10 +17,18 @@ paths:
     post:
       operationId: hookCreate
       x-infraweave-audit-action: vcs_hook.create
+      x-infraweave-audit-resource-type: HOOK
+      x-infraweave-audit-event-type: CREATE
       requestBody:
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Hook'}
+  /hooks/batch:
+    post:
+      operationId: hookBatchCreate
+      x-infraweave-audit-action: vcs_hook.create
+      x-infraweave-audit-resource-type: HOOK
+      x-infraweave-audit-event-type: CREATE
   /hooks/search:
     post: {operationId: searchHooks, x-infraweave-audit-action: none}
 components:
@@ -68,6 +76,8 @@ func TestUnitAuditActionsNameSecrets(t *testing.T) {
 	}
 	for _, want := range []string{
 		`VCSHookCreate = "vcs_hook.create"`,
+		`"HookBatchCreate": VCSHookCreate,`,
+		`VCSHookCreate: {"HOOK", "CREATE"},`,
 		"VCSHookCreate: {\n" +
 			"\t\t{path: []string{\"elements\", \"*\", \"value\"}, element: true},\n" +
 			"\t\t{path: []string{\"headers\", \"*\", \"value\"}},\n" +
@@ -83,6 +93,7 @@ func TestUnitAuditActionsRefuse(t *testing.T) {
 	for name, edit := range map[string][2]string{
 		"no action":       {"      x-infraweave-audit-action: vcs_hook.create\n", ""},
 		"a malformed one": {"vcs_hook.create", "VCSHook.create"},
+		"two effects":     {"CREATE\n  /hooks/s", "UPDATE\n  /hooks/s"},
 		"a lost schema":   {"schemas/Header", "schemas/Gone"},
 	} {
 		_, err := GenerateAuditActions([]byte(strings.Replace(auditedSpec, edit[0], edit[1], 1)))

@@ -10,6 +10,7 @@ import (
 
 	accessapi "github.com/weaveplatform/infraweave/internal/access/api"
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
@@ -175,6 +176,17 @@ func (s *Service) Mark(ctx context.Context, p kernel.Principal, id string, statu
 			}
 		}
 		out = Result{Phantom: len(carriers) == 0, Status: status}
+		ctx = audit.WithDetails(ctx, map[string]string{"dependencyId": id})
+		if len(carriers) == 0 {
+			//nolint:wrapcheck // the trail names the write
+			return audit.Change(ctx, p, audit.RunCompleteExternalDependency, kernel.AuditResource{ID: id})
+		}
+		for _, c := range carriers {
+			if err := lifecycle.Audit(ctx, p, audit.RunCompleteExternalDependency,
+				lifecycle.Run{ID: c.Run}, stacksapi.Stack{ID: c.Stack}); err != nil {
+				return err //nolint:wrapcheck // the trail names the write
+			}
+		}
 		return nil
 	})
 	return out, err //nolint:wrapcheck // each step names itself

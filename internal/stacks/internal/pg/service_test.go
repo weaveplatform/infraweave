@@ -715,6 +715,7 @@ func TestAccServiceLocks(t *testing.T) {
 	}
 	var none kernel.Principal
 	none.AccountID, none.ActorID = f.acct, kernel.NewULID()
+	none.Source, none.Identity = "api", none.ActorID.String()
 	if _, err := f.svc.Lock(ctx, none, "infra", ""); err != nil {
 		t.Fatal(err)
 	}

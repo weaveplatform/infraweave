@@ -81,22 +81,6 @@ func (s *slack) registerActions(sc *godog.ScenarioContext) {
 	})
 	harness.ProcessOnly(sc, `^the (person|channel) is told '([^']+)' as answer (\d+)$`, s.told)
 	harness.ProcessOnly(sc, `^every Slack request is done and (\d+) (?:was|were) answered$`, s.done)
-	harness.ProcessOnly(
-		sc,
-		`^the accountAdmin account's audit trail holds "([a-z_.]+)" by "([^"]+)", shown as "([^"]+)"$`,
-		func(ctx context.Context, action, who, name string) error {
-			return deps.Eventually(ctx, action+" by "+who+" in the trail", func(ctx context.Context) (bool, error) {
-				var met bool
-				err := s.w.Row(
-					ctx,
-					`SELECT count(*) = 1 AND bool_and(actor_username = $2 AND body::jsonb->>'displayName' = $3) FROM audit_trail_entries WHERE action = $1`,
-					[]any{action, who, name},
-					&met,
-				)
-				return met, err
-			})
-		},
-	)
 	harness.ProcessOnly(sc, `^token "(\w+)" reads through ([AB]) that "([^"]+)" changed the run "(\w+)" to "([A-Z_]+)"$`, s.changedBy)
 }
 

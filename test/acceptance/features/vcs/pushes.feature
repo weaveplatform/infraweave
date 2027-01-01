@@ -82,6 +82,7 @@ Feature: Default VCS push runs
     And GitLab push "tagPush" for integration "integration" settles with 0 runs and 1 stack jobs
     And stack "infra" has exactly 0 event runs for commit "seed"
     And no GitLab webhook token reaches retained rows or server logs
+    And the accountAdmin account's audit trail holds no "run.trigger"
 
     @terraform @terraform-vcs
     Examples:

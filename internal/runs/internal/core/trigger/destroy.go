@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
 	"github.com/weaveplatform/infraweave/internal/runs/internal/core/lifecycle"
@@ -72,6 +73,9 @@ func (s *Service) DestroyTrigger(ctx context.Context, p kernel.Principal, slug s
 		run, err := s.destroyRun(ctx, p, settings, false)
 		if err != nil {
 			return err
+		}
+		if err := lifecycle.Audit(ctx, p, audit.RunTriggerDestroy, run, st); err != nil {
+			return err //nolint:wrapcheck // the trail names the write
 		}
 		v, err = s.d.Views.One(ctx, p, run)
 		return err //nolint:wrapcheck // the read names itself

@@ -52,7 +52,9 @@ type auditSchema struct {
 
 type auditOperation struct {
 	ID          string `yaml:"operationId"`
-	Action      string `yaml:"x-infraweave-audit-action"` //nolint:tagliatelle // the document's spelling
+	Action      string `yaml:"x-infraweave-audit-action"`        //nolint:tagliatelle // the document's spelling
+	Resource    string `yaml:"x-infraweave-audit-resource-type"` //nolint:tagliatelle // the document's spelling
+	Event       string `yaml:"x-infraweave-audit-event-type"`    //nolint:tagliatelle // the document's spelling
 	RequestBody struct {
 		Content map[string]struct {
 			Schema auditSchema `yaml:"schema"`
@@ -74,9 +76,11 @@ type auditSpec struct {
 
 // GenerateAuditActions is the audit package's actions.gen.go for the
 // served specification spec: a constant for each action an operation that
-// isn't a GET names in x-infraweave-audit-action, and, for each action, the
-// request fields marked writeOnly. An operation without the extension, or
-// with an action that isn't <resource>.<verb> in snake case, is an
+// isn't a GET names in x-infraweave-audit-action, the operations' actions,
+// and, for each action, what it acts on and the request fields marked
+// writeOnly. An operation without the extension, or
+// with an action that isn't <resource>.<verb> in snake case, or whose
+// action another has with another resource or event type, is an
 // ErrAuditActions that names it.
 func GenerateAuditActions(spec []byte) ([]byte, error) {
 	var s auditSpec
@@ -84,6 +88,7 @@ func GenerateAuditActions(spec []byte) ([]byte, error) {
 		return nil, fmt.Errorf("specref: %s: %w", ServedSpec, err)
 	}
 	fields := map[string]map[string]bool{}
+	effects, operations, first := map[string]string{}, map[string]string{}, map[string]string{}
 	var problems []string
 	for _, p := range s.Paths {
 		for _, o := range []*auditOperation{p.Post, p.Put, p.Patch, p.Delete} {
@@ -96,6 +101,14 @@ func GenerateAuditActions(spec []byte) ([]byte, error) {
 			}
 			if fields[o.Action] == nil {
 				fields[o.Action] = map[string]bool{}
+			}
+			// The strict server names an operation this way.
+			operations[refgen.UpperFirst(o.ID)] = o.Action
+			effect := fmt.Sprintf("{%q, %q}", o.Resource, o.Event)
+			if other := first[o.Action]; other == "" {
+				first[o.Action], effects[o.Action] = o.ID, effect
+			} else if effects[o.Action] != effect {
+				problems = append(problems, fmt.Sprintf("%s and %s share %s with other resource or event types", other, o.ID, o.Action))
 			}
 			for _, c := range o.RequestBody.Content {
 				if err := s.secrets(c.Schema, nil, nil, fields[o.Action]); err != nil {
@@ -116,7 +129,15 @@ func GenerateAuditActions(spec []byte) ([]byte, error) {
 	for _, a := range actions {
 		fmt.Fprintf(&b, "\t%s = %q\n", auditConst(a), a)
 	}
-	b.WriteString(")\n\n// secretFields are the write-only fields of each action's request.\n" +
+	b.WriteString(")\n\n// operations are the actions of the API's operations.\nvar operations = map[string]string{\n")
+	for _, id := range slices.Sorted(maps.Keys(operations)) {
+		fmt.Fprintf(&b, "\t%q: %s,\n", id, auditConst(operations[id]))
+	}
+	b.WriteString("}\n\n// effects are what each action acts on and how.\nvar effects = map[string]effect{\n")
+	for _, a := range actions {
+		fmt.Fprintf(&b, "\t%s: %s,\n", auditConst(a), effects[a])
+	}
+	b.WriteString("}\n\n// secretFields are the write-only fields of each action's request.\n" +
 		"var secretFields = map[string][]secretField{\n")
 	for _, a := range actions {
 		if len(fields[a]) == 0 {

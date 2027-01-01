@@ -79,6 +79,10 @@ Feature: A run previews an uploaded local workspace
     And the specification's sealed part opens with the key of "csr" to no source credential
     When token "h" sends "GET /api/v1/stacks/infra/proposed-runs" through B
     Then the answer's items are the runs "commit, over, run"
+    And the accountAdmin account's audit trail holds by the accountAdmin key:
+      | action                      | of         | times |
+      | run.propose_local_workspace | RUN {run}  | 1     |
+      | run.propose_local_workspace | RUN {over} | 1     |
 
   @op:uploadLocalWorkspace @op:runProposeLocalWorkspace @case:denial
   Scenario: A space reader is refused both calls, and a stack that does not allow local previews refuses everyone

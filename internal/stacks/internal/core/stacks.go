@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/iac"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/kernel/search"
+	"github.com/weaveplatform/infraweave/internal/platform/audit"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 	stacksapi "github.com/weaveplatform/infraweave/internal/stacks/api"
@@ -463,21 +465,21 @@ func (d *Detached) Error() string { return "stack " + d.Slug + " has no VCS inte
 // commit to its branch's head, resolved now. The route has decided
 // STACK_SYNC_COMMIT on the stack's space.
 func (s *Service) SyncCommit(ctx context.Context, p kernel.Principal, slug string) (Stack, error) {
-	return s.track(ctx, p, slug, "", "infraweave")
+	return s.track(ctx, p, audit.StackSyncCommit, slug, "", "infraweave")
 }
 
 // SetCurrentCommit sets p's account's stack slug's tracked commit to sha,
 // once it resolves on the stack's repository, set by p. The route has
 // decided STACK_SET_CURRENT_COMMIT on the stack's space.
 func (s *Service) SetCurrentCommit(ctx context.Context, p kernel.Principal, slug, sha string) (Stack, error) {
-	return s.track(ctx, p, slug, sha, nameOf(p))
+	return s.track(ctx, p, audit.StackSetCurrentCommit, slug, sha, nameOf(p))
 }
 
 // track resolves the head of p's account's stack slug's branch, and sha
 // when it is not empty, and sets the stack's branch head and its tracked
 // commit, sha's when given, the head's otherwise, set by setBy. The
-// resolves reach the provider outside any transaction.
-func (s *Service) track(ctx context.Context, p kernel.Principal, slug, sha, setBy string) (Stack, error) {
+// resolves reach the provider outside any transaction. action is what p did.
+func (s *Service) track(ctx context.Context, p kernel.Principal, action, slug, sha, setBy string) (Stack, error) {
 	st, err := s.store.BySlug(ctx, p.AccountID, slug, false)
 	if err != nil {
 		return Stack{}, err //nolint:wrapcheck // the store names the read
@@ -516,8 +518,14 @@ func (s *Service) track(ctx context.Context, p kernel.Principal, slug, sha, setB
 			return Stack{}, err //nolint:wrapcheck // as above
 		}
 	}
-	if err := s.store.SetTracked(ctx, p.AccountID, st.ID, &head, &commit, setBy); err != nil {
-		return Stack{}, err //nolint:wrapcheck // the store names the write
+	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		if err := s.store.SetTracked(ctx, p.AccountID, st.ID, &head, &commit, setBy); err != nil {
+			return err //nolint:wrapcheck // the store names the write
+		}
+		return audit.Change(ctx, p, action, resource(st.Stack)) //nolint:wrapcheck // the trail names the write
+	})
+	if err != nil {
+		return Stack{}, err //nolint:wrapcheck // each step in the transaction names itself
 	}
 	st.TrackedBranchHead, st.TrackedCommit, st.TrackedCommitSetBy = &head, &commit, setBy
 	return st, nil
@@ -758,6 +766,9 @@ func (s *Service) Create(ctx context.Context, p kernel.Principal, slug string, m
 		if err := s.openState(ctx, p, st, object); err != nil {
 			return err
 		}
+		if err := audit.Change(ctx, p, audit.StackCreate, resource(st.Stack)); err != nil {
+			return err //nolint:wrapcheck // the trail names the write
+		}
 		return s.changed(ctx, st, stacksapi.ChangeCreated, true)
 	})
 	return st, err //nolint:wrapcheck // each step in the transaction names itself
@@ -824,7 +835,8 @@ func (s *Service) Update(ctx context.Context, p kernel.Principal, slug string, e
 	}
 	return s.write(
 		ctx,
-		p.AccountID,
+		p,
+		audit.StackUpdate,
 		slug,
 		expect,
 		stacksapi.ChangeUpdated,
@@ -946,7 +958,8 @@ func (s *Service) bindPool(ctx context.Context, acct kernel.AccountID, st *Stack
 func (s *Service) Reslug(ctx context.Context, p kernel.Principal, slug string) (Stack, error) {
 	return s.write(
 		ctx,
-		p.AccountID,
+		p,
+		audit.StackReslug,
 		slug,
 		kernel.Expect{},
 		stacksapi.ChangeReslugged,
@@ -959,13 +972,14 @@ func (s *Service) Reslug(ctx context.Context, p kernel.Principal, slug string) (
 
 // SetDisabled disables or enables p's account's stack slug.
 func (s *Service) SetDisabled(ctx context.Context, p kernel.Principal, slug string, disabled bool) (Stack, error) {
-	change := stacksapi.ChangeEnabled
+	action, change := audit.StackEnable, stacksapi.ChangeEnabled
 	if disabled {
-		change = stacksapi.ChangeDisabled
+		action, change = audit.StackDisable, stacksapi.ChangeDisabled
 	}
 	return s.write(
 		ctx,
-		p.AccountID,
+		p,
+		action,
 		slug,
 		kernel.Expect{},
 		change,
@@ -982,7 +996,8 @@ func (s *Service) SetDisabled(ctx context.Context, p kernel.Principal, slug stri
 func (s *Service) Lock(ctx context.Context, p kernel.Principal, slug, note string) (Stack, error) {
 	return s.write(
 		ctx,
-		p.AccountID,
+		p,
+		audit.StackLock,
 		slug,
 		kernel.Expect{},
 		stacksapi.ChangeLocked,
@@ -1003,7 +1018,8 @@ func (s *Service) Lock(ctx context.Context, p kernel.Principal, slug, note strin
 func (s *Service) Unlock(ctx context.Context, p kernel.Principal, slug string) (Stack, error) {
 	return s.write(
 		ctx,
-		p.AccountID,
+		p,
+		audit.StackUnlock,
 		slug,
 		kernel.Expect{},
 		stacksapi.ChangeUnlocked,
@@ -1055,7 +1071,12 @@ func (s *Service) Delete(ctx context.Context, p kernel.Principal, slug string, e
 		if err := expect.Check(st.Version); err != nil {
 			return err //nolint:wrapcheck // kernel.ErrStale is the answer
 		}
-		return s.deleteLocked(ctx, p, &st, destroy)
+		deleting := st.Deleting
+		if err := s.deleteLocked(ctx, p, &st, destroy); err != nil || destroy && deleting {
+			return err
+		}
+		ctx = audit.WithDetails(ctx, map[string]string{"destroyResources": strconv.FormatBool(destroy)})
+		return audit.Change(ctx, p, audit.StackDelete, resource(st.Stack)) //nolint:wrapcheck // the trail names the write
 	})
 	return st, err //nolint:wrapcheck // each step in the transaction names itself
 }
@@ -1184,10 +1205,13 @@ func (s *Service) SetStar(ctx context.Context, p kernel.Principal, slug string, 
 	if err != nil {
 		return Stack{}, err //nolint:wrapcheck // as above
 	}
-	if err := s.store.SetStar(ctx, p.AccountID, st.ID, ActorOf(p), on); err != nil {
-		return Stack{}, err //nolint:wrapcheck // as above
-	}
-	return st, nil
+	err = tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
+		if err := s.store.SetStar(ctx, p.AccountID, st.ID, ActorOf(p), on); err != nil {
+			return err //nolint:wrapcheck // as above
+		}
+		return audit.Change(ctx, p, audit.StackSetStar, resource(st.Stack)) //nolint:wrapcheck // the trail names the write
+	})
+	return st, err //nolint:wrapcheck // each step in the transaction names itself
 }
 
 // PoolInUse lists the stacks that name acct's worker pool id, which
@@ -1240,17 +1264,23 @@ func (s *Service) lostOnMove(ctx context.Context, m stacksapi.StackMove) error {
 	return inv
 }
 
+// resource is st as the audit trail names it.
+func resource(st stacksapi.Stack) kernel.AuditResource {
+	return audit.Resource("STACK", st.ID, st.Slug, st.Name)
+}
+
 // errUnchanged ends a write that changes nothing, answering the stack as
 // it is.
 var errUnchanged = errors.New("unchanged")
 
-// write reads acct's stack slug locked, checks its version against
+// write does p's action on its account's stack slug: it reads it locked, checks its version against
 // expect, lets change change it, and writes it with its version moved on
 // and its Changed event, in one transaction. A version expect refuses is
 // kernel.ErrStale, and nothing is written.
 func (s *Service) write(
 	ctx context.Context,
-	acct kernel.AccountID,
+	p kernel.Principal,
+	action string,
 	slug string,
 	expect kernel.Expect,
 	what string,
@@ -1259,7 +1289,7 @@ func (s *Service) write(
 	var st Stack
 	err := tx.Do(ctx, s.db, tx.Options{}, func(ctx context.Context) error {
 		var err error
-		if st, err = s.store.BySlug(ctx, acct, slug, true); err != nil {
+		if st, err = s.store.BySlug(ctx, p.AccountID, slug, true); err != nil {
 			return err //nolint:wrapcheck // the store names the read
 		}
 		if err := expect.Check(st.Version); err != nil {
@@ -1276,6 +1306,9 @@ func (s *Service) write(
 		}
 		if err := s.store.Write(ctx, st); err != nil {
 			return err //nolint:wrapcheck // the store names the write
+		}
+		if err := audit.Change(ctx, p, action, resource(st.Stack)); err != nil {
+			return err //nolint:wrapcheck // the trail names the write
 		}
 		return s.changed(ctx, st, what, source)
 	})
