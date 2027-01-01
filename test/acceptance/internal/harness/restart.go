@@ -16,9 +16,11 @@ func (w *World) RestartWithout(ctx context.Context, features string) error {
 	if err != nil {
 		return err
 	}
-	disabled := strings.Split(features, ",")
-	for i := range disabled {
-		disabled[i] = strings.TrimSpace(disabled[i])
+	disabled := []string{}
+	for feature := range strings.SplitSeq(features, ",") {
+		if feature = strings.TrimSpace(feature); feature != "" {
+			disabled = append(disabled, feature)
+		}
 	}
 	w.Settings["features"] = map[string]any{"disabled": disabled}
 	stopped := len(w.Servers)

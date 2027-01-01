@@ -91,13 +91,15 @@ CREATE TABLE webhooks (
     secret_sealed bytea,
     enabled boolean NOT NULL,
     retry_on_failure boolean NOT NULL DEFAULT false,
+    include_runs boolean NOT NULL DEFAULT false,
     labels text[] NOT NULL DEFAULT '{}',
     created_at timestamptz NOT NULL,
     updated_at timestamptz NOT NULL,
     version bigint NOT NULL DEFAULT 1,
     PRIMARY KEY (account_id, id),
     CHECK ((kind = 'named') = (space_id IS NOT NULL AND slug IS NOT NULL AND name IS NOT NULL)),
-    CHECK ((kind = 'stack') = (num_nonnulls(stack_id, module_id) = 1))
+    CHECK ((kind = 'stack') = (num_nonnulls(stack_id, module_id) = 1)),
+    CHECK (kind = 'audit' OR NOT include_runs)
 );
 
 CREATE UNIQUE INDEX webhooks_name ON webhooks (account_id, name) WHERE kind = 'named';
@@ -158,6 +160,40 @@ CREATE TABLE webhook_failure_counts (
 
 COMMENT ON COLUMN webhook_failure_counts.failures IS
     'Deliveries that failed since the last one that did not; no row when there are none.';
+
+-- How far each receiver of the audit trail has come.
+CREATE TABLE audit_ship_cursors (
+    account_id uuid NOT NULL,
+    receiver_id uuid NOT NULL,
+    kind text NOT NULL CHECK (kind IN ('webhook')),
+    position bigint NOT NULL,
+    attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    retry_at timestamptz,
+    PRIMARY KEY (account_id, receiver_id)
+);
+
+COMMENT ON COLUMN audit_ship_cursors.position IS
+    'The position of the last entry or run state change that was sent or given up.';
+COMMENT ON COLUMN audit_ship_cursors.attempts IS
+    'Failed attempts at what follows position, which is next tried at retry_at.';
+
+CREATE TABLE audit_run_state_changes (
+    account_id uuid NOT NULL,
+    id uuid NOT NULL,
+    payload jsonb NOT NULL,
+    created_at timestamptz NOT NULL,
+    position bigint,
+    PRIMARY KEY (account_id, id)
+);
+
+CREATE INDEX audit_run_state_changes_unplaced ON audit_run_state_changes (account_id) WHERE position IS NULL;
+CREATE INDEX audit_run_state_changes_position ON audit_run_state_changes (account_id, position) WHERE position IS NOT NULL;
+CREATE INDEX audit_run_state_changes_created_at ON audit_run_state_changes (created_at);
+
+COMMENT ON TABLE audit_run_state_changes IS
+    'What an audit webhook that includes runs is still to be sent, by the ID of the event. It is no part of the audit trail, whose search never shows it.';
+COMMENT ON COLUMN audit_run_state_changes.position IS
+    'As audit_trail_entries.position, from the same sequence.';
 
 CREATE TABLE slack_app_config (
     account_id uuid PRIMARY KEY,

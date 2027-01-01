@@ -35,6 +35,9 @@ func TestUnitEntriesTakeTheRequest(t *testing.T) {
 		if err := complete(ctx, &tc.in); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
+		if its := tc.in.Action == StackLock; its != (tc.in.Operation == "stackLock") {
+			t.Errorf("%s: the entry is of the operation %q", name, tc.in.Operation)
+		}
 		if string(tc.in.Body) != tc.body || tc.in.RemoteIP != tc.addr {
 			t.Errorf("%s: the entry has %s from %q, want %s from %q", name, tc.in.Body, tc.in.RemoteIP, tc.body, tc.addr)
 		}

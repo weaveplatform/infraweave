@@ -25,9 +25,9 @@ var (
 const insert = `
 INSERT INTO audit_trail_entries (account_id, id, actor_username, actor_run, action, event_type,
     affected_type, affected_id, affected_metadata, related_type, related_id, related_metadata,
-    body, remote_ip, identity_ulid, owner_login, created_at, session_id, oauth_scopes, actor_run_stack)
+    body, remote_ip, identity_ulid, owner_login, created_at, session_id, oauth_scopes, actor_run_stack, operation)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, nullif($14, ''), $15,
-    nullif($16, ''), $17, $18, $19, $20)`
+    nullif($16, ''), $17, $18, $19, $20, nullif($21, ''))`
 
 // Record inserts e into its account's trail inside the transaction on ctx,
 // so the entry exists exactly when the change does; without a transaction
@@ -43,6 +43,32 @@ func Record(ctx context.Context, e kernel.AuditEntry) (kernel.AuditEntry, error)
 	if !tx.In(ctx) {
 		return kernel.AuditEntry{}, ErrNoTransaction
 	}
+	e, err := ready(ctx, e)
+	if err != nil {
+		return kernel.AuditEntry{}, err
+	}
+	var related kernel.AuditResource
+	if e.RelatedResource != nil {
+		related = *e.RelatedResource
+	}
+	_, err = tx.Q(ctx, nil).Exec(ctx, insert, e.AccountID, e.ID, e.Actor.Username, e.Actor.Run,
+		e.Action, e.EventType, e.AffectedResource.Type, e.AffectedResource.ID,
+		jsonb(e.AffectedResource.Metadata), text(related.Type), text(related.ID),
+		jsonb(related.Metadata), jsonb(e.Body), e.RemoteIP, e.IdentityULID, e.OwnerLogin,
+		e.CreatedAt, e.SessionID, e.OAuthScopes, e.Actor.Stack, e.Operation)
+	if err != nil {
+		return kernel.AuditEntry{}, fmt.Errorf(
+			"record audit entry %s: %w",
+			e.Action,
+			sql.Unavailable(err),
+		)
+	}
+	tx.AfterCommit(ctx, func(ctx context.Context) { count(ctx, e.EventType) })
+	return e, nil
+}
+
+// ready is e, which validate accepts, as Record stores it.
+func ready(ctx context.Context, e kernel.AuditEntry) (kernel.AuditEntry, error) {
 	if err := complete(ctx, &e); err != nil {
 		return kernel.AuditEntry{}, err
 	}
@@ -53,22 +79,6 @@ func Record(ctx context.Context, e kernel.AuditEntry) (kernel.AuditEntry, error)
 	e.Body, e.ID = body, kernel.NewULID()
 	if e.CreatedAt.IsZero() {
 		e.CreatedAt = time.Now()
-	}
-	var related kernel.AuditResource
-	if e.RelatedResource != nil {
-		related = *e.RelatedResource
-	}
-	_, err = tx.Q(ctx, nil).Exec(ctx, insert, e.AccountID, e.ID, e.Actor.Username, e.Actor.Run,
-		e.Action, e.EventType, e.AffectedResource.Type, e.AffectedResource.ID,
-		jsonb(e.AffectedResource.Metadata), text(related.Type), text(related.ID),
-		jsonb(related.Metadata), jsonb(e.Body), e.RemoteIP, e.IdentityULID, e.OwnerLogin,
-		e.CreatedAt, e.SessionID, e.OAuthScopes, e.Actor.Stack)
-	if err != nil {
-		return kernel.AuditEntry{}, fmt.Errorf(
-			"record audit entry %s: %w",
-			e.Action,
-			sql.Unavailable(err),
-		)
 	}
 	return e, nil
 }

@@ -28,6 +28,7 @@ func full() kernel.AuditEntry {
 		AccountID: kernel.NewULID(),
 		Actor:     kernel.AuditActor{Username: "infraweave", Run: kernel.NewULID(), Stack: kernel.NewULID()},
 		Action:    "stack.update",
+		Operation: "stackUpdate",
 		EventType: "UPDATE",
 		AffectedResource: kernel.AuditResource{
 			Type: "STACK", ID: "prod-network", Metadata: json.RawMessage(`{"name":"Prod network"}`),
@@ -80,11 +81,11 @@ func read(t *testing.T, pool *pgxpool.Pool, account, id kernel.ULID) (kernel.Aud
 	err := pool.QueryRow(t.Context(), `
 SELECT account_id, id, actor_username, actor_run, action, event_type, affected_type, affected_id,
     affected_metadata, related_type, related_id, related_metadata, body, remote_ip, identity_ulid,
-    owner_login, created_at, session_id, oauth_scopes, actor_run_stack
+    owner_login, created_at, session_id, oauth_scopes, actor_run_stack, coalesce(operation, '')
 FROM audit_trail_entries WHERE account_id = $1 AND id = $2`, account, id).Scan(
 		&e.AccountID, &e.ID, &e.Actor.Username, &e.Actor.Run, &e.Action, &e.EventType,
 		&e.AffectedResource.Type, &e.AffectedResource.ID, &affectedMeta, &relatedType, &relatedID,
-		&relatedMeta, &body, &remoteIP, &e.IdentityULID, &owner, &e.CreatedAt, &e.SessionID, &e.OAuthScopes, &e.Actor.Stack)
+		&relatedMeta, &body, &remoteIP, &e.IdentityULID, &owner, &e.CreatedAt, &e.SessionID, &e.OAuthScopes, &e.Actor.Stack, &e.Operation)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return kernel.AuditEntry{}, false

@@ -23,7 +23,8 @@ import (
 // Webhook is an endpoint requests are sent to. Slug and Name identify a
 // named webhook to people, and Headers are the names of its secret headers,
 // sorted. A stack's or module's webhook has an Owner and none of these, nor
-// a space.
+// a space. Nor has the account's audit webhook, and Runs is whether that one
+// is sent run state changes.
 type Webhook struct {
 	ID                   kernel.ULID
 	Account              kernel.AccountID
@@ -32,6 +33,7 @@ type Webhook struct {
 	Slug, Name           string
 	Endpoint             string
 	Enabled, Retry       bool
+	Audit, Runs          bool
 	Labels               []string
 	Headers              []string
 	CreatedAt, UpdatedAt time.Time

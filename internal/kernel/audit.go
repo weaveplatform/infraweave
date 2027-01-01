@@ -16,7 +16,10 @@ type AuditEntry struct {
 	ID    ULID
 	Actor AuditActor
 	// Action is <resource>.<verb> in snake case, such as stack.create.
-	Action    string
+	Action string
+	// Operation is the ID of the API operation the caller asked for, empty
+	// when it was none. Recording sets it.
+	Operation string
 	EventType string
 	// AffectedResource is what the change acted on; RelatedResource, when
 	// set, is what it acted through, such as the stack of a run.

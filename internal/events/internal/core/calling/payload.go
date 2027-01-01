@@ -12,6 +12,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/events/internal/core/port"
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/internalerror"
+	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	policyapi "github.com/weaveplatform/infraweave/internal/policies/api"
 	registryapi "github.com/weaveplatform/infraweave/internal/registry/api"
 	runsapi "github.com/weaveplatform/infraweave/internal/runs/api"
@@ -166,17 +167,45 @@ func (s *Service) runPayload(ctx context.Context, account kernel.AccountID, name
 	if err := errors.Join(json.Unmarshal(m.Event.Document, &doc), json.Unmarshal(m.Input, &in)); err != nil {
 		return nil, unsent("decode the run's change of state: %s", err)
 	}
-	run, err := s.d.Runs.Run(ctx, account, doc.Run.ID)
-	if err != nil && !errors.Is(err, runsapi.ErrCheckRunNotFound) {
-		return nil, fmt.Errorf("read the event's run: %w", err)
+	return s.describeRun(ctx, account, name, doc, m.Event.Sequence, in.RunUpdated.Stack.Labels)
+}
+
+// RunPayload is the default payload of event, a run's change of state, as a
+// webhook without a rule of its own gets it. The labels are those the stack
+// or module has now.
+func (s *Service) RunPayload(ctx context.Context, event outbox.Event) (json.RawMessage, error) {
+	account := kernel.AccountID{ULID: event.Account}
+	var doc runsapi.Updated
+	if err := json.Unmarshal(event.Document, &doc); err != nil {
+		return nil, unsent("decode the run's change of state: %s", err)
 	}
-	description, err := s.description(ctx, account, doc)
+	name, err := s.d.Accounts.Slug(ctx, account)
+	if err != nil {
+		return nil, fmt.Errorf("name the account: %w", err)
+	}
+	labels, err := s.labels(ctx, account, doc)
 	if err != nil {
 		return nil, err
 	}
+	out, err := s.describeRun(ctx, account, name, doc, event.Sequence, labels)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(out) //nolint:wrapcheck // plain fields always encode
+}
+
+func (s *Service) describeRun(ctx context.Context, account kernel.AccountID, name string, doc runsapi.Updated, version int64, labels []string) (runPayload, error) {
+	run, err := s.d.Runs.Run(ctx, account, doc.Run.ID)
+	if err != nil && !errors.Is(err, runsapi.ErrCheckRunNotFound) {
+		return runPayload{}, fmt.Errorf("read the event's run: %w", err)
+	}
+	description, err := s.description(ctx, account, doc)
+	if err != nil {
+		return runPayload{}, err
+	}
 	commit := doc.Run.Commit
 	out := runPayload{
-		Account: name, State: doc.State, StateVersion: m.Event.Sequence, Timestamp: seconds(doc.Run.UpdatedAt),
+		Account: name, State: doc.State, StateVersion: version, Timestamp: seconds(doc.Run.UpdatedAt),
 		Run: runDocument{
 			ID: doc.Run.ID, Branch: run.Branch, CreatedAt: seconds(doc.Run.CreatedAt), TriggeredBy: doc.Run.TriggeredBy, Type: doc.Run.Type,
 			Commit: commitDocument{
@@ -184,7 +213,7 @@ func (s *Service) runPayload(ctx context.Context, account kernel.AccountID, name
 				Timestamp: seconds(commit.CreatedAt), URL: commit.URL,
 			},
 		},
-		Stack: stackDocument{ID: doc.Stack.ID, Name: doc.Stack.Name, Description: description, Labels: append([]string{}, in.RunUpdated.Stack.Labels...)},
+		Stack: stackDocument{ID: doc.Stack.ID, Name: doc.Stack.Name, Description: description, Labels: append([]string{}, labels...)},
 	}
 	if d := run.Delta; d != nil {
 		out.Run.Delta = &deltaDocument{Added: d.Add, Changed: d.Change, Deleted: d.Delete, Resources: d.Resources}
@@ -196,17 +225,36 @@ func (s *Service) runPayload(ctx context.Context, account kernel.AccountID, name
 // it is gone.
 func (s *Service) description(ctx context.Context, account kernel.AccountID, doc runsapi.Updated) (string, error) {
 	if doc.IsModule {
-		module, err := s.d.Modules.Get(ctx, account, doc.Stack.ULID)
-		if err != nil && !errors.Is(err, registryapi.ErrNotFound) {
-			return "", fmt.Errorf("read the run's module: %w", err)
-		}
-		return module.Description, nil
+		module, err := s.module(ctx, account, doc)
+		return module.Description, err
 	}
 	stack, err := s.d.Stacks.Get(ctx, account, doc.Stack.ULID)
 	if err != nil && !errors.Is(err, stacksapi.ErrNotFound) {
 		return "", fmt.Errorf("read the run's stack: %w", err)
 	}
 	return stack.Description, nil
+}
+
+// labels are those of the stack or module the run belongs to.
+func (s *Service) labels(ctx context.Context, account kernel.AccountID, doc runsapi.Updated) ([]string, error) {
+	if doc.IsModule {
+		module, err := s.module(ctx, account, doc)
+		return module.Labels, err
+	}
+	labels, err := s.d.Stacks.Labels(ctx, account, []kernel.ULID{doc.Stack.ULID})
+	if err != nil {
+		return nil, fmt.Errorf("read the labels of the run's stack: %w", err)
+	}
+	return labels[doc.Stack.ULID], nil
+}
+
+// module is the one the run belongs to, empty when it is gone.
+func (s *Service) module(ctx context.Context, account kernel.AccountID, doc runsapi.Updated) (registryapi.Module, error) {
+	module, err := s.d.Modules.Get(ctx, account, doc.Stack.ULID)
+	if err != nil && !errors.Is(err, registryapi.ErrNotFound) {
+		return module, fmt.Errorf("read the run's module: %w", err)
+	}
+	return module, nil
 }
 
 func seconds(nanoseconds int64) int64 { return time.Unix(0, nanoseconds).Unix() }

@@ -244,6 +244,10 @@ func (s stacks) Get(context.Context, kernel.AccountID, kernel.ULID) (stacksapi.S
 	return s.w.stack, s.w.at("stack")
 }
 
+func (s stacks) Labels(_ context.Context, _ kernel.AccountID, ids []kernel.ULID) (map[kernel.ULID][]string, error) {
+	return map[kernel.ULID][]string{ids[0]: {"current"}}, s.w.at("labels")
+}
+
 type modules struct {
 	registryapi.Modules
 	w *world

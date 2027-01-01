@@ -15,7 +15,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
 )
 
-const trailColumns = `a.account_id, a.id, a.actor_username, a.actor_run, a.actor_run_stack, a.action, a.event_type,
+const trailColumns = `a.account_id, a.id, a.actor_username, a.actor_run, a.actor_run_stack, a.action, coalesce(a.operation, ''), a.event_type,
 	a.affected_type, a.affected_id, a.affected_metadata, a.related_type, a.related_id, a.related_metadata,
 	a.body, coalesce(a.remote_ip, ''), a.identity_ulid, coalesce(a.owner_login, ''), a.session_id, a.oauth_scopes, a.created_at`
 
@@ -24,7 +24,7 @@ func scanTrail(row pgx.Row, extra ...any) (kernel.AuditEntry, error) {
 	var relatedType, relatedID *string
 	var affected, related, body []byte
 	err := row.Scan(append([]any{
-		&e.AccountID, &e.ID, &e.Actor.Username, &e.Actor.Run, &e.Actor.Stack, &e.Action, &e.EventType,
+		&e.AccountID, &e.ID, &e.Actor.Username, &e.Actor.Run, &e.Actor.Stack, &e.Action, &e.Operation, &e.EventType,
 		&e.AffectedResource.Type, &e.AffectedResource.ID, &affected, &relatedType, &relatedID, &related,
 		&body, &e.RemoteIP, &e.IdentityULID, &e.OwnerLogin, &e.SessionID, &e.OAuthScopes, &e.CreatedAt,
 	}, extra...)...)
@@ -87,11 +87,11 @@ func (s *Store) SuggestTrail(ctx context.Context, account kernel.AccountID, in s
 }
 
 // PruneTrail deletes at most limit entries recorded before before from each
-// of the accounts' and the organizations' trails, and answers the larger
-// count.
+// of the accounts' and the organizations' trails and of the run state changes
+// still to be shipped, and answers the largest count.
 func (s *Store) PruneTrail(ctx context.Context, before time.Time, limit int) (int64, error) {
 	var most int64
-	for _, table := range []string{"audit_trail_entries", "organization_audit_trail_entries"} {
+	for _, table := range []string{"audit_trail_entries", "organization_audit_trail_entries", "audit_run_state_changes"} {
 		tag, err := tx.Q(ctx, s.db).Exec(ctx, `
 WITH old AS (
     SELECT ctid FROM `+table+` WHERE created_at < $1

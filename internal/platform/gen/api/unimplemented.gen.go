@@ -234,6 +234,14 @@ func (UnimplementedStrict) AuditTrailWebhookSetHeaders(context.Context, AuditTra
 	return nil, &problem.NotImplementedError{OperationID: "auditTrailWebhookSetHeaders", Route: "POST /audit-trail/webhook-set-headers"}
 }
 
+func (UnimplementedStrict) AuditTrailWebhookDeliveries(context.Context, AuditTrailWebhookDeliveriesRequestObject) (AuditTrailWebhookDeliveriesResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "auditTrailWebhookDeliveries", Route: "GET /audit-trail/webhook/deliveries"}
+}
+
+func (UnimplementedStrict) AuditTrailWebhookDeliveryDetails(context.Context, AuditTrailWebhookDeliveryDetailsRequestObject) (AuditTrailWebhookDeliveryDetailsResponseObject, error) {
+	return nil, &problem.NotImplementedError{OperationID: "auditTrailWebhookDeliveryDetails", Route: "GET /audit-trail/webhook/delivery-details"}
+}
+
 func (UnimplementedStrict) AuthAccounts(context.Context, AuthAccountsRequestObject) (AuthAccountsResponseObject, error) {
 	return nil, &problem.NotImplementedError{OperationID: "authAccounts", Route: "GET /auth/accounts"}
 }

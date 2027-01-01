@@ -6,13 +6,15 @@
 // event type of each, and ActorOf, who did it.
 //
 // Change records what a principal did to a resource, which is all that most
-// operations need. WithRequest puts the request's body and address on the
+// operations need; Enter answers the entry as well, and Draft only what it
+// would be. WithRequest puts the request's body and address on the
 // context and WithDetails fields of the body, for the entries recorded under
 // it. Record takes a kernel.AuditEntry, refuses one without its account,
 // actor, action, event type or affected resource (ErrEntry) or made
 // outside a transaction (ErrNoTransaction), assigns its ID, and inserts it.
 // RecordOrganization does the same for a kernel.OrganizationAuditEntry,
-// the organization's own trail of changes with no account. The trails'
+// the organization's own trail of changes with no account. SetMeter counts
+// the entries of accounts once their changes commit. The trails'
 // search, retention and ordered shipping are built on the same tables by the
 // events domain.
 //
@@ -30,7 +32,7 @@
 //
 // # Dependencies
 //
-// It imports platform/tx, platform/sql for the unavailable error, and
+// It imports the OpenTelemetry metric API, platform/tx, platform/sql for the unavailable error, and
 // internal/kernel for AuditEntry and ULIDs. The app calls WithRequest for
 // each request of the API, and every domain records its own changes.
 package audit

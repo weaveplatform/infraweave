@@ -28,7 +28,7 @@ var (
 )
 
 const webhookColumns = `w.account_id, w.id, w.space_id, coalesce(w.stack_id, w.module_id), w.module_id IS NOT NULL,
-	coalesce(w.slug, ''), coalesce(w.name, ''), w.endpoint, w.enabled, w.retry_on_failure, w.labels,
+	coalesce(w.slug, ''), coalesce(w.name, ''), w.endpoint, w.enabled, w.retry_on_failure, w.kind = 'audit', w.include_runs, w.labels,
 	ARRAY(SELECT h.name FROM webhook_secret_headers h WHERE h.account_id = w.account_id AND h.webhook_id = w.id ORDER BY h.name COLLATE "C"),
 	w.created_at, w.updated_at, w.version`
 
@@ -36,7 +36,7 @@ func scanWebhook(row pgx.Row, extra ...any) (webhooks.Webhook, error) {
 	var w webhooks.Webhook
 	var space, owner *kernel.ULID
 	err := row.Scan(append([]any{
-		&w.Account, &w.ID, &space, &owner, &w.Owner.Module, &w.Slug, &w.Name, &w.Endpoint, &w.Enabled, &w.Retry, &w.Labels, &w.Headers,
+		&w.Account, &w.ID, &space, &owner, &w.Owner.Module, &w.Slug, &w.Name, &w.Endpoint, &w.Enabled, &w.Retry, &w.Audit, &w.Runs, &w.Labels, &w.Headers,
 		&w.CreatedAt, &w.UpdatedAt, &w.Version,
 	}, extra...)...)
 	if space != nil {
@@ -87,7 +87,7 @@ func (s *Store) CreateWebhook(ctx context.Context, w webhooks.Webhook, secret *c
 	if err != nil {
 		return err
 	}
-	if !w.Owner.ID.IsZero() {
+	if w.Audit || !w.Owner.ID.IsZero() {
 		return s.createOwned(ctx, w, sealed)
 	}
 	var taken bool
@@ -107,16 +107,19 @@ VALUES ($1, $2, 'named', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 	return nil
 }
 
-// createOwned inserts a stack's or module's webhook.
+// createOwned inserts the webhook of a stack, a module or the account.
 func (s *Store) createOwned(ctx context.Context, w webhooks.Webhook, sealed []byte) error {
-	stack, module := &w.Owner.ID, (*kernel.ULID)(nil)
-	if w.Owner.Module {
+	kind, stack, module := "stack", &w.Owner.ID, (*kernel.ULID)(nil)
+	switch {
+	case w.Audit:
+		kind, stack = "audit", nil
+	case w.Owner.Module:
 		stack, module = nil, &w.Owner.ID
 	}
 	if _, err := tx.Q(ctx, s.db).Exec(ctx, `
-INSERT INTO webhooks (account_id, id, kind, stack_id, module_id, endpoint, secret_sealed, enabled, retry_on_failure, created_at, updated_at, version)
-VALUES ($1, $2, 'stack', $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-		w.Account, w.ID, stack, module, w.Endpoint, sealed, w.Enabled, w.Retry, w.CreatedAt, w.UpdatedAt, w.Version); err != nil {
+INSERT INTO webhooks (account_id, id, kind, stack_id, module_id, endpoint, secret_sealed, enabled, retry_on_failure, include_runs, created_at, updated_at, version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+		w.Account, w.ID, kind, stack, module, w.Endpoint, sealed, w.Enabled, w.Retry, w.Runs, w.CreatedAt, w.UpdatedAt, w.Version); err != nil {
 		return webhookError(err)
 	}
 	return nil
@@ -140,13 +143,13 @@ WHERE w.account_id = $1 AND w.id = $2 AND NOT w.enabled AND c.account_id = w.acc
 	}
 	var space *kernel.ULID
 	var name *string
-	if w.Owner.ID.IsZero() {
+	if w.Owner.ID.IsZero() && !w.Audit {
 		space, name = &w.Space, &w.Name
 	}
 	if _, err := tx.Q(ctx, s.db).Exec(ctx, `UPDATE webhooks SET space_id = $3, name = $4, endpoint = $5, enabled = $6,
-	retry_on_failure = $7, labels = $8, updated_at = $9, version = $10, secret_sealed = coalesce($11, secret_sealed)
+	retry_on_failure = $7, labels = $8, updated_at = $9, version = $10, secret_sealed = coalesce($11, secret_sealed), include_runs = $12
 WHERE account_id = $1 AND id = $2`,
-		w.Account, w.ID, space, name, w.Endpoint, w.Enabled, w.Retry, w.Labels, w.UpdatedAt, w.Version, sealed); err != nil {
+		w.Account, w.ID, space, name, w.Endpoint, w.Enabled, w.Retry, w.Labels, w.UpdatedAt, w.Version, sealed, w.Runs); err != nil {
 		return webhookError(err)
 	}
 	return nil

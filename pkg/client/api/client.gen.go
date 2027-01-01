@@ -16477,6 +16477,18 @@ type AuditTrailWebhookSetHeadersParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// AuditTrailWebhookDeliveriesParams defines parameters for AuditTrailWebhookDeliveries.
+type AuditTrailWebhookDeliveriesParams struct {
+	// Token The nextToken of the page before; the first page without it.
+	Token *string `form:"token,omitempty" json:"token,omitempty"`
+}
+
+// AuditTrailWebhookDeliveryDetailsParams defines parameters for AuditTrailWebhookDeliveryDetails.
+type AuditTrailWebhookDeliveryDetailsParams struct {
+	// Key The ID of the delivery.
+	Key string `form:"key" json:"key"`
+}
+
 // CliConfirmationTokenParams defines parameters for CliConfirmationToken.
 type CliConfirmationTokenParams struct {
 	// IdempotencyKey Makes a retry of this request safe. A repeat with the same key and the same request replays the first response instead of acting again. Keys are scoped to the caller and kept for 24 hours.
@@ -24408,6 +24420,23 @@ type ClientInterface interface {
 	// Corresponds with POST /audit-trail/webhook-set-headers (the `AuditTrailWebhookSetHeaders` operationId).
 	AuditTrailWebhookSetHeaders(ctx context.Context, params *AuditTrailWebhookSetHeadersParams, body AuditTrailWebhookSetHeadersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AuditTrailWebhookDeliveries List the audit webhook's deliveries
+	//
+	// The requests sent to the audit webhook, newest first, for as long as the
+	// installation keeps them. token is the nextToken of the page before.
+	//
+	// Corresponds with GET /audit-trail/webhook/deliveries (the `AuditTrailWebhookDeliveries` operationId).
+	AuditTrailWebhookDeliveries(ctx context.Context, params *AuditTrailWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AuditTrailWebhookDeliveryDetails Read the audit webhook's delivery
+	//
+	// One request sent to the audit webhook, with its answer. Each body is the first
+	// 64 KiB. The webhook's secret and the values of its secret headers read
+	// `[redacted]`, also where the answer repeats them.
+	//
+	// Corresponds with GET /audit-trail/webhook/delivery-details (the `AuditTrailWebhookDeliveryDetails` operationId).
+	AuditTrailWebhookDeliveryDetails(ctx context.Context, params *AuditTrailWebhookDeliveryDetailsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AuthAccounts Auth Accounts
 	//
 	// The accounts that admit the caller's member, evaluated now, in slug order, among them those that admit it through a managed user group its sign-in's groups name. A credential that is not a member's, such as a break-glass session, sees none.
@@ -32294,6 +32323,43 @@ func (c *Client) AuditTrailWebhookSetHeadersWithBody(ctx context.Context, params
 // Corresponds with POST /audit-trail/webhook-set-headers (the `AuditTrailWebhookSetHeaders` operationId).
 func (c *Client) AuditTrailWebhookSetHeaders(ctx context.Context, params *AuditTrailWebhookSetHeadersParams, body AuditTrailWebhookSetHeadersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAuditTrailWebhookSetHeadersRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AuditTrailWebhookDeliveries List the audit webhook's deliveries
+//
+// The requests sent to the audit webhook, newest first, for as long as the
+// installation keeps them. token is the nextToken of the page before.
+//
+// Corresponds with GET /audit-trail/webhook/deliveries (the `AuditTrailWebhookDeliveries` operationId).
+func (c *Client) AuditTrailWebhookDeliveries(ctx context.Context, params *AuditTrailWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAuditTrailWebhookDeliveriesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AuditTrailWebhookDeliveryDetails Read the audit webhook's delivery
+//
+// One request sent to the audit webhook, with its answer. Each body is the first
+// 64 KiB. The webhook's secret and the values of its secret headers read
+// `[redacted]`, also where the answer repeats them.
+//
+// Corresponds with GET /audit-trail/webhook/delivery-details (the `AuditTrailWebhookDeliveryDetails` operationId).
+func (c *Client) AuditTrailWebhookDeliveryDetails(ctx context.Context, params *AuditTrailWebhookDeliveryDetailsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAuditTrailWebhookDeliveryDetailsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -49215,6 +49281,110 @@ func NewAuditTrailWebhookSetHeadersRequestWithBody(server string, params *AuditT
 			req.Header.Set("Idempotency-Key", headerParam0)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewAuditTrailWebhookDeliveriesRequest constructs an http.Request for the AuditTrailWebhookDeliveries method
+func NewAuditTrailWebhookDeliveriesRequest(server string, params *AuditTrailWebhookDeliveriesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/audit-trail/webhook/deliveries"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Token != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "token", *params.Token, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAuditTrailWebhookDeliveryDetailsRequest constructs an http.Request for the AuditTrailWebhookDeliveryDetails method
+func NewAuditTrailWebhookDeliveryDetailsRequest(server string, params *AuditTrailWebhookDeliveryDetailsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/audit-trail/webhook/delivery-details"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "key", params.Key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -78896,6 +79066,27 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /audit-trail/webhook-set-headers (the `AuditTrailWebhookSetHeaders` operationId).
 	AuditTrailWebhookSetHeadersWithResponse(ctx context.Context, params *AuditTrailWebhookSetHeadersParams, body AuditTrailWebhookSetHeadersJSONRequestBody, reqEditors ...RequestEditorFn) (*AuditTrailWebhookSetHeadersResponse, error)
 
+	// AuditTrailWebhookDeliveriesWithResponse List the audit webhook's deliveries
+	//
+	// The requests sent to the audit webhook, newest first, for as long as the
+	// installation keeps them. token is the nextToken of the page before.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /audit-trail/webhook/deliveries (the `AuditTrailWebhookDeliveries` operationId).
+	AuditTrailWebhookDeliveriesWithResponse(ctx context.Context, params *AuditTrailWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*AuditTrailWebhookDeliveriesResponse, error)
+
+	// AuditTrailWebhookDeliveryDetailsWithResponse Read the audit webhook's delivery
+	//
+	// One request sent to the audit webhook, with its answer. Each body is the first
+	// 64 KiB. The webhook's secret and the values of its secret headers read
+	// `[redacted]`, also where the answer repeats them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /audit-trail/webhook/delivery-details (the `AuditTrailWebhookDeliveryDetails` operationId).
+	AuditTrailWebhookDeliveryDetailsWithResponse(ctx context.Context, params *AuditTrailWebhookDeliveryDetailsParams, reqEditors ...RequestEditorFn) (*AuditTrailWebhookDeliveryDetailsResponse, error)
+
 	// AuthAccountsWithResponse Auth Accounts
 	//
 	// The accounts that admit the caller's member, evaluated now, in slug order, among them those that admit it through a managed user group its sign-in's groups name. A credential that is not a member's, such as a break-glass session, sees none.
@@ -91432,6 +91623,196 @@ func (r AuditTrailWebhookSetHeadersResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AuditTrailWebhookSetHeadersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// AuditTrailWebhookDeliveriesResponse200Headers the declared response headers of an HTTP 200 response for AuditTrailWebhookDeliveries
+type AuditTrailWebhookDeliveriesResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// AuditTrailWebhookDeliveriesResponse429Headers the declared response headers of an HTTP 429 response for AuditTrailWebhookDeliveries
+type AuditTrailWebhookDeliveriesResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// AuditTrailWebhookDeliveriesResponse503Headers the declared response headers of an HTTP 503 response for AuditTrailWebhookDeliveries
+type AuditTrailWebhookDeliveriesResponse503Headers struct {
+	RetryAfter *int
+}
+
+type AuditTrailWebhookDeliveriesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookDeliveries
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *AuditTrailWebhookDeliveriesResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *AuditTrailWebhookDeliveriesResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *AuditTrailWebhookDeliveriesResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AuditTrailWebhookDeliveriesResponse) GetJSON200() *WebhookDeliveries {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AuditTrailWebhookDeliveriesResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r AuditTrailWebhookDeliveriesResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r AuditTrailWebhookDeliveriesResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AuditTrailWebhookDeliveriesResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AuditTrailWebhookDeliveriesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AuditTrailWebhookDeliveriesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AuditTrailWebhookDeliveriesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AuditTrailWebhookDeliveriesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// AuditTrailWebhookDeliveryDetailsResponse200Headers the declared response headers of an HTTP 200 response for AuditTrailWebhookDeliveryDetails
+type AuditTrailWebhookDeliveryDetailsResponse200Headers struct {
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// AuditTrailWebhookDeliveryDetailsResponse429Headers the declared response headers of an HTTP 429 response for AuditTrailWebhookDeliveryDetails
+type AuditTrailWebhookDeliveryDetailsResponse429Headers struct {
+	RetryAfter          *int
+	XRateLimitLimit     *int
+	XRateLimitRemaining *int
+	XRateLimitReset     *int
+}
+
+// AuditTrailWebhookDeliveryDetailsResponse503Headers the declared response headers of an HTTP 503 response for AuditTrailWebhookDeliveryDetails
+type AuditTrailWebhookDeliveryDetailsResponse503Headers struct {
+	RetryAfter *int
+}
+
+type AuditTrailWebhookDeliveryDetailsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookDeliveryDetails
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ApiDisabled
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *AuditTrailWebhookDeliveryDetailsResponse200Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *AuditTrailWebhookDeliveryDetailsResponse429Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *AuditTrailWebhookDeliveryDetailsResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AuditTrailWebhookDeliveryDetailsResponse) GetJSON200() *WebhookDeliveryDetails {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AuditTrailWebhookDeliveryDetailsResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r AuditTrailWebhookDeliveryDetailsResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r AuditTrailWebhookDeliveryDetailsResponse) GetApplicationproblemJSON503() *ApiDisabled {
+	return r.ApplicationproblemJSON503
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AuditTrailWebhookDeliveryDetailsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AuditTrailWebhookDeliveryDetailsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AuditTrailWebhookDeliveryDetailsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AuditTrailWebhookDeliveryDetailsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AuditTrailWebhookDeliveryDetailsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -147715,6 +148096,39 @@ func (c *ClientWithResponses) AuditTrailWebhookSetHeadersWithResponse(ctx contex
 	return ParseAuditTrailWebhookSetHeadersResponse(rsp)
 }
 
+// AuditTrailWebhookDeliveriesWithResponse List the audit webhook's deliveries
+//
+// The requests sent to the audit webhook, newest first, for as long as the
+// installation keeps them. token is the nextToken of the page before.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /audit-trail/webhook/deliveries (the `AuditTrailWebhookDeliveries` operationId).
+func (c *ClientWithResponses) AuditTrailWebhookDeliveriesWithResponse(ctx context.Context, params *AuditTrailWebhookDeliveriesParams, reqEditors ...RequestEditorFn) (*AuditTrailWebhookDeliveriesResponse, error) {
+	rsp, err := c.AuditTrailWebhookDeliveries(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAuditTrailWebhookDeliveriesResponse(rsp)
+}
+
+// AuditTrailWebhookDeliveryDetailsWithResponse Read the audit webhook's delivery
+//
+// One request sent to the audit webhook, with its answer. Each body is the first
+// 64 KiB. The webhook's secret and the values of its secret headers read
+// `[redacted]`, also where the answer repeats them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /audit-trail/webhook/delivery-details (the `AuditTrailWebhookDeliveryDetails` operationId).
+func (c *ClientWithResponses) AuditTrailWebhookDeliveryDetailsWithResponse(ctx context.Context, params *AuditTrailWebhookDeliveryDetailsParams, reqEditors ...RequestEditorFn) (*AuditTrailWebhookDeliveryDetailsResponse, error) {
+	rsp, err := c.AuditTrailWebhookDeliveryDetails(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAuditTrailWebhookDeliveryDetailsResponse(rsp)
+}
+
 // AuthAccountsWithResponse Auth Accounts
 //
 // The accounts that admit the caller's member, evaluated now, in slug order, among them those that admit it through a managed user group its sign-in's groups name. A credential that is not a member's, such as a break-glass session, sees none.
@@ -166340,6 +166754,250 @@ func ParseAuditTrailWebhookSetHeadersResponse(rsp *http.Response) (*AuditTrailWe
 		response.Headers429 = &headers
 	case rsp.StatusCode == 503:
 		var headers AuditTrailWebhookSetHeadersResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseAuditTrailWebhookDeliveriesResponse parses an HTTP response from a AuditTrailWebhookDeliveriesWithResponse call
+func ParseAuditTrailWebhookDeliveriesResponse(rsp *http.Response) (*AuditTrailWebhookDeliveriesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AuditTrailWebhookDeliveriesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookDeliveries
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers AuditTrailWebhookDeliveriesResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers AuditTrailWebhookDeliveriesResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers AuditTrailWebhookDeliveriesResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseAuditTrailWebhookDeliveryDetailsResponse parses an HTTP response from a AuditTrailWebhookDeliveryDetailsWithResponse call
+func ParseAuditTrailWebhookDeliveryDetailsResponse(rsp *http.Response) (*AuditTrailWebhookDeliveryDetailsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AuditTrailWebhookDeliveryDetailsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookDeliveryDetails
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ApiDisabled
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers AuditTrailWebhookDeliveryDetailsResponse200Headers
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 429:
+		var headers AuditTrailWebhookDeliveryDetailsResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Limit"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Limit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitLimit = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Remaining"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Remaining", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitRemaining = &value
+		}
+		if values := rsp.Header.Values("X-RateLimit-Reset"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-RateLimit-Reset", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XRateLimitReset = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 503:
+		var headers AuditTrailWebhookDeliveryDetailsResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

@@ -39,6 +39,8 @@ var instrumentNames = []string{
 	"infraweave.db.size",
 	"infraweave.dependency.duration",
 	"infraweave.dependency.requests",
+	"infraweave.audit.entries",
+	"infraweave.audit.ship_lag",
 	"infraweave.events.deliveries",
 	"infraweave.events.delivery_duration",
 	"infraweave.events.streams",

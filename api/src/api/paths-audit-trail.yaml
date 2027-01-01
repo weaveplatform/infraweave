@@ -1461,8 +1461,8 @@ components:
         - secret
       type: object
       x-graphql-omitted:
-        deliveries: takes arguments; not reachable from an item route
-        deliveryDetails: takes arguments; not reachable from an item route
+        deliveries: takes arguments; auditTrailWebhookDeliveries serves it
+        deliveryDetails: takes arguments; auditTrailWebhookDeliveryDetails serves it
       x-graphql-type: AuditTrailWebhook
     AuditTrailWebhookDeleteHeadersInput:
       additionalProperties: false
@@ -1917,6 +1917,106 @@ paths:
       x-infraweave-divergence:
         - rate-limit
       x-rest-style: singleton
+  /audit-trail/webhook/deliveries:
+    get:
+      description: |-
+        The requests sent to the audit webhook, newest first, for as long as the
+        installation keeps them. token is the nextToken of the page before.
+      operationId: auditTrailWebhookDeliveries
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - description: The nextToken of the page before; the first page without it.
+          in: query
+          name: token
+          schema:
+            type: string
+          x-graphql-arg: token
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveries'
+          description: The deliveries result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List the audit webhook's deliveries
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: deliveries
+        operation: query
+        type: AuditTrailWebhook
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field
+  /audit-trail/webhook/delivery-details:
+    get:
+      description: |-
+        One request sent to the audit webhook, with its answer. Each body is the first
+        64 KiB. The webhook's secret and the values of its secret headers read
+        `[redacted]`, also where the answer repeats them.
+      operationId: auditTrailWebhookDeliveryDetails
+      x-infraweave-feature: audit-trail
+      x-infraweave-action: ACCOUNT_ADMIN
+      x-infraweave-subject: account
+      parameters:
+        - description: The ID of the delivery.
+          in: query
+          name: key
+          required: true
+          schema:
+            type: string
+          x-graphql-arg: key
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveryDetails'
+          description: The deliveryDetails result.
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ApiDisabled'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Read the audit webhook's delivery
+      tags:
+        - Audit Trail
+      x-graphql:
+        field: deliveryDetails
+        operation: query
+        type: AuditTrailWebhook
+      x-infraweave-cost: standard
+      x-infraweave-divergence:
+        - rate-limit
+      x-rest-style: field
   /audit-trail/webhook-delete-headers:
     post:
       operationId: auditTrailWebhookDeleteHeaders

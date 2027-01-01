@@ -102,3 +102,35 @@ func TestUnitAPayloadThatCantBeBuiltIsNotSent(t *testing.T) {
 		}
 	}
 }
+
+func TestUnitARunsPayloadOutsideADeliveryHasTheLabelsOfNow(t *testing.T) {
+	w := newWorld(t)
+	w.stack = stacksapi.Stack{ID: kernel.NewULID(), Description: "The network"}
+	m := w.event(runsapi.UpdatedKind, updated(""), runInput)
+	got, err := w.sink().RunPayload(t.Context(), m.Event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := w.sent(m); strings.Replace(string(got), `"current"`, `"prod"`, 1) != want {
+		t.Errorf("the payload is\n%s\nwant\n%s", got, want)
+	}
+	w.module = registryapi.Module{ID: kernel.NewULID(), Labels: []string{"vpc"}}
+	module := w.event(runsapi.UpdatedKind, updated(`,"is_module":true`), runInput).Event
+	if got, err = w.sink().RunPayload(t.Context(), module); err != nil || !strings.Contains(string(got), `"labels":["vpc"]`) {
+		t.Errorf("a module's run has the payload %s, %v", got, err)
+	}
+	for _, step := range []string{"account", "labels", "run"} {
+		w.fail = step
+		if _, err := w.sink().RunPayload(t.Context(), m.Event); !errors.Is(err, errStop) {
+			t.Errorf("without the %s: %v", step, err)
+		}
+	}
+	w.fail = "module"
+	if _, err := w.sink().RunPayload(t.Context(), module); !errors.Is(err, errStop) {
+		t.Errorf("without the module: %v", err)
+	}
+	m.Event.Document = json.RawMessage(`[]`)
+	if _, err := w.sink().RunPayload(t.Context(), m.Event); err == nil {
+		t.Error("a document that is no run has a payload")
+	}
+}

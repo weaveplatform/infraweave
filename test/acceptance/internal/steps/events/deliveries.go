@@ -54,6 +54,23 @@ func registerDeliveries(sc *godog.ScenarioContext, w *harness.World) {
 		func(name string, first int, after string, last int) {
 			s.receivers[name].answers(answer{status: first, after: after}, answer{hold: true}, answer{status: last})
 		})
+	harness.ProcessOnly(sc, `^the receiver "(\w+)" answers (\d+) (\d+) times with the Retry-After "(\d+)", then answers (\d+)$`,
+		func(name string, first, times int, after string, last int) {
+			s.receivers[name].answers(append(slices.Repeat([]answer{{status: first, after: after}}, times), answer{status: last})...)
+		})
+	harness.ProcessOnly(sc, `^the receiver "(\w+)" is eventually sent the audit trail's "([\w.]+)" of the run "(\w+)" in the states "([A-Z,]+)"$`, s.runStates)
+	harness.ProcessOnly(sc, `^an audit shipment of the account has eventually ended$`, func(ctx context.Context) error {
+		var before int
+		if err := w.Row(ctx, shipments, []any{harness.UUIDOf(harness.AccountAdmin.Account)}, &before); err != nil {
+			return err
+		}
+		return deps.Eventually(ctx, "an audit shipment", func(ctx context.Context) (bool, error) {
+			var now int
+			err := w.Row(ctx, shipments, []any{harness.UUIDOf(harness.AccountAdmin.Account)}, &now)
+			return now > before, err
+		})
+	})
+	harness.ProcessOnly(sc, `^the receiver "(\w+)" is eventually told, in this order, of "([^"]+)"$`, s.inOrder)
 	harness.ProcessOnly(sc, `^the receiver "(\w+)" eventually got (\d+) requests?$`, func(ctx context.Context, name string, want int) error {
 		return deps.Eventually(ctx, "the receiver's requests", func(context.Context) (bool, error) { return len(s.receivers[name].requests()) == want, nil })
 	})
@@ -117,6 +134,12 @@ func registerDeliveries(sc *godog.ScenarioContext, w *harness.World) {
 			return n == want, err
 		})
 	})
+	sc.Step(
+		`^token "(\w+)" eventually reads (\d+) deliveries of the audit webhook, newest first with the statuses "([^"]*)", through ([AB])$`,
+		func(ctx context.Context, token string, want int, statuses, replica string) error {
+			return s.list(ctx, token, want, "audit-trail/webhook", statuses, replica)
+		},
+	)
 	sc.Step(
 		`^token "(\w+)" eventually reads (\d+) deliver(?:y|ies) of the webhook "([\w-]+)", newest first with the statuses "([^"]*)", through ([AB])$`,
 		func(ctx context.Context, token string, want int, slug, statuses, replica string) error {
@@ -225,6 +248,66 @@ func (s *deliveries) told(ctx context.Context, name, run, states string) error {
 	return nil
 }
 
+// shipments counts an account's shipments that ended.
+const shipments = `SELECT count(*) FROM jobs WHERE kind = 'audit.ship' AND account_id = $1 AND state = 'succeeded'`
+
+// runStates waits until the receiver got one entry of action for each of
+// states of run, in any order.
+func (s *deliveries) runStates(ctx context.Context, name, action, run, states string) error {
+	var got []string
+	if err := deps.Eventually(ctx, "the run's states at the receiver", func(context.Context) (bool, error) {
+		got = got[:0]
+		for _, r := range s.receivers[name].requests() {
+			var body struct {
+				Action string `json:"action"`
+				Data   struct {
+					State string `json:"state"`
+					Run   struct {
+						ID string `json:"id"`
+					} `json:"run"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(r.body, &body); err != nil {
+				return false, fmt.Errorf("%w: decode %q: %w", deps.ErrPermanent, r.body, err)
+			}
+			if body.Action == action && body.Data.Run.ID == s.w.IDs[run] {
+				got = append(got, body.Data.State)
+			}
+		}
+		slices.Sort(got)
+		return strings.Join(got, ",") == states, nil
+	}); err != nil {
+		return fmt.Errorf("%w; it was told of %v", err, got)
+	}
+	return nil
+}
+
+// inOrder waits until the audit entries the receiver got are actions. An
+// entry sent again right after itself counts once, and one sent again later
+// counts again.
+func (s *deliveries) inOrder(ctx context.Context, name, actions string) error {
+	var got []string
+	if err := deps.Eventually(ctx, "the audit entries at the receiver", func(context.Context) (bool, error) {
+		got = got[:0]
+		last := ""
+		for _, r := range s.receivers[name].requests() {
+			var body struct {
+				Action string `json:"action"`
+			}
+			if err := json.Unmarshal(r.body, &body); err != nil {
+				return false, fmt.Errorf("%w: decode %q: %w", deps.ErrPermanent, r.body, err)
+			}
+			if id := r.header.Get("X-Infraweave-Delivery"); id != last {
+				got, last = append(got, body.Action), id
+			}
+		}
+		return strings.Join(got, ",") == actions, nil
+	}); err != nil {
+		return fmt.Errorf("%w; it was told of %v", err, got)
+	}
+	return nil
+}
+
 func (s *deliveries) same(name, header string) error {
 	seen := map[string]bool{}
 	for _, r := range s.receivers[name].requests() {
@@ -240,7 +323,7 @@ func (s *deliveries) same(name, header string) error {
 // is sending; a worker names itself host:pid on the job.
 func (s *deliveries) kill(ctx context.Context) error {
 	var owner string
-	if err := s.w.Row(ctx, `SELECT coalesce(max(lease_owner), '') FROM jobs WHERE kind = 'events.deliver' AND state = 'running'`, nil, &owner); err != nil {
+	if err := s.w.Row(ctx, `SELECT coalesce(max(lease_owner), '') FROM jobs WHERE kind IN ('events.deliver', 'audit.ship') AND state = 'running'`, nil, &owner); err != nil {
 		return err
 	}
 	pid, err := strconv.Atoi(owner[strings.LastIndex(owner, ":")+1:])

@@ -116,6 +116,9 @@ func newDomains(
 		return Domains{}, fmt.Errorf("derive the audit trail's key: %w", err)
 	}
 	audit.SetSecretKey(hash)
+	if err := audit.SetMeter(meters.Meter("infraweave/audit")); err != nil {
+		return Domains{}, err //nolint:wrapcheck // names the instrument
+	}
 	features := featuresassembly.New(featuresassembly.Deps{
 		DB:       db.Primary(),
 		Settings: c.Features,
@@ -496,6 +499,7 @@ func newDomains(
 		Accounts:     access.Accounts(),
 		Authz:        access.Authorizer(),
 		ChatAccess:   access.ChatAuthorizer(),
+		Bindings:     access.Bindings(),
 		Spaces:       access.Spaces(),
 		Stacks:       stacks.Stacks(),
 		Modules:      registryDomain.Modules(),
@@ -517,6 +521,13 @@ func newDomains(
 				return false, fmt.Errorf("webhook account organization: %w", err)
 			}
 			return features.Allowed(ctx, org, account, "webhooks") //nolint:wrapcheck // names the feature
+		},
+		AuditAllowed: func(ctx context.Context, account kernel.AccountID) (bool, error) {
+			org, err := access.AccountOrganization(ctx, account)
+			if err != nil {
+				return false, fmt.Errorf("audit trail account organization: %w", err)
+			}
+			return features.Allowed(ctx, org, account, "audit-trail") //nolint:wrapcheck // names the feature
 		},
 		SlackAllowed: func(ctx context.Context, account kernel.AccountID) (bool, error) {
 			org, err := access.AccountOrganization(ctx, account)

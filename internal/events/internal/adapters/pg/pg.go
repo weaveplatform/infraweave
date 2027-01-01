@@ -39,6 +39,8 @@ func Held() []integrity.Held {
 		{Entity: "account", Table: "webhook_secret_headers", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "webhook_deliveries", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "webhook_failure_counts", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "audit_ship_cursors", Columns: []string{"account_id"}},
+		{Entity: "account", Table: "audit_run_state_changes", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "slack_app_config", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "slack_oauth_states", Columns: []string{"account_id"}},
 		{Entity: "account", Table: "slack_integrations", Columns: []string{"account_id"}},
@@ -156,6 +158,7 @@ func (s *Store) Purge(ctx context.Context, account kernel.ULID, limit int) (int6
 	var most int64
 	for _, table := range append([]string{
 		"worker_usage_assessments", "notifications", "webhook_secret_headers", "webhook_failure_counts", "webhooks",
+		"audit_ship_cursors", "audit_run_state_changes",
 		"slack_messages", "slack_requests", "stack_slack_subscriptions", "slack_oauth_states", "slack_integrations", "slack_app_config",
 		"teams_messages", "teams_requests", "stack_teams_subscriptions", "teams_connect_codes", "teams_channels", "teams_integrations", "teams_app_config",
 	}, tables...) {

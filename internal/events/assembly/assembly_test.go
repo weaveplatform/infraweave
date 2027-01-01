@@ -44,7 +44,10 @@ func TestUnitDomainBindings(t *testing.T) {
 		t.Fatalf("duplicate subscription = %v", err)
 	}
 	tasks := d.Cron()
-	if len(tasks) != 4 || tasks[3].Kind != PruneAudit || tasks[3].Every != 24*time.Hour || tasks[2].Kind != PruneInbox || tasks[2].Every != time.Hour || tasks[0].Kind != Prune ||
+	if len(tasks) != 5 || tasks[4].Kind.Name != "audit.sweep" || tasks[4].Every != 5*time.Second || tasks[3].Kind != PruneAudit || tasks[3].Every != 24*time.Hour ||
+		tasks[2].Kind != PruneInbox ||
+		tasks[2].Every != time.Hour ||
+		tasks[0].Kind != Prune ||
 		tasks[0].Every != time.Hour ||
 		tasks[1].Kind != AssessUsage ||
 		tasks[1].Every != 24*time.Hour {
@@ -66,6 +69,8 @@ func TestUnitDomainBindings(t *testing.T) {
 		"account webhook_secret_headers account_id",
 		"account webhook_deliveries account_id",
 		"account webhook_failure_counts account_id",
+		"account audit_ship_cursors account_id",
+		"account audit_run_state_changes account_id",
 		"account slack_app_config account_id",
 		"account slack_oauth_states account_id",
 		"account slack_integrations account_id",
@@ -89,7 +94,7 @@ func TestUnitDomainBindings(t *testing.T) {
 	}; !slices.Equal(held, want) {
 		t.Fatalf("held %q, want %q", held, want)
 	}
-	if len(SealedColumns()) != 10 || len(d.Jobs()) != 4 {
+	if len(SealedColumns()) != 10 || len(d.Jobs()) != 5 {
 		t.Fatalf("sealed %+v, jobs %+v", SealedColumns(), d.Jobs())
 	}
 }

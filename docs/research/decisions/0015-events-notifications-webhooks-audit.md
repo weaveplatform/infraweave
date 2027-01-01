@@ -666,26 +666,40 @@ person is told so.
 - **Audit webhook.** One per account. `auditTrailSetWebhook` on an enabled
   webhook first sends an `audit_trail_webhook.set` delivery and refuses the
   change with 422 unless the endpoint answers 2xx. The problem slug
-  `webhook-verification-failed` is listed in decision 0022. Setting and
-  deleting the webhook are themselves audited and sent.
-- **Ordered shipping.** A single `audit.ship` job per account reads entries
-  after its stored cursor in `(created_at, id)` order and sends them one at
-  a time. It advances the cursor only after a 2xx. Failures are retried
+  `webhook-verification-failed` is listed in decision 0022. That delivery
+  has an ID of its own and isn't recorded. Setting and deleting the webhook
+  are themselves audited and sent: the entry of a change that deletes the
+  webhook or switches it off is sent once to the endpoint it had. Headers
+  given in `auditTrailSetWebhook` are added to those stored, and no secret
+  means the one stored. A webhook that is created or switched on is sent the
+  entry of that change and those after it. These last rules are infraweave's
+  own.
+- **Ordered shipping.** A sweep every 5 seconds enqueues an `audit.ship` job
+  for each account's webhook that has something to send. The job gives every
+  entry without one its position, under a lock of the account and in
+  `(created_at, id)` order, so an entry that commits after a later one
+  shipped gets a later position instead of being passed over. It sends the
+  entries after the webhook's stored cursor one at a time, and advances the
+  cursor only after a 2xx. The cursor holds the failed attempts and the time
+  of the next, so a restart loses neither. Failures are retried
   whatever `retryOnFailure` says, as the docs describe, although
   Spacelift's console offers the audit webhook a retry switch whose help
   promises up to three retries on a 5xx
   ([32 section 9](../reference/32-spacelift-console-survey.md#9-events-notifications-and-audit));
   `retryOnFailure` is stored and read back. The schedule is infraweave's
   while capture C181 is open: back-off from 10s doubling to
-  1h, up to `audit.webhook.max_attempts` (default 20). Then the
-  failed delivery is recorded, an `internal_error` is raised, and the
-  shipper moves on.
+  1h, or what a 429's or 503's `Retry-After` asks, up to an hour. Every
+  attempt is in the delivery log. After `audit.webhook.max_attempts` (default
+  20) an `internal_error` is raised and the shipper moves on. A change of the
+  webhook's settings or headers starts the attempts afresh, at once. Without
+  the `audit-trail` feature nothing is sent and the entries wait.
 - **Payload** as documented: `account`, `action`, `actor`
   (the entry's `actor.username`), `actor_roles`, `context` (`{"mutation":
   "<operationId>"}`, since operation IDs are the reference's root field
   names), `data`, `remoteIP` and `timestamp` (Unix milliseconds). With
   `includeRuns`, run state changes are sent with action `run.state_changed`
-  and the run default payload as `data`. That shape is infraweave's until
+  and the run default payload as `data`, in one order with the entries and
+  by the same attempts. That shape is infraweave's until
   capture C182. They are webhook deliveries only: the searchable trail
   never lists run state changes, as Spacelift's does not.
 
@@ -784,6 +798,8 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 | `webhook_failure_counts` | `(account, webhook)` | Consecutive failures for auto-disable |
 | `audit_trail_entries` | `(account, id)` | The account's trail |
 | `organization_audit_trail_entries` | `(organization, id)` | The organization's trail: entries with an organization and no account |
+| `audit_ship_cursors` | `(account, receiver)` | The position the audit webhook has come to, and the failed attempts at the next entry |
+| `audit_run_state_changes` | `(account, event)` | Run state changes still to be sent to an audit webhook with `includeRuns`; deleted once sent, or after `audit.retention` |
 | `vcs_pr_comments` | `(integration, repository, pull request, deduplication key)` | Comment ID to edit; decision [0012](0012-vcs-integration-model.md) owns it |
 | `slack_integrations` | `account` | The connected workspace, with its sealed bot token |
 | `slack_app_config` | `account` | The account's own Slack app: its ID in the inbound address, client ID, and sealed client and signing secrets |
@@ -799,12 +815,11 @@ The tables that exist hold the outbox, its fan-out and the audit trails:
 | `teams_requests` | `(account, SHA-256 of the message's or press's ID)` | A command or button once however often Teams sends it: the sealed request and the answer once it is done; pruned after a day |
 | `stack_teams_subscriptions` | `(owner, channel)` | The Teams channels subscribed to a stack or module, whose names are those in `teams_channels` |
 
-The tables of audit shipping are planned with it, in the
+This table is planned with the destinations, in the
 [implementation plan](../../implementation/plan.md):
 
 | Table | Key | Purpose |
 |---|---|---|
-| `audit_ship_cursors` | `account` | The audit webhook shipper's position |
 | `audit_trail_destinations` | `(account, id)` | A destination: its endpoint, sealed headers, batch size, state, pause reason, last error and its own cursor |
 
 A per-stack webhook's endpoint is unique per owner. A duplicate answers 409

@@ -19,13 +19,16 @@ import (
 
 // Deps are the service's.
 type Deps struct {
-	Store   Store
-	Spaces  accessapi.Spaces
-	Authz   accessapi.Authorizer
-	Stacks  stacksapi.Stacks
-	Modules registryapi.Modules
-	Atomic  func(context.Context, func(context.Context) error) error
-	Now     func() time.Time
+	Store Store
+	// Audit and Shipping are the audit webhook's.
+	Audit    AuditStore
+	Shipping AuditShipping
+	Spaces   accessapi.Spaces
+	Authz    accessapi.Authorizer
+	Stacks   stacksapi.Stacks
+	Modules  registryapi.Modules
+	Atomic   func(context.Context, func(context.Context) error) error
+	Now      func() time.Time
 }
 
 // Service manages webhooks.

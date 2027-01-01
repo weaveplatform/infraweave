@@ -121,6 +121,9 @@ queue:
 	if c.Audit.Retention != 720*time.Hour {
 		t.Errorf("audit.retention %s, want 30 days", c.Audit.Retention)
 	}
+	if c.Audit.Webhook.MaxAttempts != 20 {
+		t.Errorf("audit.webhook.max_attempts %d, want 20", c.Audit.Webhook.MaxAttempts)
+	}
 	if c.Events.WorkerUsage.Limit != 0 || c.Events.WorkerUsage.Percentile != 95 {
 		t.Errorf("events.worker_usage %+v, want no limit at the 95th percentile", c.Events.WorkerUsage)
 	}
@@ -481,6 +484,7 @@ func TestUnitLoadRejects(t *testing.T) {
 		{"a negative worker limit", "events:\n  worker_usage:\n    limit: -1\n", nil, "events.worker_usage.limit"},
 		{"no inbox retention", "events:\n  notifications:\n    retention: 0s\n", nil, "events.notifications.retention"},
 		{"an audit retention with half a day", "audit:\n  retention: 36h\n", nil, "audit.retention"},
+		{"an audit webhook without an attempt", "audit:\n  webhook:\n    max_attempts: 0\n", nil, "audit.webhook.max_attempts"},
 		{"no percentile", "events:\n  worker_usage:\n    percentile: 0\n", nil, "events.worker_usage.percentile"},
 		{"a percentile over 100", "events:\n  worker_usage:\n    percentile: 101\n", nil, "events.worker_usage.percentile"},
 		{"no event retention", "events:\n  retention: 0s\n", nil, "events.retention"},

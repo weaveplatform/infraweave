@@ -19,6 +19,7 @@ import (
 // Webhooks is what the webhook operations call; *webhooks.Service is one.
 type Webhooks interface {
 	OwnedWebhooks
+	AuditWebhooks
 	Get(ctx context.Context, account kernel.AccountID, slug string) (webhooks.Webhook, error)
 	Create(ctx context.Context, p kernel.Principal, in webhooks.Input) (webhooks.Webhook, error)
 	Update(ctx context.Context, p kernel.Principal, slug string, expect kernel.Expect, in webhooks.Input) (webhooks.Webhook, error)
@@ -167,11 +168,7 @@ func (s Server) NamedWebhooksIntegrationSetHeaders(
 	if err != nil {
 		return nil, err
 	}
-	headers := make([]webhooks.Header, 0, len(req.Body.Entries))
-	for _, e := range req.Body.Entries {
-		headers = append(headers, webhooks.Header{Name: e.Key, Value: crypt.NewValue([]byte(e.Value))})
-	}
-	w, err := s.webhooks.SetHeaders(ctx, p, req.NamedWebhooksIntegrationId, headers)
+	w, err := s.webhooks.SetHeaders(ctx, p, req.NamedWebhooksIntegrationId, headersOf((*api.StringMapInput)(req.Body)))
 	if err != nil {
 		return nil, webhookError(err)
 	}
@@ -180,6 +177,18 @@ func (s Server) NamedWebhooksIntegrationSetHeaders(
 		return nil, err
 	}
 	return api.NamedWebhooksIntegrationSetHeaders200JSONResponse{Body: v}, nil
+}
+
+// headersOf are the headers in names, none for nil.
+func headersOf(in *api.StringMapInput) []webhooks.Header {
+	if in == nil {
+		return nil
+	}
+	headers := make([]webhooks.Header, 0, len(in.Entries))
+	for _, e := range in.Entries {
+		headers = append(headers, webhooks.Header{Name: e.Key, Value: crypt.NewValue([]byte(e.Value))})
+	}
+	return headers
 }
 
 // NamedWebhooksIntegrationDeleteHeaders removes secret headers of a webhook.
@@ -251,6 +260,9 @@ func webhookError(err error) error {
 	}
 	if n, ok := errors.AsType[*webhooks.NoSpace](err); ok {
 		return problem.NotFound.Error(fmt.Sprintf("No space %q in this account.", n.Slug))
+	}
+	if u, ok := errors.AsType[*webhooks.Unverified](err); ok {
+		return problem.WebhookVerificationFailed.Error("Nothing was saved: " + u.Error() + ".")
 	}
 	if t, ok := errors.AsType[*webhooks.Taken](err); ok {
 		return problem.AlreadyExists.Error(t.Detail)
