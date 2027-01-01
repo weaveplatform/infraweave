@@ -57,7 +57,8 @@
 // roots, and after the capability profiles the server's start lines,
 // through the provider's ServerLog, and each worker controller Pod's,
 // through kubectl logs, are held to that mode and to the module the
-// profiles' test binary recorded; FIPSFile lists them. Terraform, kubectl
+// profiles' test binary recorded; FIPSFile lists them. A server whose
+// log holds no start line of the run is restarted and read again. Terraform, kubectl
 // and the clouds' CLIs start without GOFIPS140 or GODEBUG's fips140
 // (stages.WithoutFIPS).
 //

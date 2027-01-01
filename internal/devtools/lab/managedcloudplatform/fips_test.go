@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/acceptancerun"
 	"github.com/weaveplatform/infraweave/internal/devtools/lab/command"
@@ -22,9 +23,15 @@ import (
 // certifiedModule is the module the FIPS tests' test binary reports.
 const certifiedModule = "v1.0.0"
 
-// startLine is a start line of message reporting mode and module.
+// startLine is a start line of message reporting mode and module, logged
+// after any run of the tests began.
 func startLine(message, mode, module string) string {
+	return startLineAt("2100-01-01T00:00:00Z", message, mode, module)
+}
+
+func startLineAt(at, message, mode, module string) string {
 	raw, _ := json.Marshal(map[string]string{
+		"time":  at,
 		"level": "INFO", "msg": message, "commit": workerRevision, "fips140": mode, "fips140_module": module,
 	})
 	return string(raw) + "\n"
@@ -83,6 +90,7 @@ func (c *controllerLogs) Start(s command.Spec) (command.Process, error) {
 // fips140 variables.
 func (h *wholeRunHarness) runFIPS(t *testing.T, logs fipsLogs, roots rootsFIPS) (journal.Result, error) {
 	t.Helper()
+	h.inv.platform.StartLineBound, h.inv.platform.StartLinePoll = 20*time.Millisecond, time.Millisecond
 	h.inv.platform.Kube = &controllerLogs{next: h.inv.platform.Kube, log: logs.controller}
 	h.profiles.started = func(name string) {
 		if roots != nil {
@@ -224,6 +232,39 @@ func TestUnitAFIPSRunFailsWhenAProcessLogsNoStartLine(t *testing.T) {
 	controller := certified
 	controller.controller = startLine(provider.ServerStartMessage, FIPSMode, certifiedModule)
 	failsNaming(t, "a controller", controller, "the worker controller "+standInControllerPod+" on gcp logs no start line")
+}
+
+// TestUnitAFIPSRunRestartsAServerWhoseFirstStartWasNotLogged has a log that
+// holds no start line of this run, only one an earlier run left, until the
+// server restarts and the log service has taken its new line.
+func TestUnitAFIPSRunRestartsAServerWhoseFirstStartWasNotLogged(t *testing.T) {
+	h := newWholeRun(t, nil)
+	unlogged := certified
+	unlogged.server = startLineAt("2020-01-01T00:00:00Z", provider.ServerStartMessage, "off", certifiedModule)
+	restarts := 0
+	h.env.fakes.Providers["aws"].OnRestart(func() {
+		restarts++
+		if err := h.env.fakes.Clouds["aws"].PutObject(h.inv.run.Owner, fake.ServerLogKey, []byte(unlogged.server+certified.server)); err != nil {
+			t.Error(err)
+		}
+	})
+	r, err := h.runFIPS(t, unlogged, nil)
+	if err != nil || !r.Passed || restarts != 1 {
+		t.Fatalf("run = %v, passed %t after %d restarts; want one", err, r.Passed, restarts)
+	}
+	if got := h.fipsRecord(t); len(got) == 0 || got[0] != (FIPSProcess{Process: "server 1", Cloud: "aws", Mode: FIPSMode, Module: certifiedModule}) {
+		t.Errorf("%s = %+v, want this run's server alone", FIPSFile, got)
+	}
+}
+
+func TestUnitAFIPSRunFailsWhenTheServerCannotBeRestarted(t *testing.T) {
+	h := newWholeRun(t, nil)
+	h.env.fakes.Providers["aws"].Unavailable("FlushCoverage")
+	unlogged := certified
+	unlogged.server = ""
+	if r, err := h.runFIPS(t, unlogged, nil); !errors.Is(err, ErrFIPS) || !errors.Is(err, provider.ErrUnavailable) || r.Passed {
+		t.Errorf("run = %v, passed %t", err, r.Passed)
+	}
 }
 
 func TestUnitAFIPSRunFailsOnAModuleThatIsNotTheCertifiedOne(t *testing.T) {

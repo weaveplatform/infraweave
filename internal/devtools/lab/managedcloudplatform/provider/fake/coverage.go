@@ -42,10 +42,19 @@ func CoverageFixture() map[string][]byte {
 	return out
 }
 
+// OnRestart has each later FlushCoverage call do, for what the replaced
+// server instances leave, such as a line in the server's log.
+func (p *Provider) OnRestart(do func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.restarted = do
+}
+
 // FlushCoverage writes the fixture to the deployment's object store under
 // coverage/<CoverageHost>/, as its server instance does when it exits,
 // and returns; the zero Deployment is wired. It fails for a deployment
-// whose platform record is gone.
+// whose platform record is gone. OnRestart's function runs once the files are
+// written, as the instance that replaces the one that exited starts.
 func (p *Provider) FlushCoverage(_ context.Context, d provider.Deployment) error {
 	if d.IsZero() {
 		return nil
@@ -59,6 +68,12 @@ func (p *Provider) FlushCoverage(_ context.Context, d provider.Deployment) error
 		return fmt.Errorf("%w: %w", provider.ErrUnavailable, err)
 	case !ok:
 		return ErrNoDeployment
+	}
+	p.mu.Lock()
+	restarted := p.restarted
+	p.mu.Unlock()
+	if restarted != nil {
+		defer restarted()
 	}
 	for name, raw := range CoverageFixture() {
 		if err := p.cloud.PutObject(d.Owner, path.Join(provider.CoveragePrefix, CoverageHost, name), raw); err != nil {
