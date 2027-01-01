@@ -33,6 +33,8 @@ const (
 	probeTimeout   = 3 * time.Second
 	// responseLimit bounds an API response the probes decode.
 	responseLimit = 4 << 20
+	// logLines is how much of its log a cluster that is not ready reports.
+	logLines = "40"
 )
 
 // PKIDirectory is the private directory below a run's directory that
@@ -124,7 +126,7 @@ func (r *Readiness) Wait(ctx context.Context) error {
 			return fmt.Errorf("kubernetes readiness: %w", context.Cause(ctx))
 		}
 		if !time.Now().Before(deadline) {
-			return fmt.Errorf("%w within %s; the last check failed: %w", ErrNotReady, seconds(bound), err)
+			return fmt.Errorf("%w within %s; the last check failed: %w%s", ErrNotReady, seconds(bound), err, r.logs(ctx))
 		}
 		if err := sleep(ctx, interval); err != nil {
 			return fmt.Errorf("kubernetes readiness: %w", err)
@@ -133,20 +135,45 @@ func (r *Readiness) Wait(ctx context.Context) error {
 }
 
 func (r *Readiness) docker(ctx context.Context, bound time.Duration, args ...string) ([]byte, error) {
-	path := r.Docker
-	if path == "" {
-		path = "docker"
-	}
-	runner := r.Runner
-	if runner == nil {
-		runner = command.Exec{}
-	}
-	var stdout bytes.Buffer
-	err := command.Run(ctx, runner, command.Spec{Path: path, Args: args, Stdout: &stdout, Bound: bound, Label: "docker " + args[0]})
+	path, runner := r.command()
+	var stdout, stderr bytes.Buffer
+	err := command.Run(ctx, runner, command.Spec{Path: path, Args: args, Stdout: &stdout, Stderr: &stderr, Bound: bound, Label: "docker " + args[0]})
 	if err != nil {
+		if said := strings.TrimSpace(stderr.String()); said != "" {
+			return nil, fmt.Errorf("docker %s: %w: %s", args[0], err, said)
+		}
 		return nil, fmt.Errorf("docker %s: %w", args[0], err)
 	}
 	return stdout.Bytes(), nil
+}
+
+// logs is the end of the cluster container's own log, set off on lines of its
+// own, or why it cannot be read: k3s logs why it does not start, while the
+// checks only see that it does not answer.
+func (r *Readiness) logs(ctx context.Context) string {
+	// k3s writes its log to standard error, which docker logs keeps apart.
+	var out bytes.Buffer
+	path, runner := r.command()
+	err := command.Run(ctx, runner, command.Spec{
+		Path: path, Args: []string{"logs", "--tail", logLines, r.Cluster.Container},
+		Stdout: &out, Stderr: &out, Bound: inspectTimeout, Label: "docker logs",
+	})
+	if err != nil {
+		return fmt.Sprintf("\nthe cluster's log cannot be read: %v", err)
+	}
+	return "\nthe cluster's log ends:\n" + strings.TrimSpace(out.String())
+}
+
+// command is the docker executable and the runner that starts it.
+func (r *Readiness) command() (string, command.Runner) {
+	path, runner := r.Docker, r.Runner
+	if path == "" {
+		path = "docker"
+	}
+	if runner == nil {
+		runner = command.Exec{}
+	}
+	return path, runner
 }
 
 // checkContainer refuses a container that is not the run's own cluster.

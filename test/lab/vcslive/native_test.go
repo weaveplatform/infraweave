@@ -250,7 +250,10 @@ func TestUnitARefusedNativeRequestNamesWhatTheProviderSaysItNeeds(t *testing.T) 
 	r.Get("/plain", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
-	n := &Native{Provider: "github", Host: srv.URL, token: "native-secret", client: srv.Client()}
+	n := &Native{
+		Provider: "github", Host: srv.URL, token: "native-secret", client: srv.Client(),
+		wait: func(context.Context, time.Duration) error { return nil },
+	}
 	for path, want := range map[string]string{
 		"/forbidden": ErrNative.Error() + ": status403 (accepted permissions: checks=read; pull_requests=write; rate limit remaining: 4987): Resource not accessible by personal access token [token]",
 		"/throttled": ErrNative.Error() + ": status429 (retry after: 60; rate limit remaining: 0 " + strings.Repeat("x", headerLimit-2) + "): the answer is not the API's JSON",

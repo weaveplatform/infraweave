@@ -123,13 +123,20 @@ func (r *Registry) on(n Name) []string {
 	return kinds
 }
 
-type snoozed struct{ d time.Duration }
+type snoozed struct {
+	d   time.Duration
+	why error
+}
 
 func (s snoozed) Error() string { return fmt.Sprintf("snoozed for %s", s.d) }
 
 // Snooze is a handler result that returns the job to pending for d without
 // counting the attempt, for work that is not ready yet.
-func Snooze(d time.Duration) error { return snoozed{d} }
+func Snooze(d time.Duration) error { return snoozed{d: d} }
+
+// SnoozeFor is Snooze for the reason why, such as a provider's rate limit,
+// which the worker logs: a job that waits has no other trace until it ends.
+func SnoozeFor(d time.Duration, why error) error { return snoozed{d, why} }
 
 type permanent struct{ err error }
 
@@ -423,6 +430,9 @@ func (w *Workers) run(base context.Context, j Job) {
 		var p permanent
 		switch {
 		case errors.As(err, &s):
+			if s.why != nil {
+				log.Info("job waits", "for", s.d.String(), "error", s.why)
+			}
 			w.record(log, "snoozed", w.q.Snooze(settle, j, s.d))
 		case errors.As(err, &p):
 			dead, kerr := w.q.kill(settle, j, p.err)

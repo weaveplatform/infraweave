@@ -132,7 +132,7 @@ func TestAccWorkersOutcomes(t *testing.T) {
 	noOpts := queue.HandlerOptions{}
 	register(t, r, kind("t.ok", 0), func(context.Context, queue.Job) error { return nil }, noOpts)
 	register(t, r, kind("t.snooze", 0), func(context.Context, queue.Job) error {
-		return queue.Snooze(time.Hour)
+		return queue.SnoozeFor(time.Hour, errors.New("rate limited"))
 	}, noOpts)
 	register(t, r, kind("t.permanent", 5), func(context.Context, queue.Job) error {
 		return queue.Permanent(errors.New("bad payload"))
@@ -205,6 +205,7 @@ func TestAccWorkersOutcomes(t *testing.T) {
 	for _, line := range []string{
 		`"msg":"job handler panicked"`, `"msg":"job dead: permanent failure"`,
 		`"msg":"job dead: attempts exhausted"`, `"msg":"queue workers started"`,
+		`"for":"1h0m0s","error":"rate limited"`,
 	} {
 		if !strings.Contains(out, line) {
 			t.Errorf("no %s in the logs", line)

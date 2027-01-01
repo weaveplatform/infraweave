@@ -71,7 +71,7 @@ func (s *eventSteps) rangeWaiting(ctx context.Context, name string) error {
 		 AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.account_id=d.account_id AND j.kind='vcs.evaluate_event' AND j.payload->>'delivery'=$3),
 		 EXISTS(SELECT 1 FROM jobs j WHERE j.account_id=d.account_id AND j.kind='vcs.process_delivery' AND j.payload->>'id'=$3
 		 AND j.state='pending' AND j.run_at>now() AND ((j.attempt=0 AND $4='rate limit' AND coalesce(j.last_error,'')='')
-		 OR (j.attempt>0 AND $4='server failure' AND j.last_error='vcs: delivery preparation failed')))
+		 OR (j.attempt>0 AND $4='server failure' AND j.last_error LIKE 'vcs: delivery preparation failed (push): % answered 5%')))
 		 FROM vcs_deliveries d WHERE d.account_id=$1 AND d.id=$2`,
 			[]any{harness.UUIDOf(harness.AccountAdmin.Account), id.UUID(), id.String(), s.rangeFault}, &safe, &waiting)
 		return safe && waiting, err

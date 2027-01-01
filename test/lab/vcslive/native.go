@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,6 +36,9 @@ func (s refusedStatus) Error() string { return "status" + strconv.Itoa(int(s)) }
 // errStatusNotFound marks a provider's 404 answer, so a reader can tell a
 // resource the provider no longer has from one it failed to serve.
 const errStatusNotFound = refusedStatus(http.StatusNotFound)
+
+// errStatusThrottled marks a provider's 429 answer.
+const errStatusThrottled = refusedStatus(http.StatusTooManyRequests)
 
 // Native is the lab's verification client, independent of product adapters.
 // On GitHub its API requests carry the dedicated App's installation token,
@@ -58,6 +62,8 @@ type Native struct {
 	// tokens replaces token with one valid now, for a GitHub App's.
 	tokens func(context.Context) (string, error)
 	client *http.Client
+	// pace spaces the requests; nil sends each at once.
+	pace *pace
 	// wait waits between attempts; nil waits on a timer.
 	wait func(context.Context, time.Duration) error
 }
@@ -111,7 +117,7 @@ func NewNative(tb testing.TB, in NativeConfig) (*Native, error) {
 		}
 		tr.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	}
-	return &Native{
+	n := &Native{
 		Provider:   in.Provider,
 		Host:       base,
 		Namespace:  in.Namespace,
@@ -120,7 +126,11 @@ func NewNative(tb testing.TB, in NativeConfig) (*Native, error) {
 		token:      in.Token,
 		tokens:     in.Tokens,
 		client:     &http.Client{Transport: tr, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-	}, nil
+	}
+	if in.Provider == "gitlab" {
+		n.pace = &pace{every: gitLabPace}
+	}
+	return n, nil
 }
 
 func (n *Native) repoPath() string {
@@ -139,18 +149,87 @@ func (n *Native) repoPath() string {
 	}
 }
 
+// gitLabPace is the time between two requests to GitLab. A free GitLab.com
+// user has 100 API requests a minute, which the servers under test and every
+// lab client running at once share.
+//
+// ref: https://docs.gitlab.com/user/gitlab_com/rate_limits/
+const gitLabPace = 3 * time.Second
+
+// pace gives each request a time at least every after the one before.
+type pace struct {
+	every time.Duration
+
+	mu   sync.Mutex
+	last time.Time
+}
+
+// next reserves the next request's time and is how long it is from now.
+func (p *pace) next(now time.Time) time.Duration {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	at := now
+	if after := p.last.Add(p.every); after.After(now) {
+		at = after
+	}
+	p.last = at
+	return at.Sub(now)
+}
+
+// throttledTries bounds how often a request is sent while the provider
+// answers 429, and throttledWait is the wait when it does not say how long.
+const (
+	throttledTries = 5
+	throttledWait  = time.Minute
+)
+
+// send is one request, sent again once the limit lifts when the provider
+// answers 429. A wait ctx has no time for fails with the refusal, so the
+// failure names the limit rather than the deadline.
 func (n *Native) send(ctx context.Context, method, path string, body, out any) error {
+	for try := 1; ; try++ {
+		header, err := n.sendOnce(ctx, method, path, body, out)
+		if !errors.Is(err, errStatusThrottled) || try == throttledTries {
+			return err
+		}
+		wait := throttledFor(header, time.Now())
+		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= wait {
+			return err
+		}
+		if stopped := n.pause(ctx, wait); stopped != nil {
+			return fmt.Errorf("%w: %w", err, stopped)
+		}
+	}
+}
+
+// throttledFor is how long after now a 429's headers ask to wait: its
+// Retry-After seconds, or the time its rate limit resets.
+func throttledFor(h http.Header, now time.Time) time.Duration {
+	if seconds, err := strconv.Atoi(h.Get("Retry-After")); err == nil && seconds > 0 {
+		return time.Duration(seconds) * time.Second
+	}
+	for _, name := range []string{"RateLimit-Reset", "X-RateLimit-Reset"} {
+		if epoch, err := strconv.ParseInt(h.Get(name), 10, 64); err == nil {
+			return max(time.Second, time.Unix(epoch, 0).Sub(now))
+		}
+	}
+	return throttledWait
+}
+
+// sendOnce sends one request and answers the response's headers, nil when
+// the provider gave no response.
+func (n *Native) sendOnce(ctx context.Context, method, path string, body, out any) (http.Header, error) {
 	var encoded []byte
 	var err error
 	if body != nil {
 		encoded, err = json.Marshal(body)
 		if err != nil {
-			return ErrNative
+			return nil, ErrNative
 		}
 	}
 	req, err := http.NewRequestWithContext(ctx, method, n.Host+path, bytes.NewReader(encoded))
 	if err != nil {
-		return ErrNative
+		return nil, ErrNative
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
@@ -159,7 +238,7 @@ func (n *Native) send(ctx context.Context, method, path string, body, out any) e
 	case "github":
 		if n.tokens != nil {
 			if credential, err = n.tokens(ctx); err != nil {
-				return fmt.Errorf("%w: %w", ErrNative, err)
+				return nil, fmt.Errorf("%w: %w", ErrNative, err)
 			}
 		}
 		req.Header.Set("Authorization", "Bearer "+credential)
@@ -173,27 +252,38 @@ func (n *Native) send(ctx context.Context, method, path string, body, out any) e
 	case "azure-devops":
 		req.SetBasicAuth("", n.token)
 	}
+	if n.pace != nil {
+		if err := n.pause(ctx, n.pace.next(time.Now())); err != nil {
+			return nil, fmt.Errorf("%w: waiting to send: %w", ErrNative, err)
+		}
+	}
 	response, err := n.client.Do(req)
 	var timeout net.Error
 	switch {
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout():
 		// A deadline is the provider answering too slowly, which a reader
 		// must tell from a connection that failed.
-		return fmt.Errorf("%w: native deadline exceeded", ErrNative)
+		return nil, fmt.Errorf("%w: native deadline exceeded", ErrNative)
 	case err != nil:
-		return fmt.Errorf("%w: native transport", ErrNative)
+		return nil, fmt.Errorf("%w: native transport", ErrNative)
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode == http.StatusNotFound {
-		return fmt.Errorf("%w: %w: %s", ErrNative, errStatusNotFound, providerMessage(response.Body, credential))
+		return response.Header, fmt.Errorf("%w: %w: %s", ErrNative, errStatusNotFound, providerMessage(response.Body, credential))
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return fmt.Errorf("%w: %w%s: %s", ErrNative, refusedStatus(response.StatusCode), refusalReason(response.Header), providerMessage(response.Body, credential))
+		return response.Header, fmt.Errorf(
+			"%w: %w%s: %s",
+			ErrNative,
+			refusedStatus(response.StatusCode),
+			refusalReason(response.Header),
+			providerMessage(response.Body, credential),
+		)
 	}
 	if out != nil && json.NewDecoder(io.LimitReader(response.Body, 8<<20)).Decode(out) != nil {
-		return fmt.Errorf("%w: invalid native response", ErrNative)
+		return response.Header, fmt.Errorf("%w: invalid native response", ErrNative)
 	}
-	return nil
+	return response.Header, nil
 }
 
 // headerLimit bounds each header value a refusal's reason keeps.
@@ -208,6 +298,8 @@ var refusalHeaders = []struct{ header, words string }{
 	{"X-Accepted-GitHub-Permissions", "accepted permissions"},
 	{"Retry-After", "retry after"},
 	{"X-RateLimit-Remaining", "rate limit remaining"},
+	{"RateLimit-Remaining", "rate limit remaining"},
+	{"RateLimit-Reset", "rate limit resets at"},
 }
 
 // refusalReason is the refusalHeaders the answer carries, in parentheses
