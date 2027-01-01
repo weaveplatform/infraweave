@@ -87,7 +87,7 @@ Feature: Outgoing dependencies
     When token "h" connects the Slack workspace "T0ONE" with the app "installation" through A
     Then a scrape of the server eventually shows 'infraweave_dependency_requests_total{dependency="slack",outcome="ok"}'
 
-  @identity @oidc
+  @oidc
   Scenario: A sign-in counts the calls to the identity provider
     Given two infraweave servers, A and B, on one database, trusting the scenario's OIDC issuers
     And the accountAdmin organization has the OIDC provider "okta" at the in-process issuer, enabled with the admin login "root"
