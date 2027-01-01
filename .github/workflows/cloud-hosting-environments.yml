@@ -742,6 +742,9 @@ jobs:
       - name: Download Go modules
         uses: ./.github/actions/go-mod-download
 
+      - name: Pull Docker Hub images through a mirror
+        uses: ./.github/actions/docker-hub-mirror
+
       # Built without FIPS: --fips scopes the FIPS 140-3 settings to the go
       # test command, and the provisioning CLI authenticates provider
       # releases with OpenPGP, whose key IDs require legacy SHA-1.
