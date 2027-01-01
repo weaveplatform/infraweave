@@ -153,3 +153,33 @@ func TestUnitLabRunWaitFailsOnAnotherTerminalStateWithItsNote(t *testing.T) {
 		t.Fatalf("the error lost the run's note or its progress: %v", err)
 	}
 }
+
+// A run whose federation check was refused fails the wait with the refusal's
+// own code, and with nothing else its log holds.
+func TestUnitRunWaitNamesTheFederationRefusal(t *testing.T) {
+	t.Parallel()
+	router := chi.NewRouter()
+	router.Get("/api/v1/runs/kept-run", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"state":"FAILED","history":[{"state":"FAILED","terminal":true,"note":"the hook failed"}]}`)
+	})
+	router.Get("/api/v1/runs/kept-run/logs", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("state") != "PLANNING" || r.URL.Query().Get("sanitize") != "true" {
+			w.WriteHeader(http.StatusBadRequest)
+		}
+		_, _ = fmt.Fprint(w, `{"messages":[{"message":"federation: admitted arn:private"},`+
+			`{"message":"curl: (28) Connection timed out"},{"message":"federation: refused unknown"}],"finished":true}`)
+	})
+	server := httptest.NewServer(router)
+	t.Cleanup(server.Close)
+	world := &harness.World{
+		Servers: []*harness.Server{{API: strings.TrimPrefix(server.URL, "http://")}},
+		Tokens:  map[string]string{"h": "fixture-token"},
+		IDs:     map[string]string{"tracked": "kept-run"},
+		Answers: map[string][][]byte{},
+	}
+	err := (&runSteps{w: world}).eventually(t.Context(), "h", "tracked", "FINISHED", "A")
+	if !errors.Is(err, errEnded) || !strings.Contains(err.Error(), "curl: (28) Connection timed out; federation: refused unknown") ||
+		strings.Contains(err.Error(), "private") {
+		t.Fatalf("got %v", err)
+	}
+}

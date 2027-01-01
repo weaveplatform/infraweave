@@ -110,6 +110,9 @@ func TestUnitLauncherServesItsProbes(t *testing.T) {
 	log := logged(pr)
 	admin, _ := await(t, log, "listening")["admin"].(string)
 	await(t, log, "registered")
+	if code, _ := get(t, "http://"+admin+"/debug/pprof/heap"); code != http.StatusNotFound {
+		t.Errorf("/debug/pprof/heap without launcher.admin_pprof: %d, want 404", code)
+	}
 	if code, body := get(t, "http://"+admin+"/livez"); code != http.StatusOK || body != "ok\n" {
 		t.Fatalf("/livez: %d %q", code, body)
 	}
@@ -221,5 +224,33 @@ func TestUnitRunnerCommand(t *testing.T) {
 	cmd.SetArgs([]string{"hand-back"})
 	if err := cmd.ExecuteContext(t.Context()); err != nil {
 		t.Errorf("runner hand-back of the runner's own workspace = %v", err)
+	}
+}
+
+// TestUnitLauncherServesProfilesWhenEnabled turns launcher.admin_pprof on.
+func TestUnitLauncherServesProfilesWhenEnabled(t *testing.T) {
+	srv := pool(t)
+	t.Setenv("INFRAWEAVE_LAUNCHER_ADMIN_PPROF", "true")
+	pr, pw := io.Pipe()
+	cmd := cli.LauncherCmd(srv.Client(), fake)
+	cmd.SetArgs([]string{"--admin-listen", "127.0.0.1:0"})
+	cmd.SetOut(pw)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- cmd.ExecuteContext(ctx)
+		_ = pw.Close()
+	}()
+	log := logged(pr)
+	admin, _ := await(t, log, "listening")["admin"].(string)
+	await(t, log, "registered")
+	// A profile is a gzip stream, which starts with these two bytes.
+	if code, body := get(t, "http://"+admin+"/debug/pprof/heap"); code != http.StatusOK || !strings.HasPrefix(body, "\x1f\x8b") {
+		t.Errorf("/debug/pprof/heap: %d, %d bytes, want a profile", code, len(body))
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("launcher: %v", err)
 	}
 }

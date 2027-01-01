@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"math/big"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -97,6 +95,11 @@ var Fields = []search.Field{
 	},
 	{Name: "busy", Type: search.Boolean},
 	{Name: "drained", Type: search.Boolean},
+	{Name: "version", Type: search.String, Orderable: true},
+	{
+		Name: "versionStatus", Type: search.Enum, Orderable: true,
+		Values: []string{string(VersionBehind), string(VersionCurrent), string(VersionUnsupported)},
+	},
 	{Name: "createdAt", Type: search.Time, Orderable: true},
 }
 
@@ -171,7 +174,8 @@ type Store interface {
 	// and no longer
 	// offline, setting its available_at when it becomes idle, and answers
 	// it with its pool's current serial; ErrNotFound for missing/stale credentials.
-	Seen(ctx context.Context, id kernel.ULID, serial int64, busy bool, now time.Time) (Worker, int64, error)
+	// A version that is not empty replaces the worker's.
+	Seen(ctx context.Context, id kernel.ULID, serial int64, busy bool, version string, now time.Time) (Worker, int64, error)
 	// Claimed marks the worker id busy, as a claim leaves it until its
 	// launcher's next poll reports.
 	Claimed(ctx context.Context, id kernel.ULID) error
@@ -280,7 +284,7 @@ type Service struct {
 	liveness          workersapi.Liveness
 	signals           workersapi.Signals
 	assignments       workersapi.PoolAssignments
-	version           string
+	release           Release
 	pollMax           time.Duration
 	clocks            clocks
 	now               func() time.Time
@@ -300,7 +304,7 @@ func New(d Deps) *Service {
 	return &Service{
 		publicRegistries:  slices.Clone(d.PublicRegistries),
 		publicPoolEnabled: d.PublicPoolEnabled,
-		store:             d.Store, db: d.DB, tokens: d.Tokens, limits: d.Limits, events: d.Events, version: d.Version,
+		store:             d.Store, db: d.DB, tokens: d.Tokens, limits: d.Limits, events: d.Events, release: ParseRelease(d.Version),
 		pollMax: pollMax, clocks: newClocks(d), now: now, hub: newHub(),
 	}
 }
@@ -630,27 +634,16 @@ func invalid(reason, format string, args ...any) *kernel.Invalid {
 //
 // ref: decision 0008 § "The worker API"
 func (s *Service) supported(v string) error {
-	major, newest, ok := minor(s.version)
-	if !ok {
+	if !s.release.Known {
 		return nil
 	}
+	major, newest := s.release.Major, s.release.Minor
 	oldest := max(newest-1, 0)
-	if m, n, ok := minor(v); ok && m == major && n >= oldest && n <= newest {
+	if l := ParseRelease(v); l.Known && l.Major == major && l.Minor >= oldest && l.Minor <= newest {
 		return nil
 	}
 	inv := invalid(kernel.ReasonRule, "The launcher's version %q is not accepted.", v)
 	inv.Detail = fmt.Sprintf("This server accepts launchers from %d.%d.0 "+
 		"to %d.%d; the oldest accepted is %d.%d.0.", major, oldest, major, newest, major, oldest)
 	return inv
-}
-
-// minor is v's major and minor version, with or without a leading v.
-func minor(v string) (major, minor int, ok bool) {
-	parts := strings.SplitN(strings.TrimPrefix(v, "v"), ".", 3)
-	if len(parts) < 2 {
-		return 0, 0, false
-	}
-	major, errMajor := strconv.Atoi(parts[0])
-	minor, errMinor := strconv.Atoi(parts[1])
-	return major, minor, errMajor == nil && errMinor == nil
 }

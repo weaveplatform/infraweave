@@ -250,7 +250,7 @@ func (s *Service) Figures(ctx context.Context, acct kernel.AccountID) (accessapi
 		return accessapi.AccountFigures{}, err //nolint:wrapcheck // the workers domain names the read
 	}
 	return accessapi.AccountFigures{
-		PublicMinutes: m.Public, PrivateMinutes: m.Private, PrivateWorkers: workers,
+		From: m.From, To: m.To, PublicMinutes: m.Public, PrivateMinutes: m.Private, PrivateWorkers: workers,
 	}, nil
 }
 

@@ -1,6 +1,7 @@
 package sql_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"strings"
@@ -8,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/weaveplatform/infraweave/internal/kernel"
 	"github.com/weaveplatform/infraweave/internal/platform/sql"
@@ -120,6 +123,43 @@ func TestAccOpen(t *testing.T) {
 	withRead.Close()
 	if err := withRead.Read().Ping(t.Context()); err == nil {
 		t.Error("Close left the read pool open")
+	}
+}
+
+// TestAccMeasure waits for the pool's only connection and finds the wait
+// recorded, one that its deadline ended too.
+func TestAccMeasure(t *testing.T) {
+	c := sql.Defaults()
+	c.URL, c.MaxConns = sqltest.DSN(t), 1
+	db, err := sql.Open(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	reader := sdkmetric.NewManualReader()
+	if err := db.Measure(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test")); err != nil {
+		t.Fatal(err)
+	}
+	held, err := db.Primary().Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := db.Primary().Acquire(short); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a second connection of one: %v", err)
+	}
+	held.Release()
+	var got metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &got); err != nil {
+		t.Fatal(err)
+	}
+	h, ok := got.ScopeMetrics[0].Metrics[0].Data.(metricdata.Histogram[float64])
+	if !ok || len(h.DataPoints) != 1 || h.DataPoints[0].Count != 2 || h.DataPoints[0].Sum < 0.05 {
+		t.Errorf("recorded %+v, want two waits of 50 ms or more in all", got.ScopeMetrics[0].Metrics[0])
+	}
+	if n, err := db.Size(t.Context()); err != nil || n <= 0 {
+		t.Errorf("Size = %d, %v", n, err)
 	}
 }
 

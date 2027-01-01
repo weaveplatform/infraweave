@@ -154,11 +154,11 @@ func New(db DB) *Queue { return &Queue{db: db, q: db} }
 const enqueue = `
 WITH j AS (
 INSERT INTO jobs AS j (queue, kind, payload, account_id, unique_key, ordering_key,
-    priority, run_at, state, max_attempts)
-VALUES ($1, $2, $3, $4, $5, $6, $7, coalesce($8, now()), 'pending', $9)
+    priority, run_at, state, max_attempts, traceparent, tracestate)
+VALUES ($1, $2, $3, $4, $5, $6, $7, coalesce($8, now()), 'pending', $9, nullif($12, ''), nullif($13, ''))
 ON CONFLICT (kind, unique_key) WHERE state IN ('pending', 'running') AND unique_key IS NOT NULL
 DO UPDATE SET
-    payload = excluded.payload,
+    payload = excluded.payload, traceparent = excluded.traceparent, tracestate = excluded.tracestate,
     run_at = CASE WHEN j.state = 'pending' THEN least(j.run_at, excluded.run_at) ELSE j.run_at END,
     rerun = j.rerun OR j.state = 'running'
 WHERE $10
@@ -196,8 +196,9 @@ func (q *Queue) EnqueueTx(ctx context.Context, k Kind, payload any, opts ...Opti
 		id      int64
 		discard string
 	)
+	parent, state := traceOf(ctx)
 	err = tx.Q(ctx, q.q).QueryRow(ctx, enqueue, k.Queue, k.Name, body, j.account, j.uniqueKey,
-		j.orderingKey, j.priority, j.runAt, j.maxAttempts, k.Policy == Coalesce, notify.Jobs).
+		j.orderingKey, j.priority, j.runAt, j.maxAttempts, k.Policy == Coalesce, notify.Jobs, parent, state).
 		Scan(&id, &discard)
 	if err != nil && !noRows(err) {
 		return 0, fmt.Errorf("enqueue %s: %w", k.Name, sql.Unavailable(err))

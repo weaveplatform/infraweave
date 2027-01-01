@@ -1,6 +1,7 @@
 package observe
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -46,7 +47,13 @@ const flushTimeout = 5 * time.Second
 // TelemetryConfig holds the settings under telemetry.
 type TelemetryConfig struct {
 	Metrics MetricsConfig `mapstructure:"metrics"`
+	Traces  TracesConfig  `mapstructure:"traces"`
 	OTLP    OTLPConfig    `mapstructure:"otlp"`
+	// AccountMetrics is GET /metrics/accounts.
+	AccountMetrics AccountMetricsConfig `mapstructure:"account_metrics"`
+	// Environment names the installation, such as production, as every
+	// signal's deployment.environment.name.
+	Environment string `mapstructure:"environment"`
 }
 
 // MetricsConfig is telemetry.metrics.
@@ -64,20 +71,39 @@ type OTLPConfig struct {
 	Protocol string `mapstructure:"protocol"`
 }
 
-// TelemetryDefaults serve metrics to a scrape and push nothing.
+// TelemetryDefaults serve metrics to a scrape and push nothing; a tenth of
+// the traces go to an exporter that is turned on.
 func TelemetryDefaults() TelemetryConfig {
-	return TelemetryConfig{Metrics: MetricsConfig{Exporter: ExporterPrometheus}}
+	return TelemetryConfig{
+		Metrics: MetricsConfig{Exporter: ExporterPrometheus},
+		Traces:  TracesConfig{Exporter: ExporterNone, SampleRatio: 0.1},
+		AccountMetrics: AccountMetricsConfig{
+			Enabled:       true,
+			Collectors:    []string{CollectPublicWorkerPool, CollectWorkerPools, CollectUsage},
+			ScrapeTimeout: 5 * time.Second,
+		},
+	}
 }
 
 // ErrTelemetryConfig marks an invalid telemetry setting.
 var ErrTelemetryConfig = errors.New("invalid telemetry configuration")
 
-// Validate rejects an exporter, endpoint or protocol infraweave can't use.
+// Validate rejects an exporter, sample ratio, endpoint or protocol
+// infraweave can't use.
 func (c TelemetryConfig) Validate() error {
-	var errs []error
+	errs := []error{c.AccountMetrics.validate()}
 	if e := c.Metrics.Exporter; e != ExporterPrometheus && e != ExporterOTLP {
 		errs = append(errs, fmt.Errorf("%w: telemetry.metrics.exporter must be %s or %s, got %q",
 			ErrTelemetryConfig, ExporterPrometheus, ExporterOTLP, e))
+	}
+	if e := c.Traces.Exporter; e != ExporterNone && e != ExporterOTLP {
+		errs = append(errs, fmt.Errorf("%w: telemetry.traces.exporter must be %s or %s, got %q",
+			ErrTelemetryConfig, ExporterNone, ExporterOTLP, e))
+	}
+	// Written so that NaN, which fails every comparison, is refused.
+	if r := c.Traces.SampleRatio; !(r >= 0 && r <= 1) { //nolint:staticcheck // as above
+		errs = append(errs, fmt.Errorf("%w: telemetry.traces.sample_ratio must be from 0 to 1, got %v",
+			ErrTelemetryConfig, r))
 	}
 	if p := c.OTLP.Protocol; p != "" && p != ProtocolGRPC && p != ProtocolHTTP {
 		errs = append(errs, fmt.Errorf("%w: telemetry.otlp.protocol must be %s or %s, got %q",
@@ -96,8 +122,10 @@ func (c TelemetryConfig) Validate() error {
 // always, and a push to the OTLP endpoint when the settings ask for one.
 type Metrics struct {
 	provider *sdkmetric.MeterProvider
+	resource *resource.Resource
 	scrape   http.Handler
-	failures atomic.Int64
+	// failures and traceFailures count each signal's failed exports.
+	failures, traceFailures atomic.Int64
 }
 
 // NewMetrics builds the process's meter provider for the process mode mode.
@@ -114,10 +142,10 @@ func NewMetrics(ctx context.Context, c TelemetryConfig, mode string, log *slog.L
 	if err != nil {
 		return nil, fmt.Errorf("observe: metrics: %w", err)
 	}
-	m := &Metrics{scrape: promhttp.HandlerFor(registry, promhttp.HandlerOpts{
+	m := &Metrics{resource: processResource(mode, c.Environment), scrape: promhttp.HandlerFor(registry, promhttp.HandlerOpts{
 		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	})}
-	options := []sdkmetric.Option{sdkmetric.WithReader(scraped), sdkmetric.WithResource(processResource(mode))}
+	options := []sdkmetric.Option{sdkmetric.WithReader(scraped), sdkmetric.WithResource(m.resource)}
 	if c.Metrics.Exporter == ExporterOTLP {
 		pushed, err := otlpMetrics(ctx, c.OTLP)
 		if err != nil {
@@ -136,26 +164,31 @@ func NewMetrics(ctx context.Context, c TelemetryConfig, mode string, log *slog.L
 
 // processResource names the process that emits telemetry: infraweave for
 // infraweave all, infraweave-<mode> for a process of one role.
-func processResource(mode string) *resource.Resource {
+func processResource(mode, environment string) *resource.Resource {
 	name := Service
 	if mode != "" && mode != "serve,scheduler" {
 		name += "-" + mode
 	}
-	return resource.NewSchemaless(
+	attributes := []attribute.KeyValue{
 		attribute.String("service.name", name),
 		attribute.String("service.version", buildinfo.Version()),
 		attribute.String("service.instance.id", uuid.NewString()),
-	)
+	}
+	if environment != "" {
+		attributes = append(attributes, attribute.String("deployment.environment.name", environment))
+	}
+	return resource.NewSchemaless(attributes...)
+}
+
+// protocolOf is the OTLP protocol of a signal: c's, or what the signal's own
+// variable or the common one names, or empty.
+func protocolOf(c OTLPConfig, variable string) string {
+	return cmp.Or(c.Protocol, os.Getenv(variable), os.Getenv("OTEL_EXPORTER_OTLP_PROTOCOL"))
 }
 
 // otlpMetrics is the exporter c and the standard variables name.
 func otlpMetrics(ctx context.Context, c OTLPConfig) (sdkmetric.Exporter, error) {
-	protocol := c.Protocol
-	for _, name := range []string{"OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", "OTEL_EXPORTER_OTLP_PROTOCOL"} {
-		if protocol == "" {
-			protocol = os.Getenv(name)
-		}
-	}
+	protocol := protocolOf(c, "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL")
 	switch protocol {
 	case "", ProtocolGRPC:
 		var o []otlpmetricgrpc.Option
@@ -192,9 +225,10 @@ func (m *Metrics) register() error {
 		metric.WithDescription("Exports the OTLP endpoint did not take"), metric.WithUnit("{export}"),
 		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
 			o.Observe(m.failures.Load(), metric.WithAttributes(attribute.String("signal", "metrics")))
+			o.Observe(m.traceFailures.Load(), metric.WithAttributes(attribute.String("signal", "traces")))
 			return nil
 		}))
-	return errors.Join(err, failed)
+	return errors.Join(err, failed, measureProcess(m.provider))
 }
 
 // Provider gives each domain its meter.

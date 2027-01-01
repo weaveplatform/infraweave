@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/http/pprof" //nolint:gosec // it also registers on http.DefaultServeMux, which nothing serves
 	"sync"
 	"sync/atomic"
 	"time"
@@ -163,12 +164,43 @@ func (h *Health) readyReport(ctx context.Context) report {
 // ref: decision 0017
 func Probes(log *slog.Logger, h *Health) http.Handler { return probes(log, h) }
 
-// Admin is the handler of a server mode's admin listener: Probes' routes,
-// and GET /metrics, which scrape answers.
-func Admin(log *slog.Logger, h *Health, scrape http.Handler) http.Handler {
+// Routes are what an admin listener serves beside the probes.
+type Routes struct {
+	// Metrics answers GET /metrics; nil serves none.
+	Metrics http.Handler
+	// Accounts answers GET /metrics/accounts; nil serves none.
+	Accounts http.Handler
+	// Profiles serves Go's profiling routes under /debug/pprof/. A profile
+	// can hold secrets from the process's memory.
+	Profiles bool
+}
+
+// Admin is the handler of an admin listener: Probes' routes and those of
+// routes.
+func Admin(log *slog.Logger, h *Health, routes Routes) http.Handler {
 	r := probes(log, h)
-	r.Method(http.MethodGet, "/metrics", scrape)
+	if routes.Metrics != nil {
+		r.Method(http.MethodGet, "/metrics", routes.Metrics)
+	}
+	if routes.Accounts != nil {
+		r.Method(http.MethodGet, "/metrics/accounts", routes.Accounts)
+	}
+	if routes.Profiles {
+		profiles(r)
+	}
 	return r
+}
+
+// profiles adds the profiling routes to r. Index answers each named profile,
+// such as heap; the others are not among them.
+func profiles(r chi.Router) {
+	r.Get("/debug/pprof/", pprof.Index)
+	r.Get("/debug/pprof/{profile}", pprof.Index)
+	r.Get("/debug/pprof/cmdline", pprof.Cmdline)
+	r.Get("/debug/pprof/profile", pprof.Profile)
+	r.Get("/debug/pprof/symbol", pprof.Symbol)
+	r.Post("/debug/pprof/symbol", pprof.Symbol)
+	r.Get("/debug/pprof/trace", pprof.Trace)
 }
 
 func probes(log *slog.Logger, h *Health) chi.Router {

@@ -6727,6 +6727,9 @@ components:
     Worker:
       description: Worker represents a single worker in the WorkerPool.
       properties:
+        arch:
+          description: The CPU architecture the launcher runs on, such as `amd64`.
+          type: string
         availableAt:
           description: |-
             Unix timestamp when the worker last became available (idle).
@@ -6747,18 +6750,35 @@ components:
         id:
           description: Globally unique, immutable ID of the Worker.
           type: string
+        lastSeenAt:
+          description: Unix timestamp (in seconds) of the worker's last poll or registration.
+          format: int32
+          type: integer
         metadata:
           description: Metadata associated with the worker.
           nullable: true
           type: string
+        os:
+          description: The operating system the launcher runs on, such as `linux`.
+          type: string
         status:
           $ref: '#/components/schemas/WorkerStatus'
+        version:
+          description: The launcher's version, as its last poll named it.
+          type: string
+        versionStatus:
+          $ref: '#/components/schemas/WorkerVersionStatus'
       required:
+        - arch
         - busy
         - createdAt
         - drained
         - id
+        - lastSeenAt
+        - os
         - status
+        - version
+        - versionStatus
       type: object
       x-graphql-type: Worker
     WorkerPool:
@@ -6836,6 +6856,10 @@ components:
           description: Number of the new worker pool notifications.
           format: int32
           type: integer
+        outdatedWorkers:
+          description: Number of workers in this worker pool whose version status is not `CURRENT`.
+          format: int32
+          type: integer
         pendingRuns:
           description: |-
             Number of runs waiting for a worker of this WorkerPool, among the runs of
@@ -6911,6 +6935,7 @@ components:
         - managedByK8sController
         - name
         - notificationCount
+        - outdatedWorkers
         - pendingRuns
         - scans
         - scansCount
@@ -7008,6 +7033,17 @@ components:
         DRAINED: Worker is not accepting new work.
         OFFLINE: Worker has not polled within the server's offline threshold. It claims no new run, and a run it holds keeps its state until the worker polls again or the run is failed as lost.
       x-graphql-type: WorkerStatus
+    WorkerVersionStatus:
+      description: How the launcher's version stands to the server's.
+      enum:
+        - CURRENT
+        - BEHIND
+        - UNSUPPORTED
+      type: string
+      x-enum-descriptions:
+        BEHIND: The minor version before the server's.
+        CURRENT: The server's minor version or a newer one. Every version is current to a server that is no release.
+        UNSUPPORTED: Older than the server supports, so the worker could not register again. Upgrade its launcher.
 paths:
   /stack-dependencies:
     post:

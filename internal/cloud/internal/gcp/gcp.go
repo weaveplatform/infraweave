@@ -21,6 +21,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/core"
 	"github.com/weaveplatform/infraweave/internal/cloud/internal/hostidentity"
+	"github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
 )
 
 // cloudPlatform is the scope the installation's own token is asked for,
@@ -87,7 +88,7 @@ func New(s Settings, o Options) (*Client, error) {
 		}
 		base = t
 	}
-	plain := &http.Client{Transport: base, Timeout: DefaultTimeout}
+	plain := &http.Client{Transport: client.Transport{Dependency: client.GCP, Next: base}, Timeout: DefaultTimeout}
 	// The token sources keep this context for every exchange they make
 	// over the client's life, so it carries only the HTTP client and is
 	// never cancelled; each call's own context bounds its request.

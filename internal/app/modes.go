@@ -12,11 +12,13 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/weaveplatform/infraweave/internal/app/config"
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/kek"
+	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/idempotency"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware/ratelimit"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/serve"
@@ -85,18 +87,30 @@ func Run(ctx context.Context, c config.Config, log *slog.Logger, m Mode) error {
 	if err != nil {
 		return err //nolint:wrapcheck // names the metrics
 	}
-	// Last of all, so the final push holds what the shutdown itself did.
+	traces := observe.NewTraces(ctx, c.Telemetry, metrics, log)
+	// Last of all, so the final push holds what the shutdown itself did, and
+	// at once, so both signals share one deadline.
 	defer func() {
-		if err := metrics.Shutdown(ctx); err != nil {
-			log.Warn("the last metrics were not pushed", "error", err)
-		}
+		var flushes sync.WaitGroup
+		defer flushes.Wait()
+		flushes.Go(func() {
+			if err := metrics.Shutdown(ctx); err != nil {
+				log.Warn("the last metrics were not pushed", "error", err)
+			}
+		})
+		flushes.Go(func() {
+			if err := traces.Shutdown(ctx); err != nil {
+				log.Warn("the last traces were not exported", "error", err)
+			}
+		})
 	}()
-	return runMeasured(ctx, c, log, m, metrics, metrics.Provider())
+	return runObserved(ctx, c, log, m, metrics, metrics.Provider(), traces.Provider())
 }
 
-// runMeasured is Run with c checked and its metrics built: scrape answers GET
-// /metrics, and every instrument is created on meters.
-func runMeasured(ctx context.Context, c config.Config, log *slog.Logger, m Mode, scrape http.Handler, meters metric.MeterProvider) error {
+// runObserved is Run with c checked and its telemetry built: scrape answers
+// GET /metrics, every instrument is created on meters, and requests and jobs
+// start their traces on tracers.
+func runObserved(ctx context.Context, c config.Config, log *slog.Logger, m Mode, scrape http.Handler, meters metric.MeterProvider, tracers trace.TracerProvider) error {
 	// Every mode Run starts seals, so each needs the KEK; migrate and
 	// version never call Run.
 	provider, closeKEK, err := openKEK(ctx, c.Secrets.KEK)
@@ -145,6 +159,11 @@ func runMeasured(ctx context.Context, c config.Config, log *slog.Logger, m Mode,
 		if g.Buckets, err = ratelimit.Counted(g.Buckets, meters.Meter("infraweave/ratelimit")); err != nil {
 			return err //nolint:wrapcheck // names the instrument
 		}
+		if g.Telemetry, err = middleware.NewTelemetry(
+			meters.Meter("infraweave/http"), tracers.Tracer("infraweave/http"), c.Telemetry.Traces.TrustIncoming,
+		); err != nil {
+			return err //nolint:wrapcheck // names the metrics
+		}
 	}
 	// Every domain appends to and subscribes on this one outbox, and
 	// registers its event kinds, before the scheduler starts.
@@ -154,7 +173,7 @@ func runMeasured(ctx context.Context, c config.Config, log *slog.Logger, m Mode,
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
-	figures, err := measure(meters, domains, queue.New(db.Primary()), db.Primary(), db.Read())
+	figures, err := measure(meters, domains, queue.New(db.Primary()), db)
 	if err != nil {
 		return err
 	}
@@ -208,6 +227,7 @@ func runMeasured(ctx context.Context, c config.Config, log *slog.Logger, m Mode,
 				domains.Schedules.Jobs(), domains.Registry.Jobs(), domains.Events.Jobs()),
 			domains,
 			meters,
+			tracers,
 			figures,
 			log,
 			health,
@@ -216,6 +236,11 @@ func runMeasured(ctx context.Context, c config.Config, log *slog.Logger, m Mode,
 		}
 	}
 	wg.Go(func() { l.Run(background) })
+	routes := observe.Routes{Metrics: scrape, Profiles: c.Server.AdminPprof}
+	if m.API && c.Telemetry.AccountMetrics.Enabled {
+		routes.Accounts = observe.NewAccountMetrics(
+			c.Telemetry.AccountMetrics, accountSources(domains, c.Worker.PublicPool.Enabled), log)
+	}
 	api, admin := handlers(
 		log,
 		c.Server,
@@ -225,7 +250,7 @@ func runMeasured(ctx context.Context, c config.Config, log *slog.Logger, m Mode,
 		platform(db.Primary(), provider),
 		blobRecords,
 		health,
-		scrape,
+		routes,
 	)
 	err = serve.Run(ctx, c.Server.Config, log, api, admin, health.Stop)
 	stopScheduler()
@@ -266,12 +291,12 @@ func keyringCheck(h *observe.Health, keys *crypt.Keyring) {
 // controls whose state g holds, serving the operations of the domains d
 // and the installation's own through p, and holding objects as b, or nil
 // when m serves no API, so serve binds no API listener; and the probes,
-// which answer from health, with the metrics, which scrape serves.
-func handlers(log *slog.Logger, c config.Server, m Mode, g Guards, d Domains, p Platform, b Blobs, health *observe.Health, scrape http.Handler) (api, admin http.Handler) {
+// which answer from health, with routes.
+func handlers(log *slog.Logger, c config.Server, m Mode, g Guards, d Domains, p Platform, b Blobs, health *observe.Health, routes observe.Routes) (api, admin http.Handler) {
 	if m.API {
 		api = API(log, c, g, d, p, b)
 	}
-	return api, observe.Admin(log, health, scrape)
+	return api, observe.Admin(log, health, routes)
 }
 
 // postgresGuards keeps the controls' state in db, shared by every replica,

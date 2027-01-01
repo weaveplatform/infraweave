@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaveplatform/infraweave/internal/platform/cron"
 	"github.com/weaveplatform/infraweave/internal/platform/expr"
+	"github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
 	"github.com/weaveplatform/infraweave/internal/platform/sql/migrate"
 	"github.com/weaveplatform/infraweave/internal/platform/tx"
@@ -88,11 +89,11 @@ const indexTimeout = time.Minute
 
 // New constructs the domain on d.
 func New(d Deps) *Domain {
-	client := &http.Client{Timeout: indexTimeout}
+	web := &http.Client{Timeout: indexTimeout, Transport: client.Transport{Dependency: client.VendorIndex}}
 	svc := core.New(pg.New(d.DB), map[vendorsapi.Vendor]index.Reader{
-		vendorsapi.Terraform:  index.HashiCorp{URL: d.Settings.TerraformIndex, Client: client},
-		vendorsapi.OpenTofu:   index.OpenTofu{URL: d.Settings.OpenTofuIndex, Client: client},
-		vendorsapi.Terragrunt: index.GitHub{URL: d.Settings.TerragruntIndex, Client: client},
+		vendorsapi.Terraform:  index.HashiCorp{URL: d.Settings.TerraformIndex, Client: web},
+		vendorsapi.OpenTofu:   index.OpenTofu{URL: d.Settings.OpenTofuIndex, Client: web},
+		vendorsapi.Terragrunt: index.GitHub{URL: d.Settings.TerragruntIndex, Client: web},
 	})
 	return &Domain{catalog: svc, api: vhttp.New(svc)}
 }

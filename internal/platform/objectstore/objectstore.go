@@ -1,6 +1,7 @@
 package objectstore
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,10 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Name is a logical store: a key prefix in a bucket.
@@ -141,7 +146,9 @@ type Store interface {
 // own, so moving a store copies objects without renaming them.
 type router struct {
 	buckets map[Name]Bucket
-	ttl     time.Duration
+	// names are the buckets' own names, for the spans.
+	names map[Name]string
+	ttl   time.Duration
 }
 
 // New returns the Store over c's buckets, opening each distinct bucket
@@ -149,7 +156,7 @@ type router struct {
 // objectstore.buckets gives a store.
 func New(c Config, open func(bucket string) (Bucket, error)) (Store, error) {
 	opened := map[string]Bucket{}
-	r := &router{buckets: map[Name]Bucket{}, ttl: c.SignedURLTTL}
+	r := &router{buckets: map[Name]Bucket{}, names: map[Name]string{}, ttl: c.SignedURLTTL}
 	for _, n := range Names() {
 		name := c.Buckets.of(n)
 		b, ok := opened[name]
@@ -160,7 +167,7 @@ func New(c Config, open func(bucket string) (Bucket, error)) (Store, error) {
 			}
 			opened[name] = b
 		}
-		r.buckets[n] = b
+		r.buckets[n], r.names[n] = b, cmp.Or(name, c.bucket())
 	}
 	return r, nil
 }
@@ -192,12 +199,38 @@ func CheckKey(key string) error {
 	return nil
 }
 
+// span starts the span of one operation on store, below its context's. It
+// names the bucket and the store's key prefix, never the object. SignURL
+// has none, as it makes no call to the bucket's service.
+//
+// ref: decision 0017 § "Traces"
+func (r *router) span(ctx context.Context, operation string, store Name) (context.Context, trace.Span) {
+	tracer := trace.SpanFromContext(ctx).TracerProvider().Tracer("infraweave/objectstore")
+	return tracer.Start(ctx, operation+" "+string(store), trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes( //nolint:spancheck // the caller ends it
+		attribute.String("infraweave.objectstore.store", string(store)),
+		attribute.String("infraweave.objectstore.bucket", r.names[store]),
+		attribute.String("infraweave.objectstore.prefix", string(store)+"/"),
+	))
+}
+
+// end ends an operation's span. A missing object is an answer, not a
+// failure.
+func end(span trace.Span, err error) {
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		span.SetStatus(codes.Error, err.Error())
+	}
+	span.End()
+}
+
 func (r *router) Put(ctx context.Context, store Name, key string, rd io.Reader, size int64) (Object, error) {
 	b, k, err := r.object(store, key)
 	if err != nil {
 		return Object{}, err
 	}
-	return b.Put(ctx, k, rd, size) //nolint:wrapcheck // the drivers' errors are the API
+	ctx, span := r.span(ctx, "PUT", store)
+	o, err := b.Put(ctx, k, rd, size)
+	end(span, err)
+	return o, err //nolint:wrapcheck // the drivers' errors are the API
 }
 
 func (r *router) Get(ctx context.Context, store Name, key string) (io.ReadCloser, error) {
@@ -205,7 +238,10 @@ func (r *router) Get(ctx context.Context, store Name, key string) (io.ReadCloser
 	if err != nil {
 		return nil, err
 	}
-	return b.Get(ctx, k) //nolint:wrapcheck // as above
+	ctx, span := r.span(ctx, "GET", store)
+	body, err := b.Get(ctx, k)
+	end(span, err)
+	return body, err //nolint:wrapcheck // as above
 }
 
 func (r *router) Head(ctx context.Context, store Name, key string) (int64, error) {
@@ -213,7 +249,10 @@ func (r *router) Head(ctx context.Context, store Name, key string) (int64, error
 	if err != nil {
 		return 0, err
 	}
-	return b.Head(ctx, k) //nolint:wrapcheck // as above
+	ctx, span := r.span(ctx, "HEAD", store)
+	n, err := b.Head(ctx, k)
+	end(span, err)
+	return n, err //nolint:wrapcheck // as above
 }
 
 func (r *router) Delete(ctx context.Context, store Name, key string) error {
@@ -221,7 +260,10 @@ func (r *router) Delete(ctx context.Context, store Name, key string) error {
 	if err != nil {
 		return err
 	}
-	return b.Delete(ctx, k) //nolint:wrapcheck // as above
+	ctx, span := r.span(ctx, "DELETE", store)
+	err = b.Delete(ctx, k)
+	end(span, err)
+	return err //nolint:wrapcheck // as above
 }
 
 func (r *router) SignURL(ctx context.Context, method string, store Name, key string, ttl time.Duration, c Constraints) (Signed, error) {

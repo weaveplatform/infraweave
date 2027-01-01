@@ -133,6 +133,7 @@ type DB struct {
 	primary, read *pgxpool.Pool
 	iam           string
 	tokens        tokenSource
+	tracer        *tracer
 }
 
 // Open opens the primary pool and, when configured, the read pool, and
@@ -149,13 +150,14 @@ func Open(ctx context.Context, c Config) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	primary, err := open(ctx, "database.url", c.URL, c, tokens)
+	tr := &tracer{}
+	primary, err := open(ctx, "database.url", c.URL, c, tokens, tr)
 	if err != nil {
 		return nil, err
 	}
-	db := &DB{primary: primary, read: primary, iam: c.IAMAuth, tokens: tokens}
+	db := &DB{primary: primary, read: primary, iam: c.IAMAuth, tokens: tokens, tracer: tr}
 	if c.ReadURL != "" {
-		if db.read, err = open(ctx, "database.read_url", c.ReadURL, c, tokens); err != nil {
+		if db.read, err = open(ctx, "database.read_url", c.ReadURL, c, tokens, tr); err != nil {
 			primary.Close()
 			return nil, err
 		}
@@ -163,11 +165,12 @@ func Open(ctx context.Context, c Config) (*DB, error) {
 	return db, nil
 }
 
-func open(ctx context.Context, key, url string, c Config, tokens tokenSource) (*pgxpool.Pool, error) {
+func open(ctx context.Context, key, url string, c Config, tokens tokenSource, tr *tracer) (*pgxpool.Pool, error) {
 	pc, err := poolConfig(key, url, c, tokens)
 	if err != nil {
 		return nil, err
 	}
+	pc.ConnConfig.Tracer = tr
 	pool, err := pgxpool.NewWithConfig(ctx, pc)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", key, err)

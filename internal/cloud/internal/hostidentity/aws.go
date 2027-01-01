@@ -11,6 +11,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/smithy-go"
+
+	outgoing "github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
 )
 
 // The parameters of the server's sts:GetWebIdentityToken: RS256, of the
@@ -79,6 +81,7 @@ func (a *AWS) load(ctx context.Context) (*sts.Client, error) {
 	}
 	opts := append([]func(*sts.Options){func(o *sts.Options) {
 		o.Region = cmp.Or(cfg.Region, defaultRegion)
+		o.HTTPClient = outgoing.Doer{Dependency: outgoing.AWS, Next: o.HTTPClient}
 		if a.endpoint != "" {
 			o.BaseEndpoint = awssdk.String(a.endpoint)
 		}

@@ -1,6 +1,7 @@
 package objectstore
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
@@ -40,6 +41,11 @@ type Config struct {
 	PartSize int64 `mapstructure:"part_size"`
 	// SignedURLTTL is how long a signed URL lasts unless its caller says.
 	SignedURLTTL time.Duration `mapstructure:"signed_url_ttl"`
+}
+
+// bucket is the driver's own bucket, container or directory.
+func (c Config) bucket() string {
+	return cmp.Or(c.S3.Bucket, c.GCS.Bucket, c.AzureBlob.Container, c.FS.Root)
 }
 
 // S3Config holds the s3 driver's settings. Credentials come from the

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/weaveplatform/infraweave/internal/app/config"
 	"github.com/weaveplatform/infraweave/internal/platform/cron"
@@ -125,6 +126,7 @@ func startScheduler(
 	domainJobs []queue.Registration,
 	ent queue.Entitlements,
 	meters metric.MeterProvider,
+	tracers trace.TracerProvider,
 	figures *gauges,
 	log *slog.Logger,
 	health *observe.Health,
@@ -169,6 +171,7 @@ func startScheduler(
 	if err := workers.Measure(meters.Meter("infraweave/queue")); err != nil {
 		return nil, fmt.Errorf("scheduler: %w", err)
 	}
+	workers.Trace(tracers.Tracer("infraweave/queue"))
 	ticker := cron.NewTicker(db.Primary(), c.Queue.SchedulerTick, log,
 		append([]cron.Source{tasks}, domainSources...)...)
 

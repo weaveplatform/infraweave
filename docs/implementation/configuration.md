@@ -15,6 +15,7 @@ list of the settings themselves.
 |---|---|---|---|
 | `server.listen` | `--listen` | `INFRAWEAVE_SERVER_LISTEN` | `:8080` |
 | `server.admin_listen` | `--admin-listen` | `INFRAWEAVE_SERVER_ADMIN_LISTEN` | `:9090` |
+| `server.admin_pprof` | | `INFRAWEAVE_SERVER_ADMIN_PPROF` | `false`. `true` serves Go's profiling routes under `/debug/pprof/` on the admin listener. A profile can hold secrets from the process's memory, so enable it only while you need one |
 | `server.shutdown.ready_delay` | | `INFRAWEAVE_SERVER_SHUTDOWN_READY_DELAY` | `5s` |
 | `server.shutdown.timeout` | `--shutdown-timeout` | `INFRAWEAVE_SERVER_SHUTDOWN_TIMEOUT` | `30s` |
 | `server.rate_limit.standard.rate` | | `INFRAWEAVE_SERVER_RATE_LIMIT_STANDARD_RATE` | `10` (per second) |
@@ -109,8 +110,16 @@ list of the settings themselves.
 | `log.format` | | `INFRAWEAVE_LOG_FORMAT` | `json` (or `text`) |
 | `log.level` | `--log-level` | `INFRAWEAVE_LOG_LEVEL` | `info` (`debug`, `warn`, `error`) |
 | `telemetry.metrics.exporter` | | `INFRAWEAVE_TELEMETRY_METRICS_EXPORTER` | `prometheus`: `GET /metrics` on the admin listener. `otlp` also pushes the same metrics to the OTLP endpoint |
+| `telemetry.account_metrics.enabled` | | `INFRAWEAVE_TELEMETRY_ACCOUNT_METRICS_ENABLED` | `true`: `GET /metrics/accounts` on the admin listener of a process that serves the API |
+| `telemetry.account_metrics.collectors` | | `INFRAWEAVE_TELEMETRY_ACCOUNT_METRICS_COLLECTORS` | `publicworkerpool`, `workerpools`, `usage`. `aggregates` is not supported, so naming it fails the scrape unless partial scrapes are on |
+| `telemetry.account_metrics.scrape_timeout` | | `INFRAWEAVE_TELEMETRY_ACCOUNT_METRICS_SCRAPE_TIMEOUT` | `5s`: one deadline for the whole scrape |
+| `telemetry.account_metrics.partial_scrapes` | | `INFRAWEAVE_TELEMETRY_ACCOUNT_METRICS_PARTIAL_SCRAPES` | `false`: a failed collector answers 500 and names itself. `true` serves the others |
+| `telemetry.traces.exporter` | | `INFRAWEAVE_TELEMETRY_TRACES_EXPORTER` | `none`; `otlp` sends sampled traces to the OTLP endpoint. With either, log lines of a request or a job name its `trace_id` |
+| `telemetry.traces.sample_ratio` | | `INFRAWEAVE_TELEMETRY_TRACES_SAMPLE_RATIO` | `0.1`: the share of traces that are sampled, from `0` to `1` |
+| `telemetry.traces.trust_incoming` | | `INFRAWEAVE_TELEMETRY_TRACES_TRUST_INCOMING` | `false`: a client's `traceparent` is linked to. `true` continues the client's trace, which then decides whether the request is sampled |
+| `telemetry.environment` | | `INFRAWEAVE_TELEMETRY_ENVIRONMENT` | none: the `deployment.environment.name` of every signal, such as `production` |
 | `telemetry.otlp.endpoint` | | `INFRAWEAVE_TELEMETRY_OTLP_ENDPOINT` | none: the standard `OTEL_EXPORTER_OTLP_*` variables then name the collector. An `http` or `https` URL, such as `http://collector:4317` |
-| `telemetry.otlp.protocol` | | `INFRAWEAVE_TELEMETRY_OTLP_PROTOCOL` | `grpc`, or what `OTEL_EXPORTER_OTLP_PROTOCOL` names; `http/protobuf` sends to `/v1/metrics` under the endpoint |
+| `telemetry.otlp.protocol` | | `INFRAWEAVE_TELEMETRY_OTLP_PROTOCOL` | `grpc`, or what `OTEL_EXPORTER_OTLP_PROTOCOL` names; `http/protobuf` sends to `/v1/metrics` and `/v1/traces` under the endpoint |
 
 ## Sizing the database
 

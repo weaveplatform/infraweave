@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/weaveplatform/infraweave/internal/platform/buildinfo"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/middleware"
 )
@@ -68,8 +70,8 @@ const Service = "infraweave"
 
 // NewLogger writes c's format to w at the level lv holds, which starts at
 // c's level. Every line carries the standard fields: time in UTC, level,
-// msg, service, mode, version and, inside a request, request_id; every
-// attribute passes through Redact first. mode is the process mode, such as
+// msg, service, mode, version, inside a request its request_id, and inside a
+// span its trace_id and span_id; every attribute passes through Redact first. mode is the process mode, such as
 // serve or serve,scheduler for infraweave all.
 //
 // ref: decision 0017
@@ -102,7 +104,7 @@ func utc(groups []string, a slog.Attr) slog.Attr {
 }
 
 // requestHandler adds the request ID of the record's context, unless the
-// record names one itself.
+// record names one itself, and the IDs of its span.
 type requestHandler struct{ slog.Handler }
 
 func (h requestHandler) Handle(ctx context.Context, r slog.Record) error {
@@ -115,6 +117,9 @@ func (h requestHandler) Handle(ctx context.Context, r slog.Record) error {
 		if !named {
 			r.AddAttrs(slog.String("request_id", id))
 		}
+	}
+	if s := trace.SpanContextFromContext(ctx); s.IsValid() {
+		r.AddAttrs(slog.String("trace_id", s.TraceID().String()), slog.String("span_id", s.SpanID().String()))
 	}
 	//nolint:wrapcheck // a handler's error is the caller's to ignore
 	return h.Handler.Handle(ctx, r)

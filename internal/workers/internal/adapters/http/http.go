@@ -495,7 +495,11 @@ func (s Server) views(ctx context.Context, p kernel.Principal, all ...pool.Pool)
 			})
 		}
 		for _, w := range workers[wp.ID] {
-			v.Workers = append(v.Workers, workerView(w))
+			view := s.workerView(w)
+			v.Workers = append(v.Workers, view)
+			if view.VersionStatus != api.CURRENT {
+				v.OutdatedWorkers++
+			}
 			if w.Busy {
 				v.BusyWorkers++
 			}

@@ -33,6 +33,8 @@
 // creation plus its store's retention, and none on a store that does not
 // expire, such as states or modules, whatever the retention holds.
 //
+// Stored adds up the live objects of each store from their rows.
+//
 // ref: decision 0005
 //
 // # Input and output

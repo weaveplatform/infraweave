@@ -209,7 +209,7 @@ func (s *Store) Resume(ctx context.Context, w worker.Worker) error {
 // pool share lock before changing any liveness field.
 // available_at is set when the worker becomes idle and cleared while it
 // is busy.
-func (s *Store) Seen(ctx context.Context, id kernel.ULID, serial int64, busy bool, now time.Time) (worker.Worker, int64, error) {
+func (s *Store) Seen(ctx context.Context, id kernel.ULID, serial int64, busy bool, version string, now time.Time) (worker.Worker, int64, error) {
 	var current int64
 	w, err := scanWorker(tx.Q(ctx, s.db).QueryRow(ctx, `WITH held_private AS MATERIALIZED (
 			SELECT p.account_id, p.id, p.serial FROM worker_pools p
@@ -222,12 +222,13 @@ func (s *Store) Seen(ctx context.Context, id kernel.ULID, serial int64, busy boo
 			held_pool AS MATERIALIZED (SELECT * FROM held_private UNION ALL SELECT * FROM held_public)
 		UPDATE workers w SET last_seen_at = $2,
 			busy = $3, offline = false, polls = w.polls + 1,
+			version = COALESCE(NULLIF($5, ''), w.version),
 			available_at = CASE WHEN $3 THEN NULL
 				WHEN w.busy OR w.available_at IS NULL THEN $2 ELSE w.available_at END
 		FROM held_pool p
 		WHERE w.id = $1 AND p.account_id IS NOT DISTINCT FROM w.account_id AND p.id = w.pool_id
 			AND w.serial = $4 AND w.serial = p.serial AND $4 > 0
-		RETURNING `+workerColumns+`, p.serial`, id, now, busy, serial), &current)
+		RETURNING `+workerColumns+`, p.serial`, id, now, busy, serial, version), &current)
 	if err != nil {
 		return w, 0, workerError(id, err)
 	}
@@ -349,6 +350,45 @@ func (s *Store) OfPools(ctx context.Context, acct kernel.AccountID, pools []kern
 const workerStatus = `CASE WHEN w.offline THEN 'OFFLINE' WHEN w.drained THEN 'DRAINED'
 	WHEN w.busy THEN 'BUSY' ELSE 'IDLE' END`
 
+// versionStatus is worker.Release's Status in SQL over workers w, for a
+// server of release r.
+func versionStatus(r worker.Release) string {
+	if !r.Known {
+		return `'` + string(worker.VersionCurrent) + `'::text`
+	}
+	const release = `'^v?([0-9]{1,9})[.]([0-9]{1,9})([.]|$)'`
+	part := func(n int) string { return fmt.Sprintf(`(regexp_match(w.version, %s))[%d]::int`, release, n) }
+	return fmt.Sprintf(`CASE WHEN w.version !~ %[1]s THEN '%[2]s'
+		WHEN (%[3]s, %[4]s) >= (%[5]d, %[6]d) THEN '%[7]s'
+		WHEN (%[3]s, %[4]s) = (%[5]d, %[6]d - 1) THEN '%[8]s' ELSE '%[2]s' END`,
+		release, worker.VersionUnsupported, part(1), part(2), r.Major, r.Minor,
+		worker.VersionCurrent, worker.VersionBehind)
+}
+
+// OutdatedCount is how many of a pool's workers run a version that is not
+// current. Public is as StatusCount's.
+type OutdatedCount struct {
+	Pool    kernel.ULID
+	Public  bool
+	Workers int
+}
+
+// Outdated counts every pool's workers whose version is not current, 0 for a
+// pool whose workers all are.
+func (s *Store) Outdated(ctx context.Context) ([]OutdatedCount, error) {
+	rows, err := tx.Q(ctx, s.db).Query(ctx, `SELECT w.pool_id, w.account_id IS NULL,
+		count(*) FILTER (WHERE `+versionStatus(s.server)+` <> '`+string(worker.VersionCurrent)+`')
+		FROM workers w GROUP BY 1, 2`)
+	if err != nil {
+		return nil, fmt.Errorf("workers: count the outdated workers: %w", sql.Unavailable(err))
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[OutdatedCount])
+	if err != nil {
+		return nil, fmt.Errorf("workers: count the outdated workers: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}
+
 // StatusCount is how many of a pool's workers have a status. Public is set
 // for the installation's own workers, which belong to no account.
 type StatusCount struct {
@@ -372,18 +412,20 @@ func (s *Store) Statuses(ctx context.Context) ([]StatusCount, error) {
 	return out, nil
 }
 
-// workerColumn is the SQL of each of worker.Fields.
+// workerColumn is the SQL of each of worker.Fields but versionStatus, whose
+// SQL depends on the server's release.
 var workerColumn = map[string]sqlsearch.Column{
 	"id":        {Expr: "w.id::text", Cast: "text", Text: true},
 	"status":    {Expr: workerStatus, Cast: "text"},
 	"busy":      {Expr: "w.busy", Cast: "boolean"},
 	"drained":   {Expr: "w.drained", Cast: "boolean"},
+	"version":   {Expr: "w.version", Cast: "text", Text: true},
 	"createdAt": {Expr: "w.created_at", Cast: "timestamptz"},
 }
 
-// workerSearch is the workers table as worker.Fields search it. A worker
-// lives in its pool's space.
-var workerSearch = func() sqlsearch.Entity {
+// workerSearch is the workers table as worker.Fields search it, for a server
+// of release r. A worker lives in its pool's space.
+func workerSearch(r worker.Release) sqlsearch.Entity {
 	e := sqlsearch.Entity{
 		List: "workers", Select: workerColumns,
 		From:  "workers w JOIN worker_pools p ON p.account_id = w.account_id AND p.id = w.pool_id",
@@ -392,11 +434,14 @@ var workerSearch = func() sqlsearch.Entity {
 	}
 	for _, f := range worker.Fields {
 		c := workerColumn[f.Name]
+		if f.Name == "versionStatus" {
+			c = sqlsearch.Column{Expr: versionStatus(r), Cast: "text"}
+		}
 		c.Field = f
 		e.Columns = append(e.Columns, c)
 	}
 	return e
-}()
+}
 
 // workerScope is the workers of acct's pool, which lives in space.
 func workerScope(acct kernel.AccountID, pool, space kernel.ULID) sqlsearch.Scope {
@@ -408,7 +453,7 @@ func workerScope(acct kernel.AccountID, pool, space kernel.ULID) sqlsearch.Scope
 
 // SearchWorkers reads a page of the workers of acct's pool that in keeps.
 func (s *Store) SearchWorkers(ctx context.Context, acct kernel.AccountID, pool, space kernel.ULID, in search.Input) (search.Result[worker.Worker], error) {
-	out, err := sqlsearch.Find(ctx, tx.Q(ctx, s.db), workerSearch, workerScope(acct, pool, space),
+	out, err := sqlsearch.Find(ctx, tx.Q(ctx, s.db), workerSearch(s.server), workerScope(acct, pool, space),
 		in, scanWorker)
 	if err != nil {
 		return out, fmt.Errorf("workers: %w", err)
@@ -418,10 +463,33 @@ func (s *Store) SearchWorkers(ctx context.Context, acct kernel.AccountID, pool, 
 
 // SuggestWorkers lists the values the workers of acct's pool hold.
 func (s *Store) SuggestWorkers(ctx context.Context, acct kernel.AccountID, pool, space kernel.ULID, in search.SuggestionsInput) (search.Suggestions, error) {
-	out, err := sqlsearch.Suggest(ctx, tx.Q(ctx, s.db), workerSearch,
+	out, err := sqlsearch.Suggest(ctx, tx.Q(ctx, s.db), workerSearch(s.server),
 		workerScope(acct, pool, space), in)
 	if err != nil {
 		return out, fmt.Errorf("workers: %w", err)
+	}
+	return out, nil
+}
+
+// PoolCount is one private pool and how many of its registered workers there
+// are, run something and take no new run.
+type PoolCount struct {
+	Account                kernel.AccountID
+	Pool                   kernel.ULID
+	Name                   string
+	Workers, Busy, Drained int
+}
+
+// PoolCounts counts the workers of every account's pools.
+func (s *Store) PoolCounts(ctx context.Context) ([]PoolCount, error) {
+	// A failed Query returns rows that carry its error to CollectRows.
+	rows, _ := tx.Q(ctx, s.db).Query(ctx, `SELECT p.account_id, p.id, p.name, count(w.id),
+			count(w.id) FILTER (WHERE w.busy), count(w.id) FILTER (WHERE w.drained)
+		FROM worker_pools p LEFT JOIN workers w ON w.account_id = p.account_id AND w.pool_id = p.id
+		GROUP BY p.account_id, p.id ORDER BY p.account_id, p.id`)
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[PoolCount])
+	if err != nil {
+		return nil, fmt.Errorf("workers: count every pool's workers: %w", sql.Unavailable(err))
 	}
 	return out, nil
 }

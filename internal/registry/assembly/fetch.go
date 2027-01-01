@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+
+	"github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
 )
 
 // FetchClient is the client a pushed version's tarball is fetched
@@ -32,7 +34,7 @@ func FetchClient(s Settings) (*http.Client, error) {
 		}
 		transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	}
-	return &http.Client{Transport: transport, CheckRedirect: httpsRedirects}, nil
+	return &http.Client{Transport: client.Transport{Dependency: client.RegistrySource, Next: transport}, CheckRedirect: httpsRedirects}, nil
 }
 
 // errRedirectLoop refuses a tarball whose redirects do not end.

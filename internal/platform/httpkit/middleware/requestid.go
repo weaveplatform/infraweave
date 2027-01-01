@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
@@ -76,21 +75,10 @@ func AccessLog(log *slog.Logger) func(http.Handler) http.Handler {
 }
 
 func logRequest(log *slog.Logger, r *http.Request, ww middleware.WrapResponseWriter, start time.Time, finished bool) {
-	status := ww.Status()
-	switch {
-	case !finished:
-		status = http.StatusInternalServerError
-	case status == 0:
-		status = http.StatusOK
-	}
-	route := ""
-	if rc := chi.RouteContext(r.Context()); rc != nil {
-		route = rc.RoutePattern()
-	}
 	log.InfoContext(r.Context(), "request",
 		"method", r.Method,
-		"route", route,
-		"status", status,
+		"route", routeOf(r),
+		"status", statusOf(ww, finished),
 		"bytes", ww.BytesWritten(),
 		"duration_ms", time.Since(start).Milliseconds(),
 		"remote_addr", r.RemoteAddr,

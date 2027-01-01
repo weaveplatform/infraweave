@@ -177,3 +177,30 @@ func (s *Store) CountPublic(ctx context.Context, acct kernel.AccountID, states, 
 	}
 	return waiting, busy, nil
 }
+
+// PublicCounts are an account's public runs: those that wait for a public
+// worker and those one holds.
+type PublicCounts struct{ Waiting, Busy int }
+
+// PublicByAccount is CountPublic over every account's every stack. An account
+// with neither kind of run is absent.
+func (s *Store) PublicByAccount(ctx context.Context, states, held []kernel.RunState) (map[kernel.AccountID]PublicCounts, error) {
+	// A failed Query returns rows that carry its error to ForEachRow.
+	rows, _ := tx.Q(ctx, s.db).Query(ctx, `SELECT r.account_id,
+			count(*) FILTER (WHERE r.state = ANY($1) AND `+publicQueued+`),
+			count(*) FILTER (WHERE r.state = ANY($2) AND r.public_worker_pool_id IS NOT NULL)
+		FROM runs r WHERE r.state = ANY($1 || $2) AND r.worker_pool_id IS NULL
+		GROUP BY r.account_id`, names(states), names(held))
+	out := map[kernel.AccountID]PublicCounts{}
+	var (
+		acct kernel.AccountID
+		n    PublicCounts
+	)
+	if _, err := pgx.ForEachRow(rows, []any{&acct, &n.Waiting, &n.Busy}, func() error {
+		out[acct] = n
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("runs: count every account's public runs: %w", sql.Unavailable(err))
+	}
+	return out, nil
+}

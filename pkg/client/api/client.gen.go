@@ -3359,6 +3359,27 @@ func (e WorkerStatus) Valid() bool {
 	}
 }
 
+// Defines values for WorkerVersionStatus.
+const (
+	BEHIND      WorkerVersionStatus = "BEHIND"
+	CURRENT     WorkerVersionStatus = "CURRENT"
+	UNSUPPORTED WorkerVersionStatus = "UNSUPPORTED"
+)
+
+// Valid indicates whether the value is a known member of the WorkerVersionStatus enum.
+func (e WorkerVersionStatus) Valid() bool {
+	switch e {
+	case BEHIND:
+		return true
+	case CURRENT:
+		return true
+	case UNSUPPORTED:
+		return true
+	default:
+		return false
+	}
+}
+
 // APIKeyInputOIDC defines model for APIKeyInputOIDC.
 type APIKeyInputOIDC struct {
 	ClaimMappings     *ClaimMappingInput `json:"claimMappings,omitempty"`
@@ -13284,6 +13305,9 @@ type WebhooksIntegrationInput struct {
 
 // Worker Worker represents a single worker in the WorkerPool.
 type Worker struct {
+	// Arch The CPU architecture the launcher runs on, such as `amd64`.
+	Arch string `json:"arch"`
+
 	// AvailableAt Unix timestamp when the worker last became available (idle).
 	// Used by autoscalers to determine idle-time for scale-down decisions.
 	AvailableAt *int32 `json:"availableAt,omitempty"`
@@ -13300,9 +13324,21 @@ type Worker struct {
 	// Id Globally unique, immutable ID of the Worker.
 	Id string `json:"id"`
 
+	// LastSeenAt Unix timestamp (in seconds) of the worker's last poll or registration.
+	LastSeenAt int32 `json:"lastSeenAt"`
+
 	// Metadata Metadata associated with the worker.
-	Metadata *string      `json:"metadata,omitempty"`
-	Status   WorkerStatus `json:"status"`
+	Metadata *string `json:"metadata,omitempty"`
+
+	// Os The operating system the launcher runs on, such as `linux`.
+	Os     string       `json:"os"`
+	Status WorkerStatus `json:"status"`
+
+	// Version The launcher's version, as its last poll named it.
+	Version string `json:"version"`
+
+	// VersionStatus How the launcher's version stands to the server's.
+	VersionStatus WorkerVersionStatus `json:"versionStatus"`
 }
 
 // WorkerConnection WorkerConnection represents a single worker in a page of results.
@@ -13375,6 +13411,9 @@ type WorkerPool struct {
 
 	// NotificationCount Number of the new worker pool notifications.
 	NotificationCount int32 `json:"notificationCount"`
+
+	// OutdatedWorkers Number of workers in this worker pool whose version status is not `CURRENT`.
+	OutdatedWorkers int32 `json:"outdatedWorkers"`
 
 	// PendingRuns Number of runs waiting for a worker of this WorkerPool, among the runs of
 	// stacks in the spaces the caller may read.
@@ -13656,6 +13695,9 @@ type WorkerUsagePercentile struct {
 	// Value A number of workers that were connected together in some minute, never one between two.
 	Value int32 `json:"value"`
 }
+
+// WorkerVersionStatus How the launcher's version stands to the server's.
+type WorkerVersionStatus string
 
 // Cursor defines model for Cursor.
 type Cursor = string

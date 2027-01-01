@@ -19,7 +19,7 @@ func (s Server) WorkerDrainSet(ctx context.Context, req api.WorkerDrainSetReques
 	if err != nil {
 		return nil, poolError(err)
 	}
-	return api.WorkerDrainSet200JSONResponse{Body: workerView(w)}, nil
+	return api.WorkerDrainSet200JSONResponse{Body: s.workerView(w)}, nil
 }
 
 // WorkerPoolCycle asks every worker of a pool to exit, each when it is
@@ -53,7 +53,7 @@ func (s Server) WorkerPoolSearchWorkers(ctx context.Context, req api.WorkerPoolS
 	for _, e := range res.Edges {
 		out.Edges = append(
 			out.Edges,
-			api.WorkerConnection{Cursor: e.Cursor, Node: workerView(e.Node)},
+			api.WorkerConnection{Cursor: e.Cursor, Node: s.workerView(e.Node)},
 		)
 	}
 	return api.WorkerPoolSearchWorkers200JSONResponse{Body: out}, nil
@@ -81,10 +81,12 @@ func (s Server) WorkerPoolSearchWorkersSuggestions(
 
 // workerView is w as the API answers it; its metadata is a JSON object
 // of strings.
-func workerView(w worker.Worker) api.Worker {
+func (s Server) workerView(w worker.Worker) api.Worker {
 	v := api.Worker{
 		Id: w.ID.String(), Busy: w.Busy, Drained: w.Drained, Status: api.WorkerStatus(w.Status()),
-		CreatedAt: unix(w.CreatedAt.Unix()),
+		CreatedAt: unix(w.CreatedAt.Unix()), LastSeenAt: unix(w.LastSeenAt.Unix()),
+		Version: w.Version, VersionStatus: api.WorkerVersionStatus(s.workers.VersionStatus(w.Version)),
+		Os: w.OS, Arch: w.Arch,
 	}
 	if w.AvailableAt != nil {
 		at := unix(w.AvailableAt.Unix())

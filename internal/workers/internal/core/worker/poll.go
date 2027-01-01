@@ -23,7 +23,7 @@ const SignalCycle = "cycle"
 // drain flag it last learned, whether it is retiring and so takes no
 // further run, the hold it asks for, DefaultWait when zero, and, when not
 // busy, the run whose container ended since its last poll and how it
-// ended.
+// ended. Version is the launcher's, empty when the poll names none.
 type PollInput struct {
 	Busy     bool
 	Drained  bool
@@ -31,6 +31,7 @@ type PollInput struct {
 	Wait     time.Duration
 	Run      *kernel.ULID
 	Exit     *workersapi.Exit
+	Version  string
 }
 
 // reportsExit reports whether in is a poll that reports the end of a
@@ -199,7 +200,7 @@ func (s *Service) beginPoll(ctx context.Context, b accessapi.Bearer, in PollInpu
 			return err
 		}
 		now, offline := s.now(), w.Offline
-		w, _, err = s.store.Seen(ctx, b.ID, b.WorkerSerial, in.Busy, now)
+		w, _, err = s.store.Seen(ctx, b.ID, b.WorkerSerial, in.Busy, in.Version, now)
 		if err != nil {
 			return s.unauthenticated(err)
 		}

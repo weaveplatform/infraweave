@@ -4,7 +4,7 @@
 // NewLogger is the process's slog.Logger: JSON, one object per line, or text
 // for local work (LogConfig, log.format and log.level), with the standard
 // fields service, mode and version on every line, time in UTC, and the
-// request ID of the record's context. Every attribute passes through Redact
+// request ID and the trace of the record's context. Every attribute passes through Redact
 // first, which replaces the value of a secret key, keeps only the
 // allowlisted headers of an http.Header, and leaves a Secret as Redacted
 // under any key. FollowLevel re-reads log.level each time a signal arrives,
@@ -20,7 +20,9 @@
 // NewMetrics is the process's meter provider, which answers a scrape in the
 // Prometheus format and, when telemetry.metrics.exporter is otlp, pushes the
 // same instruments to the OTLP endpoint; Admin serves the scrape as GET
-// /metrics beside the probes. Gauge holds figures read from the database
+// /metrics beside the probes. NewTraces is its tracer provider, which exports
+// sampled traces when telemetry.traces.exporter is otlp. Every provider also carries what the Go runtime
+// and the operating system say the process uses. Gauge holds figures read from the database
 // between refreshes.
 // WebhookRejected records refused VCS signatures through an OpenTelemetry
 // meter, with the provider and fixed refusal reason as attributes. The caller
@@ -41,7 +43,8 @@
 // # Dependencies
 //
 // It imports platform/httpkit/middleware for the router and the request ID,
-// platform/buildinfo for the version, and the OpenTelemetry metric API, SDK
-// and exporters. internal/app and app/config import
+// platform/buildinfo for the version, the OpenTelemetry metric and trace API, SDK,
+// exporters and Go runtime instrumentation, and gopsutil for the process's
+// memory and CPU time. internal/app and app/config import
 // it, and the agent process modes may (repo layout, agent-isolation).
 package observe

@@ -104,10 +104,11 @@ type Service struct {
 	metrics Metrics                     // nil until BindMetrics
 }
 
-// Metrics records one policy's evaluation: its type, its outcome, and how
-// long it ran, zero when its input stopped it from running.
+// Metrics records one policy's evaluation: its type, its outcome, and when
+// it started and how long it ran, both zero when its input stopped it from
+// running.
 type Metrics interface {
-	Evaluated(ctx context.Context, kind policyapi.Type, outcome policyapi.Outcome, took time.Duration)
+	Evaluated(ctx context.Context, kind policyapi.Type, outcome policyapi.Outcome, started time.Time, took time.Duration)
 }
 
 // BindMetrics records each evaluation that commits on m.

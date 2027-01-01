@@ -89,12 +89,21 @@ type Sealer interface {
 // Store keeps worker pools in PostgreSQL. Every method joins the
 // transaction ctx carries.
 type Store struct {
-	db   tx.Querier
-	seal Sealer
+	db     tx.Querier
+	seal   Sealer
+	server worker.Release
 }
 
 // New returns the store on db, sealing the pool CA's key under seal.
 func New(db tx.Querier, seal Sealer) *Store { return &Store{db: db, seal: seal} }
+
+// Serving is s for a server of release r, which its searches and counts
+// compare the workers' versions with.
+func (s *Store) Serving(r worker.Release) *Store {
+	out := *s
+	out.server = r
+	return &out
+}
 
 var (
 	_ pool.Store   = (*Store)(nil)

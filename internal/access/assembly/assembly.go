@@ -48,6 +48,7 @@ import (
 	"github.com/weaveplatform/infraweave/internal/platform/cron"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt"
 	"github.com/weaveplatform/infraweave/internal/platform/crypt/signer"
+	"github.com/weaveplatform/infraweave/internal/platform/httpkit/client"
 	"github.com/weaveplatform/infraweave/internal/platform/httpkit/problem"
 	"github.com/weaveplatform/infraweave/internal/platform/outbox"
 	"github.com/weaveplatform/infraweave/internal/platform/queue"
@@ -249,7 +250,7 @@ func New(d Deps) (*Domain, error) {
 	// A metadata URL is fetched through the verifier's client, so a SAML
 	// identity provider under a private CA is trusted by the same ca_file.
 	samlParty := saml.New(saml.Options{
-		Client: verifier.Client(), Replay: store,
+		Client: verifier.Client(client.SAML), Replay: store,
 		OnFetchError: func(err error) { slog.Warn("SAML identity provider metadata refresh failed", "err", err) },
 	})
 	auth := authn.New(authn.Deps{
@@ -333,7 +334,7 @@ func New(d Deps) (*Domain, error) {
 	// GitHub is reached through the verifier's client, so a GitHub
 	// Enterprise Server under a private CA is trusted by the same ca_file.
 	signIn := sso.NewSignIn(sso.SignInDeps{
-		Store: store, Party: verifier, SAML: samlParty, GitHub: githuboauth.New(verifier.Client()),
+		Store: store, Party: verifier, SAML: samlParty, GitHub: githuboauth.New(verifier.Client(client.GitHubOAuth)),
 		Admins: orgAdmin, Features: d.Features,
 		Drop: auth.Cache().Drop, PublicURL: d.PublicURL,
 		Idle: d.Settings.Session.IdleTimeout, MaxAge: d.Settings.Session.MaxAge, Now: now,
@@ -483,6 +484,12 @@ func (d *Domain) Seats(ctx context.Context, org kernel.OrganizationID, acct kern
 // AccountSeats reads who uses an account, for the usage the runs domain
 // reports.
 func (d *Domain) AccountSeats() accessapi.AccountSeats { return d.store }
+
+// InstallationAccounts lists every account, by slug, for the metrics an
+// operator scrapes of all of them.
+func (d *Domain) InstallationAccounts(ctx context.Context) ([]accessapi.InstallationAccount, error) {
+	return d.store.InstallationAccounts(ctx) //nolint:wrapcheck // the store names the read
+}
 
 // BindUsage binds the runs domain's reads of what an account used, which an
 // organization's usage carries beside its limits.

@@ -164,7 +164,7 @@ type Domain struct {
 
 // New constructs the domain on d.
 func New(d Deps) *Domain {
-	store := pg.New(d.DB, d.Keys)
+	store := pg.New(d.DB, d.Keys).Serving(worker.ParseRelease(d.Version))
 	svc := pool.New(pool.Deps{
 		Store: store, DB: d.DB, Spaces: d.Spaces, Authz: d.Authz,
 		Public: d.Public, PreparingTimeout: d.PreparingTimeout, Now: d.Now,

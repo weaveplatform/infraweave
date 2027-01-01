@@ -40,6 +40,8 @@ type observeSteps struct {
 func (s *observeSteps) register(sc *godog.ScenarioContext) {
 	harness.ProcessOnly(sc, `^a running infraweave server on a PostgreSQL of its own$`, s.ownPostgres)
 	harness.ProcessOnly(sc, `^a running infraweave server whose shutdown ready delay is (\S+)$`, s.readyDelay)
+	harness.ProcessOnly(sc, `^a running infraweave server whose admin listener serves profiles$`, s.profiling)
+	harness.ProcessOnly(sc, `^"GET ([^"]+)" on the admin listener answers a Go profile$`, s.profiled)
 	harness.ProcessOnly(sc, `^a running infraweave scheduler$`, s.scheduler)
 	sc.Step(`^it bound no API listener$`, s.noAPI)
 	harness.ProcessOnly(sc, `^its PostgreSQL stops answering$`, s.pause)
@@ -103,6 +105,23 @@ func (s *observeSteps) ownPostgres(ctx context.Context) error {
 func (s *observeSteps) readyDelay(ctx context.Context, delay string) error {
 	_, err := s.w.StartServer(ctx, map[string]any{"shutdown": map[string]any{"ready_delay": delay}})
 	return err
+}
+
+func (s *observeSteps) profiling(ctx context.Context) error {
+	_, err := s.w.StartServer(ctx, map[string]any{"admin_pprof": true})
+	return err
+}
+
+func (s *observeSteps) profiled(ctx context.Context, path string) error {
+	r, err := s.w.Send(ctx, http.MethodGet, "admin", path)
+	if err != nil {
+		return err
+	}
+	// A profile is a gzip stream, which starts with these two bytes.
+	if r.Status != http.StatusOK || !bytes.HasPrefix(r.Body, []byte{0x1f, 0x8b}) {
+		return fmt.Errorf("%w: %s answered %d with %d bytes, want a profile", harness.ErrStep, path, r.Status, len(r.Body))
+	}
+	return nil
 }
 
 func (s *observeSteps) scheduler(ctx context.Context) error {
